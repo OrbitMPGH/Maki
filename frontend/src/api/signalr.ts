@@ -493,9 +493,10 @@ export function useLiveEvents() {
         const earned = item.type === 'achievementUnlocked' || item.type === 'levelUp'
         if (window.location.pathname.startsWith('/read/') && !earned) return
 
-        // One toast per row: a repeat folded into a row that is still on screen updates it in place.
+        // A repeat folded into a series' row arrives as a new row id, so the toast keys on the type and
+        // series: one still on screen updates in place.
         notifications.show({
-          id: `inbox-${item.id}`,
+          id: item.seriesId != null ? `inbox-${item.type}-${item.seriesId}` : `inbox-${item.id}`,
           title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
           message: item.body,
           color: item.level === 'error' ? 'var(--danger)' : item.level === 'warning' ? 'var(--warn)' : undefined,

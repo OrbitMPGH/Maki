@@ -254,9 +254,10 @@ public class InboxService(
 
     /// <summary>
     /// Folds this raise into each recipient's newest unread row of the same type, series and message
-    /// key from within <see cref="InboxStacking.Window"/>. Returns those rows by user, already
-    /// updated and tracked, so the caller inserts rows only for everyone else. The row stays unread,
-    /// so the badge does not move.
+    /// key from within <see cref="InboxStacking.Window"/>. The old row is replaced by a new one rather
+    /// than updated, because the feed orders and pages by id: an updated row would keep its place
+    /// below everything raised since. Returns the replacements by user, already added, so the caller
+    /// inserts rows only for everyone else. They stay unread, so the badge does not move.
     /// </summary>
     private static async Task<Dictionary<int, UserNotification>> StackOntoUnreadAsync(
         MakiDbContext db, InboxEventType type, InboxMessage message, List<int> recipients, string? paramsJson,
@@ -278,20 +279,35 @@ public class InboxService(
             .GroupBy(n => n.UserId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First());
 
-        foreach (var row in stacked.Values)
+        var replacements = new Dictionary<int, UserNotification>();
+        foreach (var (userId, old) in stacked)
         {
-            row.ParamsJson = InboxStacking.MergeParams(row.ParamsJson, paramsJson);
-            row.Level = InboxStacking.MergeLevel(row.Level, message.Level);
-            row.ChapterId = message.ChapterId;
-            row.Url = message.Url;
-            row.CreatedAt = now;
-            row.RepeatCount++;
-            (row.Title, row.Body) = renderer.Render(
-                SupportedLanguages.Default, row.MessageKey, row.ParamsJson,
+            var merged = InboxStacking.MergeParams(old.ParamsJson, paramsJson);
+            var (title, body) = renderer.Render(
+                SupportedLanguages.Default, message.Key, merged,
                 message.UnkeyedTitle ?? string.Empty, message.UnkeyedBody ?? string.Empty, seriesTitle);
+
+            db.UserNotifications.Remove(old);
+            var row = new UserNotification
+            {
+                UserId = userId,
+                Type = type,
+                Level = InboxStacking.MergeLevel(old.Level, message.Level),
+                MessageKey = message.Key,
+                ParamsJson = merged,
+                Title = title,
+                Body = body,
+                SeriesId = message.SeriesId,
+                ChapterId = message.ChapterId,
+                Url = message.Url,
+                CreatedAt = now,
+                RepeatCount = old.RepeatCount + 1,
+            };
+            db.UserNotifications.Add(row);
+            replacements[userId] = row;
         }
 
-        return stacked;
+        return replacements;
     }
 
     /// <summary>

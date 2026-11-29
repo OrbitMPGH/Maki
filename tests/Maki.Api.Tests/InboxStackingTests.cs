@@ -54,6 +54,21 @@ public class InboxStackingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stacked_row_moves_above_rows_raised_since()
+    {
+        var other = _db.SeedSeries();
+
+        await Queued(_series, 3);
+        await Queued(other, 1);
+        await Queued(_series, 2);
+
+        var newest = Rows().OrderByDescending(r => r.Id).First();
+        Assert.Equal(_series, newest.SeriesId);
+        Assert.Equal(2, newest.RepeatCount);
+        Assert.Equal(2, Rows().Count);
+    }
+
+    [Fact]
     public async Task The_unread_count_goes_up_once_for_a_stack()
     {
         await Queued(_series, 3);
