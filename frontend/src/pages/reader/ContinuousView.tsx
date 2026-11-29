@@ -58,7 +58,7 @@ const NO_RANGE: number[] = []
  * The pages to enhance: the current one, the pages ahead in order, then the pages behind. Sized in
  * displayed device pixels against the engine's budget rather than in pages, so a chapter of a few
  * very tall slices runs a page or two ahead and one of many short slices runs far down the strip.
- * The pages either side of the current one are always in. `beyond` is how many pages past the last
+ * The pages either side of the current one, and any page behind still on screen, are always in. `beyond` is how many pages past the last
  * one the ahead share still covers, counted at the size of the pages ahead. `server` is the range
  * without the pages behind that have left the screen: the server's one worker would otherwise spend
  * a tall slice's seconds on a page already read while the next one waits.
@@ -75,11 +75,20 @@ function enhanceRange(
     return rect ? rect.width * rect.height * dpr * dpr : 0
   }
   const budget = enhanceBudget()
+  // The page just behind and every page behind still on screen keep their place: on a chapter of
+  // short slices the pages ahead would otherwise take all of them, and the page scrolling off the
+  // top would drop back to plain while it is still being read.
+  let kept = page > 0 ? 1 : 0
+  for (let index = page - 2; index >= 0; index--) {
+    const rect = elements[index]?.getBoundingClientRect()
+    if (!rect || rect.bottom <= 0) break
+    kept++
+  }
   const range = [page]
   let left = budget * ENHANCE_AHEAD_SHARE - pixels(page)
   let index = page + 1
   let spent = 0
-  for (; index < count && range.length < ENHANCE_MAX_PAGES; index++) {
+  for (; index < count && range.length < ENHANCE_MAX_PAGES - kept; index++) {
     const size = pixels(index)
     if (index > page + 1 && size > left) break
     range.push(index)
@@ -96,7 +105,7 @@ function enhanceRange(
   left = budget * (1 - ENHANCE_AHEAD_SHARE)
   for (let index = page - 1; index >= 0 && range.length < ENHANCE_MAX_PAGES; index--) {
     const size = pixels(index)
-    if (index < page - 1 && size > left) break
+    if (index < page - kept && size > left) break
     range.push(index)
     left -= size
     const rect = elements[index]?.getBoundingClientRect()
