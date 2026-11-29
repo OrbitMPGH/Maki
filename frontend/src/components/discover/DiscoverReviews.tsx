@@ -174,6 +174,7 @@ function ReviewByline({ review }: { review: MangaReview }) {
           rel="noopener noreferrer"
           size="xs"
           c="var(--ink-3)"
+          underline="hover"
           style={{ whiteSpace: 'nowrap' }}
         >
           <Group gap={3} wrap="nowrap">

@@ -67,8 +67,8 @@ export const RunningWork: Story = {
     await expect(await canvas.findByText('2,210 chapters left')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Pause' })).toBeVisible()
     await expect(await canvas.findByRole('button', { name: 'Pause downloads' })).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Stop' }))
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Stopping' })).toBeDisabled())
+    await userEvent.click(await canvas.findByRole('button', { name: /^Stop/ }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Stopping/ })).toBeDisabled())
   },
 }
 
@@ -87,7 +87,7 @@ export const ScheduledJobs: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show all 9 jobs' }))
     await expect(await canvas.findByText('Import completed downloads')).toBeVisible()
     const row = (await canvas.findByText('Housekeeping')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Run now' }))
+    await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
     await expect(await within(canvas.getByText('Housekeeping').ownerDocument.body).findByText('Started Housekeeping')).toBeVisible()
   },
 }
@@ -96,7 +96,7 @@ export const RunHeavyJobAsksFirst: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show all 9 jobs' }))
     const row = (await canvas.findByText('Build the search index')).closest('tr') as HTMLElement
-    await userEvent.click(within(row).getByRole('button', { name: 'Run now' }))
+    await userEvent.click(within(row).getByRole('button', { name: /^Run now: / }))
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByText(/keep the processor busy for an hour or more/)).toBeVisible()
     await userEvent.click(body.getByRole('button', { name: 'Start building' }))

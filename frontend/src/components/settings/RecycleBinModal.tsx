@@ -418,6 +418,7 @@ function BinGroupSection({
   const size = formatBytes(group.size)
   const restorable = group.entries.some((e) => !e.missing)
   const soon = group.soonest <= SOON_DAYS
+  const seriesTitle = group.seriesTitle
 
   return (
     <section className="recycle-bin-group" data-open={opened || undefined} aria-label={group.seriesTitle}>
@@ -457,6 +458,7 @@ function BinGroupSection({
               disabled={!restorable}
               loading={restoring}
               onClick={onRestoreAll}
+              aria-label={t`Restore all of ${seriesTitle}`}
             >
               <Trans>Restore all</Trans>
             </Button>
@@ -464,7 +466,7 @@ function BinGroupSection({
               <ActionIcon
                 variant="subtle"
                 color="var(--danger)"
-                aria-label={t`Delete all permanently`}
+                aria-label={t`Delete all of ${seriesTitle} permanently`}
                 onClick={onDeleteAll}
               >
                 <IconTrash size={16} />
@@ -490,6 +492,7 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
   const restore = useRestoreFromRecycleBin()
   const left = daysLeft(entry.expiresAt)
   const deletedBy = entry.deletedBy
+  const fileName = entry.fileName
 
   const onRestore = () =>
     restore.mutate(entry.id, {
@@ -541,6 +544,7 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
           disabled={entry.missing}
           loading={restore.isPending}
           onClick={onRestore}
+          aria-label={t`Restore ${fileName}`}
         >
           <Trans>Restore</Trans>
         </Button>
@@ -549,7 +553,7 @@ function BinRow({ entry, onDelete }: { entry: RecycleBinEntry; onDelete: () => v
             variant="subtle"
             color="var(--danger)"
             onClick={onDelete}
-            aria-label={t`Delete permanently`}
+            aria-label={t`Delete ${fileName} permanently`}
           >
             <IconTrash size={16} />
           </ActionIcon>

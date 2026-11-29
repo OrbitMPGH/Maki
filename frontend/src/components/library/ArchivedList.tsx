@@ -126,7 +126,7 @@ const ArchivedRow = memo(function ArchivedRow({
               variant="subtle"
               color="var(--neutral)"
               onClick={() => onRate(series.id, null)}
-              aria-label={t`Clear rating`}
+              aria-label={t`Clear rating of ${displayTitle}`}
             >
               <IconX size={12} />
             </ActionIcon>

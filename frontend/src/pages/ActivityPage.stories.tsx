@@ -147,7 +147,7 @@ export const SeriesPausedAndDiskLow: Story = {
     await expect(await canvas.findByText(/^Downloads for .+ paused$/)).toBeVisible()
     await expect(await canvas.findByText(/Downloads into \/mnt\/ssd\/manga wait for disk space/)).toBeVisible()
     await waitFor(() => expect(canvas.getAllByText('Waiting for disk space').length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Resume downloads for this series' }).length).toBeGreaterThan(0))
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Resume downloads for / }).length).toBeGreaterThan(0))
   },
 }
 
@@ -211,7 +211,7 @@ export const ClearQueueConfirm: Story = {
 export const RemoveTorrentRelease: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     const row = (await canvas.findByText(awaitingImportItem.releaseTitle!)).closest('tr')!
-    await userEvent.click(await within(row).findByRole('button', { name: 'Remove from queue' }))
+    await userEvent.click(await within(row).findByRole('button', { name: /^Remove .* from the queue$/ }))
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: "Don't grab this release again" })).toBeChecked())
@@ -239,7 +239,7 @@ export const HistoryPaging: Story = {
 export const HistoryGroupedRun: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText('10 chapters')).toBeVisible()
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show chapters' }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Chapters of / }))
     await expect(await canvas.findByText('Vol. 3')).toBeVisible()
     await waitFor(() => expect(document.querySelectorAll('.history-chip').length).toBe(10))
     await waitFor(() => expect(document.querySelectorAll('.history-chip-alt').length).toBe(1))

@@ -162,7 +162,7 @@ export function TagBrowserModal({
   const shown = rows.length
 
   const crumbs = [
-    <Anchor key="root" component="button" type="button" size="sm" onClick={() => setTrail([])}>
+    <Anchor key="root" component="button" type="button" size="sm" underline="hover" onClick={() => setTrail([])}>
       {withGenres ? <Trans>Everything</Trans> : <Trans>All tags</Trans>}
     </Anchor>,
     ...trail.map((key, i) => {
@@ -172,7 +172,7 @@ export function TagBrowserModal({
           {label}
         </Text>
       ) : (
-        <Anchor key={key} component="button" type="button" size="sm" onClick={() => setTrail(trail.slice(0, i + 1))}>
+        <Anchor key={key} component="button" type="button" size="sm" underline="hover" onClick={() => setTrail(trail.slice(0, i + 1))}>
           {label}
         </Anchor>
       )

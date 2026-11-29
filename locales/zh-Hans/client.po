@@ -2285,6 +2285,8 @@ msgid "{label} mixes languages. Every chapter from it is filed under the one you
 msgstr "{label} 混合了多种语言。它的每一章都会归入你选择的那一种语言。"
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/PriorityList.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
 msgstr "{label} 已移至第 {position}/{total} 位"
@@ -3637,6 +3639,10 @@ msgstr "{tierLabel}（{score}）"
 #, fuzzy
 msgid "{tierLabel} {medianWidth}px ({score})"
 msgstr "{tierLabel} {medianWidth}px（{score}）"
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "{tierLabel} moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
@@ -5960,6 +5966,10 @@ msgid "Approve"
 msgstr "批准"
 
 #: src/pages/RequestsPage.tsx
+msgid "Approve {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "批准并加入队列"
@@ -7079,6 +7089,10 @@ msgstr "取消操作"
 msgid "Cancel request"
 msgstr "取消请求"
 
+#: src/pages/RequestsPage.tsx
+msgid "Cancel request for {title}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Cancel scan"
@@ -7696,6 +7710,10 @@ msgstr "章节从未检查"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "其他已启用来源未列出的章节将被移除。从此来源下载的文件会取消关联，避免被当作正确章节读取。"
 
+#: src/pages/ActivityPage.tsx
+msgid "Chapters of {runTitle}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Chapters per page"
@@ -8048,6 +8066,10 @@ msgstr "清除队列"
 #, fuzzy
 msgid "Clear rating"
 msgstr "清除评分"
+
+#: src/components/library/ArchivedList.tsx
+msgid "Clear rating of {displayTitle}"
+msgstr ""
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -9601,7 +9623,6 @@ msgstr "定义"
 #: src/components/series/ArchivedSeriesCard.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -9627,11 +9648,16 @@ msgstr "删除 {displayTitle}"
 msgid "Delete {fileName}"
 msgstr "删除 {fileName}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete {fileName} permanently"
+msgstr ""
+
 #: src/components/TagManagerModal.tsx
 #, fuzzy
 msgid "Delete {label}"
 msgstr "删除 {label}"
 
+#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Delete {name}"
@@ -9642,6 +9668,10 @@ msgstr "删除 {name}"
 #, fuzzy
 msgid "Delete {name}?"
 msgstr "删除 {name}？"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete all of {seriesTitle} permanently"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -9731,16 +9761,23 @@ msgstr "删除已读、自动删除、清理、磁盘空间、保留、移除已
 msgid "Delete request"
 msgstr "删除请求"
 
+#: src/pages/RequestsPage.tsx
+msgid "Delete request for {title}"
+msgstr ""
+
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Delete rule"
 msgstr "删除规则"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Delete rule {position}"
+msgstr ""
+
 #: src/components/DiscoverPresets.tsx
-#, fuzzy
-msgid "Delete saved filter"
-msgstr "删除已保存的筛选条件"
+msgid "Delete saved filter {presetName}"
+msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -9961,6 +9998,10 @@ msgstr "一口气读完"
 #, fuzzy
 msgid "Didn't score higher than the current file"
 msgstr "分数没有高于当前文件"
+
+#: src/pages/LoginPage.tsx
+msgid "Digit {digit} of 6"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -10668,7 +10709,6 @@ msgstr "边缘"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -10686,6 +10726,10 @@ msgstr "编辑 {0}"
 #, fuzzy
 msgid "Edit {editName}"
 msgstr "编辑 {editName}"
+
+#: src/components/settings/UsersSection.tsx
+msgid "Edit {name}"
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -10766,6 +10810,10 @@ msgstr "编辑规则"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "编辑规则 {number}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Edit rule {position}"
+msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -12996,11 +13044,6 @@ msgstr "隐藏 {label}"
 #, fuzzy
 msgid "Hide affected series"
 msgstr "隐藏受影响的作品"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Hide chapters"
-msgstr "隐藏章节"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -16453,6 +16496,18 @@ msgstr "动效"
 msgid "Move"
 msgstr "移动"
 
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} down in the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} to the top of the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} up in the queue"
+msgstr ""
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Move {label}"
@@ -16493,16 +16548,10 @@ msgid "Move {tierLabel} up"
 msgstr "将 {tierLabel} 上移"
 
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move down"
 msgstr "下移"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move down in queue"
-msgstr "在队列中下移"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16523,6 +16572,14 @@ msgstr "将规则 {number} 下移"
 #, fuzzy
 msgid "Move rule {number} up"
 msgstr "将规则 {number} 上移"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} down"
+msgstr ""
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} up"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -16550,27 +16607,24 @@ msgstr "移动到另一个根文件夹"
 msgid "Move to top"
 msgstr "移到顶部"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move to top of queue"
-msgstr "移到队列顶部"
-
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move up"
 msgstr "上移"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move up in queue"
-msgstr "在队列中上移"
-
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "Moved files leave the source folder. Archives that have to be converted are built in the series folder and their originals stay where they are."
 msgstr "移动的文件会离开源文件夹。需要转换的压缩包会在系列文件夹中生成，原件保留在原处。"
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to position {position} of {total}"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to the top of the queue"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -20131,8 +20185,11 @@ msgstr "暂停"
 msgid "Pause downloads"
 msgstr "暂停下载"
 
-#: src/components/series/SeriesQueuePause.tsx
 #: src/pages/ActivityPage.tsx
+msgid "Pause downloads for {seriesTitle}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Pause downloads for this series"
 msgstr "暂停此系列的下载"
@@ -21393,6 +21450,10 @@ msgstr "阅读多于收藏"
 msgid "Read next chapter"
 msgstr "阅读下一章"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read next chapter: {seriesTitle}"
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Read now"
@@ -22009,6 +22070,10 @@ msgid "Reject"
 msgstr "拒绝"
 
 #: src/pages/RequestsPage.tsx
+msgid "Reject {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "拒绝请求"
@@ -22202,6 +22267,10 @@ msgstr "移除"
 msgid "Remove {0}?"
 msgstr "移除 {0}？"
 
+#: src/pages/ActivityPage.tsx
+msgid "Remove {itemName} from the queue"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Remove {keyName} from {name}"
@@ -22342,11 +22411,6 @@ msgstr "从“继续阅读”中移除"
 msgid "Remove from library"
 msgstr "从资料库移除"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Remove from queue"
-msgstr "从队列移除"
-
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -22368,6 +22432,10 @@ msgstr "移除目标"
 msgid "Remove mapping"
 msgstr "移除映射"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Remove mapping for {sourceName}"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Remove name"
@@ -22377,11 +22445,6 @@ msgstr "移除名称"
 #, fuzzy
 msgid "Remove offline copies"
 msgstr "移除离线副本"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Remove request"
-msgstr "移除请求"
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -23033,6 +23096,10 @@ msgstr "恢复"
 msgid "Restore {displayTitle}"
 msgstr "还原 {displayTitle}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore {fileName}"
+msgstr ""
+
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
@@ -23050,6 +23117,10 @@ msgstr "恢复并重启"
 #, fuzzy
 msgid "Restore all"
 msgstr "全部还原"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore all of {seriesTitle}"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -23192,8 +23263,11 @@ msgstr "恢复于"
 msgid "Resume downloads"
 msgstr "恢复下载"
 
-#: src/components/series/SeriesQueuePause.tsx
 #: src/pages/ActivityPage.tsx
+msgid "Resume downloads for {seriesTitle}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Resume downloads for this series"
 msgstr "恢复此系列的下载"
@@ -23257,15 +23331,14 @@ msgstr "重试次数"
 msgid "Retry"
 msgstr "重试"
 
+#: src/pages/ActivityPage.tsx
+msgid "Retry {itemName}"
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Retry attempts for a failed download"
 msgstr "失败下载的重试次数"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Retry download"
-msgstr "重试下载"
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -23540,10 +23613,18 @@ msgstr "从右到左"
 msgid "Rule {number}"
 msgstr "规则 {number}"
 
+#: src/components/pageconversion/PlanTable.tsx
+msgid "Rule {number} moved to position {position} of {total}"
+msgstr ""
+
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule {position}"
 msgstr "规则 {position}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule {position} is on"
+msgstr ""
 
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -23556,10 +23637,13 @@ msgid "Rule editor view"
 msgstr "规则编辑器视图"
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule is on"
 msgstr "规则已开启"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -23583,6 +23667,10 @@ msgstr "规则从上到下依次检查，文件匹配的第一条规则决定其
 #, fuzzy
 msgid "Run now"
 msgstr "立即运行"
+
+#: src/pages/HealthPage.tsx
+msgid "Run now: {label}"
+msgstr ""
 
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -25359,11 +25447,6 @@ msgstr "显示全部"
 msgid "Show all unlinked files"
 msgstr "显示所有未关联的文件"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Show chapters"
-msgstr "显示章节"
-
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Show covers from the library"
@@ -25452,6 +25535,10 @@ msgstr "显示页码"
 #, fuzzy
 msgid "Show passing"
 msgstr "显示正常项"
+
+#: src/theme-context.tsx
+msgid "Show password"
+msgstr ""
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
@@ -26519,6 +26606,10 @@ msgstr "仍显示在发现的推荐栏中"
 msgid "Stop"
 msgstr "停止"
 
+#: src/pages/HealthPage.tsx
+msgid "Stop {jobLabel}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -26549,6 +26640,10 @@ msgstr "不再在“首页”和“发现”中显示其新作品"
 #, fuzzy
 msgid "Stopping"
 msgstr "正在停止"
+
+#: src/pages/HealthPage.tsx
+msgid "Stopping {jobLabel}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy

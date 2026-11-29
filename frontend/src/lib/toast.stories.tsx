@@ -43,7 +43,9 @@ export const Tones: Story = {
       await userEvent.click(await canvas.findByRole('button', { name }))
     }
     await body().findByText('Library scan started.')
-    await waitFor(() => expect(body().getAllByRole('alert')).toHaveLength(4))
+    await waitFor(() => expect(document.querySelectorAll('.maki-toast')).toHaveLength(4))
+    // Sonner's list is the live region; only the error interrupts.
+    await waitFor(() => expect(body().getAllByRole('alert')).toHaveLength(1))
   },
 }
 
@@ -93,7 +95,7 @@ export const ClosedByButton: Story = {
   play: async () => {
     let closed = false
     notifications.show({ message: 'Close me', autoClose: false, onClose: () => { closed = true } })
-    const toast = await body().findByRole('alert')
+    const toast = (await body().findByText('Close me')).closest<HTMLElement>('.maki-toast')!
     await userEvent.click(within(toast).getByRole('button'))
     await waitFor(() => expect(body().queryByText('Close me')).toBeNull())
     await waitFor(() => expect(closed).toBe(true))

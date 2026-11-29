@@ -278,9 +278,9 @@ export function RepeatPill({ count }: { count?: number }) {
       variant="light"
       color="var(--neutral)"
       className="inbox-repeat"
-      aria-label={plural(count, { one: 'Happened # time', other: 'Happened # times' })}
     >
-      {plural(count, { one: '×#', other: '×#' })}
+      <span aria-hidden>{plural(count, { one: '×#', other: '×#' })}</span>
+      <VisuallyHidden>{plural(count, { one: 'Happened # time', other: 'Happened # times' })}</VisuallyHidden>
     </Badge>
   )
 }

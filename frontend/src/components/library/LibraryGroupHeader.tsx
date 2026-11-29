@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode } from 'react'
+import { VisuallyHidden } from '@mantine/core'
 import { plural } from '@lingui/core/macro'
 import { IconChevronDown } from '../../lib/icons'
 import { useLabel } from '../../i18n-context'
@@ -40,8 +41,9 @@ export function LibraryGroupHeader({
         <span className="library-group-dot" aria-hidden />
       )}
       <span className="library-group-name">{renderLabel(group.label)}</span>
-      <span className="library-group-count tnum" aria-label={plural(count, { one: '# series', other: '# series' })}>
-        {shown}
+      <span className="library-group-count tnum">
+        <span aria-hidden>{shown}</span>
+        <VisuallyHidden>{plural(count, { one: '# series', other: '# series' })}</VisuallyHidden>
       </span>
     </button>
   )

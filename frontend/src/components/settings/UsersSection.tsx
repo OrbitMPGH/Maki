@@ -280,7 +280,7 @@ export function UsersSection() {
                         variant="subtle"
                         color="var(--neutral)"
                         data-row-action
-                        aria-label={t`Edit`}
+                        aria-label={t`Edit ${name}`}
                         onClick={() => setEditing(user)}
                       >
                         <IconPencil size={16} />
@@ -292,7 +292,7 @@ export function UsersSection() {
                           variant="subtle"
                           color="var(--danger)"
                           data-row-action="danger"
-                          aria-label={t`Delete`}
+                          aria-label={t`Delete ${name}`}
                           onClick={() => setDeleting(user)}
                         >
                           <IconTrash size={16} />

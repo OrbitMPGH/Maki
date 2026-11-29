@@ -2285,6 +2285,8 @@ msgid "{label} mixes languages. Every chapter from it is filed under the one you
 msgstr "{label} mezcla idiomas. Todos sus capítulos se guardan con el idioma que elijas."
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/PriorityList.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
 msgstr "{label} se movió a la posición {position} de {total}"
@@ -3637,6 +3639,10 @@ msgstr "{tierLabel} ({score})"
 #, fuzzy
 msgid "{tierLabel} {medianWidth}px ({score})"
 msgstr "{tierLabel} {medianWidth}px ({score})"
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "{tierLabel} moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
@@ -5960,6 +5966,10 @@ msgid "Approve"
 msgstr "Aprobar"
 
 #: src/pages/RequestsPage.tsx
+msgid "Approve {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "Aprobar y poner en cola"
@@ -7079,6 +7089,10 @@ msgstr "Cancelar operación"
 msgid "Cancel request"
 msgstr "Cancelar solicitud"
 
+#: src/pages/RequestsPage.tsx
+msgid "Cancel request for {title}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Cancel scan"
@@ -7696,6 +7710,10 @@ msgstr "Capítulos nunca revisados"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Los capítulos no listados por otra fuente habilitada se eliminarán. Los archivos descargados de esta fuente se desvincularán para que no puedan leerse como el capítulo correcto."
 
+#: src/pages/ActivityPage.tsx
+msgid "Chapters of {runTitle}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Chapters per page"
@@ -8048,6 +8066,10 @@ msgstr "Vaciar cola"
 #, fuzzy
 msgid "Clear rating"
 msgstr "Borrar valoración"
+
+#: src/components/library/ArchivedList.tsx
+msgid "Clear rating of {displayTitle}"
+msgstr ""
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -9601,7 +9623,6 @@ msgstr "Definición"
 #: src/components/series/ArchivedSeriesCard.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -9627,11 +9648,16 @@ msgstr "Eliminar {displayTitle}"
 msgid "Delete {fileName}"
 msgstr "Eliminar {fileName}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete {fileName} permanently"
+msgstr ""
+
 #: src/components/TagManagerModal.tsx
 #, fuzzy
 msgid "Delete {label}"
 msgstr "Eliminar {label}"
 
+#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Delete {name}"
@@ -9642,6 +9668,10 @@ msgstr "Eliminar {name}"
 #, fuzzy
 msgid "Delete {name}?"
 msgstr "¿Eliminar {name}?"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete all of {seriesTitle} permanently"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -9731,16 +9761,23 @@ msgstr "borrar leído, borrado automático, limpieza, limpiar, espacio en disco,
 msgid "Delete request"
 msgstr "Eliminar solicitud"
 
+#: src/pages/RequestsPage.tsx
+msgid "Delete request for {title}"
+msgstr ""
+
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Delete rule"
 msgstr "Eliminar regla"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Delete rule {position}"
+msgstr ""
+
 #: src/components/DiscoverPresets.tsx
-#, fuzzy
-msgid "Delete saved filter"
-msgstr "Eliminar filtro guardado"
+msgid "Delete saved filter {presetName}"
+msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -9961,6 +9998,10 @@ msgstr "Leída de un tirón"
 #, fuzzy
 msgid "Didn't score higher than the current file"
 msgstr "No obtuvo mayor puntuación que el archivo actual"
+
+#: src/pages/LoginPage.tsx
+msgid "Digit {digit} of 6"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -10668,7 +10709,6 @@ msgstr "Bordes"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -10686,6 +10726,10 @@ msgstr "Editar {0}"
 #, fuzzy
 msgid "Edit {editName}"
 msgstr "Editar {editName}"
+
+#: src/components/settings/UsersSection.tsx
+msgid "Edit {name}"
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -10766,6 +10810,10 @@ msgstr "Editar regla"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "Editar la regla {number}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Edit rule {position}"
+msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -12997,11 +13045,6 @@ msgstr "Ocultar {label}"
 #, fuzzy
 msgid "Hide affected series"
 msgstr "Ocultar series afectadas"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Hide chapters"
-msgstr "Ocultar capítulos"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -16454,6 +16497,18 @@ msgstr "Movimiento"
 msgid "Move"
 msgstr "Mover"
 
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} down in the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} to the top of the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} up in the queue"
+msgstr ""
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Move {label}"
@@ -16494,16 +16549,10 @@ msgid "Move {tierLabel} up"
 msgstr "Subir {tierLabel}"
 
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move down"
 msgstr "Mover hacia abajo"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move down in queue"
-msgstr "Mover hacia abajo en la cola"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16524,6 +16573,14 @@ msgstr "Bajar la regla {number}"
 #, fuzzy
 msgid "Move rule {number} up"
 msgstr "Subir la regla {number}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} down"
+msgstr ""
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} up"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -16551,27 +16608,24 @@ msgstr "Mover a otra carpeta raíz"
 msgid "Move to top"
 msgstr "Mover al principio"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move to top of queue"
-msgstr "Mover al principio de la cola"
-
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move up"
 msgstr "Mover hacia arriba"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move up in queue"
-msgstr "Mover hacia arriba en la cola"
-
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "Moved files leave the source folder. Archives that have to be converted are built in the series folder and their originals stay where they are."
 msgstr "Los archivos movidos salen de la carpeta de origen. Los archivos que hay que convertir se crean en la carpeta de la serie y sus originales se quedan donde están."
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to position {position} of {total}"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to the top of the queue"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -20132,8 +20186,11 @@ msgstr "Pausar"
 msgid "Pause downloads"
 msgstr "Pausar descargas"
 
-#: src/components/series/SeriesQueuePause.tsx
 #: src/pages/ActivityPage.tsx
+msgid "Pause downloads for {seriesTitle}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Pause downloads for this series"
 msgstr "Pausar descargas de esta serie"
@@ -21394,6 +21451,10 @@ msgstr "Lees más de lo que tienes"
 msgid "Read next chapter"
 msgstr "Leer capítulo siguiente"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read next chapter: {seriesTitle}"
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Read now"
@@ -22010,6 +22071,10 @@ msgid "Reject"
 msgstr "Rechazar"
 
 #: src/pages/RequestsPage.tsx
+msgid "Reject {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "Rechazar solicitud"
@@ -22203,6 +22268,10 @@ msgstr "Eliminar"
 msgid "Remove {0}?"
 msgstr "¿Eliminar {0}?"
 
+#: src/pages/ActivityPage.tsx
+msgid "Remove {itemName} from the queue"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Remove {keyName} from {name}"
@@ -22343,11 +22412,6 @@ msgstr "Quitar de «Seguir leyendo»"
 msgid "Remove from library"
 msgstr "Eliminar de la biblioteca"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Remove from queue"
-msgstr "Eliminar de la cola"
-
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -22369,6 +22433,10 @@ msgstr "Eliminar objetivo"
 msgid "Remove mapping"
 msgstr "Eliminar asignación"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Remove mapping for {sourceName}"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Remove name"
@@ -22378,11 +22446,6 @@ msgstr "Quitar nombre"
 #, fuzzy
 msgid "Remove offline copies"
 msgstr "Quitar copias sin conexión"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Remove request"
-msgstr "Eliminar solicitud"
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -23034,6 +23097,10 @@ msgstr "Restaurar"
 msgid "Restore {displayTitle}"
 msgstr "Restaurar {displayTitle}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore {fileName}"
+msgstr ""
+
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
@@ -23051,6 +23118,10 @@ msgstr "Restaurar y reiniciar"
 #, fuzzy
 msgid "Restore all"
 msgstr "Restaurar todo"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore all of {seriesTitle}"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -23193,8 +23264,11 @@ msgstr "Reanudar a las"
 msgid "Resume downloads"
 msgstr "Reanudar descargas"
 
-#: src/components/series/SeriesQueuePause.tsx
 #: src/pages/ActivityPage.tsx
+msgid "Resume downloads for {seriesTitle}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Resume downloads for this series"
 msgstr "Reanudar descargas de esta serie"
@@ -23258,15 +23332,14 @@ msgstr "Reintentos"
 msgid "Retry"
 msgstr "Reintentar"
 
+#: src/pages/ActivityPage.tsx
+msgid "Retry {itemName}"
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Retry attempts for a failed download"
 msgstr "Reintentos para una descarga fallida"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Retry download"
-msgstr "Reintentar descarga"
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -23541,10 +23614,18 @@ msgstr "Der. a izq."
 msgid "Rule {number}"
 msgstr "Regla {number}"
 
+#: src/components/pageconversion/PlanTable.tsx
+msgid "Rule {number} moved to position {position} of {total}"
+msgstr ""
+
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule {position}"
 msgstr "Regla {position}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule {position} is on"
+msgstr ""
 
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -23557,10 +23638,13 @@ msgid "Rule editor view"
 msgstr "Vista del editor de reglas"
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule is on"
 msgstr "La regla está activa"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -23584,6 +23668,10 @@ msgstr "Las reglas se comprueban de arriba abajo, y la primera que coincide con 
 #, fuzzy
 msgid "Run now"
 msgstr "Ejecutar ahora"
+
+#: src/pages/HealthPage.tsx
+msgid "Run now: {label}"
+msgstr ""
 
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -25360,11 +25448,6 @@ msgstr "Mostrar todo"
 msgid "Show all unlinked files"
 msgstr "Mostrar todos los archivos sin vincular"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Show chapters"
-msgstr "Mostrar capítulos"
-
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Show covers from the library"
@@ -25453,6 +25536,10 @@ msgstr "Mostrar número de página"
 #, fuzzy
 msgid "Show passing"
 msgstr "Mostrar correctos"
+
+#: src/theme-context.tsx
+msgid "Show password"
+msgstr ""
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
@@ -26520,6 +26607,10 @@ msgstr "Sigue apareciendo en las filas de Descubrir"
 msgid "Stop"
 msgstr "Detener"
 
+#: src/pages/HealthPage.tsx
+msgid "Stop {jobLabel}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -26550,6 +26641,10 @@ msgstr "Dejar de mostrar sus títulos nuevos en Inicio y Descubrir"
 #, fuzzy
 msgid "Stopping"
 msgstr "Deteniendo"
+
+#: src/pages/HealthPage.tsx
+msgid "Stopping {jobLabel}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy

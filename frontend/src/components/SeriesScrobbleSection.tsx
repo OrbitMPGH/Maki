@@ -195,7 +195,7 @@ export function SeriesScrobbleSection({ seriesId }: { seriesId: number }) {
                             {s.label}
                           </Text>
                           {s.url && (
-                            <Anchor href={s.url} target="_blank" rel="noopener noreferrer" title={t`Open entry`}>
+                            <Anchor href={s.url} target="_blank" rel="noopener noreferrer" title={t`Open entry`} underline="hover">
                               <IconExternalLink size={13} />
                             </Anchor>
                           )}

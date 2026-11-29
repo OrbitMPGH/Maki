@@ -1,8 +1,10 @@
 import { SearchInput } from '../ui/SearchInput'
 import { useMemo, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Modal, Stack, Switch, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
+import { announce } from '../../lib/announce'
+import { useReorderFocus } from '../../lib/reorder'
 import {
   IconArrowDown,
   IconArrowUp,
@@ -113,6 +115,7 @@ function RuleList({
   onCheck: () => void
 }) {
   const { t } = useLingui()
+  const moveButton = useReorderFocus()
   const { data: rules, isLoading } = useRootFolderRules()
   const { data: folders } = useRootFolders()
   const summary = useGroupsSummary()
@@ -127,7 +130,9 @@ function RuleList({
     const ids = list.map((r) => r.id)
     const [moved] = ids.splice(index, 1)
     ids.splice(index + by, 0, moved)
-    reorder.mutate(ids)
+    const position = index + by + 1
+    const total = ids.length
+    reorder.mutate(ids, { onSuccess: () => announce(t`Rule moved to position ${position} of ${total}`) })
   }
 
   return (
@@ -146,7 +151,7 @@ function RuleList({
               <Switch
                 mt={2}
                 checked={rule.enabled}
-                aria-label={t`Rule is on`}
+                aria-label={t`Rule ${position} is on`}
                 onChange={(e) =>
                   save.mutate({
                     id: rule.id,
@@ -156,9 +161,10 @@ function RuleList({
               />
               <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
                 <Group gap={6} wrap="nowrap">
-                  <Badge variant="light" size="sm" circle aria-label={t`Rule ${position}`}>
+                  <Badge variant="light" size="sm" circle aria-hidden>
                     {position}
                   </Badge>
+                  <VisuallyHidden>{t`Rule ${position}`}</VisuallyHidden>
                   <IconFolder size={14} aria-hidden />
                   <MonoValue value={pathOf(rule.rootFolderId)} copy />
                 </Group>
@@ -169,27 +175,25 @@ function RuleList({
               <Group gap={2} wrap="nowrap">
                 <ActionIcon
                   variant="subtle"
-                  aria-label={t`Move up`}
-                  disabled={index === 0 || reorder.isPending}
-                  onClick={() => move(index, -1)}
+                  aria-label={t`Move rule ${position} up`}
+                  {...moveButton(`${rule.id}:up`, index === 0 || reorder.isPending, () => move(index, -1))}
                 >
                   <IconArrowUp size={16} />
                 </ActionIcon>
                 <ActionIcon
                   variant="subtle"
-                  aria-label={t`Move down`}
-                  disabled={index === list.length - 1 || reorder.isPending}
-                  onClick={() => move(index, 1)}
+                  aria-label={t`Move rule ${position} down`}
+                  {...moveButton(`${rule.id}:down`, index === list.length - 1 || reorder.isPending, () => move(index, 1))}
                 >
                   <IconArrowDown size={16} />
                 </ActionIcon>
-                <ActionIcon variant="subtle" aria-label={t`Edit rule`} onClick={() => onEdit(rule)}>
+                <ActionIcon variant="subtle" aria-label={t`Edit rule ${position}`} onClick={() => onEdit(rule)}>
                   <IconPencil size={16} />
                 </ActionIcon>
                 <ActionIcon
                   variant="subtle"
                   color="var(--danger)"
-                  aria-label={t`Delete rule`}
+                  aria-label={t`Delete rule ${position}`}
                   onClick={() => setDeleting(rule)}
                 >
                   <IconTrash size={16} />
