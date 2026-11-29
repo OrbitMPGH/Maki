@@ -168,6 +168,7 @@ var quantTaste = false;
 var split = "dev";
 string? panelPath = null;
 var panelSet = "dev";
+string? syntheticPath = null;
 var depth = 10;
 string? judge = null;
 var rubric = "v1";
@@ -361,6 +362,9 @@ for (var i = 0; i < args.Length; i++)
         case "--panel":
             panelPath = args[++i];
             break;
+        case "--synthetic":
+            syntheticPath = args[++i];
+            break;
         case "--panel-set":
             panelSet = args[++i].ToLowerInvariant();
             break;
@@ -529,7 +533,7 @@ var labelPath = labelKind switch
     _ => muPath,
 };
 
-if (mode != "library" && panelPath is null && !File.Exists(labelPath))
+if (mode != "library" && panelPath is null && syntheticPath is null && !File.Exists(labelPath))
 {
     Console.WriteLine($"error: no {labelKind} graph at {labelPath} - that file IS the label set here.");
     if (labelKind.StartsWith("mu", StringComparison.Ordinal))
@@ -541,7 +545,7 @@ if (mode != "library" && panelPath is null && !File.Exists(labelPath))
     return 2;
 }
 
-if (mode == "library" && !File.Exists(workPath))
+if (mode == "library" && syntheticPath is null && !File.Exists(workPath))
 {
     Console.WriteLine($"error: no co-read working database at {workPath}.");
     Console.WriteLine("  `library` mode reads real reading lists out of the fetcher's working state,");
@@ -788,7 +792,7 @@ SemanticRecommender RecommenderFor(
 // `mu` and `mu-human` forbid nothing: no shipped channel reads mu-edges.db, which is the entire
 // point of them. THIS MUST CHANGE THE DAY AN MU CHANNEL SHIPS, or that channel will be graded
 // against its own input and look spectacular.
-var forbidGraph = mode == "library" ? false : labelKind == "reco";
+var forbidGraph = mode == "library" || syntheticPath is not null ? false : labelKind == "reco";
 // A co-read graph built with `fetch-coread-graph.cs build --fold-out` is the exception in `library`
 // mode: the fold guard above has already refused one that saw the graded fold.
 var coReadFoldLimited = mode == "library" && foldCount > 0
@@ -808,7 +812,7 @@ if (coReadFoldLimited)
 //
 // `library` mode is the exception, and only because it has a real mechanism: --fold-users plus an
 // artifact built with --fold-out is a genuine reader-level split, which no flag can substitute for.
-var forbidTaste = !buildPages && (labelKind == "coread" || (mode == "library" && foldCount == 0));
+var forbidTaste = !buildPages && syntheticPath is null && (labelKind == "coread" || (mode == "library" && foldCount == 0));
 if (buildPages)
 {
     if (mode != "library" || dumpPicks is null || foldCount > 0)
@@ -887,6 +891,62 @@ long[] TargetBounds = [1_000L, 20_000L, long.MaxValue];
 /// </para>
 /// </summary>
 static double AvoidStrength(double gap) => Math.Clamp(0.25 + (0.75 * (gap - 15.0) / 25.0), 0.25, 1.0);
+
+if (syntheticPath is not null)
+{
+    var synDir = dumpPicks ?? Path.Combine(artifactsDir, "eval", "synthetic");
+    Directory.CreateDirectory(synDir);
+    var lines = File.ReadAllLines(syntheticPath).Skip(1).Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+    var synShelves = lines.Select(line =>
+    {
+        var cells = line.Split('\t');
+        var seeds = cells[4].Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => long.Parse(s, CultureInfo.InvariantCulture))
+            .ToList();
+        return (Id: cells[0], Seeds: seeds);
+    }).ToList();
+    Console.WriteLine($"synthetic: {synShelves.Count} public shelves from {syntheticPath}");
+    List<long>? synPopular = null;
+    foreach (var variant in variants)
+    {
+        var recommender = RecommenderFor(
+            variant.Graph, variant.CoReadTuning, variant.Recommender, variant.Taste, variant.Ease,
+            variant.EasePath, variant.CommonPath ?? commonPathOverride);
+        var sb = new StringBuilder("shelf_id\tpicks\n");
+        var sw = Stopwatch.StartNew();
+        foreach (var (shelfId, seeds) in synShelves)
+        {
+            List<long> ids;
+            if (variant.Baseline == "popular")
+            {
+                synPopular ??= Enumerable.Range(0, index.Count)
+                    .Where(r => index.PopularityAt(r) > 0)
+                    .OrderBy(r => index.PopularityAt(r))
+                    .Select(r => index.IdAt(r))
+                    .ToList();
+                var seedSet = seeds.ToHashSet();
+                ids = synPopular.Where(id => !seedSet.Contains(id)).Take(limit).ToList();
+            }
+            else
+            {
+                var picks = await recommender.GetSimilarAsync(
+                    seeds, seeds, limit, RecommendationFilters.None,
+                    obscurity: variant.Obscurity, diversity: variant.Diversity,
+                    weights: variant.Weights, coGraph: variant.CoGraph, coRead: variant.CoRead,
+                    common: true, lanes: true);
+                ids = picks.Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture)).ToList();
+            }
+
+            sb.Append(shelfId).Append('\t').AppendJoin(',', ids).Append('\n');
+        }
+
+        var outPath = Path.Combine(synDir, $"pages-{variant.Name}.tsv");
+        File.WriteAllText(outPath, sb.ToString());
+        Console.WriteLine($"  {variant.Name,-24} wrote {outPath} ({sw.Elapsed.TotalSeconds:F1}s)");
+    }
+
+    return 0;
+}
 
 var requests = panelPath is not null
     ? BuildPanelRequests()
@@ -4568,6 +4628,18 @@ file static class Variants
             {
                 recommender = recommender with { LanesHeldOnly = value is "1" or "true" };
             }
+            else if (key == "lanescluster")
+            {
+                recommender = recommender with { LanesCluster = value is "1" or "true" };
+            }
+            else if (key == "lanesclustermerge")
+            {
+                recommender = recommender with { LanesClusterMerge = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "feelvectors")
+            {
+                recommender = recommender with { UseFeelVectors = value is "1" or "true" };
+            }
             else if (key == "calibrationjoint")
             {
                 recommender = recommender with { ShelfCalibrationJoint = value is "1" or "true" };
@@ -4679,6 +4751,26 @@ file static class Variants
             else if (key == "tasteseedqueries")
             {
                 taste = taste with { MaxSeedQueries = int.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "tasteclusters")
+            {
+                taste = taste with { ClusterCount = int.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "tasteclustertemp")
+            {
+                taste = taste with { ClusterTemp = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "tasteclustermin")
+            {
+                taste = taste with { MinClusterSeeds = int.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "tasteclustershare")
+            {
+                taste = taste with { MinClusterShare = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "tasteclustermerge")
+            {
+                taste = taste with { ClusterMergeCosine = double.Parse(value, CultureInfo.InvariantCulture) };
             }
             else if (key == "creditartists")
             {
