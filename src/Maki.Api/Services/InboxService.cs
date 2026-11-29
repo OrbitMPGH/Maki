@@ -185,8 +185,9 @@ public class InboxService(
         var rows = new List<UserNotification>();
         try
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var stacks = await FindStacksAsync(db, type, message, wanted, paramsJson, now, renderer, seriesTitle, ct);
+            // Only a replace needs one: the conditional delete and the insert land together or not at all.
+            await using var transaction = stacks.Count > 0 ? await db.Database.BeginTransactionAsync(ct) : null;
             foreach (var userId in wanted)
             {
                 // The gate does not cover the user's own requests: a row read or dismissed since the
@@ -218,7 +219,10 @@ public class InboxService(
 
             db.UserNotifications.AddRange(rows);
             await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
         }
         finally
         {
@@ -244,12 +248,29 @@ public class InboxService(
             // fetch happens. Getting it wrong here means the toast is in one language and the list
             // it lands in is in another.
             var locales = scope.ServiceProvider.GetRequiredService<IUserLocaleResolver>();
+            var rendered = new List<(UserNotification Row, string Title, string Body)>(rows.Count);
             foreach (var row in rows)
             {
-                var unread = unreadByUser.GetValueOrDefault(row.UserId, 1);
                 var locale = await locales.ResolveAsync(row.UserId, ct);
                 var (title, body) = renderer.Render(
                     locale, row.MessageKey, row.ParamsJson, row.Title, row.Body, seriesTitle);
+                rendered.Add((row, title, body));
+            }
+
+            // Pushes leave the write gate, so a repeat raised just after this one can have replaced
+            // the row and pushed already. Sending this one now would put the older count back on the
+            // phone, which replaces by series tag, so a row that is gone is not pushed at all.
+            if (InboxStacking.Stacks(type, message))
+            {
+                var ids = rows.Select(r => r.Id).ToList();
+                var live = await db.UserNotifications.IgnoreQueryFilters()
+                    .Where(n => ids.Contains(n.Id)).Select(n => n.Id).ToListAsync(ct);
+                rendered.RemoveAll(r => !live.Contains(r.Row.Id));
+            }
+
+            foreach (var (row, title, body) in rendered)
+            {
+                var unread = unreadByUser.GetValueOrDefault(row.UserId, 1);
                 if (PushPrefs.Parse(pushByUser.GetValueOrDefault(row.UserId)).Contains(type))
                 {
                     push.Enqueue(new WebPushNotification(row.UserId, title, body, row.Url ?? "/notifications",
