@@ -732,8 +732,16 @@ public sealed class VectorIndexCache(
                 JaggedInts.From(genreIdx), JaggedInts.From(authorIdx), JaggedInts.From(artistIdx),
                 popularity, new PackedTags(tagBytes.WrittenSpan.ToArray(), tagOffsets),
                 contentRatingIdx, [], startDays),
-            typeIds, statusIds, genreIds, authorsById, contentRatingIds, LoadTaste(ids));
+            typeIds, statusIds, genreIds, authorsById, contentRatingIds,
+            LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
+            LoadLayer(ids, FeelDatabasePath(), "feel"));
         return (Assemble(parts, conn), parts, key);
+    }
+
+    private string? FeelDatabasePath()
+    {
+        var dir = Path.GetDirectoryName(options.VectorDbPath);
+        return string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, "feel-vectors.db");
     }
 
     /// <summary>
@@ -756,7 +764,8 @@ public sealed class VectorIndexCache(
                 parts.Types, parts.Statuses, parts.Genres, new NameMap(parts.AuthorsById), tagVocabulary.Tags,
                 parts.ContentRatings, tagVocabulary.Subtrees),
             parts.Taste,
-            franchiseLoader: () => LoadFranchises(ids));
+            franchiseLoader: () => LoadFranchises(ids),
+            feel: parts.Feel);
     }
 
     /// <summary>
@@ -772,10 +781,14 @@ public sealed class VectorIndexCache(
         var taste = !string.IsNullOrWhiteSpace(tastePath) && new FileInfo(tastePath) is { Exists: true } tasteFile
             ? $"taste:{tasteFile.LastWriteTimeUtc.Ticks}:{tasteFile.Length}"
             : "taste:none";
+        var feelPath = FeelDatabasePath();
+        var feel = !string.IsNullOrWhiteSpace(feelPath) && new FileInfo(feelPath) is { Exists: true } feelFile
+            ? $"feel:{feelFile.LastWriteTimeUtc.Ticks}:{feelFile.Length}"
+            : "feel:none";
 
         return string.Join('|',
             SnapshotFile.BuildIdentity, $"{dumpTicks}:{dumpLength}", content, StoredModelVersion(conn) ?? "-",
-            options.ModelVersion, options.Dimensions.ToString(CultureInfo.InvariantCulture), taste);
+            options.ModelVersion, options.Dimensions.ToString(CultureInfo.InvariantCulture), taste, feel);
     }
 
     private string ContentStamp(SqliteConnection conn)
@@ -874,7 +887,7 @@ public sealed class VectorIndexCache(
     {
         return new VectorIndex(
             mapped.Ids, mapped.Data, mapped.Scales, mapped.Dimensions, mapped.Columns, built.Vocabularies,
-            mapped.Taste ?? built.Taste, franchiseLoader: built.SharedFranchises);
+            mapped.Taste ?? built.Taste, franchiseLoader: built.SharedFranchises, feel: mapped.Feel ?? built.Feel);
     }
 
     /// <summary>
@@ -954,9 +967,8 @@ public sealed class VectorIndexCache(
     /// same way an indexing pass does.
     /// </para>
     /// </summary>
-    private TasteLayer? LoadTaste(Column<long> ids)
+    private TasteLayer? LoadLayer(Column<long> ids, string? path, string label)
     {
-        var path = tasteOptions?.DatabasePath;
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             return null;
@@ -975,7 +987,7 @@ public sealed class VectorIndexCache(
                     || !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out dimensions)
                     || dimensions <= 0)
                 {
-                    logger.LogWarning("Taste vectors at {Path} declare no usable dimension; ignored", path);
+                    logger.LogWarning("{Label} vectors at {Path} declare no usable dimension; ignored", label, path);
                     return null;
                 }
             }
@@ -986,8 +998,6 @@ public sealed class VectorIndexCache(
                 rowById[ids[i]] = i;
             }
 
-            // Sized for every artifact row, then trimmed to the rows this index holds. The artifact
-            // covers about 95k series and the index about 64k of them.
             long artifactRows;
             using (var count = conn.CreateCommand())
             {
@@ -997,7 +1007,7 @@ public sealed class VectorIndexCache(
 
             var data = new sbyte[artifactRows * dimensions <= int.MaxValue
                 ? artifactRows * dimensions
-                : throw new InvalidOperationException("taste layer too large")];
+                : throw new InvalidOperationException($"{label} layer too large")];
             var scales = new float[artifactRows];
             var slots = new int[ids.Length];
             Array.Fill(slots, -1);
@@ -1011,8 +1021,6 @@ public sealed class VectorIndexCache(
             {
                 if (!rowById.TryGetValue(reader.GetInt64(0), out var row))
                 {
-                    // Covered by the artifact but not by this index: a novel, an inactive row, or
-                    // one that never embedded. Dropped rather than counted.
                     continue;
                 }
 
@@ -1024,7 +1032,6 @@ public sealed class VectorIndexCache(
                 var scale = (float)reader.GetDouble(1);
                 if (scale == 0 || slots[row] >= 0 || covered >= artifactRows)
                 {
-                    // Scale 0 was this layer's "absent" marker, so a row can never store one.
                     continue;
                 }
 
@@ -1040,20 +1047,18 @@ public sealed class VectorIndexCache(
             }
 
             logger.LogInformation(
-                "Loaded behavioural vectors: {Covered} of {Rows} rows ({Percent:P0}), {Dim} dims",
-                covered, ids.Length, ids.Length == 0 ? 0 : (double)covered / ids.Length, dimensions);
+                "Loaded {Label} vectors: {Covered} of {Rows} rows ({Percent:P0}), {Dim} dims",
+                label, covered, ids.Length, ids.Length == 0 ? 0 : (double)covered / ids.Length, dimensions);
 
             return covered == 0 ? null : new TasteLayer(slots, data, scales, dimensions);
         }
         catch (Exception ex)
         {
-            // Any failure here costs only the behavioural channel; it must never take the whole index with it.
-            logger.LogWarning(ex, "Could not read taste vectors at {Path}; the channel stays off", path);
+            logger.LogWarning(ex, "Could not read {Label} vectors at {Path}; the layer stays off", label, path);
             return null;
         }
         finally
         {
-            // Read end to end; the snapshot carries the layer from here until the file is replaced.
             PageCache.DropAfterScan(path);
         }
     }

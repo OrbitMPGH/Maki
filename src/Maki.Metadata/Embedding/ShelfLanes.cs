@@ -1,3 +1,5 @@
+using Maki.Metadata.Taste;
+
 namespace Maki.Metadata.Embedding;
 
 /// <summary>
@@ -42,6 +44,82 @@ public static class ShelfLanes
                 Weight: weights?.GetValueOrDefault(id, 1.0) ?? 1.0)),
             minShare,
             maxSides);
+
+    /// <summary>
+    /// Discovers side tastes by clustering the shelf's seeds in behavioural taste space rather than
+    /// using the fixed type x (Action, Romance, neither) buckets. Returns the side tastes and a
+    /// classifier mapping any indexed row to its nearest cluster's key.
+    /// </summary>
+    public static (IReadOnlyList<Side> Sides, Func<int, Key?> KeyOfRow) ClusterSides(
+        VectorIndex index, IEnumerable<long> seeds, IReadOnlyDictionary<long, double>? weights,
+        double minShare, int maxSides, double mergeCosine)
+    {
+        if (index.Taste is null || maxSides <= 0)
+        {
+            return ([], _ => null);
+        }
+
+        var vectors = new List<(long Id, float[] Vec, double Weight)>();
+        var seen = new HashSet<long>();
+        foreach (var id in seeds)
+        {
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            var w = weights?.GetValueOrDefault(id, 1.0) ?? 1.0;
+            if (w > 0 && index.TryGetRow(id, out var row) && index.TasteVectorAt(row) is { } vec)
+            {
+                vectors.Add((id, vec, w));
+            }
+        }
+
+        var clusters = TasteClusters.Build(vectors, maxSides + 1, MinSeeds, minShare, mergeCosine);
+        if (clusters.Count <= 1)
+        {
+            return ([], _ => null);
+        }
+
+        var total = clusters.Sum(c => c.Weight);
+        var sides = new List<Side>(clusters.Count - 1);
+        for (var k = 1; k < clusters.Count; k++)
+        {
+            sides.Add(new Side(new Key(-1, k), clusters[k].SeedIds, clusters[k].Weight, total));
+        }
+
+        var packed = clusters
+            .Select(c =>
+            {
+                var q = EmbeddingMath.QuantizeQuery(c.Centroid, out var scale);
+                return (Packed: q, Scale: scale);
+            })
+            .ToArray();
+
+        Key? Classify(int row)
+        {
+            if (!index.HasTasteAt(row))
+            {
+                return null;
+            }
+
+            var best = -1;
+            var bestCos = float.NegativeInfinity;
+            for (var k = 0; k < packed.Length; k++)
+            {
+                var cos = index.TasteCosineAt(row, packed[k].Packed, packed[k].Scale);
+                if (cos > bestCos)
+                {
+                    bestCos = cos;
+                    best = k;
+                }
+            }
+
+            return best >= 0 ? new Key(-1, best) : null;
+        }
+
+        return (sides, Classify);
+    }
 
     /// <summary>
     /// Groups seeds by key, drops the heaviest group, and keeps up to <paramref name="maxSides"/> of

@@ -239,7 +239,8 @@ public sealed class VectorIndex(
     VectorIndexColumns columns,
     VectorIndexVocabularies vocabularies,
     TasteLayer? taste = null,
-    Func<int[]>? franchiseLoader = null)
+    Func<int[]>? franchiseLoader = null,
+    TasteLayer? feel = null)
 {
     /// <summary>Sentinel for a column the dump left null (or unparseable), used by years/chapters/popularity.</summary>
     public const int Unknown = -1;
@@ -262,7 +263,8 @@ public sealed class VectorIndex(
         VectorIndexColumns columns,
         VectorIndexVocabularies vocabularies,
         TasteLayer? taste = null,
-        Func<int[]>? franchiseLoader = null)
+        Func<int[]>? franchiseLoader = null,
+        TasteLayer? feel = null)
     {
         var stride = EmbeddingMath.PackedStride(dimensions);
         var packed = new byte[(long)ids.Length * stride];
@@ -276,7 +278,7 @@ public sealed class VectorIndex(
         }
 
         return new VectorIndex(
-            ids, packed, packedScales, dimensions, columns, vocabularies, taste, franchiseLoader);
+            ids, packed, packedScales, dimensions, columns, vocabularies, taste, franchiseLoader, feel);
     }
 
     // Null when the ids are sorted, which is how the cache builds them: a binary search over the id
@@ -573,6 +575,57 @@ public sealed class VectorIndex(
         var levels = taste.VectorAt(row);
         var scale = taste.ScaleAt(row);
         for (var d = 0; d < taste.Dimensions; d++)
+        {
+            vec[d] = levels[d] * scale;
+        }
+
+        return vec;
+    }
+
+    /// <summary>
+    /// Optional recommendation-only contrastive feel vectors, row-aligned to this index, or null when
+    /// no feel-vectors.db artifact is installed. Search never reads this layer.
+    /// </summary>
+    public TasteLayer? Feel => feel;
+
+    /// <summary>True when this row has a recommendation-only feel vector.</summary>
+    public bool HasFeelAt(int row) => feel is not null && feel.Has(row);
+
+    /// <summary>Cosine of one row's feel vector against a query, or 0 when absent.</summary>
+    public float FeelCosineAt(int row, ReadOnlySpan<sbyte> query, float queryScale)
+    {
+        if (feel is null || !feel.Has(row))
+        {
+            return 0;
+        }
+
+        return EmbeddingMath.QuantizedDot(query, queryScale, feel.VectorAt(row), feel.ScaleAt(row));
+    }
+
+    /// <summary>Cosine between two rows' feel vectors, or text fallback when either is absent.</summary>
+    public float FeelCosineBetween(int rowA, int rowB)
+    {
+        if (feel is null || !feel.Has(rowA) || !feel.Has(rowB))
+        {
+            return CosineBetween(rowA, rowB);
+        }
+
+        return EmbeddingMath.QuantizedDot(
+            feel.VectorAt(rowA), feel.ScaleAt(rowA), feel.VectorAt(rowB), feel.ScaleAt(rowB));
+    }
+
+    /// <summary>The row's feel vector as floats, or null if absent.</summary>
+    public float[]? FeelVectorAt(int row)
+    {
+        if (feel is null || !feel.Has(row))
+        {
+            return null;
+        }
+
+        var vec = new float[feel.Dimensions];
+        var levels = feel.VectorAt(row);
+        var scale = feel.ScaleAt(row);
+        for (var d = 0; d < feel.Dimensions; d++)
         {
             vec[d] = levels[d] * scale;
         }

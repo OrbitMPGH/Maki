@@ -559,6 +559,15 @@ public sealed record RecommenderTuning
     public bool LanesHeldOnly { get; init; }
 
     /// <summary>
+    /// Discovers side tastes by clustering seeds in behavioural taste space (<see cref="Taste.TasteClusters"/>)
+    /// instead of the fixed type x (Action, Romance, neither) buckets. Off by default. Eval key <c>lanescluster</c>.
+    /// </summary>
+    public bool LanesCluster { get; init; }
+
+    /// <summary>Merge cosine for cluster-based side-taste lanes. Eval key <c>lanesclustermerge</c>.</summary>
+    public double LanesClusterMerge { get; init; } = 0.78;
+
+    /// <summary>
     /// Whether <see cref="AttributionMargin"/> is a raw difference or a position in the pool's own
     /// spread. See <see cref="Embedding.AttributionScale"/>; defaults to
     /// <see cref="AttributionScale.PoolRelative"/>, which is what makes one margin work across
@@ -1046,4 +1055,13 @@ public sealed record RecommenderTuning
     /// <para>Eval knob: <c>avoidzspan</c>.</para>
     /// </summary>
     public double AvoidZSpan { get; init; } = 2.0;
+
+    /// <summary>
+    /// Uses recommendation-only contrastive feel vectors (<c>feel-vectors.db</c>) instead of raw
+    /// search text vectors for recommendation queries, scanning, and MMR diversity. Search keeps
+    /// reading <c>embeddings.db</c>. Absent file falls back to text vectors with no change.
+    ///
+    /// <para>Eval knob: <c>feelvectors</c>. Ships off by default.</para>
+    /// </summary>
+    public bool UseFeelVectors { get; init; }
 }
