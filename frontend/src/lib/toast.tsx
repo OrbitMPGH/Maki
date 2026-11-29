@@ -55,9 +55,9 @@ function show(data: ToastData): string {
   const icon = data.loading ? undefined : (data.icon ?? <Tone size={18} />)
   const id = data.id ?? `toast-${++nextId}`
   const asked = data.autoClose ?? TOAST_DURATION
-  // The Notification timing choice applies here, once, so no call site has to know about it.
-  const timed = asked === false ? Infinity : toastDuration(asked)
-  const duration = data.withAction ? Math.max(timed, ACTION_DURATION) : timed
+  // The Notification timing choice applies here, once, so no call site has to know about it. It
+  // scales the action floor too, so Longer gives an Undo more time than Standard.
+  const duration = asked === false ? Infinity : toastDuration(asked, data.withAction ? ACTION_DURATION : 0)
   toast.custom(
       (toastId) => (
           <Notification

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button, Group, Text } from '@mantine/core'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { notifications } from './toast'
-import { setA11yPref } from './a11yPrefs'
+import { setA11yPref, toastDuration } from './a11yPrefs'
 
 /** Every toast in the app goes through lib/toast: Sonner's behaviour, Mantine's Notification look. */
 const meta: Meta = {
@@ -111,6 +111,17 @@ export const UntilDismissed: Story = {
     await body().findByText('Copied link.')
     await new Promise((resolve) => setTimeout(resolve, 1200))
     await expect(body().getByText('Copied link.')).toBeInTheDocument()
+  },
+}
+
+/** Longer stretches every toast, an Undo toast's 30-second minimum included. */
+export const LongerTiming: Story = {
+  beforeEach: () => setA11yPref('toastTiming', 'longer'),
+  play: async () => {
+    await expect(toastDuration(6000)).toBe(15_000)
+    await expect(toastDuration(6000, 30_000)).toBe(75_000)
+    setA11yPref('toastTiming', 'standard')
+    await expect(toastDuration(6000, 30_000)).toBe(30_000)
   },
 }
 

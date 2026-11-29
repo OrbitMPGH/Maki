@@ -19,6 +19,7 @@ function Choice<V extends string>({ id, label, value, data, onChange }: ChoicePr
       <Input.Wrapper label={label}>
         <SegmentedControl
           mt={4}
+          className="a11y-choice"
           aria-label={label}
           data={data}
           value={value}

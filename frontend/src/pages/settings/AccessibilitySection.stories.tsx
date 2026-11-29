@@ -1,10 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
-import { setA11yPref } from '../../lib/a11yPrefs'
+import { reloadA11yPrefs, setA11yPref, watchSystemA11y } from '../../lib/a11yPrefs'
+import themeInit from '../../../public/theme-init.js?raw'
 import { AccessibilitySection } from './AccessibilitySection'
 
 const root = () => document.documentElement
+
+const A11Y_KEYS = ['reduceMotion', 'contrast', 'transparency', 'cvd', 'targets', 'links', 'textScale', 'font', 'textSpacing']
+const a11yAttributes = () => Object.fromEntries(A11Y_KEYS.map((key) => [key, root().dataset[key]]))
+const clearA11yAttributes = () => {
+  for (const key of A11Y_KEYS) delete root().dataset[key]
+}
 
 const meta = {
   component: AccessibilitySection,
@@ -72,6 +79,62 @@ export const Switches: Story = {
   },
 }
 
+/** At 200% text on a phone-width column, every option stays inside its control instead of clipping. */
+export const NarrowAtLargeText: Story = {
+  decorators: [
+    (Story) => (
+      <div style={{ width: 288 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  beforeEach: () => {
+    setA11yPref('textScale', 200)
+  },
+  play: async ({ canvas }) => {
+    for (const name of ['Text size', 'Notification timing']) {
+      const group = await canvas.findByRole('radiogroup', { name })
+      await waitFor(() => {
+        const box = group.getBoundingClientRect()
+        for (const radio of within(group).getAllByRole('radio')) {
+          const label = radio.closest('.mantine-SegmentedControl-control')!.getBoundingClientRect()
+          expect(label.right).toBeLessThanOrEqual(box.right + 1)
+          expect(label.bottom).toBeLessThanOrEqual(box.bottom + 1)
+        }
+      })
+    }
+  },
+}
+
+/** A choice saved in another tab since this one loaded survives a change made here. */
+export const KeepsOtherTabChoices: Story = {
+  play: async ({ canvas, userEvent }) => {
+    localStorage.setItem('maki-a11y', JSON.stringify({ textScale: 175 }))
+    const group = within(await canvas.findByRole('radiogroup', { name: 'High contrast' }))
+    await userEvent.click(group.getByRole('radio', { name: 'On' }))
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem('maki-a11y') ?? '{}')).toEqual({ contrast: 'on', textScale: 175 }),
+    )
+    await expect(root().dataset.textScale).toBe('175')
+  },
+}
+
+/** Another tab saving a choice updates this one. */
+export const FollowsOtherTabs: Story = {
+  play: async ({ canvas }) => {
+    const stop = watchSystemA11y()
+    try {
+      localStorage.setItem('maki-a11y', JSON.stringify({ palette: 'redgreen' }))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'maki-a11y' }))
+      await waitFor(() => expect(root().dataset.cvd).toBe('redgreen'))
+      const palette = within(await canvas.findByRole('radiogroup', { name: 'Colour-blind palette' }))
+      await waitFor(() => expect(palette.getByRole('radio', { name: 'Red-green' })).toBeChecked())
+    } finally {
+      stop()
+    }
+  },
+}
+
 /** A stored record from an earlier visit shows as the current choices. */
 export const SavedChoices: Story = {
   beforeEach: () => {
@@ -84,5 +147,45 @@ export const SavedChoices: Story = {
     await waitFor(() => expect(timing.getByRole('radio', { name: 'Until dismissed' })).toBeChecked())
     await expect(canvas.getByRole('switch', { name: 'Readable font' })).toBeChecked()
     await expect(root().dataset.font).toBe('readable')
+  },
+}
+
+/** public/theme-init.js (before first paint) and the app set the same attributes from one record. */
+export const MatchesFirstPaint: Story = {
+  play: async () => {
+    const before = { ...root().dataset }
+    const records = [
+      {},
+      {
+        reduceMotion: 'always',
+        contrast: 'on',
+        transparency: 'reduce',
+        palette: 'redgreen',
+        largeTargets: true,
+        underlineLinks: true,
+        textScale: 175,
+        readableFont: true,
+        wideSpacing: true,
+        toastTiming: 'longer',
+      },
+      { contrast: 'off', palette: 'blueyellow', textScale: 125 },
+      { palette: 'purple', textScale: 130, largeTargets: 'yes', contrast: 'loud' },
+    ]
+    try {
+      for (const record of records) {
+        localStorage.setItem('maki-a11y', JSON.stringify(record))
+        clearA11yAttributes()
+        new Function(themeInit)()
+        const firstPaint = a11yAttributes()
+        clearA11yAttributes()
+        reloadA11yPrefs()
+        await expect(a11yAttributes()).toEqual(firstPaint)
+      }
+    } finally {
+      for (const key of Object.keys(root().dataset)) delete root().dataset[key]
+      Object.assign(root().dataset, before)
+      localStorage.removeItem('maki-a11y')
+      reloadA11yPrefs()
+    }
   },
 }

@@ -60,7 +60,7 @@ const QUERIES = {
   transparency: '(prefers-reduced-transparency: reduce)',
 } as const
 
-function readStored(): A11yPrefs {
+function readStored(fallback: A11yPrefs = A11Y_DEFAULTS): A11yPrefs {
   const prefs = { ...A11Y_DEFAULTS }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -72,7 +72,8 @@ function readStored(): A11yPrefs {
       }
     }
   } catch {
-    // Blocked storage or a damaged record: the defaults apply.
+    // Blocked storage or a damaged record: the fallback applies.
+    return { ...fallback }
   }
   return prefs
 }
@@ -99,7 +100,8 @@ const matches = (query: string) => typeof window !== 'undefined' && window.match
 export const reduceMotion = () => current.reduceMotion === 'always' || matches(QUERIES.motion)
 
 export function setA11yPref<K extends keyof A11yPrefs>(key: K, value: A11yPrefs[K]) {
-  current = { ...current, [key]: value }
+  // Re-read first, so a choice made in another tab since this one loaded is kept.
+  current = { ...readStored(current), [key]: value }
   const changed = Object.fromEntries(
     (Object.keys(current) as (keyof A11yPrefs)[]).filter((k) => current[k] !== A11Y_DEFAULTS[k]).map((k) => [k, current[k]]),
   )
@@ -150,16 +152,24 @@ export function applyA11yAttributes(root: HTMLElement = document.documentElement
   }
 }
 
-/** Re-applies the attributes whenever one of the OS settings behind "Match system" changes. */
+/**
+ * Re-applies the attributes whenever one of the OS settings behind "Match system" changes, or
+ * another tab saves a choice.
+ */
 export function watchSystemA11y(): () => void {
   const lists = Object.values(QUERIES).map((q) => window.matchMedia(q))
   const onChange = () => {
     applyA11yAttributes()
     notify()
   }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === null) reloadA11yPrefs()
+  }
   for (const list of lists) list.addEventListener('change', onChange)
+  window.addEventListener('storage', onStorage)
   return () => {
     for (const list of lists) list.removeEventListener('change', onChange)
+    window.removeEventListener('storage', onStorage)
   }
 }
 
@@ -187,9 +197,13 @@ export function useReduceMotion(): boolean {
   return useSyncExternalStore(subscribeMotion, reduceMotion)
 }
 
-/** How long a toast stays, from the time its call site asked for and the Notification timing choice. */
-export function toastDuration(requested: number): number {
+/**
+ * How long a toast stays: the time its call site asked for, at least `floor` (the minimum for a
+ * toast with an action), scaled by the Notification timing choice.
+ */
+export function toastDuration(requested: number, floor = 0): number {
+  const base = Math.max(requested, floor)
   if (current.toastTiming === 'persist') return Infinity
-  if (current.toastTiming === 'longer') return requested * 2.5
-  return requested
+  if (current.toastTiming === 'longer') return base * 2.5
+  return base
 }

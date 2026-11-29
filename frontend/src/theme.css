@@ -22674,10 +22674,6 @@ button.shortlist-title:hover {
   }
 }
 
-/* --- Forced colours (Windows High Contrast) --------------------------------
-   The system replaces author backgrounds and drops box-shadows, so every state drawn with a fill or
-   a shadow alone vanishes. These put the state back in system colours. `forced-color-adjust: none`
-   stays on the few elements whose fill is the state itself. */
 /* --- Accessibility settings ---------------------------------------------- */
 /* Each choice in Settings > Preferences > Accessibility is a data attribute on the root, set by
    lib/a11yPrefs.ts and before first paint by public/theme-init.js. A real forced-colours session
@@ -22758,6 +22754,8 @@ button.shortlist-title:hover {
   --ink-4: var(--ink);
   --border: var(--border-control);
   --border-strong: color-mix(in srgb, var(--ink) 80%, transparent);
+  /* The Light background leaves Mantine's own default border, so map it here for every theme. */
+  --mantine-color-default-border: var(--border);
   --on-art-ink-2: #fff;
   --on-art-ink-3: #fff;
   --on-art-chip: rgba(0, 0, 0, 0.82);
@@ -22816,7 +22814,21 @@ button.shortlist-title:hover {
 }
 
 /* Underline links: every link, including the title and row links that underline only on hover. */
-:root[data-links='underline'] :is(.mantine-Anchor-root, .mantine-Text-root a, p a, li a) {
+:root[data-links='underline']
+  :is(
+    .mantine-Anchor-root,
+    a.mantine-Text-root,
+    .mantine-Text-root a,
+    p a,
+    li a,
+    .continue-hero-title a,
+    .reading-weeks-title a,
+    .stats-series-link,
+    a.source-name-link,
+    a.mono-value-text,
+    .new-setting-home,
+    .upcoming-name .upcoming-title
+  ) {
   text-decoration-line: underline;
   text-underline-offset: 0.15em;
 }
@@ -22837,10 +22849,27 @@ button.shortlist-title:hover {
   --anime-soft: color-mix(in srgb, var(--anime) 15%, var(--surface));
   --volume-soft: color-mix(in srgb, var(--volume) 15%, var(--surface));
   --neutral-soft: color-mix(in srgb, var(--neutral) 15%, var(--surface));
+  --cr-safe-soft: color-mix(in srgb, var(--cr-safe) 15%, var(--surface));
+  --cr-suggestive-soft: color-mix(in srgb, var(--cr-suggestive) 15%, var(--surface));
+  --cr-erotica-soft: color-mix(in srgb, var(--cr-erotica) 15%, var(--surface));
+  --cr-explicit-soft: color-mix(in srgb, var(--cr-explicit) 15%, var(--surface));
+  --q-official-soft: color-mix(in srgb, var(--q-official) 15%, var(--surface));
+  --q-scanlator-soft: color-mix(in srgb, var(--q-scanlator) 15%, var(--surface));
+  --q-aggregator-soft: color-mix(in srgb, var(--q-aggregator) 15%, var(--surface));
 }
-:root[data-transparency='reduce'] .series-hero-scrim-x,
-:root[data-transparency='reduce'] .app-main-hero .series-hero-scrim-x {
+:root[data-transparency='reduce'] .series-hero-scrim-x {
   background: linear-gradient(90deg, var(--app-bg) 0 55%, color-mix(in srgb, var(--app-bg) 40%, transparent) 75%, transparent);
+}
+/* The page band keeps the base rule's fade past the column's right edge. */
+:root[data-transparency='reduce'] .app-main-hero .series-hero-scrim-x {
+  background: linear-gradient(
+    90deg,
+    var(--app-bg) calc(var(--page-gutter-start) + var(--band-column) * 0.55),
+    color-mix(in srgb, var(--app-bg) 40%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.75),
+    color-mix(in srgb, var(--app-bg) 18%, transparent) calc(100% - var(--page-gutter-end)),
+    color-mix(in srgb, var(--app-bg) 72%, transparent) calc(100% - var(--page-gutter-end) + 13rem),
+    var(--app-bg) calc(100% - var(--page-gutter-end) + 24rem)
+  );
 }
 
 /* Text size scales the root, so every rem in Mantine and theme.css follows. Fixed px sizes do not. */
@@ -22855,6 +22884,17 @@ button.shortlist-title:hover {
 }
 :root[data-text-scale='200'] {
   --font-scale: 2;
+}
+/* Segmented controls wrap instead of clipping options off a narrow screen. The Accessibility card's
+   own controls always may, so Text size stays reachable at any width. */
+:root[data-text-scale] .mantine-SegmentedControl-root,
+.a11y-choice.mantine-SegmentedControl-root {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+:root[data-text-scale] .mantine-SegmentedControl-label,
+.a11y-choice .mantine-SegmentedControl-label {
+  white-space: normal;
 }
 
 /* Readable font: Atkinson Hyperlegible Next, loaded on first use (lib/a11yPrefs.ts). It covers Latin
@@ -23020,6 +23060,41 @@ button.shortlist-title:hover {
   transform: rotate(45deg) scale(0.85);
 }
 
+/* The reader's dark panels pin their own statuses and inks (.reader-dark), so High contrast and the
+   palettes repeat their dark values there. The palettes come second and win, as on the page. */
+:root[data-contrast='more'] :is(.reader-dark, .reader-bar, .reader-end, .reader-message, .reader-shortcuts) {
+  --ink-2: var(--reader-ink);
+  --ink-3: var(--reader-ink);
+  --mantine-color-dimmed: var(--reader-ink);
+}
+:root[data-contrast='more'] .reader-dark {
+  --ink-4: var(--reader-ink);
+  --border: var(--reader-border-strong);
+  --ok: #71cb7e;
+  --warn: #ddb34c;
+  --info: #92b9ff;
+  --danger: #f8a29d;
+  --danger-fg: #ff9e98;
+}
+:root[data-cvd='redgreen'] .reader-dark {
+  --ok: #62cfd4;
+  --warn: #fada19;
+  --info: #4e9bfa;
+  --danger: #fc8a82;
+  --danger-fg: #ffa8a2;
+}
+:root[data-cvd='blueyellow'] .reader-dark {
+  --ok: #3fd68a;
+  --warn: #f9d58c;
+  --info: #ad9bfd;
+  --danger: #fe5f9c;
+  --danger-fg: #ff8fb8;
+}
+
+/* --- Forced colours (Windows High Contrast) --------------------------------
+   The system replaces author backgrounds and drops box-shadows, so every state drawn with a fill or
+   a shadow alone vanishes. These put the state back in system colours. `forced-color-adjust: none`
+   stays on the few elements whose fill is the state itself. */
 @media (forced-colors: active) {
   .row-check[data-checked='true'],
   .cover-check[data-checked],
@@ -23083,15 +23158,16 @@ button.shortlist-title:hover {
     text-decoration: underline 3px;
     text-underline-offset: 5px;
   }
-  /* The moving indicator is a background, so without this the chosen segment looks like the rest. */
-  .mantine-SegmentedControl-root {
+  /* The moving indicator is a background, so without this the chosen segment looks like the rest.
+     :root lifts these over styled toggles such as .view-mode-toggle. */
+  :root .mantine-SegmentedControl-root {
     border: 1px solid CanvasText;
   }
-  .mantine-SegmentedControl-indicator {
+  :root .mantine-SegmentedControl-indicator {
     forced-color-adjust: none;
     background: Highlight;
   }
-  .mantine-SegmentedControl-label[data-active] {
+  :root .mantine-SegmentedControl-root .mantine-SegmentedControl-label[data-active] {
     forced-color-adjust: none;
     color: HighlightText;
   }

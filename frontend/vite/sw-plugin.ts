@@ -6,6 +6,8 @@ import { build, type Plugin } from 'vite'
 const SHELL_FILES = ['index.html', 'manifest.webmanifest', 'theme-init.js', 'favicon.svg']
 const ASSET = /\.(?:js|css|woff2?|ttf|otf)$/
 const CATALOG = /^catalog-.*\.js$/
+// The Readable font loads only for people who turn it on; the asset cache keeps it once fetched.
+const OPTIONAL = /^atkinson-hyperlegible-/
 
 function list(dir: string): string[] {
   if (!existsSync(dir)) return []
@@ -34,7 +36,7 @@ export function serviceWorker(): Plugin {
         ...list(path.join(outDir, 'icons'))
           .filter((name) => name.endsWith('.png'))
           .map((name) => `/icons/${name}`),
-        ...assets.filter((name) => ASSET.test(name) && !CATALOG.test(name)).map((name) => `/assets/${name}`),
+        ...assets.filter((name) => ASSET.test(name) && !CATALOG.test(name) && !OPTIONAL.test(name)).map((name) => `/assets/${name}`),
       ].sort()
       const catalogs = assets.filter((name) => CATALOG.test(name)).map((name) => `/assets/${name}`)
 
