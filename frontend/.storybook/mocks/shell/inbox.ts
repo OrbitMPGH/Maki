@@ -15,6 +15,7 @@ interface ItemInit {
   chapterId?: number
   url?: string | null
   read?: boolean
+  repeatCount?: number
 }
 
 function item(init: ItemInit): InboxItem {
@@ -30,6 +31,7 @@ function item(init: ItemInit): InboxItem {
     coverUrl: init.seriesId ? cover(init.seriesId) : null,
     createdAt: init.at,
     read: init.read ?? false,
+    repeatCount: init.repeatCount ?? 1,
   } satisfies InboxItem
 }
 
@@ -38,7 +40,7 @@ const title = (id: number) => seriesById(id).title
 /** One of most event kinds, newest first, spread over today, yesterday and older days. */
 export const inboxItems: InboxItem[] = [
   item({ id: 120, type: 'newChapterAvailable', title: `New chapters: ${title(1)}`, body: 'Chapters 142 and 143 are available.', at: minutesAgo(5), seriesId: 1, chapterId: 4201 }),
-  item({ id: 119, type: 'chapterDownloaded', title: `Downloaded: ${title(5)}`, body: 'Chapter 34 is ready to read.', at: minutesAgo(42), seriesId: 5, chapterId: 4120 }),
+  item({ id: 119, type: 'chapterDownloaded', title: `Downloaded: ${title(5)}`, body: '9 chapters are ready to read.', at: minutesAgo(42), seriesId: 5, repeatCount: 3 }),
   item({ id: 118, type: 'downloadFailed', level: 'error', title: `Download failed: ${title(3)}`, body: 'Chapter 89 failed after 5 attempts. The source answered 403.', at: hoursAgo(2), seriesId: 3, chapterId: 4090, url: '/activity' }),
   item({ id: 117, type: 'achievementUnlocked', title: 'Achievement unlocked: Night Owl', body: 'You read for an hour after midnight.', at: hoursAgo(3), url: '/stats' }),
   item({ id: 116, type: 'levelUp', title: 'You reached level 12', body: '350 XP to level 13.', at: hoursAgo(3), url: '/stats', read: true }),

@@ -1286,6 +1286,10 @@ msgstr "{count, plural, one {# unread} other {# unread}}"
 msgid "{count, plural, one {# week} other {# weeks}}"
 msgstr "{count, plural, one {# week} other {# weeks}}"
 
+#: src/components/NotificationBell.tsx
+msgid "{count, plural, one {×#} other {×#}}"
+msgstr "{count, plural, one {×#} other {×#}}"
+
 #: src/components/home/OfflineHome.tsx
 msgid "{count, plural, one {A chapter is saved on this device, but this tab can't open it right now. That usually follows a hard reload: reload the page normally and it will be ready to read.} other {# chapters are saved on this device, but this tab can't open them right now. That usually follows a hard reload: reload the page normally and they will be ready to read.}}"
 msgstr "{count, plural, one {A chapter is saved on this device, but this tab can't open it right now. That usually follows a hard reload: reload the page normally and it will be ready to read.} other {# chapters are saved on this device, but this tab can't open them right now. That usually follows a hard reload: reload the page normally and they will be ready to read.}}"
@@ -1309,6 +1313,10 @@ msgstr "{count, plural, one {Download the # removed chapter again?} other {Downl
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "{count, plural, one {Give to # chapter} other {Give to # chapters}}"
 msgstr "{count, plural, one {Give to # chapter} other {Give to # chapters}}"
+
+#: src/components/NotificationBell.tsx
+msgid "{count, plural, one {Happened # time} other {Happened # times}}"
+msgstr "{count, plural, one {Happened # time} other {Happened # times}}"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "{count, plural, one {Hidden # title} other {Hidden # titles}}"

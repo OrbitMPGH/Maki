@@ -47,6 +47,23 @@ public class InboxControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_feed_says_how_many_events_a_row_stands_for()
+    {
+        var stacked = Seed(_alice, "Stacked");
+        Seed(_alice, "Single");
+        using (var db = _db.NewContext())
+        {
+            db.UserNotifications.IgnoreQueryFilters().Where(n => n.Id == stacked)
+                .ExecuteUpdate(s => s.SetProperty(n => n.RepeatCount, 4));
+        }
+
+        var page = Ok<InboxPageDto>(await Controller(_alice).List());
+
+        Assert.Equal(4, page.Items.Single(i => i.Title == "Stacked").RepeatCount);
+        Assert.Equal(1, page.Items.Single(i => i.Title == "Single").RepeatCount);
+    }
+
+    [Fact]
     public async Task Unread_count_is_per_user()
     {
         Seed(_alice, "Alice one");
