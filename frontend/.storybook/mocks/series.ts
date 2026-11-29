@@ -319,6 +319,7 @@ export const seriesPageHandlers: HttpHandler[] = [
     return entry ? HttpResponse.json(providerDetail(entry.id)) : failWith(404, 'Not found')
   }),
   http.get(api('/recommendations/reviews'), () => HttpResponse.json({ reviews: [], quickTakes: [], unavailable: [] })),
+  http.get(api('/recommendations/reviews/:id'), () => HttpResponse.json({ reviews: [], quickTakes: [], unavailable: [] })),
   http.get(api('/tags'), () => HttpResponse.json(tags)),
   http.get(api('/search/sources'), () => HttpResponse.json(sourceInfos)),
   http.get(api('/upgrade-profiles'), () => HttpResponse.json(upgradeProfiles)),

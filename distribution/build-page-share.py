@@ -5,10 +5,12 @@ how often that series lands on a reader's page. Only the engine can say that, so
 in two steps: the eval harness writes pages for many readers, and this turns them into the artifact.
 
   1. Pages, from the repository root, with MAKI_CONFIG_DIR naming a config dir that holds the
-     PUBLISHED artifacts (taste vectors, co-read graph; EASE at the path you pass) and the dump:
+     PUBLISHED artifacts (taste vectors, feel vectors, co-read graph; EASE at the path you pass) and
+     the dump, once per shelf kind:
        dotnet run distribution/eval-reco-labels.cs -- library --work .artifacts/coread-graph.db \\
          --ease <published ease-table.db> --shelf-status CURRENT --split all --requests 3000 \\
-         --build-pages --dump-picks .artifacts/page-share-pages "pages:commonweight=0"
+         --build-pages --dump-picks .artifacts/page-share-pages/current "pages:commonweight=0"
+     and the same with --shelf-status COMPLETED into .artifacts/page-share-pages/completed.
      No --fold-users: a published table comes from every reader, and --build-pages keeps co-read,
      the taste vectors and EASE on, which library mode otherwise forces off without a fold (the
      numbers that run prints are not results). --build-pages also holds nothing out: each reader's
@@ -18,11 +20,18 @@ in two steps: the eval harness writes pages for many readers, and this turns the
      commonweight=0, because the table
      measures what everybody gets before the penalty acts; built from penalised pages it would hold
      the hub titles lower and the next build would penalise them less. The cap stays at its default.
-     CURRENT shelves, because a table from finished shelves holds the titles everybody gets at 1 to
-     2% and moves nothing (distribution/AGENTS.md, "v8: titles the reader already knows").
-  2. The artifact:
-       python distribution/build-page-share.py --picks .artifacts/page-share-pages/picks-pages-library.tsv \\
-         --out .artifacts/page-share.db
+     Both shelf kinds, because each has hubs of its own: a CURRENT-only table left the titles every
+     finished shelf gets undamped, and that is what held feel vectors back on COMPLETED shelves.
+     The `pages` variant runs the shipped RecommenderTuning, feel vectors and blind-spot lanes
+     included, so the config dir must hold the published feel-vectors.db or the pages describe the
+     text-vector engine.
+  2. The artifact, each title keeping the larger of its two shares:
+       python distribution/build-page-share.py \\
+         --picks .artifacts/page-share-pages/current/picks-pages-library.tsv \\
+         --picks .artifacts/page-share-pages/completed/picks-pages-library.tsv \\
+         --combine max --out .artifacts/page-share.db
+     `--combine pool` (one share over every page) halves the CURRENT hubs and failed the CURRENT
+     gates; it is kept for measurement.
   3. Pack and publish with `graph-artifact.cs pageshare` (publish-graph.ps1 -Kind pageshare).
 
 The share is conditional, as in `eval-overlap.py table`: of the readers who had not already read the
@@ -66,17 +75,9 @@ def training_fold(about):
     return "all"
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--picks", required=True, help="picks-<variant>-library.tsv from --dump-picks")
-    parser.add_argument("--out", required=True)
-    parser.add_argument("--skip", type=int, default=0, help="readers to leave out from the start of the dump")
-    parser.add_argument("--top", type=int, default=40, help="the page: how many leading picks count")
-    parser.add_argument("--min-open", type=int, default=30)
-    parser.add_argument("--min-readers", type=int, default=1000)
-    args = parser.parse_args()
-
-    sidecar = Path(args.picks).with_suffix(".json")
+def read_dump(picks, args, overlap):
+    """One dump's pages and the sidecar that says what made them, refusing a grading run."""
+    sidecar = Path(picks).with_suffix(".json")
     if not sidecar.exists():
         sys.exit(f"error: {sidecar} is missing, so nothing says which readers and artifacts made these pages")
     about = json.loads(sidecar.read_text(encoding="utf-8"))
@@ -84,14 +85,46 @@ def main():
         sys.exit(f"error: {sidecar} does not say the pages excluded each reader's whole shelf. A grading run holds "
                  "part of each shelf out, and a held-out title then counts as a pick for its own reader. "
                  "Dump the pages again with --build-pages.")
+    pages = overlap.load(picks, skip=args.skip, top=args.top)
+    if any(held for _, held, _ in pages):
+        sys.exit(f"error: {picks} holds held-out titles, so it came from a grading run. Dump it with --build-pages.")
+    if len(pages) < args.min_readers:
+        sys.exit(f"error: {picks} has {len(pages)} pages, fewer than --min-readers {args.min_readers}")
+    return pages, about
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--picks", required=True, action="append",
+                        help="picks-<variant>-library.tsv from --dump-picks; once per shelf kind")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--skip", type=int, default=0, help="readers to leave out from the start of each dump")
+    parser.add_argument("--top", type=int, default=40, help="the page: how many leading picks count")
+    parser.add_argument("--min-open", type=int, default=30)
+    parser.add_argument("--min-readers", type=int, default=1000, help="pages each dump must hold")
+    parser.add_argument("--combine", choices=("max", "pool"), default="max",
+                        help="with several dumps: each title's larger share (max) or one share over every page (pool)")
+    args = parser.parse_args()
 
     overlap = overlap_module()
-    pages = overlap.load(args.picks, skip=args.skip, top=args.top)
-    if any(held for _, held, _ in pages):
-        sys.exit(f"error: {args.picks} holds held-out titles, so it came from a grading run. Dump it with --build-pages.")
-    if len(pages) < args.min_readers:
-        sys.exit(f"error: {len(pages)} pages, fewer than --min-readers {args.min_readers}")
-    share = overlap.conditional(pages, min_open=args.min_open)
+    dumps = [read_dump(picks, args, overlap) for picks in args.picks]
+    if len(dumps) == 1:
+        share = overlap.conditional(dumps[0][0], min_open=args.min_open)
+    elif args.combine == "pool":
+        share = overlap.conditional([page for pages, _ in dumps for page in pages], min_open=args.min_open)
+    else:
+        share = overlap.combine_max([overlap.conditional(pages, min_open=args.min_open) for pages, _ in dumps])
+    abouts = [about for _, about in dumps]
+    folds = [training_fold(about) for about in abouts]
+    fold = "all" if all(f == "all" for f in folds) else "; ".join(sorted({f for f in folds if f != "all"}))
+
+    def joined(key):
+        values = []
+        for about in abouts:
+            value = str(about.get(key))
+            if value not in values:
+                values.append(value)
+        return "+".join(values)
 
     out = Path(args.out)
     if out.exists():
@@ -103,27 +136,38 @@ def main():
     conn.execute("CREATE TABLE share (series_id INTEGER PRIMARY KEY, share REAL NOT NULL)")
     conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     conn.executemany("INSERT INTO share VALUES (?, ?)", sorted((int(i), float(s)) for i, s in share.items()))
-    fold = training_fold(about)
     meta = {
         "schemaVersion": "1",
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "trainingFold": fold,
-        "readers": str(len(pages)),
-        "shelfStatus": str(about.get("shelfStatus")),
+        "readers": str(sum(len(pages) for pages, _ in dumps)),
+        "shelfStatus": "+".join(str(about.get("shelfStatus")) for about in abouts),
         "pageDepth": str(args.top),
         "minOpen": str(args.min_open),
-        "engine": str(about.get("variant")),
-        "split": str(about.get("split")),
+        "engine": joined("variant"),
+        "split": joined("split"),
     }
+    if len(dumps) > 1:
+        meta["combine"] = args.combine
     conn.executemany("INSERT INTO meta VALUES (?, ?)", sorted(meta.items()))
     conn.commit()
     conn.execute("VACUUM")
     conn.close()
     if fold != "all":
-        overlap.write_provenance(out, overlap.provenance(args.picks, args.skip))
+        parts = [overlap.provenance(picks, args.skip) for picks in args.picks]
+        about = parts[0] if len(parts) == 1 else {
+            "picks": [part["picks"] for part in parts],
+            "skip": args.skip,
+            "foldUsers": parts[0].get("foldUsers"),
+            "split": parts[0].get("split"),
+            "shelfStatus": meta["shelfStatus"],
+            "combine": args.combine,
+            "readerIds": sorted({r for part in parts for r in part.get("readerIds", [])}),
+        }
+        overlap.write_provenance(out, about)
 
     top = sorted(share.items(), key=lambda kv: -kv[1])[:5]
-    print(f"{len(share)} series from {len(pages)} pages written to {out}")
+    print(f"{len(share)} series from {meta['readers']} pages ({meta['shelfStatus']}) written to {out}")
     print(f"trainingFold: {fold}" + ("" if fold == "all" else "  (evaluation build: not publishable)"))
     print("highest shares: " + ", ".join(f"{i} {s:.3f}" for i, s in top))
 

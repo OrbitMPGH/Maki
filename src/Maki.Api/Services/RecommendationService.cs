@@ -60,7 +60,9 @@ public class RecommendationService(
     ILogger<RecommendationService> logger,
     KnownTitleTuning? knownTitles = null,
     Maki.Metadata.PageShare.PageShareCache? pageShareCache = null,
-    Maki.Metadata.Ease.EaseCache? easeCache = null)
+    Maki.Metadata.Ease.EaseCache? easeCache = null,
+    Maki.Metadata.Feel.FeelVectorOptions? feelOptions = null,
+    Maki.Metadata.PageShare.FeelPageShare? feelPageShare = null)
 {
     private readonly KnownTitleTuning _known = knownTitles ?? KnownTitleTuning.Default;
 
@@ -248,10 +250,18 @@ public class RecommendationService(
         var tasteVectors = await TasteEnabledAsync(ct);
         var ease = await EaseEnabledAsync(ct);
         var pageShare = await PageShareEnabledAsync(ct);
+        var feelVectors = await FeelEnabledAsync(ct);
         // The table's generation, not just the switch: a pool built before the first download (or
         // against a replaced table) must not be served for twelve hours, and the pool version
         // derived from this key tells a reader paging the old pool to start over.
-        var pageShareKey = pageShare ? $"1.{pageShareCache?.Generation ?? 0}" : "0";
+        var pageShareKey = pageShare ? $"1.{pageShareCache?.Generation ?? 0}.{feelPageShare?.Cache.Generation ?? 0}" : "0";
+        // The feel file's stamp for the same reason: installing it changes every pool's ranking.
+        var feelKey = feelVectors ? $"1.{FeelArtifactStamp()}" : "0";
+        // Read before the build, like every part of the key: a taste or feel install (or an index
+        // swap) that lands while the pool builds bumps it, so the pool is stored under the old
+        // value and the next request misses. Unlike the index stamp it is readable while the index
+        // is idle-unloaded.
+        var indexGeneration = semantic.IndexGeneration;
         // Keyed on the inputs, not on who asked. The seed list already carries everything personal
         // that reaches the pool (root-folder visibility, the content ceiling and ignored sources
         // all narrow it before it gets here), so two readers with the same seeds want the same
@@ -280,7 +290,7 @@ public class RecommendationService(
                       $"|o:{request.Obscurity:F2}|d:{request.Diversity:F2}|w:{weightKey}" +
                       $"|g:{(coGraph ? 1 : 0)}|c:{(coRead ? 1 : 0)}|t:{(tasteVectors ? 1 : 0)}" +
                       $"|e:{(ease ? $"1.{easeCache?.Generation ?? 0}" : "0")}|p:{pageShareKey}|a:{avoidKey}|k:{demoteKey}|x:{knownKey}" +
-                      $"|l:{(lanes ? 1 : 0)}";
+                      $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|ix:{indexGeneration}";
 
         var forceRestart = false;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -289,7 +299,7 @@ public class RecommendationService(
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{baseKey}|dump:{dumpStamp}")));
             var pool = await GetOrBuildPoolAsync(
                 key, origin, request.Refresh && attempt == 0, seeds, libraryIds, filters, request,
-                seedWeight, snapshot.Avoided, coGraph, coRead, tasteVectors, ease, pageShare, lanes,
+                seedWeight, snapshot.Avoided, coGraph, coRead, tasteVectors, ease, pageShare, lanes, feelVectors,
                 demote, knownExcluded, dumpStamp, ct);
 
             // Keyed on inputs (including dump stamp), process instance, and this build's monotonic id,
@@ -421,7 +431,7 @@ public class RecommendationService(
         string key, PoolOrigin origin, bool refresh, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request,
         IReadOnlyDictionary<long, double> seedWeight, IReadOnlyDictionary<long, double> avoided,
-        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes,
+        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors,
         IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> knownExcluded, string dumpStamp,
         CancellationToken ct)
     {
@@ -444,7 +454,7 @@ public class RecommendationService(
                     var created = new PoolBuild();
                     created.Task = Task.Run(() => BuildPoolAsync(
                         key, created, origin, seeds, libraryIds, filters, request, seedWeight, avoided,
-                        coGraph, coRead, tasteVectors, ease, pageShare, lanes, demote, knownExcluded, dumpStamp));
+                        coGraph, coRead, tasteVectors, ease, pageShare, lanes, feelVectors, demote, knownExcluded, dumpStamp));
                     _building[key] = created;
                     build = created;
                 }
@@ -482,7 +492,7 @@ public class RecommendationService(
         string key, PoolBuild self, PoolOrigin origin, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request,
         IReadOnlyDictionary<long, double> seedWeight, IReadOnlyDictionary<long, double> avoided,
-        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes,
+        bool coGraph, bool coRead, bool tasteVectors, bool ease, bool pageShare, bool lanes, bool feelVectors,
         IReadOnlyDictionary<long, double> demote, IReadOnlySet<long> known, string dumpStamp)
     {
         var entered = false;
@@ -521,7 +531,7 @@ public class RecommendationService(
                     avoided.Count > 0 ? avoided : null, request.Diversity,
                     coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                     demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
-                    stampFranchises: true, ct: CancellationToken.None);
+                    stampFranchises: true, feel: feelVectors ? null : false, ct: CancellationToken.None);
                 if (compact.Picks.Count > 0)
                 {
                     var picks = compact.Picks;
@@ -561,7 +571,7 @@ public class RecommendationService(
                     avoided.Count > 0 ? avoided : null, request.Diversity,
                     coGraph: coGraph, coRead: coRead, taste: tasteVectors, ease: ease,
                     demote: demote.Count > 0 ? demote : null, common: pageShare, lanes: lanes,
-                    ct: CancellationToken.None)
+                    feel: feelVectors ? null : false, ct: CancellationToken.None)
                 : [];
             var mode = similar.Count > 0 ? "semantic" : "genre";
             if (similar.Count == 0)
@@ -797,6 +807,34 @@ public class RecommendationService(
     {
         var value = await settings.GetAsync(SettingKeys.RecommendationsPageShare, ct);
         return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The same, for feel vectors (<c>recommendations.feelvectors</c>, shared with the series page's
+    /// "More like this"). On leaves the choice to <see cref="RecommenderTuning.UseFeelVectors"/>;
+    /// off forces the text vectors.
+    /// </summary>
+    private async Task<bool> FeelEnabledAsync(CancellationToken ct)
+    {
+        var value = await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct);
+        return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The installed feel file's write time and length, or "none". Read from the file rather than
+    /// <see cref="VectorIndexCache.Stamp"/>, which is null whenever the index is idle-unloaded and
+    /// would change the key on every reload.
+    /// </summary>
+    private string FeelArtifactStamp()
+    {
+        var path = feelOptions?.DatabasePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return "none";
+        }
+
+        var file = new FileInfo(path);
+        return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}.{file.Length}" : "none";
     }
 
     private static string FilterKey(RecommendationFilters f) =>

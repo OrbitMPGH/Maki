@@ -31,7 +31,8 @@ public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove)
 /// </para>
 /// <para>
 /// Built once per dump file and kept until the file changes, the same stamp the catalogue indexes
-/// use. One scan of the browse table, a few hundred milliseconds on the full dump.
+/// use. One scan of the browse table, a few hundred milliseconds on the full dump, run by
+/// <c>ScoreStandingsWarmJob</c> after startup and after a dump install so a detail card never waits on it.
 /// </para>
 /// </summary>
 public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize)
@@ -74,6 +75,9 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         var below = LowerBound(sorted, score);
         return new ScoreStanding(group, sorted.Length, 100.0 * below / sorted.Length, snapshot.Histograms[group]);
     }
+
+    /// <summary>Builds the snapshot ahead of the first detail card; a no-op while it is current.</summary>
+    public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct);
 
     public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default)
     {
@@ -140,8 +144,10 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
             conn.Open();
             var source = MangaBakaDumpService.BrowseSource(conn);
             using var cmd = conn.CreateCommand();
+            // Without NOT INDEXED the planner walks the partial title index and reads each row by id,
+            // random reads across the table that take seconds on a cold disk. Storage order is one pass.
             cmd.CommandText = $"""
-                SELECT type, rating, popularity_type_current FROM {source}
+                SELECT type, rating, popularity_type_current FROM {source} NOT INDEXED
                 WHERE state = 'active' AND type IS NOT NULL AND type != 'novel'
                   AND rating IS NOT NULL AND popularity_type_current IS NOT NULL
                 """;

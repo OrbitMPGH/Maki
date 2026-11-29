@@ -177,6 +177,7 @@ export const discoverHandlers: HttpHandler[] = [
   http.get(api('/recommendations/tags'), () => HttpResponse.json(tagOptions)),
   http.get(api('/recommendations/detail/:id'), ({ params }) => HttpResponse.json(detailFor(String(params.id)))),
   http.get(api('/recommendations/reviews'), () => HttpResponse.json(seriesReviews)),
+  http.get(api('/recommendations/reviews/:id'), () => HttpResponse.json(seriesReviews)),
 
   http.get(api('/recommendations/taste-profile'), () => HttpResponse.json(tasteProfile)),
   http.get(api('/recommendations/taste-insights'), () => HttpResponse.json(tasteInsights)),
@@ -302,6 +303,7 @@ export const discoverPageHandlers: HttpHandler[] = [
   // The series mock registers its own detail and reviews globally, ahead of this file.
   http.get(api('/recommendations/detail/:id'), ({ params }) => HttpResponse.json(detailFor(String(params.id)))),
   http.get(api('/recommendations/reviews'), () => HttpResponse.json(seriesReviews)),
+  http.get(api('/recommendations/reviews/:id'), () => HttpResponse.json(seriesReviews)),
   http.get(api('/series'), () => HttpResponse.json(librarySeries)),
   http.post(api('/series'), () =>
     HttpResponse.json({ ...librarySeries[0], id: 77, warnings: [] } satisfies SeriesDto & { warnings: string[] }),

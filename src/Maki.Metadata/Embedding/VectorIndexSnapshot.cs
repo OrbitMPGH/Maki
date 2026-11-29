@@ -18,7 +18,8 @@ internal sealed record VectorIndexParts(
     Dictionary<string, int> Genres,
     string[] AuthorsById,
     Dictionary<string, byte> ContentRatings,
-    TasteLayer? Taste = null);
+    TasteLayer? Taste = null,
+    TasteLayer? Feel = null);
 
 /// <summary>
 /// The built search vector index on disk (<see cref="SnapshotFile"/>), so a reload after an idle
@@ -28,7 +29,7 @@ internal sealed record VectorIndexParts(
 /// </summary>
 internal static class VectorIndexSnapshot
 {
-    private const ulong Magic = 0x3158444E4B49414D; // "MAKINDX1"
+    private const ulong Magic = 0x3258444E4B49414D; // "MAKINDX2"
 
     public static void Write(string path, string key, VectorIndexParts parts) => Save(path, Magic, key, writer =>
     {
@@ -72,6 +73,15 @@ internal static class VectorIndexSnapshot
             WriteArray(writer, taste.Slots.Span);
             WriteArray(writer, taste.Data.Span);
             WriteArray(writer, taste.Scales.Span);
+        }
+
+        writer.Write(parts.Feel is not null);
+        if (parts.Feel is { } feel)
+        {
+            writer.Write(feel.Dimensions);
+            WriteArray(writer, feel.Slots.Span);
+            WriteArray(writer, feel.Data.Span);
+            WriteArray(writer, feel.Scales.Span);
         }
     });
 
@@ -121,6 +131,21 @@ internal static class VectorIndexSnapshot
             taste = new TasteLayer(slots, tasteData, tasteScales, tasteDimensions);
         }
 
+        TasteLayer? feel = null;
+        if (reader.ReadBoolean())
+        {
+            var feelDimensions = reader.ReadInt32();
+            var slots = ReadArray<int>(reader);
+            var feelData = ReadArray<sbyte>(reader);
+            var feelScales = ReadArray<float>(reader);
+            if (feelDimensions <= 0 || slots.Length != rows || feelData.Length != (long)feelScales.Length * feelDimensions)
+            {
+                return null;
+            }
+
+            feel = new TasteLayer(slots, feelData, feelScales, feelDimensions);
+        }
+
         if (ids.Length != rows || scales.Length != rows || years.Length != rows || ratings.Length != rows
             || chapters.Length != rows || types.Length != rows || statuses.Length != rows
             || popularity.Length != rows || contentRatings.Length != rows
@@ -136,7 +161,7 @@ internal static class VectorIndexSnapshot
             new VectorIndexColumns(
                 years, ratings, chapters, types, statuses, genres, authors, artists, popularity, tags,
                 contentRatings, [], startDays),
-            typeIds, statusIds, genreIds, authorsById, contentRatingIds, taste);
+            typeIds, statusIds, genreIds, authorsById, contentRatingIds, taste, feel);
     });
 
     private static void Jagged(BinaryWriter writer, JaggedInts column)

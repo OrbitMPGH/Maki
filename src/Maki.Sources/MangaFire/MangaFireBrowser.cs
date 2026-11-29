@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Maki.Core;
 using Maki.Core.Configuration;
 using Maki.Core.Http.Proxy;
@@ -23,11 +24,15 @@ namespace Maki.Sources.MangaFire;
 /// response back off the network. That is what this class does, matching how upstream Tachiyomi
 /// extensions solve it (a WebView).
 ///
+/// Since the <c>/api/v2</c> move the answers are encrypted too (<c>x-enc: 1</c>). The site imports
+/// the AES key through <c>crypto.subtle.importKey</c>; <see cref="CaptureKeyScript"/> keeps a copy
+/// on the page, and <see cref="ReadBodyAsync"/> decrypts each body with it (<see cref="MangaFireCipher"/>).
+///
 /// Cloudflare clearance is reused from <see cref="ChallengeAwareFetcher"/> (FlareSolverr already
 /// solves it), so Chromium starts past the challenge. All calls are serialised through one context;
 /// image/media/font loads are aborted since only the JSON responses matter.
 /// </summary>
-public sealed class MangaFireBrowser(
+public sealed partial class MangaFireBrowser(
     ChallengeAwareFetcher fetcher,
     IAppSettings settings,
     HeadlessBrowserLauncher launcher,
@@ -39,7 +44,8 @@ public sealed class MangaFireBrowser(
     private const int NavTimeoutMs = 45_000;
     private const int ResponseTimeoutMs = 30_000;
     private const int PageResponseTimeoutMs = 12_000;
-    private const int TrackerRowTimeoutMs = 8_000;
+    private const int KeyWaitMs = 3_000;
+    private const string KeyProperty = "__makiMfKey";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IBrowser? _browser;
@@ -120,7 +126,7 @@ public sealed class MangaFireBrowser(
         }
     }
 
-    /// <summary>Search-results JSON for a keyword (the <c>/api/titles?keyword=…</c> payload).</summary>
+    /// <summary>Search-results JSON for a keyword (the <c>/api/v2/titles?keyword=…</c> payload).</summary>
     public Task<string> SearchAsync(string keyword, CancellationToken ct) =>
         CaptureAsync(
             $"{BaseUrl}/browse?keyword={Uri.EscapeDataString(keyword)}",
@@ -132,12 +138,11 @@ public sealed class MangaFireBrowser(
     /// rename of the endpoint (it has moved before) doesn't turn every search into a 30-second timeout;
     /// nothing else on that page carries <c>keyword=</c>.
     /// </summary>
-    private static bool IsSearchUrl(string url) =>
-        url.Contains("/api/", StringComparison.Ordinal) &&
-        (url.Contains("/api/titles?", StringComparison.Ordinal) ||
-         url.Contains("keyword=", StringComparison.Ordinal));
+    internal static bool IsSearchUrl(string url) =>
+        ApiRoute(url) is { } route &&
+        (route == "titles" || url.Contains("keyword=", StringComparison.Ordinal));
 
-    /// <summary>Series-detail JSON (the <c>/api/titles/{hid}</c> payload).</summary>
+    /// <summary>Series-detail JSON (the <c>/api/v2/titles/{hid}</c> payload).</summary>
     public Task<string> SeriesAsync(string seriesId, CancellationToken ct)
     {
         var hid = HidFrom(seriesId);
@@ -147,11 +152,11 @@ public sealed class MangaFireBrowser(
             ct);
     }
 
-    /// <summary>Chapter-pages JSON (the <c>/api/chapters/{id}</c> payload) via a reader navigation.</summary>
+    /// <summary>Chapter-pages JSON (the <c>/api/v2/chapters/{id}</c> payload) via a reader navigation.</summary>
     public Task<string> PagesAsync(string seriesId, string chapterId, CancellationToken ct) =>
         CaptureAsync(
             $"{BaseUrl}/title/{seriesId}/chapter/{chapterId}",
-            url => url.Contains($"/api/chapters/{chapterId}", StringComparison.Ordinal),
+            url => IsPagesUrl(url, chapterId),
             ct);
 
     /// <summary>
@@ -190,9 +195,10 @@ public sealed class MangaFireBrowser(
         {
             return await WithPageAsync(async page =>
             {
-                var items = new Dictionary<long, string>();
+                var items = new Dictionary<string, string>();
                 var pageItems = new List<string>();
                 int? lastPage = null;
+                string? listLanguage = null;
 
                 async Task CollectAsync(IResponse response)
                 {
@@ -207,24 +213,31 @@ public sealed class MangaFireBrowser(
                         throw new ChallengeException();
                     }
 
-                    using var doc = JsonDocument.Parse(await BrowserSupport.ReadTextAsync(response, ct));
+                    using var doc = JsonDocument.Parse(await ReadBodyAsync(page, response, ct));
                     var root = doc.RootElement;
-                    if (root.TryGetProperty("items", out var arr))
+                    if (root.TryGetProperty("data", out var arr) || root.TryGetProperty("items", out arr))
                     {
                         foreach (var item in arr.EnumerateArray())
                         {
                             if (item.TryGetProperty("id", out var id))
                             {
                                 var text = item.GetRawText();
-                                items[id.GetInt64()] = text;
+                                items[id.ValueKind == JsonValueKind.String ? id.GetString()! : id.GetRawText()] = text;
                                 pageItems.Add(text);
                             }
                         }
                     }
 
-                    if (root.TryGetProperty("meta", out var meta) && meta.TryGetProperty("lastPage", out var lp))
+                    if (root.TryGetProperty("meta", out var meta))
                     {
-                        lastPage = lp.GetInt32();
+                        if (meta.TryGetProperty("last_page", out var lp) || meta.TryGetProperty("lastPage", out lp))
+                        {
+                            lastPage = lp.GetInt32();
+                        }
+
+                        listLanguage = meta.TryGetProperty("language", out var ml) && ml.ValueKind == JsonValueKind.String
+                            ? ml.GetString()
+                            : null;
                     }
                 }
 
@@ -233,15 +246,14 @@ public sealed class MangaFireBrowser(
                 await CollectAsync(firstResponse);
 
                 // let the chapter list + toolbar paint and bring them on-screen before driving them
-                await ScrollIntoViewAsync(page, ".title-detail__chapters", 8000, ct);
+                await ScrollIntoViewAsync(page, "section.chapters, .title-detail__chapters", 8000, ct);
 
                 await Task.Delay(500, ct);
 
-                var loadedLanguage = QueryParam(firstResponse.Url, "language") ?? string.Empty;
-                // An empty language on the loaded list already *is* the "All" view, so asking to
-                // switch to it would wait for a response that never comes and time out.
-                var alreadyLoaded = language.Equals(loadedLanguage, StringComparison.OrdinalIgnoreCase) ||
-                    (language.Equals(AllLanguages, StringComparison.OrdinalIgnoreCase) && loadedLanguage.Length == 0);
+                // The first request carries no language parameter; the list's meta block says which
+                // language the site picked.
+                var loadedLanguage = listLanguage ?? QueryParam(firstResponse.Url, "language") ?? string.Empty;
+                var alreadyLoaded = language.Equals(loadedLanguage, StringComparison.OrdinalIgnoreCase);
                 var languageMatched = alreadyLoaded;
                 if (!string.IsNullOrWhiteSpace(language) && !alreadyLoaded)
                 {
@@ -310,49 +322,6 @@ public sealed class MangaFireBrowser(
         }
     }
 
-    /// <summary>
-    /// Outbound links on a title page. The tracker row (MyAnimeList/AniList/MangaUpdates/MangaDex) is
-    /// rendered from the detail payload but isn't in it, so unlike every other call here this reads the
-    /// DOM rather than a captured API response.
-    /// </summary>
-    public async Task<IReadOnlyList<string>> ExternalLinksAsync(string seriesId, CancellationToken ct)
-    {
-        await _gate.WaitAsync(ct);
-        try
-        {
-            return await WithPageAsync(async page =>
-            {
-                var response = await page.GoToAsync($"{BaseUrl}/title/{seriesId}", Navigation(ct));
-
-                if (response?.Status == HttpStatusCode.Forbidden || await ClassifyAsync(page) is not PageVerdict.Unknown)
-                {
-                    throw new ChallengeException();
-                }
-
-                // The row is painted once the SPA's detail call resolves. A title that genuinely links
-                // nowhere never paints one, so a timeout here is an ordinary outcome, not a failure:
-                // fall through and return whatever links the page does have.
-                try
-                {
-                    await page.WaitForSelectorAsync(
-                        ".title-detail__trackers a[href]",
-                        new WaitForSelectorOptions { Visible = true, Timeout = TrackerRowTimeoutMs });
-                }
-                catch (Exception ex) when ((ex is PuppeteerException or TimeoutException) && !ct.IsCancellationRequested)
-                {
-                    // no tracker row on this title
-                }
-
-                return (IReadOnlyList<string>)await page.EvaluateExpressionAsync<string[]>(
-                    "[...document.querySelectorAll('a[href]')].map(e => e.href)");
-            }, ct);
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
     /// <summary>Navigate <paramref name="navUrl"/> and return the first response body whose URL matches.</summary>
     private async Task<string> CaptureAsync(string navUrl, Func<string, bool> matches, CancellationToken ct)
     {
@@ -363,7 +332,7 @@ public sealed class MangaFireBrowser(
             {
                 var wait = page.WaitForResponseAsync(r => matches(r.Url), Wait(ResponseTimeoutMs, ct));
                 var response = await NavigateAndCaptureAsync(page, wait, navUrl, ct);
-                return await BrowserSupport.ReadTextAsync(response, ct);
+                return await ReadBodyAsync(page, response, ct);
             }, ct);
         }
         finally
@@ -476,6 +445,7 @@ public sealed class MangaFireBrowser(
             BrowserSupport.ClientHintsFor(session.UserAgent),
             [
                 BrowserSupport.HideWebDriver,
+                CaptureKeyScript,
                 // The site remembers the last chapter-list language/filter in web storage, and the
                 // context is shared across every series we scrape, so a title would otherwise load
                 // carrying the previous title's selection, which desynchronises the pager mid-walk.
@@ -501,7 +471,7 @@ public sealed class MangaFireBrowser(
     }
 
     /// <summary>
-    /// MangaFire language codes to the label its "Lang" dropdown shows (minus the flag emoji).
+    /// MangaFire language codes to the label its language dropdown shows (minus the flag).
     /// Only the codes seen in the wild are certain (en, es-la, pt-br); the rest follow the same
     /// English-name convention and cost nothing when wrong: an unmatched code falls back to "All".
     /// </summary>
@@ -554,7 +524,9 @@ public sealed class MangaFireBrowser(
             Wait(PageResponseTimeoutMs, ct));
 
         var label = LanguageLabels.GetValueOrDefault(wanted);
-        if ((label == null || !await ClickMenuItemAsync(page, label)) && !await ClickMenuItemAsync(page, "All"))
+        if ((label == null || !await ClickMenuItemAsync(page, label)) &&
+            !await ClickMenuItemAsync(page, "All languages") &&
+            !await ClickMenuItemAsync(page, "All"))
         {
             return null;
         }
@@ -569,7 +541,10 @@ public sealed class MangaFireBrowser(
         }
     }
 
-    /// <summary>Clicks the open dropdown's item whose label (flag emoji stripped) equals <paramref name="label"/>.</summary>
+    /// <summary>
+    /// Clicks the open dropdown's item whose label (flag emoji stripped) equals <paramref name="label"/>.
+    /// The options act on the press, not on a bare <c>click</c> event, so the whole pointer sequence is sent.
+    /// </summary>
     private static async Task<bool> ClickMenuItemAsync(IPage page, string label) =>
         await page.EvaluateFunctionAsync<bool>(ClickMenuItemScript, label);
 
@@ -577,22 +552,34 @@ public sealed class MangaFireBrowser(
         """
         (label) => {
           const norm = s => (s || '').replace(/[^A-Za-z()\s-]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-          const items = [...document.querySelectorAll('.dropdown__menu button, .dropdown__menu [role=menuitem]')];
+          const items = [...document.querySelectorAll(
+            '.dropdown__menu button, .dropdown__menu [role=menuitem], .dropdown__menu [role=option]')];
           const target = items.find(e => norm(e.textContent) === norm(label));
           if (!target) return false;
-          target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          const init = { bubbles: true, cancelable: true, composed: true, button: 0 };
+          target.dispatchEvent(new PointerEvent('pointerdown', init));
+          target.dispatchEvent(new MouseEvent('mousedown', init));
+          target.dispatchEvent(new PointerEvent('pointerup', init));
+          target.dispatchEvent(new MouseEvent('mouseup', init));
+          target.dispatchEvent(new MouseEvent('click', init));
           return true;
         }
         """;
 
-    /// <summary>Opens the "Lang" dropdown: the first <c>button.select</c> whose text contains "lang",
-    /// as <c>Locator(HasText)</c> matched it.</summary>
+    /// <summary>
+    /// Opens the language dropdown: the toggle labelled "Language: …", or on the older layout the first
+    /// <c>button.select</c> whose text contains "lang". A menu already open is left open.
+    /// </summary>
     internal const string OpenLanguageMenuScript =
         """
         () => {
-          const menu = [...document.querySelectorAll('button.select')]
-            .find(b => (b.textContent || '').toLowerCase().includes('lang'));
+          const menu =
+            [...document.querySelectorAll('button[aria-label]')]
+              .find(b => b.getAttribute('aria-label').trim().toLowerCase().startsWith('language')) ||
+            [...document.querySelectorAll('button.select')]
+              .find(b => (b.textContent || '').toLowerCase().includes('lang'));
           if (!menu) return false;
+          if (menu.getAttribute('aria-expanded') === 'true') return true;
           menu.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
           return true;
         }
@@ -647,9 +634,9 @@ public sealed class MangaFireBrowser(
           const roleButtons = [...document.querySelectorAll(
             'button:not([role]), [role=button], input[type=button]:not([role]), input[type=submit]:not([role]), input[type=reset]:not([role])')];
           const candidates = [
-            document.querySelector("[class*=pager] button[aria-label='Next page']"),
+            document.querySelector(".pagination button[aria-label='Next page'], [class*=pager] button[aria-label='Next page']"),
             roleButtons.find(b => !hiddenFromAria(b) && accessibleName(b).replace(/\s+/g, ' ').toLowerCase().includes('next page')),
-            [...document.querySelectorAll('[class*=pager] button')].find(b => text(b) === String(pageNo)),
+            [...document.querySelectorAll('.pagination button, [class*=pager] button')].find(b => text(b) === String(pageNo)),
           ];
           for (const target of candidates) {
             if (!usable(target)) continue;
@@ -678,7 +665,7 @@ public sealed class MangaFireBrowser(
             }
 
             // pager may be mid-render (element unstable/absent); the candidate sweep below reports the real outcome
-            await ScrollIntoViewAsync(page, "[class*=pager]", 3000, ct);
+            await ScrollIntoViewAsync(page, ".pagination, [class*=pager]", 3000, ct);
 
             try
             {
@@ -724,14 +711,104 @@ public sealed class MangaFireBrowser(
         CancellationToken = ct,
     };
 
-    private static bool IsChaptersUrl(string url) =>
-        url.Contains("/api/titles/", StringComparison.Ordinal) &&
-        url.Contains("/chapters", StringComparison.Ordinal);
+    /// <summary>
+    /// The path after <c>/api/</c> without a version segment (<c>/api/v2/titles/x</c> reads
+    /// <c>titles/x</c>), or null for anything that is not an API call. The site has moved its
+    /// endpoints before.
+    /// </summary>
+    internal static string? ApiRoute(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
 
-    private static bool IsDetailUrl(string url, string hid) =>
-        url.Contains($"/api/titles/{hid}", StringComparison.Ordinal) &&
-        !url.Contains("/chapters", StringComparison.Ordinal) &&
-        !url.Contains("/volumes", StringComparison.Ordinal);
+        var path = uri.AbsolutePath;
+        var match = ApiPrefix().Match(path);
+        return match.Success ? path[match.Length..].TrimEnd('/') : null;
+    }
+
+    [GeneratedRegex(@"^/api/(?:v\d+/)?")]
+    private static partial Regex ApiPrefix();
+
+    internal static bool IsChaptersUrl(string url) =>
+        ApiRoute(url) is { } route &&
+        route.StartsWith("titles/", StringComparison.Ordinal) &&
+        route.EndsWith("/chapters", StringComparison.Ordinal);
+
+    internal static bool IsDetailUrl(string url, string hid) => ApiRoute(url) == $"titles/{hid}";
+
+    internal static bool IsPagesUrl(string url, string chapterId) => ApiRoute(url) == $"chapters/{chapterId}";
+
+    /// <summary>
+    /// Keeps a copy of the AES key the site imports for its encrypted answers. The wrapper is a
+    /// <c>Proxy</c>, so the function still prints as native code.
+    /// </summary>
+    internal const string CaptureKeyScript =
+        $$"""
+        (() => {
+          try {
+            const proto = SubtleCrypto.prototype;
+            proto.importKey = new Proxy(proto.importKey, {
+              apply(target, self, args) {
+                try {
+                  const [format, data, algorithm] = args;
+                  const name = typeof algorithm === 'string' ? algorithm : algorithm && algorithm.name;
+                  if (format === 'raw' && String(name).toUpperCase() === 'AES-GCM') {
+                    const bytes = ArrayBuffer.isView(data)
+                      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+                      : new Uint8Array(data);
+                    let text = '';
+                    for (const b of bytes) text += String.fromCharCode(b);
+                    Object.defineProperty(window, '{{KeyProperty}}',
+                      { value: btoa(text), configurable: true, writable: true, enumerable: false });
+                  }
+                } catch (e) { }
+                return Reflect.apply(target, self, args);
+              }
+            });
+          } catch (e) { }
+        })();
+        """;
+
+    /// <summary>
+    /// A response body as text, decrypted with the key the page imported when the site marked it
+    /// encrypted.
+    /// </summary>
+    private static async Task<string> ReadBodyAsync(IPage page, IResponse response, CancellationToken ct)
+    {
+        var encrypted = response.Headers.Any(h =>
+            h.Key.Equals("x-enc", StringComparison.OrdinalIgnoreCase) && h.Value.Trim() == "1");
+        if (!encrypted)
+        {
+            return await BrowserSupport.ReadTextAsync(response, ct);
+        }
+
+        var body = await BrowserSupport.ReadBytesAsync(response, ct);
+        return MangaFireCipher.Decrypt(body, await ResponseKeyAsync(page, ct));
+    }
+
+    /// <summary>The site imports the key before its first API call, so this rarely waits.</summary>
+    private static async Task<byte[]> ResponseKeyAsync(IPage page, CancellationToken ct)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            var key = await page.EvaluateExpressionAsync<string?>($"window.{KeyProperty} ?? null");
+            if (!string.IsNullOrEmpty(key))
+            {
+                return Convert.FromBase64String(key);
+            }
+
+            if (Stopwatch.GetElapsedTime(started).TotalMilliseconds > KeyWaitMs)
+            {
+                throw new InvalidOperationException(
+                    "MangaFire: the response was encrypted but the page never imported a key Maki could read.");
+            }
+
+            await Task.Delay(100, ct);
+        }
+    }
 
     private static string? QueryParam(string url, string key)
     {

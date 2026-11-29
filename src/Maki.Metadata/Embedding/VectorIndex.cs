@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Runtime.CompilerServices;
 using Maki.Core.Recommendations;
 using Maki.Metadata.MangaBaka;
 
@@ -208,6 +209,64 @@ public sealed class TasteLayer
 }
 
 /// <summary>
+/// An affine map from text cosines onto the feel scale: <c>Offset + Slope * text</c>, fitted so the
+/// mapped values have the mean and spread the feel cosines have over the same sample. It keeps a
+/// row with no feel vector rankable in a feel-space request: what carries over is how unusually
+/// close the row is in text, which is what fusion, the cosine floor and the avoid floor read.
+/// </summary>
+public readonly record struct SpaceMap(float Offset, float Slope)
+{
+    /// <summary>Rows (or row pairs) a map is measured on.</summary>
+    public const int SampleSize = 1024;
+
+    /// <summary>Below this many measurements a map says nothing and the identity stands.</summary>
+    public const int MinSample = 32;
+
+    public static SpaceMap Identity => new(0, 1);
+
+    public float Apply(float text) => Math.Clamp(Offset + (Slope * text), -1f, 1f);
+
+    /// <summary>Running sums for one map.</summary>
+    public sealed class Builder
+    {
+        private int _n;
+        private double _text;
+        private double _textSq;
+        private double _feel;
+        private double _feelSq;
+
+        public void Add(float text, float feel)
+        {
+            _n++;
+            _text += text;
+            _textSq += (double)text * text;
+            _feel += feel;
+            _feelSq += (double)feel * feel;
+        }
+
+        public SpaceMap Build()
+        {
+            if (_n < MinSample)
+            {
+                return Identity;
+            }
+
+            var textMean = _text / _n;
+            var feelMean = _feel / _n;
+            var textSd = Math.Sqrt(Math.Max(0, (_textSq / _n) - (textMean * textMean)));
+            var feelSd = Math.Sqrt(Math.Max(0, (_feelSq / _n) - (feelMean * feelMean)));
+            if (textSd < 1e-6)
+            {
+                return new SpaceMap((float)feelMean, 0);
+            }
+
+            var slope = feelSd / textSd;
+            return new SpaceMap((float)(feelMean - (slope * textMean)), (float)slope);
+        }
+    }
+}
+
+/// <summary>
 /// The whole embedding index, in memory, laid out for a linear scan: every candidate's vector
 /// int8-quantized into one flat array (<see cref="EmbeddingMath.Quantize"/>) plus the handful of
 /// dump columns the filters and the hybrid scorer need. Both natural-language search and the
@@ -239,7 +298,8 @@ public sealed class VectorIndex(
     VectorIndexColumns columns,
     VectorIndexVocabularies vocabularies,
     TasteLayer? taste = null,
-    Func<int[]>? franchiseLoader = null)
+    Func<int[]>? franchiseLoader = null,
+    TasteLayer? feel = null)
 {
     /// <summary>Sentinel for a column the dump left null (or unparseable), used by years/chapters/popularity.</summary>
     public const int Unknown = -1;
@@ -262,7 +322,8 @@ public sealed class VectorIndex(
         VectorIndexColumns columns,
         VectorIndexVocabularies vocabularies,
         TasteLayer? taste = null,
-        Func<int[]>? franchiseLoader = null)
+        Func<int[]>? franchiseLoader = null,
+        TasteLayer? feel = null)
     {
         var stride = EmbeddingMath.PackedStride(dimensions);
         var packed = new byte[(long)ids.Length * stride];
@@ -276,7 +337,7 @@ public sealed class VectorIndex(
         }
 
         return new VectorIndex(
-            ids, packed, packedScales, dimensions, columns, vocabularies, taste, franchiseLoader);
+            ids, packed, packedScales, dimensions, columns, vocabularies, taste, franchiseLoader, feel);
     }
 
     // Null when the ids are sorted, which is how the cache builds them: a binary search over the id
@@ -573,6 +634,132 @@ public sealed class VectorIndex(
         var levels = taste.VectorAt(row);
         var scale = taste.ScaleAt(row);
         for (var d = 0; d < taste.Dimensions; d++)
+        {
+            vec[d] = levels[d] * scale;
+        }
+
+        return vec;
+    }
+
+    /// <summary>
+    /// Optional recommendation-only contrastive feel vectors, row-aligned to this index, or null when
+    /// no feel-vectors.db artifact is installed. Search never reads this layer.
+    /// </summary>
+    public TasteLayer? Feel => feel;
+
+    /// <summary>True when this row has a recommendation-only feel vector.</summary>
+    public bool HasFeelAt(int row) => feel is not null && feel.Has(row);
+
+    /// <summary>Cosine of one row's feel vector against a query, or 0 when absent.</summary>
+    public float FeelCosineAt(int row, ReadOnlySpan<sbyte> query, float queryScale)
+    {
+        if (feel is null || !feel.Has(row))
+        {
+            return 0;
+        }
+
+        return EmbeddingMath.QuantizedDot(query, queryScale, feel.VectorAt(row), feel.ScaleAt(row));
+    }
+
+    /// <summary>
+    /// Cosine between two rows in the feel space. When either row has no feel vector, their text
+    /// cosine mapped onto the feel scale (<see cref="TextToFeelPairMap"/>), so one MMR pass never
+    /// compares numbers from two spaces.
+    /// </summary>
+    public float FeelCosineBetween(int rowA, int rowB)
+    {
+        if (feel is null)
+        {
+            return CosineBetween(rowA, rowB);
+        }
+
+        if (!feel.Has(rowA) || !feel.Has(rowB))
+        {
+            return TextToFeelPairMap.Apply(CosineBetween(rowA, rowB));
+        }
+
+        return EmbeddingMath.QuantizedDot(
+            feel.VectorAt(rowA), feel.ScaleAt(rowA), feel.VectorAt(rowB), feel.ScaleAt(rowB));
+    }
+
+    /// <summary>True when the feel layer is loaded and every row carries a vector.</summary>
+    public bool FeelCoversEveryRow => feel is not null && feel.Covered >= ids.Length;
+
+    // Boxed so a concurrent reader never sees a half-written struct; a race measures twice, harmlessly.
+    private StrongBox<SpaceMap>? _textToFeelPairs;
+
+    /// <summary>
+    /// Maps a text cosine between two single titles onto the feel scale by matching mean and spread
+    /// over a fixed sample of row pairs that have both vectors. Identity when the layer is absent or
+    /// the sample is too small to say anything. Computed once per index.
+    /// </summary>
+    public SpaceMap TextToFeelPairMap =>
+        LazyInitializer.EnsureInitialized(ref _textToFeelPairs, () => new StrongBox<SpaceMap>(MeasurePairMap())).Value;
+
+    /// <summary>
+    /// Up to <paramref name="max"/> rows that carry a feel vector, spread evenly over the index.
+    /// Deterministic, so two requests on one index measure the same rows.
+    /// </summary>
+    public int[] FeelSampleRows(int max)
+    {
+        if (feel is null || max <= 0)
+        {
+            return [];
+        }
+
+        var step = Math.Max(1, ids.Length / max);
+        var rows = new List<int>(Math.Min(max, ids.Length));
+        for (var row = 0; row < ids.Length && rows.Count < max; row += step)
+        {
+            if (feel.Has(row))
+            {
+                rows.Add(row);
+            }
+        }
+
+        return [.. rows];
+    }
+
+    private SpaceMap MeasurePairMap()
+    {
+        var sample = FeelSampleRows(SpaceMap.SampleSize);
+        if (sample.Length < SpaceMap.MinSample)
+        {
+            return SpaceMap.Identity;
+        }
+
+        var stats = new SpaceMap.Builder();
+        var half = sample.Length / 2;
+        for (var i = 0; i < sample.Length; i++)
+        {
+            // Rows half the sample apart, so a pair is two unrelated titles rather than neighbours
+            // in id order.
+            var a = sample[i];
+            var b = sample[(i + half) % sample.Length];
+            if (a == b)
+            {
+                continue;
+            }
+
+            var feelCosine = EmbeddingMath.QuantizedDot(feel!.VectorAt(a), feel.ScaleAt(a), feel.VectorAt(b), feel.ScaleAt(b));
+            stats.Add(CosineBetween(a, b), feelCosine);
+        }
+
+        return stats.Build();
+    }
+
+    /// <summary>The row's feel vector as floats, or null if absent.</summary>
+    public float[]? FeelVectorAt(int row)
+    {
+        if (feel is null || !feel.Has(row))
+        {
+            return null;
+        }
+
+        var vec = new float[feel.Dimensions];
+        var levels = feel.VectorAt(row);
+        var scale = feel.ScaleAt(row);
+        for (var d = 0; d < feel.Dimensions; d++)
         {
             vec[d] = levels[d] * scale;
         }

@@ -660,13 +660,41 @@ public class RecommendationController(
             kitsuId = checkedIds[MangaBakaLocalStore.ExternalSource.Kitsu];
         }
 
-        var found = await seriesReviews.GetAsync(malId, aniListId, kitsuId, ct);
-        return Ok(found with
-        {
-            Reviews = found.Reviews.Select(Localize).ToList(),
-            QuickTakes = found.QuickTakes.Select(Localize).ToList(),
-        });
+        return Ok(Localize(await seriesReviews.GetAsync(malId, aniListId, kitsuId, ct)));
     }
+
+    /// <summary>
+    /// Reviews for one MangaBaka series, its external ids read from the catalogue row. The detail card
+    /// asks for these as it opens, beside <see cref="Detail"/>, rather than waiting for that answer to
+    /// learn the ids. Same ceiling as the detail card.
+    /// </summary>
+    [HttpGet("reviews/{id:long}")]
+    public async Task<IActionResult> CatalogueReviews(long id, CancellationToken ct)
+    {
+        if (!await store.IsAvailableAsync(ct))
+        {
+            return this.Fail(localizer, "error.recommendation.localDbUnavailable");
+        }
+
+        var detail = await store.GetDetailAsync(id, ct);
+        if (detail is null)
+        {
+            return NotFound();
+        }
+
+        if (!ContentRating.Permits(detail.ContentRating, currentUser.MaxContentRating))
+        {
+            return this.Forbidden(localizer, "error.preview.contentRating");
+        }
+
+        return Ok(Localize(await seriesReviews.GetAsync(detail.MalId, detail.AniListId, detail.KitsuId, ct)));
+    }
+
+    private SeriesReviews Localize(SeriesReviews found) => found with
+    {
+        Reviews = found.Reviews.Select(Localize).ToList(),
+        QuickTakes = found.QuickTakes.Select(Localize).ToList(),
+    };
 
     // Author and Tags are catalogue keys, not display text: the review clients cache per series id
     // across every caller, so they cannot render "Anonymous" or a sentiment label themselves.

@@ -73,6 +73,7 @@ public class MangaBakaDumpRefreshJob(
                 // Rail caches were built off the old (or no) dump; re-warm against the new one.
                 var scheduler = await schedulerFactory.GetScheduler(context.CancellationToken);
                 await scheduler.TriggerJob(DiscoverCacheWarmJob.Key, context.CancellationToken);
+                await scheduler.TriggerJob(ScoreStandingsWarmJob.Key, context.CancellationToken);
                 await scheduler.TriggerJob(FollowedCreatorReleaseJob.Key, context.CancellationToken);
                 await scheduler.TriggerJob(RelatedWorkWatchJob.Key, context.CancellationToken);
 

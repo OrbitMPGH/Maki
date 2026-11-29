@@ -135,4 +135,34 @@ public sealed record TasteVectorTuning
     /// </para>
     /// </summary>
     public double MissingShare { get; init; }
+
+    /// <summary>
+    /// Maximum number of taste-space clusters for multi-interest behavioural scoring
+    /// (<see cref="TasteClusters"/>). 0 is off (ships): uses a single shelf-wide centroid.
+    /// Eval key <c>tasteclusters</c>.
+    /// </summary>
+    public int ClusterCount { get; init; }
+
+    /// <summary>
+    /// Temperature tau for the von Mises-Fisher mixture across taste clusters:
+    /// <c>tau * log(sum_k share_k * exp(cos_k / tau))</c>. Lower values protect minority tastes
+    /// more strongly; non-positive values take the plain maximum across clusters.
+    /// Eval key <c>tasteclustertemp</c>.
+    /// </summary>
+    public double ClusterTemp { get; init; } = 0.15;
+
+    /// <summary>Minimum seeds a taste cluster needs to stand on its own. Eval key <c>tasteclustermin</c>.</summary>
+    public int MinClusterSeeds { get; init; } = 3;
+
+    /// <summary>Minimum share of covered seed weight a taste cluster needs. Eval key <c>tasteclustershare</c>.</summary>
+    public double MinClusterShare { get; init; } = 0.08;
+
+    /// <summary>Merge taste clusters whose centroids sit at or above this cosine. Eval key <c>tasteclustermerge</c>.</summary>
+    public double ClusterMergeCosine { get; init; } = 0.85;
+
+    /// <summary>
+    /// Solves <see cref="TasteFoldIn"/> per cluster (unit-normalized) instead of using raw cluster
+    /// centroids when <see cref="ClusterCount"/> &gt;= 2. Off by default. Eval key <c>tasteclusterfoldin</c>.
+    /// </summary>
+    public bool ClusterUserSolve { get; init; }
 }

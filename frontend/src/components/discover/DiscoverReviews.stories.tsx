@@ -9,7 +9,7 @@ import { DiscoverReviews, ReviewList } from './DiscoverReviews'
 const meta = {
   component: DiscoverReviews,
   tags: ['ai-generated'],
-  args: { ids: { malId: 5001, aniListId: 7001, kitsuId: 9001 } },
+  args: { providerId: '4101', ids: { malId: 5001, aniListId: 7001, kitsuId: 9001 } },
   decorators: [
     (Story) => (
       <div style={{ maxWidth: 360 }}>
@@ -24,7 +24,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const serve = (body: SeriesReviews) =>
-  discoverPage(http.get(api('/recommendations/reviews'), () => HttpResponse.json(body)))
+  discoverPage(http.get(api('/recommendations/reviews/:id'), () => HttpResponse.json(body)))
 
 export const Default: Story = {
   play: async ({ canvas }) => {
@@ -40,7 +40,7 @@ export const Default: Story = {
 }
 
 export const Loading: Story = {
-  parameters: { msw: discoverPage(http.get(api('/recommendations/reviews'), () => neverResolve())) },
+  parameters: { msw: discoverPage(http.get(api('/recommendations/reviews/:id'), () => neverResolve())) },
 }
 
 export const OneSiteDidNotAnswer: Story = {
@@ -59,7 +59,7 @@ export const NoSiteAnswered: Story = {
 }
 
 export const RequestFailed: Story = {
-  parameters: { msw: discoverPage(http.get(api('/recommendations/reviews'), () => failWith(502, 'Bad gateway'))) },
+  parameters: { msw: discoverPage(http.get(api('/recommendations/reviews/:id'), () => failWith(502, 'Bad gateway'))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Reviews couldn't be loaded right now.")).toBeVisible()
   },

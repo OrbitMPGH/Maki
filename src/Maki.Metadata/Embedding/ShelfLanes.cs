@@ -1,3 +1,5 @@
+using Maki.Metadata.Taste;
+
 namespace Maki.Metadata.Embedding;
 
 /// <summary>
@@ -42,6 +44,274 @@ public static class ShelfLanes
                 Weight: weights?.GetValueOrDefault(id, 1.0) ?? 1.0)),
             minShare,
             maxSides);
+
+    /// <summary>
+    /// Discovers side tastes by clustering the shelf's seeds in behavioural taste space rather than
+    /// using the fixed type x (Action, Romance, neither) buckets. Returns the side tastes and a
+    /// classifier mapping any indexed row to its nearest cluster's key.
+    /// </summary>
+    public static (IReadOnlyList<Side> Sides, Func<int, Key?> KeyOfRow) ClusterSides(
+        VectorIndex index, IEnumerable<long> seeds, IReadOnlyDictionary<long, double>? weights,
+        double minShare, int maxSides, double mergeCosine)
+    {
+        if (index.Taste is null || maxSides <= 0)
+        {
+            return ([], _ => null);
+        }
+
+        var vectors = new List<(long Id, float[] Vec, double Weight)>();
+        var seen = new HashSet<long>();
+        foreach (var id in seeds)
+        {
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            var w = weights?.GetValueOrDefault(id, 1.0) ?? 1.0;
+            if (w > 0 && index.TryGetRow(id, out var row) && index.TasteVectorAt(row) is { } vec)
+            {
+                vectors.Add((id, vec, w));
+            }
+        }
+
+        var clusters = TasteClusters.Build(vectors, maxSides + 1, MinSeeds, minShare, mergeCosine);
+        if (clusters.Count <= 1)
+        {
+            return ([], _ => null);
+        }
+
+        var total = clusters.Sum(c => c.Weight);
+        var sides = new List<Side>(clusters.Count - 1);
+        for (var k = 1; k < clusters.Count; k++)
+        {
+            sides.Add(new Side(new Key(-1, k), clusters[k].SeedIds, clusters[k].Weight, total));
+        }
+
+        var packed = clusters
+            .Select(c =>
+            {
+                var q = EmbeddingMath.QuantizeQuery(c.Centroid, out var scale);
+                return (Packed: q, Scale: scale);
+            })
+            .ToArray();
+
+        Key? Classify(int row)
+        {
+            if (!index.HasTasteAt(row))
+            {
+                return null;
+            }
+
+            var best = -1;
+            var bestCos = float.NegativeInfinity;
+            for (var k = 0; k < packed.Length; k++)
+            {
+                var cos = index.TasteCosineAt(row, packed[k].Packed, packed[k].Scale);
+                if (cos > bestCos)
+                {
+                    bestCos = cos;
+                    best = k;
+                }
+            }
+
+            return best >= 0 ? new Key(-1, best) : null;
+        }
+
+        return (sides, Classify);
+    }
+
+    /// <summary>
+    /// Hybrid side tastes: keeps every explicit type x (Action, Romance, neither) side taste from
+    /// <see cref="Sides(VectorIndex, IEnumerable{long}, IReadOnlyDictionary{long, double}?, double, int)"/>.
+    /// When no explicit side taste exists (a single-type, single-bucket shelf such as Horror +
+    /// Sports manga), splits the dominant bucket by behavioural taste clustering so minority tastes
+    /// inside that bucket still get lanes without competing with explicit webtoon or Action/Romance
+    /// protection.
+    /// </summary>
+    public static (IReadOnlyList<Side> Sides, Func<int, Key?> KeyOfRow) HybridSides(
+        VectorIndex index, IEnumerable<long> seeds, IReadOnlyDictionary<long, double>? weights,
+        double minShare, int maxSides, double mergeCosine)
+    {
+        if (maxSides <= 0)
+        {
+            return ([], _ => null);
+        }
+
+        var order = new List<Key>();
+        var groups = new Dictionary<Key, (List<long> Ids, double Weight)>();
+        var seen = new HashSet<long>();
+        var total = 0.0;
+        foreach (var id in seeds)
+        {
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            var w = weights?.GetValueOrDefault(id, 1.0) ?? 1.0;
+            if (w <= 0 || !index.TryGetRow(id, out var row))
+            {
+                continue;
+            }
+
+            var key = KeyOf(index, row);
+            if (!groups.TryGetValue(key, out var group))
+            {
+                group = ([], 0.0);
+                order.Add(key);
+            }
+
+            group.Ids.Add(id);
+            groups[key] = (group.Ids, group.Weight + w);
+            total += w;
+        }
+
+        if (order.Count == 0 || total <= 0)
+        {
+            return ([], _ => null);
+        }
+
+        var ranked = order.OrderByDescending(k => groups[k].Weight).ToList();
+        var domKey = ranked[0];
+        var domGroup = groups[domKey];
+
+        var explicitSides = ranked
+            .Skip(1)
+            .Where(k => groups[k].Ids.Count >= MinSeeds && groups[k].Weight / total >= minShare)
+            .Select(k => new Side(k, groups[k].Ids, groups[k].Weight, total))
+            .ToList();
+
+        if (explicitSides.Count > 0 || index.Taste is null || domGroup.Ids.Count < MinSeeds * 2)
+        {
+            return (explicitSides.Take(maxSides).ToList(), row => KeyOf(index, row));
+        }
+
+        var remainingSlots = maxSides;
+
+        var domVectors = new List<(long Id, float[] Vec, double Weight)>(domGroup.Ids.Count);
+        foreach (var id in domGroup.Ids)
+        {
+            var w = weights?.GetValueOrDefault(id, 1.0) ?? 1.0;
+            if (w > 0 && index.TryGetRow(id, out var row) && index.TasteVectorAt(row) is { } vec)
+            {
+                domVectors.Add((id, vec, w));
+            }
+        }
+
+        var domCoveredWeight = domVectors.Sum(v => v.Weight);
+        if (domVectors.Count < MinSeeds * 2 || domCoveredWeight <= 0)
+        {
+            return (explicitSides.Take(maxSides).ToList(), row => KeyOf(index, row));
+        }
+
+        // Convert whole-shelf minShare into a share of the dominant bucket's covered weight so
+        // every discovered sub-cluster clears the same whole-shelf weight floor as explicit lanes.
+        var clusterMinShare = Math.Clamp(minShare * total / domCoveredWeight, 0.01, 0.49);
+        var clusters = TasteClusters.Build(
+            domVectors, remainingSlots + 1, MinSeeds, clusterMinShare, mergeCosine);
+        if (clusters.Count <= 1)
+        {
+            return (explicitSides.Take(maxSides).ToList(), row => KeyOf(index, row));
+        }
+
+        var allSides = new List<Side>(explicitSides);
+        const int SubBucketBase = 100;
+        for (var k = 1; k < clusters.Count; k++)
+        {
+            if (clusters[k].SeedIds.Count >= MinSeeds && clusters[k].Weight / total >= minShare)
+            {
+                allSides.Add(new Side(
+                    new Key(domKey.Type, SubBucketBase + k), clusters[k].SeedIds, clusters[k].Weight, total));
+            }
+        }
+
+        if (allSides.Count == explicitSides.Count)
+        {
+            return (explicitSides.Take(maxSides).ToList(), row => KeyOf(index, row));
+        }
+
+        var packedTaste = clusters
+            .Select(c =>
+            {
+                var q = EmbeddingMath.QuantizeQuery(c.Centroid, out var scale);
+                return (Packed: q, Scale: scale);
+            })
+            .ToArray();
+
+        // Fallback text centroids for candidates in domKey that lack a taste vector, so cold-start
+        // titles in a blind-spot side taste can still be classified cleanly.
+        var packedText = clusters
+            .Select(c =>
+            {
+                var textMembers = new List<(float[] Vec, double Weight)>(c.SeedIds.Count);
+                foreach (var id in c.SeedIds)
+                {
+                    if (index.TryGetRow(id, out var r))
+                    {
+                        var w = weights?.GetValueOrDefault(id, 1.0) ?? 1.0;
+                        if (w > 0)
+                        {
+                            textMembers.Add((index.VectorAt(r), w));
+                        }
+                    }
+                }
+
+                if (EmbeddingMath.WeightedMean(textMembers) is not { } mean)
+                {
+                    return (Packed: (sbyte[]?)null, Scale: 0f);
+                }
+
+                var q = EmbeddingMath.QuantizeQuery(mean, out var scale);
+                return (Packed: (sbyte[]?)q, Scale: scale);
+            })
+            .ToArray();
+
+        Key? Classify(int row)
+        {
+            var baseKey = KeyOf(index, row);
+            if (baseKey != domKey)
+            {
+                return baseKey;
+            }
+
+            var best = -1;
+            var bestCos = float.NegativeInfinity;
+            if (index.HasTasteAt(row))
+            {
+                for (var k = 0; k < packedTaste.Length; k++)
+                {
+                    var cos = index.TasteCosineAt(row, packedTaste[k].Packed, packedTaste[k].Scale);
+                    if (cos > bestCos)
+                    {
+                        bestCos = cos;
+                        best = k;
+                    }
+                }
+            }
+            else
+            {
+                for (var k = 0; k < packedText.Length; k++)
+                {
+                    if (packedText[k].Packed is not { } p)
+                    {
+                        continue;
+                    }
+
+                    var cos = index.CosineAt(row, p, packedText[k].Scale);
+                    if (cos > bestCos)
+                    {
+                        bestCos = cos;
+                        best = k;
+                    }
+                }
+            }
+
+            return best >= 0 ? new Key(domKey.Type, SubBucketBase + best) : domKey;
+        }
+
+        return (allSides.OrderByDescending(s => s.Weight).Take(maxSides).ToList(), Classify);
+    }
 
     /// <summary>
     /// Groups seeds by key, drops the heaviest group, and keeps up to <paramref name="maxSides"/> of

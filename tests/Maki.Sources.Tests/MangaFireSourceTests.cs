@@ -1,4 +1,8 @@
-﻿using Maki.Core.Sources;
+﻿using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Maki.Core.Sources;
 using Maki.Sources.MangaFire;
 
 namespace Maki.Sources.Tests;
@@ -116,6 +120,94 @@ public class MangaFireSourceTests
 
         var chapter = Assert.Single(chapters);
         Assert.Equal("2", chapter.SourceChapterId);
+    }
+
+    [Fact]
+    public void BuildChapters_reads_the_v2_string_ids_and_snake_case_dates()
+    {
+        var chapters = MangaFireSource.BuildChapters(
+            "6wz07-kakkoi",
+            ["""{"id":"7m9vj3e","number":76,"name":"A tiny princess","volume":6,"language":"en","type":"unofficial","created_at":1792992015,"updated_at":1792992015}"""],
+            ["en"]);
+
+        var chapter = Assert.Single(chapters);
+        Assert.Equal("7m9vj3e", chapter.SourceChapterId);
+        Assert.Equal(76m, chapter.Number);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1792992015).UtcDateTime, chapter.ReleaseDate);
+    }
+
+    [Fact]
+    public void The_v2_search_detail_links_and_pages_payloads_parse()
+    {
+        using var search = JsonDocument.Parse(
+            """{"data":[{"id":"dkw","url":"/title/dkw-one-piece","title":"One Piece","poster":{"medium":"https://s.mfcdn.nl/p@300.webp"}}],"meta":{"last_page":1}}""");
+        var hit = Assert.Single(MangaFireSource.ParseSearch(search.RootElement));
+        Assert.Equal("dkw-one-piece", hit.SourceSeriesId);
+        Assert.Equal("https://s.mfcdn.nl/p@300.webp", hit.CoverUrl);
+
+        using var detail = JsonDocument.Parse(
+            """
+            {"data":{"id":"6wz07","title":"Kakkoi","status":"releasing","synopsis_html":"A <b>boyish</b> friend.<br>More",
+             "links":[{"site":"mal","url":"https://myanimelist.net/manga/162128"},{"site":"mb","url":"https://mangabaka.org/1476"},{"site":"x","url":"https://www.cmoa.jp/title/280310/"}]}}
+            """);
+        var series = MangaFireSource.ParseDetail("6wz07-kakkoi", detail.RootElement);
+        Assert.Equal("Kakkoi", series.Title);
+        Assert.Equal("A boyish friend.\nMore", series.Description);
+        var ids = MangaFireSource.ParseExternalIds(detail.RootElement);
+        Assert.Equal("162128", ids["mal"]);
+        Assert.Equal("1476", ids["mangabaka"]);
+
+        using var pages = JsonDocument.Parse(
+            """{"data":{"id":"7m9vj3e","pages":{"items":[{"url":"https://pw6.mfcdn2.xyz/a/p.jpg","width":1400,"height":1973},{"url":"https://pw6.mfcdn2.xyz/b/p.jpg"}]}}}""");
+        var requests = MangaFireSource.ParsePages("7m9vj3e", pages.RootElement);
+        Assert.Equal(["https://pw6.mfcdn2.xyz/a/p.jpg", "https://pw6.mfcdn2.xyz/b/p.jpg"], requests.Select(p => p.Url));
+        Assert.Equal("https://mangafire.to/", requests[0].Headers!["Referer"]);
+    }
+
+    [Theory]
+    [InlineData("https://mangafire.to/api/v2/titles/6wz07/chapters?order=desc&page=1&vrf=x", true)]
+    [InlineData("https://mangafire.to/api/titles/6wz07/chapters?page=2", true)]
+    [InlineData("https://mangafire.to/api/v2/titles/6wz07/recommendations?page=1", false)]
+    [InlineData("https://mangafire.to/title/6wz07/chapters", false)]
+    public void Chapter_list_calls_match_with_or_without_a_version(string url, bool expected) =>
+        Assert.Equal(expected, MangaFireBrowser.IsChaptersUrl(url));
+
+    [Fact]
+    public void Detail_pages_and_search_calls_match_only_their_own_endpoint()
+    {
+        Assert.True(MangaFireBrowser.IsDetailUrl("https://mangafire.to/api/v2/titles/6wz07?vrf=x", "6wz07"));
+        Assert.False(MangaFireBrowser.IsDetailUrl("https://mangafire.to/api/v2/titles/6wz07/chapters?vrf=x", "6wz07"));
+        Assert.False(MangaFireBrowser.IsDetailUrl("https://mangafire.to/api/v2/titles/6wz070?vrf=x", "6wz07"));
+        Assert.True(MangaFireBrowser.IsPagesUrl("https://mangafire.to/api/v2/chapters/7m9vj3e?vrf=x", "7m9vj3e"));
+        Assert.True(MangaFireBrowser.IsSearchUrl("https://mangafire.to/api/v2/titles?keyword=one+piece&page=1"));
+        Assert.False(MangaFireBrowser.IsSearchUrl("https://mangafire.to/api/v2/filter-options?vrf=x"));
+    }
+
+    [Fact]
+    public void An_encrypted_answer_decrypts_with_the_page_key()
+    {
+        const string json = """{"data":{"id":"6wz07"}}""";
+        var key = RandomNumberGenerator.GetBytes(32);
+        var nonce = RandomNumberGenerator.GetBytes(12);
+
+        using var deflated = new MemoryStream();
+        using (var deflate = new DeflateStream(deflated, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            deflate.Write(Encoding.UTF8.GetBytes(json));
+        }
+
+        var plain = deflated.ToArray();
+        var cipher = new byte[plain.Length];
+        var tag = new byte[16];
+        using (var aes = new AesGcm(key, 16))
+        {
+            aes.Encrypt(nonce, plain, cipher, tag);
+        }
+
+        Assert.Equal(json, MangaFireCipher.Decrypt([.. nonce, .. cipher, .. tag], key));
+
+        tag[0] ^= 1;
+        Assert.ThrowsAny<CryptographicException>(() => MangaFireCipher.Decrypt([.. nonce, .. cipher, .. tag], key));
     }
 
     private static KnownChapters Known(params (string Id, decimal Number)[] chapters) =>

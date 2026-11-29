@@ -1892,6 +1892,21 @@ export function useSeriesReviews(ids: ReviewIds, enabled = true) {
   })
 }
 
+/**
+ * Reviews for a catalogue series by its MangaBaka id. The server reads the external ids itself, so
+ * the detail card can start this beside `useRecommendationDetail` instead of after it.
+ */
+export function useCatalogueReviews(id: string | null) {
+  return useQuery({
+    queryKey: ['catalogue-reviews', id],
+    queryFn: () => api<SeriesReviews>(`/recommendations/reviews/${id}`),
+    enabled: id != null,
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+    meta: { silent: true },
+  })
+}
+
 export interface RecommendationIndexStatus {
   modelPresent: boolean
   dumpPresent: boolean
