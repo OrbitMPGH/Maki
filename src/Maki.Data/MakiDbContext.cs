@@ -531,6 +531,8 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             // the one above.
             e.HasIndex(n => new { n.UserId, n.ReadAt });
 
+            e.Property(n => n.RepeatCount).HasDefaultValue(1);
+
             e.HasOne<MakiUser>().WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(n => _scope.Unrestricted || n.UserId == _scope.UserId);
         });

@@ -31,7 +31,8 @@ public record InboxItemDto(
     string? CoverUrl,
     DateTime CreatedAt,
     bool Read,
-    InboxBadgeDto? Badge = null);
+    InboxBadgeDto? Badge = null,
+    int RepeatCount = 1);
 
 /// <param name="Icon">The achievement's icon key from <see cref="AchievementCatalog"/>.</param>
 /// <param name="Tier">1-based tier, or 0 for an ungraded achievement.</param>
@@ -285,7 +286,8 @@ public class InboxController(
             line?.CoverUrl,
             n.CreatedAt,
             n.ReadAt is not null,
-            n.Type == InboxEventType.AchievementUnlocked ? BadgeFor(n.ParamsJson) : null);
+            n.Type == InboxEventType.AchievementUnlocked ? BadgeFor(n.ParamsJson) : null,
+            n.RepeatCount);
     }
 
     /// <summary>Null when the row predates keyed params or names an achievement that no longer exists.</summary>
