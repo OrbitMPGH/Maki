@@ -149,7 +149,14 @@ export const QualityProfilePage: Story = {
     const band = dialog.querySelector<HTMLElement>('.series-hero')!
     await within(dialog).findByText('quietpageturner')
     await waitFor(() => expect(root).toHaveAttribute('data-card-rest'))
-    const bandHeight = band.offsetHeight
+    // The band settles a moment after the card does; measure once it holds still.
+    let bandHeight = 0
+    await waitFor(async () => {
+      const before = band.offsetHeight
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      expect(band.offsetHeight).toBe(before)
+      bandHeight = before
+    })
 
     await userEvent.click(await within(dialog).findByRole('button', { name: /^Automation/ }))
     await userEvent.click(await within(dialog).findByRole('button', { name: /^Quality profile/ }))

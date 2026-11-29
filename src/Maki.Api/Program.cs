@@ -1456,6 +1456,14 @@ try
             .WithIdentity("mangabaka-table-backfill-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddSeconds(10)));
 
+        // Once at startup, after the backfill; MangaBakaDumpRefreshJob triggers it after an install.
+        q.AddJob<Maki.Api.Jobs.ScoreStandingsWarmJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.ScoreStandingsWarmJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.ScoreStandingsWarmJob.Key)
+            .WithIdentity("score-standings-warm-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddSeconds(15)));
+
         // Prebuilt embedding index. Runs before the local indexer's trigger so a fresh install
         // downloads the vectors instead of spending an hour deriving them; no-ops when the
         // artifact is absent, incompatible, or older than what's installed.

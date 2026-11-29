@@ -4,7 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import {
   hasReviewIds,
-  useSeriesReviews,
+  useCatalogueReviews,
   type MangaReview,
   type ReviewIds,
   type SeriesReviews,
@@ -26,10 +26,10 @@ const TOOLTIP_Z = 1001
  *
  * Heads the column beside the synopsis, so the reviews are in view when the modal opens however
  * long the synopsis and tags run. Renders nothing when there is no id to ask about, or when every
- * site answered and nobody has reviewed it.
+ * site answered and nobody has reviewed it. The modal starts the same query as it opens.
  */
-export function DiscoverReviews({ ids }: { ids: ReviewIds }) {
-  const { data, isLoading, isError } = useSeriesReviews(ids)
+export function DiscoverReviews({ providerId, ids }: { providerId: string; ids: ReviewIds }) {
+  const { data, isLoading, isError } = useCatalogueReviews(providerId)
 
   if (!hasReviewIds(ids)) return null
   // An empty bordered box at the foot of the column reads as something that broke, so only a
