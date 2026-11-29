@@ -19860,6 +19860,134 @@ button.credit-notice-image {
 .settings-field-grid > .mantine-Button-root {
   justify-self: start;
 }
+/* The settings log viewer. Lines are monospace text the reader selects and copies, so rows are
+   plain blocks rather than buttons; only the exception toggle and copy are controls. */
+.log-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-height: 0;
+}
+.log-viewer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+.log-viewer-search {
+  flex: 1 1 10rem;
+  min-width: 8rem;
+}
+.log-viewer-frame {
+  position: relative;
+}
+.log-viewer-lines {
+  height: min(68vh, 44rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  padding-block: 4px;
+}
+.mantine-Modal-content[data-full-screen] .log-viewer-lines {
+  height: calc(100dvh - 15rem);
+}
+.log-viewer-lines:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.log-line {
+  position: relative;
+  padding-inline: 10px 32px;
+}
+.log-line:hover {
+  background: var(--surface-hover);
+}
+.log-line-row {
+  display: grid;
+  grid-template-columns: 6.5em 3em 11em minmax(0, 1fr);
+  column-gap: 10px;
+  color: var(--ink-2);
+}
+.log-line-time,
+.log-line-component {
+  color: var(--ink-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-line-level {
+  font-weight: 600;
+  color: var(--ink-4);
+}
+.log-line[data-level='INF'] .log-line-level {
+  color: var(--info);
+}
+.log-line[data-level='WRN'] .log-line-level,
+.log-line[data-level='WRN'] .log-line-message {
+  color: var(--warn);
+}
+.log-line[data-level='ERR'] .log-line-level,
+.log-line[data-level='FTL'] .log-line-level,
+.log-line[data-level='ERR'] .log-line-message,
+.log-line[data-level='FTL'] .log-line-message {
+  color: var(--danger-fg);
+}
+.log-line-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.log-line-more {
+  font: inherit;
+  color: var(--brand-fg);
+  text-decoration: underline;
+}
+.log-line-copy {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 6px;
+  opacity: 0;
+}
+.log-line:hover .log-line-copy,
+.log-line-copy:focus-visible {
+  opacity: 1;
+}
+.log-line-exception {
+  margin: 4px 0 6px calc(6.5em + 3em + 20px);
+  padding: 6px 8px;
+  border-inline-start: 2px solid var(--danger);
+  background: var(--surface);
+  color: var(--ink-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.log-viewer-jump {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-end: 20px;
+  box-shadow: var(--shadow-object);
+}
+@media (max-width: 48em) {
+  .log-line-row {
+    grid-template-columns: 6.5em 3em minmax(0, 1fr);
+  }
+  .log-line-component {
+    display: none;
+  }
+  .log-line-exception {
+    margin-inline-start: 0;
+  }
+}
+@media (hover: none) {
+  .log-line-copy {
+    opacity: 1;
+  }
+}
 @media (max-width: 61.9375em) {
   .settings-field-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

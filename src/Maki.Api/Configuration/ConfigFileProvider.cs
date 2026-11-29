@@ -86,7 +86,7 @@ public class ConfigFileProvider
 
     /// <summary>
     /// Changes config.json on disk for the next start. <see cref="Config"/> keeps describing what this
-    /// process is running with, since nothing in this file is re-read while it runs.
+    /// process started with; the logging keys alone are also applied live, by <c>LogRuntime</c>.
     /// </summary>
     public ConfigFile UpdateOnDisk(Action<ConfigFile> change)
     {

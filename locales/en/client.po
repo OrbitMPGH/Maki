@@ -1410,6 +1410,10 @@ msgstr "{cycles, plural, one {re-added #×} other {re-added #×}}"
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "{date} ({size})"
+msgstr "{date} ({size})"
+
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
 msgstr "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
@@ -2801,6 +2805,10 @@ msgstr "{shown, plural, one {Showing the first # result. Search to narrow it dow
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} more"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "{shown} lines"
+msgstr "{shown} lines"
+
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "{shownCount, plural, one {# series} other {# series}}"
 msgstr "{shownCount, plural, one {# series} other {# series}}"
@@ -3661,6 +3669,10 @@ msgstr "A missing file's record most likely belongs to this file. The Missing fi
 msgid "A new copy is downloaded from the series' sources and shown to you before it replaces this one."
 msgstr "A new copy is downloaded from the series' sources and shown to you before it replaces this one."
 
+#: src/pages/settings/LogsSection.tsx
+msgid "A new file starts each day, or sooner when one reaches this size."
+msgstr "A new file starts each day, or sooner when one reaches this size."
+
 #: src/pages/settings/SuwayomiCards.tsx
 msgid "A new URL clears the saved password, so enter it again."
 msgstr "A new URL clears the saved password, so enter it again."
@@ -3863,6 +3875,10 @@ msgstr "Accent"
 #: src/components/settings/UsersSection.tsx
 msgid "Access all root folders"
 msgstr "Access all root folders"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Access log"
+msgstr "Access log"
 
 #: src/components/NotificationsSection.tsx
 msgid "Access token"
@@ -4273,6 +4289,11 @@ msgstr "Aggregator"
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/stats/StatsRange.ts
+msgid "All"
+msgstr "All"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log levels"
 msgid "All"
 msgstr "All"
 
@@ -6054,6 +6075,10 @@ msgstr "Changes apply to the <0>{inForceName}</0> profile and every series using
 msgid "Changes take effect after Maki restarts."
 msgstr "Changes take effect after Maki restarts."
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Changes, failures and slow requests"
+msgstr "Changes, failures and slow requests"
+
 #: src/components/settings/AccountSection.tsx
 msgid "Changing it signs out your other devices."
 msgstr "Changing it signs out your other devices."
@@ -6866,6 +6891,10 @@ msgstr "Completed since you saved it"
 msgid "Completeness"
 msgstr "Completeness"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Component"
+msgstr "Component"
+
 #: src/pages/stats/sections/LibrarySection.tsx
 msgid "Composition"
 msgstr "Composition"
@@ -7146,6 +7175,7 @@ msgid "Converts scanlator chapters at Lossless, so no pixel changes."
 msgstr "Converts scanlator chapters at Lossless, so no pixel changes."
 
 #: src/components/settings/AccountSection.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 msgid "Copied"
@@ -7162,6 +7192,10 @@ msgstr "Copy {whole}"
 #: src/components/settings/AccountSection.tsx
 msgid "Copy codes"
 msgstr "Copy codes"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy line"
+msgstr "Copy line"
 
 #: src/pages/settings/ReadingCards.tsx
 msgid "Copy this now. It can't be shown again; if you lose it, regenerate."
@@ -7198,6 +7232,10 @@ msgstr "could not be read, the archive is corrupt or truncated"
 #: src/components/RelinkFilesModal.tsx
 msgid "Could not build a plan for this series."
 msgstr "Could not build a plan for this series."
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Could not copy"
+msgstr "Could not copy"
 
 #: src/components/ui/useCopyText.ts
 msgid "Could not copy to the clipboard. Select the text and copy it by hand."
@@ -7753,6 +7791,12 @@ msgstr "Days without reading before a series is dropped"
 #: src/components/settings/ReadingStatusSection.tsx
 msgid "Days without reading before a series is put on hold"
 msgstr "Days without reading before a series is put on hold"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Debug"
+msgstr "Debug"
 
 #: src/lib/ratingWords.ts
 msgctxt "rating"
@@ -8355,6 +8399,7 @@ msgstr "Doujinshi"
 msgid "Down"
 msgstr "Down"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Download"
 msgstr "Download"
@@ -8378,6 +8423,10 @@ msgstr "Download {name}"
 #: src/pages/HealthPage.tsx
 msgid "Download again"
 msgstr "Download again"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Download all"
+msgstr "Download all"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Download all wanted"
@@ -8409,6 +8458,11 @@ msgstr "download client, torrent client, qBittorrent, Transmission, Deluge, labe
 #: src/components/NotificationsSection.tsx
 msgid "Download failed"
 msgstr "Download failed"
+
+#. placeholder {0}: res.status
+#: src/api/logs.ts
+msgid "Download failed ({0})"
+msgstr "Download failed ({0})"
 
 #: src/components/CatalogueBrowser.tsx
 msgid "Download failed: {detail}"
@@ -9015,6 +9069,17 @@ msgstr "Erotica"
 msgid "Error"
 msgstr "Error"
 
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Error"
+msgstr "Error"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Errors"
+msgstr "Errors"
+
 #: src/lib/shortcutLabels.ts
 msgid "Esc"
 msgstr "Esc"
@@ -9063,6 +9128,10 @@ msgstr "Every chapter released from now on is wanted."
 #: src/pages/settings/CustomSourceReport.tsx
 msgid "Every check passed"
 msgstr "Every check passed"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Every component"
+msgstr "Every component"
 
 #: src/pages/HealthPage.tsx
 msgid "Every copy backs chapters of its own, so deleting any of them takes the file away from those chapters. Open a copy to compare it before deciding."
@@ -9114,6 +9183,10 @@ msgstr "Every genre"
 msgid "Every key is the default"
 msgstr "Every key is the default"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Every log file (zip)"
+msgstr "Every log file (zip)"
+
 #: src/components/settings/ProgressSection.tsx
 msgid "Every month"
 msgstr "Every month"
@@ -9130,6 +9203,10 @@ msgstr "Every notification goes, read and unread. This can't be undone."
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Every quality is enhanced"
 msgstr "Every quality is enhanced"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Every request"
+msgstr "Every request"
 
 #: src/pages/HomePage.tsx
 msgid "Every section is switched off"
@@ -9396,6 +9473,10 @@ msgstr "Failed to update tags: {detail}"
 msgid "Failing"
 msgstr "Failing"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Failures and slow requests"
+msgstr "Failures and slow requests"
+
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Fair"
 msgstr "Fair"
@@ -9431,6 +9512,11 @@ msgstr "Faster animations"
 #: src/pages/reader/enhanceMethods.ts
 msgid "Fastest"
 msgstr "Fastest"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Fatal"
+msgstr "Fatal"
 
 #: src/pages/settings/ReadingCards.tsx
 msgid "Feed URL"
@@ -9619,6 +9705,10 @@ msgstr "Files scanned"
 #: src/components/RelinkFilesModal.tsx
 msgid "Files that hold chapters marked missing"
 msgstr "Files that hold chapters marked missing"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Files to keep"
+msgstr "Files to keep"
 
 #: src/pages/discover/taste/TasteDrift.tsx
 msgid "Fills in as you read."
@@ -10637,6 +10727,10 @@ msgstr "Hide details"
 msgid "Hide everywhere on Discover"
 msgstr "Hide everywhere on Discover"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Hide exception"
+msgstr "Hide exception"
+
 #: src/pages/ActivityPage.tsx
 msgid "Hide replaced files"
 msgstr "Hide replaced files"
@@ -11321,6 +11415,17 @@ msgstr "Indigo"
 #: src/components/SourceMappingsSection.tsx
 msgid "Indonesian"
 msgstr "Indonesian"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Info"
+msgstr "Info"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Information"
+msgstr "Information"
 
 #: src/lib/shortcutLabels.ts
 msgid "Insert"
@@ -12311,6 +12416,10 @@ msgstr "List view"
 msgid "Listed"
 msgstr "Listed"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Live"
+msgstr "Live"
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/NotificationsPage.tsx
 msgid "Load more"
@@ -12367,10 +12476,33 @@ msgstr "Lockout is off"
 msgid "lockout, failed attempts, session lifetime"
 msgstr "lockout, failed attempts, session lifetime"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Log level"
+msgstr "Log level"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log lines"
+msgstr "Log lines"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log source"
+msgstr "Log source"
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "login page, background, covers, mosaic, wallpaper"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#: src/pages/settings/registry.ts
+msgid "Logs"
+msgstr "Logs"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs"
+msgstr "logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
 msgid "Long and finished"
@@ -13169,6 +13301,10 @@ msgstr "Minimum bytes per page"
 msgid "Minimum chapters"
 msgstr "Minimum chapters"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Minimum level"
+msgstr "Minimum level"
+
 #: src/api/upgrades.ts
 msgid "Minimum pages"
 msgstr "Minimum pages"
@@ -13933,8 +14069,13 @@ msgstr "new version, check for updates, release, github"
 
 #: src/api/customRails.ts
 #: src/api/hooks.ts
+#: src/components/settings/LogViewerModal.tsx
 msgid "Newest"
 msgstr "Newest"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Newest {shown} of {totalCount} lines"
+msgstr "Newest {shown} of {totalCount} lines"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Newest first"
@@ -14277,6 +14418,10 @@ msgstr "No limit"
 msgid "No linked source can supply a cover."
 msgstr "No linked source can supply a cover."
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "No log lines match"
+msgstr "No log lines match"
+
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "no longer in Suwayomi"
 msgstr "no longer in Suwayomi"
@@ -14301,6 +14446,7 @@ msgstr "No Maki account is linked to that login"
 msgid "No manga match"
 msgstr "No manga match"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 msgid "No match"
 msgstr "No match"
@@ -15581,6 +15727,10 @@ msgstr "oidc, openid connect, sso, authelia, authentik, keycloak, issuer, client
 msgid "OK"
 msgstr "OK"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Older files are deleted."
+msgstr "Older files are deleted."
+
 #: src/pages/NotificationsPage.tsx
 msgid "Older ones may match. Load more to look further back."
 msgstr "Older ones may match. Load more to look further back."
@@ -15901,6 +16051,10 @@ msgstr "Open health"
 #: src/pages/ActivityPage.tsx
 msgid "Open library"
 msgstr "Open library"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Open log viewer"
+msgstr "Open log viewer"
 
 #: src/components/RenameSeriesModal.tsx
 msgid "Open naming formats"
@@ -16423,6 +16577,7 @@ msgid "Path mapping, Maki side"
 msgstr "Path mapping, Maki side"
 
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 msgid "Pause"
@@ -18583,6 +18738,10 @@ msgstr "Request chapters"
 msgid "Request chapters of {seriesTitle}"
 msgstr "Request chapters of {seriesTitle}"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Request logging"
+msgstr "Request logging"
+
 #: src/pages/RequestsPage.tsx
 msgid "Request rejected"
 msgstr "Request rejected"
@@ -18774,6 +18933,10 @@ msgstr "Resolved using ID. High accuracy"
 msgid "Restart"
 msgstr "Restart"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Restart Maki to apply the access log change."
+msgstr "Restart Maki to apply the access log change."
+
 #: src/components/settings/SecuritySection.tsx
 msgid "Restart now"
 msgstr "Restart now"
@@ -18920,6 +19083,7 @@ msgstr "Result"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -19513,6 +19677,7 @@ msgstr "Save your recovery codes"
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/settings/IntegrationCards.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/LogsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
@@ -19551,6 +19716,10 @@ msgstr "Saved chapters, the copies of pages kept for browsing offline and this d
 #: src/pages/LibraryPage.tsx
 msgid "Saved filters"
 msgstr "Saved filters"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Saved in <0>{logDir}</0>"
+msgstr "Saved in <0>{logDir}</0>"
 
 #: src/components/rails/CustomRailEditor.tsx
 msgid "Saved Library filter"
@@ -19861,6 +20030,7 @@ msgstr "Scroll webtoon chapters"
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Search"
@@ -19934,6 +20104,10 @@ msgstr "Search genres, tags or groups like Character Traits"
 #: src/pages/settings/DownloadCards.tsx
 msgid "Search limits"
 msgstr "Search limits"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Search logs"
+msgstr "Search logs"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Search MangaBaka"
@@ -20735,6 +20909,10 @@ msgstr "Show covers from the library"
 msgid "Show everything you own"
 msgstr "Show everything you own"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show exception"
+msgstr "Show exception"
+
 #: src/pages/HealthPage.tsx
 msgid "Show fewer"
 msgstr "Show fewer"
@@ -21069,6 +21247,10 @@ msgstr "Size mismatch"
 msgid "Size on disk"
 msgstr "Size on disk"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Size per file (MB)"
+msgstr "Size per file (MB)"
+
 #: src/pages/PageConversionWizardPage.tsx
 msgid "Sizes appear here once Maki has sampled your files."
 msgstr "Sizes appear here once Maki has sampled your files."
@@ -21160,9 +21342,17 @@ msgstr "Sliding: activity extends it."
 msgid "Slow"
 msgstr "Slow"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Slow request (ms)"
+msgstr "Slow request (ms)"
+
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Slower"
 msgstr "Slower"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Slower requests are logged as warnings."
+msgstr "Slower requests are logged as warnings."
 
 #: src/components/pageconversion/TargetSheet.tsx
 msgid "Smaller"
@@ -22907,6 +23097,7 @@ msgstr "This device"
 msgid "This device could not subscribe to push notifications."
 msgstr "This device could not subscribe to push notifications."
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 msgid "This file"
 msgstr "This file"
@@ -24435,6 +24626,11 @@ msgstr "Variety: closest matches"
 msgid "Variety: spread out ({diversityDisplay})"
 msgstr "Variety: spread out ({diversityDisplay})"
 
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Verbose"
+msgstr "Verbose"
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LoginPage.tsx
 msgid "Verify"
@@ -24754,6 +24950,17 @@ msgstr "Warn at {warnPercent} or {warnGiB} GiB, error at {errorPercent} or {erro
 #: src/pages/HealthPage.tsx
 msgid "Warning"
 msgstr "Warning"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Warning"
+msgstr "Warning"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Warnings"
+msgstr "Warnings"
 
 #. Caption under a value shown large above it on a Rewind slide; it finishes the sentence the value starts
 #: src/pages/rewind/slides.tsx
@@ -25117,6 +25324,10 @@ msgstr "Write a reply"
 #: src/pages/settings/LibraryCards.tsx
 msgid "Write ComicInfo.xml into imported files"
 msgstr "Write ComicInfo.xml into imported files"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart."
+msgstr "Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart."
 
 #: src/components/import/ImportPlanModal.tsx
 msgid "Writes the series cover into the folder as cover.jpg."

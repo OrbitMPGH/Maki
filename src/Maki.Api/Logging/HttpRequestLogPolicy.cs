@@ -42,6 +42,10 @@ public static class HttpRequestLogPolicy
     public static Func<HttpContext, double, Exception?, LogEventLevel> For(LoggingOptions options)
         => (context, elapsedMs, exception) => Resolve(context, elapsedMs, exception, options);
 
+    /// <summary>Reads the options on every request, so a mode changed in settings applies at once.</summary>
+    public static Func<HttpContext, double, Exception?, LogEventLevel> For(Func<LoggingOptions> options)
+        => (context, elapsedMs, exception) => Resolve(context, elapsedMs, exception, options());
+
     private static LogEventLevel Resolve(
         HttpContext context,
         double elapsedMs,

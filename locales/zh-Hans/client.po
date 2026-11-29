@@ -1709,6 +1709,10 @@ msgstr "{cycles, plural, other {重新添加 #×}}"
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, other {获取 # 个新副本}}"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "{date} ({size})"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
 msgid "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
@@ -3439,6 +3443,10 @@ msgstr "{shown, plural, other {显示前 # 条结果。搜索以缩小范围。}
 msgid "{shown} +{more} more"
 msgstr "{shown}，另外 +{more}"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "{shown} lines"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -4510,6 +4518,10 @@ msgstr "缺失文件的记录很可能属于此文件。使用「缺失」筛选
 msgid "A new copy is downloaded from the series' sources and shown to you before it replaces this one."
 msgstr "会从系列的来源下载新副本，并先展示给你，然后再替换此文件。"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "A new file starts each day, or sooner when one reaches this size."
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "A new URL clears the saved password, so enter it again."
@@ -4762,6 +4774,10 @@ msgstr "强调色"
 #, fuzzy
 msgid "Access all root folders"
 msgstr "访问所有根文件夹"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Access log"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -5262,6 +5278,11 @@ msgstr "聚合站"
 #, fuzzy
 msgid "All"
 msgstr "全部"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log levels"
+msgid "All"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -7443,6 +7464,10 @@ msgstr "更改适用于<0>{inForceName}</0>配置，以及所有使用它的系�
 msgid "Changes take effect after Maki restarts."
 msgstr "更改将在 Maki 重启后生效。"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Changes, failures and slow requests"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
 msgid "Changing it signs out your other devices."
@@ -8437,6 +8462,10 @@ msgstr "自你保存后已完结"
 msgid "Completeness"
 msgstr "完整度"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Component"
+msgstr ""
+
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "Composition"
@@ -8777,6 +8806,7 @@ msgid "Converts scanlator chapters at Lossless, so no pixel changes."
 msgstr "以「无损」模式转换扫描组章节，因此像素不会改变。"
 
 #: src/components/settings/AccountSection.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 #, fuzzy
@@ -8797,6 +8827,10 @@ msgstr "复制 {whole}"
 #, fuzzy
 msgid "Copy codes"
 msgstr "复制代码"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy line"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -8842,6 +8876,10 @@ msgstr "无法读取，压缩包已损坏或不完整"
 #, fuzzy
 msgid "Could not build a plan for this series."
 msgstr "无法为此系列生成重新关联方案。"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Could not copy"
+msgstr ""
 
 #: src/components/ui/useCopyText.ts
 #, fuzzy
@@ -9528,6 +9566,12 @@ msgstr "系列在多少天未读后被弃看"
 #, fuzzy
 msgid "Days without reading before a series is put on hold"
 msgstr "系列在多少天未读后被搁置"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Debug"
+msgstr ""
 
 #: src/lib/ratingWords.ts
 #, fuzzy
@@ -10253,6 +10297,7 @@ msgstr "同人志"
 msgid "Down"
 msgstr "下移"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Download"
@@ -10282,6 +10327,10 @@ msgstr "下载 {name}"
 #, fuzzy
 msgid "Download again"
 msgstr "重新下载"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Download all"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10320,6 +10369,11 @@ msgstr "下载客户端、种子客户端、qBittorrent、Transmission、Deluge�
 #, fuzzy
 msgid "Download failed"
 msgstr "下载失败"
+
+#. placeholder {0}: res.status
+#: src/api/logs.ts
+msgid "Download failed ({0})"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -11064,6 +11118,17 @@ msgstr "情色"
 msgid "Error"
 msgstr "错误"
 
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Error"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Errors"
+msgstr ""
+
 #: src/lib/shortcutLabels.ts
 #, fuzzy
 msgid "Esc"
@@ -11124,6 +11189,10 @@ msgstr "从现在起发布的每个章节都会被标记为想要。"
 #, fuzzy
 msgid "Every check passed"
 msgstr "所有检查均已通过"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Every component"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11187,6 +11256,10 @@ msgstr "所有类型"
 msgid "Every key is the default"
 msgstr "所有按键均为默认"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Every log file (zip)"
+msgstr ""
+
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
 msgid "Every month"
@@ -11207,6 +11280,10 @@ msgstr "已读和未读通知都会被清除。此操作无法撤销。"
 #, fuzzy
 msgid "Every quality is enhanced"
 msgstr "所有质量都会被增强"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Every request"
+msgstr ""
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -11535,6 +11612,10 @@ msgstr "更新标签失败：{detail}"
 msgid "Failing"
 msgstr "失败"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Failures and slow requests"
+msgstr ""
+
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Fair"
@@ -11579,6 +11660,11 @@ msgstr "加快动画"
 #, fuzzy
 msgid "Fastest"
 msgstr "最快"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Fatal"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -11809,6 +11895,10 @@ msgstr "已扫描文件"
 #, fuzzy
 msgid "Files that hold chapters marked missing"
 msgstr "包含当前标记为缺失的章节的文件"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Files to keep"
+msgstr ""
 
 #: src/pages/discover/taste/TasteDrift.tsx
 #, fuzzy
@@ -13063,6 +13153,10 @@ msgstr "隐藏详情"
 msgid "Hide everywhere on Discover"
 msgstr "在“发现”中的所有位置隐藏"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Hide exception"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Hide replaced files"
@@ -13905,6 +13999,17 @@ msgstr "靛蓝色"
 #, fuzzy
 msgid "Indonesian"
 msgstr "印度尼西亚语"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Info"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Information"
+msgstr ""
 
 #: src/lib/shortcutLabels.ts
 #, fuzzy
@@ -15123,6 +15228,10 @@ msgstr "列表视图"
 msgid "Listed"
 msgstr "已列出"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Live"
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
@@ -15192,11 +15301,34 @@ msgstr "已关闭锁定"
 msgid "lockout, failed attempts, session lifetime"
 msgstr "锁定、失败尝试、会话时长"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Log level"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log lines"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log source"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "登录页, 背景, 封面, 马赛克, 壁纸"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#: src/pages/settings/registry.ts
+msgid "Logs"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs"
+msgstr ""
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #, fuzzy
@@ -16176,6 +16308,10 @@ msgstr "每页最小字节数"
 msgid "Minimum chapters"
 msgstr "最小章节数"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Minimum level"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Minimum pages"
@@ -17106,9 +17242,14 @@ msgstr "新版本，检查更新，发布版本，GitHub"
 
 #: src/api/customRails.ts
 #: src/api/hooks.ts
+#: src/components/settings/LogViewerModal.tsx
 #, fuzzy
 msgid "Newest"
 msgstr "最新"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Newest {shown} of {totalCount} lines"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -17534,6 +17675,10 @@ msgstr "不限"
 msgid "No linked source can supply a cover."
 msgstr "没有已关联的来源可提供封面。"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "No log lines match"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "no longer in Suwayomi"
@@ -17564,6 +17709,7 @@ msgstr "没有 Maki 账户与该登录方式关联"
 msgid "No manga match"
 msgstr "没有匹配的漫画"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "No match"
@@ -19142,6 +19288,10 @@ msgstr "OIDC，OpenID Connect，SSO，Authelia，Authentik，Keycloak，签发�
 msgid "OK"
 msgstr "正常"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Older files are deleted."
+msgstr ""
+
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "Older ones may match. Load more to look further back."
@@ -19535,6 +19685,10 @@ msgstr "打开「健康」"
 #, fuzzy
 msgid "Open library"
 msgstr "打开资料库"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Open log viewer"
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -20173,6 +20327,7 @@ msgid "Path mapping, Maki side"
 msgstr "路径映射（Maki 端）"
 
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -22830,6 +22985,10 @@ msgstr "请求章节"
 msgid "Request chapters of {seriesTitle}"
 msgstr "请求 {seriesTitle} 的章节"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Request logging"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Request rejected"
@@ -23065,6 +23224,10 @@ msgstr "使用 ID 解决。高准确度"
 msgid "Restart"
 msgstr "重启"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Restart Maki to apply the access log change."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Restart now"
@@ -23240,6 +23403,7 @@ msgstr "结果"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -23952,6 +24116,7 @@ msgstr "保存你的恢复代码"
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/settings/IntegrationCards.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/LogsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
@@ -23998,6 +24163,10 @@ msgstr "已保存的章节、为离线浏览保留的页面副本，以及此设
 #, fuzzy
 msgid "Saved filters"
 msgstr "已保存的筛选条件"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Saved in <0>{logDir}</0>"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -24379,6 +24548,7 @@ msgstr "滚动条漫章节"
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -24470,6 +24640,10 @@ msgstr "搜索类型、标签或分组，例如“性格特征”"
 #, fuzzy
 msgid "Search limits"
 msgstr "搜索限制"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Search logs"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25457,6 +25631,10 @@ msgstr "显示资料库中的封面"
 msgid "Show everything you own"
 msgstr "显示你拥有的全部作品"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show exception"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Show fewer"
@@ -25866,6 +26044,10 @@ msgstr "大小不匹配"
 msgid "Size on disk"
 msgstr "磁盘占用"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Size per file (MB)"
+msgstr ""
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes appear here once Maki has sampled your files."
@@ -25979,10 +26161,18 @@ msgstr "滑动：活动会延长有效期。"
 msgid "Slow"
 msgstr "慢"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Slow request (ms)"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "减慢"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Slower requests are logged as warnings."
+msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -28135,6 +28325,7 @@ msgstr "此设备"
 msgid "This device could not subscribe to push notifications."
 msgstr "此设备无法订阅推送通知。"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "This file"
@@ -30015,6 +30206,11 @@ msgstr "多样性：最接近的匹配"
 msgid "Variety: spread out ({diversityDisplay})"
 msgstr "多样性：分散（{diversityDisplay}）"
 
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Verbose"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
@@ -30406,6 +30602,17 @@ msgstr "可用空间低于 {warnPercent} 或 {warnGiB} GiB 时警告，低于 {e
 #, fuzzy
 msgid "Warning"
 msgstr "警告"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Warning"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Warnings"
+msgstr ""
 
 #. Caption under a value shown large above it on a Rewind slide; it finishes the sentence the value starts
 #: src/pages/rewind/slides.tsx
@@ -30856,6 +31063,10 @@ msgstr "写回复"
 #, fuzzy
 msgid "Write ComicInfo.xml into imported files"
 msgstr "将 ComicInfo.xml 写入导入的文件"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart."
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy

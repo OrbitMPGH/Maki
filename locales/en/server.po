@@ -1542,6 +1542,14 @@ msgstr "{count, plural, one {# archived series still uses} other {# archived ser
 msgid "error.rootFolder.notReadable"
 msgstr "Maki can't read this folder: {path}"
 
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.fileNotFound"
+msgstr "That log file no longer exists"
+
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.invalidSetting"
+msgstr "Unknown log level or request logging mode"
+
 #: src/Maki.Api/Controllers/RootFolderController.cs
 msgid "error.rootFolder.pathRequired"
 msgstr "Path is required"

@@ -82,6 +82,7 @@ if (args.Contains("--selftest"))
 AppPaths paths;
 ConfigFileProvider configFile;
 LoggingOptions loggingOptions;
+LogRuntime logRuntime;
 Microsoft.Extensions.Logging.ILogger startupLog;
 
 try
@@ -98,7 +99,7 @@ try
 
     configFile = new ConfigFileProvider(paths);
     loggingOptions = LoggingOptions.From(configFile.Config);
-    MakiLogging.Configure(paths, loggingOptions);
+    logRuntime = MakiLogging.Configure(paths, loggingOptions);
 
     startupLog = MakiLogging.CreateLogger("Startup");
 
@@ -132,6 +133,8 @@ try
 
     builder.Services.AddSingleton(paths);
     builder.Services.AddSingleton(configFile);
+    builder.Services.AddSingleton(logRuntime);
+    builder.Services.AddSingleton(LogBuffer.Shared);
     if (loggingOptions.AccessLog)
     {
         builder.Services.AddSingleton(_ => new AccessLogWriter(MakiLogging.BuildAccessLog(paths, loggingOptions)));
@@ -1973,7 +1976,7 @@ try
     // logging writes paths.
     app.UseSerilogRequestLogging(o =>
     {
-        o.GetLevel = HttpRequestLogPolicy.For(loggingOptions);
+        o.GetLevel = HttpRequestLogPolicy.For(() => logRuntime.Options);
 
         // The default template opens with a literal "HTTP" (the line is already labelled Http) and
         // renders the duration to four decimal places, which is four more than anyone reads.

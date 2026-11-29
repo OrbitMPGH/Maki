@@ -1,0 +1,120 @@
+using System.Globalization;
+using Serilog.Core;
+using Serilog.Events;
+using Serilog.Formatting.Display;
+
+namespace Maki.Api.Logging;
+
+/// <summary>One log line as the viewer shows it, from the live buffer or parsed back out of a file.</summary>
+public sealed record LogEntry(
+    long Id,
+    DateTimeOffset Time,
+    string Level,
+    string Component,
+    string Message,
+    string? Exception);
+
+/// <summary>
+/// The newest log events kept in memory for the settings log viewer's live view.
+/// <para>
+/// Process-wide rather than per logger, so the events written before <c>config.json</c> was read
+/// (the bootstrap logger) are still there after <see cref="MakiLogging.Configure"/> rebuilds the
+/// pipeline. Bounded in count and in exception length so a burst of failures cannot grow it.
+/// </para>
+/// </summary>
+public sealed class LogBuffer : ILogEventSink
+{
+    public const int Capacity = 3000;
+    private const int MaxExceptionChars = 16_000;
+
+    private static readonly MessageTemplateTextFormatter MessageFormatter = new("{Message:lj}", CultureInfo.InvariantCulture);
+
+    private readonly LogEntry[] ring = new LogEntry[Capacity];
+    private readonly Lock gate = new();
+    private long nextId = 1;
+    private int start;
+    private int count;
+
+    public static LogBuffer Shared { get; } = new();
+
+    public void Emit(LogEvent logEvent)
+    {
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        MessageFormatter.Format(logEvent, writer);
+        var component = logEvent.Properties.TryGetValue("Component", out var value) && value is ScalarValue { Value: string c }
+            ? c
+            : "Maki";
+        var exception = logEvent.Exception?.ToString();
+        if (exception is { Length: > MaxExceptionChars })
+        {
+            exception = exception[..MaxExceptionChars];
+        }
+
+        lock (gate)
+        {
+            var entry = new LogEntry(nextId++, logEvent.Timestamp, LevelCode(logEvent.Level), component, writer.ToString(), exception);
+            if (count < Capacity)
+            {
+                ring[(start + count) % Capacity] = entry;
+                count++;
+            }
+            else
+            {
+                ring[start] = entry;
+                start = (start + 1) % Capacity;
+            }
+        }
+    }
+
+    /// <summary>Entries with an id above <paramref name="afterId"/>, oldest first.</summary>
+    public IReadOnlyList<LogEntry> After(long afterId)
+    {
+        lock (gate)
+        {
+            var result = new List<LogEntry>();
+            for (var i = 0; i < count; i++)
+            {
+                var entry = ring[(start + i) % Capacity];
+                if (entry.Id > afterId)
+                {
+                    result.Add(entry);
+                }
+            }
+
+            return result;
+        }
+    }
+
+    public long LatestId
+    {
+        get
+        {
+            lock (gate)
+            {
+                return nextId - 1;
+            }
+        }
+    }
+
+    /// <summary>The three-letter level the file template writes (<c>{Level:u3}</c>).</summary>
+    public static string LevelCode(LogEventLevel level) => level switch
+    {
+        LogEventLevel.Verbose => "VRB",
+        LogEventLevel.Debug => "DBG",
+        LogEventLevel.Information => "INF",
+        LogEventLevel.Warning => "WRN",
+        LogEventLevel.Error => "ERR",
+        _ => "FTL",
+    };
+
+    public static int LevelRank(string code) => code switch
+    {
+        "VRB" => 0,
+        "DBG" => 1,
+        "INF" => 2,
+        "WRN" => 3,
+        "ERR" => 4,
+        "FTL" => 5,
+        _ => 2,
+    };
+}

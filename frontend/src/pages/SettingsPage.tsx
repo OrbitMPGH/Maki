@@ -78,6 +78,7 @@ import {
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './settings/IntegrationCards'
 import { SuwayomiCard } from './settings/SuwayomiCards'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from './settings/SystemCards'
+import { LogsSection } from './settings/LogsSection'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 
@@ -160,6 +161,7 @@ function useSectionNodes(): Record<string, ReactNode> {
       backup: <BackupSection />,
       'image-cache': <ImageCacheSection />,
       health: <HealthSettingsSection />,
+      logs: <LogsSection />,
       updates: <UpdatesSection />,
     }),
     [i18n.locale],

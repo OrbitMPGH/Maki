@@ -15,7 +15,9 @@ namespace Maki.Api.Logging;
 /// </summary>
 public static class MakiLogging
 {
-    private const string FileTemplate =
+    internal const string MainLogPrefix = "maki-";
+
+    internal const string FileTemplate =
         "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Component}: {Message:lj}{NewLine}{Exception}";
 
     private const string ConsoleTemplate =
@@ -30,6 +32,9 @@ public static class MakiLogging
     /// </summary>
     private static Logger? bootstrapLogger;
 
+    /// <summary>The live controls of the pipeline <see cref="Configure"/> built last.</summary>
+    public static LogRuntime? Current { get; private set; }
+
     /// <summary>
     /// Brings the logger up on defaults, before <c>config.json</c> can be read.
     /// <para>
@@ -41,20 +46,23 @@ public static class MakiLogging
     /// </summary>
     public static void Bootstrap(AppPaths paths)
     {
-        var logger = Build(paths, LoggingOptions.Defaults);
+        var logger = Build(new LogRuntime(paths, LoggingOptions.Defaults));
         bootstrapLogger = logger;
         Log.Logger = logger;
     }
 
     /// <summary>Rebuilds the pipeline against the configured options, releasing the bootstrap one.</summary>
-    public static void Configure(AppPaths paths, LoggingOptions options)
+    public static LogRuntime Configure(AppPaths paths, LoggingOptions options)
     {
         // Install the replacement before releasing the old one so nothing logging concurrently
         // writes into a disposed sink.
-        Log.Logger = Build(paths, options);
+        var runtime = new LogRuntime(paths, options);
+        Log.Logger = Build(runtime);
+        Current = runtime;
 
         var previous = Interlocked.Exchange(ref bootstrapLogger, null);
         previous?.Dispose();
+        return runtime;
     }
 
     /// <summary>
@@ -73,6 +81,18 @@ public static class MakiLogging
     /// AuthServiceCollectionExtensions). Matched on the message so other warnings from the same
     /// categories still surface.
     /// </summary>
+    /// <summary>
+    /// The settings log viewer polls every two seconds. A successful read of it is dropped at every
+    /// level, or each poll would add a line to the log it is showing. Failures still get through.
+    /// </summary>
+    internal static bool IsLogViewerRead(LogEvent e) =>
+        e.Properties.TryGetValue("RequestPath", out var path)
+        && path is ScalarValue { Value: string requestPath }
+        && requestPath.StartsWith("/api/v1/logs", StringComparison.OrdinalIgnoreCase)
+        && e.Properties.TryGetValue("StatusCode", out var status)
+        && status is ScalarValue { Value: int code }
+        && code < 400;
+
     private static bool IsKnownBenign(LogEvent e)
     {
         if (e.Level != LogEventLevel.Warning ||
@@ -112,10 +132,10 @@ public static class MakiLogging
                 retainedFileCountLimit: options.RetainedFiles)
             .CreateLogger();
 
-    private static Logger Build(AppPaths paths, LoggingOptions options)
+    private static Logger Build(LogRuntime runtime)
     {
         return new LoggerConfiguration()
-            .MinimumLevel.Is(options.Level)
+            .MinimumLevel.ControlledBy(runtime.Level)
 
             // Framework categories carry their own idea of what is worth an Information line, and it
             // is not ours. Each of these floors exists because the category was measurably drowning
@@ -129,27 +149,20 @@ public static class MakiLogging
             //   Quartz                  scheduler and thread pool boilerplate at every start. The
             //                           jobs themselves log under Maki.Api.Jobs.* and are unaffected.
             //
+            // The floor is Warning, or the configured level when that is stricter (LogRuntime).
             // Two known-benign warnings are dropped by message below (see IsKnownBenign) rather than by
             // flooring their categories, so anything else those categories report still gets through.
-            .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
-            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
-            .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
-            .MinimumLevel.Override("Quartz", LogEventLevel.Warning)
+            .MinimumLevel.Override("Microsoft.AspNetCore", runtime.FrameworkFloor)
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore", runtime.FrameworkFloor)
+            .MinimumLevel.Override("System.Net.Http.HttpClient", runtime.FrameworkFloor)
+            .MinimumLevel.Override("Quartz", runtime.FrameworkFloor)
             .Filter.ByExcluding(IsKnownBenign)
+            .Filter.ByExcluding(IsLogViewerRead)
             .Enrich.With<ComponentEnricher>()
             .Enrich.With<ControlCharacterEnricher>()
             .WriteTo.Console(outputTemplate: ConsoleTemplate)
-            .WriteTo.File(
-                Path.Combine(paths.LogDir, "maki-.log"),
-                outputTemplate: FileTemplate,
-                rollingInterval: RollingInterval.Day,
-
-                // Rolling by day alone caps nothing. A source that starts failing, or Debug left on
-                // overnight, writes until the disk is full; the size limit turns that into a rolled
-                // segment that retention can then reclaim.
-                fileSizeLimitBytes: options.FileSizeMb * 1024L * 1024L,
-                rollOnFileSizeLimit: true,
-                retainedFileCountLimit: options.RetainedFiles)
+            .WriteTo.Sink(runtime.File)
+            .WriteTo.Sink(LogBuffer.Shared)
             .CreateLogger();
     }
 }

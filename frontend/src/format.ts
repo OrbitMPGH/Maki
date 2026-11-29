@@ -41,6 +41,7 @@ const dateOnly = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium' 
 const calendarDate = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeZone: 'UTC' }))
 const dateAndTime = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }))
 const timeOnly = cached((l) => new Intl.DateTimeFormat(l, { timeStyle: 'short' }))
+const timeWithSeconds = cached((l) => new Intl.DateTimeFormat(l, { timeStyle: 'medium' }))
 const shortWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'short' }))
 const longWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'long' }))
 const narrowWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'narrow' }))
@@ -159,6 +160,12 @@ export function formatDateTime(value: string | number | Date): string {
 export function formatTime(value: string | number | Date): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : unbrokenTime(timeOnly(), date)
+}
+
+/** "16:45:09", for log lines. */
+export function formatTimeWithSeconds(value: string | number | Date): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : unbrokenTime(timeWithSeconds(), date)
 }
 
 /**

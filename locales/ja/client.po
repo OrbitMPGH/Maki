@@ -1709,6 +1709,10 @@ msgstr "{cycles, plural, other {#×件を再追加}}"
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, other {新しいコピーを#件取得}}"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "{date} ({size})"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
 msgid "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
@@ -3439,6 +3443,10 @@ msgstr "{shown, plural, other {最初の # 件を表示しています。検索�
 msgid "{shown} +{more} more"
 msgstr "{shown}、ほか{more}件"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "{shown} lines"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -4510,6 +4518,10 @@ msgstr "見つからないファイルの記録は、このファイルのもの
 msgid "A new copy is downloaded from the series' sources and shown to you before it replaces this one."
 msgstr "シリーズのソースから新しいコピーをダウンロードし、このファイルと置き換える前に確認できるようにします。"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "A new file starts each day, or sooner when one reaches this size."
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "A new URL clears the saved password, so enter it again."
@@ -4762,6 +4774,10 @@ msgstr "アクセント"
 #, fuzzy
 msgid "Access all root folders"
 msgstr "すべてのルートフォルダーにアクセス"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Access log"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -5262,6 +5278,11 @@ msgstr "アグリゲーター"
 #, fuzzy
 msgid "All"
 msgstr "すべて"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log levels"
+msgid "All"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -7443,6 +7464,10 @@ msgstr "変更は<0>{inForceName}</0>プロファイルと、それを使うす�
 msgid "Changes take effect after Maki restarts."
 msgstr "変更はMakiを再起動したあとに反映されます。"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Changes, failures and slow requests"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
 msgid "Changing it signs out your other devices."
@@ -8437,6 +8462,10 @@ msgstr "保存後に完結しました"
 msgid "Completeness"
 msgstr "完全性"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Component"
+msgstr ""
+
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "Composition"
@@ -8777,6 +8806,7 @@ msgid "Converts scanlator chapters at Lossless, so no pixel changes."
 msgstr "スキャンレーション版の章は「可逆」で変換するため、ピクセルは変わりません。"
 
 #: src/components/settings/AccountSection.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 #, fuzzy
@@ -8797,6 +8827,10 @@ msgstr "{whole}をコピー"
 #, fuzzy
 msgid "Copy codes"
 msgstr "コードをコピー"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy line"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -8842,6 +8876,10 @@ msgstr "読み取れませんでした。アーカイブが破損しているか
 #, fuzzy
 msgid "Could not build a plan for this series."
 msgstr "このシリーズの再リンク計画を作成できませんでした。"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Could not copy"
+msgstr ""
 
 #: src/components/ui/useCopyText.ts
 #, fuzzy
@@ -9528,6 +9566,12 @@ msgstr "シリーズを除外するまでの、読まない日数"
 #, fuzzy
 msgid "Days without reading before a series is put on hold"
 msgstr "シリーズを保留にするまでの、読まない日数"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Debug"
+msgstr ""
 
 #: src/lib/ratingWords.ts
 #, fuzzy
@@ -10253,6 +10297,7 @@ msgstr "Doujinshi"
 msgid "Down"
 msgstr "下へ"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Download"
@@ -10282,6 +10327,10 @@ msgstr "{name}をダウンロード"
 #, fuzzy
 msgid "Download again"
 msgstr "再ダウンロード"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Download all"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10320,6 +10369,11 @@ msgstr "ダウンロードクライアント, トレントクライアント, qB
 #, fuzzy
 msgid "Download failed"
 msgstr "ダウンロードに失敗"
+
+#. placeholder {0}: res.status
+#: src/api/logs.ts
+msgid "Download failed ({0})"
+msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -11064,6 +11118,17 @@ msgstr "エロティカ"
 msgid "Error"
 msgstr "エラー"
 
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Error"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Errors"
+msgstr ""
+
 #: src/lib/shortcutLabels.ts
 #, fuzzy
 msgid "Esc"
@@ -11124,6 +11189,10 @@ msgstr "今後公開されるすべての章は希望の対象になります。
 #, fuzzy
 msgid "Every check passed"
 msgstr "すべての確認に合格しました"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Every component"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11187,6 +11256,10 @@ msgstr "すべてのジャンル"
 msgid "Every key is the default"
 msgstr "すべてのキーが既定です"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Every log file (zip)"
+msgstr ""
+
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
 msgid "Every month"
@@ -11207,6 +11280,10 @@ msgstr "既読、未読を問わず、すべての通知が削除されます。
 #, fuzzy
 msgid "Every quality is enhanced"
 msgstr "すべての品質を強化します"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Every request"
+msgstr ""
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -11535,6 +11612,10 @@ msgstr "タグの更新に失敗しました: {detail}"
 msgid "Failing"
 msgstr "失敗中"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Failures and slow requests"
+msgstr ""
+
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Fair"
@@ -11579,6 +11660,11 @@ msgstr "アニメーションを速くする"
 #, fuzzy
 msgid "Fastest"
 msgstr "最速"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Fatal"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -11809,6 +11895,10 @@ msgstr "スキャンしたファイル"
 #, fuzzy
 msgid "Files that hold chapters marked missing"
 msgstr "欠落としてマークされた章を含むファイル"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Files to keep"
+msgstr ""
 
 #: src/pages/discover/taste/TasteDrift.tsx
 #, fuzzy
@@ -13063,6 +13153,10 @@ msgstr "詳細を隠す"
 msgid "Hide everywhere on Discover"
 msgstr "「見つける」全体で非表示"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Hide exception"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Hide replaced files"
@@ -13905,6 +13999,17 @@ msgstr "インディゴ"
 #, fuzzy
 msgid "Indonesian"
 msgstr "インドネシア語"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Info"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Information"
+msgstr ""
 
 #: src/lib/shortcutLabels.ts
 #, fuzzy
@@ -15123,6 +15228,10 @@ msgstr "リスト表示"
 msgid "Listed"
 msgstr "一覧表示済み"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Live"
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
@@ -15192,11 +15301,34 @@ msgstr "ロックアウトはオフです"
 msgid "lockout, failed attempts, session lifetime"
 msgstr "ロックアウト, 失敗回数, セッション期間, lockout, failed attempts, session lifetime"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Log level"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log lines"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log source"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "ログインページ, login page, 背景, background, 表紙, covers, モザイク, mosaic, 壁紙, wallpaper"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#: src/pages/settings/registry.ts
+msgid "Logs"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs"
+msgstr ""
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #, fuzzy
@@ -16176,6 +16308,10 @@ msgstr "ページあたりの最小バイト数"
 msgid "Minimum chapters"
 msgstr "最小章数"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Minimum level"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Minimum pages"
@@ -17106,9 +17242,14 @@ msgstr "新バージョン、更新確認、リリース、github"
 
 #: src/api/customRails.ts
 #: src/api/hooks.ts
+#: src/components/settings/LogViewerModal.tsx
 #, fuzzy
 msgid "Newest"
 msgstr "新着"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Newest {shown} of {totalCount} lines"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -17534,6 +17675,10 @@ msgstr "上限なし"
 msgid "No linked source can supply a cover."
 msgstr "リンク済みのソースでカバーを提供できるものはありません。"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "No log lines match"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "no longer in Suwayomi"
@@ -17564,6 +17709,7 @@ msgstr "そのログインに紐付いたMakiアカウントはありません"
 msgid "No manga match"
 msgstr "一致する漫画なし"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "No match"
@@ -19142,6 +19288,10 @@ msgstr "oidc、openid connect、sso、authelia、authentik、keycloak、発行�
 msgid "OK"
 msgstr "OK"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Older files are deleted."
+msgstr ""
+
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "Older ones may match. Load more to look further back."
@@ -19535,6 +19685,10 @@ msgstr "ヘルスを開く"
 #, fuzzy
 msgid "Open library"
 msgstr "ライブラリを開く"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Open log viewer"
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -20173,6 +20327,7 @@ msgid "Path mapping, Maki side"
 msgstr "パスの対応付け（Maki側）"
 
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -22830,6 +22985,10 @@ msgstr "章を依頼"
 msgid "Request chapters of {seriesTitle}"
 msgstr "{seriesTitle}の章を依頼"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Request logging"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Request rejected"
@@ -23065,6 +23224,10 @@ msgstr "IDで解決。高精度"
 msgid "Restart"
 msgstr "再起動"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Restart Maki to apply the access log change."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Restart now"
@@ -23240,6 +23403,7 @@ msgstr "結果"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -23952,6 +24116,7 @@ msgstr "復旧コードを保存"
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/settings/IntegrationCards.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/LogsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
@@ -23998,6 +24163,10 @@ msgstr "保存済みの章、オフラインで閲覧するために保持され
 #, fuzzy
 msgid "Saved filters"
 msgstr "保存済みフィルター"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Saved in <0>{logDir}</0>"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -24379,6 +24548,7 @@ msgstr "ウェブトゥーンの章をスクロールで表示"
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -24470,6 +24640,10 @@ msgstr "ジャンル、タグ、または「性格特性」などのグループ
 #, fuzzy
 msgid "Search limits"
 msgstr "検索の上限"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Search logs"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25457,6 +25631,10 @@ msgstr "ライブラリの表紙を表示"
 msgid "Show everything you own"
 msgstr "所有しているすべてを表示"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show exception"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Show fewer"
@@ -25866,6 +26044,10 @@ msgstr "サイズ不一致"
 msgid "Size on disk"
 msgstr "ディスク上のサイズ"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Size per file (MB)"
+msgstr ""
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes appear here once Maki has sampled your files."
@@ -25979,10 +26161,18 @@ msgstr "スライド式：アクティビティが期間を延長します。"
 msgid "Slow"
 msgstr "遅い"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Slow request (ms)"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "遅く"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Slower requests are logged as warnings."
+msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -28135,6 +28325,7 @@ msgstr "この端末"
 msgid "This device could not subscribe to push notifications."
 msgstr "この端末はプッシュ通知に登録できませんでした。"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "This file"
@@ -30015,6 +30206,11 @@ msgstr "多様性：最も近い一致"
 msgid "Variety: spread out ({diversityDisplay})"
 msgstr "多様性：分散（{diversityDisplay}）"
 
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Verbose"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
@@ -30406,6 +30602,17 @@ msgstr "{warnPercent}または{warnGiB} GiBで警告、{errorPercent}または{e
 #, fuzzy
 msgid "Warning"
 msgstr "警告"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Warning"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Warnings"
+msgstr ""
 
 #. Caption under a value shown large above it on a Rewind slide; it finishes the sentence the value starts
 #: src/pages/rewind/slides.tsx
@@ -30856,6 +31063,10 @@ msgstr "返信を書く"
 #, fuzzy
 msgid "Write ComicInfo.xml into imported files"
 msgstr "インポートしたファイルにComicInfo.xmlを書き込む"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart."
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
