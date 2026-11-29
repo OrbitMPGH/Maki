@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core'
-import { animate, motion, useReducedMotion } from 'motion/react'
+import { animate, motion } from 'motion/react'
+import { useReduceMotion } from '../../lib/a11yPrefs'
 import { CINEMATIC, EASE, paced } from '../../lib/motion'
 import { Trans, Plural } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
@@ -11,7 +12,7 @@ import { IconBrandMark } from '../../components/IconBrandMark'
 
 /** Staggered fade-up wrapper used by every slide; collapses to instant cuts under reduced motion. */
 function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
-  const reduced = useReducedMotion()
+  const reduced = useReduceMotion()
   return (
     <motion.div
       initial={reduced ? false : { opacity: 0, y: 26 }}
@@ -24,7 +25,7 @@ function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }
 }
 
 function useCountUp(target: number): number {
-  const reduced = useReducedMotion()
+  const reduced = useReduceMotion()
   const [value, setValue] = useState(reduced ? target : 0)
   useEffect(() => {
     if (reduced) {

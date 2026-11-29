@@ -2,6 +2,7 @@ import type { Decorator, Preview } from '@storybook/react-vite'
 import { mswLoader } from 'msw-storybook-addon/csf3'
 import { configure } from 'storybook/test'
 import { notifications } from '../src/lib/toast'
+import { reloadA11yPrefs } from '../src/lib/a11yPrefs'
 import '@mantine/core/styles.css'
 import '@fontsource-variable/onest'
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
@@ -74,6 +75,8 @@ function resetBrowserState() {
     }
   }
   notifications.clean()
+  // The Accessibility choices live on the root element, which every story in a file shares.
+  reloadA11yPrefs()
 }
 
 // AppThemeProvider reads the choice from localStorage once on mount, so the toolbar writes it there

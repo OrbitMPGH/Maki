@@ -233,6 +233,7 @@
     "section-space": "Gap above a section header: 44px by default, 48px on editorial pages, 32px on operational ones. A header inside a Stack takes only what the Stack gap leaves over.",
     "control-height-xs": "Extra-small controls.",
     "control-height-md": "Medium controls (Mantine md).",
+    "control-height-min": "Smallest hit area a control aims for: 24px (WCAG 2.5.8), used by the touch-screen sizes; 44px with Settings > Accessibility > Larger controls.",
     "fw-regular": "Separators and small print that should recede.",
     "fw-medium": "Chip labels, status words, table cells.",
     "fw-semibold": "Labels, nav links, badges, buttons, row titles in lists.",

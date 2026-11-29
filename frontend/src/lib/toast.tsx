@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { CSSProperties, ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
 import { IconAlertCircle, IconAlertTriangle, IconCircleCheck, IconInfoCircle, type Icon } from './icons'
+import { toastDuration } from './a11yPrefs'
 
 export interface ToastData {
   /** Showing a toast with an id that is already up replaces it in place. */
@@ -13,7 +14,7 @@ export interface ToastData {
   color?: string
   icon?: ReactNode
   loading?: boolean
-  /** Milliseconds on screen, or false to stay until dismissed. */
+  /** Milliseconds on screen, or false to stay until dismissed. Settings > Accessibility can lengthen it. */
   autoClose?: number | false
   /**
    * The toast holds a control someone may need, such as Undo. It stays at least `ACTION_DURATION`,
@@ -53,8 +54,10 @@ function show(data: ToastData): string {
   const Tone = TONE_ICONS[data.color ?? ''] ?? IconInfoCircle
   const icon = data.loading ? undefined : (data.icon ?? <Tone size={18} />)
   const id = data.id ?? `toast-${++nextId}`
-  const timed = data.autoClose ?? TOAST_DURATION
-  const duration = timed === false ? Infinity : data.withAction ? Math.max(timed, ACTION_DURATION) : timed
+  const asked = data.autoClose ?? TOAST_DURATION
+  // The Notification timing choice applies here, once, so no call site has to know about it.
+  const timed = asked === false ? Infinity : toastDuration(asked)
+  const duration = data.withAction ? Math.max(timed, ACTION_DURATION) : timed
   toast.custom(
       (toastId) => (
           <Notification

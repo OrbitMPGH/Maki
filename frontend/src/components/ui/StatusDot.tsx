@@ -16,6 +16,7 @@ export function StatusDot({
     <span
       {...rest}
       className="status-dot"
+      data-tone={tone}
       data-live={live || undefined}
       style={{ ...style, '--dot': `var(--${tone})` } as CSSProperties}
     />

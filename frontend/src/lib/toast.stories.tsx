@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button, Group, Text } from '@mantine/core'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { notifications } from './toast'
+import { setA11yPref } from './a11yPrefs'
 
 /** Every toast in the app goes through lib/toast: Sonner's behaviour, Mantine's Notification look. */
 const meta: Meta = {
@@ -99,6 +100,17 @@ export const ClosedByButton: Story = {
     await userEvent.click(within(toast).getByRole('button'))
     await waitFor(() => expect(body().queryByText('Close me')).toBeNull())
     await waitFor(() => expect(closed).toBe(true))
+  },
+}
+
+/** Settings > Accessibility > Notification timing "Until dismissed": a timed toast stays. */
+export const UntilDismissed: Story = {
+  beforeEach: () => setA11yPref('toastTiming', 'persist'),
+  play: async () => {
+    notifications.show({ message: 'Copied link.', color: 'var(--ok)', autoClose: 300 })
+    await body().findByText('Copied link.')
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await expect(body().getByText('Copied link.')).toBeInTheDocument()
   },
 }
 

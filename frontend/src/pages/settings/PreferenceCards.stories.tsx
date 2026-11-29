@@ -121,6 +121,17 @@ export const HomeWithoutLocalDatabase: Story = {
   },
 }
 
+export const ReduceMotion: Story = {
+  render: () => <AppearanceSection />,
+  play: async ({ canvas, userEvent }) => {
+    const group = within(await canvas.findByRole('radiogroup', { name: 'Reduce motion' }))
+    await userEvent.click(group.getByRole('radio', { name: 'Always' }))
+    await waitFor(() => expect(document.documentElement.dataset.reduceMotion).toBe(''))
+    await waitFor(() => expect(canvas.getByRole('switch', { name: 'Page transitions' })).toBeDisabled())
+    await expect(canvas.queryByText(/Your device asks for reduced motion/)).toBeNull()
+  },
+}
+
 export const Appearance: Story = {
   render: () => <AppearanceSection />,
   play: async ({ canvas, userEvent }) => {

@@ -3868,6 +3868,16 @@ msgstr "Access all root folders"
 msgid "Access token"
 msgstr "Access token"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Accessibility"
+msgstr "Accessibility"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "accessibility, a11y, vision, low vision, colour blind, color blind, contrast, text size, font size, larger buttons, dyslexia"
+msgstr "accessibility, a11y, vision, low vision, colour blind, color blind, contrast, text size, font size, larger buttons, dyslexia"
+
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/registry.ts
 msgid "Account"
@@ -4542,6 +4552,8 @@ msgid "Alternative titles"
 msgstr "Alternative titles"
 
 #: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 msgid "Always"
 msgstr "Always"
 
@@ -5497,6 +5509,10 @@ msgstr "Blocked while a download for this series is in flight, unless Maki isn't
 #: src/components/settings/UsersSection.tsx
 msgid "Blocks sign-in. Keeps the account and its history."
 msgstr "Blocks sign-in. Keeps the account and its history."
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Blue-yellow"
+msgstr "Blue-yellow"
 
 #: src/theme-context.tsx
 msgid "Blush"
@@ -6743,6 +6759,11 @@ msgstr "colour"
 msgid "Colour {c}"
 msgstr "Colour {c}"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "colour blind, color blind, colour blindness, deuteranopia, protanopia, tritanopia, red green, blue yellow, palette, cvd"
+msgstr "colour blind, color blind, colour blindness, deuteranopia, protanopia, tritanopia, red green, blue yellow, palette, cvd"
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Colour filter"
@@ -6763,6 +6784,11 @@ msgstr "Colour pages are stored like black-and-white pages in this row: {fallbac
 #: src/components/pageconversion/PlanTable.tsx
 msgid "Colour pages, {rowLabel}"
 msgstr "Colour pages, {rowLabel}"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Colour-blind palette"
+msgstr "Colour-blind palette"
 
 #: src/components/series/ChapterViewMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -10679,6 +10705,16 @@ msgstr "High"
 msgid "High confidence"
 msgstr "High confidence"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "High contrast"
+msgstr "High contrast"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "high contrast, contrast, increase contrast, low vision, borders"
+msgstr "high contrast, contrast, increase contrast, low vision, borders"
+
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "High quality"
 msgstr "High quality"
@@ -11760,6 +11796,16 @@ msgstr "Languages to download"
 msgid "Languages to read markers in"
 msgstr "Languages to read markers in"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Larger controls"
+msgstr "Larger controls"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "larger controls, bigger buttons, touch targets, tap targets, hit area, motor"
+msgstr "larger controls, bigger buttons, touch targets, tap targets, hit area, motor"
+
 #: src/pages/settings/DownloadCards.tsx
 msgid "Larger releases become proposals you approve by hand."
 msgstr "Larger releases become proposals you approve by hand."
@@ -12384,6 +12430,10 @@ msgstr "Long runs put a few days in each block."
 msgid "Long strip"
 msgstr "Long strip"
 
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Longer"
+msgstr "Longer"
+
 #: src/pages/stats/sections/RhythmSection.tsx
 msgid "longest {longestSitting}"
 msgstr "longest {longestSitting}"
@@ -12904,6 +12954,8 @@ msgstr "Match mode for {label}"
 msgid "Match Suwayomi's own auth mode setting."
 msgstr "Match Suwayomi's own auth mode setting."
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
 msgid "Match system"
 msgstr "Match system"
@@ -15396,6 +15448,11 @@ msgstr "Notification events"
 msgid "Notification settings"
 msgstr "Notification settings"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Notification timing"
+msgstr "Notification timing"
+
 #: src/components/NotificationsSection.tsx
 msgid "Notification URLs"
 msgstr "Notification URLs"
@@ -15522,6 +15579,7 @@ msgstr "of reading time"
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Off"
@@ -15612,6 +15670,7 @@ msgstr "OLED black"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 msgid "On"
 msgstr "On"
@@ -17511,6 +17570,16 @@ msgstr "Read today to keep it going"
 msgid "Read within (days)"
 msgstr "Read within (days)"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Readable font"
+msgstr "Readable font"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "readable font, dyslexia, legible, atkinson hyperlegible, typeface, font"
+msgstr "readable font, dyslexia, legible, atkinson hyperlegible, typeface, font"
+
 #: src/lib/documentTitle.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/StatsPage.tsx
@@ -17882,6 +17951,25 @@ msgstr "Recycle bin"
 #: src/pages/settings/registry.ts
 msgid "recycle bin, trash, deleted files, restore, undelete, empty bin, retention"
 msgstr "recycle bin, trash, deleted files, restore, undelete, empty bin, retention"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Red-green"
+msgstr "Red-green"
+
+#: src/pages/settings/PreferenceCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Reduce motion"
+msgstr "Reduce motion"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "reduce motion, reduced motion, animation, vestibular, motion sickness, still"
+msgstr "reduce motion, reduced motion, animation, vestibular, motion sickness, still"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Reduce transparency"
+msgstr "Reduce transparency"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
@@ -19569,6 +19657,7 @@ msgid "Saved on this device for offline reading"
 msgstr "Saved on this device for offline reading"
 
 #: src/components/SetupWizard.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 msgid "Saved on this device only."
 msgstr "Saved on this device only."
@@ -21484,6 +21573,10 @@ msgstr "Stalled torrents"
 msgid "stalled, stuck, no peers, no seeds, dead torrent, timeout"
 msgstr "stalled, stuck, no peers, no seeds, dead torrent, timeout"
 
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Standard"
+msgstr "Standard"
+
 #: src/pages/ImportPage.tsx
 msgid "Standardize ComicInfo.xml inside the imported files (recommended)"
 msgstr "Standardize ComicInfo.xml inside the imported files (recommended)"
@@ -22055,6 +22148,21 @@ msgstr "Text"
 #: src/components/NamingTokenModal.tsx
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
 msgstr "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Text size"
+msgstr "Text size"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "text size, font size, zoom, bigger text, larger text, magnify"
+msgstr "text size, font size, zoom, bigger text, larger text, magnify"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "text spacing, letter spacing, word spacing, line height, dyslexia"
+msgstr "text spacing, letter spacing, word spacing, line height, dyslexia"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Thai"
@@ -23325,6 +23433,11 @@ msgstr "to"
 msgid "To"
 msgstr "To"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "toast, notification timing, how long, stay, dismiss, timeout"
+msgstr "toast, notification timing, how long, stay, dismiss, timeout"
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
@@ -23510,6 +23623,11 @@ msgstr "Translations are machine-made and may be incomplete."
 #: src/components/LanguageAnnouncementModal.tsx
 msgid "Translations other than English are machine-made and being corrected over time; anything still untranslated falls back to English."
 msgstr "Translations other than English are machine-made and being corrected over time; anything still untranslated falls back to English."
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "transparency, translucent, opaque, solid, see-through"
+msgstr "transparency, translucent, opaque, solid, see-through"
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Trash retention"
@@ -23739,6 +23857,16 @@ msgstr "Under the hero"
 #: src/components/discover/DiscoverCohortColumns.tsx
 msgid "Under the radar"
 msgstr "Under the radar"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Underline links"
+msgstr "Underline links"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "underline links, links, underline"
+msgstr "underline links, links, underline"
 
 #: src/components/NamingTokenModal.tsx
 msgid "Underscore (_)"
@@ -23972,6 +24100,10 @@ msgstr "until {until}, now back in recommendations"
 #: src/components/QueuePause.tsx
 msgid "Until a time I choose"
 msgstr "Until a time I choose"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Until dismissed"
+msgstr "Until dismissed"
 
 #: src/components/QueuePause.tsx
 msgid "Until I resume"
@@ -25047,6 +25179,11 @@ msgstr "Whole-series pack, needs your call"
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Wide pages"
 msgstr "Wide pages"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Wider text spacing"
+msgstr "Wider text spacing"
 
 #. The Windows logo key on a Windows keyboard
 #: src/lib/shortcutLabels.ts
