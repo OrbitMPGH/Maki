@@ -26,7 +26,7 @@ import {
   createTheme,
   defaultVariantColorsResolver,
 } from '@mantine/core'
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { MODAL_SIZE } from './components/ui/modalSizes'
 
@@ -369,9 +369,20 @@ export function createAppTheme(
           getControlProps: (control) => ({ 'aria-label': paginationLabels[control] }),
         },
       }),
-      // Mantine's toggle is English and out of the tab order; Space toggles it once it is reachable.
+      // Mantine's toggle is English and out of the tab order. Once it is reachable, Space toggles it
+      // (Mantine's own key handler) and Enter is passed on as the mousedown Mantine toggles on.
       PasswordInput: PasswordInput.extend({
-        defaultProps: labels && { visibilityToggleButtonProps: { 'aria-label': labels.showPassword, tabIndex: 0 } },
+        defaultProps: labels && {
+          visibilityToggleButtonProps: {
+            'aria-label': labels.showPassword,
+            tabIndex: 0,
+            onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              event.currentTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+            },
+          },
+        },
       }),
     },
   })

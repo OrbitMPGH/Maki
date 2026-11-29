@@ -130,10 +130,9 @@ function RuleList({
     const ids = list.map((r) => r.id)
     const [moved] = ids.splice(index, 1)
     ids.splice(index + by, 0, moved)
-    reorder.mutate(ids)
     const position = index + by + 1
     const total = ids.length
-    announce(t`Rule moved to position ${position} of ${total}`)
+    reorder.mutate(ids, { onSuccess: () => announce(t`Rule moved to position ${position} of ${total}`) })
   }
 
   return (

@@ -7710,9 +7710,8 @@ msgstr "章节从未检查"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "其他已启用来源未列出的章节将被移除。从此来源下载的文件会取消关联，避免被当作正确章节读取。"
 
-#. placeholder {0}: first.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Chapters of {0}"
+msgid "Chapters of {runTitle}"
 msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
@@ -10000,9 +9999,8 @@ msgstr "一口气读完"
 msgid "Didn't score higher than the current file"
 msgstr "分数没有高于当前文件"
 
-#. placeholder {0}: index + 1
 #: src/pages/LoginPage.tsx
-msgid "Digit {0} of 6"
+msgid "Digit {digit} of 6"
 msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
@@ -20187,9 +20185,8 @@ msgstr "暂停"
 msgid "Pause downloads"
 msgstr "暂停下载"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Pause downloads for {0}"
+msgid "Pause downloads for {seriesTitle}"
 msgstr ""
 
 #: src/components/series/SeriesQueuePause.tsx
@@ -21453,6 +21450,10 @@ msgstr "阅读多于收藏"
 msgid "Read next chapter"
 msgstr "阅读下一章"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read next chapter: {seriesTitle}"
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Read now"
@@ -21482,10 +21483,6 @@ msgstr "已读或已看"
 #, fuzzy
 msgid "Read slowly over a long span"
 msgstr "长期慢慢阅读"
-
-#: src/components/home/RecentlyAddedRail.tsx
-msgid "Read the next chapter of {seriesTitle}"
-msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -23266,9 +23263,8 @@ msgstr "恢复于"
 msgid "Resume downloads"
 msgstr "恢复下载"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Resume downloads for {0}"
+msgid "Resume downloads for {seriesTitle}"
 msgstr ""
 
 #: src/components/series/SeriesQueuePause.tsx
@@ -23666,15 +23662,15 @@ msgstr "规则"
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "规则从上到下依次检查，文件匹配的第一条规则决定其处理方式。在菜单中设为「从不」或固定质量的系列会忽略这些规则。"
 
-#: src/pages/HealthPage.tsx
-msgid "Run {label} now"
-msgstr ""
-
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Run now"
 msgstr "立即运行"
+
+#: src/pages/HealthPage.tsx
+msgid "Run now: {label}"
+msgstr ""
 
 #: src/pages/SettingsPage.tsx
 #, fuzzy

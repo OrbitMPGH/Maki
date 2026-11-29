@@ -17,9 +17,12 @@ type Story = StoryObj<typeof meta>
 
 export const OpensOnHover: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.hover(await canvas.findByText('Ch.12'))
-    const body = within(canvasElement.ownerDocument.body)
-    await expect(await body.findByText(/24 pages at 1200px/)).toBeVisible()
+    const badge = (await canvas.findByText('Ch.12')).closest<HTMLElement>('.mantine-Badge-root')!
+    await expect(badge).toHaveAccessibleDescription(/24 pages at 1200px/)
+    await userEvent.hover(badge)
+    const tip = await within(canvasElement.ownerDocument.body).findByRole('tooltip')
+    await expect(tip).toBeVisible()
+    await expect(tip).toHaveTextContent(/24 pages at 1200px/)
   },
 }
 

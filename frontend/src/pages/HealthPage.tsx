@@ -3920,7 +3920,7 @@ function RunNowButton({
       loading={loading}
       disabled={disabled}
       onClick={heavy ? () => setAsking((v) => !v) : onRun}
-      aria-label={t`Run ${label} now`}
+      aria-label={t`Run now: ${label}`}
       aria-expanded={heavy ? asking : undefined}
     >
       <Trans>Run now</Trans>

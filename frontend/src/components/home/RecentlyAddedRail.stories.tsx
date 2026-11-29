@@ -17,7 +17,7 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     // A series with everything read has no Read button.
     const withRead = recentlyAdded.filter((i) => i.readChapterId != null).length
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Read the next chapter of / })).toHaveLength(withRead))
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Read next chapter: / })).toHaveLength(withRead))
   },
 }
 
@@ -28,6 +28,6 @@ export const SingleItem: Story = {
 export const AllRead: Story = {
   args: { items: recentlyAdded.map((i) => ({ ...i, readChapterId: null })) },
   play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('button', { name: /^Read the next chapter of / })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /^Read next chapter: / })).toBeNull()
   },
 }

@@ -7710,9 +7710,8 @@ msgstr "Capítulos nunca verificados"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Capítulos não listados por outra fonte ativada serão removidos. Arquivos baixados desta fonte serão desvinculados para que não possam ser lidos como o capítulo correto."
 
-#. placeholder {0}: first.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Chapters of {0}"
+msgid "Chapters of {runTitle}"
 msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
@@ -10000,9 +9999,8 @@ msgstr "Lidas num só fôlego"
 msgid "Didn't score higher than the current file"
 msgstr "Não pontuou mais que o arquivo atual"
 
-#. placeholder {0}: index + 1
 #: src/pages/LoginPage.tsx
-msgid "Digit {0} of 6"
+msgid "Digit {digit} of 6"
 msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
@@ -20187,9 +20185,8 @@ msgstr "Pausar"
 msgid "Pause downloads"
 msgstr "Pausar downloads"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Pause downloads for {0}"
+msgid "Pause downloads for {seriesTitle}"
 msgstr ""
 
 #: src/components/series/SeriesQueuePause.tsx
@@ -21453,6 +21450,10 @@ msgstr "Você lê mais do que possui"
 msgid "Read next chapter"
 msgstr "Ler o próximo capítulo"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read next chapter: {seriesTitle}"
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Read now"
@@ -21482,10 +21483,6 @@ msgstr "Lido ou assistido"
 #, fuzzy
 msgid "Read slowly over a long span"
 msgstr "Lidas devagar ao longo do tempo"
-
-#: src/components/home/RecentlyAddedRail.tsx
-msgid "Read the next chapter of {seriesTitle}"
-msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -23266,9 +23263,8 @@ msgstr "Retomar em"
 msgid "Resume downloads"
 msgstr "Retomar downloads"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Resume downloads for {0}"
+msgid "Resume downloads for {seriesTitle}"
 msgstr ""
 
 #: src/components/series/SeriesQueuePause.tsx
@@ -23666,15 +23662,15 @@ msgstr "Regras"
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "As regras são verificadas de cima para baixo, e a primeira que um arquivo atinge decide o que acontece com ele. Uma série configurada como Nunca ou com qualidade fixa no menu ignora as regras."
 
-#: src/pages/HealthPage.tsx
-msgid "Run {label} now"
-msgstr ""
-
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Run now"
 msgstr "Executar agora"
+
+#: src/pages/HealthPage.tsx
+msgid "Run now: {label}"
+msgstr ""
 
 #: src/pages/SettingsPage.tsx
 #, fuzzy

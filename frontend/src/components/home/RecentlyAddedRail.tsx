@@ -38,7 +38,7 @@ function ReadNextButton({ chapterId, seriesTitle }: { chapterId: number; seriesT
       type="button"
       className="home-read-button"
       data-tip={t`Read next chapter`}
-      aria-label={t`Read the next chapter of ${seriesTitle}`}
+      aria-label={t`Read next chapter: ${seriesTitle}`}
       onClick={() => navigate(`/read/${chapterId}`)}
     >
       <IconBookFilled size={10} />

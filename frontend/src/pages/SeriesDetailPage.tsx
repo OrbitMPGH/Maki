@@ -2013,6 +2013,7 @@ function SeriesDetailBody() {
       }
       const id = notifications.show({
         color: 'var(--ok)',
+        withAction: true,
         message: (
             <Group gap="xs" wrap="nowrap" justify="space-between">
               <Text size="sm">{message}</Text>

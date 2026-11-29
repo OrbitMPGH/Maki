@@ -6271,10 +6271,9 @@ msgstr "Chapters never checked"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 
-#. placeholder {0}: first.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Chapters of {0}"
-msgstr "Chapters of {0}"
+msgid "Chapters of {runTitle}"
+msgstr "Chapters of {runTitle}"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Chapters per page"
@@ -8143,10 +8142,9 @@ msgstr "Devoured"
 msgid "Didn't score higher than the current file"
 msgstr "Didn't score higher than the current file"
 
-#. placeholder {0}: index + 1
 #: src/pages/LoginPage.tsx
-msgid "Digit {0} of 6"
-msgstr "Digit {0} of 6"
+msgid "Digit {digit} of 6"
+msgstr "Digit {digit} of 6"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "Dim"
@@ -16435,10 +16433,9 @@ msgstr "Pause"
 msgid "Pause downloads"
 msgstr "Pause downloads"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Pause downloads for {0}"
-msgstr "Pause downloads for {0}"
+msgid "Pause downloads for {seriesTitle}"
+msgstr "Pause downloads for {seriesTitle}"
 
 #: src/components/series/SeriesQueuePause.tsx
 msgid "Pause downloads for this series"
@@ -17466,6 +17463,10 @@ msgstr "Read more than you own"
 msgid "Read next chapter"
 msgstr "Read next chapter"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read next chapter: {seriesTitle}"
+msgstr "Read next chapter: {seriesTitle}"
+
 #: src/components/discover/PreviewChapterButton.tsx
 msgid "Read now"
 msgstr "Read now"
@@ -17489,10 +17490,6 @@ msgstr "Read or watched"
 #: src/pages/stats/sections/HabitsSection.tsx
 msgid "Read slowly over a long span"
 msgstr "Read slowly over a long span"
-
-#: src/components/home/RecentlyAddedRail.tsx
-msgid "Read the next chapter of {seriesTitle}"
-msgstr "Read the next chapter of {seriesTitle}"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Read the seed limits from {clientName}"
@@ -18942,10 +18939,9 @@ msgstr "Resume at"
 msgid "Resume downloads"
 msgstr "Resume downloads"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Resume downloads for {0}"
-msgstr "Resume downloads for {0}"
+msgid "Resume downloads for {seriesTitle}"
+msgstr "Resume downloads for {seriesTitle}"
 
 #: src/components/series/SeriesQueuePause.tsx
 msgid "Resume downloads for this series"
@@ -19277,14 +19273,14 @@ msgstr "Rules"
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 
-#: src/pages/HealthPage.tsx
-msgid "Run {label} now"
-msgstr "Run {label} now"
-
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
 msgid "Run now"
 msgstr "Run now"
+
+#: src/pages/HealthPage.tsx
+msgid "Run now: {label}"
+msgstr "Run now: {label}"
 
 #: src/pages/SettingsPage.tsx
 msgid "Run setup guide"

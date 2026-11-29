@@ -150,7 +150,10 @@ export function LoginPage() {
                     oneTimeCode
                     autoFocus
                     aria-label={t`Two-factor code`}
-                    getInputProps={(index) => ({ 'aria-label': t`Digit ${index + 1} of 6` })}
+                    getInputProps={(index) => {
+                      const digit = index + 1
+                      return { 'aria-label': t`Digit ${digit} of 6` }
+                    }}
                     value={code}
                     onChange={setCode}
                   />

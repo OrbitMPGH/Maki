@@ -651,10 +651,12 @@ export default function ActivityPage() {
     }
     const ids = queueItems.map((q) => q.id)
     ;[ids[index], ids[target]] = [ids[target], ids[index]]
-    reorder.mutate({ orderedIds: ids, movedId: queueItems[index].id })
     const position = target + 1
     const total = ids.length
-    announce(t`Moved to position ${position} of ${total}`)
+    reorder.mutate(
+      { orderedIds: ids, movedId: queueItems[index].id },
+      { onSuccess: () => announce(t`Moved to position ${position} of ${total}`) },
+    )
   }
 
   const moveToTop = (index: number) => {
@@ -664,8 +666,7 @@ export default function ActivityPage() {
     const ids = queueItems.map((q) => q.id)
     const [id] = ids.splice(index, 1)
     ids.unshift(id)
-    reorder.mutate({ orderedIds: ids, movedId: id })
-    announce(t`Moved to the top of the queue`)
+    reorder.mutate({ orderedIds: ids, movedId: id }, { onSuccess: () => announce(t`Moved to the top of the queue`) })
   }
 
   // Only while the queue tab shows rows, since it polls.
@@ -813,6 +814,7 @@ export default function ActivityPage() {
                   const diskHoldText = diskHold ? diskHoldLine(diskHold.path, formatBytes(diskHold.freeBytes)) : null
                   const reorderable = q.status === 'Queued' || q.status === 'RateLimited'
                   const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
+                  const seriesTitle = q.seriesTitle
                   const scraperRow = q.releaseTitle === null && q.sourceName !== 'torrent'
                   const seriesPaused = isSeriesPaused(queuePause, q.seriesId)
                   const etaForSeries = firstRowOfSeries.has(q.id) ? seriesEta.get(q.seriesId) : undefined
@@ -962,8 +964,8 @@ export default function ActivityPage() {
                                 onClick={() => toggleSeriesPause(q.seriesId, seriesPaused)}
                                 aria-label={
                                   seriesPaused
-                                    ? t`Resume downloads for ${q.seriesTitle}`
-                                    : t`Pause downloads for ${q.seriesTitle}`
+                                    ? t`Resume downloads for ${seriesTitle}`
+                                    : t`Pause downloads for ${seriesTitle}`
                                 }
                               >
                                 {seriesPaused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
@@ -1161,6 +1163,7 @@ export default function ActivityPage() {
                       const runKey = entry.items[entry.items.length - 1].id
                       const expanded = expandedRuns.has(runKey)
                       const first = entry.items[0]
+                      const runTitle = first.seriesTitle
                       const count = entry.items.length
                       const sources = sourceCounts(entry.items)
                       const [mainSource] = sources[0]
@@ -1226,7 +1229,7 @@ export default function ActivityPage() {
                                 variant="subtle"
                                 color="var(--neutral)"
                                 onClick={() => toggleRun(runKey)}
-                                aria-label={t`Chapters of ${first.seriesTitle}`}
+                                aria-label={t`Chapters of ${runTitle}`}
                                 aria-expanded={expanded}
                               >
                                 {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}

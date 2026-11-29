@@ -7710,9 +7710,8 @@ msgstr "챕터를 확인한 적 없음"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "활성화된 다른 소스에 목록에 없는 챕터는 제거됩니다. 이 소스에서 다운로드한 파일은 올바른 챕터로 읽을 수 없도록 연결이 해제됩니다."
 
-#. placeholder {0}: first.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Chapters of {0}"
+msgid "Chapters of {runTitle}"
 msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
@@ -10000,9 +9999,8 @@ msgstr "정주행 완료"
 msgid "Didn't score higher than the current file"
 msgstr "현재 파일보다 점수가 높지 않았습니다"
 
-#. placeholder {0}: index + 1
 #: src/pages/LoginPage.tsx
-msgid "Digit {0} of 6"
+msgid "Digit {digit} of 6"
 msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
@@ -20188,9 +20186,8 @@ msgstr "일시 정지"
 msgid "Pause downloads"
 msgstr "다운로드 일시 정지"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Pause downloads for {0}"
+msgid "Pause downloads for {seriesTitle}"
 msgstr ""
 
 #: src/components/series/SeriesQueuePause.tsx
@@ -21454,6 +21451,10 @@ msgstr "소유한 것보다 더 많이 읽음"
 msgid "Read next chapter"
 msgstr "다음 챕터 읽기"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read next chapter: {seriesTitle}"
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Read now"
@@ -21483,10 +21484,6 @@ msgstr "읽거나 시청함"
 #, fuzzy
 msgid "Read slowly over a long span"
 msgstr "오랜 기간 천천히 읽음"
-
-#: src/components/home/RecentlyAddedRail.tsx
-msgid "Read the next chapter of {seriesTitle}"
-msgstr ""
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -23267,9 +23264,8 @@ msgstr "재개 시각"
 msgid "Resume downloads"
 msgstr "다운로드 재개"
 
-#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
-msgid "Resume downloads for {0}"
+msgid "Resume downloads for {seriesTitle}"
 msgstr ""
 
 #: src/components/series/SeriesQueuePause.tsx
@@ -23667,15 +23663,15 @@ msgstr "규칙"
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "규칙은 위에서부터 확인하며, 파일과 처음 맞는 규칙이 그 파일의 처리 방식을 정합니다. 메뉴에서 절대 안 함이나 고정 품질로 설정한 시리즈는 규칙을 무시합니다."
 
-#: src/pages/HealthPage.tsx
-msgid "Run {label} now"
-msgstr ""
-
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Run now"
 msgstr "지금 실행"
+
+#: src/pages/HealthPage.tsx
+msgid "Run now: {label}"
+msgstr ""
 
 #: src/pages/SettingsPage.tsx
 #, fuzzy

@@ -215,6 +215,14 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
    No Cyrillic or CJK in Bricolage, so those titles fall through to Onest. */
 .series-hero-title,
 .page-header .mantine-Title-root,
+.auth-panel-title,
+.empty-state--page .empty-state-title,
+.brand-wordmark {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.025em;
+}
+
 /* lib/announce.ts: the shared polite live region, read by screen readers and never seen. */
 .sr-live {
   position: absolute;
@@ -237,13 +245,6 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 }
 .auth-pin .mantine-PinInput-input {
   width: 100%;
-}
-.auth-panel-title,
-.empty-state--page .empty-state-title,
-.brand-wordmark {
-  font-family: var(--font-display);
-  font-weight: var(--fw-bold);
-  letter-spacing: -0.025em;
 }
 
 .page-header .mantine-Title-root {
@@ -743,7 +744,7 @@ body {
 }
 /* An empty box or ring has only its edge to show where it is, and Mantine's grey reads about 1.3:1
    on a card. The control edge clears 3:1 on every ground (WCAG 1.4.11). */
-.mantine-Checkbox-input:not(:checked, :disabled, [data-error]),
+.mantine-Checkbox-input:not(:checked, :disabled, [data-error], [data-indeterminate]),
 .mantine-Radio-radio:not(:checked, :disabled, [data-error]),
 .mantine-Chip-label[data-variant='outline']:not([data-checked], [data-disabled]) {
   border-color: var(--border-control);
@@ -2573,8 +2574,6 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .tip[data-open] {
   opacity: 1;
-  /* Hoverable while shown, so the pointer can rest on the text (WCAG 1.4.13). */
-  pointer-events: auto;
 }
 [data-mantine-color-scheme='dark'] .tip {
   background: var(--mantine-color-gray-2);
@@ -22704,20 +22703,33 @@ button.shortlist-title:hover {
   .row-check[data-checked='true'],
   .cover-check[data-checked],
   .drill-choice[data-checked] .drill-box,
-  .mantine-Checkbox-input:checked,
-  .mantine-Radio-radio:checked {
+  .mantine-Checkbox-input:is(:checked, [data-indeterminate]):not(:disabled),
+  .mantine-Radio-radio:checked:not(:disabled) {
     forced-color-adjust: none;
     background: Highlight;
     border-color: Highlight;
     color: HighlightText;
   }
+  .mantine-Checkbox-input:is(:checked, [data-indeterminate]):disabled,
+  .mantine-Radio-radio:checked:disabled {
+    forced-color-adjust: none;
+    background: GrayText;
+    border-color: GrayText;
+    color: Canvas;
+  }
   .row-check[data-checked='true']::after,
   .cover-check[data-checked]::after {
     background: HighlightText;
   }
+  /* The tick is a sibling of the input, so it needs its own opt-out to keep the system colour. */
   .mantine-Checkbox-icon,
   .mantine-Radio-icon {
+    forced-color-adjust: none;
     color: HighlightText;
+  }
+  .mantine-Checkbox-input:disabled + .mantine-Checkbox-icon,
+  .mantine-Radio-radio:disabled + .mantine-Radio-icon {
+    color: Canvas;
   }
   .mantine-Switch-track {
     border: 1px solid CanvasText;
@@ -22730,14 +22742,24 @@ button.shortlist-title:hover {
     background: Highlight;
     border-color: Highlight;
   }
+  .mantine-Switch-input:checked:disabled + .mantine-Switch-track {
+    background: GrayText;
+    border-color: GrayText;
+  }
   .mantine-Switch-input:checked + .mantine-Switch-track .mantine-Switch-thumb {
     forced-color-adjust: none;
     background: HighlightText;
   }
+  /* Move buttons at the end of a list stay focusable, so they miss the GrayText a disabled button gets. */
+  [data-reorder-key][aria-disabled='true'] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+  /* Underlined rather than outlined, so a keyboard focus ring on the current item still shows. */
   .nav-link[data-active='true'],
   .app-header-link[data-active='true'] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+    text-decoration: underline 3px;
+    text-underline-offset: 5px;
   }
   .ground-tile[data-active] .ground-tile-screen,
   .setup-swatch[data-active] {
@@ -22765,6 +22787,14 @@ button.shortlist-title:hover {
   .cover-bar-read,
   .mantine-Progress-section {
     forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  /* With reading on the bar, read is Highlight and downloaded but unread is grey. */
+  .cover-bar[data-reading] .cover-bar-fill {
+    background: GrayText;
+  }
+  .cover-bar[data-finished] .cover-bar-read {
     background: Highlight;
   }
 }

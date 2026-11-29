@@ -14,6 +14,9 @@ type ChildProps = {
 
 type OpenedBy = 'mouse' | 'touch' | 'focus'
 
+/** How long a tip opened by the mouse waits once the pointer leaves, so it can cross onto the bubble. */
+const LEAVE_GRACE_MS = 150
+
 /** Closes whichever HoverTooltip is open, so a new one never joins it on screen. */
 let closeOpenTooltip: (() => void) | null = null
 
@@ -29,12 +32,13 @@ function tapShowsTip(node: HTMLElement) {
  * sets up its own floating state, and the chapter table renders several per row on pages hundreds
  * of rows long, where they were a fifth of the render. It opens on mouse hover, on keyboard focus
  * (`:focus-visible`, so a click does not), and on a tap when the target is a badge or a disabled
- * control. Escape closes it.
+ * control. Escape closes it, and the pointer can rest on the bubble (WCAG 1.4.13) while a click on it still
+ * reaches what is underneath.
  *
- * The Tooltip anchors to the target through `target` and renders beside it, so mounting it never
- * replaces the target's DOM node: a keyboard user keeps focus, and the hover never loses its
- * pointerleave to a removed node. A tip opened by the mouse still closes when a pointer move or a
- * scroll finds the pointer outside the target, which covers a leave the browser never reports.
+ * The text is also in a hidden element the target is described by from the first render, so a
+ * screen reader hears it without the tip having to open. The Tooltip anchors to the target
+ * through `target` and renders beside it, so mounting it never replaces the target's DOM node: a
+ * keyboard user keeps focus, and the hover never loses its pointerleave to a removed node.
  */
 export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { children: ReactElement<ChildProps> }) {
   const [mounted, setMounted] = useState(false)
@@ -46,16 +50,23 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
   const describedBy = children.props['aria-describedby']
 
   const open = (by: OpenedBy) => {
+    if (disabled) return
     setMounted(true)
     setOpenedBy(by)
   }
 
   useEffect(() => {
     if (!openedBy) return
+    let leaveTimer: number | undefined
     const close = () => setOpenedBy(null)
     closeOpenTooltip?.()
     closeOpenTooltip = close
-    const outside = (node: Node | null) => !node || !targetRef.current?.contains(node)
+    // The bubble lets clicks through to what is under it, so resting on it is a hit test on its box.
+    const onTip = (node: Node | null, x: number, y: number) => {
+      if (node && targetRef.current?.contains(node)) return true
+      const b = document.querySelector(`[data-hover-tip="${CSS.escape(tipId)}"]`)?.getBoundingClientRect()
+      return !!b && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
@@ -63,13 +74,15 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
     }
     const onMove = (event: PointerEvent) => {
       pointer.current = { x: event.clientX, y: event.clientY }
-      if (outside(event.target as Node)) close()
+      window.clearTimeout(leaveTimer)
+      if (!onTip(event.target as Node, event.clientX, event.clientY)) leaveTimer = window.setTimeout(close, LEAVE_GRACE_MS)
     }
     const onScroll = () => {
-      if (openedBy === 'touch' || outside(document.elementFromPoint(pointer.current.x, pointer.current.y))) close()
+      const { x, y } = pointer.current
+      if (openedBy === 'touch' || !onTip(document.elementFromPoint(x, y), x, y)) close()
     }
     const onDown = (event: PointerEvent) => {
-      if (outside(event.target as Node)) close()
+      if (!onTip(event.target as Node, event.clientX, event.clientY)) close()
     }
     document.addEventListener('keydown', onKey, { capture: true })
     if (openedBy === 'mouse') {
@@ -79,6 +92,7 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
     if (openedBy !== 'focus') document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     if (openedBy === 'touch') document.addEventListener('pointerdown', onDown, { capture: true, passive: true })
     return () => {
+      window.clearTimeout(leaveTimer)
       if (closeOpenTooltip === close) closeOpenTooltip = null
       document.removeEventListener('keydown', onKey, { capture: true })
       document.removeEventListener('pointermove', onMove, { capture: true })
@@ -86,11 +100,11 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
       document.removeEventListener('pointerdown', onDown, { capture: true })
       document.documentElement.removeEventListener('pointerleave', close)
     }
-  }, [openedBy])
+  }, [openedBy, tipId])
 
   const target = cloneElement(children, {
     ref,
-    'aria-describedby': openedBy ? [describedBy, tipId].filter(Boolean).join(' ') : describedBy,
+    'aria-describedby': disabled ? describedBy : [describedBy, tipId].filter(Boolean).join(' '),
     onPointerOver: (event: ReactPointerEvent<HTMLElement>) => {
       children.props.onPointerOver?.(event)
       if (openedBy) return
@@ -100,10 +114,6 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
       } else if (tapShowsTip(event.currentTarget)) {
         open('touch')
       }
-    },
-    onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => {
-      children.props.onPointerLeave?.(event)
-      if (openedBy === 'mouse') setOpenedBy(null)
     },
     onFocus: (event: ReactFocusEvent<HTMLElement>) => {
       children.props.onFocus?.(event)
@@ -117,7 +127,19 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
   return (
     <>
       {target}
-      {mounted && !disabled && <Tooltip {...props} id={tipId} target={targetRef} opened={openedBy !== null} />}
+      {!disabled && (
+        <span id={tipId} hidden>
+          {props.label}
+        </span>
+      )}
+      {mounted && !disabled && (
+        <Tooltip
+          {...props}
+          data-hover-tip={tipId}
+          target={targetRef}
+          opened={openedBy !== null}
+        />
+      )}
     </>
   )
 }
