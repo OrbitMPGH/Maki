@@ -6569,6 +6569,11 @@ msgstr "유휴 텍스트 모델 언로드"
 msgid "health.job.embeddingIndex"
 msgstr "검색 인덱스 만들기"
 
+#. English: Install feel vectors
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.feelVectors"
+msgstr ""
+
 #. English: Check followed creators for new series
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
@@ -7740,6 +7745,47 @@ msgstr "게시된 벡터는 이 빌드에서 읽을 수 있는 것보다 최신 
 #, fuzzy
 msgid "install.tasteVectors.truncated"
 msgstr "게시된 벡터가 잘린 것 같습니다. 무시합니다."
+
+#. English: The local feel vectors are already current.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.current"
+msgstr ""
+
+#. English: Feel vectors are turned off.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.disabled"
+msgstr ""
+
+#. English: The published feel vectors are an evaluation build.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.evaluationBuild"
+msgstr ""
+
+#. {items} is the raw install count.
+#. English: Installed {items, plural, one {# feel vector} other {# feel vectors}}
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.installed"
+msgstr ""
+
+#. English: The feel vector manifest is malformed.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.manifestMalformed"
+msgstr ""
+
+#. English: Could not read the feel vector manifest.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.manifestUnavailable"
+msgstr ""
+
+#. English: The published feel vectors use a newer schema than this build reads.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.schemaNewer"
+msgstr ""
+
+#. English: The published feel vectors look truncated; ignoring them.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.truncated"
+msgstr ""
 
 #. English: Open Maki
 #: src/Maki.Desktop/TrayApp.cs

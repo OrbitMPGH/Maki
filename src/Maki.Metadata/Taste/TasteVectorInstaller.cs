@@ -185,15 +185,9 @@ public class TasteVectorInstaller(
 
             // No SwapDatabaseAsync to call: the vectors live inside the index, so the file is moved
             // into place and the index dropped. The next request rebuilds it.
-            Directory.CreateDirectory(Path.GetDirectoryName(options.DatabasePath)!);
-            SqliteConnection.ClearAllPools();
-            foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
-            {
-                File.Delete(sidecar);
-            }
-
-            File.Move(staging, options.DatabasePath, overwrite: true);
-            index.Invalidate();
+            // Under the index's build lock, after any running build drains: a build reads this
+            // file, and moving over it mid-read fails on Windows.
+            await index.ReplaceLayerAsync(staging, options.DatabasePath, ct);
 
             await settings.SetAsync(
                 SettingKeys.RecommendationsTasteVectorsGeneratedAt,

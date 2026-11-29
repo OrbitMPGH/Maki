@@ -3,6 +3,7 @@ using Maki.Core.Configuration;
 using Maki.Data;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.Embedding;
+using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,8 @@ public class DiscoverCacheWarmJob(
     IAppSettings settings,
     IServiceScopeFactory scopeFactory,
     ArtifactBuildGate gate,
-    ILogger<DiscoverCacheWarmJob> logger) : IJob
+    ILogger<DiscoverCacheWarmJob> logger,
+    FeelVectorOptions? feelOptions = null) : IJob
 {
     public static readonly JobKey Key = new("discover-cache-warm");
 
@@ -122,8 +124,9 @@ public class DiscoverCacheWarmJob(
     }
 
     private string SourceStamp() =>
-        string.Join('|', new[] { dumpOptions.DatabasePath, embeddingOptions.VectorDbPath, tasteOptions.DatabasePath }
-            .Select(path => new FileInfo(path))
+        string.Join('|', new[] { dumpOptions.DatabasePath, embeddingOptions.VectorDbPath, tasteOptions.DatabasePath, feelOptions?.DatabasePath }
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => new FileInfo(path!))
             .Select(info => info.Exists ? $"{info.LastWriteTimeUtc.Ticks}:{info.Length}" : "-"));
 
     /// <summary>

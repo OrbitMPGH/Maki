@@ -58,7 +58,8 @@ public class SemanticRecommender(
     EaseCache? easeCache = null,
     EaseTuning? easeTuning = null,
     PageFrequency? pageFrequency = null,
-    PageShare.PageShareCache? pageShareCache = null)
+    PageShare.PageShareCache? pageShareCache = null,
+    PageShare.FeelPageShare? feelPageShare = null)
 {
     private static readonly EmbeddingMath.Weights Weights = new();
 
@@ -111,6 +112,13 @@ public class SemanticRecommender(
     /// can tell the index has since been rebuilt. Null while nothing is loaded.
     /// </summary>
     public virtual string? IndexStamp => cache.Stamp;
+
+    /// <summary>
+    /// <see cref="VectorIndexCache.Generation"/>: moves with every artifact install or index swap
+    /// and stays readable while the index is unloaded. A pool cache captures it before its scan and
+    /// counts an entry as stale once it moves.
+    /// </summary>
+    public virtual long IndexGeneration => cache?.Generation ?? 0;
 
     /// <summary>
     /// Goes up when the vote graph is installed or replaced, for a caller that caches results the
@@ -343,12 +351,13 @@ public class SemanticRecommender(
         EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
+        bool? feel = null,
         CancellationToken ct = default)
     {
         var pool = await GetSimilarPoolAsync(
             seedIds, excludeIds, limit, depth: limit, filters, obscurity, seedWeights, avoidWeights,
             diversity, weights, coGraph, coRead, taste, ease, features, graphWeight, demote, common,
-            lanes, stampFranchises: false, ct);
+            lanes, stampFranchises: false, feel, ct);
         if (pool.Picks.Count == 0)
         {
             return [];
@@ -375,7 +384,7 @@ public class SemanticRecommender(
         EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
-        bool stampFranchises = true,
+        bool stampFranchises = true, bool? feel = null,
         CancellationToken ct = default)
     {
         var targetDepth = Math.Max(depth, limit);
@@ -383,14 +392,16 @@ public class SemanticRecommender(
         // unable to place lane picks the lanes found.
         var (whole, index) = await RankAsync(
             seedIds, excludeIds, limit, targetDepth, filters, obscurity, seedWeights, avoidWeights, diversity, weights,
-            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, null, ct);
+            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, ct);
         if (!lanes || _tuning.Lanes <= 0 || seedIds.Count < 2 || whole.Picks.Count <= _tuning.LanesFrom
             || index is null || index.Count == 0)
         {
             return whole;
         }
 
-        var sides = ShelfLanes.Sides(index, seedIds, seedWeights, _tuning.LanesMinShare, _tuning.LanesMaxSides);
+        var (sides, keyOfRow) = LaneSides(
+            index, seedIds, seedWeights, _tuning, taste && _tasteTuning.Weight > 0);
+
         var size = Math.Min(_tuning.LanesPage, whole.Picks.Count);
         if (sides.Count == 0 || size <= _tuning.LanesFrom)
         {
@@ -399,7 +410,7 @@ public class SemanticRecommender(
 
         ShelfLanes.Key? KeyOf(RankedRecommendationPick pick) =>
             index.TryGetRow(pick.SeriesId, out var row)
-                ? ShelfLanes.KeyOf(index, row)
+                ? keyOfRow(row)
                 : null;
         int RankOf(RankedRecommendationPick pick) =>
             index.TryGetRow(pick.SeriesId, out var row)
@@ -416,7 +427,7 @@ public class SemanticRecommender(
         {
             var (lane, _) = await RankAsync(
                 shortfall.Side.Ids, laneExclude, _tuning.LanesPage, _tuning.LanesPage, filters, obscurity, seedWeights, avoidWeights,
-                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, index, ct);
+                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, ct);
             foreach (var (id, seed) in lane.Seeds)
             {
                 mergedSeeds.TryAdd(id, seed);
@@ -464,7 +475,7 @@ public class SemanticRecommender(
         IReadOnlyDictionary<long, double>? avoidWeights, double diversity,
         EmbeddingMath.Weights? weights, bool coGraph, bool coRead,
         bool taste, bool ease, ICollection<EmbeddingMath.CandidateFeatures>? features, double? graphWeight,
-        IReadOnlyDictionary<long, double>? demote, bool common, bool stampFranchises, VectorIndex? pinned,
+        IReadOnlyDictionary<long, double>? demote, bool common, bool stampFranchises, bool? feel, VectorIndex? pinned,
         CancellationToken ct)
     {
         filters ??= RecommendationFilters.None;
@@ -496,7 +507,19 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index);
         }
 
-        var seedVectors = store.GetVectors(seedIds);
+        var textSeedVectors = store.GetVectors(seedIds);
+        var seedVectors = textSeedVectors;
+        var useFeel = false;
+        if ((feel ?? _tuning.UseFeelVectors) && index.Feel is not null)
+        {
+            var feelSeedVectors = ReadFeelVectors(index, seedIds);
+            if (FeelCoversSeeds(feelSeedVectors.Keys, textSeedVectors.Keys, seedWeights, _tuning.FeelMinSeedShare))
+            {
+                useFeel = true;
+                seedVectors = feelSeedVectors;
+            }
+        }
+
         if (seedVectors.Count == 0)
         {
             logger.LogInformation("Semantic reco skipped — no vectors for the seeds yet");
@@ -636,9 +659,14 @@ public class SemanticRecommender(
         // Behavioural queries, built from whichever seeds the artifact actually covers. A seed can
         // have a text vector and no behavioural one (nobody on AniList listed it) or the reverse, so
         // the two sets are assembled independently rather than one being filtered by the other.
-        var tasteQueries = tasteLive ? BuildTasteQueries(index, seedIds, seedWeights, _tasteTuning) : [];
+        var (tasteQueries, tasteClusterShares) = tasteLive
+            ? BuildTasteQueries(index, seedIds, seedWeights, _tasteTuning)
+            : (new List<SeedQuery>(), (double[]?)null);
 
-        var (avoidQueries, avoidStrengths) = BuildAvoidQueries(store, avoidWeights, _tuning);
+        var (avoidQueries, avoidStrengths, avoidTextOnly) = BuildAvoidQueries(store, index, avoidWeights, _tuning, useFeel);
+        var bridge = useFeel
+            ? BuildFeelBridge(index, queries, seedVectors.Keys, textSeedVectors, seedWeights, avoidQueries, avoidTextOnly, store)
+            : null;
         if (avoidWeights is { Count: > 0 } && avoidQueries.Count < avoidWeights.Count)
         {
             logger.LogDebug(
@@ -665,12 +693,14 @@ public class SemanticRecommender(
 
         var started = DateTime.UtcNow;
         using var scan = Scan(
-            index, plan, queries, tasteQueries, avoidQueries, exclude, ct);
+            index, plan, queries, tasteQueries, avoidQueries, exclude, useFeel, bridge, ct);
         var cosines = scan.Text;
         // Collapsed to one number per row before anything reads it: the behavioural channel has no
         // attribution to do, so unlike the text channels there is nothing to gain from keeping the
         // per-query breakdown alive through scoring.
-        var tasteByRow = BestPerRow(scan.Taste, scan.Rows);
+        var tasteByRow = tasteClusterShares is { Length: > 1 }
+            ? TasteClusters.CombineMixture(scan.Taste, tasteClusterShares, scan.Rows, _tasteTuning.ClusterTemp)
+            : BestPerRow(scan.Taste, scan.Rows);
         var pooled = FuseByRank(cosines, scan.Rows, Math.Clamp(limit * 4, 200, 2000));
         // Injected separately and capped separately. Merging the two score maps first would let
         // the denser co-read graph spend the vote graph's budget, and the caps are the dial that
@@ -706,13 +736,15 @@ public class SemanticRecommender(
         // set per row, and whatever the neutralization needs from the pool as a whole. Relative is
         // the one mode finished in the loop below, because it needs the row's own best cosine to
         // the reader's queries and that is computed there.
+        // The feel space spreads cosines wider than the text one, so its avoid floor is its own.
+        var avoidTuning = useFeel ? _tuning with { AvoidFloor = _tuning.FeelAvoidFloor } : _tuning;
         var rawAvoid = new double[poolRows.Count];
         var neutralAvoid = rawAvoid;
         if (scan.Avoid.Length > 0)
         {
             for (var i = 0; i < poolRows.Count; i++)
             {
-                rawAvoid[i] = AvoidScore(scan.Avoid, avoidStrengths, poolRows[i], _tuning.AvoidFloor);
+                rawAvoid[i] = AvoidScore(scan.Avoid, avoidStrengths, poolRows[i], avoidTuning.AvoidFloor);
             }
 
             if (_tuning.AvoidNeutralize == AvoidNeutralize.Standardized)
@@ -735,7 +767,7 @@ public class SemanticRecommender(
                     scaledRanks[i] = Math.Clamp(Math.Log(popRank) / logMaxPopularity, 0, 1);
                 }
 
-                neutralAvoid = PopResidualAvoid(rawAvoid, scaledRanks, _tuning);
+                neutralAvoid = PopResidualAvoid(rawAvoid, scaledRanks, avoidTuning);
             }
         }
 
@@ -744,7 +776,7 @@ public class SemanticRecommender(
             : 0f;
 
         var pageShare = common && _tuning.CommonWeight > 0
-            ? pageFrequency ?? (pageShareCache is null ? null : await pageShareCache.GetAsync(ct))
+            ? pageFrequency ?? await PageShareTableAsync(useFeel, ct)
             : null;
         var commonLive = pageShare is not null;
         var scored = new List<Candidate>(poolRows.Count);
@@ -876,7 +908,7 @@ public class SemanticRecommender(
                 CategoryWeight, tagTree);
 
             var semanticAvoid = _tuning.AvoidNeutralize == AvoidNeutralize.Relative
-                ? RelativeAvoid(rawAvoid[poolIndex], rawBestCosine, _tuning)
+                ? RelativeAvoid(rawAvoid[poolIndex], rawBestCosine, avoidTuning)
                 : neutralAvoid[poolIndex];
             // Same norm power as the positive tag channel, so the two sit on one scale.
             var tagAvoid = avoidTagProfile.IsEmpty
@@ -931,7 +963,7 @@ public class SemanticRecommender(
                 graphScore > 0, coReadScore > 0, tasteScore > 0 && !tasteImputed, avoidScore > 0));
         }
 
-        var winners = SelectWinners(index, scored, limit, depth, diversity, seedIds, seedWeights, _tuning);
+        var winners = SelectWinners(index, scored, limit, depth, diversity, seedIds, seedWeights, _tuning, useFeel);
         // Calibrated against the head winners (`limit`), not the scored pool or the deeper tail.
         // The pool is RRF-fused, so it holds the top slice of every query at once - by construction
         // the most seed-specific rows in the catalogue, and nothing like what comes back. Pinning
@@ -1374,6 +1406,64 @@ public class SemanticRecommender(
     }
 
     /// <summary>
+    /// The side tastes a whole-shelf page tops up, and how a row is assigned to one. Both clustered
+    /// forms read the behavioural vectors, so they run only when the taste channel is on for this
+    /// call (<paramref name="taste"/>, which carries <c>recommendations.tastevectors</c>); otherwise
+    /// the plain type x (Action, Romance, neither) lanes.
+    /// </summary>
+    internal static (IReadOnlyList<ShelfLanes.Side> Sides, Func<int, ShelfLanes.Key?> KeyOfRow) LaneSides(
+        VectorIndex index, IReadOnlyCollection<long> seedIds, IReadOnlyDictionary<long, double>? seedWeights,
+        RecommenderTuning tuning, bool taste)
+    {
+        var clusters = taste && index.Taste is not null;
+        if (tuning.LanesHybrid && clusters)
+        {
+            return ShelfLanes.HybridSides(
+                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge);
+        }
+
+        if (tuning.LanesCluster && clusters)
+        {
+            return ShelfLanes.ClusterSides(
+                index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides, tuning.LanesClusterMerge);
+        }
+
+        return (
+            ShelfLanes.Sides(index, seedIds, seedWeights, tuning.LanesMinShare, tuning.LanesMaxSides),
+            row => ShelfLanes.KeyOf(index, row));
+    }
+
+    /// <summary>
+    /// The installed page-share table for the space this request runs in: the feel engine's table
+    /// when the request runs on feel vectors and it is installed, the text engine's otherwise. Each
+    /// table is built from its own engine's pages, so one engine's table leaves the other's hubs
+    /// undamped. A feel request with only the text table installed still gets that one.
+    /// </summary>
+    private async Task<PageFrequency?> PageShareTableAsync(bool useFeel, CancellationToken ct)
+    {
+        if (useFeel && feelPageShare is not null && await feelPageShare.Cache.GetAsync(ct) is { } feelTable)
+        {
+            return feelTable;
+        }
+
+        return pageShareCache is null ? null : await pageShareCache.GetAsync(ct);
+    }
+
+    private static Dictionary<long, float[]> ReadFeelVectors(VectorIndex index, IReadOnlyCollection<long> ids)
+    {
+        var result = new Dictionary<long, float[]>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (index.TryGetRow(id, out var row) && index.FeelVectorAt(row) is { } vec)
+            {
+                result[id] = vec;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// One pass over every row, answering both spaces. The filter predicate is the expensive part
     /// and it is identical for both, so scanning twice would pay for it twice; the behavioural
     /// vectors are also a fraction of the text vectors&apos; width, which is what makes the second
@@ -1381,13 +1471,14 @@ public class SemanticRecommender(
     /// </summary>
     private static ScanBuffers Scan(
         VectorIndex index, FilterPlan plan, List<SeedQuery> queries, List<SeedQuery> tasteQueries,
-        List<SeedQuery> avoidQueries, HashSet<long> exclude, CancellationToken ct)
+        List<SeedQuery> avoidQueries, HashSet<long> exclude, bool useFeel, FeelBridge? bridge, CancellationToken ct)
     {
         var buffers = ScanBuffers.Rent(
             queries.Count, tasteQueries.Count, avoidQueries.Count, index.Count);
         var cosines = buffers.Text;
         var taste = buffers.Taste;
         var avoid = buffers.Avoid;
+        var feel = useFeel ? index.Feel : null;
 
         try
         {
@@ -1398,33 +1489,71 @@ public class SemanticRecommender(
                 row =>
                 {
                     var keep = index.Matches(row, plan) && !exclude.Contains(index.IdAt(row));
-                    // Expanded once for the whole query loop. Stored rows are 4-bit levels packed
-                    // two to a byte, so asking the index for a cosine per query would expand the
-                    // same row once per query: measured at 48 seed queries, that doubled the time a
-                    // request takes.
-                    Span<sbyte> rowVector = stackalloc sbyte[index.Dimensions];
-                    var rowScale = index.ScaleAt(row);
-                    if (keep && queries.Count > 0)
+                    if (feel is not null)
                     {
-                        index.UnpackRow(row, rowVector);
-                    }
+                        // A row with no feel vector is scored on its text vector against each
+                        // query's text twin, mapped onto the feel scale (FeelBridge). The bridge is
+                        // null only when every row has a feel vector.
+                        var hasFeel = keep && feel.Has(row);
+                        var feelVec = hasFeel ? feel.VectorAt(row) : default;
+                        var feelScale = hasFeel ? feel.ScaleAt(row) : 0f;
+                        Span<sbyte> rowVector = stackalloc sbyte[index.Dimensions];
+                        var rowScale = 0f;
+                        if (keep && bridge is not null && (!hasFeel || bridge.TextForEveryRow))
+                        {
+                            index.UnpackRow(row, rowVector);
+                            rowScale = index.ScaleAt(row);
+                        }
 
-                    for (var q = 0; q < queries.Count; q++)
-                    {
-                        cosines[q][row] = keep
-                            ? EmbeddingMath.QuantizedDot(
-                                queries[q].Packed, queries[q].Scale, rowVector, rowScale)
-                            : float.NegativeInfinity;
-                    }
+                        for (var q = 0; q < queries.Count; q++)
+                        {
+                            cosines[q][row] = !keep ? float.NegativeInfinity
+                                : hasFeel ? EmbeddingMath.QuantizedDot(queries[q].Packed, queries[q].Scale, feelVec, feelScale)
+                                : bridge?.Text[q] is { } twin
+                                    ? bridge.Maps[q].Apply(EmbeddingMath.QuantizedDot(twin.Packed, twin.Scale, rowVector, rowScale))
+                                    : 0f;
+                        }
 
-                    // Right after the text queries so the expanded rowVector is still the one in
-                    // hand; this is the same space, only pulling the other way.
-                    for (var q = 0; q < avoidQueries.Count; q++)
+                        for (var q = 0; q < avoidQueries.Count; q++)
+                        {
+                            avoid[q][row] = !keep ? float.NegativeInfinity
+                                : hasFeel && bridge?.AvoidTextOnly[q] != true
+                                    ? EmbeddingMath.QuantizedDot(avoidQueries[q].Packed, avoidQueries[q].Scale, feelVec, feelScale)
+                                : bridge?.AvoidText[q] is { } twin
+                                    ? bridge.AvoidMaps[q].Apply(EmbeddingMath.QuantizedDot(twin.Packed, twin.Scale, rowVector, rowScale))
+                                    : 0f;
+                        }
+                    }
+                    else
                     {
-                        avoid[q][row] = keep
-                            ? EmbeddingMath.QuantizedDot(
-                                avoidQueries[q].Packed, avoidQueries[q].Scale, rowVector, rowScale)
-                            : float.NegativeInfinity;
+                        // Expanded once for the whole query loop. Stored rows are 4-bit levels packed
+                        // two to a byte, so asking the index for a cosine per query would expand the
+                        // same row once per query: measured at 48 seed queries, that doubled the time a
+                        // request takes.
+                        Span<sbyte> rowVector = stackalloc sbyte[index.Dimensions];
+                        var rowScale = index.ScaleAt(row);
+                        if (keep && (queries.Count > 0 || avoidQueries.Count > 0))
+                        {
+                            index.UnpackRow(row, rowVector);
+                        }
+
+                        for (var q = 0; q < queries.Count; q++)
+                        {
+                            cosines[q][row] = keep
+                                ? EmbeddingMath.QuantizedDot(
+                                    queries[q].Packed, queries[q].Scale, rowVector, rowScale)
+                                : float.NegativeInfinity;
+                        }
+
+                        // Right after the text queries so the expanded rowVector is still the one in
+                        // hand; this is the same space, only pulling the other way.
+                        for (var q = 0; q < avoidQueries.Count; q++)
+                        {
+                            avoid[q][row] = keep
+                                ? EmbeddingMath.QuantizedDot(
+                                    avoidQueries[q].Packed, avoidQueries[q].Scale, rowVector, rowScale)
+                                : float.NegativeInfinity;
+                        }
                     }
 
                     for (var q = 0; q < tasteQueries.Count; q++)
@@ -1586,48 +1715,95 @@ public class SemanticRecommender(
     /// being larger.
     /// </para>
     /// </summary>
-    private static List<SeedQuery> BuildTasteQueries(
+    private static (List<SeedQuery> Queries, double[]? ClusterShares) BuildTasteQueries(
         VectorIndex index, IReadOnlyCollection<long> seedIds,
         IReadOnlyDictionary<long, double>? seedWeights, TasteVectorTuning tuning)
     {
         if (index.Taste is null)
         {
-            return [];
+            return ([], null);
         }
 
-        var vectors = new List<(float[] Vec, double Weight)>();
+        var vectors = new List<(long Id, float[] Vec, double Weight)>();
+        var seen = new HashSet<long>();
         foreach (var id in seedIds)
         {
-            if (index.TryGetRow(id, out var row) && index.TasteVectorAt(row) is { } vector)
+            if (seen.Add(id) && index.TryGetRow(id, out var row) && index.TasteVectorAt(row) is { } vector)
             {
-                vectors.Add((vector, seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0));
+                vectors.Add((id, vector, seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0));
             }
         }
 
         if (vectors.Count == 0)
         {
-            return [];
+            return ([], null);
         }
 
+        if (tuning.ClusterCount >= 2 && vectors.Count >= Math.Max(2, tuning.MinClusterSeeds * 2))
+        {
+            var clusters = TasteClusters.Build(
+                vectors, tuning.ClusterCount, tuning.MinClusterSeeds, tuning.MinClusterShare, tuning.ClusterMergeCosine);
+            if (clusters.Count >= 2)
+            {
+                var byId = tuning.ClusterUserSolve
+                    ? vectors.ToDictionary(v => v.Id, v => (v.Vec, v.Weight))
+                    : null;
+                var clusterQueries = new List<SeedQuery>(clusters.Count);
+                foreach (var c in clusters)
+                {
+                    var vec = c.Centroid;
+                    if (byId is not null)
+                    {
+                        var members = c.SeedIds.Select(id => byId[id]).ToList();
+                        if (TasteFoldIn.Solve(index, members, tuning.UserSolveLambda, tuning.UserSolveAlpha) is { } solved)
+                        {
+                            var norm = 0.0;
+                            for (var d = 0; d < solved.Length; d++)
+                            {
+                                norm += (double)solved[d] * solved[d];
+                            }
+
+                            if (norm > 0)
+                            {
+                                var inv = (float)(1.0 / Math.Sqrt(norm));
+                                for (var d = 0; d < solved.Length; d++)
+                                {
+                                    solved[d] *= inv;
+                                }
+
+                                vec = solved;
+                            }
+                        }
+                    }
+
+                    clusterQueries.Add(Pack(vec));
+                }
+
+                var shares = clusters.Select(c => c.Share).ToArray();
+                return (clusterQueries, shares);
+            }
+        }
+
+        var weighted = vectors.Select(v => (v.Vec, v.Weight)).ToList();
         var queries = new List<SeedQuery>(tuning.MaxSeedQueries + 1);
         var centre = tuning.UserSolve
-            ? TasteFoldIn.Solve(index, vectors, tuning.UserSolveLambda, tuning.UserSolveAlpha)
-            : EmbeddingMath.WeightedMean(vectors);
+            ? TasteFoldIn.Solve(index, weighted, tuning.UserSolveLambda, tuning.UserSolveAlpha)
+            : EmbeddingMath.WeightedMean(weighted);
         if (centre is { } centroid)
         {
             queries.Add(Pack(centroid));
             if (vectors.Count == 1)
             {
-                return queries;
+                return (queries, null);
             }
         }
 
-        foreach (var (vec, _) in vectors.OrderByDescending(v => v.Weight).Take(tuning.MaxSeedQueries))
+        foreach (var (_, vec, _) in vectors.OrderByDescending(v => v.Weight).Take(tuning.MaxSeedQueries))
         {
             queries.Add(Pack(vec));
         }
 
-        return queries;
+        return (queries, null);
 
         static SeedQuery Pack(float[] vector) =>
             new(EmbeddingMath.QuantizeQuery(vector, out var scale), scale, null, false);
@@ -1654,30 +1830,237 @@ public class SemanticRecommender(
     internal static (List<SeedQuery> Queries, double[] Strengths) BuildAvoidQueries(
         EmbeddingStore store, IReadOnlyDictionary<long, double>? avoidWeights, RecommenderTuning tuning)
     {
+        var (queries, strengths, _) = BuildAvoidQueries(store, null, avoidWeights, tuning, useFeel: false);
+        return (queries, strengths);
+    }
+
+    /// <summary>
+    /// The avoid queries in the request's space. In the feel space an avoided title with no feel
+    /// vector still gets a query, from its text vector, flagged in <c>TextOnly</c> so the scan maps
+    /// its cosines onto the feel scale (<see cref="VectorIndex.TextToFeelPairMap"/>) instead of
+    /// dotting a text vector with feel rows. Leaving it out would let a dislike of a new series
+    /// never reach the penalty.
+    /// </summary>
+    internal static (List<SeedQuery> Queries, double[] Strengths, bool[] TextOnly) BuildAvoidQueries(
+        EmbeddingStore store, VectorIndex? index, IReadOnlyDictionary<long, double>? avoidWeights,
+        RecommenderTuning tuning, bool useFeel)
+    {
         if (avoidWeights is not { Count: > 0 } || tuning.MaxAvoidQueries <= 0)
         {
-            return ([], []);
+            return ([], [], []);
         }
 
-        var vectors = store.GetVectors(avoidWeights.Keys.ToList());
-        if (vectors.Count == 0)
+        var ids = avoidWeights.Keys.ToList();
+        var feelSpace = useFeel && index?.Feel is not null;
+        var feelVectors = feelSpace ? ReadFeelVectors(index!, ids) : null;
+        var textVectors = !feelSpace || feelVectors!.Count < ids.Count ? store.GetVectors(ids) : null;
+        var allInFeel = feelVectors is not null
+            && (textVectors is null || textVectors.Keys.All(feelVectors.ContainsKey));
+        // Selection runs in one space: the feel space when it holds every avoided title (the
+        // measured behaviour), the text space when some lack a feel vector, since that is the one
+        // space holding them all.
+        var selectFrom = allInFeel ? feelVectors! : textVectors!;
+        if (selectFrom.Count == 0)
         {
-            return ([], []);
+            return ([], [], []);
         }
 
         var chosen = PickRepresentativeSeeds(
-            vectors, avoidWeights, tuning with { MaxSeedQueries = tuning.MaxAvoidQueries });
+            selectFrom, avoidWeights, tuning with { MaxSeedQueries = tuning.MaxAvoidQueries });
 
         var queries = new List<SeedQuery>(chosen.Count);
         var strengths = new double[chosen.Count];
+        var textOnly = new bool[chosen.Count];
         for (var i = 0; i < chosen.Count; i++)
         {
-            var packed = EmbeddingMath.QuantizeQuery(vectors[chosen[i]], out var scale);
-            queries.Add(new SeedQuery(packed, scale, null, false));
-            strengths[i] = Math.Clamp(avoidWeights.GetValueOrDefault(chosen[i], 1.0), 0, 1);
+            var id = chosen[i];
+            float[] vector;
+            if (feelVectors is not null && feelVectors.TryGetValue(id, out var feelVector))
+            {
+                vector = feelVector;
+            }
+            else
+            {
+                vector = textVectors![id];
+                textOnly[i] = feelSpace;
+            }
+
+            var packed = EmbeddingMath.QuantizeQuery(vector, out var scale);
+            queries.Add(new SeedQuery(packed, scale, null, false, id));
+            strengths[i] = Math.Clamp(avoidWeights.GetValueOrDefault(id, 1.0), 0, 1);
         }
 
-        return (queries, strengths);
+        return (queries, strengths, textOnly);
+    }
+
+    /// <summary>
+    /// Whether seeds with a feel vector carry at least <paramref name="minShare"/> of the weight of
+    /// the seeds that have any vector at all. A seed with neither is in no semantic query in either
+    /// space, so it counts on neither side.
+    /// </summary>
+    internal static bool FeelCoversSeeds(
+        IEnumerable<long> feelIds, IEnumerable<long> textIds, IReadOnlyDictionary<long, double>? seedWeights,
+        double minShare)
+    {
+        var feel = feelIds as ICollection<long> ?? feelIds.ToList();
+        if (feel.Count == 0)
+        {
+            return false;
+        }
+
+        double Weight(long id) => Math.Max(0, seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0);
+        var covered = new HashSet<long>(feel);
+        var coveredWeight = covered.Sum(Weight);
+        var total = coveredWeight + textIds.Where(id => !covered.Contains(id)).Distinct().Sum(Weight);
+        return total > 0 && coveredWeight >= minShare * total;
+    }
+
+    /// <summary>
+    /// What a feel-space scan needs to score a row or an avoided title the feel layer does not
+    /// hold: text twins of the queries, and per query a <see cref="SpaceMap"/> onto the feel scale.
+    /// Null when the layer covers every row and every avoided title, which is the published file
+    /// today, so that scan stays exactly the one that was measured.
+    /// </summary>
+    internal sealed class FeelBridge
+    {
+        /// <summary>Per seed query, its text twin, or null when no seed it is built from has a text vector.</summary>
+        public required SeedQuery?[] Text { get; init; }
+
+        public required SpaceMap[] Maps { get; init; }
+
+        /// <summary>Per avoid query: its text twin, or the query itself for a text-only one.</summary>
+        public required SeedQuery?[] AvoidText { get; init; }
+
+        public required SpaceMap[] AvoidMaps { get; init; }
+
+        public required bool[] AvoidTextOnly { get; init; }
+
+        /// <summary>A text-only avoid query is dotted with every row's text vector.</summary>
+        public bool TextForEveryRow { get; init; }
+    }
+
+    private static FeelBridge? BuildFeelBridge(
+        VectorIndex index, List<SeedQuery> queries, IReadOnlyCollection<long> feelSeedIds,
+        IReadOnlyDictionary<long, float[]> textSeedVectors, IReadOnlyDictionary<long, double>? seedWeights,
+        List<SeedQuery> avoidQueries, bool[] avoidTextOnly, EmbeddingStore store)
+    {
+        var rowsMissing = !index.FeelCoversEveryRow;
+        var anyTextOnly = avoidTextOnly.Any(t => t);
+        if (!rowsMissing && !anyTextOnly)
+        {
+            return null;
+        }
+
+        var text = new SeedQuery?[queries.Count];
+        var maps = new SpaceMap[queries.Count];
+        var avoidText = new SeedQuery?[avoidQueries.Count];
+        var avoidMaps = new SpaceMap[avoidQueries.Count];
+        if (rowsMissing)
+        {
+            // The centroid's twin averages the text vectors of the seeds the feel centroid was built
+            // from, with the same weights, so both stand for the same set of seeds.
+            for (var q = 0; q < queries.Count; q++)
+            {
+                float[]? vector = null;
+                if (queries[q].IsCentroid)
+                {
+                    vector = EmbeddingMath.WeightedMean(
+                        [.. feelSeedIds.Where(textSeedVectors.ContainsKey)
+                            .Select(id => (textSeedVectors[id], seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0))]);
+                }
+                else if (queries[q].SeedId is { } id && textSeedVectors.TryGetValue(id, out var seedText))
+                {
+                    vector = seedText;
+                }
+
+                text[q] = vector is null ? null : Pack(vector);
+            }
+
+            var avoidIds = avoidQueries
+                .Select((query, i) => (query, i))
+                .Where(x => !avoidTextOnly[x.i] && x.query.SeedId is not null)
+                .Select(x => x.query.SeedId!.Value)
+                .ToList();
+            var avoidTextVectors = avoidIds.Count > 0 ? store.GetVectors(avoidIds) : [];
+            for (var q = 0; q < avoidQueries.Count; q++)
+            {
+                if (!avoidTextOnly[q] && avoidQueries[q].SeedId is { } id && avoidTextVectors.TryGetValue(id, out var vec))
+                {
+                    avoidText[q] = Pack(vec);
+                }
+            }
+
+            MeasureMaps(index, queries, text, maps);
+            MeasureMaps(index, avoidQueries, avoidText, avoidMaps);
+        }
+
+        for (var q = 0; q < avoidQueries.Count; q++)
+        {
+            if (avoidTextOnly[q])
+            {
+                avoidText[q] = avoidQueries[q];
+                avoidMaps[q] = index.TextToFeelPairMap;
+            }
+        }
+
+        return new FeelBridge
+        {
+            Text = text,
+            Maps = maps,
+            AvoidText = avoidText,
+            AvoidMaps = avoidMaps,
+            AvoidTextOnly = avoidTextOnly,
+            TextForEveryRow = anyTextOnly,
+        };
+
+        static SeedQuery Pack(float[] vector) =>
+            new(EmbeddingMath.QuantizeQuery(vector, out var scale), scale, null, false);
+    }
+
+    /// <summary>
+    /// Fits each query's text twin onto its feel query over a fixed sample of rows that carry both
+    /// vectors. Per query rather than one global map, because a centroid of many seeds spreads its
+    /// cosines differently from a single title.
+    /// </summary>
+    private static void MeasureMaps(VectorIndex index, List<SeedQuery> feelQueries, SeedQuery?[] twins, SpaceMap[] maps)
+    {
+        var builders = new SpaceMap.Builder?[feelQueries.Count];
+        for (var q = 0; q < feelQueries.Count; q++)
+        {
+            builders[q] = twins[q] is null ? null : new SpaceMap.Builder();
+        }
+
+        if (builders.All(b => b is null))
+        {
+            Array.Fill(maps, SpaceMap.Identity);
+            return;
+        }
+
+        var feel = index.Feel!;
+        Span<sbyte> rowVector = stackalloc sbyte[index.Dimensions];
+        foreach (var row in index.FeelSampleRows(SpaceMap.SampleSize))
+        {
+            index.UnpackRow(row, rowVector);
+            var rowScale = index.ScaleAt(row);
+            var feelVec = feel.VectorAt(row);
+            var feelScale = feel.ScaleAt(row);
+            for (var q = 0; q < feelQueries.Count; q++)
+            {
+                if (builders[q] is not { } builder)
+                {
+                    continue;
+                }
+
+                builder.Add(
+                    EmbeddingMath.QuantizedDot(twins[q]!.Packed, twins[q]!.Scale, rowVector, rowScale),
+                    EmbeddingMath.QuantizedDot(feelQueries[q].Packed, feelQueries[q].Scale, feelVec, feelScale));
+            }
+        }
+
+        for (var q = 0; q < feelQueries.Count; q++)
+        {
+            maps[q] = builders[q]?.Build() ?? SpaceMap.Identity;
+        }
     }
 
     /// <summary>
@@ -2472,7 +2855,7 @@ public class SemanticRecommender(
     private static List<Candidate> SelectWinners(
         VectorIndex index, List<Candidate> scored, int limit, int depth, double diversity,
         IReadOnlyCollection<long> seedIds, IReadOnlyDictionary<long, double>? seedWeights,
-        RecommenderTuning tuning)
+        RecommenderTuning tuning, bool useFeel)
     {
         scored.Sort((a, b) => b.Score.CompareTo(a.Score));
         // Collapsed on the sorted list and BEFORE the pool is trimmed, so a suppressed franchise
@@ -2493,7 +2876,10 @@ public class SemanticRecommender(
         // One seed is a claim about two works, not a shelf to measure against.
         var capped = tuning.FameCapRatio > 0 && seedIds.Count >= 2;
         var targetDepth = Math.Max(depth, limit);
-        Func<int, int, double> similarity = (a, b) => Math.Clamp(index.CosineBetween(pool[a].Row, pool[b].Row), 0, 1);
+        var feelActive = useFeel && index.Feel is not null;
+        Func<int, int, double> similarity = feelActive
+            ? (a, b) => Math.Clamp(index.FeelCosineBetween(pool[a].Row, pool[b].Row), 0, 1)
+            : (a, b) => Math.Clamp(index.CosineBetween(pool[a].Row, pool[b].Row), 0, 1);
         var target = tuning.ShelfCalibration > 0 && seedIds.Count >= 2
             ? CalibrationTarget(index, seedIds, seedWeights, tuning.ShelfCalibrationJoint)
             : null;

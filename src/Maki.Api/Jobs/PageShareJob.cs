@@ -7,12 +7,15 @@ using Quartz;
 namespace Maki.Api.Jobs;
 
 /// <summary>
-/// Installs the page-share table published alongside Maki. Same shape as <see cref="EaseJob"/>: the
-/// table cannot be built locally, so a missing one is every install's normal state and logs at debug.
+/// Installs the page-share tables published alongside Maki: the text engine's (<c>page-share-latest</c>)
+/// and the feel engine's (<c>page-share-feel-latest</c>), one after the other under one build lease.
+/// Same shape as <see cref="EaseJob"/>: the tables cannot be built locally, so a missing one is
+/// every install's normal state and logs at debug.
 /// </summary>
 [DisallowConcurrentExecution]
 public class PageShareJob(
-    PageShareInstaller installer, ArtifactBuildGate gate, IMessageCatalog messages, ILogger<PageShareJob> logger) : IJob
+    PageShareInstaller installer, ArtifactBuildGate gate, IMessageCatalog messages, ILogger<PageShareJob> logger,
+    FeelPageShare? feel = null) : IJob
 {
     public static readonly JobKey Key = new("page-share");
 
@@ -27,15 +30,19 @@ public class PageShareJob(
         {
             using var build = await gate.EnterAsync(nameof(PageShareJob), context.CancellationToken);
 
-            var result = await installer.InstallAsync(force, context.CancellationToken);
-            if (result.Installed)
+            PageShareInstaller[] installers = feel is null ? [installer] : [installer, feel.Installer];
+            foreach (var each in installers)
             {
-                build.MarkBuilt();
-                logger.LogInformation("Page-share table: {Outcome}", Outcome(result.Reason, result.ReasonArgs));
-            }
-            else
-            {
-                logger.LogDebug("Page-share table not installed: {Outcome}", Outcome(result.Reason, result.ReasonArgs));
+                var result = await each.InstallAsync(force, context.CancellationToken);
+                if (result.Installed)
+                {
+                    build.MarkBuilt();
+                    logger.LogInformation("Page-share table ({Tag}): {Outcome}", each.Tag, Outcome(result.Reason, result.ReasonArgs));
+                }
+                else
+                {
+                    logger.LogDebug("Page-share table ({Tag}) not installed: {Outcome}", each.Tag, Outcome(result.Reason, result.ReasonArgs));
+                }
             }
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)

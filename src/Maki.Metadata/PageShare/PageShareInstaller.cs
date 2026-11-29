@@ -63,8 +63,21 @@ public class PageShareInstaller(
     /// <summary>A moving tag, so the manifest URL stays the same across republishes.</summary>
     public const string ReleaseTag = "page-share-latest";
 
+    /// <summary>
+    /// The feel engine's table (<see cref="PageShareOptions.Feel"/>). Its own tag, so installs that
+    /// predate feel vectors, which poll <see cref="ReleaseTag"/> and run the text engine, never get it.
+    /// </summary>
+    public const string FeelReleaseTag = "page-share-feel-latest";
+
+    public string Tag => options.Feel ? FeelReleaseTag : ReleaseTag;
+
     public string DefaultManifestUrl =>
-        $"https://github.com/OrbitMPGH/Maki/releases/download/{ReleaseTag}/manifest.json";
+        $"https://github.com/OrbitMPGH/Maki/releases/download/{Tag}/manifest.json";
+
+    private string UrlKey => options.Feel ? SettingKeys.RecommendationsPageShareFeelUrl : SettingKeys.RecommendationsPageShareUrl;
+
+    private string GeneratedAtKey =>
+        options.Feel ? SettingKeys.RecommendationsPageShareFeelGeneratedAt : SettingKeys.RecommendationsPageShareGeneratedAt;
 
     /// <summary>Sanity floor: a real table holds several thousand series.</summary>
     internal const long MinRows = 1_000;
@@ -86,7 +99,7 @@ public class PageShareInstaller(
             return new PageShareResult(false, "install.pageShare.disabled");
         }
 
-        var manifestUrl = await settings.GetAsync(SettingKeys.RecommendationsPageShareUrl, ct);
+        var manifestUrl = await settings.GetAsync(UrlKey, ct);
         manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? DefaultManifestUrl : manifestUrl.Trim();
 
         var client = httpClientFactory.CreateClient(HttpClientName);
@@ -135,7 +148,7 @@ public class PageShareInstaller(
 
         var stagingDir = options.StagingDirectory ?? Path.GetDirectoryName(Path.GetFullPath(options.DatabasePath))!;
         Directory.CreateDirectory(stagingDir);
-        var staging = Path.Combine(stagingDir, "page-share.db.partial");
+        var staging = Path.Combine(stagingDir, options.Feel ? "page-share-feel.db.partial" : "page-share.db.partial");
 
         if (!_installGate.Wait(0))
         {
@@ -156,11 +169,11 @@ public class PageShareInstaller(
 
             await cache.SwapDatabaseAsync(staging, ct);
             await settings.SetAsync(
-                SettingKeys.RecommendationsPageShareGeneratedAt,
+                GeneratedAtKey,
                 (manifest.GeneratedAt ?? DateTime.UtcNow).ToString("O", CultureInfo.InvariantCulture),
                 ct);
 
-            logger.LogInformation("Installed the page-share table ({Rows} series)", rows);
+            logger.LogInformation("Installed the page-share table from {Tag} ({Rows} series)", Tag, rows);
             return new PageShareResult(true, "install.pageShare.installed", rows, new { rows });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -182,7 +195,7 @@ public class PageShareInstaller(
             return true;
         }
 
-        var installedAt = await settings.GetAsync(SettingKeys.RecommendationsPageShareGeneratedAt, ct);
+        var installedAt = await settings.GetAsync(GeneratedAtKey, ct);
         if (!DateTime.TryParse(installedAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var installed))
         {
             return true;

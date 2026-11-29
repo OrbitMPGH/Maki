@@ -559,6 +559,26 @@ public sealed record RecommenderTuning
     public bool LanesHeldOnly { get; init; }
 
     /// <summary>
+    /// Discovers side tastes by clustering seeds in behavioural taste space (<see cref="Taste.TasteClusters"/>)
+    /// instead of the fixed type x (Action, Romance, neither) buckets. Off by default. Eval key <c>lanescluster</c>.
+    /// </summary>
+    public bool LanesCluster { get; init; }
+
+    /// <summary>
+    /// Hybrid side-taste lanes: keeps all explicit type x (Action, Romance, neither) side tastes and,
+    /// when a shelf has none (for example Horror + Sports inside manga), splits the dominant bucket
+    /// into taste-space clusters (<see cref="ShelfLanes.HybridSides"/>). On: a shelf with an
+    /// explicit side taste gets exactly the plain lanes, so it moves only blind-spot shelves (3 to 9
+    /// of 500 graded readers), passed every gate on the confirm split, and lifted blind-spot side
+    /// share on the synthetic shelves. Without taste vectors it is the plain lanes. Eval key
+    /// <c>laneshybrid</c>.
+    /// </summary>
+    public bool LanesHybrid { get; init; } = true;
+
+    /// <summary>Merge cosine for cluster-based side-taste lanes. Eval key <c>lanesclustermerge</c>.</summary>
+    public double LanesClusterMerge { get; init; } = 0.78;
+
+    /// <summary>
     /// Whether <see cref="AttributionMargin"/> is a raw difference or a position in the pool's own
     /// spread. See <see cref="Embedding.AttributionScale"/>; defaults to
     /// <see cref="AttributionScale.PoolRelative"/>, which is what makes one margin work across
@@ -946,8 +966,24 @@ public sealed record RecommenderTuning
     /// </para>
     ///
     /// <para>Eval knob: <c>avoidfloor</c>; the coefficient itself is <c>wavoid</c>.</para>
+    ///
+    /// <para>
+    /// Text space only. A request that runs on feel vectors reads <see cref="FeelAvoidFloor"/>.
+    /// </para>
     /// </summary>
     public double AvoidFloor { get; init; } = 0.45;
+
+    /// <summary>
+    /// <see cref="AvoidFloor"/> for a request in the feel space, and the scale
+    /// <see cref="AvoidNeutralize.Relative"/> puts both sides on there. The feel space spreads
+    /// cosines much wider: a title's nearest neighbour sits at 0.91 on average against 0.73 in the
+    /// text space, the 100th at 0.81 against 0.64, and 0.45 is passed by 10% of all pairs. Measured
+    /// on fold 0 with `--negatives` (400 readers): 0.70 beats 0.45 on nDCG@40 by +0.0011 [+0.0002,
+    /// +0.0020] on dev and +0.0011 [+0.0003, +0.0019] on confirm, with `pop` unchanged and the
+    /// dial's N = 1 no-op intact (`distribution/AGENTS.md`, "Feel vectors and the avoid channel").
+    /// Eval knob: <c>feelavoidfloor</c>.
+    /// </summary>
+    public double FeelAvoidFloor { get; init; } = 0.70;
 
     /// <summary>
     /// How many of the avoided titles have to carry a tag at class <c>Defining</c> or above before
@@ -1046,4 +1082,35 @@ public sealed record RecommenderTuning
     /// <para>Eval knob: <c>avoidzspan</c>.</para>
     /// </summary>
     public double AvoidZSpan { get; init; } = 2.0;
+
+    /// <summary>
+    /// Uses recommendation-only contrastive feel vectors (<c>feel-vectors.db</c>) instead of raw
+    /// search text vectors for recommendation queries, scanning, and MMR diversity. Search keeps
+    /// reading <c>embeddings.db</c>. Absent file falls back to text vectors with no change, and so
+    /// does a request whose seeds with a feel vector carry less than <see cref="FeelMinSeedShare"/>
+    /// of the seed weight.
+    ///
+    /// <para>
+    /// On, with the page-share table built from feel pages on both COMPLETED and CURRENT shelves:
+    /// against the text vectors on the CURRENT-only table it passed every next-read gate on both
+    /// shelf kinds and both splits. Callers can still force it per call (<c>feel:</c>), which is how
+    /// <c>RecommendationService</c> honours the <c>recommendations.feelvectors</c> kill switch.
+    /// Eval knob: <c>feelvectors</c>.
+    /// </para>
+    /// </summary>
+    public bool UseFeelVectors { get; init; } = true;
+
+    /// <summary>
+    /// The share of seed weight (over seeds with any vector) that seeds with a feel vector must
+    /// carry before a request runs in the feel space. Below it the whole request, avoid half
+    /// included, runs on the text vectors, so a shelf of mostly new series is not ranked on the
+    /// few old ones. Above it, a seed with no feel vector leaves the semantic queries and the
+    /// "Feels like" attribution; it still shapes the genre, tag, author and graph channels.
+    ///
+    /// <para>
+    /// 0.6 is a judgement call, not a measurement: the published file covers every indexed series,
+    /// so no graded shelf falls below it today. Eval knob: <c>feelminshare</c>.
+    /// </para>
+    /// </summary>
+    public double FeelMinSeedShare { get; init; } = 0.6;
 }

@@ -1204,6 +1204,16 @@ file static class Variants
             {
                 recommender = recommender with { AvoidBlend = Enum.Parse<AvoidBlend>(value, true) };
             }
+            // Feel vectors load whenever the config dir holds feel-vectors.db, and the recommender
+            // reads them by default, so `feelvectors=false` is the text-space row beside `default`.
+            else if (key.Equals("feelvectors", StringComparison.OrdinalIgnoreCase))
+            {
+                recommender = recommender with { UseFeelVectors = value is "1" or "true" };
+            }
+            else if (key.Equals("feelavoidfloor", StringComparison.OrdinalIgnoreCase))
+            {
+                recommender = recommender with { FeelAvoidFloor = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
             else if (key.Equals("avoidweight", StringComparison.OrdinalIgnoreCase) ||
                      key.Equals("wavoid", StringComparison.OrdinalIgnoreCase))
             {

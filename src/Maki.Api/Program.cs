@@ -282,6 +282,16 @@ try
     });
     builder.Services.AddSingleton<TasteVectorInstaller>();
 
+    // Recommendation-only feel vectors. Loaded into the vector index alongside taste vectors;
+    // installing them invalidates VectorIndexCache, and absent files fall back to Arctic text.
+    builder.Services.AddSingleton(new Maki.Metadata.Feel.FeelVectorOptions(paths.FeelVectorsDbPath, paths.CacheDir));
+    builder.Services.AddHttpClient(Maki.Metadata.Feel.FeelVectorInstaller.HttpClientName, client =>
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.Timeout = TimeSpan.FromMinutes(30);
+    });
+    builder.Services.AddSingleton<Maki.Metadata.Feel.FeelVectorInstaller>();
+
     // ~16 MB compressed against the vote graph's ~1 MB, so the same generous timeout matters more
     // here: the cost of a long one is a job that finishes late, the cost of a tight one is a
     // channel that never installs on a connection that would have managed it.
@@ -315,6 +325,19 @@ try
         client.Timeout = TimeSpan.FromMinutes(5);
     });
     builder.Services.AddSingleton<Maki.Metadata.PageShare.PageShareInstaller>();
+    // The feel engine's table, on its own tag so installs that predate feel vectors never take it.
+    builder.Services.AddSingleton(sp =>
+    {
+        var feelOptions = new Maki.Metadata.PageShare.PageShareOptions(paths.PageShareFeelDbPath, paths.CacheDir, Feel: true);
+        var feelCache = new Maki.Metadata.PageShare.PageShareCache(
+            feelOptions, sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareCache>>());
+        return new Maki.Metadata.PageShare.FeelPageShare(
+            feelCache,
+            new Maki.Metadata.PageShare.PageShareInstaller(
+                sp.GetRequiredService<IHttpClientFactory>(), feelOptions, feelCache,
+                sp.GetRequiredService<IAppSettings>(),
+                sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareInstaller>>()));
+    });
 
     // Reader cohorts. Its own cache rather than a layer inside VectorIndexCache, because nothing
     // here is scanned per catalogue row: placement is one lookup per series the reader finished.
@@ -1506,6 +1529,16 @@ try
             .ForJob(Maki.Api.Jobs.TasteVectorJob.Key)
             .WithIdentity("taste-vectors-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(6))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Recommendation-only feel vectors, right behind the taste vectors since both invalidate
+        // VectorIndexCache on install and share ArtifactBuildGate.
+        q.AddJob<Maki.Api.Jobs.FeelVectorJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.FeelVectorJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.FeelVectorJob.Key)
+            .WithIdentity("feel-vectors-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(6.5))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // EASE table, a swapped file like co-read. After the taste vectors, so the index rebuild

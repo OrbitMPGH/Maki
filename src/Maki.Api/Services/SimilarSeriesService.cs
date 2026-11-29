@@ -95,6 +95,7 @@ public class SimilarSeriesService(
         public DateTime ComputedAt = DateTime.MinValue;
         public string? Stamp;
         public int VoteGraph;
+        public long Generation;
         public long LastUsedTicks;
     }
 
@@ -133,8 +134,12 @@ public class SimilarSeriesService(
             await settings.GetAsync(SettingKeys.RecommendationsCoGraph, ct), "false",
             StringComparison.OrdinalIgnoreCase);
 
+        var feel = !string.Equals(
+            await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct), "false",
+            StringComparison.OrdinalIgnoreCase);
+
         var entry = _entries.GetOrAdd(
-            $"{mangaBakaId}|{string.Join(',', allowedRatings)}|t:{(taste ? 1 : 0)}|g:{(votes ? 1 : 0)}",
+            $"{mangaBakaId}|{string.Join(',', allowedRatings)}|t:{(taste ? 1 : 0)}|g:{(votes ? 1 : 0)}|f:{(feel ? 1 : 0)}",
             static _ => new Entry { LastUsedTicks = DateTime.UtcNow.Ticks });
         var now = DateTime.UtcNow;
         Volatile.Write(ref entry.LastUsedTicks, now.Ticks);
@@ -153,8 +158,12 @@ public class SimilarSeriesService(
                 return entry.Results!;
             }
 
-            // Read before the scan, so a graph installed while it runs leaves the entry stale.
+            // Read before the scan, so a graph installed while it runs leaves the entry stale. The
+            // index generation likewise: a taste or feel install landing mid-scan must not leave old
+            // picks cached under the new state.
             var voteGraph = semantic.VoteGraphGeneration;
+            var generation = semantic.IndexGeneration;
+            var stampBefore = semantic.IndexStamp;
             IReadOnlyList<MangaBakaRecommendation> results;
             await _scans.WaitAsync(ct);
             try
@@ -172,6 +181,7 @@ public class SimilarSeriesService(
                     taste: taste,
                     ease: false,
                     graphWeight: RecoGraphTuning.SingleSeedWeight,
+                    feel: feel,
                     ct: ct);
 
                 // The card reads TasteMatch as "Close to your taste" and CoRecommended as "Readers
@@ -189,8 +199,9 @@ public class SimilarSeriesService(
             }
 
             entry.Results = results;
-            entry.Stamp = semantic.IndexStamp;
+            entry.Stamp = stampBefore ?? semantic.IndexStamp;
             entry.VoteGraph = voteGraph;
+            entry.Generation = generation;
             entry.ComputedAt = DateTime.UtcNow;
             logger.LogInformation(
                 "Computed {Count} similar series for MangaBaka {Id}", results.Count, mangaBakaId);
@@ -206,14 +217,17 @@ public class SimilarSeriesService(
     /// <summary>
     /// A pool goes stale with its age, with the vector index, and with the vote graph: a page
     /// opened before the graph's first download would otherwise keep a rail without votes for
-    /// the whole <see cref="Ttl"/>.
+    /// the whole <see cref="Ttl"/>. The index generation is compared even while the index is
+    /// unloaded (when <see cref="SemanticRecommender.IndexStamp"/> is null), so a feel or taste
+    /// install is never hidden behind an idle unload.
     /// </summary>
     private bool IsFresh(Entry entry, DateTime now)
     {
         var stamp = semantic.IndexStamp;
         return entry.Results is not null && now - entry.ComputedAt < Ttl &&
             (stamp is null || entry.Stamp is null || entry.Stamp == stamp) &&
-            entry.VoteGraph == semantic.VoteGraphGeneration;
+            entry.VoteGraph == semantic.VoteGraphGeneration &&
+            entry.Generation == semantic.IndexGeneration;
     }
 
     /// <summary>Evicts the least recently used entries once over capacity.</summary>

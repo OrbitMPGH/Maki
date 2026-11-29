@@ -38,7 +38,12 @@ public class RecommendationServiceEaseTests : IDisposable
     {
         public readonly List<bool> SeenEase = [];
         public readonly List<bool> SeenLanes = [];
+        public readonly List<bool?> SeenFeel = [];
         public readonly List<IReadOnlyDictionary<long, double>?> SeenWeights = [];
+
+        public long Generation;
+
+        public override long IndexGeneration => Generation;
 
         public override bool IsReady() => true;
 
@@ -54,10 +59,12 @@ public class RecommendationServiceEaseTests : IDisposable
             EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
+            bool? feel = null,
             CancellationToken ct = default)
         {
             SeenEase.Add(ease);
             SeenLanes.Add(lanes);
+            SeenFeel.Add(feel);
             SeenWeights.Add(seedWeights);
             return Task.FromResult(picks);
         }
@@ -142,6 +149,105 @@ public class RecommendationServiceEaseTests : IDisposable
         Assert.Equal([true, false], recommender.SeenEase);
     }
 
+    [Fact]
+    public async Task Feel_vectors_follow_the_tuning_and_their_kill_switch_misses_the_cached_pool()
+    {
+        SeedLibrary(101, 202);
+        var settings = new FakeAppSettings();
+        var recommender = new CapturingRecommender([Pick(77)]);
+        var service = Service(recommender, settings);
+
+        await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        await settings.SetAsync(SettingKeys.RecommendationsFeelVectors, "false");
+        await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+        // null hands the choice to RecommenderTuning.UseFeelVectors; the switch forces text vectors.
+        Assert.Equal([null, false], recommender.SeenFeel);
+    }
+
+    [Fact]
+    public async Task Installing_feel_vectors_misses_a_pool_built_before_them()
+    {
+        SeedLibrary(101, 202);
+        var dir = Directory.CreateTempSubdirectory("maki-feel-key-");
+        try
+        {
+            var feelPath = Path.Combine(dir.FullName, "feel-vectors.db");
+            var recommender = new CapturingRecommender([Pick(77)]);
+            var settings = new FakeAppSettings();
+            var service = new RecommendationService(
+                _db.ScopeFactory(), new EmptyStore(), recommender,
+                new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
+                settings, NullLogger<RecommendationService>.Instance,
+                feelOptions: new Maki.Metadata.Feel.FeelVectorOptions(feelPath, dir.FullName));
+
+            var before = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            var cached = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            await File.WriteAllBytesAsync(feelPath, [1, 2, 3]);
+            var after = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+            Assert.Equal(2, recommender.SeenFeel.Count);
+            Assert.Equal(before.PoolVersion, cached.PoolVersion);
+            Assert.NotEqual(before.PoolVersion, after.PoolVersion);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Installing_the_feel_engines_page_share_table_misses_the_cached_pool()
+    {
+        SeedLibrary(101, 202);
+        var dir = Directory.CreateTempSubdirectory("maki-feel-share-key-");
+        try
+        {
+            var feelOptions = new Maki.Metadata.PageShare.PageShareOptions(
+                Path.Combine(dir.FullName, "page-share-feel.db"), dir.FullName, Feel: true);
+            var feelCache = new Maki.Metadata.PageShare.PageShareCache(
+                feelOptions, NullLogger<Maki.Metadata.PageShare.PageShareCache>.Instance);
+            var feelPageShare = new Maki.Metadata.PageShare.FeelPageShare(
+                feelCache,
+                new Maki.Metadata.PageShare.PageShareInstaller(
+                    null!, feelOptions, feelCache, null!, NullLogger<Maki.Metadata.PageShare.PageShareInstaller>.Instance));
+            var recommender = new CapturingRecommender([Pick(77)]);
+            var settings = new FakeAppSettings();
+            var service = new RecommendationService(
+                _db.ScopeFactory(), new EmptyStore(), recommender,
+                new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
+                settings, NullLogger<RecommendationService>.Instance,
+                feelPageShare: feelPageShare);
+
+            var before = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            var cached = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            feelCache.Invalidate();
+            var after = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+            Assert.Equal(2, recommender.SeenFeel.Count);
+            Assert.Equal(before.PoolVersion, cached.PoolVersion);
+            Assert.NotEqual(before.PoolVersion, after.PoolVersion);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_layer_install_or_index_swap_misses_the_cached_pool()
+    {
+        SeedLibrary(101, 202);
+        var recommender = new CapturingRecommender([Pick(77)]);
+        var service = Service(recommender, new FakeAppSettings());
+
+        var before = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        recommender.Generation++;
+        var after = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+        Assert.Equal(2, recommender.SeenFeel.Count);
+        Assert.NotEqual(before.PoolVersion, after.PoolVersion);
+    }
     [Fact]
     public async Task Side_tastes_are_topped_up_on_the_whole_shelf_page_only_and_that_is_its_own_pool()
     {
