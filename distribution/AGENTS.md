@@ -9,17 +9,20 @@ Historical experiment write-ups, benchmark tables, and "measured and NOT shipped
 - **Search eval**: `eval-search.cs` (fuses dense + lexical + tags; `--engine title` scores FTS5 fallback; writes per-query RR CSVs to `.artifacts/eval/rr-<variant>-search[-<class>].csv`). `eval-embeddings.cs` scores the embedding model in isolation and never runs fusion.
 - **Recommendation eval**:
   - `eval-reco.cs`: `spread` (synthetic narrow-and-deep profiles, over-fit/diversity check), `loo` (leave-one-out on `MAKI_CONFIG_DIR` library; tripwire only), `dial` (avoid-channel tag suppression).
-  - `eval-reco-labels.cs`: held-out grading against `reco-edges.db` (`--labels reco`), `coread-edges.db` (`--labels coread`), `mu-edges.db` (`--labels mu` / `mu-human`), and real AniList reading lists (`library` mode, `--next` for the next-read grader).
+  - `eval-reco-labels.cs`: held-out grading against `reco-edges.db` (`--labels reco`), `coread-edges.db` (`--labels coread`), `mu-edges.db` (`--labels mu` / `mu-human`), human-judged single-seed pairs (`--labels judged`), whole-shelf consensus pairs (`--shelf-judged`, RRF consensus across text, feel, taste and story-weighted tags at 1 pair per pick, with `popular` and `random` controls allowed), and real AniList reading lists (`library` mode, `--next` for the next-read grader).
   - `eval-compare.py`: paired bootstrap/McNemar comparison on RR/nDCG CSVs. Pass a fourth arg naming the metric when grading `--csv ndcg|r40`.
-  - `eval-next-gates.py`: acceptance gates for `library --next` (`wantN`, `passed`, floor).
+  - `eval-next-gates.py`: acceptance gates for `library --next` (`wantN`, `passed`, `runaway`, `overlap`, floor).
+  - `eval-regression-seeds.py`: regression check on the fixed set of single-seed failure cases (title-word collisions, audience leaks, genre confusion). Run alongside `single --labels judged` and `--labels mu-human` for rail changes.
+  - `build-synthetic-shelves.py` / `synthetic-shelves.tsv`: 24 deterministic 30-seed mixed shelves (half visible to explicit `ShelfLanes`, half in its single-type single-bucket blind spot) generated from the public catalogue only.
+  - `judge-page.py`: order-swapped pairwise LLM page judge over `synthetic-shelves.tsv` (scores overall preference, fit, coverage, variety, plus objective side-taste share). Run with `eval-next-gates.py` for whole-shelf changes.
   - `run-reco-suite.ps1`: standard regression suite.
 - **Fetchers & builders**:
   - `fetch-reco-graph.cs` (AniList + MAL votes -> `.artifacts/reco-graph.db` working state + `reco-edges.db` shipped).
   - `fetch-coread-graph.cs` (AniList reading lists -> `.artifacts/coread-graph.db` working state + `coread-edges.db` shipped).
   - `build-mu-graph.cs` (folds MangaUpdates columns from the **full** dump into `.artifacts/mu-edges.db`; refuses standard dump where those columns are NULL).
-  - `build-taste-vectors.cs` (`--fold-out k/n`), `build-ease-table.py` (`--pop-damp 0.35`), `build-page-share.py`, `build-reader-cohorts.cs`, `build-embeddings.cs`.
+  - `build-taste-vectors.cs` (`--fold-out k/n`), `build-feel-vectors.py` (distills 256-dim feel vectors from text + tags + genres + type + year + publishers against co-read/reco pairs; inherits `trainingFold` from `coread-edges.db`), `build-ease-table.py` (`--pop-damp 0.35`), `build-page-share.py`, `build-reader-cohorts.cs`, `build-embeddings.cs`.
 - **Packers & publishers**:
-  - `graph-artifact.cs <reco|coread|...>` and `publish-graph.ps1 -Graph reco|coread|both` pack and publish artifacts. Tags are hardcoded per graph and must match `ReleaseTag` constants on the installers.
+  - `graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare>` and `publish-graph.ps1 -Graph reco|coread|taste|feel|cohorts|ease|pageshare|both|all` pack and publish artifacts. Tags are hardcoded per graph and must match `ReleaseTag` constants on the installers.
 
 ## Critical operational gotchas
 
@@ -35,13 +38,15 @@ Historical experiment write-ups, benchmark tables, and "measured and NOT shipped
   - Never read recall, nDCG, or diversity without `pop` (median popularity rank) and `--strata` (seed popularity strata). Read `--feel` on `single` and `small` (it saturates in `library` mode except franchise rate).
   - Grade fame/sameness changes on `CURRENT` (or `CURRENT,COMPLETED`) shelves too; `COMPLETED` shelves hide ongoing-hit crowding.
   - `--labels mu` (tag-derived) cannot grade tag changes; use `--labels mu-human`.
-  - Acceptance for ranking changes is `library --next` + `eval-next-gates.py`, not plain nDCG@40.
+  - Acceptance for whole-shelf ranking changes is `library --next` + `eval-next-gates.py` on both `COMPLETED` and `CURRENT` shelves (`dev` then `confirm`), plus `judge-page.py` over `distribution/synthetic-shelves.tsv` (watching both `lanes_visible=1` and blind-spot `lanes_visible=0` slices) and the `.simulated` library check. Plain nDCG@40 is not a gate.
+  - Acceptance for series-page ("More like this") rail changes is `single --labels judged`, `single --labels mu-human` (`dev` then `confirm`), and `eval-regression-seeds.py` on the regression seed set.
+  - `--shelf-judged` matches each recommended pick to the shelf via RRF consensus across text, feel, taste and story-weighted tag+genre spaces (not raw Arctic text alone, which penalized non-Arctic text spaces). Keep `popular` and `random` controls passing as a sanity check whenever changing the matcher.
 - **AniList & MAL fetcher traps**:
   - AniList live ceiling is 30 req/min (`Pacer.Observe` clamps to 0.8 of `X-RateLimit-Limit`). Batching aliases (`--batch 20`, capped 25) is the only throughput lever; latency-bound, not budget-bound.
   - One private AniList user in a batch 404s the whole request and nulls every alias; never trust a null above batch size 1. Recover offenders via GraphQL `locations[].column` on `status: 404` only.
   - `fetch-coread-graph.cs build` uses hash partitions (`PairsPerPass = 12M`) to bound memory; print progress in any multi-minute phase.
   - MAL has no working API; `fetch-reco-graph.cs` scrapes `manga/{id}/_/userrecs` with browser UA + gzip at 30 req/min. AniList and MAL votes are different units and are rescaled by per-provider p90 in `RecoGraphCache.ReadPairs`; `meta.providers` must be derived from actual edges, never hardcoded.
-- **Staggered artifact jobs**: startup jobs are staggered (prebuilt index, reco graph, co-read graph, taste vectors last because installing taste vectors invalidates `VectorIndexCache`).
+- **Staggered artifact jobs**: startup jobs are staggered (prebuilt index, reco graph, co-read graph, taste vectors, feel vectors; taste and feel vectors run last because installing either invalidates `VectorIndexCache`).
 
 ## Experiment history
 

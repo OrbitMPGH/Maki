@@ -513,6 +513,7 @@ var muPath = muPathOverride ?? (File.Exists(muInstalled) ? muInstalled : Path.Co
 // Behavioural vectors. Declared beside the other artifacts because the fold guard below has to see
 // it: this is the one artifact actually TRAINED on readers, so it is the one the guard exists for.
 var tastePath = tastePathOverride ?? Path.Combine(configDir, "taste-vectors.db");
+var feelPath = Path.Combine(configDir, "feel-vectors.db");
 // The EASE table, where the app installs it (AppPaths.EaseDbPath). Variants that do not name an
 // `easepath` read it, so `default` stays the engine as shipped.
 var easePath = easePathOverride ?? Path.Combine(configDir, "ease-table.db");
@@ -557,9 +558,9 @@ var variants = variantArgs.Count > 0
     ? variantArgs.Select(Variants.Parse).ToList()
     : [Variants.Parse("nocrowd"), Variants.Parse("default")];
 
-if ((shelfJudged || labelKind == "judged") && variants.Find(v => v.Baseline is not null) is { } control)
+if (labelKind == "judged" && variants.Find(v => v.Baseline is not null) is { } control)
 {
-    Console.WriteLine($"error: `{control.Name}` is a control that never calls the recommender. The judged panels read card reasons, so it runs in the plain modes only.");
+    Console.WriteLine($"error: `{control.Name}` is a control that never calls the recommender. The judged panel reads card reasons, so it runs in the plain modes only.");
     return 2;
 }
 
@@ -687,7 +688,7 @@ if (foldCount > 0)
     // normal state today and only an error once something claims otherwise.
     foreach (var (name, path) in new[]
              {
-                 ("reco", graphPath), ("coread", coReadPath), ("mu", muPath), ("taste", tastePath),
+                 ("reco", graphPath), ("coread", coReadPath), ("mu", muPath), ("taste", tastePath), ("feel", feelPath),
              })
     {
         if (ReadTrainingFolds(path) is not { Count: > 0 } trained || HoldsOut(trained, foldIndex, foldCount))
@@ -709,6 +710,11 @@ if (foldCount > 0)
     if (variants.Any(v => v.Taste.Weight > 0))
     {
         readerTrained.Add(("taste", tastePath));
+    }
+
+    if (variants.Any(v => v.Recommender.UseFeelVectors))
+    {
+        readerTrained.Add(("feel", feelPath));
     }
 
     readerTrained.AddRange(variants
@@ -1685,6 +1691,7 @@ async Task<ResultRow> Score(Variant variant)
             ["artifactFolds"] = new System.Text.Json.Nodes.JsonObject
             {
                 ["taste"] = variant.Taste.Weight > 0 ? Folds(tastePath) : "off",
+                ["feel"] = variant.Recommender.UseFeelVectors ? Folds(feelPath) : "off",
                 ["ease"] = variant.Ease.Weight > 0 ? Folds(variant.EasePath) : "off",
                 ["coread"] = Folds(coReadPath),
             },
@@ -2108,11 +2115,11 @@ async Task<IReadOnlyList<MangaBakaRecommendation>> LanePicks(
 
 /// <summary>
 /// The judged panel for whole-shelf requests. The rubric scores one seed against one pick, so each
-/// pick is scored against the reader's series nearest to it in the text space ("does this feel like
-/// something they read") and against the series its card names ("is the reason true"). The card
-/// kind follows <c>engineWhy</c>: Feels like, then author, then Fans of. The eval never runs
-/// <c>RecommendationReasons.Balance</c>, so the named seed is each card's strongest one; the app
-/// moves some cards to weaker seeds.
+/// pick is matched to a single variant-independent consensus shelf seed chosen by reciprocal rank
+/// fusion across Arctic text, feel vectors (when loaded), behavioural taste (when covered), and
+/// IDF-weighted tag/genre metadata ("does this feel like something they read"), avoiding bias toward
+/// any single content space while keeping judging cost at one pair per pick. It also grades the
+/// series each card names ("is the reason true").
 /// </summary>
 async Task<ShelfRow> ScoreShelf(
     Variant variant, Dictionary<(long Seed, long Candidate), Judgement> judgements,
@@ -2122,10 +2129,16 @@ async Task<ShelfRow> ScoreShelf(
     var coRead = variant.CoRead && !forbidCoRead;
     var tasteTuning = forbidTaste ? variant.Taste with { Weight = 0 } : variant.Taste;
     var easeTuning = forbidTaste ? variant.Ease with { Weight = 0 } : variant.Ease;
-    var recommender = RecommenderFor(
-        variant.Graph, variant.CoReadTuning, variant.Recommender, tasteTuning, easeTuning, variant.EasePath,
-        variant.CommonPath ?? commonPathOverride);
-    var demote = await AiredDemotion(variant);
+    var recommender = variant.Baseline is not null
+        ? null
+        : RecommenderFor(
+            variant.Graph, variant.CoReadTuning, variant.Recommender, tasteTuning, easeTuning, variant.EasePath,
+            variant.CommonPath ?? commonPathOverride);
+    var demote = variant.Baseline is not null ? null : await AiredDemotion(variant);
+    var vocab = store.GetVocab();
+    var metaCache = new Dictionary<int, (Dictionary<int, double> Weights, double Norm)>();
+    (Dictionary<int, double> Weights, double Norm) MetaOf(int r) =>
+        metaCache.TryGetValue(r, out var cached) ? cached : metaCache[r] = RowTagGenreVector(r, vocab);
     var n = requests.Count;
     var nearFeelMean = new double[n];
     var nearPoor = new double[n];
@@ -2151,21 +2164,34 @@ async Task<ShelfRow> ScoreShelf(
     for (var i = 0; i < n; i++)
     {
         var request = requests[i];
-        var picks = await recommender.GetSimilarAsync(
-            request.Seeds,
-            request.Seeds,
-            limit,
-            RecommendationFilters.None,
-            obscurity: variant.Obscurity,
-            seedWeights: variant.ScoreWeights ? request.Scores : null,
-            avoidWeights: request.Avoid,
-            diversity: variant.Diversity,
-            weights: variant.Weights,
-            coGraph: coGraph,
-            coRead: coRead,
-            demote: demote,
-            common: true,
-            lanes: true);
+        IReadOnlyList<MangaBakaRecommendation> picks;
+        List<long> shownIds;
+        if (variant.Baseline is { } baseline)
+        {
+            picks = [];
+            shownIds = BaselinePicks(baseline, request, i).Take(depth).ToList();
+        }
+        else
+        {
+            picks = await recommender!.GetSimilarAsync(
+                request.Seeds,
+                request.Seeds,
+                limit,
+                RecommendationFilters.None,
+                obscurity: variant.Obscurity,
+                seedWeights: variant.ScoreWeights ? request.Scores : null,
+                avoidWeights: request.Avoid,
+                diversity: variant.Diversity,
+                weights: variant.Weights,
+                coGraph: coGraph,
+                coRead: coRead,
+                demote: demote,
+                common: true,
+                lanes: true);
+            shownIds = picks.Take(depth)
+                .Select(p => long.Parse(p.ProviderId, CultureInfo.InvariantCulture))
+                .ToList();
+        }
 
         var seedRows = new List<(long Id, int Row)>();
         foreach (var id in request.Seeds)
@@ -2181,15 +2207,16 @@ async Task<ShelfRow> ScoreShelf(
         var wanted = 0;
         var counted = 0;
         var shown = picks.Take(depth).ToList();
-        var balancedNames = BalancedFansSeeds(picks);
-        if (captionRows is not null)
+        var balancedNames = picks.Count > 0 ? BalancedFansSeeds(picks) : [];
+        if (captionRows is not null && picks.Count > 0)
         {
             AppendCaptions(captionRows, shelfKeys[i], picks, seedRows);
         }
 
-        foreach (var pick in shown)
+        for (var pos = 0; pos < shownIds.Count; pos++)
         {
-            var id = long.Parse(pick.ProviderId, CultureInfo.InvariantCulture);
+            var id = shownIds[pos];
+            var pick = pos < shown.Count ? shown[pos] : null;
             if (!index.TryGetRow(id, out var row))
             {
                 continue;
@@ -2200,16 +2227,19 @@ async Task<ShelfRow> ScoreShelf(
                 famous++;
             }
 
-            var nearest = seedRows.Count == 0 ? -1L : seedRows.MaxBy(s => index.CosineBetween(s.Row, row)).Id;
-            var (kind, named) = pick.BecauseOfTitle is not null
-                ? ("feels", ParseId(pick.BecauseOfId))
-                : pick.AuthorMatch
-                    ? ("author", (long?)null)
-                    : pick.CoReadWithTitle is not null
-                        ? ("fans", ParseId(pick.CoReadWithId))
-                        : pick.CoRead
-                            ? ("readers", (long?)null)
-                            : ("other", (long?)null);
+            var anchors = ShelfConsensusAnchors(seedRows, row, MetaOf, topK: 3);
+            var nearest = anchors.Count > 0 ? anchors[0] : -1L;
+            var (kind, named) = pick is null
+                ? ("other", (long?)null)
+                : pick.BecauseOfTitle is not null
+                    ? ("feels", ParseId(pick.BecauseOfId))
+                    : pick.AuthorMatch
+                        ? ("author", (long?)null)
+                        : pick.CoReadWithTitle is not null
+                            ? ("fans", ParseId(pick.CoReadWithId))
+                            : pick.CoRead
+                                ? ("readers", (long?)null)
+                                : ("other", (long?)null);
             kinds[kind]++;
             total++;
 
@@ -2231,11 +2261,7 @@ async Task<ShelfRow> ScoreShelf(
             // left alone counts against the pick, and the judge decides the rest.
             if (next is not null)
             {
-                shelfWantQueue[(shelfKeys[i], id)] = seedRows
-                    .OrderByDescending(s => index.CosineBetween(s.Row, row))
-                    .Take(3)
-                    .Select(s => s.Id)
-                    .ToList();
+                shelfWantQueue[(shelfKeys[i], id)] = anchors;
                 var lists = next.Lists[request.User];
                 var verdict = request.Positives.ContainsKey(id) || lists.Planned.Contains(id) ? "listed"
                     : lists.OnShelf(id) ? "onshelf"
@@ -2263,8 +2289,7 @@ async Task<ShelfRow> ScoreShelf(
             if (kind == "fans" && named is { } strongest)
             {
                 fansCards++;
-                var position = shown.IndexOf(pick);
-                var balanced = ParseId(balancedNames[position]) ?? strongest;
+                var balanced = ParseId(balancedNames[pos]) ?? strongest;
                 if (balanced != strongest)
                 {
                     movedFans++;
@@ -2298,8 +2323,8 @@ async Task<ShelfRow> ScoreShelf(
             }
         }
 
-        judged[i] = shown.Count == 0 ? 0 : (double)feels.Count / shown.Count;
-        top1k[i] = shown.Count == 0 ? 0 : (double)famous / shown.Count;
+        judged[i] = shownIds.Count == 0 ? 0 : (double)feels.Count / shownIds.Count;
+        top1k[i] = shownIds.Count == 0 ? 0 : (double)famous / shownIds.Count;
         want[i] = counted == 0 ? double.NaN : (double)wanted / counted;
         if (feels.Count == 0)
         {
@@ -2366,6 +2391,174 @@ async Task<ShelfRow> ScoreShelf(
 
     static long? ParseId(string? id) =>
         long.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
+}
+
+/// <summary>
+/// Engine-neutral consensus shelf anchors for a pick, ranked by reciprocal rank fusion across
+/// Arctic text cosine, feel cosine (when loaded), behavioural taste cosine (when covered), and
+/// IDF-weighted tag/genre cosine. Depends only on the shelf and candidate, never on which variant
+/// produced the pick, and keeps judging cost at one pair per pick.
+/// </summary>
+List<long> ShelfConsensusAnchors(
+    List<(long Id, int Row)> seedRows,
+    int row,
+    Func<int, (Dictionary<int, double> Weights, double Norm)> metaOf,
+    int topK)
+{
+    var count = seedRows.Count;
+    if (count == 0)
+    {
+        return [];
+    }
+
+    const double RrfK = 5.0;
+    var rrf = new double[count];
+    var order = new int[count];
+
+    void AccumulateSpace(double[] scores)
+    {
+        var anyPositive = false;
+        for (var i = 0; i < count; i++)
+        {
+            order[i] = i;
+            if (scores[i] > 0)
+            {
+                anyPositive = true;
+            }
+        }
+
+        if (!anyPositive)
+        {
+            return;
+        }
+
+        Array.Sort(order, (a, b) => scores[b].CompareTo(scores[a]));
+        for (var rank = 0; rank < count; rank++)
+        {
+            var idx = order[rank];
+            if (scores[idx] <= 0)
+            {
+                break;
+            }
+
+            rrf[idx] += 1.0 / (RrfK + rank + 1);
+        }
+    }
+
+    var buf = new double[count];
+
+    for (var i = 0; i < count; i++)
+    {
+        buf[i] = index.CosineBetween(seedRows[i].Row, row);
+    }
+
+    AccumulateSpace(buf);
+
+    if (index.HasFeelAt(row))
+    {
+        for (var i = 0; i < count; i++)
+        {
+            buf[i] = index.HasFeelAt(seedRows[i].Row) ? index.FeelCosineBetween(seedRows[i].Row, row) : 0;
+        }
+
+        AccumulateSpace(buf);
+    }
+
+    if (index.HasTasteAt(row))
+    {
+        for (var i = 0; i < count; i++)
+        {
+            buf[i] = index.HasTasteAt(seedRows[i].Row) ? index.TasteCosineBetween(seedRows[i].Row, row) : 0;
+        }
+
+        AccumulateSpace(buf);
+    }
+
+    var rowMeta = metaOf(row);
+    if (rowMeta.Norm > 0)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            buf[i] = TagGenreCosine(rowMeta, metaOf(seedRows[i].Row));
+        }
+
+        AccumulateSpace(buf);
+    }
+
+    for (var i = 0; i < count; i++)
+    {
+        order[i] = i;
+    }
+
+    Array.Sort(order, (a, b) =>
+    {
+        var cmp = rrf[b].CompareTo(rrf[a]);
+        return cmp != 0 ? cmp : seedRows[a].Id.CompareTo(seedRows[b].Id);
+    });
+
+    var take = Math.Min(topK, count);
+    var result = new List<long>(take);
+    for (var i = 0; i < take; i++)
+    {
+        result.Add(seedRows[order[i]].Id);
+    }
+
+    return result;
+}
+
+(Dictionary<int, double> Weights, double Norm) RowTagGenreVector(
+    int row, IReadOnlyDictionary<int, TagInfo> vocab)
+{
+    var weights = new Dictionary<int, double>();
+    foreach (var g in index.GenresAt(row))
+    {
+        weights[-1 - g] = 1.5;
+    }
+
+    var corpus = Math.Max(2.0, index.Count);
+    foreach (var (tagId, cls) in TagMath.Unpack(index.TagsAt(row)))
+    {
+        var hasInfo = vocab.TryGetValue(tagId, out var info);
+        var idf = hasInfo && info is not null && info.SeriesCount > 0
+            ? Math.Log(corpus / info.SeriesCount)
+            : 1.0;
+        var catBoost = hasInfo && info is not null ? TagMath.CategoryWeight(info.Category, 2.0) : 1.0;
+        var w = TagMath.ClassWeight(cls) * idf * catBoost;
+        if (w > weights.GetValueOrDefault(tagId))
+        {
+            weights[tagId] = w;
+        }
+    }
+
+    var sumSq = 0.0;
+    foreach (var w in weights.Values)
+    {
+        sumSq += w * w;
+    }
+
+    return (weights, Math.Sqrt(sumSq));
+}
+
+static double TagGenreCosine(
+    (Dictionary<int, double> Weights, double Norm) a,
+    (Dictionary<int, double> Weights, double Norm) b)
+{
+    if (a.Norm <= 0 || b.Norm <= 0)
+    {
+        return 0;
+    }
+
+    var (small, large) = a.Weights.Count <= b.Weights.Count ? (a.Weights, b.Weights) : (b.Weights, a.Weights);
+    var dot = 0.0;
+    foreach (var (k, w) in small)
+    {
+        if (large.TryGetValue(k, out var ow))
+        {
+            dot += w * ow;
+        }
+    }
+
+    return dot / (a.Norm * b.Norm);
 }
 
 /// <summary>
@@ -2499,8 +2692,8 @@ void ReportShelf(List<ShelfRow> shelfRows, SortedSet<(long Seed, long Candidate)
     }
 
     Console.WriteLine();
-    Console.WriteLine($"  feel@{depth} : judged feel (0-3) of each top pick against the reader's series nearest to it");
-    Console.WriteLine("            in the text space, averaged over judged picks. good = 2 or 3, poor = 0.");
+    Console.WriteLine($"  feel@{depth} : judged feel (0-3) of each top pick against its multi-space consensus shelf seed");
+    Console.WriteLine("            (RRF across text, feel, taste and IDF tag/genre spaces), averaged over judged picks. good = 2 or 3, poor = 0.");
     Console.WriteLine("  feels/fans/readers/author/other : share of top picks whose card shows that reason;");
     Console.WriteLine("            readers = \"Readers like you also finished this\", a crowd reason naming no series.");
     Console.WriteLine("  claim   : judged feel of a pick against the series its card names (strongest seed).");
@@ -4553,6 +4746,11 @@ file static class Variants
             coGraph = lower == "rail";
             coRead = false;
             diversity = 0.15;
+            if (lower == "rail")
+            {
+                recommender = recommender with { UseFeelVectors = true };
+            }
+
             if (coGraph)
             {
                 graph = graph with { Weight = RecoGraphTuning.SingleSeedWeight };
@@ -4632,9 +4830,17 @@ file static class Variants
             {
                 recommender = recommender with { LanesCluster = value is "1" or "true" };
             }
+            else if (key == "laneshybrid")
+            {
+                recommender = recommender with { LanesHybrid = value is "1" or "true" };
+            }
             else if (key == "lanesclustermerge")
             {
                 recommender = recommender with { LanesClusterMerge = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "tasteclusterfoldin")
+            {
+                taste = taste with { ClusterUserSolve = value is "1" or "true" };
             }
             else if (key == "feelvectors")
             {
