@@ -7,7 +7,8 @@ pages, which no relevance column sees. A dump from before the last field reads i
 seeds plus the held-out titles.
 
   python distribution/eval-overlap.py stats <picks.tsv> [--first N] [--top K] [--titles DUMP]
-  python distribution/eval-overlap.py table <picks.tsv> --skip N --out <file> [--top K]
+  python distribution/eval-overlap.py table <picks.tsv> [<picks.tsv> ...] --skip N --out <file> [--top K]
+                                           [--combine max|pool]
   python distribution/eval-overlap.py compare <a.tsv> <b.tsv> [--first N] [--top K]
 
 `stats`   mean pairwise Jaccard, how concentrated the slots are, and the most common titles.
@@ -18,7 +19,14 @@ seeds plus the held-out titles.
           own can only reach the few pages left and would look rare. A held-out title on its own
           reader's page is not counted. Writes `<out>.provenance.json` with the readers whose pages
           made the table (from the dump's `.json`), which eval-reco-labels.cs checks against the
-          readers it grades.
+          readers it grades. Several dumps (one per shelf kind, say COMPLETED and CURRENT) make
+          one table: a reader inside the first N of ANY dump is graded and leaves every dump, since
+          the same reader often has shelves of both kinds. `--combine max` (the default) takes each
+          title's larger share across the dumps, so a hub of either shelf kind is held at the rate
+          it hubs there; `pool` puts every page into one conditional share, which averages a hub
+          of one kind down by the pages of the other. `--graded-from <picks...>` names dumps that
+          add no pages but whose first N readers are graded too, for a one-kind table graded on
+          both kinds.
 `compare` paired difference in each reader's mean Jaccard against every other reader, with a
           bootstrap interval over readers.
 """
@@ -168,19 +176,73 @@ def stats(args):
               f"pop {pop!s:>6}  {i:>7}  {title}")
 
 
-def table(args):
-    pages = load(args.picks, skip=args.skip, top=args.top)
-    if not pages:
-        sys.exit("no readers left after --skip")
-    counts = frequency(pages)
+def reader_ids(picks):
+    """Each dumped page's AniList id, in file order, or None for a dump that names no readers."""
+    sidecar = Path(picks).with_suffix(".json")
+    about = json.loads(sidecar.read_text(encoding="utf-8")) if sidecar.exists() else {}
+    readers = about.get("readerIds")
+    return None if readers is None else [readers[i] for i in positions(picks)]
+
+
+def share_of(pages):
     n = len(pages)
     with_shelves = any(shelf for _, _, shelf in pages)
-    share = conditional(pages) if with_shelves else {i: c / n for i, c in counts.items()}
+    return conditional(pages) if with_shelves else {i: c / n for i, c in frequency(pages).items()}
+
+
+def combine_max(shares):
+    """Each title's larger share across several tables."""
+    out = {}
+    for share in shares:
+        for i, value in share.items():
+            out[i] = max(value, out.get(i, 0.0))
+    return out
+
+
+def table(args):
+    if len(args.picks) == 1 and not args.graded_from:
+        pages = load(args.picks[0], skip=args.skip, top=args.top)
+        if not pages:
+            sys.exit("no readers left after --skip")
+        share = share_of(pages)
+        n = len(pages)
+        about = provenance(args.picks[0], args.skip)
+    else:
+        ids = [reader_ids(picks) for picks in args.picks]
+        others = [reader_ids(picks) for picks in args.graded_from]
+        if any(each is None for each in ids + others):
+            sys.exit("every dump must name its readers (readerIds in its .json) to make one table from several")
+        graded = {reader for each in ids + others for reader in each[:args.skip]}
+        kept = []
+        for picks, each in zip(args.picks, ids):
+            pages = load(picks, top=args.top)
+            kept.append([(page, reader) for page, reader in zip(pages, each) if reader not in graded])
+        if any(not dump for dump in kept):
+            sys.exit("a dump has no readers left once the graded ones are removed")
+        if args.combine == "pool":
+            share = share_of([page for dump in kept for page, _ in dump])
+        else:
+            share = combine_max([share_of([page for page, _ in dump]) for dump in kept])
+        n = sum(len(dump) for dump in kept)
+        parts = [provenance(picks, args.skip) for picks in args.picks]
+        about = {
+            "picks": [part["picks"] for part in parts],
+            "gradedFrom": [Path(picks).name for picks in args.graded_from],
+            "skip": args.skip,
+            "foldUsers": parts[0]["foldUsers"],
+            "split": parts[0]["split"],
+            "shelfStatus": "+".join(str(part["shelfStatus"]) for part in parts),
+            "combine": args.combine,
+            "pages": [len(dump) for dump in kept],
+            "gradedExcluded": len(graded),
+            "requestDigest": [part["requestDigest"] for part in parts],
+            "readerIds": sorted({reader for dump in kept for _, reader in dump}),
+        }
     with open(args.out, "w", encoding="utf-8", newline="\n") as out:
         for i, value in sorted(share.items(), key=lambda kv: -kv[1]):
             out.write(f"{i}\t{value:.6f}\n")
-    sidecar = write_provenance(args.out, provenance(args.picks, args.skip))
-    print(f"{len(share)} titles from {n} readers written to {args.out} (readers in {sidecar.name})")
+    sidecar = write_provenance(args.out, about)
+    print(f"{len(share)} titles from {n} pages written to {args.out} (readers in {sidecar.name})")
 
 
 def compare(args):
@@ -205,8 +267,11 @@ def main():
     s.add_argument("--titles", help="mangabaka.db, to print titles beside ids")
     s.set_defaults(run=stats)
     t = sub.add_parser("table")
-    t.add_argument("picks")
+    t.add_argument("picks", nargs="+")
     t.add_argument("--skip", type=int, required=True)
+    t.add_argument("--combine", choices=("max", "pool"), default="max")
+    t.add_argument("--graded-from", nargs="*", default=[],
+                   help="dumps of the other graded shelf kinds: their first --skip readers leave this table too")
     t.add_argument("--out", required=True)
     t.add_argument("--top", type=int, default=40)
     t.set_defaults(run=table)
