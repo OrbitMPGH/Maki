@@ -1556,6 +1556,10 @@ msgstr "{count, plural, one {# ungelesen} other {# ungelesen}}"
 msgid "{count, plural, one {# week} other {# weeks}}"
 msgstr "{count, plural, one {# Woche} other {# Wochen}}"
 
+#: src/components/NotificationBell.tsx
+msgid "{count, plural, one {×#} other {×#}}"
+msgstr ""
+
 #: src/components/home/OfflineHome.tsx
 #, fuzzy
 msgid "{count, plural, one {A chapter is saved on this device, but this tab can't open it right now. That usually follows a hard reload: reload the page normally and it will be ready to read.} other {# chapters are saved on this device, but this tab can't open them right now. That usually follows a hard reload: reload the page normally and they will be ready to read.}}"
@@ -1585,6 +1589,10 @@ msgstr "{count, plural, one {Das # entfernte Kapitel noch einmal herunterladen?}
 #, fuzzy
 msgid "{count, plural, one {Give to # chapter} other {Give to # chapters}}"
 msgstr "{count, plural, one {Auf # Kapitel verteilen} other {Auf # Kapitel verteilen}}"
+
+#: src/components/NotificationBell.tsx
+msgid "{count, plural, one {Happened # time} other {Happened # times}}"
+msgstr ""
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy

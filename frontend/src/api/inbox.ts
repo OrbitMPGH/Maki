@@ -58,6 +58,8 @@ export interface InboxItem {
   read: boolean
   /** An unlocked achievement's icon key and tier (0 when ungraded), drawn as its badge. */
   badge?: { icon: string; tier: number } | null
+  /** How many events this row stands for: repeats of an unread series notification fold into it. */
+  repeatCount?: number
 }
 
 export interface InboxPage {

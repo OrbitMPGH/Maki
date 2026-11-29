@@ -30,7 +30,7 @@ import {
 } from '../api/inbox'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
-import { NotificationVisual, UnreadMark } from '../components/NotificationBell'
+import { NotificationVisual, RepeatPill, UnreadMark } from '../components/NotificationBell'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -325,10 +325,13 @@ function Row({
             <NotificationVisual item={item} size={34} />
           </Box>
           <Stack gap={2} style={{ minWidth: 0 }}>
-            <Text size="sm" fw={item.read ? 500 : 650}>
-              {!item.read && <UnreadMark />}
-              {item.title}
-            </Text>
+            <Group gap={6} wrap="nowrap" align="baseline">
+              <Text size="sm" fw={item.read ? 500 : 650} style={{ minWidth: 0 }}>
+                {!item.read && <UnreadMark />}
+                {item.title}
+              </Text>
+              <RepeatPill count={item.repeatCount} />
+            </Group>
             <Text size="xs" c="var(--ink-3)">
               {item.body}
             </Text>

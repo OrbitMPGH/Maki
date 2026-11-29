@@ -1,10 +1,11 @@
 import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { createElement, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
 import { api } from './client'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
+import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
 import type { SourceMatchProgress, SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
@@ -492,8 +493,10 @@ export function useLiveEvents() {
         const earned = item.type === 'achievementUnlocked' || item.type === 'levelUp'
         if (window.location.pathname.startsWith('/read/') && !earned) return
 
+        // One toast per row: a repeat folded into a row that is still on screen updates it in place.
         notifications.show({
-          title: item.title,
+          id: `inbox-${item.id}`,
+          title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
           message: item.body,
           color: item.level === 'error' ? 'var(--danger)' : item.level === 'warning' ? 'var(--warn)' : undefined,
         })
