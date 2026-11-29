@@ -106,6 +106,7 @@ using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Ease;
+using Maki.Metadata.Feel;
 using Maki.Metadata.RecoGraph;
 using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
@@ -142,6 +143,7 @@ string? muPathOverride = null;
 string? tastePathOverride = null;
 string? coReadPathOverride = null;
 string? easePathOverride = null;
+string? feelPathOverride = null;
 var rngSeed = 20260827;
 var strata = false;
 var negatives = false;
@@ -225,6 +227,12 @@ for (var i = 0; i < args.Length; i++)
         // grades a fold-limited build (`build-ease-table.py --fold-out`) without installing it.
         case "--ease":
             easePathOverride = args[++i];
+            break;
+        // A feel-vectors build other than the installed one (`build-feel-vectors.py` over a
+        // fold-limited coread-edges.db), so `library --fold-users` can grade it in place.
+        // Named apart from `--feel`, which is the feel measurement table.
+        case "--feel-vectors":
+            feelPathOverride = args[++i];
             break;
         case "--rng":
             rngSeed = int.Parse(args[++i], CultureInfo.InvariantCulture);
@@ -513,7 +521,12 @@ var muPath = muPathOverride ?? (File.Exists(muInstalled) ? muInstalled : Path.Co
 // Behavioural vectors. Declared beside the other artifacts because the fold guard below has to see
 // it: this is the one artifact actually TRAINED on readers, so it is the one the guard exists for.
 var tastePath = tastePathOverride ?? Path.Combine(configDir, "taste-vectors.db");
-var feelPath = Path.Combine(configDir, "feel-vectors.db");
+var feelPath = feelPathOverride ?? Path.Combine(configDir, "feel-vectors.db");
+if (feelPathOverride is not null && !File.Exists(feelPathOverride))
+{
+    Console.WriteLine($"error: no feel vectors at {feelPathOverride}");
+    return 2;
+}
 // The EASE table, where the app installs it (AppPaths.EaseDbPath). Variants that do not name an
 // `easepath` read it, so `default` stays the engine as shipped.
 var easePath = easePathOverride ?? Path.Combine(configDir, "ease-table.db");
@@ -634,11 +647,43 @@ else
 }
 
 var store = new EmbeddingStore(options);
+
+// Reader-trained layers the index would load. The ranking channels are not their only readers:
+// --shelf-judged picks each pick's anchor seed with them and blind-spot lanes cluster on taste.
+// So in `library` mode a layer not shown to hold out the graded readers stays out of the index,
+// unless a ranking variant asks for it, in which case the fold guard below refuses the run.
+bool KeepLayer(string path, bool ranked)
+{
+    if (mode != "library" || buildPages || syntheticPath is not null || !File.Exists(path))
+    {
+        return true;
+    }
+
+    if (foldCount == 0)
+    {
+        return false;
+    }
+
+    return ranked || (ReadTrainingFolds(path) is { Count: > 0 } folds && HoldsOut(folds, foldIndex, foldCount));
+}
+
+var keepTaste = KeepLayer(tastePath, variants.Any(v => v.Taste.Weight > 0));
+var keepFeel = KeepLayer(feelPath, variants.Any(v => v.Recommender.UseFeelVectors));
+var absentLayer = Path.Combine(configDir, "cache", "layer-left-out.db");
+foreach (var (name, kept, path) in new[] { ("taste", keepTaste, tastePath), ("feel", keepFeel, feelPath) })
+{
+    if (!kept)
+    {
+        Console.WriteLine($"note     : {name} vectors at {path} are left out of the index: nothing shows they held out the graded readers.");
+    }
+}
+
 // One cache across every variant: tuning changes scoring, never the index, and a rebuild per
 // variant would dominate the run.
 var cache = new VectorIndexCache(
     options, dumpOptions, new Quiet<VectorIndexCache>(),
-    new TasteVectorOptions(tastePath, Path.Combine(configDir, "cache")));
+    new TasteVectorOptions(keepTaste ? tastePath : absentLayer, Path.Combine(configDir, "cache")),
+    new FeelVectorOptions(keepFeel ? feelPath : absentLayer, Path.Combine(configDir, "cache")));
 var graphCache = new RecoGraphCache(
     new RecoGraphOptions(graphPath, Path.Combine(configDir, "cache")), new Quiet<RecoGraphCache>());
 var coReadCache = new CoReadCache(
@@ -819,6 +864,12 @@ if (coReadFoldLimited)
 // `library` mode is the exception, and only because it has a real mechanism: --fold-users plus an
 // artifact built with --fold-out is a genuine reader-level split, which no flag can substitute for.
 var forbidTaste = !buildPages && syntheticPath is null && (labelKind == "coread" || (mode == "library" && foldCount == 0));
+// Feel vectors are trained on every coread-edges.db pair and on reco-edges.db pairs with two or
+// more votes (build-feel-vectors.py, load_pairs), so they read both pair label sets back, and a
+// build that saw every reader reads `library` lists back too. The fold guard above lets a
+// fold-limited build through in `library`; nothing else does.
+var forbidFeel = !buildPages && syntheticPath is null
+    && ((mode != "library" && labelKind is "reco" or "coread") || (mode == "library" && foldCount == 0));
 if (buildPages)
 {
     if (mode != "library" || dumpPicks is null || foldCount > 0)
@@ -855,6 +906,13 @@ foreach (var v in variants)
     {
         Console.WriteLine(
             $"note     : forcing the behavioural channel off for '{v.Name}' — it is trained on the "
+            + "reading lists these labels come from.");
+    }
+
+    if (forbidFeel && v.Recommender.UseFeelVectors)
+    {
+        Console.WriteLine(
+            $"note     : forcing feel vectors off for '{v.Name}': they are trained on the pairs or "
             + "reading lists these labels come from.");
     }
 }
@@ -1413,8 +1471,9 @@ async Task<ResultRow> Score(Variant variant)
     var coRead = variant.CoRead && !forbidCoRead;
     var tasteTuning = forbidTaste ? variant.Taste with { Weight = 0 } : variant.Taste;
     var easeTuning = forbidTaste ? variant.Ease with { Weight = 0 } : variant.Ease;
+    var recoTuning = forbidFeel ? variant.Recommender with { UseFeelVectors = false } : variant.Recommender;
     var recommender = RecommenderFor(
-        variant.Graph, variant.CoReadTuning, variant.Recommender, tasteTuning, easeTuning, variant.EasePath,
+        variant.Graph, variant.CoReadTuning, recoTuning, tasteTuning, easeTuning, variant.EasePath,
         variant.CommonPath ?? commonPathOverride);
     var demote = await AiredDemotion(variant);
 
@@ -1691,7 +1750,7 @@ async Task<ResultRow> Score(Variant variant)
             ["artifactFolds"] = new System.Text.Json.Nodes.JsonObject
             {
                 ["taste"] = variant.Taste.Weight > 0 ? Folds(tastePath) : "off",
-                ["feel"] = variant.Recommender.UseFeelVectors ? Folds(feelPath) : "off",
+                ["feel"] = variant.Recommender.UseFeelVectors && !forbidFeel ? Folds(feelPath) : "off",
                 ["ease"] = variant.Ease.Weight > 0 ? Folds(variant.EasePath) : "off",
                 ["coread"] = Folds(coReadPath),
             },
@@ -2129,10 +2188,11 @@ async Task<ShelfRow> ScoreShelf(
     var coRead = variant.CoRead && !forbidCoRead;
     var tasteTuning = forbidTaste ? variant.Taste with { Weight = 0 } : variant.Taste;
     var easeTuning = forbidTaste ? variant.Ease with { Weight = 0 } : variant.Ease;
+    var recoTuning = forbidFeel ? variant.Recommender with { UseFeelVectors = false } : variant.Recommender;
     var recommender = variant.Baseline is not null
         ? null
         : RecommenderFor(
-            variant.Graph, variant.CoReadTuning, variant.Recommender, tasteTuning, easeTuning, variant.EasePath,
+            variant.Graph, variant.CoReadTuning, recoTuning, tasteTuning, easeTuning, variant.EasePath,
             variant.CommonPath ?? commonPathOverride);
     var demote = variant.Baseline is not null ? null : await AiredDemotion(variant);
     var vocab = store.GetVocab();
@@ -4845,6 +4905,14 @@ file static class Variants
             else if (key == "feelvectors")
             {
                 recommender = recommender with { UseFeelVectors = value is "1" or "true" };
+            }
+            else if (key == "feelavoidfloor")
+            {
+                recommender = recommender with { FeelAvoidFloor = double.Parse(value, CultureInfo.InvariantCulture) };
+            }
+            else if (key == "feelminshare")
+            {
+                recommender = recommender with { FeelMinSeedShare = double.Parse(value, CultureInfo.InvariantCulture) };
             }
             else if (key == "calibrationjoint")
             {

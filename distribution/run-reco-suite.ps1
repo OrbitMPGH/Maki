@@ -50,6 +50,11 @@
   installed table must be a fold-limited build too, or the eval refuses the run; pass it with
   -LibraryEase.
 
+  Feel vectors (`default` and `rail` read them) are trained on the co-read pairs and the vote
+  pairs, so the eval forces them off on `--labels reco` and `--labels coread` and on `library`
+  without -LibraryFold. Those rows grade the text vectors. With -LibraryFold the installed
+  feel-vectors.db must be a fold-limited build, or pass one with -LibraryFeel.
+
   `rail` is the series-page "More like this" rail as it ships: the vote graph at its single-seed
   weight, co-read off, the taste vectors on, diversity 0.15. It is a default variant so the cost
   of that choice is printed on every run. `railtaste` is the rail without the votes and
@@ -92,6 +97,7 @@ param(
   [switch]$NoFeel,
   [string]$LibraryFold = "",
   [string]$LibraryEase = "",
+  [string]$LibraryFeel = "",
   [ValidateSet("dev", "confirm", "all")]
   [string]$Split = "dev",
   [switch]$NoPanel,
@@ -191,9 +197,10 @@ $libraryArgs = @(
 if ($LibraryFold) {
   $libraryArgs += @("--fold-users", $LibraryFold)
   if ($LibraryEase) { $libraryArgs += @("--ease", $LibraryEase) }
+  if ($LibraryFeel) { $libraryArgs += @("--feel-vectors", $LibraryFeel) }
 } elseif (Test-Path (Join-Path $Config "taste-vectors.db")) {
   Write-Warning ("A behavioural artifact is installed but -LibraryFold was not given. " +
-    "Library-mode numbers will be contaminated unless that artifact held those readers out.")
+    "The eval forces taste, EASE and feel vectors off, so library rows grade the text engine.")
 }
 
 Invoke-Suite -Title "library / held-out lists" -EvalArgs $libraryArgs
