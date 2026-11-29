@@ -197,6 +197,44 @@ public class RecommendationServiceEaseTests : IDisposable
     }
 
     [Fact]
+    public async Task Installing_the_feel_engines_page_share_table_misses_the_cached_pool()
+    {
+        SeedLibrary(101, 202);
+        var dir = Directory.CreateTempSubdirectory("maki-feel-share-key-");
+        try
+        {
+            var feelOptions = new Maki.Metadata.PageShare.PageShareOptions(
+                Path.Combine(dir.FullName, "page-share-feel.db"), dir.FullName, Feel: true);
+            var feelCache = new Maki.Metadata.PageShare.PageShareCache(
+                feelOptions, NullLogger<Maki.Metadata.PageShare.PageShareCache>.Instance);
+            var feelPageShare = new Maki.Metadata.PageShare.FeelPageShare(
+                feelCache,
+                new Maki.Metadata.PageShare.PageShareInstaller(
+                    null!, feelOptions, feelCache, null!, NullLogger<Maki.Metadata.PageShare.PageShareInstaller>.Instance));
+            var recommender = new CapturingRecommender([Pick(77)]);
+            var settings = new FakeAppSettings();
+            var service = new RecommendationService(
+                _db.ScopeFactory(), new EmptyStore(), recommender,
+                new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
+                settings, NullLogger<RecommendationService>.Instance,
+                feelPageShare: feelPageShare);
+
+            var before = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            var cached = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            feelCache.Invalidate();
+            var after = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+            Assert.Equal(2, recommender.SeenFeel.Count);
+            Assert.Equal(before.PoolVersion, cached.PoolVersion);
+            Assert.NotEqual(before.PoolVersion, after.PoolVersion);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_layer_install_or_index_swap_misses_the_cached_pool()
     {
         SeedLibrary(101, 202);

@@ -365,6 +365,40 @@ public class FeelVectorsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_feel_request_uses_the_text_engines_page_share_table_until_its_own_is_installed()
+    {
+        // Same layout as above, but the feel engine's table was never downloaded: a feel request
+        // must damp 2 from the text table rather than run with no page-share penalty at all.
+        var dir = Path.Combine(_dir, "tables-fallback");
+        Directory.CreateDirectory(dir);
+        var textPath = Path.Combine(dir, "page-share.txt");
+        var feelPath = Path.Combine(dir, "page-share-feel.txt");
+        File.WriteAllText(textPath, "2\t0.9\n");
+        var text = new PageShareCache(new PageShareOptions(textPath, dir), NullLogger<PageShareCache>.Instance);
+        var feelOptions = new PageShareOptions(feelPath, dir, Feel: true);
+        var feelCache = new PageShareCache(feelOptions, NullLogger<PageShareCache>.Instance);
+        var feelTable = new FeelPageShare(
+            feelCache, new PageShareInstaller(null!, feelOptions, feelCache, null!, NullLogger<PageShareInstaller>.Instance));
+        var (recommender, _, _) = Fixture("tables-fallback-fixture", text, feelTable, [(1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 1, 1)]);
+
+        var inFeel = await recommender.GetSimilarAsync(
+            [1L], [], limit: 3, coGraph: false, coRead: false, taste: false, ease: false, common: true, feel: true);
+
+        Assert.Equal("3", inFeel[0].ProviderId);
+    }
+
+    [Theory]
+    [InlineData(0.9f, 1f)]
+    [InlineData(-0.9f, -1f)]
+    [InlineData(0.1f, 0.5f)]
+    public void A_space_map_stays_inside_the_cosine_range(float text, float expected)
+    {
+        var map = new SpaceMap(0.3f, 2f);
+
+        Assert.Equal(expected, map.Apply(text), 3);
+    }
+
+    [Fact]
     public async Task A_layer_replaced_while_a_build_reads_it_waits_for_that_build()
     {
         var (_, cache, _) = Fixture("replace", (1, 0, 0), (2, 1, 1), (5, 0, null));

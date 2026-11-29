@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Runtime.CompilerServices;
 using Maki.Core.Recommendations;
 using Maki.Metadata.MangaBaka;
 
@@ -223,7 +224,7 @@ public readonly record struct SpaceMap(float Offset, float Slope)
 
     public static SpaceMap Identity => new(0, 1);
 
-    public float Apply(float text) => Offset + (Slope * text);
+    public float Apply(float text) => Math.Clamp(Offset + (Slope * text), -1f, 1f);
 
     /// <summary>Running sums for one map.</summary>
     public sealed class Builder
@@ -684,14 +685,16 @@ public sealed class VectorIndex(
     /// <summary>True when the feel layer is loaded and every row carries a vector.</summary>
     public bool FeelCoversEveryRow => feel is not null && feel.Covered >= ids.Length;
 
-    private SpaceMap? _textToFeelPairs;
+    // Boxed so a concurrent reader never sees a half-written struct; a race measures twice, harmlessly.
+    private StrongBox<SpaceMap>? _textToFeelPairs;
 
     /// <summary>
     /// Maps a text cosine between two single titles onto the feel scale by matching mean and spread
     /// over a fixed sample of row pairs that have both vectors. Identity when the layer is absent or
     /// the sample is too small to say anything. Computed once per index.
     /// </summary>
-    public SpaceMap TextToFeelPairMap => _textToFeelPairs ??= MeasurePairMap();
+    public SpaceMap TextToFeelPairMap =>
+        LazyInitializer.EnsureInitialized(ref _textToFeelPairs, () => new StrongBox<SpaceMap>(MeasurePairMap())).Value;
 
     /// <summary>
     /// Up to <paramref name="max"/> rows that carry a feel vector, spread evenly over the index.
