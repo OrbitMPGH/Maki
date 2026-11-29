@@ -38,6 +38,7 @@ public class RecommendationServiceEaseTests : IDisposable
     {
         public readonly List<bool> SeenEase = [];
         public readonly List<bool> SeenLanes = [];
+        public readonly List<bool?> SeenFeel = [];
         public readonly List<IReadOnlyDictionary<long, double>?> SeenWeights = [];
 
         public override bool IsReady() => true;
@@ -59,6 +60,7 @@ public class RecommendationServiceEaseTests : IDisposable
         {
             SeenEase.Add(ease);
             SeenLanes.Add(lanes);
+            SeenFeel.Add(feel);
             SeenWeights.Add(seedWeights);
             return Task.FromResult(picks);
         }
@@ -141,6 +143,22 @@ public class RecommendationServiceEaseTests : IDisposable
         await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
 
         Assert.Equal([true, false], recommender.SeenEase);
+    }
+
+    [Fact]
+    public async Task Feel_vectors_follow_the_tuning_and_their_kill_switch_misses_the_cached_pool()
+    {
+        SeedLibrary(101, 202);
+        var settings = new FakeAppSettings();
+        var recommender = new CapturingRecommender([Pick(77)]);
+        var service = Service(recommender, settings);
+
+        await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        await settings.SetAsync(SettingKeys.RecommendationsFeelVectors, "false");
+        await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+        // null hands the choice to RecommenderTuning.UseFeelVectors; the switch forces text vectors.
+        Assert.Equal([null, false], recommender.SeenFeel);
     }
 
     [Fact]

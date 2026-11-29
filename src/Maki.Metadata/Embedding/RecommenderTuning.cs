@@ -567,10 +567,13 @@ public sealed record RecommenderTuning
     /// <summary>
     /// Hybrid side-taste lanes: keeps all explicit type x (Action, Romance, neither) side tastes and,
     /// when a shelf has none (for example Horror + Sports inside manga), splits the dominant bucket
-    /// into taste-space clusters (<see cref="ShelfLanes.HybridSides"/>). Off by default. Eval key
+    /// into taste-space clusters (<see cref="ShelfLanes.HybridSides"/>). On: a shelf with an
+    /// explicit side taste gets exactly the plain lanes, so it moves only blind-spot shelves (3 to 9
+    /// of 500 graded readers), passed every gate on the confirm split, and lifted blind-spot side
+    /// share on the synthetic shelves. Without taste vectors it is the plain lanes. Eval key
     /// <c>laneshybrid</c>.
     /// </summary>
-    public bool LanesHybrid { get; init; }
+    public bool LanesHybrid { get; init; } = true;
 
     /// <summary>Merge cosine for cluster-based side-taste lanes. Eval key <c>lanesclustermerge</c>.</summary>
     public double LanesClusterMerge { get; init; } = 0.78;
@@ -1067,9 +1070,16 @@ public sealed record RecommenderTuning
     /// <summary>
     /// Uses recommendation-only contrastive feel vectors (<c>feel-vectors.db</c>) instead of raw
     /// search text vectors for recommendation queries, scanning, and MMR diversity. Search keeps
-    /// reading <c>embeddings.db</c>. Absent file falls back to text vectors with no change.
+    /// reading <c>embeddings.db</c>. Absent file falls back to text vectors with no change, and so
+    /// does a request none of whose seeds has a feel vector.
     ///
-    /// <para>Eval knob: <c>feelvectors</c>. Ships off by default.</para>
+    /// <para>
+    /// On, with the page-share table built from feel pages on both COMPLETED and CURRENT shelves:
+    /// against the text vectors on the CURRENT-only table it passed every next-read gate on both
+    /// shelf kinds and both splits. Callers can still force it per call (<c>feel:</c>), which is how
+    /// <c>RecommendationService</c> honours the <c>recommendations.feelvectors</c> kill switch.
+    /// Eval knob: <c>feelvectors</c>.
+    /// </para>
     /// </summary>
-    public bool UseFeelVectors { get; init; }
+    public bool UseFeelVectors { get; init; } = true;
 }

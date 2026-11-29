@@ -246,7 +246,11 @@ public class FeelVectorsTests : IDisposable
         var withFeel = await recommender.GetSimilarAsync([1L], [], limit: 3, coGraph: false, coRead: false, taste: false, ease: false, feel: true);
         Assert.Equal("3", withFeel[0].ProviderId);
 
-        // With feel: false (default for Recommended tab), seed 1 prefers Text Match (2).
+        // No per-call choice follows RecommenderTuning.UseFeelVectors, which ships on.
+        var byDefault = await recommender.GetSimilarAsync([1L], [], limit: 3, coGraph: false, coRead: false, taste: false, ease: false);
+        Assert.Equal("3", byDefault[0].ProviderId);
+
+        // With feel: false (the kill switch), seed 1 prefers Text Match (2).
         var withoutFeel = await recommender.GetSimilarAsync([1L], [], limit: 3, coGraph: false, coRead: false, taste: false, ease: false, feel: false);
         Assert.Equal("2", withoutFeel[0].ProviderId);
 
@@ -263,5 +267,7 @@ public class FeelVectorsTests : IDisposable
             NullLogger<SemanticRecommender>.Instance);
         var absentFallback = await missingRecommender.GetSimilarAsync([1L], [], limit: 3, coGraph: false, coRead: false, taste: false, ease: false, feel: true);
         Assert.Equal("2", absentFallback[0].ProviderId);
+        var absentByDefault = await missingRecommender.GetSimilarAsync([1L], [], limit: 3, coGraph: false, coRead: false, taste: false, ease: false);
+        Assert.Equal("2", absentByDefault[0].ProviderId);
     }
 }

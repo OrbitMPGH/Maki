@@ -4706,7 +4706,10 @@ file static class Variants
         var coRead = !noCrowd && lower != "nocoread";
         var graph = RecoGraphTuning.Default;
         var coReadTuning = CoReadTuning.Default;
-        var recommender = RecommenderTuning.Default;
+        // `textonly` stays on the description embedding now that the engine reads feel vectors.
+        var recommender = textOnly
+            ? RecommenderTuning.Default with { UseFeelVectors = false }
+            : RecommenderTuning.Default;
         // `notaste` is the baseline the behavioural channel has to be read against, the same way
         // `nograph` and `nocoread` are for the crowd graphs.
         var taste = lower == "notaste" || textOnly
@@ -4746,10 +4749,7 @@ file static class Variants
             coGraph = lower == "rail";
             coRead = false;
             diversity = 0.15;
-            if (lower == "rail")
-            {
-                recommender = recommender with { UseFeelVectors = true };
-            }
+            recommender = recommender with { UseFeelVectors = lower == "rail" };
 
             if (coGraph)
             {

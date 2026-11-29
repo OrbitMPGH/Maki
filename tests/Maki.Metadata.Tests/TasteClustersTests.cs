@@ -165,6 +165,14 @@ public class TasteClustersTests
     }
 
     [Fact]
+    public void The_whole_shelf_page_ships_with_blind_spot_lanes_and_feel_vectors()
+    {
+        Assert.True(RecommenderTuning.Default.LanesHybrid);
+        Assert.False(RecommenderTuning.Default.LanesCluster);
+        Assert.True(RecommenderTuning.Default.UseFeelVectors);
+    }
+
+    [Fact]
     public void HybridSides_preserves_explicit_type_lanes_and_splits_dominant_bucket_by_taste()
     {
         // Rows 0..6: manga neither, taste A [1,0,0,0]
