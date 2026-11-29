@@ -182,28 +182,43 @@ public class InboxService(
         // One raise at a time from the lookup to the save, or two repeats landing together both find
         // the same row and one count is lost, or both find none and the stack splits in two.
         await _writeGate.WaitAsync(ct);
-        List<UserNotification> rows;
+        var rows = new List<UserNotification>();
         try
         {
-            var stacked = await StackOntoUnreadAsync(db, type, message, wanted, paramsJson, now, renderer, seriesTitle, ct);
-            rows = wanted.Where(userId => !stacked.ContainsKey(userId)).Select(userId => new UserNotification
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var stacks = await FindStacksAsync(db, type, message, wanted, paramsJson, now, renderer, seriesTitle, ct);
+            foreach (var userId in wanted)
             {
-                UserId = userId,
-                Type = type,
-                Level = message.Level,
-                MessageKey = message.Key,
-                ParamsJson = paramsJson,
-                Title = englishTitle,
-                Body = englishBody,
-                SeriesId = message.SeriesId,
-                ChapterId = message.ChapterId,
-                Url = message.Url,
-                CreatedAt = now,
-            }).ToList();
+                // The gate does not cover the user's own requests: a row read or dismissed since the
+                // lookup is left as they left it, and this event starts a fresh row instead.
+                if (stacks.TryGetValue(userId, out var stack) &&
+                    await db.UserNotifications.IgnoreQueryFilters()
+                        .Where(n => n.Id == stack.ReplacesId && n.ReadAt == null)
+                        .ExecuteDeleteAsync(ct) == 1)
+                {
+                    rows.Add(stack.Row);
+                    continue;
+                }
+
+                rows.Add(new UserNotification
+                {
+                    UserId = userId,
+                    Type = type,
+                    Level = message.Level,
+                    MessageKey = message.Key,
+                    ParamsJson = paramsJson,
+                    Title = englishTitle,
+                    Body = englishBody,
+                    SeriesId = message.SeriesId,
+                    ChapterId = message.ChapterId,
+                    Url = message.Url,
+                    CreatedAt = now,
+                });
+            }
 
             db.UserNotifications.AddRange(rows);
             await db.SaveChangesAsync(ct);
-            rows.AddRange(stacked.Values);
+            await transaction.CommitAsync(ct);
         }
         finally
         {
@@ -253,13 +268,12 @@ public class InboxService(
     }
 
     /// <summary>
-    /// Folds this raise into each recipient's newest unread row of the same type, series and message
-    /// key from within <see cref="InboxStacking.Window"/>. The old row is replaced by a new one rather
-    /// than updated, because the feed orders and pages by id: an updated row would keep its place
-    /// below everything raised since. Returns the replacements by user, already added, so the caller
-    /// inserts rows only for everyone else. They stay unread, so the badge does not move.
+    /// For each recipient with an unread row of the same type, series and message key from within
+    /// <see cref="InboxStacking.Window"/>, that row's id and the row to replace it with. Replaced
+    /// rather than updated, because the feed orders and pages by id: an updated row would keep its
+    /// place below everything raised since. The replacement stays unread, so the badge does not move.
     /// </summary>
-    private static async Task<Dictionary<int, UserNotification>> StackOntoUnreadAsync(
+    private static async Task<Dictionary<int, (int ReplacesId, UserNotification Row)>> FindStacksAsync(
         MakiDbContext db, InboxEventType type, InboxMessage message, List<int> recipients, string? paramsJson,
         DateTime now, InboxRenderer renderer, string? seriesTitle, CancellationToken ct)
     {
@@ -271,26 +285,23 @@ public class InboxService(
         var since = now - InboxStacking.Window;
         var candidates = await db.UserNotifications
             .IgnoreQueryFilters()
+            .AsNoTracking()
             .Where(n => recipients.Contains(n.UserId) && n.ReadAt == null && n.Type == type &&
                         n.SeriesId == message.SeriesId && n.MessageKey == message.Key && n.CreatedAt >= since)
             .ToListAsync(ct);
 
-        var stacked = candidates
-            .GroupBy(n => n.UserId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First());
-
-        var replacements = new Dictionary<int, UserNotification>();
-        foreach (var (userId, old) in stacked)
+        var stacks = new Dictionary<int, (int, UserNotification)>();
+        foreach (var old in candidates.GroupBy(n => n.UserId)
+                     .Select(g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First()))
         {
             var merged = InboxStacking.MergeParams(old.ParamsJson, paramsJson);
             var (title, body) = renderer.Render(
                 SupportedLanguages.Default, message.Key, merged,
                 message.UnkeyedTitle ?? string.Empty, message.UnkeyedBody ?? string.Empty, seriesTitle);
 
-            db.UserNotifications.Remove(old);
-            var row = new UserNotification
+            stacks[old.UserId] = (old.Id, new UserNotification
             {
-                UserId = userId,
+                UserId = old.UserId,
                 Type = type,
                 Level = InboxStacking.MergeLevel(old.Level, message.Level),
                 MessageKey = message.Key,
@@ -302,12 +313,10 @@ public class InboxService(
                 Url = message.Url,
                 CreatedAt = now,
                 RepeatCount = old.RepeatCount + 1,
-            };
-            db.UserNotifications.Add(row);
-            replacements[userId] = row;
+            });
         }
 
-        return replacements;
+        return stacks;
     }
 
     /// <summary>
@@ -435,7 +444,8 @@ public record InboxNotificationPush(
     string? Url,
     DateTime CreatedAt,
     int Unread,
-    int RepeatCount = 1)
+    int RepeatCount = 1,
+    string? Stack = null)
 {
     public static InboxNotificationPush From(UserNotification row, int unread) => new(
         row.Id,
@@ -448,5 +458,6 @@ public record InboxNotificationPush(
         row.Url,
         row.CreatedAt,
         unread,
-        row.RepeatCount);
+        row.RepeatCount,
+        InboxStacking.StackKey(row.Type, row.SeriesId, row.MessageKey));
 }

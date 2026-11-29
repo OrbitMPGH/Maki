@@ -21,6 +21,8 @@ const reconnectListeners = new Set<() => void>()
 
 let connected = false
 const connectedListeners = new Set<() => void>()
+/** The newest row id each notification stack has toasted. */
+const latestStackToast = new Map<string, number>()
 
 function setConnected(next: boolean) {
   if (connected === next) return
@@ -493,10 +495,15 @@ export function useLiveEvents() {
         const earned = item.type === 'achievementUnlocked' || item.type === 'levelUp'
         if (window.location.pathname.startsWith('/read/') && !earned) return
 
-        // A repeat folded into a series' row arrives as a new row id, so the toast keys on the type and
-        // series: one still on screen updates in place.
+        // A repeat folded into a stack arrives as a new row id, so the toast keys on the stack and one
+        // still on screen updates in place. Raises push outside the server's write gate, so an older
+        // push can land after a newer one; a lower id than the stack's last is that, and is dropped.
+        if (item.stack) {
+          if (item.id < (latestStackToast.get(item.stack) ?? 0)) return
+          latestStackToast.set(item.stack, item.id)
+        }
         notifications.show({
-          id: item.seriesId != null ? `inbox-${item.type}-${item.seriesId}` : `inbox-${item.id}`,
+          id: item.stack ? `inbox-${item.stack}` : `inbox-${item.id}`,
           title: createElement(InboxToastTitle, { title: item.title, count: item.repeatCount }),
           message: item.body,
           color: item.level === 'error' ? 'var(--danger)' : item.level === 'warning' ? 'var(--warn)' : undefined,

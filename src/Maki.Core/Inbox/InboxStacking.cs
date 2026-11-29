@@ -21,15 +21,37 @@ public static class InboxStacking
         "count", "completed", "failed", "cancelled", "unfinished", "queued",
     };
 
-    /// <summary>Only series notifications stack; account, achievement and instance ones never do.</summary>
+    /// <summary>
+    /// Each of these names one thing (a file in the trash, a release to review, a replaced volume, a
+    /// reply, a new work, a status it moved to), so folding two would leave only the newer one.
+    /// </summary>
+    private static readonly HashSet<InboxEventType> OnePerItem =
+    [
+        InboxEventType.AchievementUnlocked, InboxEventType.LevelUp, InboxEventType.UpgradeRestoreFailed,
+        InboxEventType.TorrentProposalPending, InboxEventType.VolumeUpgraded, InboxEventType.NoteReply,
+        InboxEventType.NewRelatedWork, InboxEventType.SeriesStatusChanged,
+    ];
+
+    private static readonly HashSet<string> OnePerItemKeys = new(StringComparer.Ordinal) { "inbox.import.awaiting" };
+
+    /// <summary>Only series notifications stack, and not the ones that each point at their own item.</summary>
     public static bool Stacks(InboxEventType type, InboxMessage message) =>
-        message.SeriesId is not null &&
-        type is not (InboxEventType.AchievementUnlocked or InboxEventType.LevelUp);
+        Stacks(type, message.SeriesId, message.Key);
+
+    public static bool Stacks(InboxEventType type, int? seriesId, string? key) =>
+        seriesId is not null && !OnePerItem.Contains(type) && !OnePerItemKeys.Contains(key ?? string.Empty);
 
     /// <summary>
-    /// The newer message's params with the older row's counts added in. A count is summed, a status
-    /// change keeps where it started (<c>from</c>), an error flag stays raised once either side
-    /// raised it, and anything else is the newer value.
+    /// What a client keys a stack's toast on, so a repeat replaces it and an older push arriving late
+    /// can be told apart from a newer one. Null for a notification that never stacks.
+    /// </summary>
+    public static string? StackKey(InboxEventType type, int? seriesId, string? key) =>
+        Stacks(type, seriesId, key) ? $"{InboxEventTypes.Key(type)}:{seriesId}:{key}" : null;
+
+    /// <summary>
+    /// The newer message's params with the older row's counts added in. A count is summed, an error
+    /// flag stays raised once either side raised it, the first error is kept (the message calls it
+    /// that), and anything else is the newer value.
     /// </summary>
     public static string? MergeParams(string? olderJson, string? newerJson)
     {
@@ -62,17 +84,13 @@ public static class InboxStacking
             {
                 newer[name] = a + b;
             }
-            else if (name == "from" && oldValue is not null)
-            {
-                newer[name] = oldValue.DeepClone();
-            }
             else if (name == "hasError" && Text(oldValue) == "yes")
             {
                 newer[name] = "yes";
             }
-            else if (name == "error" && string.IsNullOrEmpty(Text(newValue)) && oldValue is not null)
+            else if (name == "error" && !string.IsNullOrEmpty(Text(oldValue)))
             {
-                newer[name] = oldValue.DeepClone();
+                newer[name] = oldValue!.DeepClone();
             }
             else if (!newer.ContainsKey(name))
             {

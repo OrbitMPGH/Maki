@@ -176,21 +176,85 @@ public class InboxStackingTests : IDisposable
     }
 
     [Fact]
-    public void Merged_params_sum_counts_keep_the_first_from_and_keep_an_error_raised()
+    public void Merged_params_sum_counts_and_keep_the_first_error()
     {
-        var older = JsonSerializer.Serialize(new { completed = 2, failed = 1, from = "Ongoing", to = "Hiatus", hasError = "yes", error = "error.download.network" });
-        var newer = JsonSerializer.Serialize(new { completed = 3, failed = 0, from = "Hiatus", to = "Completed", hasError = "no", error = (string?)null });
+        var older = JsonSerializer.Serialize(new { completed = 2, failed = 1, chapter = "12", hasError = "yes", error = "error.download.network" });
+        var newer = JsonSerializer.Serialize(new { completed = 3, failed = 0, chapter = "13", hasError = "no", error = (string?)null });
 
         using var merged = JsonDocument.Parse(InboxStacking.MergeParams(older, newer)!);
         var root = merged.RootElement;
 
         Assert.Equal(5, root.GetProperty("completed").GetInt32());
         Assert.Equal(1, root.GetProperty("failed").GetInt32());
-        Assert.Equal("Ongoing", root.GetProperty("from").GetString());
-        Assert.Equal("Completed", root.GetProperty("to").GetString());
+        Assert.Equal("13", root.GetProperty("chapter").GetString());
         Assert.Equal("yes", root.GetProperty("hasError").GetString());
         Assert.Equal("error.download.network", root.GetProperty("error").GetString());
     }
+
+    [Fact]
+    public void A_later_error_does_not_replace_the_first_one()
+    {
+        var older = JsonSerializer.Serialize(new { failed = 1, hasError = "yes", error = "error.download.timeout" });
+        var newer = JsonSerializer.Serialize(new { failed = 1, hasError = "yes", error = "error.download.needsPurchase" });
+
+        using var merged = JsonDocument.Parse(InboxStacking.MergeParams(older, newer)!);
+
+        Assert.Equal("error.download.timeout", merged.RootElement.GetProperty("error").GetString());
+        Assert.Equal(2, merged.RootElement.GetProperty("failed").GetInt32());
+    }
+
+    [Fact]
+    public async Task Repeats_raised_at_once_still_land_in_one_row()
+    {
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Queued(_series, 2)));
+
+        var row = Assert.Single(Rows());
+        Assert.Equal(6, row.RepeatCount);
+        Assert.Equal(12, Count(row));
+    }
+
+    [Fact]
+    public async Task Only_recipients_with_an_unread_row_stack()
+    {
+        var admin = _db.SeedUser("admin", MakiPermission.Admin);
+        var other = _db.SeedUser("other", MakiPermission.Admin);
+        await QueuedFor(InboxAudience.Admins, 3);
+        using (var db = _db.NewContext())
+        {
+            db.UserNotifications.IgnoreQueryFilters().Where(n => n.UserId == other)
+                .ExecuteUpdate(s => s.SetProperty(n => n.ReadAt, T0.UtcDateTime));
+        }
+
+        await QueuedFor(InboxAudience.Admins, 2);
+
+        var adminRow = Assert.Single(Rows(), r => r.UserId == admin);
+        Assert.Equal(2, adminRow.RepeatCount);
+        Assert.Equal(5, Count(adminRow));
+        Assert.Equal([3, 2], Rows().Where(r => r.UserId == other).OrderBy(r => r.Id).Select(Count));
+    }
+
+    [Theory]
+    [InlineData(InboxEventType.UpgradeRestoreFailed, "inbox.upgrade.restoreFailed")]
+    [InlineData(InboxEventType.TorrentProposalPending, "inbox.upgrade.torrentProposal")]
+    [InlineData(InboxEventType.VolumeUpgraded, "inbox.upgrade.volume")]
+    [InlineData(InboxEventType.SeriesStatusChanged, "inbox.series.statusChanged")]
+    [InlineData(InboxEventType.DownloadFailed, "inbox.import.awaiting")]
+    public async Task Notifications_about_one_item_each_never_stack(InboxEventType type, string key)
+    {
+        _db.SeedUser("admin", MakiPermission.Admin);
+        foreach (var chapter in new[] { "12", "13" })
+        {
+            await _inbox.RaiseAsync(type,
+                new InboxMessage(key, InboxMessage.Args(new { chapter }), SeriesId: _series), InboxAudience.Admins);
+        }
+
+        Assert.Equal(2, Rows().Count);
+    }
+
+    private Task QueuedFor(InboxAudience audience, int count) =>
+        _inbox.RaiseAsync(InboxEventType.SmartDownloadQueued,
+            new InboxMessage("inbox.smartDownload.queued", InboxMessage.Args(new { count }), SeriesId: _series),
+            audience);
 
     private Task Queued(int seriesId, int count) =>
         Raise(InboxEventType.SmartDownloadQueued, "inbox.smartDownload.queued", seriesId, new { count });

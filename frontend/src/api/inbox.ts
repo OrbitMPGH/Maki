@@ -87,6 +87,8 @@ export interface InboxPrefs {
  */
 export interface InboxPush extends Omit<InboxItem, 'read' | 'coverUrl'> {
   unread: number
+  /** Names the stack a series notification folds into; null for one that never stacks. */
+  stack?: string | null
 }
 
 /**
@@ -251,7 +253,10 @@ export function useMarkInboxRead() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/inbox/${id}/read`, { method: 'POST' }),
-    onSuccess: () => invalidateInbox(queryClient),
+    // A repeat replaces a stacked row under a new id, so a click can name one that is gone (404).
+    // Refetching either way shows the replacement instead of a list that silently did nothing.
+    onSettled: () => invalidateInbox(queryClient),
+    meta: { inlineNotFound: true },
   })
 }
 
@@ -267,7 +272,8 @@ export function useDismissInbox() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/inbox/${id}`, { method: 'DELETE' }),
-    onSuccess: () => invalidateInbox(queryClient),
+    onSettled: () => invalidateInbox(queryClient),
+    meta: { inlineNotFound: true },
   })
 }
 
