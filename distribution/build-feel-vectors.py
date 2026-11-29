@@ -1,6 +1,10 @@
 """Builds recommendation-only contrastive feel vectors (feel-vectors.db) from public catalogue metadata
 aligned against co-read and recommendation-vote pairs.
 
+    # Shipped build (all readers, from .artifacts/):
+    python distribution/build-feel-vectors.py --dump .artifacts/mangabaka.full.db --embeddings .artifacts/embeddings-base.db --coread .artifacts/coread-edges.db --reco .artifacts/reco-edges.db --out .artifacts/feel-vectors.db
+
+    # Eval build (fold-0-held-out config dir):
     python distribution/build-feel-vectors.py --config .artifacts/reco-gemini/cfg-f0 --output .artifacts/reco-gemini/cfg-f0/feel-vectors.db
 
 Why this exists:
@@ -14,13 +18,16 @@ Why this exists:
 
 Output schema matches taste-vectors.db so VectorIndexCache loads both with the same reader:
   item_vectors(id INTEGER PRIMARY KEY, scale REAL NOT NULL, vec BLOB NOT NULL)
-  meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)  -- includes ('dimensions', '256')
+  meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)  -- schemaVersion, generatedAt, dimensions, trainingFold, trainedReaders
 
 Fold hygiene:
-  Reads coread-edges.db and reco-edges.db from --config. When grading on user fold 0, point --config
-  at the fold-0-held-out config directory so no graded reader enters training.
+  Reads coread-edges.db and reco-edges.db (never coread-graph.db). Inherits meta.trainingFold and
+  meta.userCount from coread-edges.db (defaulting trainingFold to 'all' when coread-edges.db carries
+  no trainingFold, which is the full-population export). graph-artifact.cs and FeelVectorInstaller
+  refuse any file whose meta.trainingFold is not 'all'.
 """
 import argparse
+import datetime
 import json
 import math
 import sqlite3
@@ -55,9 +62,9 @@ class FeelEncoder(nn.Module):
         return F.normalize(h, p=2, dim=-1)
 
 
-def load_features(cfg_dir: Path, top_tags_k: int = 512, top_genres_k: int = 40, top_pubs_k: int = 256):
+def load_features(emb_path: Path, dump_path: Path, top_tags_k: int = 512, top_genres_k: int = 40, top_pubs_k: int = 256):
     t = time.time()
-    emb = sqlite3.connect(f"file:{cfg_dir / 'embeddings.db'}?mode=ro", uri=True)
+    emb = sqlite3.connect(f"file:{emb_path}?mode=ro", uri=True)
     ids = []
     vecs = []
     for sid, scale, blob in emb.execute("SELECT id, scale, vec FROM series_vectors ORDER BY id"):
@@ -72,7 +79,7 @@ def load_features(cfg_dir: Path, top_tags_k: int = 512, top_genres_k: int = 40, 
     n = len(ids)
     log(f"Loaded {n:,} base text vectors ({X_text.shape[1]}d) in {time.time()-t:.1f}s")
 
-    dump = sqlite3.connect(f"file:{cfg_dir / 'mangabaka.db'}?mode=ro", uri=True)
+    dump = sqlite3.connect(f"file:{dump_path}?mode=ro", uri=True)
     genres_list = []
     types_list = []
     years = np.full(n, 2015.0, dtype=np.float32)
@@ -168,12 +175,17 @@ def load_features(cfg_dir: Path, top_tags_k: int = 512, top_genres_k: int = 40, 
     return ids, id_to_row, X
 
 
-def load_pairs(cfg_dir: Path, id_to_row: dict[int, int], max_deg: int = 25, min_votes: int = 2):
+def load_pairs(co_path: Path, rc_path: Path, id_to_row: dict[int, int], max_deg: int = 25, min_votes: int = 2):
     pairs = []
     deg = Counter()
-    co_path = cfg_dir / "coread-edges.db"
+    training_fold = "no-coread"
+    trained_readers = 0
     if co_path.exists():
         co = sqlite3.connect(f"file:{co_path}?mode=ro", uri=True)
+        meta_rows = dict(co.execute("SELECT key, value FROM meta"))
+        raw_fold = (meta_rows.get("trainingFold") or "").strip()
+        training_fold = raw_fold if raw_fold else "all"
+        trained_readers = int(meta_rows.get("userCount") or 0)
         for a, b, _ in co.execute("SELECT a_id, b_id, strength FROM pair ORDER BY strength DESC"):
             ra, rb = id_to_row.get(a), id_to_row.get(b)
             if ra is None or rb is None:
@@ -184,7 +196,6 @@ def load_pairs(cfg_dir: Path, id_to_row: dict[int, int], max_deg: int = 25, min_
                 deg[rb] += 1
         co.close()
 
-    rc_path = cfg_dir / "reco-edges.db"
     if rc_path.exists():
         rc = sqlite3.connect(f"file:{rc_path}?mode=ro", uri=True)
         for a, b, av, mv in rc.execute("SELECT a_id, b_id, anilist_votes, mal_votes FROM pair"):
@@ -194,8 +205,8 @@ def load_pairs(cfg_dir: Path, id_to_row: dict[int, int], max_deg: int = 25, min_
         rc.close()
 
     arr = np.asarray(pairs, dtype=np.int32)
-    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg})")
-    return arr
+    log(f"Collected {len(arr):,} positive training pairs (max_deg={max_deg}, trainingFold={training_fold}, readers={trained_readers})")
+    return arr, training_fold, trained_readers
 
 
 def train(X: np.ndarray, pairs: np.ndarray, epochs: int, bs: int, temp: float, seed: int):
@@ -264,14 +275,19 @@ def write_feel_db(out_path: Path, ids: np.ndarray, E: np.ndarray, meta: dict[str
     con.executemany("INSERT INTO item_vectors (id, scale, vec) VALUES (?, ?, ?)", rows)
     con.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", list(meta.items()))
     con.commit()
+    con.execute("VACUUM")
     con.close()
     log(f"Wrote {len(rows):,} feel vectors to {out_path} ({out_path.stat().st_size / 1e6:.1f} MB)")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--config", required=True, help="Config dir holding mangabaka.db, embeddings.db, coread-edges.db, reco-edges.db")
-    p.add_argument("--output", required=True, help="Output feel-vectors.db path")
+    p.add_argument("--config", help="Config dir holding mangabaka.db, embeddings.db, coread-edges.db, reco-edges.db")
+    p.add_argument("--dump", help="MangaBaka dump path (overrides --config/mangabaka.db)")
+    p.add_argument("--embeddings", help="Embeddings DB path (overrides --config/embeddings.db)")
+    p.add_argument("--coread", help="Co-read edges export path (overrides --config/coread-edges.db)")
+    p.add_argument("--reco", help="Reco edges export path (overrides --config/reco-edges.db)")
+    p.add_argument("--out", "--output", dest="output", required=True, help="Output feel-vectors.db path")
     p.add_argument("--epochs", type=int, default=6)
     p.add_argument("--batch-size", type=int, default=512)
     p.add_argument("--temp", type=float, default=0.07)
@@ -280,13 +296,24 @@ def main():
     p.add_argument("--seed", type=int, default=20261129)
     a = p.parse_args()
 
-    cfg = Path(a.config)
-    ids, id_to_row, X = load_features(cfg, top_pubs_k=a.publishers)
-    pairs = load_pairs(cfg, id_to_row, max_deg=a.max_deg)
+    cfg = Path(a.config) if a.config else None
+    dump_path = Path(a.dump) if a.dump else (cfg / "mangabaka.db" if cfg else None)
+    emb_path = Path(a.embeddings) if a.embeddings else (cfg / "embeddings.db" if cfg else None)
+    co_path = Path(a.coread) if a.coread else (cfg / "coread-edges.db" if cfg else None)
+    rc_path = Path(a.reco) if a.reco else (cfg / "reco-edges.db" if cfg else None)
+    if not dump_path or not emb_path or not co_path or not rc_path:
+        p.error("Provide --config or all of --dump, --embeddings, --coread, --reco")
+
+    ids, id_to_row, X = load_features(emb_path, dump_path, top_pubs_k=a.publishers)
+    pairs, training_fold, trained_readers = load_pairs(co_path, rc_path, id_to_row, max_deg=a.max_deg)
     E = train(X, pairs, epochs=a.epochs, bs=a.batch_size, temp=a.temp, seed=a.seed)
     meta = {
+        "schemaVersion": "1",
+        "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
         "format": "feel-vectors-v1",
         "dimensions": "256",
+        "trainingFold": training_fold,
+        "trainedReaders": str(trained_readers),
         "epochs": str(a.epochs),
         "temp": str(a.temp),
         "max_deg": str(a.max_deg),

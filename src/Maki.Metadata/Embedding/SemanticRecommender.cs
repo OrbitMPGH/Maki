@@ -343,12 +343,13 @@ public class SemanticRecommender(
         EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
+        bool? feel = null,
         CancellationToken ct = default)
     {
         var pool = await GetSimilarPoolAsync(
             seedIds, excludeIds, limit, depth: limit, filters, obscurity, seedWeights, avoidWeights,
             diversity, weights, coGraph, coRead, taste, ease, features, graphWeight, demote, common,
-            lanes, stampFranchises: false, ct);
+            lanes, stampFranchises: false, feel, ct);
         if (pool.Picks.Count == 0)
         {
             return [];
@@ -375,7 +376,7 @@ public class SemanticRecommender(
         EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
         bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
         IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
-        bool stampFranchises = true,
+        bool stampFranchises = true, bool? feel = null,
         CancellationToken ct = default)
     {
         var targetDepth = Math.Max(depth, limit);
@@ -383,7 +384,7 @@ public class SemanticRecommender(
         // unable to place lane picks the lanes found.
         var (whole, index) = await RankAsync(
             seedIds, excludeIds, limit, targetDepth, filters, obscurity, seedWeights, avoidWeights, diversity, weights,
-            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, null, ct);
+            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, ct);
         if (!lanes || _tuning.Lanes <= 0 || seedIds.Count < 2 || whole.Picks.Count <= _tuning.LanesFrom
             || index is null || index.Count == 0)
         {
@@ -392,7 +393,12 @@ public class SemanticRecommender(
 
         IReadOnlyList<ShelfLanes.Side> sides;
         Func<int, ShelfLanes.Key?> keyOfRow;
-        if (_tuning.LanesCluster)
+        if (_tuning.LanesHybrid)
+        {
+            (sides, keyOfRow) = ShelfLanes.HybridSides(
+                index, seedIds, seedWeights, _tuning.LanesMinShare, _tuning.LanesMaxSides, _tuning.LanesClusterMerge);
+        }
+        else if (_tuning.LanesCluster)
         {
             (sides, keyOfRow) = ShelfLanes.ClusterSides(
                 index, seedIds, seedWeights, _tuning.LanesMinShare, _tuning.LanesMaxSides, _tuning.LanesClusterMerge);
@@ -428,7 +434,7 @@ public class SemanticRecommender(
         {
             var (lane, _) = await RankAsync(
                 shortfall.Side.Ids, laneExclude, _tuning.LanesPage, _tuning.LanesPage, filters, obscurity, seedWeights, avoidWeights,
-                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, index, ct);
+                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, ct);
             foreach (var (id, seed) in lane.Seeds)
             {
                 mergedSeeds.TryAdd(id, seed);
@@ -476,7 +482,7 @@ public class SemanticRecommender(
         IReadOnlyDictionary<long, double>? avoidWeights, double diversity,
         EmbeddingMath.Weights? weights, bool coGraph, bool coRead,
         bool taste, bool ease, ICollection<EmbeddingMath.CandidateFeatures>? features, double? graphWeight,
-        IReadOnlyDictionary<long, double>? demote, bool common, bool stampFranchises, VectorIndex? pinned,
+        IReadOnlyDictionary<long, double>? demote, bool common, bool stampFranchises, bool? feel, VectorIndex? pinned,
         CancellationToken ct)
     {
         filters ??= RecommendationFilters.None;
@@ -508,7 +514,7 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index);
         }
 
-        var useFeel = _tuning.UseFeelVectors && index.Feel is not null;
+        var useFeel = (feel ?? _tuning.UseFeelVectors) && index.Feel is not null;
         var seedVectors = useFeel
             ? ReadFeelVectors(index, seedIds)
             : store.GetVectors(seedIds);
@@ -956,7 +962,7 @@ public class SemanticRecommender(
                 graphScore > 0, coReadScore > 0, tasteScore > 0 && !tasteImputed, avoidScore > 0));
         }
 
-        var winners = SelectWinners(index, scored, limit, depth, diversity, seedIds, seedWeights, _tuning);
+        var winners = SelectWinners(index, scored, limit, depth, diversity, seedIds, seedWeights, _tuning, useFeel);
         // Calibrated against the head winners (`limit`), not the scored pool or the deeper tail.
         // The pool is RRF-fused, so it holds the top slice of every query at once - by construction
         // the most seed-specific rows in the catalogue, and nothing like what comes back. Pinning
@@ -1682,7 +1688,40 @@ public class SemanticRecommender(
                 vectors, tuning.ClusterCount, tuning.MinClusterSeeds, tuning.MinClusterShare, tuning.ClusterMergeCosine);
             if (clusters.Count >= 2)
             {
-                var clusterQueries = clusters.Select(c => Pack(c.Centroid)).ToList();
+                var byId = tuning.ClusterUserSolve
+                    ? vectors.ToDictionary(v => v.Id, v => (v.Vec, v.Weight))
+                    : null;
+                var clusterQueries = new List<SeedQuery>(clusters.Count);
+                foreach (var c in clusters)
+                {
+                    var vec = c.Centroid;
+                    if (byId is not null)
+                    {
+                        var members = c.SeedIds.Select(id => byId[id]).ToList();
+                        if (TasteFoldIn.Solve(index, members, tuning.UserSolveLambda, tuning.UserSolveAlpha) is { } solved)
+                        {
+                            var norm = 0.0;
+                            for (var d = 0; d < solved.Length; d++)
+                            {
+                                norm += (double)solved[d] * solved[d];
+                            }
+
+                            if (norm > 0)
+                            {
+                                var inv = (float)(1.0 / Math.Sqrt(norm));
+                                for (var d = 0; d < solved.Length; d++)
+                                {
+                                    solved[d] *= inv;
+                                }
+
+                                vec = solved;
+                            }
+                        }
+                    }
+
+                    clusterQueries.Add(Pack(vec));
+                }
+
                 var shares = clusters.Select(c => c.Share).ToArray();
                 return (clusterQueries, shares);
             }
@@ -2559,7 +2598,7 @@ public class SemanticRecommender(
     private static List<Candidate> SelectWinners(
         VectorIndex index, List<Candidate> scored, int limit, int depth, double diversity,
         IReadOnlyCollection<long> seedIds, IReadOnlyDictionary<long, double>? seedWeights,
-        RecommenderTuning tuning)
+        RecommenderTuning tuning, bool useFeel)
     {
         scored.Sort((a, b) => b.Score.CompareTo(a.Score));
         // Collapsed on the sorted list and BEFORE the pool is trimmed, so a suppressed franchise
@@ -2580,8 +2619,8 @@ public class SemanticRecommender(
         // One seed is a claim about two works, not a shelf to measure against.
         var capped = tuning.FameCapRatio > 0 && seedIds.Count >= 2;
         var targetDepth = Math.Max(depth, limit);
-        var useFeel = tuning.UseFeelVectors && index.Feel is not null;
-        Func<int, int, double> similarity = useFeel
+        var feelActive = useFeel && index.Feel is not null;
+        Func<int, int, double> similarity = feelActive
             ? (a, b) => Math.Clamp(index.FeelCosineBetween(pool[a].Row, pool[b].Row), 0, 1)
             : (a, b) => Math.Clamp(index.CosineBetween(pool[a].Row, pool[b].Row), 0, 1);
         var target = tuning.ShelfCalibration > 0 && seedIds.Count >= 2

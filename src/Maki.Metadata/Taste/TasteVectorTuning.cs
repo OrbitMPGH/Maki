@@ -159,4 +159,10 @@ public sealed record TasteVectorTuning
 
     /// <summary>Merge taste clusters whose centroids sit at or above this cosine. Eval key <c>tasteclustermerge</c>.</summary>
     public double ClusterMergeCosine { get; init; } = 0.85;
+
+    /// <summary>
+    /// Solves <see cref="TasteFoldIn"/> per cluster (unit-normalized) instead of using raw cluster
+    /// centroids when <see cref="ClusterCount"/> &gt;= 2. Off by default. Eval key <c>tasteclusterfoldin</c>.
+    /// </summary>
+    public bool ClusterUserSolve { get; init; }
 }

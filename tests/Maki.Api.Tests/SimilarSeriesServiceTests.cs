@@ -38,6 +38,7 @@ public class SimilarSeriesServiceTests
         public bool LastTaste = true;
         public bool LastEase = true;
         public bool LastLanes = true;
+        public bool? LastFeel;
         public double? LastGraphWeight;
 
         public string? Stamp;
@@ -58,6 +59,7 @@ public class SimilarSeriesServiceTests
             EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
+            bool? feel = null,
             CancellationToken ct = default)
         {
             Interlocked.Increment(ref Calls);
@@ -68,6 +70,7 @@ public class SimilarSeriesServiceTests
             LastTaste = taste;
             LastEase = ease;
             LastLanes = lanes;
+            LastFeel = feel;
             LastGraphWeight = graphWeight;
             if (Gate is not null)
             {
@@ -168,6 +171,22 @@ public class SimilarSeriesServiceTests
 
         Assert.Equal(2, recommender.Calls);
         Assert.False(recommender.LastCoGraph);
+    }
+
+    [Fact]
+    public async Task The_rail_enables_feel_vectors_by_default_and_honours_its_kill_switch()
+    {
+        var recommender = new CountingRecommender();
+        var settings = new FakeAppSettings();
+        var service = Service(recommender, settings);
+
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(true, recommender.LastFeel);
+
+        await settings.SetAsync(SettingKeys.RecommendationsFeelVectors, "false");
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+        Assert.Equal(false, recommender.LastFeel);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Maki.Core;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
@@ -25,7 +26,8 @@ public sealed class VectorIndexCache(
     EmbeddingOptions options,
     MangaBakaDumpOptions dumpOptions,
     ILogger<VectorIndexCache> logger,
-    TasteVectorOptions? tasteOptions = null)
+    TasteVectorOptions? tasteOptions = null,
+    FeelVectorOptions? feelOptions = null)
 {
     /// <summary>
     /// Candidate predicate — must stay in sync with <see cref="SeriesEmbeddingIndexer"/>'s, since
@@ -740,6 +742,11 @@ public sealed class VectorIndexCache(
 
     private string? FeelDatabasePath()
     {
+        if (!string.IsNullOrWhiteSpace(feelOptions?.DatabasePath))
+        {
+            return feelOptions.DatabasePath;
+        }
+
         var dir = Path.GetDirectoryName(options.VectorDbPath);
         return string.IsNullOrWhiteSpace(dir) ? null : Path.Combine(dir, "feel-vectors.db");
     }

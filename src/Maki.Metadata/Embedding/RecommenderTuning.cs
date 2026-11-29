@@ -564,6 +564,14 @@ public sealed record RecommenderTuning
     /// </summary>
     public bool LanesCluster { get; init; }
 
+    /// <summary>
+    /// Hybrid side-taste lanes: keeps all explicit type x (Action, Romance, neither) side tastes and,
+    /// when a shelf has none (for example Horror + Sports inside manga), splits the dominant bucket
+    /// into taste-space clusters (<see cref="ShelfLanes.HybridSides"/>). Off by default. Eval key
+    /// <c>laneshybrid</c>.
+    /// </summary>
+    public bool LanesHybrid { get; init; }
+
     /// <summary>Merge cosine for cluster-based side-taste lanes. Eval key <c>lanesclustermerge</c>.</summary>
     public double LanesClusterMerge { get; init; } = 0.78;
 

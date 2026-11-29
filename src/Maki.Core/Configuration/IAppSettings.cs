@@ -822,6 +822,19 @@ public static class SettingKeys
     public const string RecommendationsTasteVectorsGeneratedAt = "recommendations.tastevectorsgeneratedat";
 
     /// <summary>
+    /// Kill switch for the recommendation-only feel vectors (<c>feel-vectors.db</c>), default on.
+    /// Gates both the download and the series-page rail; folded into <c>SimilarSeriesService</c>'s
+    /// cache key.
+    /// </summary>
+    public const string RecommendationsFeelVectors = "recommendations.feelvectors";
+
+    /// <summary>Manifest the feel vectors are downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsFeelVectorsUrl = "recommendations.feelvectorsurl";
+
+    /// <summary>The installer's own record of when the installed feel vectors were generated.</summary>
+    public const string RecommendationsFeelVectorsGeneratedAt = "recommendations.feelvectorsgeneratedat";
+
+    /// <summary>
     /// Kill switch for the reader-cohort artifact, the same shape as the three crowd switches: it
     /// turns a derivation off at deployment level rather than expressing a taste, so it has an
     /// endpoint and deliberately no UI. Gates the download as well as the reads, since there is no

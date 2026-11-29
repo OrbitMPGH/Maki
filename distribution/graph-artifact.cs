@@ -41,18 +41,20 @@ using ZstdSharp;
 
 if (args.Length < 4)
 {
-    Console.WriteLine("usage: graph-artifact.cs <reco|coread|taste|cohorts|ease|pageshare> <db> <outDir> <minRows>");
+    Console.WriteLine("usage: graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare> <db> <outDir> <minRows>");
     return 2;
 }
 
 var kind = args[0].Trim().ToLowerInvariant();
-if (kind is not ("reco" or "coread" or "taste" or "cohorts" or "ease" or "pageshare"))
+if (kind is not ("reco" or "coread" or "taste" or "feel" or "cohorts" or "ease" or "pageshare"))
 {
-    Console.WriteLine($"error: unknown artifact '{args[0]}' (expected reco, coread, taste, cohorts, ease or pageshare)");
+    Console.WriteLine($"error: unknown artifact '{args[0]}' (expected reco, coread, taste, feel, cohorts, ease or pageshare)");
     return 2;
 }
 
 var isTaste = kind == "taste";
+var isFeel = kind == "feel";
+var isVectors = isTaste || isFeel;
 var isCohorts = kind == "cohorts";
 var isEase = kind == "ease";
 var isPageShare = kind == "pageshare";
@@ -117,7 +119,7 @@ if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
 // The working database and the artifact are both SQLite files with similar names sitting in the
 // same folder, and packing the wrong one would publish fetch bookkeeping instead of edges. The
 // table list is what tells them apart.
-var payloadTable = isTaste ? "item_vectors" : isCohorts ? "cohort_item" : isEase ? "weight" : isPageShare ? "share" : "pair";
+var payloadTable = isVectors ? "item_vectors" : isCohorts ? "cohort_item" : isEase ? "weight" : isPageShare ? "share" : "pair";
 if (!HasTable(payloadTable))
 {
     if (isPageShare)
@@ -138,6 +140,13 @@ if (!HasTable(payloadTable))
     {
         Console.WriteLine("error: no 'cohort_item' table. This is not a reader-cohort export.");
         Console.WriteLine("       Run `build-reader-cohorts.cs` and publish what it writes.");
+        return 1;
+    }
+
+    if (isFeel)
+    {
+        Console.WriteLine("error: no 'item_vectors' table. This is not a feel-vectors export.");
+        Console.WriteLine("       Run `build-feel-vectors.py` and publish what it writes.");
         return 1;
     }
 
@@ -165,7 +174,7 @@ foreach (var leftover in new[] { "edge", "fetch_state", "cooccurrence", "seed_pa
     }
 }
 
-var pairs = isTaste
+var pairs = isVectors
     ? Count("SELECT COUNT(*) FROM item_vectors")
     : isCohorts
         ? Count("SELECT COUNT(*) FROM cohort_item")
@@ -174,7 +183,7 @@ var pairs = isTaste
             : isPageShare
                 ? Count("SELECT COUNT(*) FROM share")
                 : Count("SELECT COUNT(*) FROM pair");
-var series = isTaste
+var series = isVectors
     ? pairs
     : isCohorts
         ? Count("SELECT COUNT(*) FROM item_global")
@@ -191,7 +200,7 @@ if (pairs < minRows)
 
 // Both directions are materialized at load time from this one table, so a row naming the same
 // series twice becomes a self-loop that scores a seed against itself.
-if (!isTaste && !isCohorts && !isEase && !isPageShare && Count("SELECT COUNT(*) FROM pair WHERE a_id = b_id") > 0)
+if (!isVectors && !isCohorts && !isEase && !isPageShare && Count("SELECT COUNT(*) FROM pair WHERE a_id = b_id") > 0)
 {
     problems.Add("some rows pair a series with itself; the export folded two remote ids onto one MangaBaka row");
 }
@@ -219,7 +228,7 @@ else
     }
 }
 
-var manifest = isTaste
+var manifest = isVectors
     ? new JsonObject { ["itemCount"] = pairs }
     : isEase
         ? new JsonObject { ["weightCount"] = pairs, ["itemCount"] = series }
@@ -431,7 +440,7 @@ else if (isPageShare)
     manifest["trainingFold"] = trainingFold;
     manifest["readers"] = readers;
 }
-else if (isTaste)
+else if (isVectors)
 {
     var dimensions = metaPresent && int.TryParse(
         Scalar("SELECT value FROM meta WHERE key = 'dimensions'"), NumberStyles.Integer,
@@ -580,6 +589,7 @@ var baseName = kind switch
     "cohorts" => "reader-cohorts",
     "ease" => "ease-table",
     "pageshare" => "page-share",
+    "feel" => "feel-vectors",
     _ => "taste-vectors",
 };
 var archiveName = $"{baseName}-{stamp}.db.zst";
@@ -610,7 +620,7 @@ manifest["uncompressedSha256"] = Sha256(dbPath);
 var manifestPath = Path.Combine(outDir, "manifest.json");
 File.WriteAllText(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
-Console.WriteLine(isTaste
+Console.WriteLine(isVectors
     ? $"vectors    : {pairs}"
     : isEase
         ? $"weights    : {pairs} over {series} seeds"

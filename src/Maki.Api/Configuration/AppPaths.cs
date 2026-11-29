@@ -82,6 +82,12 @@ public class AppPaths
     public string TasteVectorsDbPath => Path.Combine(ConfigDir, "taste-vectors.db");
 
     /// <summary>
+    /// Recommendation-only feel vectors loaded by <c>VectorIndexCache</c> alongside the search
+    /// index. Absent is the normal state: the series-page rail falls back to Arctic text vectors.
+    /// </summary>
+    public string FeelVectorsDbPath => Path.Combine(ConfigDir, "feel-vectors.db");
+
+    /// <summary>
     /// The EASE "readers who finished X also finished Y" weight table. Absent is the normal state:
     /// the channel then contributes nothing. Like the other reading-list artifacts it never holds a
     /// per-user row.

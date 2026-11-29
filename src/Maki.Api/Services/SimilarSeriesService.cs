@@ -133,8 +133,12 @@ public class SimilarSeriesService(
             await settings.GetAsync(SettingKeys.RecommendationsCoGraph, ct), "false",
             StringComparison.OrdinalIgnoreCase);
 
+        var feel = !string.Equals(
+            await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct), "false",
+            StringComparison.OrdinalIgnoreCase);
+
         var entry = _entries.GetOrAdd(
-            $"{mangaBakaId}|{string.Join(',', allowedRatings)}|t:{(taste ? 1 : 0)}|g:{(votes ? 1 : 0)}",
+            $"{mangaBakaId}|{string.Join(',', allowedRatings)}|t:{(taste ? 1 : 0)}|g:{(votes ? 1 : 0)}|f:{(feel ? 1 : 0)}",
             static _ => new Entry { LastUsedTicks = DateTime.UtcNow.Ticks });
         var now = DateTime.UtcNow;
         Volatile.Write(ref entry.LastUsedTicks, now.Ticks);
@@ -172,6 +176,7 @@ public class SimilarSeriesService(
                     taste: taste,
                     ease: false,
                     graphWeight: RecoGraphTuning.SingleSeedWeight,
+                    feel: feel,
                     ct: ct);
 
                 // The card reads TasteMatch as "Close to your taste" and CoRecommended as "Readers

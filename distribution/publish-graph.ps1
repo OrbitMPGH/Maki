@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Exports, validates and (optionally) publishes the crowd graphs Maki's recommendation engine
   reads, so users get each channel in a download instead of a fetch measured in days.
@@ -77,7 +77,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet("reco", "coread", "taste", "cohorts", "ease", "pageshare", "both", "all")]
+  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "both", "all")]
   [string]$Graph = "both",
   [string]$ArtifactsDir = "",
   [long]$MinPairs = 0,
@@ -128,6 +128,23 @@ $profiles = @{
     MinPairs   = 20000
     Notes      = "Item vectors factorized from AniList reading lists, keyed by MangaBaka id, for Maki's recommendation engine. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
+  feel = [pscustomobject]@{
+    Name         = "feel"
+    Label        = "Feel vectors"
+    Tag          = "feel-vectors-latest"
+    Fetcher      = "build-feel-vectors.py"
+    WorkingDb    = "coread-edges.db"
+    ExportDb     = "feel-vectors.db"
+    WorkingArg   = "--coread"
+    OutArg       = "--out"
+    IsBuild      = $true
+    IsPython     = $true
+    DumpDb       = "mangabaka.full.db"
+    EmbeddingsDb = "embeddings-base.db"
+    RecoDb       = "reco-edges.db"
+    MinPairs     = 20000
+    Notes        = "Recommendation-only contrastive feel vectors trained from public catalogue metadata (text embeddings, tags, genres, type, year, publishers) aligned against co-read and vote pairs, keyed by MangaBaka id, for Maki's More like this rail. An aggregate only: no per-user row is included, and the tooling refuses any fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+  }
   ease = [pscustomobject]@{
     Name       = "ease"
     Label      = "Also-finished table"
@@ -173,7 +190,7 @@ $profiles = @{
 
 $selected = switch ($Graph) {
   "both" { @($profiles.reco, $profiles.coread) }
-  "all"  { @($profiles.reco, $profiles.coread, $profiles.taste, $profiles.cohorts, $profiles.ease) }
+  "all"  { @($profiles.reco, $profiles.coread, $profiles.taste, $profiles.feel, $profiles.cohorts, $profiles.ease) }
   default { @($profiles[$Graph]) }
 }
 
@@ -255,6 +272,8 @@ foreach ($g in $selected) {
       $extra = @()
       if ($g.DumpDb) { $extra += "--dump"; $extra += (Join-Path $ArtifactsDir $g.DumpDb) }
       if ($g.TasteDb) { $extra += "--taste"; $extra += (Join-Path $ArtifactsDir $g.TasteDb) }
+      if ($g.EmbeddingsDb) { $extra += "--embeddings"; $extra += (Join-Path $ArtifactsDir $g.EmbeddingsDb) }
+      if ($g.RecoDb) { $extra += "--reco"; $extra += (Join-Path $ArtifactsDir $g.RecoDb) }
       if ($g.IsPython) {
         # build-ease-table.py writes generatedAt, trainedReaders and trainingFold into its meta
         # table, which graph-artifact.cs then insists on.

@@ -163,4 +163,103 @@ public class TasteClustersTests
         Assert.NotEqual(side.Key, keyOfRow(7));
         Assert.Null(keyOfRow(12));
     }
+
+    [Fact]
+    public void HybridSides_preserves_explicit_type_lanes_and_splits_dominant_bucket_by_taste()
+    {
+        // Rows 0..6: manga neither, taste A [1,0,0,0]
+        // Rows 7..9: manga neither, taste B [0,0,1,0] (blind spot for ShelfLanes.Sides)
+        // Rows 10..12: manhwa Romance, taste C [0,1,0,0] (explicit side taste)
+        // Row 13: candidate in manga neither, taste B (covered)
+        // Row 14: candidate in manga neither, taste B (cold/uncovered in taste, text near taste B)
+        const int count = 15;
+        const int textDim = 8;
+        const int tasteDim = 4;
+        var textData = new sbyte[count * textDim];
+        var textScales = new float[count];
+        var tasteData = new sbyte[count * tasteDim];
+        var tasteScales = new float[count];
+        var ids = new long[count];
+        var types = new byte[count];
+        var genres = new int[count][];
+
+        for (var i = 0; i < count; i++)
+        {
+            ids[i] = 2000 + i;
+            if (i <= 6)
+            {
+                types[i] = 0; // manga
+                genres[i] = [];
+                textScales[i] = EmbeddingMath.Quantize([1f, 0, 0, 0, 0, 0, 0, 0], textData.AsSpan(i * textDim, textDim));
+                tasteScales[i] = EmbeddingMath.Quantize(Unit(1f, 0.05f * (i % 2), 0f, 0f), tasteData.AsSpan(i * tasteDim, tasteDim));
+            }
+            else if (i <= 9)
+            {
+                types[i] = 0; // manga (same type/bucket as dominant, orthogonal taste)
+                genres[i] = [];
+                textScales[i] = EmbeddingMath.Quantize([0, 1f, 0, 0, 0, 0, 0, 0], textData.AsSpan(i * textDim, textDim));
+                tasteScales[i] = EmbeddingMath.Quantize(Unit(0f, 0f, 1f, 0.05f * (i % 2)), tasteData.AsSpan(i * tasteDim, tasteDim));
+            }
+            else if (i <= 12)
+            {
+                types[i] = 1; // manhwa Romance
+                genres[i] = [1];
+                textScales[i] = EmbeddingMath.Quantize([0, 0, 1f, 0, 0, 0, 0, 0], textData.AsSpan(i * textDim, textDim));
+                tasteScales[i] = EmbeddingMath.Quantize(Unit(0f, 1f, 0f, 0.05f * (i % 2)), tasteData.AsSpan(i * tasteDim, tasteDim));
+            }
+            else if (i == 13)
+            {
+                types[i] = 0;
+                genres[i] = [];
+                textScales[i] = EmbeddingMath.Quantize([0, 1f, 0, 0, 0, 0, 0, 0], textData.AsSpan(i * textDim, textDim));
+                tasteScales[i] = EmbeddingMath.Quantize(Unit(0f, 0f, 1f, 0f), tasteData.AsSpan(i * tasteDim, tasteDim));
+            }
+            else
+            {
+                types[i] = 0;
+                genres[i] = [];
+                textScales[i] = EmbeddingMath.Quantize([0, 1f, 0, 0, 0, 0, 0, 0], textData.AsSpan(i * textDim, textDim));
+                // Row 14 has no taste vector (scale 0) -> should classify via fallback text centroid.
+            }
+        }
+
+        var tasteLayer = TasteLayer.FromRows(tasteData, tasteScales, tasteDim);
+        var columns = new VectorIndexColumns(
+            new int[count], new float[count], new int[count], types, new byte[count],
+            JaggedInts.From(genres),
+            JaggedInts.From(new int[count][]),
+            JaggedInts.From(new int[count][]),
+            new int[count], PackedTags.From(new byte[]?[count]), new byte[count],
+            [.. Enumerable.Repeat(VectorIndex.Unknown, count)]);
+        var vocab = new VectorIndexVocabularies(
+            new Dictionary<string, byte> { ["manga"] = 0, ["manhwa"] = 1 },
+            new Dictionary<string, byte>(),
+            new Dictionary<string, int> { ["Action"] = 0, ["Romance"] = 1 },
+            new Dictionary<string, int>(),
+            new Dictionary<string, int[]>(),
+            new Dictionary<string, byte>());
+        var index = VectorIndex.FromQuantized(ids, textData, textScales, textDim, columns, vocab, tasteLayer);
+
+        // With an explicit manhwa Romance side taste present, HybridSides keeps explicit lanes untouched.
+        var mixedSeeds = ids.Take(13).ToList();
+        var (mixedSides, mixedKeyOfRow) = ShelfLanes.HybridSides(index, mixedSeeds, null, minShare: 0.05, maxSides: 3, mergeCosine: 0.55);
+
+        var explicitManhwa = Assert.Single(mixedSides);
+        Assert.Equal(new ShelfLanes.Key(1, 2), explicitManhwa.Key);
+        Assert.Equal([2010L, 2011L, 2012L], explicitManhwa.Ids);
+        Assert.Equal(explicitManhwa.Key, mixedKeyOfRow(10));
+
+        // When no explicit side taste exists (single-type, single-bucket blind spot), HybridSides
+        // splits the dominant bucket by taste and classifies both covered and cold candidates.
+        var blindSpotSeeds = ids.Take(10).ToList();
+        var (blindSpotSides, blindSpotKeyOfRow) = ShelfLanes.HybridSides(index, blindSpotSeeds, null, minShare: 0.05, maxSides: 3, mergeCosine: 0.55);
+
+        var blindSpotSub = Assert.Single(blindSpotSides);
+        Assert.Equal(0, blindSpotSub.Key.Type);
+        Assert.True(blindSpotSub.Key.Bucket >= 100);
+        Assert.Equal([2007L, 2008L, 2009L], blindSpotSub.Ids);
+        Assert.Equal(blindSpotSub.Key, blindSpotKeyOfRow(13));
+        Assert.Equal(blindSpotSub.Key, blindSpotKeyOfRow(14));
+        Assert.NotEqual(blindSpotSub.Key, blindSpotKeyOfRow(0));
+    }
 }

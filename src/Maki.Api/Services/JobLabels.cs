@@ -27,6 +27,7 @@ public static class JobLabels
         [nameof(PageShareJob)] = "health.job.pageShare",
         [nameof(EmbedderIdleUnloadJob)] = "health.job.embedderIdleUnload",
         [nameof(EmbeddingIndexJob)] = "health.job.embeddingIndex",
+        [nameof(FeelVectorJob)] = "health.job.feelVectors",
         [nameof(FollowedCreatorReleaseJob)] = "health.job.followedCreatorReleases",
         [nameof(HealthCheckJob)] = "health.job.healthCheck",
         [nameof(HousekeepingJob)] = "health.job.housekeeping",
