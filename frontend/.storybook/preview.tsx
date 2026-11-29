@@ -75,6 +75,9 @@ function resetBrowserState() {
     }
   }
   notifications.clean()
+  // lib/announce.ts keeps one live region on <body> with its last message, which a later story's
+  // `getByRole('status')` would also find. It is made again on next use.
+  for (const node of document.querySelectorAll('body > .sr-live')) node.remove()
   // The Accessibility choices live on the root element, which every story in a file shares.
   reloadA11yPrefs()
 }
