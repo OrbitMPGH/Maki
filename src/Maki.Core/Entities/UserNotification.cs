@@ -72,4 +72,10 @@ public class UserNotification : IUserOwned
 
     /// <summary>Null until the user has seen it. Drives the bell's unread badge.</summary>
     public DateTime? ReadAt { get; set; }
+
+    /// <summary>
+    /// How many events this row stands for. Repeats of an unread series notification fold into it
+    /// (<see cref="InboxStacking"/>) instead of adding rows.
+    /// </summary>
+    public int RepeatCount { get; set; } = 1;
 }

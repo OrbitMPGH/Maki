@@ -32,6 +32,8 @@ public class InboxService(
     TimeProvider time,
     ILogger<InboxService> logger)
 {
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+
     /// <summary>
     /// Fire-and-forget raise for hot paths (the download loop, jobs). Detached from the caller's
     /// scope and cancellation, and swallowing its own failures: a notification must never be the
@@ -171,28 +173,42 @@ public class InboxService(
             ? await db.Series.AsNoTracking()
                 .Where(x => x.Id == sid).Select(x => x.Title).FirstOrDefaultAsync(ct)
             : null;
+        var paramsJson = InboxRenderer.Serialize(message.Params);
         var (englishTitle, englishBody) = renderer.Render(
-            SupportedLanguages.Default, message.Key, InboxRenderer.Serialize(message.Params),
+            SupportedLanguages.Default, message.Key, paramsJson,
             message.UnkeyedTitle ?? string.Empty, message.UnkeyedBody ?? string.Empty, seriesTitle);
 
         var now = time.GetUtcNow().UtcDateTime;
-        var rows = wanted.Select(userId => new UserNotification
+        // One raise at a time from the lookup to the save, or two repeats landing together both find
+        // the same row and one count is lost, or both find none and the stack splits in two.
+        await _writeGate.WaitAsync(ct);
+        List<UserNotification> rows;
+        try
         {
-            UserId = userId,
-            Type = type,
-            Level = message.Level,
-            MessageKey = message.Key,
-            ParamsJson = InboxRenderer.Serialize(message.Params),
-            Title = englishTitle,
-            Body = englishBody,
-            SeriesId = message.SeriesId,
-            ChapterId = message.ChapterId,
-            Url = message.Url,
-            CreatedAt = now,
-        }).ToList();
+            var stacked = await StackOntoUnreadAsync(db, type, message, wanted, paramsJson, now, renderer, seriesTitle, ct);
+            rows = wanted.Where(userId => !stacked.ContainsKey(userId)).Select(userId => new UserNotification
+            {
+                UserId = userId,
+                Type = type,
+                Level = message.Level,
+                MessageKey = message.Key,
+                ParamsJson = paramsJson,
+                Title = englishTitle,
+                Body = englishBody,
+                SeriesId = message.SeriesId,
+                ChapterId = message.ChapterId,
+                Url = message.Url,
+                CreatedAt = now,
+            }).ToList();
 
-        db.UserNotifications.AddRange(rows);
-        await db.SaveChangesAsync(ct);
+            db.UserNotifications.AddRange(rows);
+            await db.SaveChangesAsync(ct);
+            rows.AddRange(stacked.Values);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
 
         // The rows are saved by here, so a push that fails is only a missed toast. It must not
         // surface as a failed raise to a caller that retries on failure and would write them twice.
@@ -234,6 +250,48 @@ public class InboxService(
         {
             logger.LogWarning(ex, "Saved inbox notification {Event} but could not push it", type);
         }
+    }
+
+    /// <summary>
+    /// Folds this raise into each recipient's newest unread row of the same type, series and message
+    /// key from within <see cref="InboxStacking.Window"/>. Returns those rows by user, already
+    /// updated and tracked, so the caller inserts rows only for everyone else. The row stays unread,
+    /// so the badge does not move.
+    /// </summary>
+    private static async Task<Dictionary<int, UserNotification>> StackOntoUnreadAsync(
+        MakiDbContext db, InboxEventType type, InboxMessage message, List<int> recipients, string? paramsJson,
+        DateTime now, InboxRenderer renderer, string? seriesTitle, CancellationToken ct)
+    {
+        if (!InboxStacking.Stacks(type, message))
+        {
+            return [];
+        }
+
+        var since = now - InboxStacking.Window;
+        var candidates = await db.UserNotifications
+            .IgnoreQueryFilters()
+            .Where(n => recipients.Contains(n.UserId) && n.ReadAt == null && n.Type == type &&
+                        n.SeriesId == message.SeriesId && n.MessageKey == message.Key && n.CreatedAt >= since)
+            .ToListAsync(ct);
+
+        var stacked = candidates
+            .GroupBy(n => n.UserId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First());
+
+        foreach (var row in stacked.Values)
+        {
+            row.ParamsJson = InboxStacking.MergeParams(row.ParamsJson, paramsJson);
+            row.Level = InboxStacking.MergeLevel(row.Level, message.Level);
+            row.ChapterId = message.ChapterId;
+            row.Url = message.Url;
+            row.CreatedAt = now;
+            row.RepeatCount++;
+            (row.Title, row.Body) = renderer.Render(
+                SupportedLanguages.Default, row.MessageKey, row.ParamsJson,
+                message.UnkeyedTitle ?? string.Empty, message.UnkeyedBody ?? string.Empty, seriesTitle);
+        }
+
+        return stacked;
     }
 
     /// <summary>
@@ -360,7 +418,8 @@ public record InboxNotificationPush(
     int? ChapterId,
     string? Url,
     DateTime CreatedAt,
-    int Unread)
+    int Unread,
+    int RepeatCount = 1)
 {
     public static InboxNotificationPush From(UserNotification row, int unread) => new(
         row.Id,
@@ -372,5 +431,6 @@ public record InboxNotificationPush(
         row.ChapterId,
         row.Url,
         row.CreatedAt,
-        unread);
+        unread,
+        row.RepeatCount);
 }
