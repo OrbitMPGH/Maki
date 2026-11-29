@@ -74,6 +74,9 @@ function resetBrowserState() {
     }
   }
   notifications.clean()
+  // announce() keeps one status region on body and makes it again once detached, so a later
+  // file's getByRole('status') does not find a second one.
+  for (const node of document.querySelectorAll('body > .sr-live')) node.remove()
 }
 
 // AppThemeProvider reads the choice from localStorage once on mount, so the toolbar writes it there
