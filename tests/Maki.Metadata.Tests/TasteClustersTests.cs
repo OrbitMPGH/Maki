@@ -269,5 +269,14 @@ public class TasteClustersTests
         Assert.Equal(blindSpotSub.Key, blindSpotKeyOfRow(13));
         Assert.Equal(blindSpotSub.Key, blindSpotKeyOfRow(14));
         Assert.NotEqual(blindSpotSub.Key, blindSpotKeyOfRow(0));
+
+        // recommendations.tastevectors off reaches the lanes too: the same shelf gets only the
+        // plain type x (Action, Romance, neither) lanes, of which it has none.
+        var tuning = RecommenderTuning.Default with { LanesMinShare = 0.05, LanesMaxSides = 3, LanesClusterMerge = 0.55 };
+        var (withTaste, _) = SemanticRecommender.LaneSides(index, blindSpotSeeds, null, tuning, taste: true);
+        var (withoutTaste, plainKeyOfRow) = SemanticRecommender.LaneSides(index, blindSpotSeeds, null, tuning, taste: false);
+        Assert.Single(withTaste);
+        Assert.Empty(withoutTaste);
+        Assert.Equal(ShelfLanes.KeyOf(index, 13), plainKeyOfRow(13));
     }
 }

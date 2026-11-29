@@ -100,6 +100,9 @@ public class AppPaths
     /// </summary>
     public string PageShareDbPath => Path.Combine(ConfigDir, "page-share.db");
 
+    /// <summary>The same table built from the feel-vector engine's pages (tag <c>page-share-feel-latest</c>).</summary>
+    public string PageShareFeelDbPath => Path.Combine(ConfigDir, "page-share-feel.db");
+
     /// <summary>
     /// The reader-cohort aggregates. Never <c>coread-graph.db</c>, which is the fetcher's working
     /// state and holds per-user reading data; this file has no user axis at all. Absent is the

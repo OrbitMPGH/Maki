@@ -5,7 +5,25 @@ using Microsoft.Extensions.Logging;
 namespace Maki.Metadata.PageShare;
 
 /// <summary>Where the page-share table lives, and where its download is staged.</summary>
-public record PageShareOptions(string DatabasePath, string? StagingDirectory = null);
+/// <param name="Feel">
+/// The table built from the feel-vector engine's pages (<c>page-share-feel.db</c>, tag
+/// <c>page-share-feel-latest</c>) rather than the text engine's (<c>page-share.db</c>,
+/// <c>page-share-latest</c>). Two tags because an install that predates feel vectors polls the
+/// first one and runs the text engine, which fails the next-read gates with the feel engine's table.
+/// </param>
+public record PageShareOptions(string DatabasePath, string? StagingDirectory = null, bool Feel = false);
+
+/// <summary>
+/// The feel engine's page-share table: its own file, cache and installer beside the text engine's.
+/// <see cref="Embedding.SemanticRecommender"/> reads it for a request that runs in the feel space
+/// and the text table otherwise.
+/// </summary>
+public sealed class FeelPageShare(PageShareCache cache, PageShareInstaller installer)
+{
+    public PageShareCache Cache => cache;
+
+    public PageShareInstaller Installer => installer;
+}
 
 /// <summary>
 /// Owns the process-wide <see cref="PageFrequency"/> read from <c>page-share.db</c>. A few thousand

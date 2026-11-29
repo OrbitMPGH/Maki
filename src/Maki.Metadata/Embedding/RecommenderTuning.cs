@@ -966,8 +966,24 @@ public sealed record RecommenderTuning
     /// </para>
     ///
     /// <para>Eval knob: <c>avoidfloor</c>; the coefficient itself is <c>wavoid</c>.</para>
+    ///
+    /// <para>
+    /// Text space only. A request that runs on feel vectors reads <see cref="FeelAvoidFloor"/>.
+    /// </para>
     /// </summary>
     public double AvoidFloor { get; init; } = 0.45;
+
+    /// <summary>
+    /// <see cref="AvoidFloor"/> for a request in the feel space, and the scale
+    /// <see cref="AvoidNeutralize.Relative"/> puts both sides on there. The feel space spreads
+    /// cosines much wider: a title's nearest neighbour sits at 0.91 on average against 0.73 in the
+    /// text space, the 100th at 0.81 against 0.64, and 0.45 is passed by 10% of all pairs. Measured
+    /// on fold 0 with `--negatives` (400 readers): 0.70 beats 0.45 on nDCG@40 by +0.0011 [+0.0002,
+    /// +0.0020] on dev and +0.0011 [+0.0003, +0.0019] on confirm, with `pop` unchanged and the
+    /// dial's N = 1 no-op intact (`distribution/AGENTS.md`, "Feel vectors and the avoid channel").
+    /// Eval knob: <c>feelavoidfloor</c>.
+    /// </summary>
+    public double FeelAvoidFloor { get; init; } = 0.70;
 
     /// <summary>
     /// How many of the avoided titles have to carry a tag at class <c>Defining</c> or above before
@@ -1071,7 +1087,8 @@ public sealed record RecommenderTuning
     /// Uses recommendation-only contrastive feel vectors (<c>feel-vectors.db</c>) instead of raw
     /// search text vectors for recommendation queries, scanning, and MMR diversity. Search keeps
     /// reading <c>embeddings.db</c>. Absent file falls back to text vectors with no change, and so
-    /// does a request none of whose seeds has a feel vector.
+    /// does a request whose seeds with a feel vector carry less than <see cref="FeelMinSeedShare"/>
+    /// of the seed weight.
     ///
     /// <para>
     /// On, with the page-share table built from feel pages on both COMPLETED and CURRENT shelves:
@@ -1082,4 +1099,18 @@ public sealed record RecommenderTuning
     /// </para>
     /// </summary>
     public bool UseFeelVectors { get; init; } = true;
+
+    /// <summary>
+    /// The share of seed weight (over seeds with any vector) that seeds with a feel vector must
+    /// carry before a request runs in the feel space. Below it the whole request, avoid half
+    /// included, runs on the text vectors, so a shelf of mostly new series is not ranked on the
+    /// few old ones. Above it, a seed with no feel vector leaves the semantic queries and the
+    /// "Feels like" attribution; it still shapes the genre, tag, author and graph channels.
+    ///
+    /// <para>
+    /// 0.6 is a judgement call, not a measurement: the published file covers every indexed series,
+    /// so no graded shelf falls below it today. Eval knob: <c>feelminshare</c>.
+    /// </para>
+    /// </summary>
+    public double FeelMinSeedShare { get; init; } = 0.6;
 }

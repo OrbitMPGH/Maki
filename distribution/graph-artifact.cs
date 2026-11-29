@@ -41,14 +41,14 @@ using ZstdSharp;
 
 if (args.Length < 4)
 {
-    Console.WriteLine("usage: graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare> <db> <outDir> <minRows>");
+    Console.WriteLine("usage: graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare|pagesharefeel> <db> <outDir> <minRows>");
     return 2;
 }
 
 var kind = args[0].Trim().ToLowerInvariant();
-if (kind is not ("reco" or "coread" or "taste" or "feel" or "cohorts" or "ease" or "pageshare"))
+if (kind is not ("reco" or "coread" or "taste" or "feel" or "cohorts" or "ease" or "pageshare" or "pagesharefeel"))
 {
-    Console.WriteLine($"error: unknown artifact '{args[0]}' (expected reco, coread, taste, feel, cohorts, ease or pageshare)");
+    Console.WriteLine($"error: unknown artifact '{args[0]}' (expected reco, coread, taste, feel, cohorts, ease, pageshare or pagesharefeel)");
     return 2;
 }
 
@@ -57,17 +57,50 @@ var isFeel = kind == "feel";
 var isVectors = isTaste || isFeel;
 var isCohorts = kind == "cohorts";
 var isEase = kind == "ease";
-var isPageShare = kind == "pageshare";
+// `pagesharefeel` is the same table built from the feel engine's pages, packed for its own tag.
+var isPageShare = kind is "pageshare" or "pagesharefeel";
 
-var dbPath = args[1];
+var inputPath = args[1];
 var outDir = args[2];
 var minRows = long.Parse(args[3], CultureInfo.InvariantCulture);
 
-if (!File.Exists(dbPath))
+if (!File.Exists(inputPath))
 {
-    Console.WriteLine($"error: {dbPath} does not exist");
+    Console.WriteLine($"error: {inputPath} does not exist");
     return 1;
 }
+
+// EVERY CHECK BELOW AND THE ARCHIVE READ THE SAME BYTES
+// The input is never compressed as it stands. Its main file can still hold pages a WAL transaction
+// has since dropped (a per-user table checkpointed in, then dropped and not yet checkpointed out):
+// a check through SQLite sees the drop, a raw file copy ships the rows. So the input is first
+// rewritten as a fresh standalone database (VACUUM INTO, which writes only the live view and no
+// free pages) with a rollback journal, and that file is what is checked, hashed and compressed.
+Directory.CreateDirectory(outDir);
+var dbPath = Path.Combine(outDir, $".{kind}-packing.db");
+foreach (var stale in new[] { dbPath, dbPath + "-journal", dbPath + "-wal", dbPath + "-shm" })
+{
+    File.Delete(stale);
+}
+
+using (var source = new SqliteConnection($"Data Source={inputPath};Mode=ReadOnly;Pooling=False"))
+{
+    source.Open();
+    using var vacuum = source.CreateCommand();
+    vacuum.CommandText = $"VACUUM INTO '{dbPath.Replace("'", "''", StringComparison.Ordinal)}'";
+    vacuum.CommandTimeout = 1800;
+    vacuum.ExecuteNonQuery();
+}
+
+using (var fresh = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+{
+    fresh.Open();
+    using var journal = fresh.CreateCommand();
+    journal.CommandText = "PRAGMA journal_mode = DELETE";
+    journal.ExecuteNonQuery();
+}
+
+SqliteConnection.ClearAllPools();
 
 using var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
 conn.Open();
@@ -105,6 +138,34 @@ if (!string.IsNullOrEmpty(personalTables))
     Console.WriteLine("       Run the exporter for this artifact and publish what it writes instead.");
     Console.WriteLine();
     Console.WriteLine("       Nothing has been written. Do not upload this file.");
+    return Refuse();
+}
+
+// The feel artifact has one exact shape, so anything past it is refused rather than matched
+// against a list of names known to be personal: a per-reader table under a new name would pass a
+// denylist. Indexes on the two tables and SQLite's own tables are fine.
+if (isFeel)
+{
+    var extra = Scalar(
+        """
+        SELECT COALESCE(GROUP_CONCAT(type || ' ' || name, ', '), '') FROM sqlite_master
+        WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'
+          AND NOT (type = 'table' AND name IN ('item_vectors', 'meta'))
+          AND NOT (type = 'index' AND tbl_name IN ('item_vectors', 'meta'))
+        """);
+    if (!string.IsNullOrEmpty(extra))
+    {
+        Console.WriteLine($"error: a feel artifact holds only 'item_vectors' and 'meta'; this one also has {extra}.");
+        Console.WriteLine("       Nothing has been written. Do not upload this file.");
+        return Refuse();
+    }
+}
+
+int Refuse()
+{
+    conn.Close();
+    SqliteConnection.ClearAllPools();
+    File.Delete(dbPath);
     return 1;
 }
 
@@ -113,7 +174,7 @@ var integrity = Scalar("PRAGMA quick_check");
 if (!string.Equals(integrity, "ok", StringComparison.OrdinalIgnoreCase))
 {
     Console.WriteLine($"error: quick_check failed: {integrity}");
-    return 1;
+    return Refuse();
 }
 
 // The working database and the artifact are both SQLite files with similar names sitting in the
@@ -126,42 +187,42 @@ if (!HasTable(payloadTable))
     {
         Console.WriteLine("error: no 'share' table. This is not a page-share export.");
         Console.WriteLine("       Run `build-page-share.py` and publish what it writes.");
-        return 1;
+        return Refuse();
     }
 
     if (isEase)
     {
         Console.WriteLine("error: no 'weight' table. This is not an EASE table export.");
         Console.WriteLine("       Run `build-ease-table.py` and publish what it writes.");
-        return 1;
+        return Refuse();
     }
 
     if (isCohorts)
     {
         Console.WriteLine("error: no 'cohort_item' table. This is not a reader-cohort export.");
         Console.WriteLine("       Run `build-reader-cohorts.cs` and publish what it writes.");
-        return 1;
+        return Refuse();
     }
 
     if (isFeel)
     {
         Console.WriteLine("error: no 'item_vectors' table. This is not a feel-vectors export.");
         Console.WriteLine("       Run `build-feel-vectors.py` and publish what it writes.");
-        return 1;
+        return Refuse();
     }
 
     if (isTaste)
     {
         Console.WriteLine("error: no 'item_vectors' table. This is not a taste-vectors export.");
         Console.WriteLine("       Run `build-taste-vectors.cs` and publish what it writes.");
-        return 1;
+        return Refuse();
     }
 
     var working = kind == "reco" ? "reco-graph.db" : "coread-graph.db";
     var tool = kind == "reco" ? "fetch-reco-graph.cs" : "fetch-coread-graph.cs";
     Console.WriteLine($"error: no 'pair' table. This looks like {working} (the fetcher's working");
     Console.WriteLine($"       state), not the export. Run `{tool} export` first.");
-    return 1;
+    return Refuse();
 }
 
 var problems = new List<string>();
@@ -249,7 +310,7 @@ if (isCohorts)
         if (!HasTable(table))
         {
             Console.WriteLine($"error: no '{table}' table. This is not a reader-cohort export.");
-            return 1;
+            return Refuse();
         }
     }
 
@@ -574,7 +635,7 @@ if (problems.Count > 0)
         Console.WriteLine($"  - {problem}");
     }
 
-    return 1;
+    return Refuse();
 }
 
 conn.Close();
@@ -589,6 +650,7 @@ var baseName = kind switch
     "cohorts" => "reader-cohorts",
     "ease" => "ease-table",
     "pageshare" => "page-share",
+    "pagesharefeel" => "page-share-feel",
     "feel" => "feel-vectors",
     _ => "taste-vectors",
 };
@@ -616,6 +678,7 @@ manifest["sizeBytes"] = new FileInfo(archivePath).Length;
 manifest["uncompressedBytes"] = new FileInfo(dbPath).Length;
 manifest["sha256"] = Sha256(archivePath);
 manifest["uncompressedSha256"] = Sha256(dbPath);
+File.Delete(dbPath);
 
 var manifestPath = Path.Combine(outDir, "manifest.json");
 File.WriteAllText(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

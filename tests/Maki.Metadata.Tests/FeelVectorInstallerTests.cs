@@ -82,6 +82,39 @@ public class FeelVectorInstallerTests : IDisposable
         Assert.Contains("only 10 vectors", Assert.Throws<InvalidOperationException>(() => FeelVectorInstaller.ValidateStaged(Build(rows: 10))).Message);
     }
 
+    [Theory]
+    [InlineData("CREATE TABLE reader_stats (reader INTEGER, series INTEGER)")]
+    [InlineData("CREATE VIEW extra AS SELECT id FROM item_vectors")]
+    public void RefusesAnythingPastItsTwoTables(string extra)
+    {
+        var path = Build(extraTable: extra);
+        var ex = Assert.Throws<InvalidOperationException>(() => FeelVectorInstaller.ValidateStaged(path));
+        Assert.Contains("more than 'item_vectors' and 'meta'", ex.Message);
+    }
+
+    [Fact]
+    public void AcceptsAnIndexOnItsOwnTable()
+    {
+        var path = Build(extraTable: "CREATE INDEX ix_scale ON item_vectors (scale)");
+        Assert.Equal(1200, FeelVectorInstaller.ValidateStaged(path));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(100000)]
+    public void RefusesAnImplausibleWidth(int dimensions)
+    {
+        var path = Build(dimensions: dimensions, vectorBytes: Math.Min(dimensions, 64));
+        var ex = Assert.Throws<InvalidOperationException>(() => FeelVectorInstaller.ValidateStaged(path));
+        Assert.Contains("dimensions, outside", ex.Message);
+    }
+
+    [Fact]
+    public void AcceptsTheBuiltWidth()
+    {
+        Assert.Equal(1200, FeelVectorInstaller.ValidateStaged(Build(dimensions: 256)));
+    }
+
     [Fact]
     public async Task InstallsValidArtifactAndRecordsTimestamp()
     {
@@ -169,7 +202,7 @@ public class FeelVectorInstallerTests : IDisposable
         {
             schemaVersion = 1,
             itemCount = 1200,
-            dimensions = 8,
+            dimensions = 16,
             trainedReaders = 50000,
             trainingFold = manifestFold,
             generatedAt = new DateTime(2026, 11, 29, 12, 0, 0, DateTimeKind.Utc),
@@ -183,8 +216,8 @@ public class FeelVectorInstallerTests : IDisposable
     }
 
     private string Build(
-        int rows = 1200, int? dimensions = 8, string trainingFold = "all", string? extraTable = null,
-        int vectorBytes = 8, int nullScaleRows = 0, int zeroScaleRows = 0, int nullVectorRows = 0)
+        int rows = 1200, int? dimensions = 16, string trainingFold = "all", string? extraTable = null,
+        int? vectorBytes = null, int nullScaleRows = 0, int zeroScaleRows = 0, int nullVectorRows = 0)
     {
         var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".db");
         using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
@@ -210,7 +243,7 @@ public class FeelVectorInstallerTests : IDisposable
                 ps.Value = i < nullScaleRows
                     ? DBNull.Value
                     : i < nullScaleRows + zeroScaleRows ? 0.0 : 0.01;
-                pv.Value = i < nullVectorRows ? DBNull.Value : new byte[vectorBytes];
+                pv.Value = i < nullVectorRows ? DBNull.Value : new byte[vectorBytes ?? dimensions ?? 16];
                 cmd.ExecuteNonQuery();
             }
 

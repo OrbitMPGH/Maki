@@ -208,6 +208,64 @@ public sealed class TasteLayer
 }
 
 /// <summary>
+/// An affine map from text cosines onto the feel scale: <c>Offset + Slope * text</c>, fitted so the
+/// mapped values have the mean and spread the feel cosines have over the same sample. It keeps a
+/// row with no feel vector rankable in a feel-space request: what carries over is how unusually
+/// close the row is in text, which is what fusion, the cosine floor and the avoid floor read.
+/// </summary>
+public readonly record struct SpaceMap(float Offset, float Slope)
+{
+    /// <summary>Rows (or row pairs) a map is measured on.</summary>
+    public const int SampleSize = 1024;
+
+    /// <summary>Below this many measurements a map says nothing and the identity stands.</summary>
+    public const int MinSample = 32;
+
+    public static SpaceMap Identity => new(0, 1);
+
+    public float Apply(float text) => Offset + (Slope * text);
+
+    /// <summary>Running sums for one map.</summary>
+    public sealed class Builder
+    {
+        private int _n;
+        private double _text;
+        private double _textSq;
+        private double _feel;
+        private double _feelSq;
+
+        public void Add(float text, float feel)
+        {
+            _n++;
+            _text += text;
+            _textSq += (double)text * text;
+            _feel += feel;
+            _feelSq += (double)feel * feel;
+        }
+
+        public SpaceMap Build()
+        {
+            if (_n < MinSample)
+            {
+                return Identity;
+            }
+
+            var textMean = _text / _n;
+            var feelMean = _feel / _n;
+            var textSd = Math.Sqrt(Math.Max(0, (_textSq / _n) - (textMean * textMean)));
+            var feelSd = Math.Sqrt(Math.Max(0, (_feelSq / _n) - (feelMean * feelMean)));
+            if (textSd < 1e-6)
+            {
+                return new SpaceMap((float)feelMean, 0);
+            }
+
+            var slope = feelSd / textSd;
+            return new SpaceMap((float)(feelMean - (slope * textMean)), (float)slope);
+        }
+    }
+}
+
+/// <summary>
 /// The whole embedding index, in memory, laid out for a linear scan: every candidate's vector
 /// int8-quantized into one flat array (<see cref="EmbeddingMath.Quantize"/>) plus the handful of
 /// dump columns the filters and the hybrid scorer need. Both natural-language search and the
@@ -602,16 +660,89 @@ public sealed class VectorIndex(
         return EmbeddingMath.QuantizedDot(query, queryScale, feel.VectorAt(row), feel.ScaleAt(row));
     }
 
-    /// <summary>Cosine between two rows' feel vectors, or text fallback when either is absent.</summary>
+    /// <summary>
+    /// Cosine between two rows in the feel space. When either row has no feel vector, their text
+    /// cosine mapped onto the feel scale (<see cref="TextToFeelPairMap"/>), so one MMR pass never
+    /// compares numbers from two spaces.
+    /// </summary>
     public float FeelCosineBetween(int rowA, int rowB)
     {
-        if (feel is null || !feel.Has(rowA) || !feel.Has(rowB))
+        if (feel is null)
         {
             return CosineBetween(rowA, rowB);
         }
 
+        if (!feel.Has(rowA) || !feel.Has(rowB))
+        {
+            return TextToFeelPairMap.Apply(CosineBetween(rowA, rowB));
+        }
+
         return EmbeddingMath.QuantizedDot(
             feel.VectorAt(rowA), feel.ScaleAt(rowA), feel.VectorAt(rowB), feel.ScaleAt(rowB));
+    }
+
+    /// <summary>True when the feel layer is loaded and every row carries a vector.</summary>
+    public bool FeelCoversEveryRow => feel is not null && feel.Covered >= ids.Length;
+
+    private SpaceMap? _textToFeelPairs;
+
+    /// <summary>
+    /// Maps a text cosine between two single titles onto the feel scale by matching mean and spread
+    /// over a fixed sample of row pairs that have both vectors. Identity when the layer is absent or
+    /// the sample is too small to say anything. Computed once per index.
+    /// </summary>
+    public SpaceMap TextToFeelPairMap => _textToFeelPairs ??= MeasurePairMap();
+
+    /// <summary>
+    /// Up to <paramref name="max"/> rows that carry a feel vector, spread evenly over the index.
+    /// Deterministic, so two requests on one index measure the same rows.
+    /// </summary>
+    public int[] FeelSampleRows(int max)
+    {
+        if (feel is null || max <= 0)
+        {
+            return [];
+        }
+
+        var step = Math.Max(1, ids.Length / max);
+        var rows = new List<int>(Math.Min(max, ids.Length));
+        for (var row = 0; row < ids.Length && rows.Count < max; row += step)
+        {
+            if (feel.Has(row))
+            {
+                rows.Add(row);
+            }
+        }
+
+        return [.. rows];
+    }
+
+    private SpaceMap MeasurePairMap()
+    {
+        var sample = FeelSampleRows(SpaceMap.SampleSize);
+        if (sample.Length < SpaceMap.MinSample)
+        {
+            return SpaceMap.Identity;
+        }
+
+        var stats = new SpaceMap.Builder();
+        var half = sample.Length / 2;
+        for (var i = 0; i < sample.Length; i++)
+        {
+            // Rows half the sample apart, so a pair is two unrelated titles rather than neighbours
+            // in id order.
+            var a = sample[i];
+            var b = sample[(i + half) % sample.Length];
+            if (a == b)
+            {
+                continue;
+            }
+
+            var feelCosine = EmbeddingMath.QuantizedDot(feel!.VectorAt(a), feel.ScaleAt(a), feel.VectorAt(b), feel.ScaleAt(b));
+            stats.Add(CosineBetween(a, b), feelCosine);
+        }
+
+        return stats.Build();
     }
 
     /// <summary>The row's feel vector as floats, or null if absent.</summary>

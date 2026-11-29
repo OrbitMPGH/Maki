@@ -51,6 +51,10 @@ public class SimilarSeriesServiceTests
 
         public override int VoteGraphGeneration => VoteGraph;
 
+        public long Generation;
+
+        public override long IndexGeneration => Interlocked.Read(ref Generation);
+
         public override async Task<IReadOnlyList<MangaBakaRecommendation>> GetSimilarAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
             int limit, RecommendationFilters? filters = null, double obscurity = 0,
@@ -267,6 +271,45 @@ public class SimilarSeriesServiceTests
         Assert.Equal(2, recommender.Calls);
     }
 
+    [Fact]
+    public async Task A_first_layer_install_recomputes_a_pool_cached_while_the_index_was_unloaded()
+    {
+        // Stamp stays null throughout: the index is idle-unloaded, so only the generation can say
+        // that feel or taste vectors arrived.
+        var recommender = new CountingRecommender();
+        var service = Service(recommender);
+
+        await service.GetAsync(1, ["safe"]);
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(1, recommender.Calls);
+
+        Interlocked.Increment(ref recommender.Generation);
+        await service.GetAsync(1, ["safe"]);
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+    }
+
+    [Fact]
+    public async Task A_layer_swapped_during_a_scan_leaves_that_scan_stale()
+    {
+        var recommender = new CountingRecommender { Gate = new TaskCompletionSource() };
+        var service = Service(recommender);
+
+        var first = service.GetAsync(1, ["safe"]);
+        while (Volatile.Read(ref recommender.Calls) == 0)
+        {
+            await Task.Delay(10);
+        }
+
+        Interlocked.Increment(ref recommender.Generation);
+        recommender.Gate.SetResult();
+        await first;
+
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+    }
     [Fact]
     public async Task Distinct_series_do_not_scan_the_index_all_at_once()
     {

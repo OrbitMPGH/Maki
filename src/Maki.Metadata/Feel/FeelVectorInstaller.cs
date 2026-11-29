@@ -75,6 +75,14 @@ public class FeelVectorInstaller(
     /// <summary>Sanity floor catching truncated or empty files.</summary>
     public const long MinItems = 1000;
 
+    /// <summary>
+    /// Bounds on the declared width. The built format is 256; anything outside these is a broken
+    /// or foreign file, and an absurd width would size the index layer from it.
+    /// </summary>
+    public const int MinDimensions = 16;
+
+    public const int MaxDimensions = 2048;
+
     public async Task<bool> IsEnabledAsync(CancellationToken ct = default) =>
         await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct) != "false";
 
@@ -145,15 +153,9 @@ public class FeelVectorInstaller(
             await DownloadAndDecompressAsync(client, manifest, staging, ct);
             var items = ValidateStaged(staging);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(options.DatabasePath)!);
-            SqliteConnection.ClearAllPools();
-            foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
-            {
-                File.Delete(sidecar);
-            }
-
-            File.Move(staging, options.DatabasePath, overwrite: true);
-            index.Invalidate();
+            // Under the index's build lock, after any running build drains: a build reads this
+            // file, and moving over it mid-read fails on Windows.
+            await index.ReplaceLayerAsync(staging, options.DatabasePath, ct);
 
             await settings.SetAsync(
                 SettingKeys.RecommendationsFeelVectorsGeneratedAt,
@@ -229,6 +231,24 @@ public class FeelVectorInstaller(
         conn.Open();
 
         ArtifactChecks.RefusePerUserTables(conn, "trainer's");
+
+        // The format has one exact shape. A table under any other name is refused rather than
+        // matched against the per-user names, which a new per-reader table would not carry.
+        using (var objects = conn.CreateCommand())
+        {
+            objects.CommandText = """
+                SELECT COALESCE(GROUP_CONCAT(type || ' ' || name, ', '), '') FROM sqlite_master
+                WHERE name NOT LIKE 'sqlite\_%' ESCAPE '\'
+                  AND NOT (type = 'table' AND name IN ('item_vectors', 'meta'))
+                  AND NOT (type = 'index' AND tbl_name IN ('item_vectors', 'meta'))
+                """;
+            if (objects.ExecuteScalar() is string { Length: > 0 } extra)
+            {
+                throw new InvalidOperationException(
+                    $"downloaded file holds more than 'item_vectors' and 'meta': {extra}");
+            }
+        }
+
         ArtifactChecks.RequireIntegrity(conn, "file");
 
         using (var shape = conn.CreateCommand())
@@ -260,6 +280,12 @@ public class FeelVectorInstaller(
                 || dimensions <= 0)
             {
                 throw new InvalidOperationException("downloaded file declares no usable dimension");
+            }
+
+            if (dimensions is < MinDimensions or > MaxDimensions)
+            {
+                throw new InvalidOperationException(
+                    $"downloaded file declares {dimensions} dimensions, outside {MinDimensions} to {MaxDimensions}");
             }
         }
 

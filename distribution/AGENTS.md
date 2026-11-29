@@ -23,7 +23,8 @@ Historical experiment write-ups, benchmark tables, and "measured and NOT shipped
   - `build-mu-graph.cs` (folds MangaUpdates columns from the **full** dump into `.artifacts/mu-edges.db`; refuses standard dump where those columns are NULL).
   - `build-taste-vectors.cs` (`--fold-out k/n`), `build-feel-vectors.py` (distills 256-dim feel vectors from text + tags + genres + type + year + publishers against co-read/reco pairs; inherits `trainingFold` from `coread-edges.db`), `build-ease-table.py` (`--pop-damp 0.35`), `build-page-share.py` (one `--picks` per shelf kind, CURRENT and COMPLETED, `--combine max`), `build-reader-cohorts.cs`, `build-embeddings.cs`.
 - **Packers & publishers**:
-  - `graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare>` and `publish-graph.ps1 -Graph reco|coread|taste|feel|cohorts|ease|pageshare|both|all` pack and publish artifacts. Tags are hardcoded per graph and must match `ReleaseTag` constants on the installers.
+  - `graph-artifact.cs <reco|coread|taste|feel|cohorts|ease|pageshare|pagesharefeel>` and `publish-graph.ps1 -Graph reco|coread|taste|feel|cohorts|ease|pageshare|pagesharefeel|both|all` pack and publish artifacts. Tags are hardcoded per graph and must match `ReleaseTag` constants on the installers (`pagesharefeel` is `PageShareInstaller.FeelReleaseTag`, `page-share-feel-latest`, packed from `<ArtifactsDir>\page-share-feel.db`).
+  - The packer never compresses its input as it stands: it writes a fresh standalone copy (`VACUUM INTO`, rollback journal) into the out dir, then checks, hashes and compresses that, so a table dropped in an uncheckpointed WAL transaction cannot ride along in the main file's bytes. A feel artifact may hold only `item_vectors` and `meta` (indexes on them allowed), in the packer and in `FeelVectorInstaller`. `python distribution/test-graph-artifact.py` is the regression for both (clean, extra table, WAL-only drop).
 
 ## Critical operational gotchas
 
@@ -33,9 +34,12 @@ Historical experiment write-ups, benchmark tables, and "measured and NOT shipped
 - **Privacy gates (non-negotiable)**: `coread-graph.db` holds millions of per-user reading rows (`user_entry`, `user_state`, `pending_user`) and must **never** leave the machine. `graph-artifact.cs` and `CoReadInstaller` refuse any file with those tables before shape checks, and `force` never bypasses it. Only `pair` and `meta` ship.
 - **SQLite NaN check**: always write `strength IS NULL OR NOT (strength > 0)`, never `strength <= 0` (SQLite stores NaN as NULL, which `<= 0` silently passes).
 - **Fold partitioning**: `UserFold.Of` (FNV-1a, not `HashCode.Combine`) is duplicated verbatim in `build-taste-vectors.cs` and `eval-reco-labels.cs` and **must stay byte-identical**. Never grade an artifact whose `meta.trainingFold` includes the evaluated fold.
+- **Shared files between parallel runs**: `--ease <path>` writes its `.weights` snapshot beside the table and the config dir gets a fresh `embeddings.vecindex` after every engine build. Give each parallel run its own config dir and its own copy of the EASE table, and never point either at the main `.artifacts/` or `.simulated/`.
 - **Locale pinning**: `eval-search.cs` pins `CultureInfo.InvariantCulture` so comma-locale machines do not emit uncomparable tables.
 - **Grader integrity & metrics**:
   - `eval-reco-labels.cs` force-disables the graded channel (`reco` kills vote graph, `coread` and `library` kill co-read).
+  - Feel vectors are trained on every co-read pair and on vote pairs with 2+ votes, so the harness forces them off (`forbidFeel`) on `--labels reco` and `--labels coread` in `single`/`small`, and in `library` without `--fold-users` (unless `--build-pages`). Those rows grade the text vectors. With `--fold-users` the fold guard refuses a feel build that saw the graded fold; pass a fold-limited one with `--feel-vectors <path>` (`run-reco-suite.ps1 -LibraryFeel`) instead of swapping the config dir's file. `mu`, `mu-human`, the judged panel and `--synthetic` keep them on.
+  - In `library` mode a taste or feel layer that does not record holding out the graded fold is left out of the evaluation index unless a ranking variant asks for it (then the fold guard refuses the run). The `--shelf-judged` anchor matcher and blind-spot lanes read loaded layers too, so a full-population file must not sit in the index of a fold-0 run whose variants switch both channels off.
   - Never read recall, nDCG, or diversity without `pop` (median popularity rank) and `--strata` (seed popularity strata). Read `--feel` on `single` and `small` (it saturates in `library` mode except franchise rate).
   - Grade fame/sameness changes on `CURRENT` (or `CURRENT,COMPLETED`) shelves too; `COMPLETED` shelves hide ongoing-hit crowding.
   - `--labels mu` (tag-derived) cannot grade tag changes; use `--labels mu-human`.
@@ -49,6 +53,26 @@ Historical experiment write-ups, benchmark tables, and "measured and NOT shipped
   - MAL has no working API; `fetch-reco-graph.cs` scrapes `manga/{id}/_/userrecs` with browser UA + gzip at 30 req/min. AniList and MAL votes are different units and are rescaled by per-provider p90 in `RecoGraphCache.ReadPairs`; `meta.providers` must be derived from actual edges, never hardcoded.
 - **Page-share twins and graded readers**: the eval's `--common` table must come from the engine being graded (a table from another engine's pages leaves the new engine's hubs undamped and fails `overlap`) and from readers outside the graded set on BOTH shelf kinds. The same AniList reader often has a CURRENT and a COMPLETED shelf: a CURRENT twin built from readers 501 to 1,500 held 54 of the first 500 COMPLETED readers, which the harness refuses unless `--common-unchecked` is passed. Build twins with `eval-overlap.py table` over both dumps (or `--graded-from`), never with `--common-unchecked`.
 - **Staggered artifact jobs**: startup jobs are staggered (prebuilt index, reco graph, co-read graph, taste vectors, feel vectors; taste and feel vectors run last because installing either invalidates `VectorIndexCache`).
+
+## Feel vectors and the avoid channel (2026-11-29, review round)
+
+Fold 0, fold-limited feel/taste/co-read/EASE (`cfg-f0*`), `library --negatives`, 400 readers, holdout 0.2, no page-share table, 95% paired bootstrap. Data in the reco-gemini artifacts folder, `round4\neg-dev` and `round4\neg-confirm`.
+
+| comparison | dev nDCG@40 | confirm nDCG@40 | `pop` |
+|---|---|---|---|
+| feel, rel-p12 at floor 0.45 vs feel, no avoid | +0.0006 [-0.0000, +0.0014] | +0.0006 [+0.0001, +0.0011] | 1602 / 1690 unchanged |
+| feel, `avoidnone12` vs feel, no avoid | -0.0112 [-0.0174, -0.0050] | not run | 1621 |
+| feel, floor 0.70 vs floor 0.45 | +0.0011 [+0.0002, +0.0020] | +0.0011 [+0.0003, +0.0019] | unchanged |
+| feel, floor 0.70 vs no avoid | +0.0017 [+0.0006, +0.0029] | +0.0017 [+0.0008, +0.0026] | unchanged |
+| text, rel-p12 vs text, no avoid | +0.0011 [+0.0004, +0.0020] | +0.0011 [+0.0006, +0.0017] | 1629 / 1688 |
+
+- Floors 0.20 and 0.30 tie 0.45 on dev; 0.60 sits between. 0.80 measured +0.0022 against no avoid on confirm but was added after dev was read, so it is not a candidate. `neg` (reported, not a gate) stays within 0.002 of the baseline in every row.
+- So `RecommenderTuning.FeelAvoidFloor` ships at 0.70 and `AvoidFloor` 0.45 stays for text requests. Feel cosines spread wider: over 400 sampled titles the nearest neighbour sits at 0.91 against 0.73 in text, the 100th at 0.81 against 0.64, and 0.45 is passed by 10% of all pairs against 35%. A re-run of `default` after the change reproduces the 0.70 row byte for byte.
+- `eval-reco.cs dial` on the `.simulated` library copy (126 seeds, N = 5 most popular carriers): at 0.70 Gyaru goes 20.0% to 10.0% of the top 40 (collateral 0.011, Jaccard 0.82), Ecchi, Tsundere and Cohabitation do not move their tag (Jaccard 0.95 to 1.00); at 0.45 Gyaru reaches 12.5%. N = 1 is a byte-identical no-op on all four tags at every floor. Text space for reference: Gyaru 15.0% to 12.5%, the other three unchanged.
+- `AttributionMargin` needed no feel value: `AttributionScale.PoolRelative` reads it against the pool's own distribution.
+- `library --next` and the rail checks pass no avoided titles, so this changes none of the gate numbers in the PR.
+
+Partial feel coverage (`FeelBridge`): with the newest 5% of series removed from a fold-0 feel file (`--feel-vectors`), the shipped configuration still passes every gate against the text engine on dev (COMPLETED wantN +0.0036 [+0.0007, +0.0065], CURRENT +0.0063 [+0.0035, +0.0092]); against full coverage it loses a little (COMPLETED wantN niche -0.0018 [-0.0041, -0.0000], `overlap` up by under 0.05 points on both). The old behaviour (exact 0 for those rows) was not graded.
 
 ## Experiment history
 

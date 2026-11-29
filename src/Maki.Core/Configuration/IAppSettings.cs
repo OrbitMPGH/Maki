@@ -883,6 +883,12 @@ public static class SettingKeys
     /// <summary>The installer's record of what it put on disk, as for the EASE table.</summary>
     public const string RecommendationsPageShareGeneratedAt = "recommendations.pagesharegeneratedat";
 
+    /// <summary>Manifest the feel engine's page-share table is downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsPageShareFeelUrl = "recommendations.pagesharefeelurl";
+
+    /// <summary>The installer's record of when the installed feel-engine page-share table was generated.</summary>
+    public const string RecommendationsPageShareFeelGeneratedAt = "recommendations.pagesharefeelgeneratedat";
+
     /// <summary>Manifest URL for the published co-read graph. Same trust caveat as
     /// <see cref="RecommendationsCoGraphUrl"/>.</summary>
     public const string RecommendationsCoReadUrl = "recommendations.coreadurl";

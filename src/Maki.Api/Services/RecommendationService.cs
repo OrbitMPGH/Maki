@@ -60,7 +60,9 @@ public class RecommendationService(
     ILogger<RecommendationService> logger,
     KnownTitleTuning? knownTitles = null,
     Maki.Metadata.PageShare.PageShareCache? pageShareCache = null,
-    Maki.Metadata.Ease.EaseCache? easeCache = null)
+    Maki.Metadata.Ease.EaseCache? easeCache = null,
+    Maki.Metadata.Feel.FeelVectorOptions? feelOptions = null,
+    Maki.Metadata.PageShare.FeelPageShare? feelPageShare = null)
 {
     private readonly KnownTitleTuning _known = knownTitles ?? KnownTitleTuning.Default;
 
@@ -252,7 +254,14 @@ public class RecommendationService(
         // The table's generation, not just the switch: a pool built before the first download (or
         // against a replaced table) must not be served for twelve hours, and the pool version
         // derived from this key tells a reader paging the old pool to start over.
-        var pageShareKey = pageShare ? $"1.{pageShareCache?.Generation ?? 0}" : "0";
+        var pageShareKey = pageShare ? $"1.{pageShareCache?.Generation ?? 0}.{feelPageShare?.Cache.Generation ?? 0}" : "0";
+        // The feel file's stamp for the same reason: installing it changes every pool's ranking.
+        var feelKey = feelVectors ? $"1.{FeelArtifactStamp()}" : "0";
+        // Read before the build, like every part of the key: a taste or feel install (or an index
+        // swap) that lands while the pool builds bumps it, so the pool is stored under the old
+        // value and the next request misses. Unlike the index stamp it is readable while the index
+        // is idle-unloaded.
+        var indexGeneration = semantic.IndexGeneration;
         // Keyed on the inputs, not on who asked. The seed list already carries everything personal
         // that reaches the pool (root-folder visibility, the content ceiling and ignored sources
         // all narrow it before it gets here), so two readers with the same seeds want the same
@@ -281,7 +290,7 @@ public class RecommendationService(
                       $"|o:{request.Obscurity:F2}|d:{request.Diversity:F2}|w:{weightKey}" +
                       $"|g:{(coGraph ? 1 : 0)}|c:{(coRead ? 1 : 0)}|t:{(tasteVectors ? 1 : 0)}" +
                       $"|e:{(ease ? $"1.{easeCache?.Generation ?? 0}" : "0")}|p:{pageShareKey}|a:{avoidKey}|k:{demoteKey}|x:{knownKey}" +
-                      $"|l:{(lanes ? 1 : 0)}|f:{(feelVectors ? 1 : 0)}";
+                      $"|l:{(lanes ? 1 : 0)}|f:{feelKey}|ix:{indexGeneration}";
 
         var forceRestart = false;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -809,6 +818,23 @@ public class RecommendationService(
     {
         var value = await settings.GetAsync(SettingKeys.RecommendationsFeelVectors, ct);
         return !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The installed feel file's write time and length, or "none". Read from the file rather than
+    /// <see cref="VectorIndexCache.Stamp"/>, which is null whenever the index is idle-unloaded and
+    /// would change the key on every reload.
+    /// </summary>
+    private string FeelArtifactStamp()
+    {
+        var path = feelOptions?.DatabasePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return "none";
+        }
+
+        var file = new FileInfo(path);
+        return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}.{file.Length}" : "none";
     }
 
     private static string FilterKey(RecommendationFilters f) =>

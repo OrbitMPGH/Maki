@@ -69,6 +69,9 @@ public sealed class VectorIndexCache(
 
     /// <summary>Test hook: runs after a build finishes reading and before it is published.</summary>
     internal Action? AfterBuildForTest { get; set; }
+
+    /// <summary>Test hook: runs while a build holds a layer file ("behavioural" or "feel") open.</summary>
+    internal Action<string>? DuringLayerReadForTest { get; set; }
     private readonly SharedBuild<Loaded> _builds = new();
     private int _warming;
     private volatile bool _scanning;
@@ -257,6 +260,48 @@ public sealed class VectorIndexCache(
         }
 
         logger.LogDebug("Search vector index invalidated");
+    }
+
+    /// <summary>
+    /// Bumped by every invalidation and swap. Readable whether or not an index is loaded, so a pool
+    /// cache can capture it before a scan and treat a later value as "built before an artifact
+    /// changed", which <see cref="Stamp"/> (null while idle-unloaded) cannot say.
+    /// </summary>
+    public long Generation => Interlocked.Read(ref _generation);
+
+    /// <summary>
+    /// Moves a staged taste or feel layer file over <paramref name="livePath"/> and drops the cached
+    /// index, under the build lock and after draining any running build. A build reads the layer
+    /// file through <c>LoadLayer</c>; replacing it mid-read fails on Windows (the file is open) and
+    /// elsewhere hands that build a half-old layer.
+    /// </summary>
+    public async Task ReplaceLayerAsync(string stagedPath, string livePath, CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct);
+        try
+        {
+            await _builds.DrainAsync();
+            Directory.CreateDirectory(Path.GetDirectoryName(livePath)!);
+            SqliteConnection.ClearAllPools();
+            foreach (var sidecar in new[] { livePath + "-wal", livePath + "-shm" })
+            {
+                File.Delete(sidecar);
+            }
+
+            File.Move(stagedPath, livePath, overwrite: true);
+            lock (_publish)
+            {
+                _generation++;
+                _loaded = null;
+                DeleteSnapshot();
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
+
+        logger.LogDebug("Replaced {Path} and invalidated the search vector index", livePath);
     }
 
     /// <summary>
@@ -736,9 +781,14 @@ public sealed class VectorIndexCache(
                 contentRatingIdx, [], startDays),
             typeIds, statusIds, genreIds, authorsById, contentRatingIds,
             LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
-            LoadLayer(ids, FeelDatabasePath(), "feel"));
+            LoadLayer(ids, FeelDatabasePath(), FeelLabel));
         return (Assemble(parts, conn), parts, key);
     }
+
+    private const string FeelLabel = "feel";
+
+    /// <summary>Below this share of index rows with a feel vector, the build says so as a warning.</summary>
+    private const double FeelCoverageWarning = 0.98;
 
     private string? FeelDatabasePath()
     {
@@ -985,6 +1035,7 @@ public sealed class VectorIndexCache(
         {
             using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
             conn.Open();
+            DuringLayerReadForTest?.Invoke(label);
 
             int dimensions;
             using (var meta = conn.CreateCommand())
@@ -1053,9 +1104,18 @@ public sealed class VectorIndexCache(
                 Array.Resize(ref scales, covered);
             }
 
+            var share = ids.Length == 0 ? 0 : (double)covered / ids.Length;
             logger.LogInformation(
-                "Loaded {Label} vectors: {Covered} of {Rows} rows ({Percent:P0}), {Dim} dims",
-                label, covered, ids.Length, ids.Length == 0 ? 0 : (double)covered / ids.Length, dimensions);
+                "Loaded {Label} vectors: {Covered} of {Rows} index rows ({Percent:P1}), {Dim} dims",
+                label, covered, ids.Length, share, dimensions);
+            if (label == FeelLabel && covered > 0 && share < FeelCoverageWarning)
+            {
+                // Rows past the file are newer than it. They still rank, on their text vectors
+                // mapped onto the feel scale (SemanticRecommender.FeelBridge), until it is rebuilt.
+                logger.LogWarning(
+                    "Feel vectors cover {Percent:P1} of the index; {Missing} series rank on text vectors until feel-vectors-latest is rebuilt",
+                    share, ids.Length - covered);
+            }
 
             return covered == 0 ? null : new TasteLayer(slots, data, scales, dimensions);
         }

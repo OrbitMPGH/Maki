@@ -76,6 +76,31 @@ public class PageShareTests : IDisposable
     }
 
     [Fact]
+    public async Task TheFeelTable_IsPolledOnItsOwnTag_AndRecordedApart()
+    {
+        // Installs that predate feel vectors poll page-share-latest and run the text engine, so the
+        // feel engine's table must never be published there.
+        Publish(Build());
+        var feelPath = Path.Combine(_dir, "page-share-feel.db");
+        var options = new PageShareOptions(feelPath, _dir, Feel: true);
+        var cache = new PageShareCache(options, NullLogger<PageShareCache>.Instance);
+        var installer = new PageShareInstaller(
+            new StubHttpClientFactory(_handler), options, cache, _settings, NullLogger<PageShareInstaller>.Instance);
+
+        var result = await installer.InstallAsync(ct: CancellationToken.None);
+
+        Assert.True(result.Installed, result.Reason);
+        Assert.Equal(PageShareInstaller.FeelReleaseTag, installer.Tag);
+        Assert.Contains(_handler.Urls, url => url.Contains("/page-share-feel-latest/manifest.json", StringComparison.Ordinal));
+        Assert.DoesNotContain(_handler.Urls, url => url.Contains("/page-share-latest/", StringComparison.Ordinal));
+        Assert.NotNull(_settings.Values.GetValueOrDefault(SettingKeys.RecommendationsPageShareFeelGeneratedAt));
+        Assert.Null(_settings.Values.GetValueOrDefault(SettingKeys.RecommendationsPageShareGeneratedAt));
+        Assert.True(File.Exists(feelPath));
+        Assert.False(File.Exists(_tablePath));
+        Assert.NotNull(await cache.GetAsync());
+    }
+
+    [Fact]
     public async Task TheKillSwitch_StopsTheDownload_BeforeAnyRequest()
     {
         Publish(Build());
@@ -260,9 +285,16 @@ public class PageShareTests : IDisposable
 
         public int Requests;
 
+        public readonly List<string> Urls = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Requests);
+            lock (Urls)
+            {
+                Urls.Add(request.RequestUri!.AbsoluteUri);
+            }
+
             var body = request.RequestUri!.AbsoluteUri.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? Manifest : Artifact;
             return Task.FromResult(body is null
                 ? new HttpResponseMessage(HttpStatusCode.NotFound)

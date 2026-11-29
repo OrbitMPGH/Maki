@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Exports, validates and (optionally) publishes the crowd graphs Maki's recommendation engine
   reads, so users get each channel in a download instead of a fetch measured in days.
@@ -25,6 +25,11 @@
              Built by hand first (the eval harness writes the pages, build-page-share.py turns
              them into the table; see that script's header), so this kind only packs and publishes
              what is at <ArtifactsDir>\page-share.db. Same two refusals as ease.
+
+    pagesharefeel - page-share-feel.db, the same table built from the feel-vector engine's pages,
+             on its own tag (page-share-feel-latest) so installs that predate feel vectors, which poll
+             page-share-latest and run the text engine, never take it. Packs
+             <ArtifactsDir>\page-share-feel.db.
 
   Three steps per graph, all inside the git-ignored .artifacts folder:
 
@@ -77,7 +82,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "both", "all")]
+  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "both", "all")]
   [string]$Graph = "both",
   [string]$ArtifactsDir = "",
   [long]$MinPairs = 0,
@@ -170,6 +175,17 @@ $profiles = @{
     PackOnly   = $true
     MinPairs   = 1000
     Notes      = "How often each series lands on a reader's Recommended page, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+  }
+  pagesharefeel = [pscustomobject]@{
+    Name       = "pagesharefeel"
+    Label      = "Page-share table (feel vectors)"
+    Tag        = "page-share-feel-latest"
+    Fetcher    = "build-page-share.py"
+    WorkingDb  = ""
+    ExportDb   = "page-share-feel.db"
+    PackOnly   = $true
+    MinPairs   = 1000
+    Notes      = "How often each series lands on a reader's Recommended page, measured over the feel-vector engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations when feel vectors are on. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"
@@ -318,6 +334,8 @@ foreach ($g in $selected) {
     "$($manifest.pairCount) pairs over $($manifest.seriesCount) series"
   } elseif ($manifest.PSObject.Properties.Name -contains "weightCount") {
     "$($manifest.weightCount) weights over $($manifest.itemCount) seeds, $($manifest.trainedReaders) readers"
+  } elseif ($manifest.PSObject.Properties.Name -contains "rowCount") {
+    "$($manifest.rowCount) series from $($manifest.readers) pages"
   } elseif ($manifest.PSObject.Properties.Name -contains "cohortItemCount") {
     "$($manifest.cohortItemCount) cohort rows over $($manifest.itemCount) series, $($manifest.cohortCount) cohorts"
   } else {

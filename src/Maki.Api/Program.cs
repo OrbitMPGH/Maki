@@ -325,6 +325,19 @@ try
         client.Timeout = TimeSpan.FromMinutes(5);
     });
     builder.Services.AddSingleton<Maki.Metadata.PageShare.PageShareInstaller>();
+    // The feel engine's table, on its own tag so installs that predate feel vectors never take it.
+    builder.Services.AddSingleton(sp =>
+    {
+        var feelOptions = new Maki.Metadata.PageShare.PageShareOptions(paths.PageShareFeelDbPath, paths.CacheDir, Feel: true);
+        var feelCache = new Maki.Metadata.PageShare.PageShareCache(
+            feelOptions, sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareCache>>());
+        return new Maki.Metadata.PageShare.FeelPageShare(
+            feelCache,
+            new Maki.Metadata.PageShare.PageShareInstaller(
+                sp.GetRequiredService<IHttpClientFactory>(), feelOptions, feelCache,
+                sp.GetRequiredService<IAppSettings>(),
+                sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareInstaller>>()));
+    });
 
     // Reader cohorts. Its own cache rather than a layer inside VectorIndexCache, because nothing
     // here is scanned per catalogue row: placement is one lookup per series the reader finished.

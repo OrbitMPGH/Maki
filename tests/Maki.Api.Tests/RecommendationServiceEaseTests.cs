@@ -41,6 +41,10 @@ public class RecommendationServiceEaseTests : IDisposable
         public readonly List<bool?> SeenFeel = [];
         public readonly List<IReadOnlyDictionary<long, double>?> SeenWeights = [];
 
+        public long Generation;
+
+        public override long IndexGeneration => Generation;
+
         public override bool IsReady() => true;
 
         public override Task<IReadOnlyDictionary<long, int>> FranchisesAsync(
@@ -161,6 +165,51 @@ public class RecommendationServiceEaseTests : IDisposable
         Assert.Equal([null, false], recommender.SeenFeel);
     }
 
+    [Fact]
+    public async Task Installing_feel_vectors_misses_a_pool_built_before_them()
+    {
+        SeedLibrary(101, 202);
+        var dir = Directory.CreateTempSubdirectory("maki-feel-key-");
+        try
+        {
+            var feelPath = Path.Combine(dir.FullName, "feel-vectors.db");
+            var recommender = new CapturingRecommender([Pick(77)]);
+            var settings = new FakeAppSettings();
+            var service = new RecommendationService(
+                _db.ScopeFactory(), new EmptyStore(), recommender,
+                new SeedWeightService(new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings),
+                settings, NullLogger<RecommendationService>.Instance,
+                feelOptions: new Maki.Metadata.Feel.FeelVectorOptions(feelPath, dir.FullName));
+
+            var before = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            var cached = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+            await File.WriteAllBytesAsync(feelPath, [1, 2, 3]);
+            var after = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+            Assert.Equal(2, recommender.SeenFeel.Count);
+            Assert.Equal(before.PoolVersion, cached.PoolVersion);
+            Assert.NotEqual(before.PoolVersion, after.PoolVersion);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_layer_install_or_index_swap_misses_the_cached_pool()
+    {
+        SeedLibrary(101, 202);
+        var recommender = new CapturingRecommender([Pick(77)]);
+        var service = Service(recommender, new FakeAppSettings());
+
+        var before = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+        recommender.Generation++;
+        var after = await service.GetAsync(new RecommendationRequest(), new TestCurrentUser(1));
+
+        Assert.Equal(2, recommender.SeenFeel.Count);
+        Assert.NotEqual(before.PoolVersion, after.PoolVersion);
+    }
     [Fact]
     public async Task Side_tastes_are_topped_up_on_the_whole_shelf_page_only_and_that_is_its_own_pool()
     {
