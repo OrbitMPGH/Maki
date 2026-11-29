@@ -15,16 +15,24 @@ export interface ToastData {
   loading?: boolean
   /** Milliseconds on screen, or false to stay until dismissed. */
   autoClose?: number | false
+  /**
+   * The toast holds a control someone may need, such as Undo. It stays at least `ACTION_DURATION`,
+   * since a keyboard or screen reader user first has to hear it and then reach it (Alt+T).
+   */
+  withAction?: boolean
   withCloseButton?: boolean
   /** Runs however the toast goes: its close button, a swipe, or `hide`. Not on timing out. */
   onClose?: () => void
 }
 
 const TOAST_DURATION = 6000
+const ACTION_DURATION = 30_000
 
 // Sonner numbers toasts with no id itself, and `hide` takes the string `show` returned, which would
 // never match a numeric id. Every toast gets a string one here instead.
 let nextId = 0
+
+const ERROR_TONES = new Set(['var(--danger)'])
 
 const TONE_ICONS: Record<string, Icon> = {
   'var(--ok)': IconCircleCheck,
@@ -37,15 +45,21 @@ const TONE_ICONS: Record<string, Icon> = {
  * Mantine's Notification draws each toast, so a toast keeps Maki's look and theme.css styles it as
  * before. Every toast carries an icon in its tone: without one Mantine draws a coloured bar down
  * the left edge.
+ *
+ * Sonner's list is already a polite live region, so only an error keeps Mantine's `role="alert"`;
+ * the rest would otherwise interrupt a screen reader the way an error does.
  */
 function show(data: ToastData): string {
   const Tone = TONE_ICONS[data.color ?? ''] ?? IconInfoCircle
   const icon = data.loading ? undefined : (data.icon ?? <Tone size={18} />)
   const id = data.id ?? `toast-${++nextId}`
+  const timed = data.autoClose ?? TOAST_DURATION
+  const duration = timed === false ? Infinity : data.withAction ? Math.max(timed, ACTION_DURATION) : timed
   toast.custom(
       (toastId) => (
           <Notification
               className="maki-toast"
+              role={ERROR_TONES.has(data.color ?? '') ? 'alert' : 'presentation'}
               title={data.title}
               color={data.color}
               icon={icon}
@@ -58,7 +72,7 @@ function show(data: ToastData): string {
       ),
       {
         id,
-        duration: data.autoClose === false ? Infinity : (data.autoClose ?? TOAST_DURATION),
+        duration,
         onDismiss: data.onClose,
       },
   )

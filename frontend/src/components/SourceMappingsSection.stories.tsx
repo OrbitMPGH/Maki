@@ -174,7 +174,7 @@ export const SourceSwitchedOffGlobally: Story = {
 
 export const RemoveAsksForCleanup: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const buttons = await canvas.findAllByRole('button', { name: 'Remove mapping' })
+    const buttons = await canvas.findAllByRole('button', { name: /^Remove mapping/ })
     await userEvent.click(buttons[0])
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
     await waitFor(() => expect(dialog).toHaveTextContent(/Remove/))

@@ -1,4 +1,4 @@
-import { ActionIcon, Divider, Group, Progress, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Divider, Group, Progress, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import {
   IconArrowLeft,
   IconBookmark,
@@ -562,9 +562,9 @@ export default function ReaderToolbar({
                     w="2ch"
                     ta="center"
                     style={{ fontVariantNumeric: 'tabular-nums' }}
-                    aria-label={t`Speed ${autoScroll.level} of ${AUTO_SCROLL_MAX}`}
                   >
-                    {autoScroll.level}
+                    <span aria-hidden>{autoScroll.level}</span>
+                    <VisuallyHidden>{t`Speed ${autoScroll.level} of ${AUTO_SCROLL_MAX}`}</VisuallyHidden>
                   </Text>
                   <Tooltip label={withKey(t`Faster`, 'reader.autoScrollFaster')} withArrow zIndex={OVERLAY_Z}>
                     <ActionIcon

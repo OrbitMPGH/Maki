@@ -23,7 +23,7 @@ const noRequests = http.get(api('/requests'), () => HttpResponse.json([]))
 export const PendingQueue: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Starlit Ferry')).toBeVisible()
-    await waitFor(() => expect((canvas.getAllByRole('button', { name: 'Approve' })).length).toBeGreaterThan(1))
+    await waitFor(() => expect((canvas.getAllByRole('button', { name: /^Approve / })).length).toBeGreaterThan(1))
     await expect(await canvas.findByText('Adjusted by Maki, asked for all chapters')).toBeVisible()
     await expect(await canvas.findByText('Ch. 151–203')).toBeVisible()
   },
@@ -34,7 +34,7 @@ export const ResolvedTab: Story = {
     await userEvent.click(await canvas.findByRole('tab', { name: 'Resolved' }))
     await expect(await canvas.findByText('Approved by Maki, queued 11 chapters')).toBeVisible()
     await expect(await canvas.findByText('Rejected by Maki. Not available from any enabled source')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: /^Approve / })).not.toBeInTheDocument()
   },
 }
 
@@ -48,7 +48,7 @@ export const AllTab: Story = {
 
 export const ApproveNewSeries: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Approve' }))[0])
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Approve / }))[0])
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Approve request' })
     // The folder list can land after the dialog opens, so pick one explicitly.
@@ -61,7 +61,7 @@ export const ApproveNewSeries: Story = {
 
 export const ApproveChapterRequest: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Approve' }))[1])
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Approve / }))[1])
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Approve request' })
     await expect(within(dialog).queryByRole('combobox', { name: 'Root folder' })).not.toBeInTheDocument()
@@ -74,7 +74,7 @@ export const ApproveFails: Story = {
     msw: [http.post(api('/requests/:id/approve'), () => failWith(409, 'This request was already handled by someone else'))],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Approve' }))[1])
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Approve / }))[1])
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Approve request' })
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Approve and queue' }))
@@ -100,7 +100,7 @@ export const ApproveArchivedSeries: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Approve' }))[1])
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Approve / }))[1])
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Approve request' })
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Approve and queue' }))
@@ -113,7 +113,7 @@ export const ApproveArchivedSeries: Story = {
 
 export const RejectWithNote: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Reject' }))[0])
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Reject / }))[0])
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Reject request' })
     await userEvent.type(await within(dialog).findByLabelText('Reason (optional)'), 'Not something we host')
@@ -136,7 +136,7 @@ export const EditChapterRange: Story = {
 
 export const DeleteConfirm: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Remove request' }))[0])
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^(Delete|Cancel) request for / }))[0])
     const body = within(canvasElement.ownerDocument.body)
     const dialog = await body.findByRole('dialog', { name: 'Delete this request?' })
     await waitFor(() => expect(within(dialog).getByText("The request for Starlit Ferry is removed. This can't be undone.")).toBeVisible())
@@ -174,9 +174,9 @@ export const ReaderOwnRequests: Story = {
   parameters: { auth: 'reader', msw: [readerRequests] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Starlit Ferry')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: /^Approve / })).not.toBeInTheDocument()
     await expect(canvas.queryByRole('button', { name: /Edit request for/ })).not.toBeInTheDocument()
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Remove request' }).length).toBeGreaterThan(0))
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^(Delete|Cancel) request for / }).length).toBeGreaterThan(0))
   },
 }
 
@@ -185,7 +185,7 @@ export const ReaderResolvedRequests: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('tab', { name: 'Resolved' }))
     await expect(await canvas.findByText('Approved by Maki, queued 11 chapters')).toBeVisible()
-    await waitFor(() => expect(canvas.queryByRole('button', { name: 'Remove request' })).not.toBeInTheDocument())
+    await waitFor(() => expect(canvas.queryByRole('button', { name: /^(Delete|Cancel) request for / })).not.toBeInTheDocument())
   },
 }
 

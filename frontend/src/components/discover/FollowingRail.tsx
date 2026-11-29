@@ -143,7 +143,7 @@ function FollowingManager({
               const name = c.name
               return (
                 <div key={`${c.role ?? ''}/${name}`} className="modal-list-row">
-                  <Anchor component={Link} to={creatorHref(c)} onClick={onClose} size="sm" fw={600} style={{ flex: 1, minWidth: 0 }}>
+                  <Anchor component={Link} to={creatorHref(c)} onClick={onClose} underline="hover" size="sm" fw={600} style={{ flex: 1, minWidth: 0 }}>
                     {name}
                   </Anchor>
                   {c.role && <TagChip size="sm" style={{ flex: 'none' }}>{renderLabel(CREDIT_ROLE_LABELS[c.role] ?? c.role)}</TagChip>}

@@ -215,6 +215,29 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
    No Cyrillic or CJK in Bricolage, so those titles fall through to Onest. */
 .series-hero-title,
 .page-header .mantine-Title-root,
+/* lib/announce.ts: the shared polite live region, read by screen readers and never seen. */
+.sr-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Six boxes at Mantine's 36px plus gaps are wider than the card body at 320px; let them share
+   the width instead of clipping. */
+.auth-pin {
+  width: 100%;
+  max-width: calc(6 * var(--pin-input-size) + 5 * var(--mantine-spacing-sm));
+}
+.auth-pin .mantine-PinInput-pinInput {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: var(--pin-input-size);
+}
+.auth-pin .mantine-PinInput-input {
+  width: 100%;
+}
 .auth-panel-title,
 .empty-state--page .empty-state-title,
 .brand-wordmark {
@@ -717,6 +740,13 @@ body {
   --switch-bg: color-mix(in srgb, var(--ink-4) 12%, transparent);
   --switch-thumb-bg: var(--ink-4);
   box-shadow: inset 0 0 0 1px var(--border-control);
+}
+/* An empty box or ring has only its edge to show where it is, and Mantine's grey reads about 1.3:1
+   on a card. The control edge clears 3:1 on every ground (WCAG 1.4.11). */
+.mantine-Checkbox-input:not(:checked, :disabled, [data-error]),
+.mantine-Radio-radio:not(:checked, :disabled, [data-error]),
+.mantine-Chip-label[data-variant='outline']:not([data-checked], [data-disabled]) {
+  border-color: var(--border-control);
 }
 /* Switch and Checkbox animate in their own stylesheet at 100 to 150ms on the stock `ease`; put them
    on the house curve and scale like everything else. Collapse, SegmentedControl and the toasts take
@@ -2543,6 +2573,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 .tip[data-open] {
   opacity: 1;
+  /* Hoverable while shown, so the pointer can rest on the text (WCAG 1.4.13). */
+  pointer-events: auto;
 }
 [data-mantine-color-scheme='dark'] .tip {
   background: var(--mantine-color-gray-2);
@@ -22661,5 +22693,78 @@ button.shortlist-title:hover {
   .reading-card:active > .cover-card,
   .continue-hero-poster:active {
     transform: scale(0.97);
+  }
+}
+
+/* --- Forced colours (Windows High Contrast) --------------------------------
+   The system replaces author backgrounds and drops box-shadows, so every state drawn with a fill or
+   a shadow alone vanishes. These put the state back in system colours. `forced-color-adjust: none`
+   stays on the few elements whose fill is the state itself. */
+@media (forced-colors: active) {
+  .row-check[data-checked='true'],
+  .cover-check[data-checked],
+  .drill-choice[data-checked] .drill-box,
+  .mantine-Checkbox-input:checked,
+  .mantine-Radio-radio:checked {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .row-check[data-checked='true']::after,
+  .cover-check[data-checked]::after {
+    background: HighlightText;
+  }
+  .mantine-Checkbox-icon,
+  .mantine-Radio-icon {
+    color: HighlightText;
+  }
+  .mantine-Switch-track {
+    border: 1px solid CanvasText;
+  }
+  .mantine-Switch-thumb {
+    border: 1px solid CanvasText;
+  }
+  .mantine-Switch-input:checked + .mantine-Switch-track {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .mantine-Switch-input:checked + .mantine-Switch-track .mantine-Switch-thumb {
+    forced-color-adjust: none;
+    background: HighlightText;
+  }
+  .nav-link[data-active='true'],
+  .app-header-link[data-active='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .ground-tile[data-active] .ground-tile-screen,
+  .setup-swatch[data-active] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .mantine-Modal-content,
+  .mantine-Drawer-content,
+  .mantine-Popover-dropdown,
+  .mantine-Menu-dropdown,
+  .mantine-Tooltip-tooltip,
+  .tip,
+  .maki-toast {
+    border: 1px solid CanvasText;
+  }
+  .pc-compare-divider:focus-visible .pc-compare-handle {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .cover-bar,
+  .mantine-Progress-root {
+    border: 1px solid CanvasText;
+  }
+  .cover-bar-fill,
+  .cover-bar-read,
+  .mantine-Progress-section {
+    forced-color-adjust: none;
+    background: Highlight;
   }
 }

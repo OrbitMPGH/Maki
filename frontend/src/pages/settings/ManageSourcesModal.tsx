@@ -51,6 +51,8 @@ import { COMMON_LANGUAGES, LANGUAGE_CODE, MIXED_LANGUAGE } from './sourceLanguag
 import { MetaList } from '../../components/ui/MetaList'
 import { GlobalScanlationGroupsModal } from '../../components/ScanlationGroupsModal'
 import { Callout } from '../../components/ui/Callout'
+import { announce } from '../../lib/announce'
+import { useReorderFocus } from '../../lib/reorder'
 
 type StateFilter = 'all' | 'on' | 'off'
 export type ProviderFilter = 'builtin' | 'suwayomi' | 'custom'
@@ -261,6 +263,7 @@ function PriorityRail({ items, onChange, labelOf }: {
   labelOf: (name: string) => string
 }) {
   const { t } = useLingui()
+  const moveButton = useReorderFocus()
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [rowHeight, setRowHeight] = useState(0)
@@ -286,12 +289,15 @@ function PriorityRail({ items, onChange, labelOf }: {
     setHover(null)
   }
 
-  function move(index: number, by: number) {
+  function move(index: number, by: number, label: string) {
     const to = index + by
     if (to < 0 || to >= items.length) return
     const next = [...items]
     ;[next[index], next[to]] = [next[to], next[index]]
     onChange(next)
+    const position = to + 1
+    const total = next.length
+    announce(t`${label} moved to position ${position} of ${total}`)
   }
 
   if (items.length === 0) {
@@ -344,16 +350,16 @@ function PriorityRail({ items, onChange, labelOf }: {
             <span className="source-rail-name">{label}</span>
             <span className="source-rail-moves">
               <ActionIcon
-                variant="subtle" color="var(--neutral)" size="sm" disabled={i === 0}
+                variant="subtle" color="var(--neutral)" size="sm"
                 aria-label={t`Move ${label} up`}
-                onClick={() => move(i, -1)}
+                {...moveButton(`${name}:up`, i === 0, () => move(i, -1, label))}
               >
                 <IconChevronUp size={16} />
               </ActionIcon>
               <ActionIcon
-                variant="subtle" color="var(--neutral)" size="sm" disabled={i === items.length - 1}
+                variant="subtle" color="var(--neutral)" size="sm"
                 aria-label={t`Move ${label} down`}
-                onClick={() => move(i, 1)}
+                {...moveButton(`${name}:down`, i === items.length - 1, () => move(i, 1, label))}
               >
                 <IconChevronDown size={16} />
               </ActionIcon>

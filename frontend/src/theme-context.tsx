@@ -318,6 +318,7 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
       previousPage: _(msg`Previous page`),
       nextPage: _(msg`Next page`),
       lastPage: _(msg`Last page`),
+      showPassword: _(msg`Show password`),
     }),
     [_],
   )

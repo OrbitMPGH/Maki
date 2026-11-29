@@ -1339,6 +1339,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         const name = f.name
         const toastId = notifications.show({
           autoClose: 8000,
+          withAction: true,
           message: (
             <Group gap="xs" wrap="nowrap" justify="space-between">
               <Text size="sm">
@@ -1639,6 +1640,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             const toastId = notifications.show({
               color: 'var(--ok)',
               autoClose: removeFiles ? 4000 : 8000,
+              withAction: !removeFiles,
               message: (
                 <Group gap="xs" wrap="nowrap" justify="space-between">
                   <Text size="sm">

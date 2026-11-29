@@ -35,7 +35,7 @@ export const UserList: Story = {
     await expect(await canvas.findByText('Disabled')).toBeVisible()
     await expect(await canvas.findByText('guest')).toBeVisible()
     // Your own row has no Delete: the server refuses it anyway.
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Delete' })).toHaveLength(users.length - 1))
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Delete / })).toHaveLength(users.length - 1))
   },
 }
 
@@ -120,7 +120,7 @@ export const AddUserRejected: Story = {
 export const EditYourself: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByText('Noa')
-    const [edit] = await canvas.findAllByRole('button', { name: 'Edit' })
+    const [edit] = await canvas.findAllByRole('button', { name: /^Edit / })
     await userEvent.click(edit)
     const dialog = await dialogOf(canvasElement)
     await waitFor(() => expect(dialog.getByRole('switch', { name: /^Administrator/ })).toBeDisabled())
@@ -131,7 +131,7 @@ export const EditYourself: Story = {
 export const EditARestrictedReader: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByText('Noa')
-    const edit = await within((await canvas.findByText('Rin')).closest('tr')!).findByRole('button', { name: 'Edit' })
+    const edit = await within((await canvas.findByText('Rin')).closest('tr')!).findByRole('button', { name: /^Edit / })
     await userEvent.click(edit)
     const dialog = await dialogOf(canvasElement)
     await waitFor(() => expect(dialog.getByRole('textbox', { name: /^Username/ })).toHaveValue('reader'))
@@ -150,7 +150,7 @@ export const EditUserWithTwoFactorAndSso: Story = {
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByText('Noa')
-    await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: 'Edit' }))
+    await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: /^Edit / }))
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByRole('button', { name: 'Reset two-factor' })).toBeVisible()
     await userEvent.click(await dialog.findByRole('button', { name: 'Remove single sign-on' }))
@@ -162,7 +162,7 @@ export const EditUserWithTwoFactorAndSso: Story = {
 export const DeleteConfirm: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByText('Noa')
-    await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: 'Delete' }))
+    await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: /^Delete / }))
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByText('Delete Noa?')).toBeVisible()
     await expect(await dialog.findByText("They will no longer be able to sign in. This can't be undone.")).toBeVisible()

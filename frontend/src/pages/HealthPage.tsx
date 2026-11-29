@@ -929,6 +929,7 @@ export default function HealthPage() {
                                           type="button"
                                           size="xs"
                                           className="health-copy-link"
+                                          underline="hover"
                                           aria-label={t`Review ${copyPath}`}
                                           onClick={() => setFileId(copy.id)}
                                         >
@@ -1918,7 +1919,7 @@ function CheckRow({
     <div className="health-source-series">
       {affected.map((m) => (
         <div key={m.id}>
-          <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title">
+          <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
             {m.title}
           </Anchor>
           <Text size="xs" c="var(--ink-4)" lineClamp={2}>
@@ -3707,6 +3708,8 @@ function RunningRow({ item }: { item: RunningItem }) {
  * ends at its next check and runs again on its own schedule, so the row stays until the poll drops it.
  */
 function RunningControl({ item }: { item: RunningItem }) {
+  const { t } = useLingui()
+  const jobLabel = item.label
   const qc = useQueryClient()
   const stop = useHealthAction()
   const pauseConversion = usePausePageConversion()
@@ -3727,6 +3730,7 @@ function RunningControl({ item }: { item: RunningItem }) {
         leftSection={<IconPlayerStop size={16} />}
         loading={stop.isPending}
         disabled={stopping}
+        aria-label={jobLabel ? (stopping ? t`Stopping ${jobLabel}` : t`Stop ${jobLabel}`) : undefined}
         onClick={() =>
           stop.mutate(
             { path },
@@ -3894,16 +3898,19 @@ function NextRun({ at }: { at: string }) {
 
 /** Run now, behind a short confirmation for a job that keeps the processor busy for an hour or more. */
 function RunNowButton({
+  label,
   heavy,
   loading,
   disabled,
   onRun,
 }: {
+  label: string
   heavy: boolean
   loading: boolean
   disabled: boolean
   onRun: () => void
 }) {
+  const { t } = useLingui()
   const [asking, setAsking] = useState(false)
   const button = (
     <Button
@@ -3913,6 +3920,8 @@ function RunNowButton({
       loading={loading}
       disabled={disabled}
       onClick={heavy ? () => setAsking((v) => !v) : onRun}
+      aria-label={t`Run ${label} now`}
+      aria-expanded={heavy ? asking : undefined}
     >
       <Trans>Run now</Trans>
     </Button>
@@ -4075,6 +4084,7 @@ function ScheduledPanel() {
                       <Table.Td ta="right">
                         {!job.running && (
                           <RunNowButton
+                            label={job.label}
                             heavy={job.heavy}
                             loading={pendingKey === path}
                             disabled={run.isPending && pendingKey !== path}

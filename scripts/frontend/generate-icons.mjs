@@ -290,11 +290,27 @@ export type IconProps = Omit<SVGProps<SVGSVGElement>, 'ref'> & { size?: number |
 export type Icon = ForwardRefExoticComponent<IconProps & RefAttributes<SVGSVGElement>>
 
 function make(name: string, regular: string, bold?: string): Icon {
-  const C = forwardRef<SVGSVGElement, IconProps>(({ size = 24, ...rest }, ref) => (
-    <svg ref={ref} xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 256 256" fill="currentColor" {...rest}>
-      <path d={bold && Number(size) < ${SMALL_BELOW} ? bold : regular} />
-    </svg>
-  ))
+  // Decorative unless the caller names it: a named icon is an image, the rest stay out of the
+  // accessibility tree. A caller can still pass its own role or aria-hidden.
+  const C = forwardRef<SVGSVGElement, IconProps>(({ size = 24, ...rest }, ref) => {
+    const named = rest['aria-label'] != null || rest['aria-labelledby'] != null
+    return (
+      <svg
+        ref={ref}
+        xmlns="http://www.w3.org/2000/svg"
+        width={size}
+        height={size}
+        viewBox="0 0 256 256"
+        fill="currentColor"
+        role={named ? 'img' : undefined}
+        aria-hidden={named ? undefined : true}
+        focusable="false"
+        {...rest}
+      >
+        <path d={bold && Number(size) < ${SMALL_BELOW} ? bold : regular} />
+      </svg>
+    )
+  })
   C.displayName = name
   return C
 }

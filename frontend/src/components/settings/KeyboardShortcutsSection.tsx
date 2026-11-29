@@ -152,6 +152,7 @@ export function KeyboardShortcutsSection() {
     setUndoFrom(previous)
     const toast = (undoToast.current = notifications.show({
       autoClose: 8000,
+      withAction: true,
       message: (
         <Group gap="xs" wrap="wrap">
           <Text size="sm">{now`Every shortcut is back to its default keys.`}</Text>

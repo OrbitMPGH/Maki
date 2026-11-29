@@ -117,6 +117,7 @@ function AnimeResumeCardMenu({ item }: { item: HomeAnimeResumeItem }) {
     }
     const id = notifications.show({
       autoClose: 8000,
+      withAction: true,
       message: (
         <Group gap="xs" wrap="nowrap" justify="space-between">
           <Text size="sm">

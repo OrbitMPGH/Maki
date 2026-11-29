@@ -2,6 +2,8 @@ import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ActionIcon, Divider, Group, Stack, Switch, Text } from '@mantine/core'
 import { IconChevronDown, IconChevronUp, IconGripVertical } from '../lib/icons'
 import { useLingui } from '@lingui/react/macro'
+import { announce } from '../lib/announce'
+import { useReorderFocus } from '../lib/reorder'
 
 interface PriorityListProps {
   /** Ids in rank order, switched-off ones included. */
@@ -35,6 +37,7 @@ export function PriorityList({
   dense,
 }: PriorityListProps) {
   const { t } = useLingui()
+  const moveButton = useReorderFocus()
   // The real order only changes on drop. While dragging, rows are shifted purely
   // visually (transform) to open a gap; reordering the DOM mid-drag made rows
   // slide past the stationary cursor and re-trigger, causing a feedback loop.
@@ -64,11 +67,14 @@ export function PriorityList({
   }
 
   // Dragging needs a mouse; these buttons are the keyboard and touch path to the same order.
-  function move(index: number, delta: number) {
+  function move(index: number, delta: number, label: string) {
     const next = [...items]
     const [moved] = next.splice(index, 1)
     next.splice(index + delta, 0, moved)
     onChange(next, disabled)
+    const position = index + delta + 1
+    const total = next.length
+    announce(t`${label} moved to position ${position} of ${total}`)
   }
 
   function toggle(id: string, on: boolean) {
@@ -140,17 +146,17 @@ export function PriorityList({
               <Group gap={4} wrap="nowrap">
                 <span className="priority-moves">
                   <ActionIcon
-                    variant="subtle" color="var(--neutral)" disabled={i === 0}
+                    variant="subtle" color="var(--neutral)"
                     aria-label={t`Move ${label} up`}
-                    onClick={() => move(i, -1)}
+                    {...moveButton(`${id}:up`, i === 0, () => move(i, -1, label))}
                     draggable={false}
                   >
                     <IconChevronUp size={16} />
                   </ActionIcon>
                   <ActionIcon
-                    variant="subtle" color="var(--neutral)" disabled={i === items.length - 1}
+                    variant="subtle" color="var(--neutral)"
                     aria-label={t`Move ${label} down`}
-                    onClick={() => move(i, 1)}
+                    {...moveButton(`${id}:down`, i === items.length - 1, () => move(i, 1, label))}
                     draggable={false}
                   >
                     <IconChevronDown size={16} />

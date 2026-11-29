@@ -1872,6 +1872,8 @@ msgid "{label} mixes languages. Every chapter from it is filed under the one you
 msgstr "{label} mixes languages. Every chapter from it is filed under the one you pick."
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/PriorityList.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 msgid "{label} moved to position {position} of {total}"
 msgstr "{label} moved to position {position} of {total}"
 
@@ -2959,6 +2961,10 @@ msgstr "{tierLabel} ({score})"
 #: src/pages/ActivityPage.tsx
 msgid "{tierLabel} {medianWidth}px ({score})"
 msgstr "{tierLabel} {medianWidth}px ({score})"
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "{tierLabel} moved to position {position} of {total}"
+msgstr "{tierLabel} moved to position {position} of {total}"
 
 #: src/components/series/FileQualityBadge.tsx
 msgid "{tierLabel}, {medianWidth}px"
@@ -4839,6 +4845,10 @@ msgid "Approve"
 msgstr "Approve"
 
 #: src/pages/RequestsPage.tsx
+msgid "Approve {title}"
+msgstr "Approve {title}"
+
+#: src/pages/RequestsPage.tsx
 msgid "Approve and queue"
 msgstr "Approve and queue"
 
@@ -5756,6 +5766,10 @@ msgstr "Cancel operation"
 msgid "Cancel request"
 msgstr "Cancel request"
 
+#: src/pages/RequestsPage.tsx
+msgid "Cancel request for {title}"
+msgstr "Cancel request for {title}"
+
 #: src/pages/HealthPage.tsx
 msgid "Cancel scan"
 msgstr "Cancel scan"
@@ -6257,6 +6271,11 @@ msgstr "Chapters never checked"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 
+#. placeholder {0}: first.seriesTitle
+#: src/pages/ActivityPage.tsx
+msgid "Chapters of {0}"
+msgstr "Chapters of {0}"
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "Chapters per page"
 msgstr "Chapters per page"
@@ -6542,6 +6561,10 @@ msgstr "Clear queue"
 #: src/components/series/RatingPanel.tsx
 msgid "Clear rating"
 msgstr "Clear rating"
+
+#: src/components/library/ArchivedList.tsx
+msgid "Clear rating of {displayTitle}"
+msgstr "Clear rating of {displayTitle}"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -7810,7 +7833,6 @@ msgstr "Definition"
 #: src/components/series/ArchivedSeriesCard.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -7832,10 +7854,15 @@ msgstr "Delete {displayTitle}"
 msgid "Delete {fileName}"
 msgstr "Delete {fileName}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete {fileName} permanently"
+msgstr "Delete {fileName} permanently"
+
 #: src/components/TagManagerModal.tsx
 msgid "Delete {label}"
 msgstr "Delete {label}"
 
+#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Delete {name}"
 msgstr "Delete {name}"
@@ -7844,6 +7871,10 @@ msgstr "Delete {name}"
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Delete {name}?"
 msgstr "Delete {name}?"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete all of {seriesTitle} permanently"
+msgstr "Delete all of {seriesTitle} permanently"
 
 #: src/components/settings/RecycleBinModal.tsx
 msgid "Delete all permanently"
@@ -7917,14 +7948,22 @@ msgstr "delete read, auto delete, cleanup, clean up, disk space, retention, remo
 msgid "Delete request"
 msgstr "Delete request"
 
+#: src/pages/RequestsPage.tsx
+msgid "Delete request for {title}"
+msgstr "Delete request for {title}"
+
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Delete rule"
 msgstr "Delete rule"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Delete rule {position}"
+msgstr "Delete rule {position}"
+
 #: src/components/DiscoverPresets.tsx
-msgid "Delete saved filter"
-msgstr "Delete saved filter"
+msgid "Delete saved filter {presetName}"
+msgstr "Delete saved filter {presetName}"
 
 #: src/components/SeriesFilesSection.tsx
 msgid "Delete selected"
@@ -8103,6 +8142,11 @@ msgstr "Devoured"
 #: src/api/upgrades.ts
 msgid "Didn't score higher than the current file"
 msgstr "Didn't score higher than the current file"
+
+#. placeholder {0}: index + 1
+#: src/pages/LoginPage.tsx
+msgid "Digit {0} of 6"
+msgstr "Digit {0} of 6"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "Dim"
@@ -8684,7 +8728,6 @@ msgstr "Edges"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Edit"
 msgstr "Edit"
@@ -8699,6 +8742,10 @@ msgstr "Edit {0}"
 #: src/components/settings/UsersSection.tsx
 msgid "Edit {editName}"
 msgstr "Edit {editName}"
+
+#: src/components/settings/UsersSection.tsx
+msgid "Edit {name}"
+msgstr "Edit {name}"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Edit as a form"
@@ -8764,6 +8811,10 @@ msgstr "Edit rule"
 #: src/components/pageconversion/PlanTable.tsx
 msgid "Edit rule {number}"
 msgstr "Edit rule {number}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Edit rule {position}"
+msgstr "Edit rule {position}"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 msgid "Edit shortcuts"
@@ -10572,10 +10623,6 @@ msgstr "Hide {label}"
 #: src/pages/HealthPage.tsx
 msgid "Hide affected series"
 msgstr "Hide affected series"
-
-#: src/pages/ActivityPage.tsx
-msgid "Hide chapters"
-msgstr "Hide chapters"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -13386,6 +13433,18 @@ msgstr "Motion"
 msgid "Move"
 msgstr "Move"
 
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} down in the queue"
+msgstr "Move {itemName} down in the queue"
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} to the top of the queue"
+msgstr "Move {itemName} to the top of the queue"
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} up in the queue"
+msgstr "Move {itemName} up in the queue"
+
 #: src/components/layout/LayoutEditSurface.tsx
 msgid "Move {label}"
 msgstr "Move {label}"
@@ -13419,14 +13478,9 @@ msgid "Move {tierLabel} up"
 msgstr "Move {tierLabel} up"
 
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 msgid "Move down"
 msgstr "Move down"
-
-#: src/pages/ActivityPage.tsx
-msgid "Move down in queue"
-msgstr "Move down in queue"
 
 #: src/pages/LibraryPage.tsx
 msgid "Move earlier"
@@ -13443,6 +13497,14 @@ msgstr "Move rule {number} down"
 #: src/components/pageconversion/PlanTable.tsx
 msgid "Move rule {number} up"
 msgstr "Move rule {number} up"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} down"
+msgstr "Move rule {position} down"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} up"
+msgstr "Move rule {position} up"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Move series"
@@ -13465,23 +13527,22 @@ msgstr "Move to another root folder"
 msgid "Move to top"
 msgstr "Move to top"
 
-#: src/pages/ActivityPage.tsx
-msgid "Move to top of queue"
-msgstr "Move to top of queue"
-
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 msgid "Move up"
 msgstr "Move up"
 
-#: src/pages/ActivityPage.tsx
-msgid "Move up in queue"
-msgstr "Move up in queue"
-
 #: src/components/import/ManualImport.tsx
 msgid "Moved files leave the source folder. Archives that have to be converted are built in the series folder and their originals stay where they are."
 msgstr "Moved files leave the source folder. Archives that have to be converted are built in the series folder and their originals stay where they are."
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to position {position} of {total}"
+msgstr "Moved to position {position} of {total}"
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to the top of the queue"
+msgstr "Moved to the top of the queue"
 
 #: src/components/RelinkFilesModal.tsx
 msgid "moves onto a volume"
@@ -16374,8 +16435,12 @@ msgstr "Pause"
 msgid "Pause downloads"
 msgstr "Pause downloads"
 
-#: src/components/series/SeriesQueuePause.tsx
+#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
+msgid "Pause downloads for {0}"
+msgstr "Pause downloads for {0}"
+
+#: src/components/series/SeriesQueuePause.tsx
 msgid "Pause downloads for this series"
 msgstr "Pause downloads for this series"
 
@@ -17425,6 +17490,10 @@ msgstr "Read or watched"
 msgid "Read slowly over a long span"
 msgstr "Read slowly over a long span"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read the next chapter of {seriesTitle}"
+msgstr "Read the next chapter of {seriesTitle}"
+
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Read the seed limits from {clientName}"
 msgstr "Read the seed limits from {clientName}"
@@ -17901,6 +17970,10 @@ msgid "Reject"
 msgstr "Reject"
 
 #: src/pages/RequestsPage.tsx
+msgid "Reject {title}"
+msgstr "Reject {title}"
+
+#: src/pages/RequestsPage.tsx
 msgid "Reject request"
 msgstr "Reject request"
 
@@ -18058,6 +18131,10 @@ msgstr "Remove"
 msgid "Remove {0}?"
 msgstr "Remove {0}?"
 
+#: src/pages/ActivityPage.tsx
+msgid "Remove {itemName} from the queue"
+msgstr "Remove {itemName} from the queue"
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 msgid "Remove {keyName} from {name}"
 msgstr "Remove {keyName} from {name}"
@@ -18171,10 +18248,6 @@ msgstr "Remove from Continue reading"
 msgid "Remove from library"
 msgstr "Remove from library"
 
-#: src/pages/ActivityPage.tsx
-msgid "Remove from queue"
-msgstr "Remove from queue"
-
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Remove from shortlist"
@@ -18192,6 +18265,10 @@ msgstr "Remove goal"
 msgid "Remove mapping"
 msgstr "Remove mapping"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Remove mapping for {sourceName}"
+msgstr "Remove mapping for {sourceName}"
+
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Remove name"
 msgstr "Remove name"
@@ -18199,10 +18276,6 @@ msgstr "Remove name"
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "Remove offline copies"
 msgstr "Remove offline copies"
-
-#: src/pages/RequestsPage.tsx
-msgid "Remove request"
-msgstr "Remove request"
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -18730,6 +18803,10 @@ msgstr "Restore"
 msgid "Restore {displayTitle}"
 msgstr "Restore {displayTitle}"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore {fileName}"
+msgstr "Restore {fileName}"
+
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
@@ -18744,6 +18821,10 @@ msgstr "Restore & restart"
 #: src/components/settings/RecycleBinModal.tsx
 msgid "Restore all"
 msgstr "Restore all"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore all of {seriesTitle}"
+msgstr "Restore all of {seriesTitle}"
 
 #: src/components/series/UndoConversionModal.tsx
 msgid "Restore and convert again with the current settings"
@@ -18861,8 +18942,12 @@ msgstr "Resume at"
 msgid "Resume downloads"
 msgstr "Resume downloads"
 
-#: src/components/series/SeriesQueuePause.tsx
+#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
+msgid "Resume downloads for {0}"
+msgstr "Resume downloads for {0}"
+
+#: src/components/series/SeriesQueuePause.tsx
 msgid "Resume downloads for this series"
 msgstr "Resume downloads for this series"
 
@@ -18918,13 +19003,13 @@ msgstr "Retries"
 msgid "Retry"
 msgstr "Retry"
 
+#: src/pages/ActivityPage.tsx
+msgid "Retry {itemName}"
+msgstr "Retry {itemName}"
+
 #: src/pages/settings/DownloadCards.tsx
 msgid "Retry attempts for a failed download"
 msgstr "Retry attempts for a failed download"
-
-#: src/pages/ActivityPage.tsx
-msgid "Retry download"
-msgstr "Retry download"
 
 #: src/components/QueueActions.tsx
 msgid "Retry failed"
@@ -19150,9 +19235,17 @@ msgstr "RTL"
 msgid "Rule {number}"
 msgstr "Rule {number}"
 
+#: src/components/pageconversion/PlanTable.tsx
+msgid "Rule {number} moved to position {position} of {total}"
+msgstr "Rule {number} moved to position {position} of {total}"
+
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Rule {position}"
 msgstr "Rule {position}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule {position} is on"
+msgstr "Rule {position} is on"
 
 #: src/components/settings/RootFolderRulesModal.tsx
 msgid "Rule {position} would put {title} in <0>{path}</0>."
@@ -19163,9 +19256,12 @@ msgid "Rule editor view"
 msgstr "Rule editor view"
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 msgid "Rule is on"
 msgstr "Rule is on"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule moved to position {position} of {total}"
+msgstr "Rule moved to position {position} of {total}"
 
 #: src/components/CatalogueRules.tsx
 msgid "Rule type"
@@ -19180,6 +19276,10 @@ msgstr "Rules"
 #: src/pages/PageConversionWizardPage.tsx
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
+
+#: src/pages/HealthPage.tsx
+msgid "Run {label} now"
+msgstr "Run {label} now"
 
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -20631,10 +20731,6 @@ msgstr "Show all"
 msgid "Show all unlinked files"
 msgstr "Show all unlinked files"
 
-#: src/pages/ActivityPage.tsx
-msgid "Show chapters"
-msgstr "Show chapters"
-
 #: src/components/settings/SecuritySection.tsx
 msgid "Show covers from the library"
 msgstr "Show covers from the library"
@@ -20708,6 +20804,10 @@ msgstr "Show page number"
 #: src/pages/HealthPage.tsx
 msgid "Show passing"
 msgstr "Show passing"
+
+#: src/theme-context.tsx
+msgid "Show password"
+msgstr "Show password"
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 msgid "Show picks from every series"
@@ -21576,6 +21676,10 @@ msgstr "Still shown in Discover rails"
 msgid "Stop"
 msgstr "Stop"
 
+#: src/pages/HealthPage.tsx
+msgid "Stop {jobLabel}"
+msgstr "Stop {jobLabel}"
+
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Stop auto-scroll"
 msgstr "Stop auto-scroll"
@@ -21600,6 +21704,10 @@ msgstr "Stop showing their new titles on Home and Discover"
 #: src/pages/LibraryPage.tsx
 msgid "Stopping"
 msgstr "Stopping"
+
+#: src/pages/HealthPage.tsx
+msgid "Stopping {jobLabel}"
+msgstr "Stopping {jobLabel}"
 
 #: src/pages/HealthPage.tsx
 msgid "Storage"

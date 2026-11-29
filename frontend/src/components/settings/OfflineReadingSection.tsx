@@ -284,7 +284,7 @@ function SavedSeriesGroup({
     <Stack gap={4}>
       <Group justify="space-between" wrap="nowrap" gap="xs">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-          <Anchor component={Link} to={`/series/${seriesId}`} className="series-title">
+          <Anchor component={Link} to={`/series/${seriesId}`} className="series-title" underline="hover">
             {seriesTitle}
           </Anchor>
           <Text size="xs" c="var(--ink-3)" className="tnum" style={{ flexShrink: 0 }}>

@@ -381,6 +381,7 @@ export default function RequestsPage() {
                           color="var(--ok)"
                           leftSection={<IconCheck size={16} />}
                           onClick={() => openApprove(r)}
+                          aria-label={t`Approve ${title}`}
                         >
                           <Trans>Approve</Trans>
                         </Button>
@@ -393,6 +394,7 @@ export default function RequestsPage() {
                             setRejecting(r)
                             setRejectNote('')
                           }}
+                          aria-label={t`Reject ${title}`}
                         >
                           <Trans>Reject</Trans>
                         </Button>
@@ -403,7 +405,7 @@ export default function RequestsPage() {
                         <ActionIcon
                           variant="subtle"
                           color="var(--danger)"
-                          aria-label={t`Remove request`}
+                          aria-label={isAdmin ? t`Delete request for ${title}` : t`Cancel request for ${title}`}
                           onClick={() => setRemoving(r)}
                           loading={remove.isPending && remove.variables === r.id}
                         >

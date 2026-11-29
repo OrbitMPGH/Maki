@@ -696,7 +696,7 @@ export function SourceMappingsSection({
                         setRemoving(m)
                         setDeleteFiles(false)
                       }}
-                      aria-label={t`Remove mapping`}
+                      aria-label={t`Remove mapping for ${sourceName}`}
                     >
                       <IconTrash size={19} />
                     </ActionIcon>

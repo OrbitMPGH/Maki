@@ -45,6 +45,7 @@ export function Creators({
             to={`/creator/${encodeURIComponent(value)}?role=${role}`}
             onClick={onNavigate}
             inherit
+            underline="hover"
           >
             {value}
           </Anchor>

@@ -2285,6 +2285,8 @@ msgid "{label} mixes languages. Every chapter from it is filed under the one you
 msgstr "{label}에는 여러 언어가 섞여 있습니다. 이 소스의 모든 챕터는 선택한 하나의 언어로 분류됩니다."
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/PriorityList.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
 msgstr "{label}이(가) {total}개 중 {position}번째 위치로 이동했습니다"
@@ -3637,6 +3639,10 @@ msgstr "{tierLabel} ({score})"
 #, fuzzy
 msgid "{tierLabel} {medianWidth}px ({score})"
 msgstr "{tierLabel} {medianWidth}px ({score})"
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "{tierLabel} moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
@@ -5960,6 +5966,10 @@ msgid "Approve"
 msgstr "승인"
 
 #: src/pages/RequestsPage.tsx
+msgid "Approve {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "승인하고 대기열에 추가"
@@ -7079,6 +7089,10 @@ msgstr "작업 취소"
 msgid "Cancel request"
 msgstr "요청 취소"
 
+#: src/pages/RequestsPage.tsx
+msgid "Cancel request for {title}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Cancel scan"
@@ -7696,6 +7710,11 @@ msgstr "챕터를 확인한 적 없음"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "활성화된 다른 소스에 목록에 없는 챕터는 제거됩니다. 이 소스에서 다운로드한 파일은 올바른 챕터로 읽을 수 없도록 연결이 해제됩니다."
 
+#. placeholder {0}: first.seriesTitle
+#: src/pages/ActivityPage.tsx
+msgid "Chapters of {0}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Chapters per page"
@@ -8048,6 +8067,10 @@ msgstr "대기열 지우기"
 #, fuzzy
 msgid "Clear rating"
 msgstr "평점 지우기"
+
+#: src/components/library/ArchivedList.tsx
+msgid "Clear rating of {displayTitle}"
+msgstr ""
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -9601,7 +9624,6 @@ msgstr "정의"
 #: src/components/series/ArchivedSeriesCard.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -9627,11 +9649,16 @@ msgstr "{displayTitle} 삭제"
 msgid "Delete {fileName}"
 msgstr "{fileName} 삭제"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete {fileName} permanently"
+msgstr ""
+
 #: src/components/TagManagerModal.tsx
 #, fuzzy
 msgid "Delete {label}"
 msgstr "{label} 삭제"
 
+#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Delete {name}"
@@ -9642,6 +9669,10 @@ msgstr "{name} 삭제"
 #, fuzzy
 msgid "Delete {name}?"
 msgstr "{name}을(를) 삭제할까요?"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete all of {seriesTitle} permanently"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -9731,16 +9762,23 @@ msgstr "읽은 항목 삭제, 자동 삭제, 정리, 디스크 공간, 보관 �
 msgid "Delete request"
 msgstr "요청 삭제"
 
+#: src/pages/RequestsPage.tsx
+msgid "Delete request for {title}"
+msgstr ""
+
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Delete rule"
 msgstr "규칙 삭제"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Delete rule {position}"
+msgstr ""
+
 #: src/components/DiscoverPresets.tsx
-#, fuzzy
-msgid "Delete saved filter"
-msgstr "저장된 필터 삭제"
+msgid "Delete saved filter {presetName}"
+msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -9961,6 +9999,11 @@ msgstr "정주행 완료"
 #, fuzzy
 msgid "Didn't score higher than the current file"
 msgstr "현재 파일보다 점수가 높지 않았습니다"
+
+#. placeholder {0}: index + 1
+#: src/pages/LoginPage.tsx
+msgid "Digit {0} of 6"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -10668,7 +10711,6 @@ msgstr "가장자리"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -10686,6 +10728,10 @@ msgstr "{0} 편집"
 #, fuzzy
 msgid "Edit {editName}"
 msgstr "{editName} 편집"
+
+#: src/components/settings/UsersSection.tsx
+msgid "Edit {name}"
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -10766,6 +10812,10 @@ msgstr "규칙 편집"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "규칙 {number} 편집"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Edit rule {position}"
+msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -12997,11 +13047,6 @@ msgstr "{label} 숨기기"
 #, fuzzy
 msgid "Hide affected series"
 msgstr "영향을 받는 시리즈 숨기기"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Hide chapters"
-msgstr "챕터 숨기기"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -16454,6 +16499,18 @@ msgstr "모션"
 msgid "Move"
 msgstr "이동"
 
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} down in the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} to the top of the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} up in the queue"
+msgstr ""
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Move {label}"
@@ -16494,16 +16551,10 @@ msgid "Move {tierLabel} up"
 msgstr "{tierLabel} 위로 이동"
 
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move down"
 msgstr "아래로 이동"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move down in queue"
-msgstr "대기열에서 아래로 이동"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16524,6 +16575,14 @@ msgstr "규칙 {number} 아래로 이동"
 #, fuzzy
 msgid "Move rule {number} up"
 msgstr "규칙 {number} 위로 이동"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} down"
+msgstr ""
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} up"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -16551,27 +16610,24 @@ msgstr "다른 루트 폴더로 이동"
 msgid "Move to top"
 msgstr "맨 위로 이동"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move to top of queue"
-msgstr "대기열 맨 위로 이동"
-
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move up"
 msgstr "위로 이동"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move up in queue"
-msgstr "대기열에서 위로 이동"
-
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "Moved files leave the source folder. Archives that have to be converted are built in the series folder and their originals stay where they are."
 msgstr "옮긴 파일은 원본 폴더에서 사라집니다. 변환이 필요한 압축 파일은 시리즈 폴더에 만들고 원본은 그대로 둡니다."
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to position {position} of {total}"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to the top of the queue"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -20132,8 +20188,12 @@ msgstr "일시 정지"
 msgid "Pause downloads"
 msgstr "다운로드 일시 정지"
 
-#: src/components/series/SeriesQueuePause.tsx
+#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
+msgid "Pause downloads for {0}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Pause downloads for this series"
 msgstr "이 시리즈의 다운로드 일시 정지"
@@ -21424,6 +21484,10 @@ msgstr "읽거나 시청함"
 msgid "Read slowly over a long span"
 msgstr "오랜 기간 천천히 읽음"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read the next chapter of {seriesTitle}"
+msgstr ""
+
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Read the seed limits from {clientName}"
@@ -22010,6 +22074,10 @@ msgid "Reject"
 msgstr "거부"
 
 #: src/pages/RequestsPage.tsx
+msgid "Reject {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "요청 거부"
@@ -22203,6 +22271,10 @@ msgstr "제거"
 msgid "Remove {0}?"
 msgstr "{0}을(를) 삭제할까요?"
 
+#: src/pages/ActivityPage.tsx
+msgid "Remove {itemName} from the queue"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Remove {keyName} from {name}"
@@ -22343,11 +22415,6 @@ msgstr "계속 읽기에서 제거"
 msgid "Remove from library"
 msgstr "라이브러리에서 제거"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Remove from queue"
-msgstr "대기열에서 제거"
-
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -22369,6 +22436,10 @@ msgstr "목표 제거"
 msgid "Remove mapping"
 msgstr "매핑 제거"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Remove mapping for {sourceName}"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Remove name"
@@ -22378,11 +22449,6 @@ msgstr "이름 제거"
 #, fuzzy
 msgid "Remove offline copies"
 msgstr "오프라인 사본 제거"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Remove request"
-msgstr "요청 제거"
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -23034,6 +23100,10 @@ msgstr "복원"
 msgid "Restore {displayTitle}"
 msgstr "{displayTitle} 복원"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore {fileName}"
+msgstr ""
+
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
@@ -23051,6 +23121,10 @@ msgstr "복원 및 다시 시작"
 #, fuzzy
 msgid "Restore all"
 msgstr "모두 복원"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore all of {seriesTitle}"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -23193,8 +23267,12 @@ msgstr "재개 시각"
 msgid "Resume downloads"
 msgstr "다운로드 재개"
 
-#: src/components/series/SeriesQueuePause.tsx
+#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
+msgid "Resume downloads for {0}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Resume downloads for this series"
 msgstr "이 시리즈의 다운로드 재개"
@@ -23258,15 +23336,14 @@ msgstr "재시도"
 msgid "Retry"
 msgstr "재시도"
 
+#: src/pages/ActivityPage.tsx
+msgid "Retry {itemName}"
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Retry attempts for a failed download"
 msgstr "실패한 다운로드의 재시도 횟수"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Retry download"
-msgstr "다운로드 재시도"
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -23541,10 +23618,18 @@ msgstr "RTL"
 msgid "Rule {number}"
 msgstr "규칙 {number}"
 
+#: src/components/pageconversion/PlanTable.tsx
+msgid "Rule {number} moved to position {position} of {total}"
+msgstr ""
+
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule {position}"
 msgstr "규칙 {position}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule {position} is on"
+msgstr ""
 
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -23557,10 +23642,13 @@ msgid "Rule editor view"
 msgstr "규칙 편집기 보기"
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule is on"
 msgstr "규칙 켜짐"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -23578,6 +23666,10 @@ msgstr "규칙"
 #, fuzzy
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "규칙은 위에서부터 확인하며, 파일과 처음 맞는 규칙이 그 파일의 처리 방식을 정합니다. 메뉴에서 절대 안 함이나 고정 품질로 설정한 시리즈는 규칙을 무시합니다."
+
+#: src/pages/HealthPage.tsx
+msgid "Run {label} now"
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -25360,11 +25452,6 @@ msgstr "전체 보기"
 msgid "Show all unlinked files"
 msgstr "연결되지 않은 파일 모두 보기"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Show chapters"
-msgstr "챕터 보기"
-
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Show covers from the library"
@@ -25453,6 +25540,10 @@ msgstr "페이지 번호 표시"
 #, fuzzy
 msgid "Show passing"
 msgstr "통과 항목 표시"
+
+#: src/theme-context.tsx
+msgid "Show password"
+msgstr ""
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
@@ -26520,6 +26611,10 @@ msgstr "탐색 목록에 여전히 표시됨"
 msgid "Stop"
 msgstr "중지"
 
+#: src/pages/HealthPage.tsx
+msgid "Stop {jobLabel}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -26550,6 +26645,10 @@ msgstr "홈과 탐색에서 이들의 신작 표시 중지"
 #, fuzzy
 msgid "Stopping"
 msgstr "중지 중"
+
+#: src/pages/HealthPage.tsx
+msgid "Stopping {jobLabel}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy

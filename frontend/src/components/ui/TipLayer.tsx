@@ -6,6 +6,16 @@ const GAP = 8
 const FLIP_THRESHOLD = 44
 /** Keep the bubble this far off the viewport edges. */
 const EDGE = 8
+/** How long a bubble waits after the pointer leaves its target, so the pointer can cross the gap onto it. */
+const LEAVE_GRACE_MS = 150
+const TIP_ID = 'tip-layer'
+
+function describe(el: Element, on: boolean) {
+  const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== TIP_ID)
+  if (on) ids.push(TIP_ID)
+  if (ids.length) el.setAttribute('aria-describedby', ids.join(' '))
+  else el.removeAttribute('aria-describedby')
+}
 
 interface TipState {
   text: string
@@ -17,7 +27,8 @@ interface TipState {
 
 /**
  * One delegated tooltip for the whole app: any element carrying `data-tip` gets it on hover or
- * keyboard focus, styled like Mantine's.
+ * keyboard focus, styled like Mantine's. The target is described by the bubble while it shows,
+ * Escape dismisses it, and the pointer can move onto the bubble without it closing (WCAG 1.4.13).
  *
  * Mounted once, in App. That's the entire point: a library grid renders several hundred cards,
  * and giving each one its own `<Tooltip>` meant hundreds of floating-ui instances mounted just to
@@ -34,10 +45,16 @@ export function TipLayer() {
   const bubble = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    let leaveTimer: number | undefined
+    const cancelLeave = () => window.clearTimeout(leaveTimer)
+
     const show = (el: Element) => {
       const text = el.getAttribute('data-tip')
       if (!text) return
+      cancelLeave()
+      if (target.current && target.current !== el) describe(target.current, false)
       target.current = el
+      describe(el, true)
       const r = el.getBoundingClientRect()
       const below = r.top < FLIP_THRESHOLD
       setPos(null)
@@ -51,15 +68,27 @@ export function TipLayer() {
     }
 
     const hide = () => {
+      cancelLeave()
       if (!target.current) return
+      describe(target.current, false)
       target.current = null
       setOpen(false)
     }
+    const hideSoon = () => {
+      cancelLeave()
+      leaveTimer = window.setTimeout(hide, LEAVE_GRACE_MS)
+    }
 
     const onOver = (e: Event) => {
-      const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]')
-      if (!el) hide()
+      const node = e.target as HTMLElement | null
+      if (node && bubble.current?.contains(node)) return cancelLeave()
+      const el = node?.closest?.('[data-tip]')
+      if (!el) hideSoon()
       else if (el !== target.current) show(el)
+      else cancelLeave()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && target.current) hide()
     }
     const onFocus = (e: Event) => {
       const el = (e.target as HTMLElement | null)?.closest?.('[data-tip]')
@@ -69,6 +98,7 @@ export function TipLayer() {
 
     document.addEventListener('pointerover', onOver)
     document.addEventListener('pointerdown', hide)
+    document.addEventListener('keydown', onKey)
     document.addEventListener('focusin', onFocus)
     document.addEventListener('focusout', hide)
     // Capture, so a scroll inside any nested scroller dismisses too rather than leaving the
@@ -79,7 +109,9 @@ export function TipLayer() {
 
     return () => {
       document.removeEventListener('pointerover', onOver)
+      cancelLeave()
       document.removeEventListener('pointerdown', hide)
+      document.removeEventListener('keydown', onKey)
       document.removeEventListener('focusin', onFocus)
       document.removeEventListener('focusout', hide)
       window.removeEventListener('scroll', hide, true)
@@ -102,6 +134,7 @@ export function TipLayer() {
   return createPortal(
     <div
       ref={bubble}
+      id={TIP_ID}
       className="tip"
       role="tooltip"
       aria-hidden={!open}

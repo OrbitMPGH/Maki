@@ -143,11 +143,14 @@ export function LoginPage() {
               <>
                 <Center>
                   <PinInput
+                    className="auth-pin"
                     length={6}
                     type="number"
                     inputMode="numeric"
                     oneTimeCode
                     autoFocus
+                    aria-label={t`Two-factor code`}
+                    getInputProps={(index) => ({ 'aria-label': t`Digit ${index + 1} of 6` })}
                     value={code}
                     onChange={setCode}
                   />

@@ -108,6 +108,7 @@ export function RecommendationFeedbackMenu({
           }}><Trans>Undo</Trans></Button>}
         </Group>,
         autoClose: 8000,
+        withAction: true,
       })
     } catch (error) {
       const reason = errorText(error)

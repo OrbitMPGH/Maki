@@ -23,7 +23,7 @@ export const Default: Story = {
     const dialog = await dialogIn(canvasElement)
     await expect(await within(dialog).findByRole('button', { name: 'Copy /library/webtoons' })).toBeInTheDocument()
     await expect(await within(dialog).findByText('Type: Manhwa or Type: Manhua')).toBeVisible()
-    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: 'Move up' })[0]).toBeDisabled())
+    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: /^Move rule \d+ up$/ })[0]).toHaveAttribute('aria-disabled', 'true'))
   },
 }
 

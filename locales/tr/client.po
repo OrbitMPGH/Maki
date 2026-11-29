@@ -2285,6 +2285,8 @@ msgid "{label} mixes languages. Every chapter from it is filed under the one you
 msgstr "{label} birden fazla dil içeriyor. Ondan gelen her bölüm, seçtiğiniz tek dilin altına kaydedilir."
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/PriorityList.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
 msgstr "{label}, {total} öğe içinde {position}. sıraya taşındı"
@@ -3637,6 +3639,10 @@ msgstr "{tierLabel} ({score})"
 #, fuzzy
 msgid "{tierLabel} {medianWidth}px ({score})"
 msgstr "{tierLabel} {medianWidth}px ({score})"
+
+#: src/components/settings/UpgradeProfilesSection.tsx
+msgid "{tierLabel} moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
@@ -5960,6 +5966,10 @@ msgid "Approve"
 msgstr "Onayla"
 
 #: src/pages/RequestsPage.tsx
+msgid "Approve {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Approve and queue"
 msgstr "Onayla ve kuyruğa al"
@@ -7079,6 +7089,10 @@ msgstr "İşlemi iptal et"
 msgid "Cancel request"
 msgstr "İsteği iptal et"
 
+#: src/pages/RequestsPage.tsx
+msgid "Cancel request for {title}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Cancel scan"
@@ -7696,6 +7710,11 @@ msgstr "Bölümler hiç kontrol edilmedi"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Başka bir etkin kaynak tarafından listelenmeyen bölümler kaldırılacak. Bu kaynaktan indirilen dosyalar, doğru bölüm olarak okunamamaları için ayrılacak."
 
+#. placeholder {0}: first.seriesTitle
+#: src/pages/ActivityPage.tsx
+msgid "Chapters of {0}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Chapters per page"
@@ -8048,6 +8067,10 @@ msgstr "Kuyruğu temizle"
 #, fuzzy
 msgid "Clear rating"
 msgstr "Puanı temizle"
+
+#: src/components/library/ArchivedList.tsx
+msgid "Clear rating of {displayTitle}"
+msgstr ""
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -9601,7 +9624,6 @@ msgstr "Tanım"
 #: src/components/series/ArchivedSeriesCard.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -9627,11 +9649,16 @@ msgstr "{displayTitle} sil"
 msgid "Delete {fileName}"
 msgstr "{fileName} dosyasını sil"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete {fileName} permanently"
+msgstr ""
+
 #: src/components/TagManagerModal.tsx
 #, fuzzy
 msgid "Delete {label}"
 msgstr "{label} etiketini sil"
 
+#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Delete {name}"
@@ -9642,6 +9669,10 @@ msgstr "{name} sil"
 #, fuzzy
 msgid "Delete {name}?"
 msgstr "{name} silinsin mi?"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Delete all of {seriesTitle} permanently"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -9731,16 +9762,23 @@ msgstr "okunmuşları sil, otomatik sil, temizlik, temizle, disk alanı, saklama
 msgid "Delete request"
 msgstr "İsteği sil"
 
+#: src/pages/RequestsPage.tsx
+msgid "Delete request for {title}"
+msgstr ""
+
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Delete rule"
 msgstr "Kuralı sil"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Delete rule {position}"
+msgstr ""
+
 #: src/components/DiscoverPresets.tsx
-#, fuzzy
-msgid "Delete saved filter"
-msgstr "Kaydedilmiş filtreyi sil"
+msgid "Delete saved filter {presetName}"
+msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -9961,6 +9999,11 @@ msgstr "Bir solukta okundu"
 #, fuzzy
 msgid "Didn't score higher than the current file"
 msgstr "Mevcut dosyadan yüksek puan almadı"
+
+#. placeholder {0}: index + 1
+#: src/pages/LoginPage.tsx
+msgid "Digit {0} of 6"
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -10668,7 +10711,6 @@ msgstr "Kenarlar"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -10686,6 +10728,10 @@ msgstr "{0} düzenle"
 #, fuzzy
 msgid "Edit {editName}"
 msgstr "{editName} kullanıcısını düzenle"
+
+#: src/components/settings/UsersSection.tsx
+msgid "Edit {name}"
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -10766,6 +10812,10 @@ msgstr "Kuralı düzenle"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "{number} numaralı kuralı düzenle"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Edit rule {position}"
+msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -12997,11 +13047,6 @@ msgstr "{label} gizle"
 #, fuzzy
 msgid "Hide affected series"
 msgstr "Etkilenen serileri gizle"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Hide chapters"
-msgstr "Bölümleri gizle"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -16454,6 +16499,18 @@ msgstr "Hareket"
 msgid "Move"
 msgstr "Taşı"
 
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} down in the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} to the top of the queue"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Move {itemName} up in the queue"
+msgstr ""
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Move {label}"
@@ -16494,16 +16551,10 @@ msgid "Move {tierLabel} up"
 msgstr "{tierLabel} yukarı taşı"
 
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move down"
 msgstr "Aşağı taşı"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move down in queue"
-msgstr "Kuyrukta aşağı taşı"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16524,6 +16575,14 @@ msgstr "{number}. kuralı aşağı taşı"
 #, fuzzy
 msgid "Move rule {number} up"
 msgstr "{number}. kuralı yukarı taşı"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} down"
+msgstr ""
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Move rule {position} up"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -16551,27 +16610,24 @@ msgstr "Başka bir kök klasöre taşı"
 msgid "Move to top"
 msgstr "En üste taşı"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move to top of queue"
-msgstr "Kuyruğun en üstüne taşı"
-
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move up"
 msgstr "Yukarı taşı"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move up in queue"
-msgstr "Kuyrukta yukarı taşı"
-
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "Moved files leave the source folder. Archives that have to be converted are built in the series folder and their originals stay where they are."
 msgstr "Taşınan dosyalar kaynak klasörden ayrılır. Dönüştürülmesi gereken arşivler seri klasöründe oluşturulur ve özgün dosyaları olduğu yerde kalır."
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to position {position} of {total}"
+msgstr ""
+
+#: src/pages/ActivityPage.tsx
+msgid "Moved to the top of the queue"
+msgstr ""
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -20132,8 +20188,12 @@ msgstr "Duraklat"
 msgid "Pause downloads"
 msgstr "İndirmeleri duraklat"
 
-#: src/components/series/SeriesQueuePause.tsx
+#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
+msgid "Pause downloads for {0}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Pause downloads for this series"
 msgstr "Bu serinin indirmelerini duraklat"
@@ -21424,6 +21484,10 @@ msgstr "Okundu veya izlendi"
 msgid "Read slowly over a long span"
 msgstr "Uzun zamana yayarak yavaş oku"
 
+#: src/components/home/RecentlyAddedRail.tsx
+msgid "Read the next chapter of {seriesTitle}"
+msgstr ""
+
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
 msgid "Read the seed limits from {clientName}"
@@ -22010,6 +22074,10 @@ msgid "Reject"
 msgstr "Reddet"
 
 #: src/pages/RequestsPage.tsx
+msgid "Reject {title}"
+msgstr ""
+
+#: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Reject request"
 msgstr "İsteği reddet"
@@ -22203,6 +22271,10 @@ msgstr "Kaldır"
 msgid "Remove {0}?"
 msgstr "{0} silinsin mi?"
 
+#: src/pages/ActivityPage.tsx
+msgid "Remove {itemName} from the queue"
+msgstr ""
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Remove {keyName} from {name}"
@@ -22343,11 +22415,6 @@ msgstr "Okumaya Devam Et bölümünden kaldır"
 msgid "Remove from library"
 msgstr "Kitaplıktan kaldır"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Remove from queue"
-msgstr "Kuyruktan kaldır"
-
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -22369,6 +22436,10 @@ msgstr "Hedefi kaldır"
 msgid "Remove mapping"
 msgstr "Eşlemeyi kaldır"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Remove mapping for {sourceName}"
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Remove name"
@@ -22378,11 +22449,6 @@ msgstr "Adı kaldır"
 #, fuzzy
 msgid "Remove offline copies"
 msgstr "Çevrimdışı kopyaları kaldır"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Remove request"
-msgstr "İsteği kaldır"
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -23034,6 +23100,10 @@ msgstr "Geri yükle"
 msgid "Restore {displayTitle}"
 msgstr "{displayTitle} geri yükle"
 
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore {fileName}"
+msgstr ""
+
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
@@ -23051,6 +23121,10 @@ msgstr "Geri yükle ve yeniden başlat"
 #, fuzzy
 msgid "Restore all"
 msgstr "Hepsini geri yükle"
+
+#: src/components/settings/RecycleBinModal.tsx
+msgid "Restore all of {seriesTitle}"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -23193,8 +23267,12 @@ msgstr "Şu saatte devam et"
 msgid "Resume downloads"
 msgstr "İndirmeleri sürdür"
 
-#: src/components/series/SeriesQueuePause.tsx
+#. placeholder {0}: q.seriesTitle
 #: src/pages/ActivityPage.tsx
+msgid "Resume downloads for {0}"
+msgstr ""
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Resume downloads for this series"
 msgstr "Bu seri için indirmeleri sürdür"
@@ -23258,15 +23336,14 @@ msgstr "Yeniden denemeler"
 msgid "Retry"
 msgstr "Yeniden dene"
 
+#: src/pages/ActivityPage.tsx
+msgid "Retry {itemName}"
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Retry attempts for a failed download"
 msgstr "Başarısız bir indirme için yeniden deneme sayısı"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Retry download"
-msgstr "İndirmeyi yeniden dene"
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -23541,10 +23618,18 @@ msgstr "RTL"
 msgid "Rule {number}"
 msgstr "Kural {number}"
 
+#: src/components/pageconversion/PlanTable.tsx
+msgid "Rule {number} moved to position {position} of {total}"
+msgstr ""
+
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule {position}"
 msgstr "Kural {position}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule {position} is on"
+msgstr ""
 
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -23557,10 +23642,13 @@ msgid "Rule editor view"
 msgstr "Kural düzenleyici görünümü"
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule is on"
 msgstr "Kural açık"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+msgid "Rule moved to position {position} of {total}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -23578,6 +23666,10 @@ msgstr "Kurallar"
 #, fuzzy
 msgid "Rules are checked from the top, and the first one a file matches decides what happens to it. A series set to Never or to a fixed quality in its menu ignores the rules."
 msgstr "Kurallar yukarıdan aşağıya kontrol edilir ve bir dosyanın eşleştiği ilk kural o dosyanın ne olacağına karar verir. Menüsünde Asla ya da sabit bir kaliteye ayarlanmış seriler kuralları yok sayar."
+
+#: src/pages/HealthPage.tsx
+msgid "Run {label} now"
+msgstr ""
 
 #: src/components/ImportListsSection.tsx
 #: src/pages/HealthPage.tsx
@@ -25360,11 +25452,6 @@ msgstr "Tümünü göster"
 msgid "Show all unlinked files"
 msgstr "Bağlanmamış tüm dosyaları göster"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Show chapters"
-msgstr "Bölümleri göster"
-
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Show covers from the library"
@@ -25453,6 +25540,10 @@ msgstr "Sayfa numarasını göster"
 #, fuzzy
 msgid "Show passing"
 msgstr "Başarılıları göster"
+
+#: src/theme-context.tsx
+msgid "Show password"
+msgstr ""
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
@@ -26520,6 +26611,10 @@ msgstr "Keşfet şeritlerinde hâlâ gösteriliyor"
 msgid "Stop"
 msgstr "Durdur"
 
+#: src/pages/HealthPage.tsx
+msgid "Stop {jobLabel}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -26550,6 +26645,10 @@ msgstr "Yeni başlıklarını Ana Sayfa ve Keşfet'te göstermeyi bırak"
 #, fuzzy
 msgid "Stopping"
 msgstr "Durduruluyor"
+
+#: src/pages/HealthPage.tsx
+msgid "Stopping {jobLabel}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy

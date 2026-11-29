@@ -71,6 +71,7 @@ export function PresetMenu({
       onSuccess: () => {
         const toastId = notifications.show({
           autoClose: 8000,
+          withAction: true,
           message: (
             <Group gap="xs" wrap="nowrap" justify="space-between">
               <Text size="sm">
@@ -124,7 +125,9 @@ export function PresetMenu({
               <Trans>Nothing saved yet.</Trans>
             </Text>
           )}
-          {(presets ?? []).map((preset) => (
+          {(presets ?? []).map((preset) => {
+            const presetName = preset.name
+            return (
             <Group key={preset.id} gap={2} wrap="nowrap" pr={4}>
               <Menu.Item style={{ flex: 1, minWidth: 0 }} onClick={() => onLoad(filtersFromSpec(preset.spec))}>
                 <Text size="sm" truncate>
@@ -134,13 +137,14 @@ export function PresetMenu({
               <ActionIcon
                 variant="subtle"
                 color="var(--danger)"
-                aria-label={t`Delete saved filter`}
+                aria-label={t`Delete saved filter ${presetName}`}
                 onClick={() => removePreset(preset)}
               >
                 <IconTrash size={16} />
               </ActionIcon>
             </Group>
-          ))}
+            )
+          })}
           <Menu.Divider />
           <Menu.Item leftSection={<IconDeviceFloppy size={16} />} onClick={() => setSaveOpen(true)}>
             <Trans>Save these filters…</Trans>

@@ -1,4 +1,5 @@
 import {
+  Anchor,
   Badge,
   Button,
   Card,
@@ -14,6 +15,7 @@ import {
   Notification,
   Pagination,
   Paper,
+  PasswordInput,
   type PopoverProps,
   Progress,
   Rating,
@@ -367,6 +369,10 @@ export function createAppTheme(
           getControlProps: (control) => ({ 'aria-label': paginationLabels[control] }),
         },
       }),
+      // Mantine's toggle is English and out of the tab order; Space toggles it once it is reachable.
+      PasswordInput: PasswordInput.extend({
+        defaultProps: labels && { visibilityToggleButtonProps: { 'aria-label': labels.showPassword, tabIndex: 0 } },
+      }),
     },
   })
 }
@@ -377,6 +383,7 @@ export interface ThemeLabels {
   previousPage: string
   nextPage: string
   lastPage: string
+  showPassword: string
 }
 
 // Mantine renders dialog headers as <header>, a second banner landmark next to the app shell's.
@@ -468,6 +475,11 @@ const themeBase: MantineThemeOverride = {
     Button: Button.extend({
       defaultProps: { radius: 'md' },
     }),
+    // A link in running text must not rely on colour alone (WCAG 1.4.1). Links that read as rows,
+    // titles or breadcrumbs pass underline="hover" at the call site.
+    Anchor: Anchor.extend({
+      defaultProps: { underline: 'always' },
+    }),
     Badge: Badge.extend({
       defaultProps: { radius: 'sm', fw: 600 },
     }),
@@ -492,7 +504,14 @@ const themeBase: MantineThemeOverride = {
     // Menu and HoverCard render a Popover and inherit this.
     Popover: { defaultProps: (): Partial<PopoverProps> => ({ transitionProps: overlayTransition(DUR.base) }) },
     Combobox: { defaultProps: (): Partial<ComboboxProps> => ({ transitionProps: overlayTransition(DUR.base) }) },
-    Tooltip: { defaultProps: (): Partial<TooltipProps> => ({ transitionProps: overlayTransition(DUR.fast) }) },
+    // Focus opens a tip for keyboard users (Mantine checks :focus-visible, so a click does not).
+    // Touch stays opt-in per call site: on by default it would pop a tip on every icon tap.
+    Tooltip: {
+      defaultProps: (): Partial<TooltipProps> => ({
+        transitionProps: overlayTransition(DUR.fast),
+        events: { hover: true, focus: true, touch: false },
+      }),
+    },
     // Off Mantine's stock 200ms `ease` too. Disclosures and the segmented indicator are opened often
     // enough that slow reads as lag.
     Collapse: {
