@@ -6692,6 +6692,11 @@ msgstr "Повтор неудачных загрузок"
 msgid "health.job.scheduledBackup"
 msgstr "Плановое резервное копирование"
 
+#. English: Prepare Discover score standings
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.scoreStandingsWarm"
+msgstr ""
+
 #. English: Scrobble sync
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
