@@ -6,6 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { previewPageUrl, useSeriesPreview } from '../../api/preview'
 import { useCoverColour } from '../../lib/coverTint'
+import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useReaderSettings } from '../../api/reader'
 import { useReadingProfiles } from '../../api/readingProfiles'
 import ContinuousView from '../../pages/reader/ContinuousView'
@@ -148,7 +149,7 @@ export function SeriesPreviewReader({
             // The browser scrolls the strip itself for Space and Page Up/Down; any other key bound here is scrolled by hand.
             event.preventDefault()
             const strip = surfaceRef.current
-            if (strip) strip.scrollBy({ top: (up ? -0.9 : 0.9) * strip.clientHeight, behavior: 'smooth' })
+            if (strip) strip.scrollBy({ top: (up ? -0.9 : 0.9) * strip.clientHeight, behavior: scrollBehavior() })
           }
           break
         }

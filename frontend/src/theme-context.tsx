@@ -12,6 +12,7 @@ import {
   grounds,
   type ThemeLabels,
 } from './theme'
+import { applyA11yAttributes, watchSystemA11y } from './lib/a11yPrefs'
 
 /**
  * Appearance is two independent choices. A background is a dark surface ramp, the light theme, or
@@ -309,6 +310,13 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
     const meta = document.querySelector('meta[name="theme-color"]')
     if (bg && meta) meta.setAttribute('content', bg)
   }, [accent.id, background.ground, scheme])
+
+  // The Accessibility attributes (lib/a11yPrefs.ts). theme-init.js set them before first paint;
+  // from here they follow the OS settings behind each "Match system" choice.
+  useEffect(() => {
+    applyA11yAttributes()
+    return watchSystemA11y()
+  }, [])
 
   const { _ } = useLingui()
   const labels = useMemo<ThemeLabels>(

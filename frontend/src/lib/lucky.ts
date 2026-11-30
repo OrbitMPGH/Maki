@@ -3,6 +3,7 @@ import { useAnimate } from 'motion/react'
 import { missingCount } from '../api/hooks'
 import { obtainedCount } from './chapterCounts'
 import { EASE } from './motion'
+import { reduceMotion } from './a11yPrefs'
 import type { SeriesDto } from '../api/types'
 
 /**
@@ -22,9 +23,7 @@ export function pickRandom<T>(pool: T[], exclude?: (t: T) => boolean): T | null 
   return from[Math.floor(Math.random() * from.length)]
 }
 
-export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+export const prefersReducedMotion = reduceMotion
 
 /** Spins whatever the returned ref is attached to. Resolves when the spin ends. */
 export function useDiceTumble() {

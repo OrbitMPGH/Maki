@@ -28,6 +28,7 @@ import {
 } from '@mantine/core'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { DUR, EASE_CSS, pacedMs } from './lib/motion'
+import { reduceMotion } from './lib/a11yPrefs'
 import { MODAL_SIZE } from './components/ui/modalSizes'
 
 const ModalPassthrough = ({ children }: { children?: ReactNode }) => children
@@ -524,10 +525,12 @@ const themeBase: MantineThemeOverride = {
       }),
     },
     // Off Mantine's stock 200ms `ease` too. Disclosures and the segmented indicator are opened often
-    // enough that slow reads as lag.
+    // enough that slow reads as lag. Mantine only skips the height animation for the OS setting; with
+    // Reduce motion chosen in the app alone it would wait for a transitionend the global
+    // reduced-motion rule never lets fire, and the panel would stay stuck at a fixed height.
     Collapse: {
       defaultProps: (): Partial<CollapseProps> => ({
-        transitionDuration: pacedMs(DUR.medium),
+        transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
         transitionTimingFunction: EASE_CSS,
       }),
     },

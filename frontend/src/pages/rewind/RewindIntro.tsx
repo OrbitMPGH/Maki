@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionIcon } from '@mantine/core'
 import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconX } from '../../lib/icons'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useReduceMotion } from '../../lib/a11yPrefs'
 import { CINEMATIC, DWELL, EASE, EASE_LOOP, paced } from '../../lib/motion'
 import { useLingui } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
@@ -26,7 +27,7 @@ export function RewindIntro({
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
-  const reduced = useReducedMotion()
+  const reduced = useReduceMotion()
   // `i18n.locale` is not read directly here, but `buildSlides` renders translated markup, so a
   // language switch would otherwise leave the deck frozen in whatever language built it.
   const slides = useMemo(() => buildSlides(stats, label), [stats, label, i18n.locale])

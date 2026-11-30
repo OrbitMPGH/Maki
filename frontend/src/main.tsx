@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { AppToaster, notifications } from './lib/toast'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { unstable_HistoryRouter as HistoryRouter } from 'react-router-dom'
-import { MotionConfig } from 'motion/react'
 import '@mantine/core/styles.css'
 // Bundled rather than linked from a font CDN: a self-hosted instance may have no internet, and
 // the theme's font stack named a face without anything ever loading it. Onest carries Cyrillic, so
@@ -26,6 +25,7 @@ import { ApiError, isOfflineUnavailable, UnauthorizedError } from './api/client'
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
 import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
+import { AppMotionConfig } from './components/AppMotionConfig'
 
 syncSkeletonPulses()
 
@@ -165,10 +165,9 @@ createRoot(document.getElementById('root')!).render(
         <QueryClientProvider client={queryClient}>
           <HistoryRouter history={appHistory}>
             <PageTransitionCommit />
-            {/* Every motion/react animation follows the OS reduced-motion setting, opted in or not. */}
-            <MotionConfig reducedMotion="user">
+            <AppMotionConfig>
               <App />
-            </MotionConfig>
+            </AppMotionConfig>
           </HistoryRouter>
         </QueryClientProvider>
       </AppThemeProvider>

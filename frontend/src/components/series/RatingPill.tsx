@@ -3,6 +3,7 @@ import { UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useRatingFormat, useRatingText } from '../../api/ratings'
 import { useRatingWord } from '../../lib/ratingWords'
+import { reduceMotion } from '../../lib/a11yPrefs'
 
 const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 /** Resting on the dashes this long opens the ten buttons; the dashes start growing at once. */
@@ -25,7 +26,7 @@ const EAGER_FRAMES: Keyframe[] = [
   { '--grow': 0.7, offset: 0.8, easing: 'cubic-bezier(0.5, 0, 1, 0.8)' },
   { '--grow': 1 },
 ]
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducedMotion = reduceMotion
 
 /** How much of score step `n` a value fills, 0 to 1: 6.5 fills 1 to 6 and half of 7. */
 const fillOf = (value: number | null, n: number) => (value == null ? 0 : Math.max(0, Math.min(1, value - (n - 1))))

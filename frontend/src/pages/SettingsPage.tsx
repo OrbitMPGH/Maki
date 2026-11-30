@@ -78,6 +78,7 @@ import {
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './settings/IntegrationCards'
 import { SuwayomiCard } from './settings/SuwayomiCards'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from './settings/SystemCards'
+import { AccessibilitySection } from './settings/AccessibilitySection'
 import { LogsSection } from './settings/LogsSection'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
@@ -98,6 +99,7 @@ function useSectionNodes(): Record<string, ReactNode> {
       'api-keys': <ApiKeysSection />,
 
       appearance: <AppearanceSection />,
+      accessibility: <AccessibilitySection />,
       'series-cards': <SeriesCardsSection />,
       language: <LanguageSection />,
       'title-language': <TitleLanguageSection />,

@@ -201,6 +201,10 @@
   --dur-hint-linger: 0.6s;
   --dur-result-hold: 1s;
 
+  /* Settings > Accessibility: the smallest hit area a control aims for, and the root text size. */
+  --control-height-min: 24px;
+  --font-scale: 1;
+
   --font-display: 'Bricolage Grotesque Variable', 'Onest Variable', ui-sans-serif, -apple-system,
     'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo UI', 'Noto Sans JP', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
 }
@@ -657,6 +661,9 @@ body,
 #root {
   height: 100%;
 }
+html {
+  font-size: calc(100% * var(--font-scale));
+}
 
 body {
   background-color: var(--app-bg);
@@ -698,7 +705,7 @@ body {
   /* WCAG 2.5.8 asks for 24px targets. The small icon buttons (18 and 22px), compact buttons and bare
      checkboxes grow to it on touch screens only, so mouse layouts keep their density. */
   :root .mantine-ActionIcon-root {
-    --ai-size-xs: 24px;
+    --ai-size-xs: var(--control-height-min);
     --ai-size-sm: 26px;
   }
   :root .mantine-Button-root {
@@ -706,10 +713,10 @@ body {
     --button-height-compact-sm: 28px;
   }
   :root .mantine-Checkbox-root {
-    --checkbox-size-sm: 24px;
+    --checkbox-size-sm: var(--control-height-min);
   }
   :root .mantine-Radio-root {
-    --radio-size-sm: 24px;
+    --radio-size-sm: var(--control-height-min);
   }
 }
 
@@ -1014,7 +1021,7 @@ body {
     opacity: 0;
   }
 }
-/* Reduced motion's stand-in for a busy loop that moves (see the prefers-reduced-motion block). */
+/* Reduced motion's stand-in for a busy loop that moves (see the data-reduce-motion rules). */
 @keyframes busy-fade {
   50% {
     opacity: 0.3;
@@ -1803,11 +1810,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     box-shadow: 0 0 0 2px transparent;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .settings-flash {
-    animation: none;
-    box-shadow: 0 0 0 2px var(--brand);
-  }
+:root[data-reduce-motion] .settings-flash {
+  animation: none;
+  box-shadow: 0 0 0 2px var(--brand);
 }
 /* A single control the palette can land on inside a card: room around it so the flash outline
    does not sit on the switch's own edge. */
@@ -2567,7 +2572,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   pointer-events: none;
   /* Mantine's own fade, to the millisecond. Opacity is compositor-only (no layout, no repaint),
      and there is exactly one of these nodes in the app, so the cost doesn't grow with the grid.
-     The global prefers-reduced-motion rule keeps it: a fade is not movement. */
+     The global reduced-motion rule keeps it: a fade is not movement. */
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
   backface-visibility: hidden;
@@ -4029,10 +4034,8 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   outline: 2px solid var(--brand);
   outline-offset: 1px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .rating-quick {
-    animation: none;
-  }
+:root[data-reduce-motion] .rating-quick {
+  animation: none;
 }
 /* Ten score buttons where a prompt asks for a rating. */
 .rating-scores {
@@ -6505,10 +6508,8 @@ button.site-chip:hover {
     transform: translateY(8px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .auth-panel {
-    animation: none;
-  }
+:root[data-reduce-motion] .auth-panel {
+  animation: none;
 }
 @media (max-width: 61.9375em) {
   .auth-content {
@@ -7087,10 +7088,8 @@ button.site-chip:hover {
     transform: translateY(10px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .setup-stage-inner {
-    animation: none;
-  }
+:root[data-reduce-motion] .setup-stage-inner {
+  animation: none;
 }
 @media (max-width: 61.9375em) {
   .setup-frame {
@@ -7303,10 +7302,8 @@ button.site-chip:hover {
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .series-tab-stage[data-tab-switched] > .series-body {
-    animation: none;
-  }
+:root[data-reduce-motion] .series-tab-stage[data-tab-switched] > .series-body {
+  animation: none;
 }
 
 .series-hero-body {
@@ -7835,12 +7832,10 @@ button.site-chip:hover {
     opacity 160ms ease,
     transform 160ms ease;
 }
-@media (prefers-reduced-motion: reduce) {
-  .discover-bar,
-  .discover-bar[data-shown] {
-    transform: none;
-    transition: none;
-  }
+:root[data-reduce-motion] .discover-bar,
+:root[data-reduce-motion] .discover-bar[data-shown] {
+  transform: none;
+  transition: none;
 }
 .discover-bar-poster {
   flex: none;
@@ -11465,12 +11460,10 @@ body.reader-open {
     background: rgba(255, 255, 255, 0.09);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  /* A colour pulse moves nothing, so it keeps its loop past the global rule's cut. */
-  .reader-page-skeleton {
-    animation-duration: var(--dur-loop) !important;
-    animation-iteration-count: infinite !important;
-  }
+/* A colour pulse moves nothing, so it keeps its loop past the global rule's cut. */
+:root[data-reduce-motion] .reader-page-skeleton {
+  animation-duration: var(--dur-loop) !important;
+  animation-iteration-count: infinite !important;
 }
 
 /* The reader sits above Mantine's popover layer (300), so its own popovers and tooltips
@@ -12247,16 +12240,14 @@ body.reader-open {
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
-  .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-  .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
-  .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill {
-    width: 100%;
-  }
-  .reader-compare-button[data-busy]::after {
-    border-color: var(--brand);
-  }
+:root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill {
+  width: 100%;
+}
+:root[data-reduce-motion] .reader-compare-button[data-busy]::after {
+  border-color: var(--brand);
 }
 
 /* Auto-hiding chrome. Pointer events are dropped when hidden so the bars never eat a tap
@@ -12480,13 +12471,11 @@ body.reader-open {
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .reader-tap-overlay {
-    animation: none;
-  }
-  .reader-tap-zone {
-    transition: none;
-  }
+:root[data-reduce-motion] .reader-tap-overlay {
+  animation: none;
+}
+:root[data-reduce-motion] .reader-tap-zone {
+  transition: none;
 }
 .reader-settings-fit {
   display: block;
@@ -13494,80 +13483,78 @@ body.reader-open {
   animation: reader-enhance-status-in var(--dur-medium) var(--ease);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  /* Reduced motion means no movement, not no change. Opacity and colour keep their authored fades;
-     transform, translate, size and position cut. Durations map onto this list by position, so
-     visibility sits third to keep the 0s slot the three-part fade-out rules give it. */
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-property: opacity, background-color, visibility, color, border-color, outline-color,
-      text-decoration-color, fill, stroke, box-shadow !important;
-  }
-  .cover-card:hover,
-  .reading-card:hover > .cover-card,
-  .reading-card:hover > .reading-card-menu,
-  .reading-card:hover > .home-read-button,
-  .reading-card:hover > .home-read-button:hover {
-    transform: none;
-  }
-  :is(.mantine-active, .rail-arrow, .reading-card-menu):active:not(:disabled, [data-disabled], [data-loading]) {
-    scale: none;
-  }
-  /* The chapter flash is information, not decoration: collapsing its animation to nothing would
-     leave it stuck on the final (invisible) keyframe and drop the cue entirely. It still clears
-     itself on the same timer, it just appears and disappears without the fade. */
-  .reader-chapter-banner {
-    animation: none !important;
-    opacity: 1;
-    transform: none;
-  }
-  /* Fades and colour pulses move nothing, so loading loops built from them keep running. */
-  .mantine-Skeleton-root[data-animate]::after,
-  .reader-scrub-segment[data-upscaling] {
-    animation-duration: var(--dur-loop) !important;
-    animation-iteration-count: infinite !important;
-  }
-  .reader-scrub-segment[data-upscaling] {
-    animation-duration: calc(var(--dur-loop) / 2) !important;
-  }
-  /* Busy indicators that move get a still form that pulses, rather than whatever frame the global
-     rule freezes on: the button dots rest as an ellipsis, a live dot drops its ring, sweeps fill
-     their track dimmed, the spinner turns dotted and Mantine's loader holds its first frame. */
-  .mantine-Button-root[data-loading] .mantine-Button-label:not(:has(.pending-label))::after,
-  .mantine-Button-root[data-loading] .pending-label-busy::after,
-  .status-dot[data-live]::before,
-  .mantine-Loader-root,
-  .reader-enhance-status:is([data-phase='queued'], [data-phase='working']) .reader-enhance-status-fill,
-  .reader-enhance-line:is([data-phase='queued'], [data-phase='working']) .reader-enhance-line-fill,
-  .reader-compare-button[data-busy]::after,
-  .preview-chapter-button[data-indeterminate]::before {
-    animation: busy-fade var(--dur-loop) var(--ease-loop) infinite !important;
-  }
-  .status-dot[data-live]::before {
-    box-shadow: none;
-  }
-  .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-  .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
-  .preview-chapter-button[data-indeterminate]::before {
-    opacity: 0.6;
-  }
-  .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
-  .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
-  .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
-  .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
-  .preview-chapter-button[data-indeterminate]::before {
-    width: 100%;
-  }
-  .reader-compare-button[data-busy]::after {
-    border-style: dotted;
-    border-color: var(--brand);
-  }
-  .reader-compare[data-phase='queued'] .reader-compare-button[data-busy]::after {
-    border-color: color-mix(in srgb, var(--brand) 45%, transparent);
-  }
+/* Reduced motion means no movement, not no change. Opacity and colour keep their authored fades;
+   transform, translate, size and position cut. Durations map onto this list by position, so
+   visibility sits third to keep the 0s slot the three-part fade-out rules give it. */
+:root[data-reduce-motion] *,
+:root[data-reduce-motion] *::before,
+:root[data-reduce-motion] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-property: opacity, background-color, visibility, color, border-color, outline-color,
+    text-decoration-color, fill, stroke, box-shadow !important;
+}
+:root[data-reduce-motion] .cover-card:hover,
+:root[data-reduce-motion] .reading-card:hover > .cover-card,
+:root[data-reduce-motion] .reading-card:hover > .reading-card-menu,
+:root[data-reduce-motion] .reading-card:hover > .home-read-button,
+:root[data-reduce-motion] .reading-card:hover > .home-read-button:hover {
+  transform: none;
+}
+:root[data-reduce-motion] :is(.mantine-active, .rail-arrow, .reading-card-menu):active:not(:disabled, [data-disabled], [data-loading]) {
+  scale: none;
+}
+/* The chapter flash is information, not decoration: collapsing its animation to nothing would
+   leave it stuck on the final (invisible) keyframe and drop the cue entirely. It still clears
+   itself on the same timer, it just appears and disappears without the fade. */
+:root[data-reduce-motion] .reader-chapter-banner {
+  animation: none !important;
+  opacity: 1;
+  transform: none;
+}
+/* Fades and colour pulses move nothing, so loading loops built from them keep running. */
+:root[data-reduce-motion] .mantine-Skeleton-root[data-animate]::after,
+:root[data-reduce-motion] .reader-scrub-segment[data-upscaling] {
+  animation-duration: var(--dur-loop) !important;
+  animation-iteration-count: infinite !important;
+}
+:root[data-reduce-motion] .reader-scrub-segment[data-upscaling] {
+  animation-duration: calc(var(--dur-loop) / 2) !important;
+}
+/* Busy indicators that move get a still form that pulses, rather than whatever frame the global
+   rule freezes on: the button dots rest as an ellipsis, a live dot drops its ring, sweeps fill
+   their track dimmed, the spinner turns dotted and Mantine's loader holds its first frame. */
+:root[data-reduce-motion] .mantine-Button-root[data-loading] .mantine-Button-label:not(:has(.pending-label))::after,
+:root[data-reduce-motion] .mantine-Button-root[data-loading] .pending-label-busy::after,
+:root[data-reduce-motion] .status-dot[data-live]::before,
+:root[data-reduce-motion] .mantine-Loader-root,
+:root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working']) .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working']) .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-compare-button[data-busy]::after,
+:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before {
+  animation: busy-fade var(--dur-loop) var(--ease-loop) infinite !important;
+}
+:root[data-reduce-motion] .status-dot[data-live]::before {
+  box-shadow: none;
+}
+:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before {
+  opacity: 0.6;
+}
+:root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
+:root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
+:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before {
+  width: 100%;
+}
+:root[data-reduce-motion] .reader-compare-button[data-busy]::after {
+  border-style: dotted;
+  border-color: var(--brand);
+}
+:root[data-reduce-motion] .reader-compare[data-phase='queued'] .reader-compare-button[data-busy]::after {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
 }
 
 /* --- Library list-view rows -------------------------------------------- */
@@ -14408,19 +14395,17 @@ body.reader-open {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  /* Still needs to *end*, or onAnimationEnd never fires and the row never leaves. Kept to a
-     near-instant opacity step instead of movement. */
-  .source-row-found > td {
-    animation-duration: 1ms;
-  }
-  .source-row-leaving > td {
-    animation: source-row-leaving-reduced 1ms linear forwards 1;
-  }
-  @keyframes source-row-leaving-reduced {
-    to {
-      opacity: 0;
-    }
+/* Still needs to *end*, or onAnimationEnd never fires and the row never leaves. Kept to a
+   near-instant opacity step instead of movement. */
+:root[data-reduce-motion] .source-row-found > td {
+  animation-duration: 1ms;
+}
+:root[data-reduce-motion] .source-row-leaving > td {
+  animation: source-row-leaving-reduced 1ms linear forwards 1;
+}
+@keyframes source-row-leaving-reduced {
+  to {
+    opacity: 0;
   }
 }
 
@@ -14761,10 +14746,8 @@ tr:hover .mono-value-copy {
 .figure-strip-reveal[data-collapsed] {
   grid-template-rows: 0fr;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .figure-strip-reveal[data-hidden] {
-    grid-template-rows: 0fr;
-  }
+:root:not([data-reduce-motion]) .figure-strip-reveal[data-hidden] {
+  grid-template-rows: 0fr;
 }
 
 .status-dot {
@@ -17118,10 +17101,8 @@ a:focus-visible > .taste-cover {
     opacity: 0.25;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .shortcut-recorder-dot {
-    animation: none;
-  }
+:root[data-reduce-motion] .shortcut-recorder-dot {
+  animation: none;
 }
 .shortcut-reset {
   display: inline-flex;
@@ -18814,13 +18795,11 @@ button.credit-notice-image {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .continue-hero-body {
-    animation: none;
-  }
-  .continue-hero-poster:hover {
-    transform: none;
-  }
+:root[data-reduce-motion] .continue-hero-body {
+  animation: none;
+}
+:root[data-reduce-motion] .continue-hero-poster:hover {
+  transform: none;
 }
 
 /* --- Utility modal tier --------------------------------------------------- */
@@ -22823,6 +22802,423 @@ button.shortlist-title:hover {
   }
 }
 
+/* --- Accessibility settings ---------------------------------------------- */
+/* Each choice in Settings > Preferences > Accessibility is a data attribute on the root, set by
+   lib/a11yPrefs.ts and before first paint by public/theme-init.js. A real forced-colours session
+   still wins: the system replaces every colour below, and the block after this one runs last. */
+
+/* Larger controls: Mantine's controls one size up (icon buttons two), 44px rows for menus, tabs
+   and nav links. Sizes stay in rem so they grow with Text size too. */
+:root[data-targets='large'] {
+  --control-height-min: 44px;
+}
+:root[data-targets='large'] .mantine-ActionIcon-root {
+  --ai-size-xs: 1.75rem;
+  --ai-size-sm: 2.125rem;
+  --ai-size-md: 2.75rem;
+  --ai-size-lg: 3.125rem;
+  --ai-size-input-xs: 2.25rem;
+  --ai-size-input-sm: 2.625rem;
+  --ai-size-input-md: 3.125rem;
+}
+:root[data-targets='large'] .mantine-Button-root {
+  --button-height-xs: 2.25rem;
+  --button-height-sm: 2.625rem;
+  --button-height-md: 3.125rem;
+  --button-height-compact-xs: 1.875rem;
+  --button-height-compact-sm: 2.125rem;
+  --button-height-compact-md: 2.5rem;
+}
+:root[data-targets='large'] .mantine-Input-wrapper {
+  --input-height-xs: 2.25rem;
+  --input-height-sm: 2.625rem;
+  --input-height-md: 3.125rem;
+}
+:root[data-targets='large'] .mantine-Checkbox-root {
+  --checkbox-size-xs: 1.375rem;
+  --checkbox-size-sm: 1.625rem;
+  --checkbox-size-md: 1.875rem;
+}
+:root[data-targets='large'] .mantine-Radio-root {
+  --radio-size-xs: 1.375rem;
+  --radio-size-sm: 1.625rem;
+  --radio-size-md: 1.875rem;
+}
+:root[data-targets='large'] .mantine-Switch-root {
+  --switch-height-xs: 1.25rem;
+  --switch-width-xs: 2.375rem;
+  --switch-thumb-size-xs: 0.875rem;
+  --switch-height-sm: 1.5rem;
+  --switch-width-sm: 2.875rem;
+  --switch-thumb-size-sm: 1.125rem;
+  --switch-height-md: 1.875rem;
+  --switch-width-md: 3.5rem;
+  --switch-thumb-size-md: 1.375rem;
+}
+:root[data-targets='large'] .mantine-Slider-root {
+  --slider-size-xs: 0.375rem;
+  --slider-size-sm: 0.5rem;
+  --slider-size-md: 0.625rem;
+}
+:root[data-targets='large'] .mantine-SegmentedControl-root {
+  --sc-padding-xs: 0.25rem 0.875rem;
+  --sc-padding-sm: 0.4375rem 1rem;
+  --sc-padding-md: 0.625rem 1.25rem;
+}
+:root[data-targets='large'] .mantine-Pagination-root {
+  --pagination-control-size-xs: 2.25rem;
+  --pagination-control-size-sm: 2.625rem;
+  --pagination-control-size-md: 2.75rem;
+}
+:root[data-targets='large'] :is(.mantine-Menu-item, .mantine-Combobox-option, .mantine-Tabs-tab, .nav-link) {
+  min-height: var(--control-height-min);
+}
+
+/* High contrast: every ink tier at full strength, edges at the control edge, a 3px focus ring,
+   statuses at 7:1, solid plates under text on art, and no ground tint or grain. */
+:root[data-contrast='more'][data-theme] {
+  --ink-2: var(--ink);
+  --ink-3: var(--ink);
+  --ink-4: var(--ink);
+  --border: var(--border-control);
+  --border-strong: color-mix(in srgb, var(--ink) 80%, transparent);
+  /* The Light background leaves Mantine's own default border, so map it here for every theme. */
+  --mantine-color-default-border: var(--border);
+  --on-art-ink-2: #fff;
+  --on-art-ink-3: #fff;
+  --on-art-chip: rgba(0, 0, 0, 0.82);
+  --on-art-scrim: rgba(0, 0, 0, 0.85);
+  --on-art-scrim-strong: rgba(0, 0, 0, 0.94);
+  --cover-rim: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+:root[data-theme='dark'][data-contrast='more'] {
+  --ok: #71cb7e;
+  --warn: #ddb34c;
+  --info: #92b9ff;
+  --danger: #f8a29d;
+  --danger-fg: #ff9e98;
+  --anime: #c1acfd;
+  --volume: #d1adcc;
+  --cr-safe: #48cda8;
+  --cr-suggestive: #b3c059;
+  --cr-erotica: #f5a677;
+  --cr-explicit: #f2a0bd;
+  --q-aggregator: #dcb090;
+  --neutral: #b2b8c5;
+}
+:root[data-theme='light'][data-contrast='more'] {
+  --ok: #185425;
+  --warn: #614400;
+  --info: #1b478e;
+  --danger: #88231f;
+  --anime: #583395;
+  --volume: #643a5f;
+  --cr-safe: #0a5344;
+  --cr-suggestive: #464d11;
+  --cr-erotica: #793611;
+  --cr-explicit: #8a1c47;
+  --q-official: #5b4607;
+  --q-scanlator: #424952;
+  --q-aggregator: #6c3e1b;
+  --neutral: #434955;
+}
+:root[data-theme='dark'][data-contrast='more']:is([data-ground='tinted'], [data-ground='cover']) {
+  --app-bg: #0b0b0b;
+  --surface: #1b1b1b;
+  --surface-2: #222222;
+  --surface-hover: #282828;
+}
+:root[data-theme='light'][data-ground='paper'][data-contrast='more'] {
+  --app-bg: #efe9dd;
+  --paper-grain: none;
+}
+:root[data-contrast='more'] :where(a, button, [tabindex]):focus-visible,
+:root[data-contrast='more'] :is(.mantine-focus-auto, .mantine-focus-always):focus-visible {
+  outline-width: 3px;
+  outline-offset: 2px;
+}
+:root[data-contrast='more'] .mantine-Input-input:is(:focus, :focus-within):not([data-error], [data-variant='unstyled']) {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+/* Underline links: every link, including the title and row links that underline only on hover. */
+:root[data-links='underline']
+  :is(
+    .mantine-Anchor-root,
+    a.mantine-Text-root,
+    .mantine-Text-root a,
+    p a,
+    li a,
+    .continue-hero-title a,
+    .reading-weeks-title a,
+    .stats-series-link,
+    a.source-name-link,
+    a.mono-value-text,
+    .new-setting-home,
+    .upcoming-name .upcoming-title
+  ) {
+  text-decoration-line: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Reduce transparency: tints and plates over art turn solid, and the series band keeps its art but
+   puts the title and facts on a solid run of the page colour. */
+:root[data-transparency='reduce'] {
+  --on-art-ink-2: #e2e2e2;
+  --on-art-ink-3: #c8c8c8;
+  --on-art-chip: #303030;
+  --on-art-scrim: rgba(0, 0, 0, 0.85);
+  --on-art-scrim-strong: #000000;
+  --brand-soft: color-mix(in srgb, var(--brand) 15%, var(--surface));
+  --ok-soft: color-mix(in srgb, var(--ok) 15%, var(--surface));
+  --warn-soft: color-mix(in srgb, var(--warn) 15%, var(--surface));
+  --info-soft: color-mix(in srgb, var(--info) 15%, var(--surface));
+  --danger-soft: color-mix(in srgb, var(--danger) 15%, var(--surface));
+  --anime-soft: color-mix(in srgb, var(--anime) 15%, var(--surface));
+  --volume-soft: color-mix(in srgb, var(--volume) 15%, var(--surface));
+  --neutral-soft: color-mix(in srgb, var(--neutral) 15%, var(--surface));
+  --cr-safe-soft: color-mix(in srgb, var(--cr-safe) 15%, var(--surface));
+  --cr-suggestive-soft: color-mix(in srgb, var(--cr-suggestive) 15%, var(--surface));
+  --cr-erotica-soft: color-mix(in srgb, var(--cr-erotica) 15%, var(--surface));
+  --cr-explicit-soft: color-mix(in srgb, var(--cr-explicit) 15%, var(--surface));
+  --q-official-soft: color-mix(in srgb, var(--q-official) 15%, var(--surface));
+  --q-scanlator-soft: color-mix(in srgb, var(--q-scanlator) 15%, var(--surface));
+  --q-aggregator-soft: color-mix(in srgb, var(--q-aggregator) 15%, var(--surface));
+}
+:root[data-transparency='reduce'] .series-hero-scrim-x {
+  background: linear-gradient(90deg, var(--app-bg) 0 55%, color-mix(in srgb, var(--app-bg) 40%, transparent) 75%, transparent);
+}
+/* The page band keeps the base rule's fade past the column's right edge. */
+:root[data-transparency='reduce'] .app-main-hero .series-hero-scrim-x {
+  background: linear-gradient(
+    90deg,
+    var(--app-bg) calc(var(--page-gutter-start) + var(--band-column) * 0.55),
+    color-mix(in srgb, var(--app-bg) 40%, transparent) calc(var(--page-gutter-start) + var(--band-column) * 0.75),
+    color-mix(in srgb, var(--app-bg) 18%, transparent) calc(100% - var(--page-gutter-end)),
+    color-mix(in srgb, var(--app-bg) 72%, transparent) calc(100% - var(--page-gutter-end) + 13rem),
+    var(--app-bg) calc(100% - var(--page-gutter-end) + 24rem)
+  );
+}
+
+/* Text size scales the root, so every rem in Mantine and theme.css follows. Fixed px sizes do not. */
+:root[data-text-scale='125'] {
+  --font-scale: 1.25;
+}
+:root[data-text-scale='150'] {
+  --font-scale: 1.5;
+}
+:root[data-text-scale='175'] {
+  --font-scale: 1.75;
+}
+:root[data-text-scale='200'] {
+  --font-scale: 2;
+}
+/* Segmented controls wrap instead of clipping options off a narrow screen. The Accessibility card's
+   own controls always may, so Text size stays reachable at any width. */
+:root[data-text-scale] .mantine-SegmentedControl-root,
+.a11y-choice.mantine-SegmentedControl-root {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+:root[data-text-scale] .mantine-SegmentedControl-label,
+.a11y-choice .mantine-SegmentedControl-label {
+  white-space: normal;
+}
+
+/* Readable font: Atkinson Hyperlegible Next, loaded on first use (lib/a11yPrefs.ts). It covers Latin
+   only, so Cyrillic and CJK fall through to the system faces. */
+:root[data-font='readable'] {
+  --font-readable: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
+    'Hiragino Sans', 'Yu Gothic UI', 'Meiryo UI', 'Noto Sans JP', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --mantine-font-family: var(--font-readable);
+  --mantine-font-family-headings: var(--font-readable);
+  --font-display: var(--font-readable);
+}
+
+/* Wider text spacing: the WCAG 1.4.12 values for letters, words and lines. */
+:root[data-text-spacing='wide'] {
+  --mantine-line-height: 1.6;
+  --mantine-line-height-xs: 1.6;
+  --mantine-line-height-sm: 1.6;
+  --mantine-line-height-md: 1.6;
+  --mantine-line-height-lg: 1.6;
+  --mantine-line-height-xl: 1.6;
+}
+:root[data-text-spacing='wide'] body,
+:root[data-text-spacing='wide'] body * {
+  letter-spacing: 0.12em !important;
+  word-spacing: 0.16em !important;
+}
+
+/* Colour-blind palettes. Status, content rating, source quality, kind and chart colours move to
+   Okabe-Ito based sets that stay apart under the named colour blindness, each checked at 4.5:1 for
+   text (3:1 for chart fills) on every ground and accent. The -soft tints follow, since they mix from
+   these. After Paper and high contrast, so the palette wins over both. */
+:root[data-theme='dark'][data-cvd='redgreen'] {
+  --ok: #62cfd4;
+  --ok-on: #0c1919;
+  --warn: #fada19;
+  --warn-on: #1e1a03;
+  --danger: #fc8a82;
+  --danger-on: #1e1110;
+  --info: #4e9bfa;
+  --info-on: #09131e;
+  --danger-fg: #ffa8a2;
+  --anime: #c776fc;
+  --anime-on: #180e1e;
+  --volume: #fdb22d;
+  --volume-on: #1e1505;
+  --cr-safe: #67a6fb;
+  --cr-safe-on: #0c141e;
+  --cr-suggestive: #fcd917;
+  --cr-suggestive-on: #1e1a03;
+  --cr-erotica: #da845c;
+  --cr-erotica-on: #1a100b;
+  --cr-explicit: #feabc1;
+  --cr-explicit-on: #1e1517;
+  --q-official: #fada19;
+  --q-official-on: #1e1a03;
+  --q-scanlator: #bfc7d4;
+  --q-scanlator-on: #171819;
+  --q-aggregator: #d48578;
+  --q-aggregator-on: #19100e;
+  --chart-1: #7cb7fe;
+  --chart-2: #ae7c3e;
+  --chart-3: #2ba1a1;
+  --chart-4: #fcd917;
+  --chart-5: #fdab99;
+  --chart-6: #9260da;
+  --danger-fill: #b5442f;
+}
+:root[data-theme='light'][data-cvd='redgreen'] {
+  --ok: #1a5b8a;
+  --warn: #7e5e0e;
+  --danger: #822b2a;
+  --info: #310a77;
+  --anime: #5815b7;
+  --volume: #855b10;
+  --cr-safe: #0f529f;
+  --cr-suggestive: #7e5f0a;
+  --cr-erotica: #783818;
+  --cr-explicit: #a62b4f;
+  --q-official: #7e5f09;
+  --q-scanlator: #575757;
+  --q-aggregator: #7a342b;
+  --chart-1: #1866e0;
+  --chart-2: #794501;
+  --chart-3: #028f8f;
+  --chart-4: #947429;
+  --chart-5: #954a52;
+  --chart-6: #6b2d7d;
+  --danger-fg: var(--danger);
+  --danger-fill: var(--danger);
+}
+:root[data-theme='dark'][data-cvd='blueyellow'] {
+  --ok: #3fd68a;
+  --ok-on: #081a11;
+  --warn: #f9d58c;
+  --warn-on: #1e1a11;
+  --danger: #fe5f9c;
+  --danger-on: #1e0b13;
+  --info: #ad9bfd;
+  --info-on: #15131e;
+  --danger-fg: #ff8fb8;
+  --anime: #a2b8fc;
+  --anime-on: #13161e;
+  --volume: #fd6975;
+  --volume-on: #1e0d0e;
+  --cr-safe: #62fe90;
+  --cr-safe-on: #0c1e11;
+  --cr-suggestive: #afb859;
+  --cr-suggestive-on: #15160b;
+  --cr-erotica: #fb723f;
+  --cr-erotica-on: #1e0e08;
+  --cr-explicit: #fbb5e3;
+  --cr-explicit-on: #1e161b;
+  --q-official: #eedc7a;
+  --q-official-on: #1d1a0f;
+  --q-scanlator: #b0bec7;
+  --q-scanlator-on: #151718;
+  --q-aggregator: #fd6b63;
+  --q-aggregator-on: #1e0d0c;
+  --chart-1: #7edefc;
+  --chart-2: #d64c29;
+  --chart-3: #d38fbc;
+  --chart-4: #30996a;
+  --chart-5: #b5beb2;
+  --chart-6: #9565f0;
+  --danger-fill: #b8235e;
+}
+:root[data-theme='light'][data-cvd='blueyellow'] {
+  --ok: #115629;
+  --warn: #785f28;
+  --danger: #a3141c;
+  --info: #2a1ea0;
+  --anime: #282fc2;
+  --volume: #c4183c;
+  --cr-safe: #027054;
+  --cr-suggestive: #696713;
+  --cr-erotica: #ae3b01;
+  --cr-explicit: #5c1a4c;
+  --q-official: #6f6429;
+  --q-scanlator: #3a3a3a;
+  --q-aggregator: #901400;
+  --chart-1: #023f6f;
+  --chart-2: #cc421f;
+  --chart-3: #74355a;
+  --chart-4: #3a8a63;
+  --chart-5: #5b5b4e;
+  --chart-6: #5a2aa0;
+  --danger-fg: var(--danger);
+  --danger-fill: var(--danger);
+}
+/* With a palette on, the status dot also changes shape: ok stays round, a warning is a triangle,
+   danger a square and info a diamond. */
+:root[data-cvd] .status-dot[data-tone='warn']::before {
+  width: 9px;
+  height: 8px;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+:root[data-cvd] .status-dot[data-tone='danger']::before {
+  border-radius: 1px;
+}
+:root[data-cvd] .status-dot[data-tone='info']::before {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.85);
+}
+
+/* The reader's dark panels pin their own statuses and inks (.reader-dark), so High contrast and the
+   palettes repeat their dark values there. The palettes come second and win, as on the page. */
+:root[data-contrast='more'] :is(.reader-dark, .reader-bar, .reader-end, .reader-message, .reader-shortcuts) {
+  --ink-2: var(--reader-ink);
+  --ink-3: var(--reader-ink);
+  --mantine-color-dimmed: var(--reader-ink);
+}
+:root[data-contrast='more'] .reader-dark {
+  --ink-4: var(--reader-ink);
+  --border: var(--reader-border-strong);
+  --ok: #71cb7e;
+  --warn: #ddb34c;
+  --info: #92b9ff;
+  --danger: #f8a29d;
+  --danger-fg: #ff9e98;
+}
+:root[data-cvd='redgreen'] .reader-dark {
+  --ok: #62cfd4;
+  --warn: #fada19;
+  --info: #4e9bfa;
+  --danger: #fc8a82;
+  --danger-fg: #ffa8a2;
+}
+:root[data-cvd='blueyellow'] .reader-dark {
+  --ok: #3fd68a;
+  --warn: #f9d58c;
+  --info: #ad9bfd;
+  --danger: #fe5f9c;
+  --danger-fg: #ff8fb8;
+}
+
 /* --- Forced colours (Windows High Contrast) --------------------------------
    The system replaces author backgrounds and drops box-shadows, so every state drawn with a fill or
    a shadow alone vanishes. These put the state back in system colours. `forced-color-adjust: none`
@@ -22889,6 +23285,19 @@ button.shortlist-title:hover {
   .mantine-Tabs-tab[data-active] {
     text-decoration: underline 3px;
     text-underline-offset: 5px;
+  }
+  /* The moving indicator is a background, so without this the chosen segment looks like the rest.
+     :root lifts these over styled toggles such as .view-mode-toggle. */
+  :root .mantine-SegmentedControl-root {
+    border: 1px solid CanvasText;
+  }
+  :root .mantine-SegmentedControl-indicator {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  :root .mantine-SegmentedControl-root .mantine-SegmentedControl-label[data-active] {
+    forced-color-adjust: none;
+    color: HighlightText;
   }
   .ground-tile[data-active] .ground-tile-screen,
   .setup-swatch[data-active] {

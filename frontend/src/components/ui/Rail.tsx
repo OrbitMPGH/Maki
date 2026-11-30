@@ -9,6 +9,7 @@ import {
   type HTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { scrollBehavior } from '../../lib/scrollBehavior'
 import { IconChevronLeft, IconChevronRight } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 
@@ -138,8 +139,7 @@ export function Rail({
     if (!rail) return
     const first = rail.firstElementChild
     const step = (first?.getBoundingClientRect().width ?? 180) + RAIL_GAP
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    rail.scrollBy({ left: direction * step * 2, behavior: reduced ? 'auto' : 'smooth' })
+    rail.scrollBy({ left: direction * step * 2, behavior: scrollBehavior() })
   }
 
   const scrollable = reach.left || reach.right

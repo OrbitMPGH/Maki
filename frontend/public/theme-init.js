@@ -28,6 +28,25 @@
     // "Faster animations" (lib/motionPrefs.ts), which shortens every --dur-* token in theme.css.
     if (localStorage.getItem('maki-fast-motion') === 'on') document.documentElement.dataset.motion = 'fast'
   } catch {}
+  // The Accessibility settings (lib/a11yPrefs.ts applyA11yAttributes, which this mirrors): one
+  // stored record of the choices that differ from the defaults, "Match system" resolved here.
+  var a11y = {}
+  try {
+    a11y = JSON.parse(localStorage.getItem('maki-a11y') || '{}') || {}
+  } catch {}
+  var rootData = document.documentElement.dataset
+  function query(q) {
+    return matchMedia(q).matches
+  }
+  if (a11y.reduceMotion === 'always' || query('(prefers-reduced-motion: reduce)')) rootData.reduceMotion = ''
+  if (a11y.contrast === 'on' || (a11y.contrast !== 'off' && query('(prefers-contrast: more)'))) rootData.contrast = 'more'
+  if (a11y.transparency === 'reduce' || query('(prefers-reduced-transparency: reduce)')) rootData.transparency = 'reduce'
+  if (a11y.palette === 'redgreen' || a11y.palette === 'blueyellow') rootData.cvd = a11y.palette
+  if (a11y.largeTargets === true) rootData.targets = 'large'
+  if (a11y.underlineLinks === true) rootData.links = 'underline'
+  if ([125, 150, 175, 200].indexOf(a11y.textScale) >= 0) rootData.textScale = String(a11y.textScale)
+  if (a11y.readableFont === true) rootData.font = 'readable'
+  if (a11y.wideSpacing === true) rootData.textSpacing = 'wide'
   var light =
     background === 'light' || background === 'paper' || (background === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches)
   var known = Object.prototype.hasOwnProperty.call(grounds, background)
