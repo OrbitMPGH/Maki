@@ -1379,6 +1379,7 @@ try
         // download workers and the fifteen-second completed-download poll must not be behind them.
         q.UseDefaultThreadPool(tp => tp.MaxConcurrency = 20);
         q.AddJobListener<HealthJobListener>();
+        q.AddJobListener<Maki.Api.Jobs.StartupRuns>();
         // Start offsets are fixed at registration, before migrations run. Triggers of an hour or
         // more fire once on a late start (FireNow) instead of skipping a whole interval; the short
         // polls keep the default so a long stall cannot cause a catch-up burst.
@@ -1476,12 +1477,12 @@ try
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Every-minute tick; ImportListService decides whether the configured interval has elapsed.
-        // Starts two minutes after the scrobble tick so the first passes don't hit the trackers together.
+        // Starts well after the scrobble tick so the first passes don't hit the trackers together.
         q.AddJob<Maki.Api.Jobs.ImportListJob>(j => j.WithIdentity(Maki.Api.Jobs.ImportListJob.Key));
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ImportListJob.Key)
             .WithIdentity("import-lists-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(5))
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(10))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Hourly tick; AnimeSignalSyncService decides whether its own (much longer) interval has
@@ -1529,8 +1530,8 @@ try
             .WithIdentity("score-standings-warm-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddSeconds(15)));
 
-        // The artifact jobs below run back to back through StartupSequence.Chain, in this order;
-        // their offsets only apply when the sequence is off or stuck.
+        // The artifact jobs below run back to back in StartupSequence.Chain's order; their offsets
+        // only apply when the sequence is off or stuck.
         // Prebuilt embedding index. Runs before the local indexer's trigger so a fresh install
         // downloads the vectors instead of spending an hour deriving them; no-ops when the
         // artifact is absent, incompatible, or older than what's installed.
@@ -1640,7 +1641,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ReadingStatusAutoJob.Key)
             .WithIdentity("reading-status-rules-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(4))
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(25))
             .WithSimpleSchedule(s => s.WithIntervalInHours(6).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Warms Discover's rail caches so the first visit after boot doesn't pay for the scan.

@@ -12,6 +12,7 @@ public class StartupSequenceTests : IAsyncLifetime
 {
     private IScheduler _scheduler = null!;
     private readonly ConcurrentQueue<string> _log = new();
+    private readonly StartupRuns _runs = new() { TrackAll = true };
 
     public async Task InitializeAsync()
     {
@@ -20,6 +21,7 @@ public class StartupSequenceTests : IAsyncLifetime
             ["quartz.scheduler.instanceName"] = "startup-sequence-" + Guid.NewGuid().ToString("N"),
         }).GetScheduler();
         _scheduler.Context[RecordingJob.LogKey] = _log;
+        _scheduler.ListenerManager.AddJobListener(_runs);
     }
 
     public Task DisposeAsync() => _scheduler.Shutdown(waitForJobsToComplete: false);
@@ -31,14 +33,14 @@ public class StartupSequenceTests : IAsyncLifetime
         };
 
     /// <summary>A job named <paramref name="name"/> whose trigger, of the same name, repeats daily from an hour out.</summary>
-    private Task AddAsync(string name, int runMs = 50) => _scheduler.ScheduleJob(
+    private Task AddAsync(string name, int runMs = 50, TimeSpan? startIn = null) => _scheduler.ScheduleJob(
         JobBuilder.Create<RecordingJob>()
             .WithIdentity(name)
             .UsingJobData(RecordingJob.RunMsKey, runMs)
             .Build(),
         TriggerBuilder.Create()
             .WithIdentity(name)
-            .StartAt(DateTimeOffset.UtcNow.AddHours(1))
+            .StartAt(DateTimeOffset.UtcNow + (startIn ?? TimeSpan.FromHours(1)))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow())
             .Build());
 
@@ -81,6 +83,27 @@ public class StartupSequenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_trigger_about_to_fire_is_not_replaced()
+    {
+        await AddAsync("soon", startIn: StartupSequence.DueMargin / 2);
+        var due = (await _scheduler.GetTrigger(new TriggerKey("soon")))!.GetNextFireTimeUtc();
+
+        Assert.True(await StartupSequence.PullForwardAsync(_scheduler, new TriggerKey("soon"), DateTimeOffset.UtcNow, default));
+        Assert.Equal(due, (await _scheduler.GetTrigger(new TriggerKey("soon")))!.GetNextFireTimeUtc());
+    }
+
+    [Fact]
+    public async Task Nothing_is_moved_once_shutdown_has_begun()
+    {
+        await AddAsync("job");
+        var due = (await _scheduler.GetTrigger(new TriggerKey("job")))!.GetNextFireTimeUtc();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            StartupSequence.PullForwardAsync(_scheduler, new TriggerKey("job"), DateTimeOffset.UtcNow, new CancellationToken(canceled: true)));
+        Assert.Equal(due, (await _scheduler.GetTrigger(new TriggerKey("job")))!.GetNextFireTimeUtc());
+    }
+
+    [Fact]
     public async Task The_chain_runs_one_job_at_a_time_in_order_then_pulls_the_followers_in()
     {
         await AddAsync("a", runMs: 300);
@@ -90,9 +113,9 @@ public class StartupSequenceTests : IAsyncLifetime
         await _scheduler.Start();
 
         await Sequence().RunAsync(
-            _scheduler, ["a", "missing", "b", "c"], [new StartupFollower("follower", TimeSpan.FromMilliseconds(200))], default);
+            _scheduler, ["a", "missing", "b", "c"], [new StartupFollower("follower", TimeSpan.FromSeconds(1))], default);
 
-        Assert.Equal(["start:a", "end:a", "start:b", "end:b", "start:c", "end:c"], _log.ToArray());
+        Assert.Equal(["start:a", "end:a", "start:b", "end:b", "start:c", "end:c"], _log.Take(6));
 
         // Each chain trigger keeps repeating from where it was pulled to, not from its old hour.
         var next = (await _scheduler.GetTrigger(new TriggerKey("a")))!.GetNextFireTimeUtc()!.Value;

@@ -42,10 +42,11 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         "prebuilt-index-trigger",
         "reco-graph-trigger",
         "coread-graph-trigger",
-        // Before the taste and feel vectors: installing them invalidates the vector index this builds.
-        DiscoverCacheWarmJob.ScheduledTriggerName,
         "taste-vectors-trigger",
         "feel-vectors-trigger",
+        // After the taste and feel vectors: installing either invalidates the vector index and its
+        // snapshot, so the warm builds it once, with both layers, and stamps the files it used.
+        DiscoverCacheWarmJob.ScheduledTriggerName,
         "ease-table-trigger",
         "page-share-trigger",
         "reader-cohorts-trigger",
@@ -57,9 +58,12 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         new("refresh-monitored", TimeSpan.FromMinutes(1)),
         new("followed-creator-releases-trigger", TimeSpan.FromSeconds(90)),
         new("related-work-watch-trigger", TimeSpan.FromMinutes(2)),
+        new("reading-status-rules-trigger", TimeSpan.FromMinutes(2)),
         new("custom-source-health", TimeSpan.FromSeconds(150)),
         new("custom-source-repositories", TimeSpan.FromMinutes(3)),
         new("chapter-file-measure-trigger", TimeSpan.FromMinutes(3)),
+        // Clear of the first scrobble pass at +3, so the two don't hit the trackers together.
+        new("import-lists-trigger", TimeSpan.FromMinutes(4)),
         new("koreader-document-index-trigger", TimeSpan.FromMinutes(4)),
         // A scan probes sources too, so it waits for the first monitored sync to get going.
         new("upgrade-scan-trigger", TimeSpan.FromMinutes(5)),
@@ -84,18 +88,13 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         IScheduler scheduler, IReadOnlyList<string> chain, IReadOnlyList<StartupFollower> followers, CancellationToken ct)
     {
         var started = DateTimeOffset.UtcNow;
-        var runs = new RunListener();
-        scheduler.ListenerManager.AddJobListener(runs);
-        try
+        // Quartz builds the listener itself from AddJobListener, so it is found on the scheduler
+        // rather than injected.
+        var runs = scheduler.ListenerManager.GetJobListener(StartupRuns.ListenerName) as StartupRuns
+                   ?? throw new InvalidOperationException($"{nameof(StartupRuns)} is not registered with the scheduler");
+        foreach (var name in chain)
         {
-            foreach (var name in chain)
-            {
-                await RunStepAsync(scheduler, runs, new TriggerKey(name), ct);
-            }
-        }
-        finally
-        {
-            scheduler.ListenerManager.RemoveJobListener(runs.Name);
+            await RunStepAsync(scheduler, runs, new TriggerKey(name), ct);
         }
 
         try
@@ -117,31 +116,48 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
         logger.LogInformation("Startup artifact jobs finished in {Seconds:0} s", (done - started).TotalSeconds);
     }
 
-    private async Task RunStepAsync(IScheduler scheduler, RunListener runs, TriggerKey key, CancellationToken ct)
+    private async Task RunStepAsync(IScheduler scheduler, StartupRuns runs, TriggerKey key, CancellationToken ct)
     {
-        // Listen before moving the trigger, so a run that starts and ends at once is still seen.
-        var finished = runs.Expect(key);
+        // StartupRuns has listened since the scheduler was built, so a run that fired before this
+        // step (the boot-time dump download), or that Quartz has dispatched but not begun, is
+        // still waited for.
+        var finished = runs.FirstRun(key);
+        if (finished.IsCompleted)
+        {
+            return;
+        }
+
+        var trigger = await scheduler.GetTrigger(key, ct);
+        if (trigger is null)
+        {
+            // A one-shot is removed only after its listeners heard it finish, so this trigger was
+            // never registered.
+            return;
+        }
+
+        if (trigger.GetPreviousFireTimeUtc() is null)
+        {
+            await PullForwardAsync(scheduler, key, DateTimeOffset.UtcNow, ct);
+        }
+
         try
         {
-            if (!await PullForwardAsync(scheduler, key, DateTimeOffset.UtcNow, ct) && !await RunningAsync(scheduler, key, ct))
-            {
-                // Fired already and done (a boot-time dump download, a one-shot that is gone), or
-                // not registered at all.
-                return;
-            }
-
             await finished.WaitAsync(StepTimeout, ct);
         }
         catch (TimeoutException)
         {
+            // By now every chain trigger has passed its registered offset and fired on its own,
+            // so moving on pulls nothing forward; the runs queue on the gate as they always did.
             logger.LogInformation("Startup job {Trigger} still running after {Minutes} minutes; moving on",
                 key.Name, StepTimeout.TotalMinutes);
         }
-        finally
-        {
-            runs.Forget(key);
-        }
     }
+
+    /// <summary>
+    /// A trigger due this soon is left to fire by itself, so reading it and replacing it can never
+    /// straddle its fire time.
+    /// </summary>
+    internal static readonly TimeSpan DueMargin = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Moves a trigger that has not fired yet to <paramref name="at"/>, keeping its identity and
@@ -155,39 +171,50 @@ public sealed class StartupSequence(ArtifactBuildGate gate, ILogger<StartupSeque
             return false;
         }
 
-        if (trigger.GetNextFireTimeUtc() is { } next && next <= at)
+        if (trigger.GetNextFireTimeUtc() is { } next && next <= at + DueMargin)
         {
             return true;
         }
 
+        // Last, so nothing is scheduled once shutdown has begun.
+        ct.ThrowIfCancellationRequested();
         var moved = trigger.GetTriggerBuilder().StartAt(at).Build();
         return await scheduler.RescheduleJob(key, moved, ct) is not null;
     }
+}
 
-    private static async Task<bool> RunningAsync(IScheduler scheduler, TriggerKey key, CancellationToken ct) =>
-        (await scheduler.GetCurrentlyExecutingJobs(ct)).Any(c => c.Trigger.Key.Equals(key));
+/// <summary>
+/// Remembers when each startup chain trigger first finished a run. Registered with Quartz itself
+/// (<c>AddJobListener</c>), so it hears runs that fired before <see cref="StartupSequence"/>
+/// started and runs Quartz has dispatched but not yet begun.
+/// </summary>
+public sealed class StartupRuns : JobListenerSupport
+{
+    private static readonly HashSet<string> Tracked = [.. StartupSequence.Chain];
+    private readonly ConcurrentDictionary<TriggerKey, TaskCompletionSource> _runs = new();
 
-    private sealed class RunListener : JobListenerSupport
+    public const string ListenerName = "startup-runs";
+
+    public override string Name => ListenerName;
+
+    /// <summary>Tests track every trigger rather than only the startup chain's.</summary>
+    internal bool TrackAll { get; init; }
+
+    public Task FirstRun(TriggerKey key) => Completion(key).Task;
+
+    private TaskCompletionSource Completion(TriggerKey key) =>
+        _runs.GetOrAdd(key, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+    public override Task JobWasExecuted(
+        IJobExecutionContext context, JobExecutionException? jobException, CancellationToken cancellationToken = default)
     {
-        private readonly ConcurrentDictionary<TriggerKey, TaskCompletionSource> _waiting = new();
-
-        public override string Name => "startup-sequence";
-
-        public Task Expect(TriggerKey key) =>
-            _waiting.GetOrAdd(key, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
-
-        public void Forget(TriggerKey key) => _waiting.TryRemove(key, out _);
-
-        public override Task JobWasExecuted(
-            IJobExecutionContext context, JobExecutionException? jobException, CancellationToken cancellationToken = default)
+        var key = context.Trigger.Key;
+        if (TrackAll || Tracked.Contains(key.Name))
         {
-            if (_waiting.TryGetValue(context.Trigger.Key, out var done))
-            {
-                done.TrySetResult();
-            }
-
-            return Task.CompletedTask;
+            Completion(key).TrySetResult();
         }
+
+        return Task.CompletedTask;
     }
 }
 
@@ -205,18 +232,21 @@ public sealed class StartupSequenceService(
             return;
         }
 
+        // ApplicationStopping too: QuartzShutdownInterrupter interrupts the jobs running at that
+        // moment, so nothing may be pulled in after it.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, lifetime.ApplicationStopping);
         try
         {
             var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using (lifetime.ApplicationStarted.Register(() => started.TrySetResult()))
             {
-                await started.Task.WaitAsync(stoppingToken);
+                await started.Task.WaitAsync(stop.Token);
             }
 
-            await Task.Delay(StartupSequence.Start, stoppingToken);
-            await sequence.RunAsync(await schedulers.GetScheduler(stoppingToken), stoppingToken);
+            await Task.Delay(StartupSequence.Start, stop.Token);
+            await sequence.RunAsync(await schedulers.GetScheduler(stop.Token), stop.Token);
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
         }
         catch (Exception ex)
