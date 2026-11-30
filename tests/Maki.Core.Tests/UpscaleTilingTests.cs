@@ -201,4 +201,31 @@ public class UpscaleTilingTests
         using var jpeg = NetVips.Image.NewFromBuffer(tall.Bytes);
         Assert.Equal(1, jpeg.Bands);
     }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(5, 7)]
+    [InlineData(95, 97)]
+    [InlineData(96, 96)]
+    [InlineData(1080, 1899)]
+    public void A_square_plan_gives_every_page_the_full_context_and_keeps_the_interiors(int width, int height)
+    {
+        var plain = UpscaleTiling.Plan(width, height, multiple: 4);
+        var square = UpscaleTiling.Plan(width, height, multiple: 4, square: true);
+
+        Assert.Equal(plain.Select(t => (t.X, t.Y, t.Width, t.Height, t.Pad)), square.Select(t => (t.X, t.Y, t.Width, t.Height, t.Pad)));
+        Assert.All(square, t => Assert.Equal((120, 120), (t.ContextWidth, t.ContextHeight)));
+    }
+
+    [Theory]
+    [InlineData(1080, 1899, 240, 264)]
+    [InlineData(784, 1145, 220, 256)]
+    [InlineData(800, 12284, 224, 280)]
+    public void A_gpu_plan_takes_the_exact_shape_of_the_page(int width, int height, int contextWidth, int contextHeight)
+    {
+        var tiles = UpscaleTiling.Plan(width, height, multiple: 4, tile: UpscaleTiling.GpuTileSize);
+
+        var shape = Assert.Single(tiles.Select(t => (t.ContextWidth, t.ContextHeight)).Distinct());
+        Assert.Equal((contextWidth, contextHeight), shape);
+    }
 }
