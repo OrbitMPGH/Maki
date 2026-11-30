@@ -607,7 +607,7 @@ public static class SettingKeys
     public const string UpscalingDevice = "library.upscaling.device";
 
     /// <summary>
-    /// The CPU engine for Maki 2x and HQ: "auto" (measured on this machine), "onnxruntime" or "openvino".
+    /// The CPU engine for Maki 2x: "auto" (measured on this machine), "onnxruntime" or "openvino".
     /// Unset or unknown is "auto". <c>MAKI_UPSCALE_ENGINE</c> wins over it.
     /// </summary>
     public const string UpscalingCpuEngine = "library.upscaling.cpuengine";

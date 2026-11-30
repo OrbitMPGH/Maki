@@ -75,7 +75,7 @@ public class TileConformanceTests : IDisposable
     public static TheoryData<string, Plan, int, int, int> BundledPages()
     {
         var data = new TheoryData<string, Plan, int, int, int>();
-        foreach (var id in new[] { UpscaleModelId.Maki2x.Value, UpscaleModelId.Maki2xHq.Value })
+        foreach (var id in new[] { UpscaleModelId.Maki2x.Value })
         foreach (var plan in Enum.GetValues<Plan>())
         foreach (var (width, height) in new[] { (255, 257), (300, 513) })
         foreach (var bands in new[] { 3, 1 })
@@ -118,7 +118,7 @@ public class TileConformanceTests : IDisposable
     public static TheoryData<string, int, int, int> OpenVinoGpuPlanPages()
     {
         var data = new TheoryData<string, int, int, int>();
-        foreach (var id in new[] { UpscaleModelId.Maki2x.Value, UpscaleModelId.Maki2xHq.Value })
+        foreach (var id in new[] { UpscaleModelId.Maki2x.Value })
         foreach (var (width, height) in new[] { (1, 1), (255, 257), (300, 513), (784, 1145) })
         foreach (var bands in new[] { 3, 1 })
         {
@@ -150,7 +150,7 @@ public class TileConformanceTests : IDisposable
         var data = new TheoryData<string?, string, int, Plan>();
         foreach (var (fixture, model) in new (string?, string)[]
                  {
-                     ("identity-2x-crop12.onnx", "maki-2x"), ("identity-4x.onnx", "realesrgan-av3"), (null, "maki-2x"), (null, "maki-2x-hq"),
+                     ("identity-2x-crop12.onnx", "maki-2x"), ("identity-4x.onnx", "realesrgan-av3"), (null, "maki-2x"),
                  })
         foreach (var bands in new[] { 3, 1 })
         foreach (var plan in Enum.GetValues<Plan>())
@@ -270,11 +270,11 @@ public class TileConformanceTests : IDisposable
     }
 
     [Fact]
-    public void Maki_2x_hq_still_infers_a_mid_grey_border_it_does_not_keep_flat()
+    public void Maki_2x_still_infers_a_mid_grey_border_it_does_not_keep_flat()
     {
         var source = Panel(border: 200, bands: 3);
         var skippedBy = new Dictionary<UpscaleModelId, int>();
-        foreach (var id in new[] { UpscaleModelId.Maki2x, UpscaleModelId.Maki2xHq })
+        foreach (var id in new[] { UpscaleModelId.SpanS, UpscaleModelId.Maki2x })
         {
             using var upscaler = NewUpscaler(id, Plan.Cpu, "identity-2x-crop12.onnx");
             var skipped = 0;
@@ -284,9 +284,9 @@ public class TileConformanceTests : IDisposable
             Assert.Equal(Reference(_catalog.Get(id), Plan.Cpu, source, ModelPath(id, "identity-2x-crop12.onnx")), page.Pixels);
         }
 
-        // Only the tiles inside the black panel are left for HQ; Maki 2x also fills the grey border.
-        Assert.True(skippedBy[UpscaleModelId.Maki2xHq] < skippedBy[UpscaleModelId.Maki2x]);
-        Assert.True(skippedBy[UpscaleModelId.Maki2xHq] > 0);
+        // Only the tiles inside the black panel are left for Maki 2x; SPAN-S also fills the grey border.
+        Assert.True(skippedBy[UpscaleModelId.Maki2x] < skippedBy[UpscaleModelId.SpanS]);
+        Assert.True(skippedBy[UpscaleModelId.Maki2x] > 0);
     }
 
     private OnnxPageUpscaler NewUpscaler(UpscaleModelId id, Plan plan, string? fixture, string backend = UpscaleOptions.OnnxRuntimeEngine)

@@ -119,7 +119,7 @@ RUN if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
     fi
 
 # ---- OpenVINO (amd64 only) ----
-# The upscaler runs Maki 2x and HQ on OpenVINO's CPU plugin where a child process proved it works
+# The upscaler runs Maki 2x on OpenVINO's CPU plugin where a child process proved it works
 # (UpscaleProbe). Only linux/amd64 gets the libraries; arm64's /out stays empty, so the COPY below
 # adds nothing there. fetch.sh checks the wheel's pinned SHA-256 (pins.env) before unpacking it. The
 # backend stage's amd64 publish passes MakiOpenVinoBundled, so --selftest requires the folder there.

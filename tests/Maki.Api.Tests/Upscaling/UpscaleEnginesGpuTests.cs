@@ -285,6 +285,24 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
     }
 
     [Fact]
+    public async Task Failures_on_older_weights_or_a_retired_model_do_not_count_toward_the_limit()
+    {
+        Listed();
+        Probed();
+        var (engines, gpu) = New();
+        var stale = new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.WrongOutput, Model: "older-weights");
+        _state.SetGpuShape(Identity, $"{Key}|maki-2x-hq|176x196", stale);
+        _state.SetGpuShape(Identity, $"{Key}|maki-2x|220x256", stale);
+        var (cw, ch) = UpscaleGpu.Shape(Maki, 1000, 1400);
+        _probe.Failures[$"verify|maki-2x|{cw}x{ch}"] = UpscaleProbe.WrongOutput;
+
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines, width: 1000, height: 1400));
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(_state.Gpu(Identity).Unusable.ContainsKey(Key));
+    }
+
+    [Fact]
     public void Two_worker_crashes_in_a_day_mark_the_device_unusable_and_a_third_day_starts_over()
     {
         Ready();

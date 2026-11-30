@@ -5,19 +5,20 @@ pages" setting and the headless browser behind MangaFire and TopManhua use the t
 
 ## Server upscaling models
 
-These are neural network weights, not code. Maki's own two models, Maki 2x and Maki 2x HQ, ship with
-the server in `UpscaleModels/`. The others are not part of Maki: an admin switches on server upscaling
+These are neural network weights, not code. Maki's own model, Maki 2x, ships with the server in
+`UpscaleModels/`. The others are not part of Maki: an admin switches on server upscaling
 and the server downloads them on first use from the `upscale-models-v1` release at
 https://github.com/OrbitMPGH/Maki/releases/tag/upscale-models-v1. Each model stays a separate file, and
 the release carries a `LICENSES.txt` with the full licence texts. The same texts are kept in
 `distribution/upscale-models/licenses/`.
 
-### Maki 2x HQ
+### Maki 2x
 
-- File: `maki-2x-hq.onnx`, shipped in `UpscaleModels/`
+- File: `maki-2x.onnx`, shipped in `UpscaleModels/`
 - Author: Maki, GPL-3.0
-- Real-ESRGAN's network design cut down to 48 of its 64 channels with a 2x output, started from a
-  pruned copy of the realesr-animevideov3 weights below and then trained against that model's output.
+- Real-ESRGAN's network design cut down to 32 and 48 of its 64 channels with a 2x output, trained
+  against the output of the realesr-animevideov3 model below. Its weights descend from a pruned copy of
+  that model's weights.
   Those starting weights are © 2021 Xintao Wang under the BSD 3-Clause licence, whose text ships beside
   the model as `UpscaleModels/LICENSE-BSD-3-Clause-Real-ESRGAN.txt`.
 
