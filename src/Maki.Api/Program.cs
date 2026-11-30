@@ -1512,8 +1512,10 @@ try
             .StartAt(DateTimeOffset.UtcNow.AddSeconds(10)));
 
         // Once at startup, after the backfill; MangaBakaDumpRefreshJob triggers it after an install.
+        // Durable, or Quartz deletes it once the one-shot trigger has fired and that TriggerJob throws.
         q.AddJob<Maki.Api.Jobs.ScoreStandingsWarmJob>(j => j
-            .WithIdentity(Maki.Api.Jobs.ScoreStandingsWarmJob.Key));
+            .WithIdentity(Maki.Api.Jobs.ScoreStandingsWarmJob.Key)
+            .StoreDurably());
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ScoreStandingsWarmJob.Key)
             .WithIdentity("score-standings-warm-trigger")
