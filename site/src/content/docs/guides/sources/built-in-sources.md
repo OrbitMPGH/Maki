@@ -16,6 +16,7 @@ extensions. A site that isn't built in can be added as a
 | MANGA Plus | Official (Shueisha), language-specific mappings |
 | WEBTOON | Official (webtoons.com), ORIGINALS and CANVAS in en, id, th, es, fr, zh-Hant, de |
 | Naver Webtoon | Official (comic.naver.com), Korean, WEBTOON tier only |
+| Voyce.me | Official English webcomics, coin-locked chapters wait until they unlock |
 | GigaViewer sites | Official Japanese: Shonen Jump+, Comic Days, Sunday Webry, MAGCOMI, Tonari no Young Jump, Comic Zenon, Kurage Bunch (free episodes only) |
 | KadoComi (Comic Walker) | Official, Japanese |
 | MangaPill | |

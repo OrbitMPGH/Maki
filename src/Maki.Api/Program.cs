@@ -66,6 +66,7 @@ using Maki.Sources.ComicWalker;
 using Maki.Sources.Rawkuma;
 using Maki.Sources.TeamX;
 using Maki.Sources.MangaTaro;
+using Maki.Sources.VoyceMe;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -657,6 +658,20 @@ try
         .AddHttpMessageHandler(() => new RateLimitingHandler(mangaTaroLimiter))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 
+    // Voyce.me: official webcomics over a public Hasura GraphQL endpoint (POST only).
+    var voyceMeLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
+    builder.Services.AddHttpClient(VoyceMeSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://hasura.voyce.me/v1/graphql");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://www.voyce.me");
+            client.DefaultRequestHeaders.Referrer = new Uri("https://www.voyce.me/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("voyceme")
+        .AddHttpMessageHandler(() => new RateLimitingHandler(voyceMeLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
     // Sen Manga — Japanese raw scans; a client-rendered SPA whose own JSON API is called directly.
     var senMangaLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
     builder.Services.AddHttpClient(SenMangaSource.HttpClientName, client =>
@@ -978,6 +993,7 @@ try
     builder.Services.AddSingleton<ISource, RawkumaSource>();
     builder.Services.AddSingleton<ISource, TeamXSource>();
     builder.Services.AddSingleton<ISource, MangaTaroSource>();
+    builder.Services.AddSingleton<ISource, VoyceMeSource>();
 
     // Suwayomi: optional, inert until a URL is set. Its clients skip PublicAddressGuard because the
     // server is on the LAN; SuwayomiOriginHandler pins them to the configured origin instead, and

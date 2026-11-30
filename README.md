@@ -141,7 +141,7 @@ library, history and tracker connections are already attached to that account.
 
 ## Sources
 
-36 sources are built in, from official publisher sites to scanlation groups, in over a dozen
+37 sources are built in, from official publisher sites to scanlation groups, in over a dozen
 languages. Nothing to install. If you already run [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server),
 point Maki at it and its extensions appear next to the built-in sources.
 
@@ -157,6 +157,7 @@ Notes on languages, FlareSolverr and mirror overrides are also in
 | MANGA Plus | Official (Shueisha), language-specific mappings |
 | WEBTOON | Official (webtoons.com), ORIGINALS and CANVAS in en, id, th, es, fr, zh-Hant, de |
 | Naver Webtoon | Official (comic.naver.com), Korean, WEBTOON tier only |
+| Voyce.me | Official English webcomics, coin-locked chapters wait until they unlock |
 | GigaViewer sites | Official Japanese: Shonen Jump+, Comic Days, Sunday Webry, MAGCOMI, Tonari no Young Jump, Comic Zenon, Kurage Bunch (free episodes only) |
 | KadoComi (Comic Walker) | Official, Japanese |
 | MangaPill | |
