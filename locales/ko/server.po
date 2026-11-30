@@ -6682,6 +6682,11 @@ msgstr "실패한 다운로드 다시 시도"
 msgid "health.job.scheduledBackup"
 msgstr "예약 백업"
 
+#. English: Prepare rating standings
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.scoreStandingsWarm"
+msgstr ""
+
 #. English: Scrobble sync
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy

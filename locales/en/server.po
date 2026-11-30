@@ -4702,6 +4702,10 @@ msgid "health.job.scheduledBackup"
 msgstr "Scheduled backup"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.scoreStandingsWarm"
+msgstr "Prepare rating standings"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.scrobble"
 msgstr "Scrobble sync"
 

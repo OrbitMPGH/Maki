@@ -6680,6 +6680,11 @@ msgstr "Başarısız indirmeleri yeniden dene"
 msgid "health.job.scheduledBackup"
 msgstr "Zamanlanmış yedek"
 
+#. English: Prepare rating standings
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.scoreStandingsWarm"
+msgstr ""
+
 #. English: Scrobble sync
 #: src/Maki.Api/Services/JobLabels.cs
 #, fuzzy
