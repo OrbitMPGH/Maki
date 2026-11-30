@@ -46,23 +46,33 @@ public sealed class GpuRuntimeLease : IDisposable
 {
     private readonly GpuRuntime? _owner;
     private readonly string? _version;
+    private readonly Action? _released;
     private int _disposed;
 
-    internal GpuRuntimeLease(GpuRuntimeResolved runtime, GpuRuntime? owner, string? version)
+    /// <param name="released">Called once when the lease is disposed. Tests only.</param>
+    internal GpuRuntimeLease(GpuRuntimeResolved runtime, GpuRuntime? owner, string? version, Action? released = null)
     {
         Runtime = runtime;
         _owner = owner;
         _version = version;
+        _released = released;
     }
 
     public GpuRuntimeResolved Runtime { get; }
 
     public void Dispose()
     {
-        if (_owner is not null && _version is not null && Interlocked.Exchange(ref _disposed, 1) == 0)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        if (_owner is not null && _version is not null)
         {
             _owner.Release(_version);
         }
+
+        _released?.Invoke();
     }
 }
 
@@ -88,7 +98,7 @@ public sealed class GpuRuntimeLease : IDisposable
 /// after a failure that <see cref="TryAgain"/> skips.
 /// </para>
 /// </summary>
-public sealed partial class GpuRuntime : IDisposable
+public sealed partial class GpuRuntime : IGpuRuntime, IDisposable
 {
     public const string HttpClientName = "intel-gpu-runtime";
 

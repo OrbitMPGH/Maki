@@ -42,16 +42,36 @@ internal sealed class FakeProbe : IUpscaleProbe
         }
     }
 
+    /// <summary>What a <c>devices</c> probe lists.</summary>
+    public List<UpscaleGpuDevice> GpuDevices { get; } = [GpuTestKit.DiscreteDevice];
+
+    /// <summary>A reason to fail a request with, from the request and its environment, before <see cref="Failures"/>.</summary>
+    public Func<UpscaleProbeRequest, IReadOnlyDictionary<string, string>?, string?>? FailFor { get; set; }
+
+    /// <summary>The environment each request was started with, in order.</summary>
+    public List<IReadOnlyDictionary<string, string>?> Environments { get; } = [];
+
+    /// <summary>
+    /// <c>sample</c>, <c>ort</c>, <c>ovcpu|s4|pin</c>; for the GPU <c>devices</c>, <c>ovgpu|maki-2x</c> and
+    /// <c>verify|maki-2x|176x196</c>.
+    /// </summary>
     public static string KeyOf(UpscaleProbeRequest request) =>
-        request.SampleTiles > 0 ? "sample"
+        request.Kind == UpscaleProbeRequest.DevicesKind ? "devices"
+        : request.Kind == UpscaleProbeRequest.VerifyKind ? $"verify|{request.Model}|{request.ContextWidth}x{request.ContextHeight}"
+        : request.SampleTiles > 0 ? "sample"
         : request.Engine == UpscaleOptions.OnnxRuntimeEngine ? "ort"
+        : request.Device.StartsWith("GPU", StringComparison.Ordinal) ? $"ovgpu|{request.Model}"
         : $"ovcpu|s{request.Streams}|{(request.Pinned ? "pin" : "nopin")}";
 
-    public async Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct)
+    public Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct) => RunAsync(request, null, ct);
+
+    public async Task<UpscaleProbeResult> RunAsync(
+        UpscaleProbeRequest request, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
     {
         lock (_gate)
         {
             _requests.Add(request);
+            Environments.Add(environment);
         }
 
         OnRun?.Invoke(request);
@@ -74,9 +94,19 @@ internal sealed class FakeProbe : IUpscaleProbe
         }
 
         var key = KeyOf(request);
+        if (FailFor?.Invoke(request, environment) is { } scripted)
+        {
+            return UpscaleProbeResult.Fail(scripted, "scripted");
+        }
+
         if (Failures.TryGetValue(key, out var reason))
         {
             return UpscaleProbeResult.Fail(reason, "scripted");
+        }
+
+        if (key == "devices")
+        {
+            return new UpscaleProbeResult(true, null, new UpscaleProbeOutput(true, Devices: [.. GpuDevices]), null);
         }
 
         if (key == "sample")

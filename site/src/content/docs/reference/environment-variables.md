@@ -42,8 +42,8 @@ In the timer and cache variables below, a value that is not a whole number or is
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO. `openvino` runs Maki 2x and Maki 2x HQ on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
-| `MAKI_UPSCALE_GPU` | Unset | `0` never looks for or uses an Intel GPU and never downloads Intel's GPU runtime. The GPU engine is not in this version yet, so Maki does not use a GPU either way for now. |
+| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO, on the CPU or the GPU, so it also keeps server upscaling off an Intel GPU. `openvino` runs Maki 2x and Maki 2x HQ on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
+| `MAKI_UPSCALE_GPU` | Unset | `0` never looks for or uses an Intel GPU and never downloads Intel's GPU runtime. |
 | `MAKI_GPU_RUNTIME_DIR` | Unset | A folder that already holds Intel's GPU runtime: `lib/libigdrcl.so` and the libraries beside it. Maki uses it as it is, never writes to it, and downloads nothing. For servers without internet access and for config volumes mounted `noexec`, which cannot load libraries. |
 
 The GPU engine needs Intel's OpenCL runtime, which is not in the image. Maki downloads the latest release from Intel's GitHub releases, about 112 MB: `intel/compute-runtime` and the `intel/intel-graphics-compiler` release it names. It checks every file against the SHA-256 Intel publishes with the release and unpacks it into `gpu-runtime/intel/<version>/` in the config folder, about 430 MB. A host or derived image with Intel's `intel-opencl-icd` installed needs no download.

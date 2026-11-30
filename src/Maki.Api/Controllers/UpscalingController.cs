@@ -23,7 +23,8 @@ public class UpscalingController(
     UpscaleQueue queue,
     ILocalizer localizer,
     UpscalePrepareService? prepare = null,
-    UpscaleCalibration? calibration = null) : ControllerBase
+    UpscaleCalibration? calibration = null,
+    UpscaleEngines? engines = null) : ControllerBase
 {
     /// <param name="MaxThreads">The highest thread count the server accepts (its processor count).</param>
     /// <param name="JpegXlAvailable">Whether libjxl loaded, without which <paramref name="JpegXl"/> changes nothing.</param>
@@ -129,7 +130,11 @@ public class UpscalingController(
 
         // Measures the CPU engines for Maki 2x and HQ in the background when this machine has no valid result yet. A run
         // measuring under the old settings, or with the tier now off, stops.
-        calibration?.SettingsSaved(before, await UpscaleOptions.LoadAsync(settings, ct));
+        var after = await UpscaleOptions.LoadAsync(settings, ct);
+        calibration?.SettingsSaved(before, after);
+
+        // Downloads Intel's GPU runtime in the background when a GPU would now be used and none is installed.
+        engines?.SettingsSaved(after);
 
         queue.Wake();
         prepare?.Nudge();

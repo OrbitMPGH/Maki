@@ -44,6 +44,64 @@ public sealed class UpscaleEngineStateTests : IDisposable
     }
 
     [Fact]
+    public void Gpu_entries_survive_a_restart_and_are_dropped_when_the_runtime_changes()
+    {
+        var state = New();
+        var devices = new UpscaleGpuDevicesEntry(true, DateTimeOffset.UtcNow, "0000:03:00.0:d", [new("GPU.0", "Intel(R) Arc(TM) A310", "discrete")]);
+        state.SetGpuDevices("intel:26.44", devices);
+        state.SetGpuProbe("intel:26.44", "ovgpu|Intel(R) Arc(TM) A310|maki-2x", new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: "m"));
+        state.SetGpuShape("intel:26.44", "Intel(R) Arc(TM) A310|maki-2x|240x264", new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: "m"));
+        state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+
+        var again = New().Gpu("intel:26.44");
+        Assert.Equal(("GPU.0", 1, 1), (again.Devices!.Devices[0].Id, again.Probes.Count, again.Shapes.Count));
+        Assert.Contains("\"gpuRuntime\": \"intel:26.44\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
+
+        var newer = New();
+        var view = newer.Gpu("intel:26.48");
+        Assert.Equal((null, 0, 0), ((UpscaleGpuDevicesEntry?)view.Devices, view.Probes.Count, view.Shapes.Count));
+        // The CPU's entries stay.
+        Assert.True(newer.Probe(Key)!.Ok);
+        Assert.Contains(_log.Entries, e => e.Message.Contains("GPU runtime changed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Gpu_crashes_count_within_their_window_per_device_and_once_per_worker()
+    {
+        var state = New();
+        var now = DateTimeOffset.UtcNow;
+        var day = TimeSpan.FromHours(24);
+
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:03:00.0", "w1", now.AddHours(-30), day));
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:03:00.0", "w2", now, day));
+        // The same worker seen by another page, and a crash on another card, do not add up.
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:03:00.0", "w2", now.AddMinutes(1), day));
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:04:00.0", "w3", now, day));
+        Assert.Equal(2, state.AddGpuCrash("r", "0000:03:00.0", "w4", now.AddHours(1), day));
+        state.SetGpuUnusable("r", "0000:03:00.0", new UpscaleGpuUnusable(UpscaleGpu.Crashed, now));
+
+        var again = New().Gpu("r");
+        Assert.Equal(UpscaleGpu.Crashed, again.Unusable["0000:03:00.0"].Reason);
+        Assert.Equal((2, 1), (again.Crashes["0000:03:00.0"].Count, again.Crashes["0000:04:00.0"].Count));
+    }
+
+    [Fact]
+    public void A_result_for_a_runtime_no_longer_in_use_is_dropped_and_resets_nothing()
+    {
+        var state = New();
+        var entry = new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: "m");
+        state.SetGpuProbe("intel:new", "ovgpu|0000:03:00.0|maki-2x", entry);
+
+        Assert.False(state.SetGpuProbe("intel:old", "ovgpu|0000:03:00.0|maki-2x", entry with { Ok = false }));
+        Assert.Null(state.AddGpuCrash("intel:old", "0000:03:00.0", "w", DateTimeOffset.UtcNow, TimeSpan.FromHours(24)));
+        Assert.Empty(state.GpuIfCurrent("intel:old").Probes);
+
+        var view = state.Gpu("intel:new");
+        Assert.True(view.Probes["ovgpu|0000:03:00.0|maki-2x"].Ok);
+        Assert.Empty(view.Crashes);
+    }
+
+    [Fact]
     public void Nothing_is_read_or_written_until_first_use()
     {
         _ = New();

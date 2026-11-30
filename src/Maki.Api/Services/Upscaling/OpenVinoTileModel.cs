@@ -7,9 +7,11 @@ using static Maki.Api.Services.Upscaling.OpenVinoNative;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// A model on OpenVINO's CPU plugin: the parsed model, reshaped to a static input, and one compiled
-/// slot keyed by context shape, stream count and pinning. With the square plan the shape never changes,
-/// so a load compiles once and <see cref="UpscaleOptions.Threads"/> changing reloads it. The compile
+/// A model on an OpenVINO device: the parsed model, reshaped to a static input, and one compiled
+/// slot keyed by context shape. On the CPU (in the server) the square plan never changes the shape,
+/// so a load compiles once and <see cref="UpscaleOptions.Threads"/> changing reloads it. On a GPU
+/// (only in the GPU worker and the probe children, never in the server) each page shape compiles once
+/// with f16, and at most <see cref="EngineChoice.InFlight"/> tiles are on the device at once. The compile
 /// holds its streams' working memory between pages; <see cref="ReleaseWorkingMemory"/> frees it and the
 /// next page compiles again. A compile still in use when it is replaced is freed by its last page, and
 /// the core is given back only once the model and every compile of it are freed.
@@ -31,18 +33,23 @@ internal sealed class OpenVinoTileModel : TileModel
     private readonly int _streams;
     private readonly bool _pinned;
     private readonly string _name;
+    private readonly string _device;
+    private readonly SemaphoreSlim? _inFlight;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
     private IntPtr _model;
     private (int Width, int Height)? _reshaped;
     private Compiled? _current;
     private int _liveCompiles;
+    private int _compiles;
     private bool _holdsCore = true;
 
     private OpenVinoTileModel(
         OpenVinoRuntime runtime, IntPtr core, IntPtr model, int crop, int modelScale, int streams, bool pinned, string name,
-        ILogger logger)
+        string device, int inFlight, ILogger logger)
     {
+        _device = device;
+        _inFlight = inFlight > 0 ? new SemaphoreSlim(inFlight) : null;
         _runtime = runtime;
         _core = core;
         _model = model;
@@ -56,15 +63,19 @@ internal sealed class OpenVinoTileModel : TileModel
         HalfOutput = IsHalf(model, input: false);
     }
 
-    public override UpscaleEngineKind Kind => UpscaleEngineKind.OpenVinoCpu;
+    public override UpscaleEngineKind Kind => IsGpu ? UpscaleEngineKind.OpenVinoGpu : UpscaleEngineKind.OpenVinoCpu;
+
+    private bool IsGpu => _device.StartsWith("GPU", StringComparison.Ordinal);
     public override int ContextCrop { get; }
     public override bool HalfInput { get; }
     public override bool HalfOutput { get; }
 
     /// <summary>Compiles since load.</summary>
-    internal int Compiles { get; private set; }
+    internal override int Compiles => Volatile.Read(ref _compiles);
 
     internal long LastCompileMs { get; private set; }
+
+    internal override (int Width, int Height)? CompiledShape => CurrentShape;
 
     /// <summary>The compiled context shape, or null while nothing is compiled.</summary>
     internal (int Width, int Height)? CurrentShape
@@ -104,6 +115,7 @@ internal sealed class OpenVinoTileModel : TileModel
         OpenVinoRuntime runtime, string path, UpscaleModelInfo info, EngineChoice choice, ILogger logger)
     {
         var crop = ContextCropOf(path);
+        var device = string.IsNullOrEmpty(choice.Device) ? "CPU" : choice.Device;
         var core = runtime.AcquireCore();
         var model = IntPtr.Zero;
         OpenVinoTileModel? loaded = null;
@@ -113,7 +125,7 @@ internal sealed class OpenVinoTileModel : TileModel
                 ? ov_core_read_model_unicode(core, path, IntPtr.Zero, out model)
                 : ov_core_read_model(core, path, IntPtr.Zero, out model), "reading the model");
             loaded = new OpenVinoTileModel(runtime, core, model, crop, info.ModelScale, choice.Streams, choice.Pinned,
-                info.Id.Value, logger);
+                info.Id.Value, device, choice.InFlight, logger);
             if (choice.SquareContext)
             {
                 // Every page has this one shape, so a model whose output does not fit fails here, as a load.
@@ -147,7 +159,7 @@ internal sealed class OpenVinoTileModel : TileModel
         }
     }
 
-    private static int ContextCropOf(string path)
+    internal static int ContextCropOf(string path)
     {
         if (!OnnxModelMetadata.Read(path).TryGetValue(OnnxPageUpscaler.ContextCropKey, out var text))
         {
@@ -261,16 +273,24 @@ internal sealed class OpenVinoTileModel : TileModel
     private Compiled Compile(int width, int height)
     {
         var streams = _streams.ToString(CultureInfo.InvariantCulture);
-        (string Key, string Value)[] asked =
-        [
-            ("PERFORMANCE_HINT", "THROUGHPUT"),
-            ("NUM_STREAMS", streams),
-            ("INFERENCE_NUM_THREADS", streams),
-            ("ENABLE_HYPER_THREADING", "NO"),
-            ("ENABLE_CPU_PINNING", _pinned ? "YES" : "NO"),
-            ("INFERENCE_PRECISION_HINT", "f32"),
-            ("ALLOW_AUTO_BATCHING", "NO"),
-        ];
+        // The GPU leaves NUM_STREAMS to the plugin (2 on the A310); the in-flight gate is what bounds it.
+        (string Key, string Value)[] asked = IsGpu
+            ?
+            [
+                ("PERFORMANCE_HINT", "THROUGHPUT"),
+                ("INFERENCE_PRECISION_HINT", "f16"),
+                ("ALLOW_AUTO_BATCHING", "NO"),
+            ]
+            :
+            [
+                ("PERFORMANCE_HINT", "THROUGHPUT"),
+                ("NUM_STREAMS", streams),
+                ("INFERENCE_NUM_THREADS", streams),
+                ("ENABLE_HYPER_THREADING", "NO"),
+                ("ENABLE_CPU_PINNING", _pinned ? "YES" : "NO"),
+                ("INFERENCE_PRECISION_HINT", "f32"),
+                ("ALLOW_AUTO_BATCHING", "NO"),
+            ];
         var properties = new OvProperty[asked.Length];
         var clock = Stopwatch.StartNew();
         IntPtr handle;
@@ -285,7 +305,7 @@ internal sealed class OpenVinoTileModel : TileModel
                 };
             }
 
-            Check(ov_core_compile_model_props(_core, _model, "CPU", (nuint)properties.Length, properties, out handle),
+            Check(ov_core_compile_model_props(_core, _model, _device, (nuint)properties.Length, properties, out handle),
                 "compiling the model");
         }
         finally
@@ -298,7 +318,7 @@ internal sealed class OpenVinoTileModel : TileModel
         }
 
         _liveCompiles++;
-        Compiles++;
+        Interlocked.Increment(ref _compiles);
         LastCompileMs = clock.ElapsedMilliseconds;
         var effective = ReadBack.ToDictionary(key => key, key => Property(handle, key) ?? "?");
         EffectiveProperties = effective;
@@ -306,8 +326,8 @@ internal sealed class OpenVinoTileModel : TileModel
             ? n
             : Math.Max(1, _streams);
         _logger.LogInformation(
-            "Compiled upscale model {Model} on OpenVINO CPU for {Width}x{Height} in {Ms} ms: asked {Streams} streams, pinning {Pinned}; got {Properties}",
-            _name, width, height, LastCompileMs, _streams, _pinned ? "on" : "off",
+            "Compiled upscale model {Model} on OpenVINO {Device} for {Width}x{Height} in {Ms} ms: asked {Streams} streams, pinning {Pinned}; got {Properties}",
+            _name, _device, width, height, LastCompileMs, _streams, _pinned ? "on" : "off",
             string.Join(", ", effective.Select(p => $"{p.Key}={p.Value}")));
         return new Compiled(handle, width, height, concurrency);
     }
@@ -431,7 +451,7 @@ internal sealed class OpenVinoTileModel : TileModel
         public override int Concurrency => compiled.Concurrency;
 
         public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) =>
-            new Runner(model, compiled, buffers, stop);
+            new Runner(model, compiled, (PinnedTileBuffers)buffers, stop);
 
         public override void Dispose()
         {
@@ -451,14 +471,14 @@ internal sealed class OpenVinoTileModel : TileModel
     private sealed class Runner : TileRunner
     {
         private readonly OpenVinoTileModel _model;
-        private readonly TileBuffers _buffers;
+        private readonly PinnedTileBuffers _buffers;
         private readonly IntPtr _request;
         private readonly IntPtr _input;
         private readonly IntPtr _output;
         private readonly CancellationTokenRegistration _cancel;
         private int _disposed;
 
-        public Runner(OpenVinoTileModel model, Compiled compiled, TileBuffers buffers, CancellationToken stop)
+        public Runner(OpenVinoTileModel model, Compiled compiled, PinnedTileBuffers buffers, CancellationToken stop)
         {
             _model = model;
             _buffers = buffers;
@@ -501,17 +521,25 @@ internal sealed class OpenVinoTileModel : TileModel
         public override void Run(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            _model.StartingTile?.Invoke();
-            Check(ov_infer_request_start_async(_request), "starting a tile");
-            // A cancel that landed before the start found the request idle and did nothing.
-            if (ct.IsCancellationRequested)
+            _model._inFlight?.Wait(ct);
+            try
             {
-                ov_infer_request_cancel(_request);
-            }
+                _model.StartingTile?.Invoke();
+                Check(ov_infer_request_start_async(_request), "starting a tile");
+                // A cancel that landed before the start found the request idle and did nothing.
+                if (ct.IsCancellationRequested)
+                {
+                    ov_infer_request_cancel(_request);
+                }
 
-            var status = ov_infer_request_wait(_request);
-            ct.ThrowIfCancellationRequested();
-            Check(status, "running a tile");
+                var status = ov_infer_request_wait(_request);
+                ct.ThrowIfCancellationRequested();
+                Check(status, "running a tile");
+            }
+            finally
+            {
+                _model._inFlight?.Release();
+            }
         }
 
         public override void Dispose()
