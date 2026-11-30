@@ -9389,11 +9389,6 @@ msgstr "크레딧 페이지, 크레딧 숨기기, 스캔 그룹, 스캔레이터
 msgid "credits, credit pages, scanlator pages, recruitment, donation pages"
 msgstr "크레딧, 크레딧 페이지, 스캔 그룹 페이지, 모집, 후원 페이지"
 
-#: src/pages/reader/enhanceMethods.ts
-#, fuzzy
-msgid "Crisper lines and solid blacks, close to Real-ESRGAN; takes nearly twice as long as Maki 2x"
-msgstr "선이 선명하고 검은색이 진하며 Real-ESRGAN에 가깝습니다. Maki 2x보다 시간이 거의 두 배 걸립니다."
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -15615,18 +15610,6 @@ msgstr "Maki {version}"
 #, fuzzy
 msgid "Maki 2x"
 msgstr "Maki 2x"
-
-#: src/pages/reader/enhanceMethods.ts
-#: src/pages/settings/registry.ts
-#, fuzzy
-msgid "Maki 2x HQ"
-msgstr "Maki 2x HQ"
-
-#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
-#: src/pages/settings/registry.ts
-#, fuzzy
-msgid "maki 2x hq, high quality, upscaling model, sharper, real-esrgan"
-msgstr "maki 2x hq, 고화질, 업스케일 모델, 선명함, real-esrgan"
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy

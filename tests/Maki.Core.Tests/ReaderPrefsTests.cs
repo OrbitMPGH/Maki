@@ -135,10 +135,17 @@ public class ReaderPrefsTests
     [InlineData("server:span-s")]
     [InlineData("server:realesrgan-av3")]
     [InlineData("server:maki-2x")]
-    [InlineData("server:maki-2x-hq")]
     public void Sanitized_keeps_every_known_enhance_method(string method)
     {
         Assert.Equal(method, new ReaderPrefsSpec(EnhanceMethod: method).Sanitized().EnhanceMethod);
+    }
+
+    [Fact]
+    public void A_stored_maki_2x_hq_method_reads_as_maki_2x()
+    {
+        var prefs = ReaderPrefsSpec.Parse("""{"enhance":"always","enhanceMethod":"server:maki-2x-hq"}""");
+
+        Assert.Equal(("always", "server:maki-2x"), (prefs.Enhance, prefs.EnhanceMethod));
     }
 
     [Theory]

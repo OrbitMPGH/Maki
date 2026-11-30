@@ -32,11 +32,11 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
     /// converted to sRGB first. g4: flat grey areas inside inferred tiles are snapped to their exact
     /// value, so Maki 2x no longer leaves lit boxes on black panels. g5: the source colour is smoothed
     /// within flat areas, so JPEG blocks no longer show as tinted boxes. g6: colour WebP is q88 at
-    /// effort 2 instead of q85 at effort 4.
+    /// effort 2 instead of q85 at effort 4. g7: Maki 2x has new weights and Maki 2x HQ is folded into it.
     /// </summary>
-    internal const string Generation = "g6";
+    internal const string Generation = "g7";
 
-    [GeneratedRegex(@"^(\d+)-(\d+)-(\d+)\.([a-z0-9-]+)\.g6\.(webp|jxl|jpg)$")]
+    [GeneratedRegex(@"^(\d+)-(\d+)-(\d+)\.([a-z0-9-]+)\.g7\.(webp|jxl|jpg)$")]
     internal static partial Regex FileName();
 
     public string Root { get; } = Path.GetFullPath(Path.Combine(paths.CacheDir, "upscale"));

@@ -6,7 +6,7 @@ namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
 /// Which engine a page runs on. First the GPU (<see cref="UpscaleGpu"/>: every model, on an Intel GPU whose runtime,
-/// device, model and page shape a child process has checked). Then Maki 2x and HQ may run on OpenVINO's CPU engine where
+/// device, model and page shape a child process has checked). Then Maki 2x may run on OpenVINO's CPU engine where
 /// <c>openvino/</c> is beside the app; everything else, and every case below that is not settled yet, runs on ONNX
 /// Runtime. <see cref="Choose"/> never waits for a probe: what is unknown is scheduled (on <see cref="UpscaleCalibration"/>
 /// for the CPU) and the page takes the next engine now.
@@ -91,7 +91,7 @@ public sealed class UpscaleEngines
         runtime.Available && variable != UpscaleOptions.OnnxRuntimeEngine;
 
     /// <summary>The models OpenVINO's CPU engine was measured on.</summary>
-    internal static bool SuitsOpenVino(UpscaleModelId id) => id == UpscaleModelId.Maki2x || id == UpscaleModelId.Maki2xHq;
+    internal static bool SuitsOpenVino(UpscaleModelId id) => id == UpscaleModelId.Maki2x;
 
     /// <summary>One probe's key: engine, model, streams and pinning, such as <c>ovcpu|maki-2x|s8|pin</c>.</summary>
     internal static string ProbeKey(UpscaleModelId id, EngineChoice choice) =>

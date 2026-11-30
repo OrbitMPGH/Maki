@@ -18,9 +18,7 @@ public sealed class GpuWorkerBench(ITestOutputHelper output)
 
     [Theory]
     [InlineData("onnxruntime", "maki-2x")]
-    [InlineData("onnxruntime", "maki-2x-hq")]
     [InlineData("openvino", "maki-2x")]
-    [InlineData("openvino", "maki-2x-hq")]
     [InlineData("onnxruntime", "identity")]
     public void Tile_stage_through_the_worker_against_in_process(string backend, string model)
     {

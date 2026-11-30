@@ -5,7 +5,7 @@ using Maki.Core.Configuration;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// Finds the fastest safe CPU engine for Maki 2x and HQ on this machine, in child processes through
+/// Finds the fastest safe CPU engine for Maki 2x on this machine, in child processes through
 /// <see cref="IUpscaleProbe"/>, so the server's own memory and stability are untouched. One background task, started
 /// by the first <see cref="Request"/>; never at startup and never while the tier is off.
 ///
