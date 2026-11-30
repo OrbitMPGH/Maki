@@ -55,6 +55,7 @@ public class InboxRendererTests
         },
         { "inbox.sourceMatch.matched", new { sources = "MangaDex, MangaPill" } },
         { "inbox.sourceMatch.none", new { } },
+        { "inbox.upscaling.gpuFound", new { } },
         { "inbox.update.available", new { latest = "1.2.0", current = "1.1.0" } },
         { "inbox.importList.finished", new { tracker = "AniList", added = 3, requested = 0, shortlisted = 4, skipped = 2, errors = 1 } },
         { "inbox.upgrade.torrentProposal", new { replaced = 10, missing = 47, sizeBytes = 480L * 1024 * 1024 } },

@@ -612,6 +612,17 @@ public static class SettingKeys
     /// </summary>
     public const string UpscalingCpuEngine = "library.upscaling.cpuengine";
 
+    /// <summary>
+    /// JSON of what the upscaling setup chose when it last finished (<c>UpscaleSetupRecord</c>). Unset means setup never
+    /// ran: with the tier on, an install from before the setup existed.
+    /// </summary>
+    public const string UpscalingSetup = "library.upscaling.setup";
+
+    /// <summary>
+    /// The model readers get while they have not picked a method themselves, as setup recommended it. Unset is Maki 2x.
+    /// </summary>
+    public const string UpscalingDefaultModel = "library.upscaling.defaultmodel";
+
     /// <summary>Cap of the upscaled page cache in MB. Unset is 1024.</summary>
     public const string UpscalingCacheMb = "library.upscaling.cachemb";
 

@@ -24,7 +24,8 @@ public class UpscalingController(
     ILocalizer localizer,
     UpscalePrepareService? prepare = null,
     UpscaleCalibration? calibration = null,
-    UpscaleEngines? engines = null) : ControllerBase
+    UpscaleEngines? engines = null,
+    UpscaleSetup? setup = null) : ControllerBase
 {
     /// <param name="MaxThreads">The highest thread count the server accepts (its processor count).</param>
     /// <param name="JpegXlAvailable">Whether libjxl loaded, without which <paramref name="JpegXl"/> changes nothing.</param>
@@ -56,7 +57,29 @@ public class UpscalingController(
 
     public record StatusDto(
         SettingsDto Settings, IReadOnlyList<CatalogEntryDto> Catalog, CacheDto Cache, QueueDto Queue, PreparedDto Prepared,
-        EngineDto Engine);
+        EngineDto Engine, SetupDto Setup);
+
+    /// <summary>The setup wizard's state and what it chose.</summary>
+    /// <param name="State">"none" (never run, tier off), "notRun" (tier on from before the wizard) or "done".</param>
+    /// <param name="Device">What setup chose: "cpu", "gpu:discrete" or "gpu:integrated". Null unless done.</param>
+    /// <param name="Engine">The CPU engine setup measured fastest, "openvino" or "onnxruntime"; null for a GPU or nothing measured.</param>
+    /// <param name="Seconds">Maki 2x's time for the sample page as setup measured it.</param>
+    /// <param name="Ratio">How many times as fast OpenVINO measured against ONNX Runtime, when it won.</param>
+    /// <param name="OpenVinoFailed">OpenVINO failed its test at setup, so ONNX Runtime is used.</param>
+    /// <param name="Pending">Setup finished before measuring did.</param>
+    /// <param name="GpuName">OpenVINO's name for the GPU setup chose.</param>
+    /// <param name="DefaultModel">The model readers get while they have not picked one; null when none is ready.</param>
+    /// <param name="Measure">The wizard's measure step, while one ran.</param>
+    public record SetupDto(
+        string State, string? Device, string? Engine, double? Seconds, double? Ratio, bool OpenVinoFailed, bool Pending, string? GpuName,
+        string? DefaultModel, UpscaleMeasureSnapshot? Measure);
+
+    /// <param name="Device">"cpu", "gpu:discrete" or "gpu:integrated".</param>
+    public record SetupMeasureRequest(string Device);
+
+    /// <param name="Device">"cpu", "gpu:discrete" or "gpu:integrated".</param>
+    /// <param name="Models">The models readers can pick; at least one.</param>
+    public record SetupApplyRequest(string Device, IReadOnlyList<string> Models);
 
     /// <param name="OpenVino">Whether this build can run OpenVINO at all: x64, and its libraries beside the app.</param>
     /// <param name="Forced">"onnxruntime" or "openvino" when MAKI_UPSCALE_ENGINE is set, else null.</param>
@@ -64,9 +87,10 @@ public class UpscalingController(
     /// <param name="GpuRuntime">Null when no Intel GPU was found.</param>
     /// <param name="Models">What each enabled, ready model runs on now.</param>
     /// <param name="Calibration">"idle", "due" or "running".</param>
+    /// <param name="Platform">"linux" (x64 Linux, where an Intel GPU can be used), "arm" or "other".</param>
     public record EngineDto(
         bool OpenVino, string? Forced, IReadOnlyList<GpuDto> Gpus, GpuRuntimeDto? GpuRuntime, IReadOnlyList<ModelEngineDto> Models,
-        string Calibration);
+        string Calibration, string Platform);
 
     /// <param name="Kind">"discrete" or "integrated".</param>
     /// <param name="Name">OpenVINO's name for it. Null until the runtime is installed and the device list has been read.</param>
@@ -181,7 +205,14 @@ public class UpscalingController(
             await settings.SetAsync(SettingKeys.UpscalingPrepareMb, p.Mb.ToString(CultureInfo.InvariantCulture), ct);
         }
 
-        foreach (var id in models.Where(m => firstSave || !before.Models.Contains(m)))
+        await AfterSaveAsync(before, await UpscaleOptions.LoadAsync(settings, ct), firstSave, ct);
+        return Ok(await StatusAsync(ct));
+    }
+
+    /// <summary>Starts what a save needs: downloads of newly ticked models, the calibration and the GPU runtime's trigger.</summary>
+    private async Task AfterSaveAsync(UpscaleOptions before, UpscaleOptions after, bool firstSave, CancellationToken ct)
+    {
+        foreach (var id in after.Models.Where(m => firstSave || !before.Models.Contains(m)))
         {
             if (store.GetStatus(id).State is UpscaleModelState.Missing or UpscaleModelState.Failed)
             {
@@ -191,7 +222,6 @@ public class UpscalingController(
 
         // Measures the CPU engines for Maki 2x in the background when this machine has no valid result yet. A run
         // measuring under the old settings, or with the tier now off, stops.
-        var after = await UpscaleOptions.LoadAsync(settings, ct);
         calibration?.SettingsSaved(before, after);
 
         // Downloads Intel's GPU runtime in the background when a GPU would now be used and none is installed.
@@ -199,11 +229,85 @@ public class UpscalingController(
 
         queue.Wake();
         prepare?.Nudge();
-        if (request.CacheMb < before.CacheMb)
+        if (after.CacheMb < before.CacheMb)
         {
             await cache.EnforceCapAsync(ct);
         }
+    }
 
+    /// <summary>Reads the Intel GPUs and their runtime again now, for setup's Check again.</summary>
+    [HttpPost("setup/rescan")]
+    public async Task<IActionResult> Rescan(CancellationToken ct)
+    {
+        engines?.RescanGpus();
+        return Ok(await StatusAsync(ct));
+    }
+
+    /// <summary>Starts setup's measure step on a device, stopping one already running. Poll <c>GET upscaling</c> for it.</summary>
+    [HttpPost("setup/measure")]
+    public async Task<IActionResult> StartMeasure([FromBody] SetupMeasureRequest request, CancellationToken ct)
+    {
+        if (!UpscaleSetup.IsDevice(request.Device))
+        {
+            return this.Fail(localizer, "error.upscaling.invalidDevice");
+        }
+
+        setup?.Start(request.Device);
+        return Ok(await StatusAsync(ct));
+    }
+
+    /// <summary>Continues without waiting for the measurement, which finishes in the background once setup saves.</summary>
+    [HttpPost("setup/measure/skip")]
+    public async Task<IActionResult> SkipMeasure(CancellationToken ct)
+    {
+        setup?.Skip();
+        return Ok(await StatusAsync(ct));
+    }
+
+    /// <summary>Stops setup's measure step when the wizard closes.</summary>
+    [HttpDelete("setup/measure")]
+    public async Task<IActionResult> CancelMeasure(CancellationToken ct)
+    {
+        setup?.Cancel();
+        return Ok(await StatusAsync(ct));
+    }
+
+    /// <summary>
+    /// Saves what setup chose and turns upscaling on: the device, the CPU engine back to Automatic, the models and the
+    /// readers' default model. Threads, JPEG XL, the cache and prepare-ahead stay as they are.
+    /// </summary>
+    [HttpPost("setup/apply")]
+    public async Task<IActionResult> ApplySetup([FromBody] SetupApplyRequest request, CancellationToken ct)
+    {
+        if (!UpscaleSetup.IsDevice(request.Device))
+        {
+            return this.Fail(localizer, "error.upscaling.invalidDevice");
+        }
+
+        var models = new List<UpscaleModelId>();
+        foreach (var raw in request.Models ?? [])
+        {
+            if (!UpscaleModelId.TryParse(raw, out var id))
+            {
+                return this.Fail(localizer, "error.upscaling.unknownModel");
+            }
+
+            if (!models.Contains(id))
+            {
+                models.Add(id);
+            }
+        }
+
+        if (models.Count == 0)
+        {
+            return this.Fail(localizer, "error.upscaling.unknownModel");
+        }
+
+        var firstSave = await settings.GetAsync(SettingKeys.UpscalingModels, ct) is null;
+        var (before, after) = setup is not null
+            ? await setup.ApplyAsync(request.Device, models, ct)
+            : await UpscaleSetup.ApplyAsync(settings, request.Device, models, null, engines?.Gpu?.FreshGpus() ?? [], DateTimeOffset.UtcNow, ct);
+        await AfterSaveAsync(before, after, firstSave, ct);
         return Ok(await StatusAsync(ct));
     }
 
@@ -327,7 +431,7 @@ public class UpscalingController(
     {
         if (engines is null)
         {
-            return new EngineDto(false, null, [], null, [], "idle");
+            return new EngineDto(false, null, [], null, [], "idle", UpscaleEngines.Platform);
         }
 
         var status = engines.Status(options, catalog, store);
@@ -343,7 +447,8 @@ public class UpscalingController(
                 m.Choice.Kind == UpscaleEngineKind.OpenVinoCpu ? m.Choice.Streams : null,
                 m.Choice.Kind == UpscaleEngineKind.OpenVinoCpu ? m.Choice.Pinned : null,
                 m.Measured)).ToList(),
-            status.Calibration);
+            status.Calibration,
+            UpscaleEngines.Platform);
     }
 
     private void StartDownload(UpscaleModelId id)
@@ -389,6 +494,16 @@ public class UpscalingController(
             new CacheDto(bytes, files),
             new QueueDto(snapshot.Pending, snapshot.Working),
             new PreparedDto(last.Chapters, last.Pages, snapshot.Background, heldBytes),
-            Engine(options));
+            Engine(options),
+            await SetupAsync(options, ct));
+    }
+
+    private async Task<SetupDto> SetupAsync(UpscaleOptions options, CancellationToken ct)
+    {
+        var record = UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup, ct));
+        var defaultModel = UpscaleSetup.DefaultModel(await settings.GetAsync(SettingKeys.UpscalingDefaultModel, ct), options.Models, store.IsReady);
+        return new SetupDto(
+            UpscaleSetup.StateOf(options.Enabled, record), record?.Device, record?.Engine, record?.Seconds, record?.Ratio,
+            record?.OpenVinoFailed ?? false, record?.Pending ?? false, record?.GpuName, defaultModel?.Value, setup?.Measure);
     }
 }

@@ -4957,6 +4957,18 @@ msgstr "Neue Fortsetzungen und Spin-offs"
 msgid "inbox.relatedWorks.body"
 msgstr "{count, plural, one {# neues Werk} other {# neue Werke}} zu Serien, die du gelesen hast."
 
+#. Sent once to admins when an Intel GPU turns up that server upscaling's setup did not use, such as one passed
+#. into the container after setup ran on the CPU. Settings > Server upscaling is where setup runs.
+#. English: Intel GPU found
+#: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+msgid "inbox.upscaling.gpuFound.title"
+msgstr ""
+
+#. English: Server upscaling can use it. Run setup again under Settings > Server upscaling to try it.
+#: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+msgid "inbox.upscaling.gpuFound.body"
+msgstr ""
+
 #. English: Update available
 #: src/Maki.Api/Services/UpdateCheckService.cs
 #, fuzzy

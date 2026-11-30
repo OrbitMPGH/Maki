@@ -39,6 +39,21 @@ internal sealed record GpuPage(UpscaleOptions Options, int Width, int Height);
 /// <param name="Problem">Why it cannot be used, a reason code such as <see cref="UpscaleGpu.NoAccess"/>; null when usable or not tried yet.</param>
 internal sealed record GpuStatusEntry(string Kind, string? Name, string? Problem);
 
+/// <summary>Where the GPU checks have got for setup: the step they wait on, or the reason they stopped there.</summary>
+/// <param name="Step"><see cref="Runtime"/>, <see cref="Devices"/>, <see cref="Engine"/>, <see cref="Verify"/> or <see cref="Ready"/>.</param>
+/// <param name="Problem">A reason code when the checks stopped at <paramref name="Step"/>; null while they wait on it.</param>
+/// <param name="DeviceName">OpenVINO's name for the device, once a <c>devices</c> probe listed it.</param>
+internal sealed record GpuSetupStage(string Step, string? Problem = null, string? DeviceName = null)
+{
+    public const string Runtime = "runtime";
+    public const string Devices = "devices";
+    public const string Engine = "engine";
+    public const string Verify = "verify";
+    public const string Ready = "ready";
+
+    public static GpuSetupStage Failed(string step, string problem, string? deviceName = null) => new(step, problem, deviceName);
+}
+
 /// <summary>The GPUs and Intel's runtime, read without scheduling anything.</summary>
 /// <param name="Runtime">Null when no Intel GPU was found or the GPU is turned off.</param>
 internal sealed record GpuStatus(IReadOnlyList<GpuStatusEntry> Gpus, GpuRuntimeSnapshot? Runtime)
@@ -84,6 +99,9 @@ public sealed partial class UpscaleGpu : IDisposable
 
     /// <summary><c>MAKI_UPSCALE_GPU=0</c>.</summary>
     public const string Disabled = "disabled";
+
+    /// <summary>Sysfs lists no Intel GPU the device setting would use.</summary>
+    public const string NotFound = "notFound";
 
     internal const int CrashLimit = 2;
     internal const int FailedShapeLimit = 3;
@@ -416,6 +434,134 @@ public sealed partial class UpscaleGpu : IDisposable
             .OfType<UpscaleProbeEntry>()
             .ToList();
         return results.Count > 0 && results.TrueForAll(r => !r.Ok) ? Reason(results[0].Reason) : null;
+    }
+
+    /// <summary>Reads sysfs and the runtime again, for setup's Check again, and forgets every GPU failure so it is tried again.</summary>
+    internal void Rescan()
+    {
+        Gpus(fresh: true);
+        Forget();
+        ForgetFailures(null);
+    }
+
+    /// <summary>
+    /// An admin's explicit retry: forgets the stored failures and back-offs of the devices <paramref name="setting"/> would
+    /// use (every device when null, or when the device list itself failed), so the next <see cref="Choose"/> probes them
+    /// again at once. Pages and background scheduling never call this, so they keep their back-off.
+    /// </summary>
+    internal bool ForgetFailures(string? setting)
+    {
+        Forget();
+        if (Resolved() is not { } runtime)
+        {
+            return false;
+        }
+
+        var view = _state.GpuIfCurrent(runtime.Identity);
+        IReadOnlySet<string>? devices = setting is null || view.Devices is not { Ok: true } listed
+            ? null
+            : listed.Devices
+                .Where(d => d.Type == (setting == "gpu:integrated" ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete))
+                .Select(DeviceKey)
+                .ToHashSet();
+        lock (_gate)
+        {
+            _devicesProbed.Remove(runtime.Identity);
+        }
+
+        return _state.ClearGpuFailures(runtime.Identity, devices);
+    }
+
+    /// <summary>The Intel GPUs sysfs lists, read now.</summary>
+    internal IReadOnlyList<IntelGpu> FreshGpus() => Gpus(fresh: true);
+
+    /// <summary>The runtime that resolves now, past the cache.</summary>
+    internal GpuRuntimeResolved? FreshRuntime()
+    {
+        Forget();
+        return Resolved();
+    }
+
+    /// <summary>Intel's runtime, for setup's install step.</summary>
+    internal IGpuRuntime Runtime => _runtime;
+
+    /// <summary>Whether <c>MAKI_UPSCALE_GPU</c> turns the GPU off.</summary>
+    internal bool TurnedOff => _gpuVariable == "0";
+
+    /// <summary>
+    /// How far the checks <see cref="Choose"/> makes have got for this model and page under the page's device setting, for
+    /// the setup wizard: the step it waits on, or the reason it stopped. Reads stored results and schedules nothing; the
+    /// wizard calls <see cref="Choose"/> to schedule.
+    /// </summary>
+    internal GpuSetupStage SetupStage(UpscaleModelInfo info, GpuPage page)
+    {
+        var setting = page.Options.Device;
+        if (_gpuVariable == "0")
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, Disabled);
+        }
+
+        if (!UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, UpscaleProbe.Failed);
+        }
+
+        var gpus = Gpus();
+        if (!Usable(gpus, setting))
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, gpus.Any(g => g.NoAccess) ? NoAccess : NotFound);
+        }
+
+        if (Resolved() is not { } runtime)
+        {
+            return new GpuSetupStage(GpuSetupStage.Runtime);
+        }
+
+        var view = _state.GpuIfCurrent(runtime.Identity);
+        var now = Now();
+        if (view.Devices is not { } listed || listed.Sysfs != SysfsSignature(gpus))
+        {
+            return new GpuSetupStage(GpuSetupStage.Devices);
+        }
+
+        if (!listed.Ok)
+        {
+            return listed.RetryAfter > now
+                ? GpuSetupStage.Failed(GpuSetupStage.Devices, Reason(listed.Reason))
+                : new GpuSetupStage(GpuSetupStage.Devices);
+        }
+
+        if (Pick(Openable(listed.Devices, gpus), setting) is not { } device)
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, NoDriver);
+        }
+
+        var key = DeviceKey(device);
+        if (view.Unusable.TryGetValue(key, out var unusable))
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(unusable.Reason), device.Name);
+        }
+
+        if (_modelPath(info) is not { } path || ModelFingerprint.Of(path) is not { } model)
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleProbe.Failed, device.Name);
+        }
+
+        switch (UpscaleEngines.Applies(view.Probes.GetValueOrDefault(ProbeKey(key, info.Id)), model, now))
+        {
+            case null:
+                return new GpuSetupStage(GpuSetupStage.Engine, null, device.Name);
+            case { Ok: false } failed:
+                return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(failed.Reason), device.Name);
+        }
+
+        var (width, height) = Shape(info, page.Width, page.Height);
+        return UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(key, info.Id, width, height)), model, now) switch
+        {
+            null => new GpuSetupStage(GpuSetupStage.Verify, null, device.Name),
+            { Ok: false } failed => GpuSetupStage.Failed(GpuSetupStage.Verify, Reason(failed.Reason), device.Name),
+            _ => new GpuSetupStage(GpuSetupStage.Ready, null, device.Name),
+        };
     }
 
     /// <summary>Installs Intel's runtime now, skipping the back-off, when an Intel GPU this process can open is there.</summary>

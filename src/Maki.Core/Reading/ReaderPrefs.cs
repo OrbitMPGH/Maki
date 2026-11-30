@@ -119,7 +119,12 @@ public record ReaderPrefsSpec(
     /// In continuous mode, the widest Fit width and Fit screen draw a page, in CSS pixels. 0 means
     /// no limit. Pixels rather than a share of the screen, so one setting suits a phone and a desktop.
     /// </summary>
-    int MaxWidth = 0)
+    int MaxWidth = 0,
+    /// <summary>
+    /// Whether the reader chose <see cref="EnhanceMethod"/> themselves. While they have not, they get the instance's
+    /// default model (<see cref="EffectiveEnhanceMethod"/>).
+    /// </summary>
+    bool EnhanceMethodPicked = false)
 {
     public const string ModePaged = "paged";
     public const string ModeDouble = "double";
@@ -199,6 +204,18 @@ public record ReaderPrefsSpec(
         TapWidth = Math.Clamp(TapWidth, 15, 45),
         MaxWidth = MaxWidth is <= 0 or >= MaxWidthMax ? 0 : Math.Max(MaxWidth, MaxWidthMin),
     };
+
+    /// <summary>
+    /// The method this reader gets: their own choice, or <c>server:</c> plus <paramref name="instanceDefault"/> (a model
+    /// id) while they have not made one. A stored <see cref="EnhanceMethodDefault"/> without <see cref="EnhanceMethodPicked"/>
+    /// counts as not chosen, since every blob saved before the flag carries it whether chosen or not; any other method
+    /// was chosen.
+    /// </summary>
+    public string EffectiveEnhanceMethod(string? instanceDefault) =>
+        EnhanceMethodPicked || EnhanceMethod != EnhanceMethodDefault || instanceDefault is null
+            || !EnhanceMethods.Contains("server:" + instanceDefault)
+            ? EnhanceMethod
+            : "server:" + instanceDefault;
 
     /// <summary>Fills an unset <see cref="AutoWebtoon"/> with the layer's default: on for the global defaults only.</summary>
     public ReaderPrefsSpec WithAutoWebtoon(bool globalLayer) => this with { AutoWebtoon = AutoWebtoon ?? globalLayer };

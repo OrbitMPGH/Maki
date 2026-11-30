@@ -111,7 +111,8 @@ public sealed class OnnxPageUpscaler(
     /// needs (the device list, the model's probe, the shape's <c>verify</c>), then loads the model on the engine the page
     /// would take and compiles its context shape. Returns that engine. A failure here is left to the page that follows.
     /// </summary>
-    internal async Task<EngineChoice> PrepareAsync(UpscaleModelId model, int width, int height, CancellationToken ct)
+    /// <param name="device">The device setting to prepare under instead of the stored one; null keeps the stored one.</param>
+    internal async Task<EngineChoice> PrepareAsync(UpscaleModelId model, int width, int height, CancellationToken ct, string? device = null)
     {
         if (!catalog.TryGet(model, out var info) || !store.IsReady(model))
         {
@@ -120,6 +121,11 @@ public sealed class OnnxPageUpscaler(
 
         using var foreground = engines?.ForegroundPage();
         var options = await UpscaleOptions.LoadAsync(settings, ct);
+        if (device is not null)
+        {
+            options = options with { Device = device };
+        }
+
         var page = new GpuPage(options, width, height);
         EngineChoice Pick() => ChooseEngine?.Invoke(info) ?? engines?.Choose(info, options.Threads, options.CpuEngine, page)
             ?? EngineChoice.OnnxRuntime;
@@ -221,6 +227,11 @@ public sealed class OnnxPageUpscaler(
         var grey = source.Bands == 1 || UpscalePixels.IsGreyscale(source.Pixels);
         var luma = source.Bands == 1 || (grey && UpscalePixels.IsExactGrey(source.Pixels));
         var options = await UpscaleOptions.LoadAsync(settings, ct);
+        if (run.Device is { } device)
+        {
+            options = options with { Device = device };
+        }
+
         var threads = options.Threads;
         if (!grey && options.JpegXl && ImageCodec.FitsJpegXl(source.Width * info.OutputScale, source.Height * info.OutputScale)
             && (run.JpegXl?.Invoke() ?? true))

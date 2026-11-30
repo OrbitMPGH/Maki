@@ -470,10 +470,41 @@ public sealed class UpscaleEngines
     public void Recalibrate(UpscaleOptions options)
     {
         _calibration?.Stop();
-        _failed.Clear();
-        _state?.ClearCpuResults();
+        ClearCpu();
         _calibration?.RequestIfStale(options);
     }
+
+    /// <summary>Forgets the CPU engines' failures and calibrations, so the next measurement starts afresh. Passed probes stay.</summary>
+    internal void ClearCpu()
+    {
+        _failed.Clear();
+        _state?.ClearCpuResults();
+    }
+
+    /// <summary>OpenVINO's CPU engine may run here: its libraries are beside the app and <c>MAKI_UPSCALE_ENGINE</c> allows it.</summary>
+    internal bool OpenVinoUsable => OpenVinoAvailable(_runtime, _variable);
+
+    /// <summary>The GPU step, when there is one.</summary>
+    internal UpscaleGpu? Gpu => _gpu;
+
+    /// <summary>The calibration, when there is one.</summary>
+    internal UpscaleCalibration? Calibration => _calibration;
+
+    /// <summary>Reads sysfs and the GPU runtime again now, for setup's Check again.</summary>
+    public void RescanGpus() => _gpu?.Rescan();
+
+    /// <summary>
+    /// Where Intel GPU upscaling can run at all: <c>linux</c> (x64 Linux), <c>arm</c> (an Arm server) or <c>other</c>
+    /// (x64 Windows or macOS, whose OpenVINO ships without the GPU plugin).
+    /// </summary>
+    public static string Platform =>
+        System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture is System.Runtime.InteropServices.Architecture.Arm64
+            or System.Runtime.InteropServices.Architecture.Arm
+            ? "arm"
+            : System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64
+              && OperatingSystem.IsLinux()
+                ? "linux"
+                : "other";
 
     /// <summary>Installs Intel's GPU runtime now, skipping the back-off, when an Intel GPU is there.</summary>
     public bool InstallGpuRuntime() => _gpu?.InstallNow() ?? false;

@@ -682,4 +682,105 @@ public sealed class UpscaleCalibrationTests : IDisposable
 
         Assert.True(condition());
     }
+
+    [Fact]
+    public async Task Setup_measures_now_with_the_tier_off_and_reports_each_candidate()
+    {
+        if (!OpenVinoRuntime.Shipped)
+        {
+            return;
+        }
+
+        _settings.Set(SettingKeys.UpscalingEnabled, "false");
+        _probe.Scores["ovcpu|s4|pin"] = 150;
+        var calibration = New();
+        calibration.QuietBefore = TimeSpan.FromHours(1);
+        var steps = new List<CalibrationProgress>();
+        var paused = new List<bool>();
+
+        var (entry, tiles) = await calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), p =>
+        {
+            lock (steps)
+            {
+                steps.Add(p);
+            }
+        }, paused.Add, default).WaitAsync(Wait);
+
+        Assert.Equal(("ovcpu|s4|pin", 100), (entry!.Winner, tiles));
+        Assert.Empty(paused);
+        Assert.Equal(100, Assert.Single(steps, s => s.PageTiles > 0).PageTiles);
+        Assert.Equal(["ort", "ovcpu|s4|nopin", "ovcpu|s4|pin"],
+            steps.Where(s => s.State == CalibrationProgress.Score).Select(s => s.Candidate).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal(150, steps.Last(s => s.Candidate == "ovcpu|s4|pin").TilesPerSecond);
+    }
+
+    [Fact]
+    public async Task A_readers_page_pauses_setups_measurement_and_it_runs_again_after()
+    {
+        if (!OpenVinoRuntime.Shipped)
+        {
+            return;
+        }
+
+        var calibration = New();
+        var held = new TaskCompletionSource();
+        _probe.HoldNext = held;
+        var paused = new List<bool>();
+        var measuring = calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), _ => { }, p =>
+        {
+            lock (paused)
+            {
+                paused.Add(p);
+            }
+        }, default);
+        await held.Task.WaitAsync(Wait);
+        Assert.True(calibration.HoldsBackground);
+
+        var lease = calibration.BeginForeground();
+        var deadline = DateTime.UtcNow + Wait;
+        while (DateTime.UtcNow < deadline)
+        {
+            lock (paused)
+            {
+                if (paused.Count > 0)
+                {
+                    break;
+                }
+            }
+
+            await Task.Delay(10);
+        }
+
+        lease.Dispose();
+        var (entry, _) = await measuring.WaitAsync(Wait);
+
+        Assert.NotNull(entry);
+        Assert.Equal([true, false], paused);
+        Assert.Equal(2, _probe.Requests.Count(r => FakeProbe.KeyOf(r) == "sample"));
+        Assert.False(calibration.HoldsBackground);
+    }
+
+    [Fact]
+    public async Task The_background_loop_waits_while_setup_measures()
+    {
+        if (!OpenVinoRuntime.Shipped)
+        {
+            return;
+        }
+
+        var calibration = New();
+        var held = new TaskCompletionSource();
+        _probe.HoldNext = held;
+        using var stop = new CancellationTokenSource();
+        var measuring = calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), _ => { }, _ => { }, stop.Token);
+        await held.Task.WaitAsync(Wait);
+
+        calibration.Request(UpscaleModelId.Maki2x);
+        await Task.Delay(200);
+        Assert.Single(_probe.Requests);
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => measuring.WaitAsync(Wait));
+        await Settled(calibration);
+    }
 }

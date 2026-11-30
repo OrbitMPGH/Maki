@@ -4,7 +4,11 @@ namespace Maki.Api.Services.Upscaling;
 
 public record EnhanceServerModelDto(string Id, bool Ready);
 
-public record EnhanceServerDto(bool Enabled, IReadOnlyList<EnhanceServerModelDto> Models);
+/// <param name="Default">
+/// The model a reader gets while they have not picked a method themselves (setup's recommendation, else Maki 2x, else the
+/// first ready model); null when no model is ready.
+/// </param>
+public record EnhanceServerDto(bool Enabled, IReadOnlyList<EnhanceServerModelDto> Models, string? Default = null);
 
 /// <summary>What the reader manifest tells the client about server-side page enhancement.</summary>
 public class EnhanceAvailability(IAppSettings settings, UpscaleModelStore store)
@@ -17,7 +21,9 @@ public class EnhanceAvailability(IAppSettings settings, UpscaleModelStore store)
             return new EnhanceServerDto(false, []);
         }
 
-        return new EnhanceServerDto(true, options.Models.Select(id => new EnhanceServerModelDto(id.Value, store.IsReady(id))).ToList());
+        var fallback = UpscaleSetup.DefaultModel(await settings.GetAsync(SettingKeys.UpscalingDefaultModel, ct), options.Models, store.IsReady);
+        return new EnhanceServerDto(true, options.Models.Select(id => new EnhanceServerModelDto(id.Value, store.IsReady(id))).ToList(),
+            fallback?.Value);
     }
 
     /// <summary>

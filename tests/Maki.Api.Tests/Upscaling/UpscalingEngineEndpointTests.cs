@@ -352,4 +352,151 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
         Assert.Equal("Intel UHD 770", UpscaleGpu.DisplayName("Intel(R) UHD Graphics 770 (iGPU)"));
         Assert.Equal("Test GPU", UpscaleGpu.DisplayName("Test GPU"));
     }
+
+    [Fact]
+    public async Task An_install_from_before_setup_reads_as_not_run_and_keeps_its_settings()
+    {
+        _settings.Set(SettingKeys.UpscalingDevice, "auto");
+
+        var status = Status(await Admin(Engines()).Status(default));
+
+        Assert.Equal(UpscaleSetup.StateNotRun, status.Setup.State);
+        Assert.Null(status.Setup.Device);
+        Assert.Equal(("auto", "auto"), (status.Settings.Device, status.Settings.CpuEngine));
+    }
+
+    [Fact]
+    public async Task Applying_setup_turns_it_on_resets_the_engine_and_keeps_threads()
+    {
+        _settings.Set(SettingKeys.UpscalingEnabled, "false").Set(SettingKeys.UpscalingCpuEngine, "openvino");
+
+        var status = Status(await Admin(Engines()).ApplySetup(new UpscalingController.SetupApplyRequest("cpu", ["span-s"]), default));
+
+        Assert.Equal((UpscaleSetup.StateDone, "cpu"), (status.Setup.State, status.Setup.Device));
+        Assert.True(status.Settings.Enabled);
+        Assert.Equal(("cpu", "auto", 2), (status.Settings.Device, status.Settings.CpuEngine, status.Settings.Threads));
+        Assert.Equal("span-s", status.Setup.DefaultModel);
+    }
+
+    [Theory]
+    [InlineData("auto", "span-s")]
+    [InlineData("cpu", "")]
+    public async Task A_bad_setup_is_refused(string device, string model)
+    {
+        var result = await Admin(Engines()).ApplySetup(new UpscalingController.SetupApplyRequest(device, model == "" ? [] : [model]), default);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Null(await _settings.GetAsync(SettingKeys.UpscalingSetup));
+    }
+
+    private async Task<GpuSetupStage> Stage(UpscaleEngines engines, int width = 300, int height = 513)
+    {
+        var options = (await UpscaleOptions.LoadAsync(_settings, default)) with { Device = "gpu:discrete" };
+        return engines.Gpu!.SetupStage(_catalog.Get(UpscaleModelId.SpanS), new GpuPage(options, width, height));
+    }
+
+    [Fact]
+    public async Task Setup_reads_how_far_the_gpu_checks_got()
+    {
+        var engines = Engines();
+        Assert.Equal(new GpuSetupStage(GpuSetupStage.Devices), await Stage(engines));
+
+        GpuReady();
+        Assert.Equal(new GpuSetupStage(GpuSetupStage.Ready, null, ArcName), await Stage(engines));
+        Assert.Equal(new GpuSetupStage(GpuSetupStage.Verify, null, ArcName), await Stage(engines, 1000, 1400));
+        Assert.Empty(_probe.Requests);
+    }
+
+    [Fact]
+    public async Task Setup_reads_why_the_gpu_cannot_be_used()
+    {
+        _gpuRuntime.Current = null;
+        Assert.Equal(GpuSetupStage.Runtime, (await Stage(Engines())).Step);
+
+        _sysfs = [GpuTestKit.Discrete with { NoAccess = true }];
+        Assert.Equal(GpuSetupStage.Failed(GpuSetupStage.Devices, UpscaleGpu.NoAccess), await Stage(Engines()));
+
+        _sysfs = [];
+        Assert.Equal(GpuSetupStage.Failed(GpuSetupStage.Devices, UpscaleGpu.NotFound), await Stage(Engines()));
+
+        _sysfs = [GpuTestKit.Discrete];
+        Assert.Equal(GpuSetupStage.Failed(GpuSetupStage.Devices, UpscaleGpu.Disabled), await Stage(Engines(gpuVariable: "0")));
+    }
+
+    [Fact]
+    public async Task A_failed_engine_probe_stops_setup_at_the_test()
+    {
+        GpuReady();
+        var key = UpscaleGpu.DeviceKey(GpuTestKit.DiscreteDevice with { Name = ArcName });
+        _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(key, UpscaleModelId.SpanS),
+            new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.Crashed, Model: ModelFingerprint.Of(_modelFile)));
+
+        Assert.Equal(GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleGpu.Crashed, ArcName), await Stage(Engines()));
+    }
+
+    [Fact]
+    public async Task The_platform_is_reported()
+    {
+        var engine = Status(await Admin(Engines()).Status(default)).Engine;
+
+        Assert.Contains(engine.Platform, new[] { "linux", "arm", "other" });
+    }
+
+    /// <summary>A crash and a timed-out probe in its back-off, as a failed earlier run leaves them.</summary>
+    private string FailedEarlier()
+    {
+        GpuReady();
+        var key = UpscaleGpu.DeviceKey(GpuTestKit.DiscreteDevice with { Name = ArcName });
+        _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(key, UpscaleModelId.SpanS),
+            new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.TimedOut, Model: ModelFingerprint.Of(_modelFile),
+                RetryAfter: DateTimeOffset.UtcNow.AddHours(4), Attempts: 2));
+        _state.SetGpuUnusable(Identity, key, new UpscaleGpuUnusable(UpscaleGpu.Crashed, DateTimeOffset.UtcNow));
+        return key;
+    }
+
+    private async Task<GpuPage> SamplePage() =>
+        new((await UpscaleOptions.LoadAsync(_settings, default)) with { Device = "gpu:discrete" }, 300, 513);
+
+    [Fact]
+    public async Task Pages_keep_the_back_off_of_a_failed_gpu_test()
+    {
+        FailedEarlier();
+        var engines = Engines();
+
+        Assert.Null(engines.Gpu!.Choose(_catalog.Get(UpscaleModelId.SpanS), 2, await SamplePage()));
+        await engines.Gpu.Probing;
+
+        Assert.DoesNotContain(_probe.Requests, r => FakeProbe.KeyOf(r).StartsWith("ovgpu", StringComparison.Ordinal));
+        var stage = await Stage(engines);
+        Assert.Equal((GpuSetupStage.Engine, UpscaleGpu.Crashed), (stage.Step, stage.Problem));
+    }
+
+    [Fact]
+    public async Task A_retry_from_setup_forgets_the_failure_and_its_back_off_and_probes_again()
+    {
+        var key = FailedEarlier();
+        var engines = Engines();
+
+        Assert.True(engines.Gpu!.ForgetFailures("gpu:discrete"));
+
+        Assert.Equal(new GpuSetupStage(GpuSetupStage.Engine, null, ArcName), await Stage(engines));
+        var view = _state.GpuIfCurrent(Identity);
+        Assert.False(view.Unusable.ContainsKey(key));
+        Assert.True(view.Devices!.Ok);
+        Assert.Single(view.Shapes, s => s.Value.Ok);
+        engines.Gpu.Choose(_catalog.Get(UpscaleModelId.SpanS), 2, await SamplePage());
+        await engines.Gpu.Probing;
+        Assert.Contains(_probe.Requests, r => FakeProbe.KeyOf(r) == "ovgpu|span-s");
+    }
+
+    [Fact]
+    public async Task Check_again_forgets_gpu_failures_too()
+    {
+        var key = FailedEarlier();
+
+        Assert.IsType<OkObjectResult>(await Admin(Engines()).Rescan(default));
+
+        Assert.False(_state.GpuIfCurrent(Identity).Unusable.ContainsKey(key));
+        Assert.DoesNotContain(_state.GpuIfCurrent(Identity).Probes, p => !p.Value.Ok);
+    }
 }

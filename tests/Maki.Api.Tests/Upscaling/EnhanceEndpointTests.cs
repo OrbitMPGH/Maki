@@ -397,10 +397,13 @@ public sealed class EnhanceEndpointTests : IDisposable
         var status = Json(await Admin().Status(default));
 
         Assert.Equal(saved.GetRawText(), status.GetRawText());
-        Assert.Equal(["settings", "catalog", "cache", "queue", "prepared", "engine"], status.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["settings", "catalog", "cache", "queue", "prepared", "engine", "setup"], status.EnumerateObject().Select(p => p.Name));
         Assert.Equal(
-            """{"openVino":false,"forced":null,"gpus":[],"gpuRuntime":null,"models":[],"calibration":"idle"}""",
+            $$"""{"openVino":false,"forced":null,"gpus":[],"gpuRuntime":null,"models":[],"calibration":"idle","platform":"{{UpscaleEngines.Platform}}"}""",
             status.GetProperty("engine").GetRawText());
+        Assert.Equal(
+            """{"state":"notRun","device":null,"engine":null,"seconds":null,"ratio":null,"openVinoFailed":false,"pending":false,"gpuName":null,"defaultModel":"span-s","measure":null}""",
+            status.GetProperty("setup").GetRawText());
         var settings = status.GetProperty("settings");
         Assert.Equal(("auto", "auto"), (settings.GetProperty("device").GetString(), settings.GetProperty("cpuEngine").GetString()));
         Assert.True(settings.GetProperty("enabled").GetBoolean());

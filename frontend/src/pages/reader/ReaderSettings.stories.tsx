@@ -296,7 +296,7 @@ export const EnhanceOn: Story = {
     await waitFor(() => expect(within(downloading).getByText('Downloading')).toBeVisible())
 
     await userEvent.click(b.getByRole('radio', { name: /SPAN-S/ }))
-    await waitFor(() => expect(args.onPrefs).toHaveBeenCalledWith({ enhanceMethod: 'server:span-s' }))
+    await waitFor(() => expect(args.onPrefs).toHaveBeenCalledWith({ enhanceMethod: 'server:span-s', enhanceMethodPicked: true }))
     // Picking one steps back to the Enhance page, focus on the row that opened the list.
     await waitFor(() => expect(b.getByRole('button', { name: /^Method/ })).toHaveFocus())
   },

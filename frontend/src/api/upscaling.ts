@@ -15,6 +15,118 @@ export interface UpscalingSettings {
   jpegXlAvailable?: boolean
   /** Prepare chapters ahead. Unset on an older server. */
   prepare?: PrepareAheadSettings
+  /** Where pages run. Unset on an older server. */
+  device?: UpscaleDevice
+  /** Which engine runs pages on the CPU. Unset on an older server. */
+  cpuEngine?: UpscaleCpuEngine
+}
+
+export type UpscaleDevice = 'auto' | 'cpu' | 'gpu:discrete' | 'gpu:integrated'
+export type UpscaleCpuEngine = 'auto' | 'onnxruntime' | 'openvino'
+export type UpscaleGpuKind = 'discrete' | 'integrated'
+/** Why a GPU cannot be used. */
+export type UpscaleGpuProblem = 'noAccess' | 'noDriver' | 'crashed' | 'timedOut' | 'wrongOutput' | 'failed' | 'disabled'
+export type UpscaleEngineName = 'onnxruntime' | 'openvino-cpu' | 'openvino-gpu'
+
+export interface UpscaleGpu {
+  kind: UpscaleGpuKind
+  /** OpenVINO's name for it, null until Intel's runtime is in and the device list has been read. */
+  name: string | null
+  problem: UpscaleGpuProblem | null
+}
+
+/** Intel's GPU runtime, which Maki downloads the first time a GPU would be used. */
+export interface UpscaleGpuRuntime {
+  state: 'notNeeded' | 'missing' | 'installing' | 'installed' | 'failed'
+  /** 0 to 100 while installing. */
+  percent: number | null
+  version: string | null
+  source: 'download' | 'system' | 'folder' | null
+  /** What a downloaded runtime takes on disk. */
+  bytes: number | null
+  /** Why the install failed. */
+  problem: string | null
+}
+
+export interface UpscaleModelEngine {
+  model: string
+  engine: UpscaleEngineName
+  /** "CPU", or the GPU's name. */
+  device: string
+  streams: number | null
+  pinned: boolean | null
+  /** Calibration scores in tiles a second by candidate. */
+  measured: Record<string, number> | null
+}
+
+export interface UpscaleEngineState {
+  /** OpenVINO ships with this build of Maki. */
+  openVino: boolean
+  /** Set by MAKI_UPSCALE_ENGINE. */
+  forced: 'onnxruntime' | 'openvino' | null
+  gpus: UpscaleGpu[]
+  /** Null when no Intel GPU was found. */
+  gpuRuntime: UpscaleGpuRuntime | null
+  /** What each enabled, downloaded model runs on now. */
+  models: UpscaleModelEngine[]
+  calibration: 'idle' | 'due' | 'running'
+  /** Where an Intel GPU can be used: x64 Linux only. Unset on an older server. */
+  platform?: 'linux' | 'arm' | 'other'
+}
+
+export type UpscaleSetupDevice = 'cpu' | 'gpu:discrete' | 'gpu:integrated'
+
+/** One row of setup's measure step. */
+export interface UpscaleMeasureStep {
+  id: 'runtime' | 'test' | 'compare' | 'time' | 'ort' | 'openvino' | 'pinned'
+  state: 'wait' | 'run' | 'pause' | 'done' | 'fail'
+  percent: number | null
+  /** A page's time, for a timing row. */
+  seconds: number | null
+  /** The GPU runtime's size on disk, for the runtime row. */
+  bytes: number | null
+  /** The runtime row: downloading, downloaded, or a driver that was already there. */
+  detail: 'download' | 'installed' | 'found' | null
+}
+
+export interface UpscaleMeasureResult {
+  device: UpscaleSetupDevice
+  /** The CPU engine measured fastest; null on a GPU. */
+  engine: 'openvino' | 'onnxruntime' | null
+  /** Maki 2x's time for the sample page. */
+  seconds: number | null
+  /** How many times as fast OpenVINO was against ONNX Runtime, when it won. */
+  ratio: number | null
+  openVinoFailed: boolean
+  /** Setup continued before measuring finished; it finishes in the background. */
+  pending: boolean
+  gpuName: string | null
+}
+
+export interface UpscaleMeasure {
+  device: UpscaleSetupDevice
+  state: 'running' | 'paused' | 'done' | 'failed'
+  steps: UpscaleMeasureStep[]
+  failedStep: UpscaleMeasureStep['id'] | null
+  /** A GPU problem code, a runtime failure code, or "failed". */
+  problem: string | null
+  result: UpscaleMeasureResult | null
+}
+
+/** The setup wizard's state and what it chose. */
+export interface UpscaleSetup {
+  /** `none`: never run, tier off. `notRun`: on from before the wizard. `done`: setup finished. */
+  state: 'none' | 'notRun' | 'done'
+  device: UpscaleSetupDevice | null
+  engine: 'openvino' | 'onnxruntime' | null
+  seconds: number | null
+  ratio: number | null
+  openVinoFailed: boolean
+  pending: boolean
+  gpuName: string | null
+  /** The model readers get while they have not picked one. */
+  defaultModel: string | null
+  measure: UpscaleMeasure | null
 }
 
 /** Upscale the next chapters of series being read while nobody is reading. */
@@ -51,6 +163,10 @@ export interface UpscalingState {
   queue: { pending: number; working: number }
   /** What the last prepare-ahead plan holds. Unset on an older server. */
   prepared?: PreparedState
+  /** The engines. Unset on an older server. */
+  engine?: UpscaleEngineState
+  /** The setup wizard. Unset on an older server. */
+  setup?: UpscaleSetup
 }
 
 export interface PreparedState {
@@ -70,8 +186,16 @@ export function useUpscaling() {
   return useQuery({
     queryKey: key,
     queryFn: () => api<UpscalingState>('/upscaling'),
-    refetchInterval: (query) =>
-      query.state.data?.catalog.some((m) => m.status === 'downloading') ? 3000 : false,
+    refetchInterval: (query) => {
+      const data = query.state.data
+      const busy =
+        data?.catalog.some((m) => m.status === 'downloading') ||
+        data?.engine?.calibration === 'running' ||
+        data?.engine?.calibration === 'due' ||
+        data?.engine?.gpuRuntime?.state === 'installing'
+      const measuring = data?.setup?.measure?.state === 'running' || data?.setup?.measure?.state === 'paused'
+      return measuring ? 1000 : busy ? 3000 : false
+    },
   })
 }
 
@@ -108,9 +232,76 @@ export function useClearUpscaleCache() {
   return useStateMutation(() => api<UpscalingState>('/upscaling/cache/clear', { method: 'POST' }))
 }
 
+export interface UpscaleBenchmark {
+  seconds: number
+  /** What the sample page ran on. Unset on an older server. */
+  engine?: UpscaleEngineName
+  /** "CPU", or the GPU's name. */
+  device?: string
+}
+
 export function useUpscaleBenchmark() {
   return useMutation({
     mutationFn: (model: string) =>
-      api<{ seconds: number }>('/upscaling/benchmark', { method: 'POST', body: JSON.stringify({ model }) }),
+      api<UpscaleBenchmark>('/upscaling/benchmark', { method: 'POST', body: JSON.stringify({ model }) }),
   })
+}
+
+/** Measures the CPU engines again in the background. */
+export function useRecalibrateUpscaling() {
+  return useStateMutation(() => api<UpscalingState>('/upscaling/calibrate', { method: 'POST' }))
+}
+
+/** Downloads Intel's GPU runtime now, skipping the wait after a failure. */
+export function useInstallGpuRuntime() {
+  return useStateMutation(() => api<UpscalingState>('/upscaling/gpu-runtime/install', { method: 'POST' }))
+}
+
+/** Deletes the downloaded GPU runtime. Only while Runs on is CPU. */
+export function useRemoveGpuRuntime() {
+  return useStateMutation(() => api<UpscalingState>('/upscaling/gpu-runtime', { method: 'DELETE' }))
+}
+
+/** Reads the Intel GPUs and their runtime again, for setup's Check again. */
+export function useRescanGpus() {
+  return useStateMutation(() => api<UpscalingState>('/upscaling/setup/rescan', { method: 'POST' }))
+}
+
+/** Starts setup's measure step on a device; `GET upscaling` reports it while it runs. */
+export function useStartSetupMeasure() {
+  return useStateMutation((device: UpscaleSetupDevice) =>
+    api<UpscalingState>('/upscaling/setup/measure', { method: 'POST', body: JSON.stringify({ device }) }),
+  )
+}
+
+/** Continues without waiting for the measurement, which finishes in the background. */
+export function useSkipSetupMeasure() {
+  return useStateMutation(() => api<UpscalingState>('/upscaling/setup/measure/skip', { method: 'POST' }))
+}
+
+/** Stops setup's measure step, when the wizard closes. */
+export function useCancelSetupMeasure() {
+  return useStateMutation(() => api<UpscalingState>('/upscaling/setup/measure', { method: 'DELETE' }))
+}
+
+/** Saves what setup chose and turns upscaling on. */
+export function useApplySetup() {
+  return useStateMutation((input: { device: UpscaleSetupDevice; models: string[] }) =>
+    api<UpscalingState>('/upscaling/setup/apply', { method: 'POST', body: JSON.stringify(input) }),
+  )
+}
+
+/** A GPU's name as OpenVINO reports it, plain: "Intel(R) Arc(TM) A310 LP Graphics (dGPU)" is "Intel Arc A310 LP". */
+export function gpuDisplayName(name: string): string {
+  return name
+    .replace(/\(R\)|\(TM\)/g, '')
+    .replace(/\s*\((?:dGPU|iGPU)\)\s*$/, '')
+    .replace(/\s+Graphics\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** {@link gpuDisplayName} without the maker, for tight spots: "Arc A310 LP". */
+export function gpuShortName(name: string): string {
+  return gpuDisplayName(name).replace(/^Intel\s+/, '')
 }

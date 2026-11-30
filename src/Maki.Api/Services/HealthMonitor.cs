@@ -177,6 +177,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
             {
                 if (await UpscalerRowAsync(ct) is { } upscaler)
                     Add(UpscalerCheckId, "system", upscaler.Status, upscaler.Key, upscaler.Args, "/settings?tab=library&s=upscaling");
+                if (services.GetService<UpscaleSetup>() is { } setup)
+                    await setup.CheckNewGpusAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { }
