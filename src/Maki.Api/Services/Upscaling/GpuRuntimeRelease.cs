@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>The four Debian packages that make Intel's OpenCL runtime.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<GpuRuntimePackageKind>))]
 public enum GpuRuntimePackageKind
 {
     OpenClIcd,

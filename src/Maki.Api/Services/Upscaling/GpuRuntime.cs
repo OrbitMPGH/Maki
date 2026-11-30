@@ -780,6 +780,11 @@ public sealed partial class GpuRuntime : IDisposable
     {
         if (store.Current is null || !IsComplete(store.Current))
         {
+            if (store.Current is { } broken && broken != version)
+            {
+                store.Retired.Add(broken);
+            }
+
             store.Current = version;
             if (store.Candidate == version)
             {
@@ -865,10 +870,10 @@ public sealed partial class GpuRuntime : IDisposable
 
     // ---- Unpacking (7.7.2) ----
 
-    /// <summary>A library written to <c>lib/</c>: its role, the name it is loaded by, and an optional link to it.</summary>
-    internal sealed record LibraryTarget(string Role, bool Required, string Name, string? Link = null);
+    /// <summary>A library written to <c>lib/</c>: its role (every role in <see cref="RequiredRoles"/> must be found), the name it is loaded by, and an optional link to it.</summary>
+    internal sealed record LibraryTarget(string Role, string Name, string? Link = null);
 
-    internal static readonly string[] RequiredRoles = ["driver", "gmm", "igc", "fcl", "opencl-clang", "igc-clang"];
+    internal static readonly string[] RequiredRoles = ["driver", "gmm", "igc", "iga64", "fcl", "opencl-clang", "igc-clang"];
 
     [GeneratedRegex(@"^usr/(?:local/)?lib(?:64)?(?:/x86_64-linux-gnu)?(?:/intel-opencl)?/(?<file>[^/]+)$")]
     private static partial Regex LibraryPath();
@@ -908,10 +913,10 @@ public sealed partial class GpuRuntime : IDisposable
         switch (kind)
         {
             case GpuRuntimePackageKind.OpenClIcd:
-                return file == DriverName ? new LibraryTarget("driver", true, DriverName) : null;
+                return file == DriverName ? new LibraryTarget("driver", DriverName) : null;
             case GpuRuntimePackageKind.Gmm:
                 return GmmFile().Match(file) is { Success: true } gmm
-                    ? new LibraryTarget("gmm", true, $"libigdgmm.so.{gmm.Groups["major"].Value}")
+                    ? new LibraryTarget("gmm", $"libigdgmm.so.{gmm.Groups["major"].Value}")
                     : null;
             case GpuRuntimePackageKind.IgcCore:
             case GpuRuntimePackageKind.IgcOpenCl:
@@ -920,19 +925,19 @@ public sealed partial class GpuRuntime : IDisposable
                     var name = compiler.Groups["name"].Value;
                     var expected = name == "igdfcl" ? GpuRuntimePackageKind.IgcOpenCl : GpuRuntimePackageKind.IgcCore;
                     return kind == expected
-                        ? new LibraryTarget(name == "igdfcl" ? "fcl" : name, name != "iga64", $"lib{name}.so.{compiler.Groups["major"].Value}")
+                        ? new LibraryTarget(name == "igdfcl" ? "fcl" : name, $"lib{name}.so.{compiler.Groups["major"].Value}")
                         : null;
                 }
 
                 if (kind == GpuRuntimePackageKind.IgcOpenCl && OpenClClangFile().IsMatch(file))
                 {
-                    return new LibraryTarget("opencl-clang", true, file);
+                    return new LibraryTarget("opencl-clang", file);
                 }
 
                 if (kind == GpuRuntimePackageKind.IgcOpenCl && IgcClangFile().Match(file) is { Success: true } clang)
                 {
                     var suffix = clang.Groups["suffix"].Value;
-                    return new LibraryTarget("igc-clang", true, "libigc-clang.so", suffix.Length > 0 ? "libigc-clang.so" + suffix : null);
+                    return new LibraryTarget("igc-clang", "libigc-clang.so", suffix.Length > 0 ? "libigc-clang.so" + suffix : null);
                 }
 
                 return null;
@@ -1221,10 +1226,10 @@ public sealed partial class GpuRuntime : IDisposable
         }
     }
 
-    /// <summary>Holds <c>intel/install.lock</c> for the install, against a second Maki process sharing the config dir.</summary>
+    /// <summary>Holds <c>intel/installing.lock</c> for the install, against a second Maki process sharing the config dir.</summary>
     private async Task<FileStream> LockAsync(CancellationToken ct)
     {
-        var path = Path.Combine(IntelFolder, "install.lock");
+        var path = Path.Combine(IntelFolder, "installing.lock");
         var deadline = DateTime.UtcNow + LockWait;
         var waiting = false;
         while (true)

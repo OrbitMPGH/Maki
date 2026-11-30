@@ -6,10 +6,11 @@ using System.Text;
 using System.Text.Json;
 using Maki.Api.Services.Upscaling;
 using Microsoft.Extensions.Logging;
+using Xunit.Abstractions;
 
 namespace Maki.Api.Tests.Upscaling;
 
-public sealed class GpuRuntimeTests : IDisposable
+public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 {
     private const string Cr = "26.44.40734.8";
     private const string Igc = "2.43.9";
@@ -23,6 +24,11 @@ public sealed class GpuRuntimeTests : IDisposable
 
     public void Dispose()
     {
+        foreach (var (level, message) in _log.Entries)
+        {
+            output.WriteLine($"{level}: {message}");
+        }
+
         try
         {
             Directory.Delete(_temp, recursive: true);
@@ -38,6 +44,12 @@ public sealed class GpuRuntimeTests : IDisposable
     private GpuRuntime NewRuntime(string? folderVariable = null) =>
         new(Root, new FakeHttpClientFactory(_intel), _log, folderVariable, SystemVendors, _ => _free, TimeSpan.FromSeconds(30), () => _now);
 
+    private static void AssertInstalled(GpuRuntime runtime)
+    {
+        var snapshot = runtime.Snapshot();
+        Assert.True(snapshot.State == "installed", $"{snapshot.State}: {snapshot.Problem}: {snapshot.Detail}");
+    }
+
     private static string[] LibraryNames => ["libigc-clang.so", "libigc.so.2", "libiga64.so.2", "libigdfcl.so.2", "libigdgmm.so.12",
         "libigdrcl.so", "libopencl-clang2.so.22.1"];
 
@@ -48,6 +60,7 @@ public sealed class GpuRuntimeTests : IDisposable
     {
         using var runtime = NewRuntime();
         await runtime.InstallAsync(force: false);
+        AssertInstalled(runtime);
 
         var folder = Path.Combine(Root, "intel", Version);
         var lib = Path.Combine(folder, "lib");
@@ -363,11 +376,13 @@ public sealed class GpuRuntimeTests : IDisposable
     {
         using var runtime = NewRuntime();
         await runtime.InstallAsync(force: false);
+        AssertInstalled(runtime);
 
         _intel.Publish("26.48.1.1", "2.44.1");
         const string newer = "26.48.1.1-igc2.44.1";
         _now += TimeSpan.FromDays(2);
         await runtime.InstallAsync(force: false);
+        AssertInstalled(runtime);
 
         Assert.Equal(Version, runtime.Resolve()?.Version);
         Assert.Equal(newer, runtime.ResolveCandidate()?.Version);
@@ -599,7 +614,7 @@ public sealed class GpuRuntimeTests : IDisposable
         {
             foreach (var (name, data, type, link) in entries)
             {
-                var entry = new GnuTarEntry(type, name);
+                var entry = new GnuTarEntry(type, name) { ModificationTime = new DateTimeOffset(2026, 11, 12, 12, 41, 0, TimeSpan.Zero) };
                 if (data is not null)
                 {
                     entry.DataStream = new MemoryStream(data);
