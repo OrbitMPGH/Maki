@@ -92,11 +92,98 @@ public sealed class OnnxPageUpscaler(
             ? UpscaleAsync(page, id, ct)
             : Task.FromResult(UpscaleResult.Failed(UpscaleReasons.UnknownModel));
 
-    public async Task<UpscaleResult> UpscaleAsync(byte[] page, UpscaleModelId model, CancellationToken ct)
+    public Task<UpscaleResult> UpscaleAsync(byte[] page, UpscaleModelId model, CancellationToken ct) =>
+        UpscaleAsync(page, model, UpscaleRun.Default, ct);
+
+    public async Task<UpscaleResult> UpscaleAsync(byte[] page, UpscaleModelId model, UpscaleRun run, CancellationToken ct)
     {
         // The Settings speed test runs both stages back to back; no calibration may start beside either.
         using var foreground = engines?.ForegroundPage();
-        return await (await StartAsync(page, model, ct)).FinishAsync(ct);
+        return await (await StartAsync(page, model, run, ct)).FinishAsync(ct);
+    }
+
+    /// <summary>How many times <see cref="PrepareAsync"/> lets the GPU's probes run before it settles for the engine it has.</summary>
+    private const int PrepareRounds = 5;
+
+    /// <summary>
+    /// Readies <paramref name="model"/> for a <paramref name="width"/> x <paramref name="height"/> page without timing
+    /// anything, so a speed test measures pages and not a load: on the GPU it first waits for the probes that page still
+    /// needs (the device list, the model's probe, the shape's <c>verify</c>), then loads the model on the engine the page
+    /// would take and compiles its context shape. Returns that engine. A failure here is left to the page that follows.
+    /// </summary>
+    internal async Task<EngineChoice> PrepareAsync(UpscaleModelId model, int width, int height, CancellationToken ct)
+    {
+        if (!catalog.TryGet(model, out var info) || !store.IsReady(model))
+        {
+            return EngineChoice.OnnxRuntime;
+        }
+
+        using var foreground = engines?.ForegroundPage();
+        var options = await UpscaleOptions.LoadAsync(settings, ct);
+        var page = new GpuPage(options, width, height);
+        EngineChoice Pick() => ChooseEngine?.Invoke(info) ?? engines?.Choose(info, options.Threads, options.CpuEngine, page)
+            ?? EngineChoice.OnnxRuntime;
+
+        var choice = Pick();
+        for (var round = 0; round < PrepareRounds && choice.Kind != UpscaleEngineKind.OpenVinoGpu && engines is not null; round++)
+        {
+            var probing = engines.GpuProbing;
+            if (probing.IsCompleted)
+            {
+                break;
+            }
+
+            await probing.WaitAsync(ct);
+            choice = Pick();
+        }
+
+        await Task.Run(() => Warm(info, choice, width, height, options.Threads, ct), ct);
+        return choice;
+    }
+
+    private void Warm(UpscaleModelInfo info, EngineChoice choice, int width, int height, int threads, CancellationToken ct)
+    {
+        var tripwire = engines?.Arm(info, choice) ?? UpscaleEngines.Tripwire.None;
+        if (tripwire == UpscaleEngines.Tripwire.Unsaved)
+        {
+            return;
+        }
+
+        try
+        {
+            LoadedModel loaded;
+            try
+            {
+                loaded = Acquire(info, choice);
+            }
+            catch (ModelLoadException)
+            {
+                return;
+            }
+
+            try
+            {
+                var tile = UpscaleTiling.Plan(width, height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
+                    tile: choice.TileSize, square: choice.SquareContext)[0];
+                using var prepared = loaded.Model.Prepare(tile.ContextWidth, tile.ContextHeight, info.ModelScale,
+                    Math.Max(1, Math.Min(threads, 2)), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Could not ready {Model} on {Engine} before the speed test", info.Id, choice.Kind);
+            }
+            finally
+            {
+                Release(loaded);
+            }
+        }
+        finally
+        {
+            if (tripwire == UpscaleEngines.Tripwire.Armed)
+            {
+                engines!.Disarm(info, choice, inferred: false);
+            }
+        }
     }
 
     public Task<PendingUpscale> StartAsync(byte[] page, string modelId, UpscaleRun run, CancellationToken ct) =>

@@ -1,6 +1,7 @@
 ﻿using Maki.Api.Localization;
 using System.Text.Json;
 using Maki.Api.Configuration;
+using Maki.Api.Services.Upscaling;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Entities;
@@ -37,6 +38,19 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
     private const string SuwayomiCheckId = "Suwayomi";
     private const string SuwayomiMissingPrefix = "suwayomi:missing:";
     private const string SuwayomiLink = "/settings?tab=integrations&s=suwayomi";
+    private const string UpscalerCheckId = "upscaler";
+
+    /// <summary>The server upscaling row's values that are themselves keys, worded when the row is read in the reader's language.</summary>
+    private static readonly HashSet<string> WordedValues =
+    [
+        "health.check.upscalerDevice.discrete", "health.check.upscalerDevice.integrated",
+        "health.check.upscalerReason.noAccess", "health.check.upscalerReason.noDriver", "health.check.upscalerReason.crashed",
+        "health.check.upscalerReason.timedOut", "health.check.upscalerReason.wrongOutput", "health.check.upscalerReason.failed",
+        "health.check.upscalerReason.noSpace", "health.check.upscalerReason.downloadFailed", "health.check.upscalerReason.checksum",
+        "health.check.upscalerReason.unpackFailed", "health.check.upscalerReason.runtimeNotLoadable",
+        "health.check.upscalerReason.releaseUnavailable",
+    ];
+
     /// <summary>
     /// With the schedule off nothing keeps a backup fresh, so a stale or missing one is reported as
     /// disabled rather than warned about forever; a fresh one still reads as healthy.
@@ -159,6 +173,13 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                     Add("browser", "system", "pending", "health.check.browserMissing",
                         new { sources = string.Join(", ", browserSources) });
             }
+            try
+            {
+                if (await UpscalerRowAsync(ct) is { } upscaler)
+                    Add(UpscalerCheckId, "system", upscaler.Status, upscaler.Key, upscaler.Args, "/settings?tab=library&s=upscaling");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { }
             var indexer = await IndexerSettingsStore.LoadAsync(settings, ct);
             var indexerKeys = IndexerSettingsStore.KeysFor(indexer.Backend);
             await Probe("indexer", indexerKeys.Url, indexerKeys.ApiKey, false,
@@ -375,6 +396,8 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
                 db.HealthChecks.Remove(trashRow);
             if (!checks.Any(c => c.Id == RecycleBinId) && old.FirstOrDefault(r => r.Id == RecycleBinId) is { } binRow)
                 db.HealthChecks.Remove(binRow);
+            if (!checks.Any(c => c.Id == UpscalerCheckId) && old.FirstOrDefault(r => r.Id == UpscalerCheckId) is { } upscalerRow)
+                db.HealthChecks.Remove(upscalerRow);
             if (!checks.Any(c => c.Id == "library-check"))
                 foreach (var row in old.Where(r => r.Id.StartsWith("legacy:") && !checks.Any(c => c.Id == r.Id) && r.Status != "healthy"))
                 {
@@ -529,7 +552,7 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
         // this build does not know still has an id worth naming.
         var locale = await locales.DefaultAsync(ct);
         var detail = row.MessageKey is { Length: > 0 } key
-            ? localizer.GetFor(locale, key, HealthParams(row.ParamsJson))
+            ? localizer.GetFor(locale, key, WordedKeys(HealthParams(row.ParamsJson), k => localizer.GetFor(locale, k)))
             : row.Message;
 
         var title = localizer.GetFor(locale, recovered ? "notify.health.recovered.title" : "notify.health.issue.title");
@@ -610,5 +633,85 @@ public class HealthMonitor(MakiDbContext db, HealthCheckService legacy, IAppSett
 
         return into;
     }
+
+    /// <summary>
+    /// The server upscaling row's values that are catalogue keys (a reason, a GPU with no name yet), worded by
+    /// <paramref name="word"/>. Stored as keys because the row is read later, in the reader's language.
+    /// </summary>
+    public static Dictionary<string, object?> WordedKeys(Dictionary<string, object?> values, Func<string, string> word)
+    {
+        foreach (var name in new[] { "reason", "device" })
+        {
+            if (values.GetValueOrDefault(name) is string value && WordedValues.Contains(value))
+                values[name] = word(value);
+        }
+        return values;
+    }
+
+    /// <summary>The server upscaling row, while the tier is on and OpenVINO ships for this platform. Reads; never probes.</summary>
+    private async Task<(string Status, string Key, object? Args)?> UpscalerRowAsync(CancellationToken ct)
+    {
+        if (services.GetService<UpscaleEngines>() is not { } engines) return null;
+        var options = await UpscaleOptions.LoadAsync(settings, ct);
+        if (!options.Enabled) return null;
+        var status = engines.Status(options, services.GetRequiredService<UpscaleModelCatalog>(), services.GetRequiredService<UpscaleModelStore>());
+        return status.OpenVino ? UpscalerCheck(options.Device, status) : null;
+    }
+
+    /// <summary>
+    /// The first that applies: the GPU runtime installing or failed, a GPU at work, a GPU the device setting would use
+    /// that cannot be used, OpenVINO at work on the CPU, OpenVINO crashed in a test run. Else no row. A GPU turned off
+    /// with <c>MAKI_UPSCALE_GPU=0</c> is the admin's choice and gets no warning.
+    /// </summary>
+    internal static (string Status, string Key, object? Args)? UpscalerCheck(string device, UpscaleEngineStatus status)
+    {
+        if (status.GpuRuntime is { State: "installing" } installing)
+            return ("pending", "health.check.upscalerRuntimeInstalling", new { percent = installing.Percent ?? 0 });
+        if (status.GpuRuntime is { State: "failed" } failed)
+            return ("warning", "health.check.upscalerRuntimeFailed", new { reason = RuntimeReasonKey(failed.Problem) });
+        if (status.Models.FirstOrDefault(m => m.Choice.Kind == UpscaleEngineKind.OpenVinoGpu) is { } onGpu)
+            return ("healthy", "health.check.upscalerGpu", new { device = UpscaleGpu.DisplayName(onGpu.Choice.DeviceName) });
+        if (device != "cpu"
+            && status.Gpus.FirstOrDefault(g => g.Problem is { } p && p != UpscaleGpu.Disabled && UsedBy(device, g.Kind)) is { } unusable)
+            return ("warning", "health.check.upscalerGpuUnusable", new
+            {
+                device = unusable.Name is { } name ? UpscaleGpu.DisplayName(name)
+                    : unusable.Kind == UpscaleGpuDevice.Integrated ? "health.check.upscalerDevice.integrated"
+                    : "health.check.upscalerDevice.discrete",
+                reason = GpuReasonKey(unusable.Problem),
+            });
+        if (status.Models.Any(m => m.Choice.Kind == UpscaleEngineKind.OpenVinoCpu))
+            return ("healthy", "health.check.upscalerOpenVino", null);
+        if (status.Fallback)
+            return ("warning", "health.check.upscalerFallback", null);
+        return null;
+    }
+
+    /// <summary>Whether the device setting would use a GPU of <paramref name="kind"/>: Automatic only takes a discrete one.</summary>
+    private static bool UsedBy(string device, string kind) => device switch
+    {
+        "gpu:integrated" => kind == UpscaleGpuDevice.Integrated,
+        _ => kind == UpscaleGpuDevice.Discrete,
+    };
+
+    private static string GpuReasonKey(string? code) => code switch
+    {
+        UpscaleGpu.NoAccess => "health.check.upscalerReason.noAccess",
+        UpscaleGpu.NoDriver => "health.check.upscalerReason.noDriver",
+        UpscaleGpu.Crashed => "health.check.upscalerReason.crashed",
+        UpscaleProbe.TimedOut => "health.check.upscalerReason.timedOut",
+        UpscaleProbe.WrongOutput => "health.check.upscalerReason.wrongOutput",
+        _ => "health.check.upscalerReason.failed",
+    };
+
+    private static string RuntimeReasonKey(string? code) => code switch
+    {
+        GpuRuntime.NoSpace => "health.check.upscalerReason.noSpace",
+        GpuRuntime.Checksum => "health.check.upscalerReason.checksum",
+        GpuRuntime.UnpackFailed => "health.check.upscalerReason.unpackFailed",
+        GpuRuntime.RuntimeNotLoadable => "health.check.upscalerReason.runtimeNotLoadable",
+        GpuRuntime.ReleaseUnavailable => "health.check.upscalerReason.releaseUnavailable",
+        _ => "health.check.upscalerReason.downloadFailed",
+    };
 }
 

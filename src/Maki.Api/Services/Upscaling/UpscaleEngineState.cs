@@ -172,6 +172,31 @@ public sealed class UpscaleEngineState : IDisposable
     }
 
     /// <summary>
+    /// Forgets every failed CPU probe (a crash or the tripwire included) and every calibration, so the CPU engines are
+    /// probed and measured again. Passed probes and the GPU's entries stay.
+    /// </summary>
+    public void ClearCpuResults()
+    {
+        lock (_gate)
+        {
+            var file = Current();
+            var failed = file.Probes.Where(p => !p.Value.Ok).Select(p => p.Key).ToList();
+            if (failed.Count == 0 && file.Calibration.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var key in failed)
+            {
+                file.Probes.Remove(key);
+            }
+
+            file.Calibration.Clear();
+            Write(file);
+        }
+    }
+
+    /// <summary>
     /// The GPU entries as they hold for the runtime <paramref name="runtime"/> (its <see cref="GpuRuntimeResolved.Identity"/>),
     /// the one in use now. Entries written for another runtime are dropped first, with one Information line, so a new
     /// driver is probed and its shapes verified afresh.

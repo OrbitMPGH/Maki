@@ -153,9 +153,10 @@ public sealed class UpscaleEngines
     internal string? Fingerprint(UpscaleModelInfo info) => ModelFingerprint.Of(_modelPath(info));
 
     /// <param name="page">The page's settings and size, for the GPU step; null skips it (a page rerun after the GPU failed).</param>
-    internal EngineChoice Choose(UpscaleModelInfo info, int threads, string? cpuEngine = null, GpuPage? page = null)
+    /// <param name="schedule">False reads the choice without requesting a calibration, a probe or an install.</param>
+    internal EngineChoice Choose(UpscaleModelInfo info, int threads, string? cpuEngine = null, GpuPage? page = null, bool schedule = true)
     {
-        if (page is not null && _gpu?.Choose(info, threads, page) is { } onGpu)
+        if (page is not null && _gpu?.Choose(info, threads, page, schedule) is { } onGpu)
         {
             return onGpu;
         }
@@ -204,7 +205,7 @@ public sealed class UpscaleEngines
             }
 
             // ONNX Runtime could not even be measured lately: the probes wait for the same back-off.
-            if (unknown && calibration?.RetryAfter is null)
+            if (schedule && unknown && calibration?.RetryAfter is null)
             {
                 _calibration?.Request(info.Id);
             }
@@ -214,7 +215,11 @@ public sealed class UpscaleEngines
 
         if (calibration is null)
         {
-            _calibration?.Request(info.Id);
+            if (schedule)
+            {
+                _calibration?.Request(info.Id);
+            }
+
             return EngineChoice.OnnxRuntime;
         }
 
@@ -410,4 +415,81 @@ public sealed class UpscaleEngines
 
     /// <summary>The GPU workers and their own memory, for <c>GET system/memory</c>.</summary>
     internal IReadOnlyList<object> GpuWorkers() => _gpu?.Diagnostics() ?? [];
+
+    /// <summary>The GPU's background probes: a completed task when none is queued.</summary>
+    internal Task GpuProbing => _gpu?.Probing ?? Task.CompletedTask;
+
+    /// <summary>
+    /// What every enabled, downloaded model runs on now for the sample page, the GPUs, Intel's runtime and the
+    /// calibration, for Settings and Health. Reads stored results only: nothing is scheduled, probed or installed.
+    /// </summary>
+    internal UpscaleEngineStatus Status(UpscaleOptions options, UpscaleModelCatalog catalog, UpscaleModelStore store) =>
+        Status(options, options.Models
+            .Where(store.IsReady)
+            .Select(id => catalog.TryGet(id, out var info) ? info : null)
+            .OfType<UpscaleModelInfo>()
+            .ToList());
+
+    internal UpscaleEngineStatus Status(UpscaleOptions options, IReadOnlyList<UpscaleModelInfo> models)
+    {
+        var page = new GpuPage(options, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
+        var view = _state?.Snapshot();
+        var now = DateTimeOffset.UtcNow;
+        var mode = Mode(_variable, options.CpuEngine);
+        var engines = new List<ModelEngineStatus>();
+        var fallback = false;
+        foreach (var info in models)
+        {
+            var choice = Choose(info, options.Threads, options.CpuEngine, page, schedule: false);
+            var file = SuitsOpenVino(info.Id) && _state is not null ? Fingerprint(info) : null;
+            var measured = file is not null && view?.Calibration.GetValueOrDefault(info.Id.Value) is { } entry
+                && IsValid(entry, options.Threads, file, now) && entry.RetryAfter is null
+                ? entry.TilesPerSecond
+                : null;
+            engines.Add(new ModelEngineStatus(info.Id, choice, measured));
+
+            // A test run of OpenVINO took its child down, or the server died on it, and the model runs on ONNX Runtime.
+            fallback |= choice.Kind == UpscaleEngineKind.OnnxCpu && file is not null && mode != UpscaleOptions.OnnxRuntimeEngine
+                && OpenVinoAvailable(_runtime, _variable)
+                && view!.Probes.Any(p => p.Key.StartsWith($"ovcpu|{info.Id.Value}|", StringComparison.Ordinal) && p.Value.Model == file
+                    && p.Value.Reason is UpscaleProbe.Crashed or UpscaleEngineState.CrashedServer);
+        }
+
+        var calibration = _calibration is null ? "idle"
+            : _calibration.Running ? "running"
+            : _calibration.Due.Count > 0 ? "due"
+            : "idle";
+        var gpu = _gpu?.Status(options, models) ?? GpuStatus.None;
+        return new UpscaleEngineStatus(_runtime.Available, _variable, gpu.Gpus, gpu.Runtime, engines, calibration, fallback);
+    }
+
+    /// <summary>
+    /// Measure again: stops a running calibration, forgets the stored CPU failures and calibrations, and marks every enabled
+    /// model the <c>auto</c> engine measures due. The GPU's results stay.
+    /// </summary>
+    public void Recalibrate(UpscaleOptions options)
+    {
+        _calibration?.Stop();
+        _failed.Clear();
+        _state?.ClearCpuResults();
+        _calibration?.RequestIfStale(options);
+    }
+
+    /// <summary>Installs Intel's GPU runtime now, skipping the back-off, when an Intel GPU is there.</summary>
+    public bool InstallGpuRuntime() => _gpu?.InstallNow() ?? false;
+
+    /// <summary>Stops the GPU workers and deletes the downloaded GPU runtime. False when that was refused.</summary>
+    public bool RemoveGpuRuntime() => _gpu?.RemoveRuntime() ?? false;
 }
+
+/// <summary>What the upscale engines are doing, for Settings and Health.</summary>
+/// <param name="OpenVino">OpenVINO's libraries ship for this platform and are beside the app.</param>
+/// <param name="Forced"><c>onnxruntime</c> or <c>openvino</c> from <c>MAKI_UPSCALE_ENGINE</c>, else null.</param>
+/// <param name="Calibration"><c>idle</c>, <c>due</c> or <c>running</c>.</param>
+/// <param name="Fallback">A model OpenVINO would run is on ONNX Runtime because a test run of OpenVINO crashed.</param>
+internal sealed record UpscaleEngineStatus(
+    bool OpenVino, string? Forced, IReadOnlyList<GpuStatusEntry> Gpus, GpuRuntimeSnapshot? GpuRuntime,
+    IReadOnlyList<ModelEngineStatus> Models, string Calibration, bool Fallback);
+
+/// <param name="Measured">Calibration scores in tiles a second by candidate, while the calibration holds.</param>
+internal sealed record ModelEngineStatus(UpscaleModelId Model, EngineChoice Choice, IReadOnlyDictionary<string, double>? Measured);

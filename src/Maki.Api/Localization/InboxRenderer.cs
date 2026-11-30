@@ -82,6 +82,7 @@ public sealed class InboxRenderer(ILocalizer localizer)
             var detailArgs = args
                 .Where(a => a.Key.StartsWith("detail.", StringComparison.Ordinal))
                 .ToDictionary(a => a.Key["detail.".Length..], a => a.Value, StringComparer.Ordinal);
+            Services.HealthMonitor.WordedKeys(detailArgs, k => localizer.GetFor(locale, k));
             args["detail"] = localizer.GetForOrKey(locale, detailKey, detailArgs);
         }
 

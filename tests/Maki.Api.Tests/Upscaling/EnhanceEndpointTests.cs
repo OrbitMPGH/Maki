@@ -397,8 +397,12 @@ public sealed class EnhanceEndpointTests : IDisposable
         var status = Json(await Admin().Status(default));
 
         Assert.Equal(saved.GetRawText(), status.GetRawText());
-        Assert.Equal(["settings", "catalog", "cache", "queue", "prepared"], status.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["settings", "catalog", "cache", "queue", "prepared", "engine"], status.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(
+            """{"openVino":false,"forced":null,"gpus":[],"gpuRuntime":null,"models":[],"calibration":"idle"}""",
+            status.GetProperty("engine").GetRawText());
         var settings = status.GetProperty("settings");
+        Assert.Equal(("auto", "auto"), (settings.GetProperty("device").GetString(), settings.GetProperty("cpuEngine").GetString()));
         Assert.True(settings.GetProperty("enabled").GetBoolean());
         Assert.Equal("""["span-s"]""", settings.GetProperty("models").GetRawText());
         Assert.Equal(1, settings.GetProperty("threads").GetInt32());
@@ -507,5 +511,18 @@ public sealed class EnhanceEndpointTests : IDisposable
         var result = Json(await Admin().Benchmark(new UpscalingController.BenchmarkRequest("span-s"), default));
 
         Assert.True(result.GetProperty("seconds").GetDouble() >= 0);
+        Assert.Equal(("onnxruntime", "CPU"), (result.GetProperty("engine").GetString(), result.GetProperty("device").GetString()));
+    }
+
+    [Fact]
+    public async Task The_benchmark_loads_the_model_before_it_starts_the_clock()
+    {
+        using var upscaler = new OnnxPageUpscaler(_catalog, _store, _settings, NullLogger<OnnxPageUpscaler>.Instance);
+
+        var choice = await upscaler.PrepareAsync(UpscaleModelId.SpanS, Maki.Core.Images.Upscaling.UpscaleSamplePage.Width,
+            Maki.Core.Images.Upscaling.UpscaleSamplePage.Height, default);
+
+        Assert.Equal(EngineChoice.OnnxRuntime, choice);
+        Assert.True(upscaler.IsLoaded(UpscaleModelId.SpanS));
     }
 }

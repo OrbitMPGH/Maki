@@ -74,6 +74,42 @@ internal sealed class FakeGpuRuntime(string root) : IGpuRuntime
 
         return false;
     }
+
+    /// <summary>What <see cref="Snapshot"/> answers; <c>installed</c> from <see cref="Current"/>, else <c>missing</c>, when null.</summary>
+    public GpuRuntimeSnapshot? State { get; set; }
+
+    /// <summary>The <c>needed</c> each <see cref="Snapshot"/> was asked with.</summary>
+    public List<bool> SnapshotsNeeded { get; } = [];
+
+    public int TriedAgain;
+
+    public bool RemoveAnswer { get; set; } = true;
+
+    public int Removed;
+
+    public GpuRuntimeSnapshot Snapshot(bool needed = true)
+    {
+        lock (_gate)
+        {
+            SnapshotsNeeded.Add(needed);
+        }
+
+        return State ?? (Current is { } current
+            ? new GpuRuntimeSnapshot("installed", null, current.Version, null, current.Source, null, null, null)
+            : new GpuRuntimeSnapshot(needed ? "missing" : "notNeeded", null, null, null, null, null, null, null));
+    }
+
+    public Task TryAgain()
+    {
+        Interlocked.Increment(ref TriedAgain);
+        return Task.CompletedTask;
+    }
+
+    public bool Remove()
+    {
+        Interlocked.Increment(ref Removed);
+        return RemoveAnswer;
+    }
 }
 
 internal static class GpuTestKit

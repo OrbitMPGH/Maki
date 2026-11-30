@@ -19,10 +19,32 @@ public interface IGpuRuntime
     bool Reject(string candidate);
 
     bool RequestInstall(UpscaleOptions options, IReadOnlyList<IntelGpu> gpus);
+
+    /// <inheritdoc cref="GpuRuntime.Snapshot"/>
+    GpuRuntimeSnapshot Snapshot(bool needed = true);
+
+    /// <inheritdoc cref="GpuRuntime.TryAgain"/>
+    Task TryAgain();
+
+    /// <inheritdoc cref="GpuRuntime.Remove"/>
+    bool Remove();
 }
 
 /// <summary>What a page tells <see cref="UpscaleEngines.Choose"/> for the GPU step: the settings and its size.</summary>
 internal sealed record GpuPage(UpscaleOptions Options, int Width, int Height);
+
+/// <summary>One Intel GPU sysfs lists, as Settings and Health show it.</summary>
+/// <param name="Kind"><see cref="UpscaleGpuDevice.Discrete"/> or <see cref="UpscaleGpuDevice.Integrated"/>.</param>
+/// <param name="Name">OpenVINO's name for it; null until a <c>devices</c> probe listed it.</param>
+/// <param name="Problem">Why it cannot be used, a reason code such as <see cref="UpscaleGpu.NoAccess"/>; null when usable or not tried yet.</param>
+internal sealed record GpuStatusEntry(string Kind, string? Name, string? Problem);
+
+/// <summary>The GPUs and Intel's runtime, read without scheduling anything.</summary>
+/// <param name="Runtime">Null when no Intel GPU was found or the GPU is turned off.</param>
+internal sealed record GpuStatus(IReadOnlyList<GpuStatusEntry> Gpus, GpuRuntimeSnapshot? Runtime)
+{
+    public static readonly GpuStatus None = new([], null);
+}
 
 /// <summary>
 /// The GPU step of engine choice, and everything it schedules. A page runs on an Intel GPU only when all of this
@@ -49,10 +71,19 @@ internal sealed record GpuPage(UpscaleOptions Options, int Width, int Height);
 /// shapes that fail verification. The workers (<see cref="GpuWorker"/>, one per device) live here and stop at shutdown.
 /// </para>
 /// </summary>
-public sealed class UpscaleGpu : IDisposable
+public sealed partial class UpscaleGpu : IDisposable
 {
     /// <summary>The device was marked unusable after its worker died twice in a day.</summary>
     public const string Crashed = "crashed";
+
+    /// <summary>The render node exists but this process cannot open it.</summary>
+    public const string NoAccess = "noAccess";
+
+    /// <summary>Intel's runtime is in, but the <c>devices</c> probe did not list a GPU sysfs has.</summary>
+    public const string NoDriver = "noDriver";
+
+    /// <summary><c>MAKI_UPSCALE_GPU=0</c>.</summary>
+    public const string Disabled = "disabled";
 
     internal const int CrashLimit = 2;
     internal const int FailedShapeLimit = 3;
@@ -173,7 +204,11 @@ public sealed class UpscaleGpu : IDisposable
         devices.FirstOrDefault(d => d.Type == (setting == "gpu:integrated" ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete));
 
     /// <summary>The GPU for this page, or null for the CPU. Never waits; schedules what is unknown.</summary>
-    internal EngineChoice? Choose(UpscaleModelInfo info, int threads, GpuPage page)
+    /// <param name="schedule">
+    /// False reads what a page would get now and starts nothing: no probe, no install, no candidate check. A page shape not
+    /// verified yet then counts when another shape of the model passed on the device. For Settings and Health.
+    /// </param>
+    internal EngineChoice? Choose(UpscaleModelInfo info, int threads, GpuPage page, bool schedule = true)
     {
         var setting = page.Options.Device;
         if (setting == "cpu" || _gpuVariable == "0" || !UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
@@ -187,25 +222,37 @@ public sealed class UpscaleGpu : IDisposable
             return null;
         }
 
-        _runtime.RequestInstall(page.Options, gpus);
+        if (schedule)
+        {
+            _runtime.RequestInstall(page.Options, gpus);
+        }
+
         if (Resolved() is not { } runtime)
         {
             return null;
         }
 
-        CheckCandidate(info, threads, page);
+        if (schedule)
+        {
+            CheckCandidate(info, threads, page);
+        }
+
         var identity = runtime.Identity;
-        var view = _state.Gpu(identity);
+        var view = schedule ? _state.Gpu(identity) : _state.GpuIfCurrent(identity);
         var now = Now();
         if (view.Devices is not { } listed || listed.Sysfs != SysfsSignature(gpus))
         {
-            ScheduleDevices(gpus, identity);
+            if (schedule)
+            {
+                ScheduleDevices(gpus, identity);
+            }
+
             return null;
         }
 
         if (!listed.Ok)
         {
-            if (!(listed.RetryAfter > now))
+            if (schedule && !(listed.RetryAfter > now))
             {
                 ScheduleDevices(gpus, identity);
             }
@@ -219,7 +266,7 @@ public sealed class UpscaleGpu : IDisposable
             probed = _devicesProbed.Contains(identity);
         }
 
-        if (!probed)
+        if (!probed && schedule)
         {
             ScheduleDevices(gpus, identity);
         }
@@ -238,7 +285,11 @@ public sealed class UpscaleGpu : IDisposable
         switch (UpscaleEngines.Applies(view.Probes.GetValueOrDefault(ProbeKey(key, info.Id)), model, now))
         {
             case null:
-                ScheduleEngineProbe(device, identity, info, path, threads);
+                if (schedule)
+                {
+                    ScheduleEngineProbe(device, identity, info, path, threads);
+                }
+
                 return null;
             case { Ok: false }:
                 return null;
@@ -247,15 +298,156 @@ public sealed class UpscaleGpu : IDisposable
         var (width, height) = Shape(info, page.Width, page.Height);
         switch (UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(key, info.Id, width, height)), model, now))
         {
-            case null:
+            case null when schedule:
                 ScheduleVerify(device, identity, info, path, width, height);
                 return null;
+            case null:
+                var prefix = $"{key}|{info.Id.Value}|";
+                if (!view.Shapes.Any(s => s.Key.StartsWith(prefix, StringComparison.Ordinal) && UpscaleEngines.Applies(s.Value, model, now) is { Ok: true }))
+                {
+                    return null;
+                }
+
+                break;
             case { Ok: false }:
                 return null;
         }
 
         // A probe has the device: this page goes to the CPU rather than wait.
-        return Device(key).Probing ? null : EngineChoice.Gpu(device.Id, device.Name, key, identity);
+        return schedule && Device(key).Probing ? null : EngineChoice.Gpu(device.Id, device.Name, key, identity);
+    }
+
+    /// <summary>
+    /// The Intel GPUs sysfs lists, each with OpenVINO's name once a <c>devices</c> probe listed it and why it cannot be used,
+    /// and Intel's runtime. Reads the cached sysfs list, the resolved runtime and the stored results; starts nothing.
+    /// </summary>
+    /// <param name="models">The enabled models whose GPU probes say whether a device works.</param>
+    internal GpuStatus Status(UpscaleOptions options, IReadOnlyList<UpscaleModelInfo> models)
+    {
+        if (!UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
+        {
+            return GpuStatus.None;
+        }
+
+        var gpus = Gpus();
+        if (gpus.Count == 0)
+        {
+            return GpuStatus.None;
+        }
+
+        if (_gpuVariable == "0")
+        {
+            return new GpuStatus(gpus.Select(g => new GpuStatusEntry(KindOf(g), null, Disabled)).ToList(), null);
+        }
+
+        var runtime = Resolved();
+        var view = runtime is null ? null : _state.GpuIfCurrent(runtime.Identity);
+        var listed = view?.Devices is { } devices && devices.Sysfs == SysfsSignature(gpus) ? devices : null;
+        var now = Now();
+        var entries = new List<GpuStatusEntry>();
+        foreach (var gpu in gpus)
+        {
+            var device = listed is { Ok: true } ? Listed(listed.Devices, gpus, gpu) : null;
+            var kind = device?.Type ?? KindOf(gpu);
+            string? problem = null;
+            if (gpu.NoAccess)
+            {
+                problem = NoAccess;
+            }
+            else if (listed is { Ok: false })
+            {
+                problem = Reason(listed.Reason);
+            }
+            else if (listed is not null && device is null)
+            {
+                problem = NoDriver;
+            }
+            else if (device is not null && view is not null)
+            {
+                var key = DeviceKey(device);
+                problem = view.Unusable.TryGetValue(key, out var unusable) ? Reason(unusable.Reason) : ProbeProblem(view, key, models, now);
+            }
+
+            entries.Add(new GpuStatusEntry(kind, device?.Name, problem));
+        }
+
+        var needed = options.Device != "cpu" && Usable(gpus, options.Device);
+        return new GpuStatus(entries, _runtime.Snapshot(needed));
+    }
+
+    /// <summary>OpenVINO's device name without trademarks and suffixes: "Intel(R) Arc(TM) A310 LP Graphics (dGPU)" is "Intel Arc A310 LP".</summary>
+    internal static string DisplayName(string name)
+    {
+        var plain = name.Replace("(R)", "", StringComparison.Ordinal).Replace("(TM)", "", StringComparison.Ordinal);
+        plain = TrailingKind().Replace(plain, "");
+        plain = Graphics().Replace(plain, " ");
+        return string.Join(' ', plain.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s*\((?:dGPU|iGPU)\)\s*$")]
+    private static partial System.Text.RegularExpressions.Regex TrailingKind();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+Graphics\b")]
+    private static partial System.Text.RegularExpressions.Regex Graphics();
+
+    private static string KindOf(IntelGpu gpu) => gpu.Integrated ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete;
+
+    /// <summary>The device OpenVINO listed for <paramref name="gpu"/>: by PCI address, or the one without an address when sysfs lists one GPU.</summary>
+    private static UpscaleGpuDevice? Listed(IReadOnlyList<UpscaleGpuDevice> devices, IReadOnlyList<IntelGpu> gpus, IntelGpu gpu) =>
+        devices.FirstOrDefault(d => !string.IsNullOrEmpty(d.Pci) && string.Equals(d.Pci, gpu.PciAddress, StringComparison.OrdinalIgnoreCase))
+        ?? (gpus.Count == 1 ? devices.FirstOrDefault(d => string.IsNullOrEmpty(d.Pci)) : null);
+
+    /// <summary>A probe's reason as one of the codes Settings and Health word: crashed, timed out, wrong output, or failed.</summary>
+    internal static string Reason(string? reason) => reason switch
+    {
+        UpscaleProbe.Crashed => Crashed,
+        UpscaleProbe.TimedOut => UpscaleProbe.TimedOut,
+        UpscaleProbe.WrongOutput => UpscaleProbe.WrongOutput,
+        _ => UpscaleProbe.Failed,
+    };
+
+    /// <summary>The reason when every enabled model probed on the device failed, else null.</summary>
+    private string? ProbeProblem(UpscaleEngineState.GpuView view, string key, IReadOnlyList<UpscaleModelInfo> models, DateTimeOffset now)
+    {
+        var results = models
+            .Select(m => _modelPath(m) is { } path && ModelFingerprint.Of(path) is { } file
+                ? UpscaleEngines.Applies(view.Probes.GetValueOrDefault(ProbeKey(key, m.Id)), file, now)
+                : null)
+            .OfType<UpscaleProbeEntry>()
+            .ToList();
+        return results.Count > 0 && results.TrueForAll(r => !r.Ok) ? Reason(results[0].Reason) : null;
+    }
+
+    /// <summary>Installs Intel's runtime now, skipping the back-off, when an Intel GPU this process can open is there.</summary>
+    internal bool InstallNow()
+    {
+        if (_gpuVariable == "0" || !UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable) || !Gpus(fresh: true).Any(g => !g.NoAccess))
+        {
+            return false;
+        }
+
+        _ = _runtime.TryAgain();
+        Forget();
+        return true;
+    }
+
+    /// <summary>Stops every GPU worker, so nothing holds the runtime, then deletes the downloaded runtime. False when it was refused.</summary>
+    internal bool RemoveRuntime()
+    {
+        List<GpuWorker> workers;
+        lock (_gate)
+        {
+            workers = [.. _workers.Values];
+        }
+
+        foreach (var worker in workers)
+        {
+            worker.Stop();
+        }
+
+        var removed = _runtime.Remove();
+        Forget();
+        return removed;
     }
 
     /// <summary>Settings were saved: the trigger rule's other point. Starts the runtime's install when a GPU would be used.</summary>
