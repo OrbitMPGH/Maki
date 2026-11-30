@@ -4722,19 +4722,6 @@ msgstr "{series}: {release}은(는) 가져오기 전에 활동에서 바꾸기 �
 msgid "inbox.download.failed.body"
 msgstr "{series}{hasChapter, select, yes {, 챕터 {chapter}} other {}}: {error}"
 
-#. English: Smart Download queued chapters
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-#, fuzzy
-msgid "inbox.smartDownload.queued.title"
-msgstr "Smart Download 대기 챕터"
-
-#. Smart Download is a feature name and is never translated.
-#. English: {series}: {count, plural, one {# chapter queued} other {# chapters queued}} to stay ahead of your reading
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-#, fuzzy
-msgid "inbox.smartDownload.queued.body"
-msgstr "{series}: {count, plural, other {챕터 #개가 대기열에 추가됨}} 읽기보다 앞서기 위해"
-
 #. English: New chapters downloaded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 #, fuzzy

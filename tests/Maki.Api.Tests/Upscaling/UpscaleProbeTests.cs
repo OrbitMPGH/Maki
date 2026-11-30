@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Maki.Api.Services.Upscaling;
+using Maki.Core.Images.Upscaling;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit.Abstractions;
 
@@ -51,7 +52,7 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
 
     [Theory]
     [InlineData("not json")]
-    [InlineData("{\"kind\":\"devices\",\"engine\":\"openvino\",\"model\":\"maki-2x\",\"path\":\"x\",\"threads\":1}")]
+    [InlineData("{\"kind\":\"elsewhere\",\"engine\":\"openvino\",\"model\":\"maki-2x\",\"path\":\"x\",\"threads\":1}")]
     public void A_bad_request_fails_with_one_line_and_exit_1(string request)
     {
         var writer = new StringWriter();
@@ -247,6 +248,47 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
         Assert.StartsWith("2026.4.1", result.Output.OpenVino, StringComparison.Ordinal);
         Assert.Equal(("2", "NO"), (result.Output.Effective!["NUM_STREAMS"], result.Output.Effective["ENABLE_CPU_PINNING"]));
         Assert.True(result.Output.TilesPerSecond > 0);
+    }
+
+    [ProbeChildOpenVinoFact]
+    public async Task A_verify_request_compares_four_tiles_of_one_shape_and_passes_on_the_cpu_device()
+    {
+        using var probe = Probe();
+        var request = new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, "maki-2x", Bundled(UpscaleModelId.Maki2x), 1,
+            Device: "CPU", Kind: UpscaleProbeRequest.VerifyKind, ContextWidth: 176, ContextHeight: 196);
+
+        var result = await probe.RunAsync(request, new Dictionary<string, string> { ["MAKI_PROBE_TEST"] = "1" }, CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.Equal(4, result.Output!.Tiles);
+        Assert.InRange(result.Output.MaxDifference!.Value, 0, UpscaleProbe.GpuLevels);
+        Assert.False(request.OnGpu);
+    }
+
+    [ProbeChildOpenVinoFact]
+    public async Task The_gpu_plan_runs_in_the_probe_on_the_cpu_device_with_two_in_flight()
+    {
+        using var probe = Probe();
+        var request = new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, "maki-2x", Bundled(UpscaleModelId.Maki2x), 2,
+            UpscaleTiling.GpuTileSize, Square: false, Streams: 2, InFlight: 2, Device: "CPU");
+
+        var result = await probe.RunAsync(request, CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.InRange(result.Output!.MaxDifference!.Value, 0, UpscaleProbe.CpuLevels);
+    }
+
+    [Fact]
+    public void Verify_inputs_are_the_sample_a_dark_ramp_a_checker_and_noise()
+    {
+        var inputs = UpscaleProbe.VerifyInputs(176, 196);
+
+        Assert.Equal(4, inputs.Count);
+        Assert.All(inputs, i => Assert.Equal(176 * 196 * 3, i.Length));
+        Assert.InRange(inputs[1].Max(), 30, 32);
+        Assert.Equal(new byte[] { 0, 255 }, inputs[2].Distinct().Order());
     }
 
     [ProbeChildOpenVinoFact(NeedsWholeMachine = true)]

@@ -80,6 +80,13 @@ if (args is [Maki.Api.Services.Upscaling.UpscaleProbe.Argument, var probeRequest
     return;
 }
 
+// The GPU upscale worker the server starts while a page uses the GPU: no logging, no config. It exits with its standard input.
+if (args is [Maki.Api.Services.Upscaling.UpscaleGpuWorker.Argument, var workerOptions])
+{
+    Environment.ExitCode = Maki.Api.Services.Upscaling.UpscaleGpuWorker.RunChild(workerOptions);
+    return;
+}
+
 // Installs Intel's GPU runtime into a config dir by hand and prints what it did: files only, no GPU.
 if (args is [Maki.Api.Services.Upscaling.UpscaleCheck.Argument, .. var checkArgs])
 {
@@ -1244,6 +1251,7 @@ try
         sp.GetRequiredService<Maki.Api.Services.Upscaling.UpscaleProbe>());
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleEngineState>();
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleCalibration>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleGpu>();
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleEngines>();
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.OnnxPageUpscaler>();
     builder.Services.AddSingleton<Maki.Core.Images.Upscaling.IPageUpscaler>(sp =>

@@ -5,9 +5,11 @@ using Maki.Core.Images.Upscaling;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// Which engine a page runs on. Maki 2x and HQ may run on OpenVINO's CPU engine where <c>openvino/</c> is beside the app;
-/// everything else, and every case below that is not settled yet, runs on ONNX Runtime. <see cref="Choose"/> never waits
-/// for a probe: what is unknown is scheduled on <see cref="UpscaleCalibration"/> and the page takes ONNX Runtime now.
+/// Which engine a page runs on. First the GPU (<see cref="UpscaleGpu"/>: every model, on an Intel GPU whose runtime,
+/// device, model and page shape a child process has checked). Then Maki 2x and HQ may run on OpenVINO's CPU engine where
+/// <c>openvino/</c> is beside the app; everything else, and every case below that is not settled yet, runs on ONNX
+/// Runtime. <see cref="Choose"/> never waits for a probe: what is unknown is scheduled (on <see cref="UpscaleCalibration"/>
+/// for the CPU) and the page takes the next engine now.
 ///
 /// <list type="bullet">
 /// <item><c>onnxruntime</c> (the <c>cpuengine</c> setting or <c>MAKI_UPSCALE_ENGINE</c>, which wins) never loads OpenVINO.</item>
@@ -36,6 +38,7 @@ public sealed class UpscaleEngines
     private readonly UpscaleEngineState? _state;
     private readonly UpscaleCalibration? _calibration;
     private readonly Func<UpscaleModelInfo, string?> _modelPath;
+    private readonly UpscaleGpu? _gpu;
     private readonly ConcurrentDictionary<(string Key, string? Model), bool> _confirmed = new();
     private readonly ConcurrentDictionary<string, bool> _failed = new();
     private readonly Lock _tripwire = new();
@@ -43,10 +46,10 @@ public sealed class UpscaleEngines
     private int _tripwireUnsaved;
 
     public UpscaleEngines(
-        OpenVinoRuntime runtime, UpscaleEngineState state, UpscaleCalibration calibration, UpscaleModelStore store,
+        OpenVinoRuntime runtime, UpscaleEngineState state, UpscaleCalibration calibration, UpscaleModelStore store, UpscaleGpu gpu,
         ILogger<UpscaleEngines> logger)
         : this(runtime, logger, Environment.GetEnvironmentVariable(EngineVariable), null, state, calibration,
-            info => store.PathOf(info.Id))
+            info => store.PathOf(info.Id), gpu: gpu)
     {
     }
 
@@ -58,11 +61,13 @@ public sealed class UpscaleEngines
     /// A new CPU reading for loading a pinned configuration; <see cref="CpuTopology.Refresh"/>, or <paramref name="topology"/>
     /// when that was given.
     /// </param>
+    /// <param name="gpu">The GPU step; none when null.</param>
     internal UpscaleEngines(
         OpenVinoRuntime runtime, ILogger<UpscaleEngines> logger, string? engine, Func<CpuTopology.Snapshot>? topology = null,
         UpscaleEngineState? state = null, UpscaleCalibration? calibration = null, Func<UpscaleModelInfo, string?>? modelPath = null,
-        Func<CpuTopology.Snapshot>? freshTopology = null)
+        Func<CpuTopology.Snapshot>? freshTopology = null, UpscaleGpu? gpu = null)
     {
+        _gpu = gpu;
         _runtime = runtime;
         _logger = logger;
         _variable = ParseVariable(engine);
@@ -147,8 +152,14 @@ public sealed class UpscaleEngines
 
     internal string? Fingerprint(UpscaleModelInfo info) => ModelFingerprint.Of(_modelPath(info));
 
-    internal EngineChoice Choose(UpscaleModelInfo info, int threads, string? cpuEngine = null)
+    /// <param name="page">The page's settings and size, for the GPU step; null skips it (a page rerun after the GPU failed).</param>
+    internal EngineChoice Choose(UpscaleModelInfo info, int threads, string? cpuEngine = null, GpuPage? page = null)
     {
+        if (page is not null && _gpu?.Choose(info, threads, page) is { } onGpu)
+        {
+            return onGpu;
+        }
+
         if (!SuitsOpenVino(info.Id) || !OpenVinoAvailable(_runtime, _variable))
         {
             return EngineChoice.OnnxRuntime;
@@ -257,6 +268,11 @@ public sealed class UpscaleEngines
 
     internal TileModel Load(UpscaleModelInfo info, EngineChoice choice, string path)
     {
+        if (choice.Kind == UpscaleEngineKind.OpenVinoGpu && _gpu is not null)
+        {
+            return _gpu.Load(info, choice, path);
+        }
+
         if (choice.Kind != UpscaleEngineKind.OpenVinoCpu)
         {
             throw new InvalidOperationException($"No loader for the {choice.Kind} engine.");
@@ -358,6 +374,11 @@ public sealed class UpscaleEngines
     /// </summary>
     internal bool Failed(UpscaleModelInfo info, EngineChoice choice, Exception error)
     {
+        if (choice.Kind == UpscaleEngineKind.OpenVinoGpu)
+        {
+            return _gpu?.Failed(choice, error) ?? false;
+        }
+
         if (choice.Kind != UpscaleEngineKind.OpenVinoCpu
             || error is not (OpenVinoException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException))
         {
@@ -383,4 +404,10 @@ public sealed class UpscaleEngines
 
     /// <summary>Frees OpenVINO's core once no model holds it.</summary>
     internal void ReleaseCoreIfUnused() => _runtime.ReleaseCoreIfUnused();
+
+    /// <summary>The upscaling settings were saved: Intel's GPU runtime is installed when a GPU would now be used.</summary>
+    public void SettingsSaved(UpscaleOptions after) => _gpu?.SettingsSaved(after);
+
+    /// <summary>The GPU workers and their own memory, for <c>GET system/memory</c>.</summary>
+    internal IReadOnlyList<object> GpuWorkers() => _gpu?.Diagnostics() ?? [];
 }

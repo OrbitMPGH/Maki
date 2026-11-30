@@ -48,7 +48,6 @@ public class InboxRendererTests
         { "inbox.levelUpJump", new { level = 6, previous = 3 } },
         { "inbox.chapter.downloaded", new { chapter = "12.5" } },
         { "inbox.download.failed", new { hasChapter = "yes", chapter = "12.5", error = "timed out" } },
-        { "inbox.smartDownload.queued", new { count = 5 } },
         { "inbox.chapters.downloaded", new { count = 5 } },
         {
             "inbox.downloads.finishedWithErrors",

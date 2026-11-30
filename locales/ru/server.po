@@ -4722,19 +4722,6 @@ msgstr "{series}: релиз {release} ждёт решения «Заменит�
 msgid "inbox.download.failed.body"
 msgstr "{series}{hasChapter, select, yes {, глава {chapter}} other {}}: {error}"
 
-#. English: Smart Download queued chapters
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-#, fuzzy
-msgid "inbox.smartDownload.queued.title"
-msgstr "Smart Download добавил главы в очередь"
-
-#. Smart Download is a feature name and is never translated.
-#. English: {series}: {count, plural, one {# chapter queued} other {# chapters queued}} to stay ahead of your reading
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-#, fuzzy
-msgid "inbox.smartDownload.queued.body"
-msgstr "{series}: {count, plural, one {# глава в очереди} few {# главы в очереди} many {# глав в очереди} other {# глава в очереди}} для продолжения чтения"
-
 #. English: New chapters downloaded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 #, fuzzy

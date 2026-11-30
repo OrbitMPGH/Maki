@@ -4722,19 +4722,6 @@ msgstr "{series}: {release} precisa de uma decisão de Substituir ou Pular em At
 msgid "inbox.download.failed.body"
 msgstr "{series}{hasChapter, select, yes {, capítulo {chapter}} other {}}: {error}"
 
-#. English: Smart Download queued chapters
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-#, fuzzy
-msgid "inbox.smartDownload.queued.title"
-msgstr "Smart Download enfileirou capítulos"
-
-#. Smart Download is a feature name and is never translated.
-#. English: {series}: {count, plural, one {# chapter queued} other {# chapters queued}} to stay ahead of your reading
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-#, fuzzy
-msgid "inbox.smartDownload.queued.body"
-msgstr "{series}: {count, plural, one {# capítulo enfileirado} many {# capítulos enfileirados}other {# capítulos enfileirados}} para acompanhar seu ritmo de leitura"
-
 #. English: New chapters downloaded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 #, fuzzy
