@@ -126,7 +126,7 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>One identity tile straight through a runner: the output is the context less the crop, at 2x nearest.</summary>
-    private static void AssertIdentityTile(OpenVinoTileModel model, TileRunner runner, TileBuffers buffers)
+    private static void AssertIdentityTile(OpenVinoTileModel model, TileRunner runner, PinnedTileBuffers buffers)
     {
         var input = Assert.IsType<float[]>(buffers.FloatInput);
         var output = Assert.IsType<float[]>(buffers.FloatOutput);
@@ -501,7 +501,7 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
 
         using (var page = model.Prepare(120, 120, info.ModelScale, workers: 1))
         {
-            var buffers = new TileBuffers(model, 120, 120, info.ModelScale, info.OutputScale);
+            var buffers = new PinnedTileBuffers(model, 120, 120, info.ModelScale, info.OutputScale);
             var runner = page.CreateRunner(buffers, cts.Token);
             Assert.ThrowsAny<OperationCanceledException>(() => runner.Run(cts.Token));
             runner.Dispose();
@@ -567,7 +567,7 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         upscaler.Run(Pattern(60, 60), info, threads: 2, luma: false, CancellationToken.None);
         var model = Loaded(upscaler, UpscaleModelId.Maki2x);
         var page = model.Prepare(120, 120, info.ModelScale, workers: 1);
-        var buffers = new TileBuffers(model, 120, 120, info.ModelScale, info.OutputScale);
+        var buffers = new PinnedTileBuffers(model, 120, 120, info.ModelScale, info.OutputScale);
         var runner = page.CreateRunner(buffers, CancellationToken.None);
 
         upscaler.ReleaseModel(UpscaleModelId.Maki2x);

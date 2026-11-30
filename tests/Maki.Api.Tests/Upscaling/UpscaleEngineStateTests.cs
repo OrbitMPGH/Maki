@@ -44,6 +44,42 @@ public sealed class UpscaleEngineStateTests : IDisposable
     }
 
     [Fact]
+    public void Gpu_entries_survive_a_restart_and_are_dropped_when_the_runtime_changes()
+    {
+        var state = New();
+        var devices = new UpscaleGpuDevicesEntry(true, DateTimeOffset.UtcNow, "0000:03:00.0:d", [new("GPU.0", "Intel(R) Arc(TM) A310", "discrete")]);
+        state.SetGpuDevices("intel:26.44", devices);
+        state.SetGpuProbe("intel:26.44", "ovgpu|Intel(R) Arc(TM) A310|maki-2x", new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: "m"));
+        state.SetGpuShape("intel:26.44", "Intel(R) Arc(TM) A310|maki-2x|240x264", new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: "m"));
+        state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+
+        var again = New().Gpu("intel:26.44");
+        Assert.Equal(("GPU.0", 1, 1), (again.Devices!.Devices[0].Id, again.Probes.Count, again.Shapes.Count));
+        Assert.Contains("\"gpuRuntime\": \"intel:26.44\"", File.ReadAllText(FilePath), StringComparison.Ordinal);
+
+        var newer = New();
+        var view = newer.Gpu("intel:26.48");
+        Assert.Equal((null, 0, 0), ((UpscaleGpuDevicesEntry?)view.Devices, view.Probes.Count, view.Shapes.Count));
+        // The CPU's entries stay.
+        Assert.True(newer.Probe(Key)!.Ok);
+        Assert.Contains(_log.Entries, e => e.Message.Contains("GPU runtime changed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Gpu_crashes_count_within_their_window()
+    {
+        var state = New();
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.Equal(1, state.AddGpuCrash("r", now.AddHours(-30), TimeSpan.FromHours(24)));
+        Assert.Equal(1, state.AddGpuCrash("r", now, TimeSpan.FromHours(24)));
+        Assert.Equal(2, state.AddGpuCrash("r", now.AddHours(1), TimeSpan.FromHours(24)));
+        state.SetGpuUnusable("r", "Test GPU", new UpscaleGpuUnusable(UpscaleGpu.Crashed, now));
+
+        Assert.Equal(UpscaleGpu.Crashed, New().Gpu("r").Unusable["Test GPU"].Reason);
+    }
+
+    [Fact]
     public void Nothing_is_read_or_written_until_first_use()
     {
         _ = New();

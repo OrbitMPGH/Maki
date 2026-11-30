@@ -1,0 +1,217 @@
+using System.IO.MemoryMappedFiles;
+using Maki.Core.Images;
+using Maki.Core.Images.Upscaling;
+using Maki.Core.Storage;
+
+namespace Maki.Api.Services.Upscaling;
+
+/// <summary>
+/// The file the server and the GPU worker both map, so tiles never pass through a pipe: <see cref="Slots"/> slots,
+/// each an input (a context tile as interleaved 8-bit RGB) and an output (the model's result the same way), sized
+/// for the hard limits whatever the model. The server creates it and deletes the name once the child has it open.
+/// Linux puts it in <c>/dev/shm</c> when that has room, else the temp folder.
+/// </summary>
+internal sealed unsafe class GpuTileMap : IDisposable
+{
+    public const int Slots = 4;
+
+    /// <summary>The largest context a GPU tile has: a 256 px tile and the pad on both sides.</summary>
+    public const int MaxContext = UpscaleTiling.GpuTileSize + 2 * UpscaleTiling.ContextPad;
+
+    public const int MaxModelScale = 4;
+    public const int InputBytes = MaxContext * MaxContext * 3;
+    public const int OutputBytes = MaxContext * MaxModelScale * MaxContext * MaxModelScale * 3;
+
+    /// <summary>Each slot starts on a page.</summary>
+    public const long SlotBytes = (InputBytes + OutputBytes + 4095L) / 4096 * 4096;
+
+    public const long Length = Slots * SlotBytes;
+
+    private const long ShmRoom = 32L << 20;
+
+    private readonly FileStream _file;
+    private readonly MemoryMappedFile _map;
+    private readonly MemoryMappedViewAccessor _view;
+    private byte* _base;
+
+    private GpuTileMap(string path, FileStream file)
+    {
+        Path = path;
+        _file = file;
+        try
+        {
+            _map = MemoryMappedFile.CreateFromFile(file, null, Length, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None,
+                leaveOpen: true);
+            _view = _map.CreateViewAccessor(0, Length, MemoryMappedFileAccess.ReadWrite);
+            byte* pointer = null;
+            _view.SafeMemoryMappedViewHandle.AcquirePointer(ref pointer);
+            _base = pointer + _view.PointerOffset;
+        }
+        catch
+        {
+            _view?.Dispose();
+            _map?.Dispose();
+            file.Dispose();
+            throw;
+        }
+    }
+
+    public string Path { get; }
+
+    /// <summary>Where a new map goes: <c>/dev/shm</c> on Linux with 32 MB free (Docker gives 64 MB), else the temp folder.</summary>
+    internal static string Folder() =>
+        OperatingSystem.IsLinux() && Directory.Exists("/dev/shm") && DiskSpace.AvailableFor("/dev/shm") >= ShmRoom
+            ? "/dev/shm"
+            : System.IO.Path.GetTempPath();
+
+    public static GpuTileMap Create(string folder)
+    {
+        var path = System.IO.Path.Combine(folder, $"maki-gpu-{Environment.ProcessId}-{Guid.NewGuid():N}.map");
+        var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            file.SetLength(Length);
+        }
+        catch
+        {
+            file.Dispose();
+            TryDelete(path);
+            throw;
+        }
+
+        return new GpuTileMap(path, file);
+    }
+
+    public static GpuTileMap Open(string path) =>
+        new(path, new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete));
+
+    public Span<byte> Input(int slot, int length) => Region(slot, 0, length, InputBytes);
+
+    public Span<byte> Output(int slot, int length) => Region(slot, InputBytes, length, OutputBytes);
+
+    private Span<byte> Region(int slot, long offset, int length, int most)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)slot, (uint)(Slots - 1), nameof(slot));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(length, most);
+        ObjectDisposedException.ThrowIf(_base == null, this);
+        return new Span<byte>(_base + slot * SlotBytes + offset, length);
+    }
+
+    /// <summary>Deletes the name; the mapping lives on in both processes. A file that cannot go yet goes at <see cref="Dispose"/>.</summary>
+    public void Unlink() => TryDelete(Path);
+
+    public void Dispose()
+    {
+        if (_base == null)
+        {
+            return;
+        }
+
+        _base = null;
+        _view.SafeMemoryMappedViewHandle.ReleasePointer();
+        _view.Dispose();
+        _map.Dispose();
+        _file.Dispose();
+        TryDelete(Path);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+}
+
+/// <summary>
+/// A GPU host worker's slot: <see cref="Fill"/> writes the context bytes into it, and <see cref="Read"/> copies the
+/// child's result into the worker's own array, so the stitch and the 4x resize keep their signatures.
+/// </summary>
+internal sealed class SharedTileBuffers : TileBuffers
+{
+    private readonly GpuTileMap _map;
+    private readonly int[] _columns;
+    private readonly byte[] _rgb;
+
+    public SharedTileBuffers(GpuTileMap map, int slot, int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
+        : base(crop, contextWidth, contextHeight, modelScale, outputScale)
+    {
+        if (InputLength > GpuTileMap.InputBytes || OutputLength > GpuTileMap.OutputBytes)
+        {
+            throw new InvalidOperationException($"A {contextWidth}x{contextHeight} context does not fit a GPU slot.");
+        }
+
+        _map = map;
+        Slot = slot;
+        _columns = new int[contextWidth];
+        _rgb = GC.AllocateUninitializedArray<byte>(OutputLength);
+    }
+
+    public int Slot { get; }
+
+    public override void Fill(Raster source, UpscaleTile tile) =>
+        TilePixels.Gather(source, tile, _columns, _map.Input(Slot, InputLength));
+
+    public override (byte[] Rgb, int Width, int Height) Read()
+    {
+        _map.Output(Slot, OutputLength).CopyTo(_rgb);
+        return (_rgb, ResultWidth, ResultHeight);
+    }
+}
+
+/// <summary>What the server starts the GPU worker with, as one JSON argument.</summary>
+/// <param name="Backend"><see cref="UpscaleOptions.OpenVinoEngine"/>; <see cref="UpscaleOptions.OnnxRuntimeEngine"/> only in tests.</param>
+/// <param name="Device">The OpenVINO device, such as <c>GPU.1</c>; <c>CPU</c> where tests run it.</param>
+/// <param name="TestDelayMs">Tests: how long each tile stays on the device.</param>
+/// <param name="TestHangAt">Tests: the run (counted from 1) that never answers.</param>
+internal sealed record GpuWorkerOptions(
+    string Backend,
+    string Device,
+    string Map,
+    int InFlight = EngineChoice.GpuInFlight,
+    string? OpenVinoFolder = null,
+    int TestDelayMs = 0,
+    int TestHangAt = 0);
+
+/// <summary>One request line to the GPU worker; every one but <c>quit</c> gets exactly one reply with its id.</summary>
+internal sealed record GpuWorkerRequest(long Id, string Op, string? Model = null, string? Path = null, int Width = 0, int Height = 0,
+    int Slot = -1)
+{
+    public const string Load = "load";
+    public const string Run = "run";
+    public const string Unload = "unload";
+    public const string Stats = "stats";
+    public const string Quit = "quit";
+}
+
+/// <param name="Ready">The first line, once the child has the map open.</param>
+internal sealed record GpuWorkerReply(
+    long Id,
+    bool Ok,
+    string? Error = null,
+    bool Ready = false,
+    long CompileMs = 0,
+    string? Streams = null,
+    string? Precision = null,
+    int OutputWidth = 0,
+    int OutputHeight = 0,
+    GpuWorkerStats? Stats = null);
+
+/// <summary>The worker's own memory, for <c>GET system/memory</c>.</summary>
+/// <param name="AnonBytes"><c>Pss_Anon</c>, Linux only.</param>
+/// <param name="FileBytes"><c>Pss_File</c>: mostly the driver's and OpenVINO's libraries.</param>
+/// <param name="GpuMemory">The GPU plugin's <c>GPU_MEMORY_STATISTICS</c> as it prints them.</param>
+/// <param name="MostInFlight">The most tiles inside the backend at once since the child started.</param>
+public sealed record GpuWorkerStats(
+    int Pid, long RssBytes, long? AnonBytes, long? FileBytes, string? GpuMemory, int MostInFlight, long Runs);
+
+/// <summary>The GPU worker failed: it exited, stopped answering or reported an error. The page runs on the CPU.</summary>
+/// <param name="Crash">Counts toward the device's crash limit; false when the worker could not start for want of a runtime.</param>
+internal sealed class GpuWorkerException(string message, bool crash = true, Exception? inner = null) : Exception(message, inner)
+{
+    public bool Crash { get; } = crash;
+}

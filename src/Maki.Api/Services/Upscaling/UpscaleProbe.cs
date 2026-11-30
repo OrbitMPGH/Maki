@@ -22,6 +22,9 @@ namespace Maki.Api.Services.Upscaling;
 /// inferred tiles, a cheap first measurement that sizes the rest.
 /// </param>
 /// <param name="ExpectedSeconds">The parent's estimate of one pass over the page asked for, which sets the child's timeout.</param>
+/// <param name="Device">The OpenVINO device: <c>CPU</c>, or a GPU such as <c>GPU.1</c> for a GPU <c>run</c> or <c>verify</c>.</param>
+/// <param name="ContextWidth">For <c>verify</c>: the one GPU shape to compile and compare.</param>
+/// <param name="ExpectedGpus">For <c>devices</c>: the Intel GPUs sysfs lists; OpenVINO may not show more.</param>
 public sealed record UpscaleProbeRequest(
     string Engine,
     string Model,
@@ -38,9 +41,17 @@ public sealed record UpscaleProbeRequest(
     string Kind = UpscaleProbeRequest.RunKind,
     string? OpenVinoFolder = null,
     int SampleTiles = 0,
-    double ExpectedSeconds = 0)
+    double ExpectedSeconds = 0,
+    int ContextWidth = 0,
+    int ContextHeight = 0,
+    int ExpectedGpus = 0)
 {
     public const string RunKind = "run";
+    public const string DevicesKind = "devices";
+    public const string VerifyKind = "verify";
+
+    /// <summary>A request that opens a GPU, and so runs with Intel's runtime in its environment.</summary>
+    public bool OnGpu => Kind == DevicesKind || Device.StartsWith("GPU", StringComparison.Ordinal);
 }
 
 /// <summary>The one JSON line a probe child writes.</summary>
@@ -62,7 +73,8 @@ public sealed record UpscaleProbeOutput(
     string? OpenVino = null,
     IReadOnlyDictionary<string, string>? Effective = null,
     double SecondsPerTile = 0,
-    int PageTiles = 0);
+    int PageTiles = 0,
+    IReadOnlyList<UpscaleGpuDevice>? Devices = null);
 
 /// <param name="Reason">Null when passed, else one of the <see cref="UpscaleProbe"/> reason codes.</param>
 /// <param name="Detail">What the child said, or its exit code, for a log line.</param>
@@ -77,6 +89,10 @@ public interface IUpscaleProbe
 {
     /// <summary>Never throws for a failed or crashed child. Throws <see cref="OperationCanceledException"/> (the child killed) when cancelled.</summary>
     Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct);
+
+    /// <summary>As <see cref="RunAsync(UpscaleProbeRequest, CancellationToken)"/>, with these variables added to the child's environment.</summary>
+    Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, IReadOnlyDictionary<string, string>? environment, CancellationToken ct) =>
+        RunAsync(request, ct);
 }
 
 /// <summary>
@@ -96,8 +112,17 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     public const string WrongOutput = "wrongOutput";
     public const string Failed = "failed";
 
+    /// <summary>OpenVINO listed a GPU that is not Intel's, or more than sysfs did.</summary>
+    public const string UnexpectedDevice = "unexpectedDevice";
+
     /// <summary>The CPU engine may differ from ONNX Runtime by this many 8-bit levels on the same tiles.</summary>
     internal const int CpuLevels = 2;
+
+    /// <summary>
+    /// The GPU at f16 may differ by this many: the NAS measured 1 between the Arc and ONNX Runtime on the same grid, so
+    /// this is loose for honest arithmetic and tight for corruption.
+    /// </summary>
+    internal const int GpuLevels = 4;
 
     internal const int ExitPassed = 0;
     internal const int ExitFailed = 1;
@@ -142,12 +167,15 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     internal static TimeSpan DefaultTimeout(UpscaleProbeRequest request) =>
         BaseTimeout + TimeSpan.FromSeconds(Math.Max(0, request.Seconds) + 4 * Math.Max(0, request.ExpectedSeconds));
 
-    public async Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct)
+    public Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct) => RunAsync(request, null, ct);
+
+    public async Task<UpscaleProbeResult> RunAsync(
+        UpscaleProbeRequest request, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
     {
         await _one.WaitAsync(ct);
         try
         {
-            return await RunOneAsync(request, ct);
+            return await RunOneAsync(request, environment, ct);
         }
         finally
         {
@@ -155,7 +183,8 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         }
     }
 
-    private async Task<UpscaleProbeResult> RunOneAsync(UpscaleProbeRequest request, CancellationToken ct)
+    private async Task<UpscaleProbeResult> RunOneAsync(
+        UpscaleProbeRequest request, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
     {
         var command = _executable is not null
             ? (_executable, _prefix)
@@ -166,6 +195,11 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         }
 
         var start = StartInfo(found.Executable, found.Prefix, request);
+        foreach (var (key, value) in environment ?? new Dictionary<string, string>())
+        {
+            start.Environment[key] = value;
+        }
+
         var clock = Stopwatch.StartNew();
         using var process = new Process { StartInfo = start };
         try
@@ -261,7 +295,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     /// Under a tight container memory limit the kernel should kill the child, not the server. Raising a process's own
     /// child's score needs no privilege; a child that already exited, or a kernel without the file, changes nothing.
     /// </summary>
-    private static void PreferForOom(Process process)
+    internal static void PreferForOom(Process process)
     {
         if (!OperatingSystem.IsLinux())
         {
@@ -343,12 +377,13 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         {
             var request = JsonSerializer.Deserialize<UpscaleProbeRequest>(requestJson, Json)
                 ?? throw new InvalidDataException("The probe request is empty.");
-            if (request.Kind != UpscaleProbeRequest.RunKind)
+            result = request.Kind switch
             {
-                throw new InvalidDataException($"Unknown probe request '{request.Kind}'.");
-            }
-
-            result = Run(request);
+                UpscaleProbeRequest.RunKind => Run(request),
+                UpscaleProbeRequest.DevicesKind => Devices(request),
+                UpscaleProbeRequest.VerifyKind => Verify(request),
+                _ => throw new InvalidDataException($"Unknown probe request '{request.Kind}'."),
+            };
             code = result.Ok ? ExitPassed : result.Reason == WrongOutput ? ExitWrongOutput : ExitFailed;
         }
         catch (Exception ex)
@@ -391,18 +426,19 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             }
         }
 
-        using var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance,
-            request.OpenVinoFolder ?? System.IO.Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName));
-        var choice = new EngineChoice(UpscaleEngineKind.OpenVinoCpu, request.Device, request.TileSize, request.Square,
-            request.InFlight, request.Streams, request.Pinned);
+        using var runtime = Runtime(request);
+        var gpu = request.Device.StartsWith("GPU", StringComparison.Ordinal);
+        var kind = gpu ? UpscaleEngineKind.OpenVinoGpu : UpscaleEngineKind.OpenVinoCpu;
+        var choice = new EngineChoice(kind, request.Device, request.TileSize, request.Square, request.InFlight, request.Streams,
+            request.Pinned, request.Device);
         var pass = new Pass();
         UpscaleProbeOutput result;
         using (var ov = Upscaler(info, request.Path, choice, runtime, pass))
         {
             var max = MaxDifference(expected.Pixels, pass.Run(ov, source, info, request.Threads, luma).Pixels);
-            var effective = ((OpenVinoTileModel)ov.LoadedModelOf(info.Id, UpscaleEngineKind.OpenVinoCpu)!).EffectiveProperties;
+            var effective = ((OpenVinoTileModel)ov.LoadedModelOf(info.Id, kind)!).EffectiveProperties;
             var version = OpenVinoNative.Version();
-            if (max > CpuLevels)
+            if (max > (gpu ? GpuLevels : CpuLevels))
             {
                 return new UpscaleProbeOutput(false, WrongOutput, $"{max} levels from ONNX Runtime", max, pass.FirstPassSeconds,
                     OpenVino: version, Effective: effective);
@@ -426,6 +462,164 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         // Each page freed its requests; disposing the upscaler freed the compile and the parsed model. The core goes last.
         runtime.ReleaseCoreIfUnused();
         return runtime.HasCore ? result with { Ok = false, Reason = Failed, Error = "OpenVINO's core was still held" } : result;
+    }
+
+    private static OpenVinoRuntime Runtime(UpscaleProbeRequest request) =>
+        new(NullLogger<OpenVinoRuntime>.Instance,
+            request.OpenVinoFolder ?? System.IO.Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName));
+
+    /// <summary>
+    /// The Intel GPUs OpenVINO lists through the GPU plugin alone (never <c>ov_core_get_available_devices</c>, which
+    /// loads every plugin), with their names and types. Anything not Intel's, or more than sysfs listed, fails.
+    /// </summary>
+    private static UpscaleProbeOutput Devices(UpscaleProbeRequest request)
+    {
+        using var runtime = Runtime(request);
+        var core = runtime.AcquireCore();
+        List<UpscaleGpuDevice> devices = [];
+        string version;
+        try
+        {
+            OpenVinoNative.Check(OpenVinoNative.ov_core_get_property(core, "GPU", "AVAILABLE_DEVICES", out var listed),
+                "listing the GPUs");
+            string ids;
+            try
+            {
+                ids = System.Runtime.InteropServices.Marshal.PtrToStringUTF8(listed) ?? "";
+            }
+            finally
+            {
+                OpenVinoNative.ov_free(listed);
+            }
+
+            foreach (var id in ids.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var device = $"GPU.{id}";
+                var name = OpenVinoNative.CoreProperty(core, device, "FULL_DEVICE_NAME") ?? "";
+                var type = OpenVinoNative.CoreProperty(core, device, "DEVICE_TYPE")?.Trim().ToLowerInvariant() ?? "";
+                devices.Add(new UpscaleGpuDevice(device, name.Trim(),
+                    type.Contains(UpscaleGpuDevice.Integrated, StringComparison.Ordinal) ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete));
+            }
+
+            version = OpenVinoNative.Version();
+        }
+        finally
+        {
+            runtime.ReleaseCore();
+            runtime.ReleaseCoreIfUnused();
+        }
+
+        var foreign = devices.FirstOrDefault(d => !d.Name.StartsWith("Intel", StringComparison.OrdinalIgnoreCase));
+        if (foreign is not null)
+        {
+            return new UpscaleProbeOutput(false, UnexpectedDevice, $"OpenVINO lists {foreign.Name}", OpenVino: version, Devices: devices);
+        }
+
+        if (request.ExpectedGpus > 0 && devices.Count > request.ExpectedGpus)
+        {
+            return new UpscaleProbeOutput(false, UnexpectedDevice, $"OpenVINO lists {devices.Count} GPUs, the system {request.ExpectedGpus}",
+                OpenVino: version, Devices: devices);
+        }
+
+        return new UpscaleProbeOutput(true, OpenVino: version, Devices: devices);
+    }
+
+    /// <summary>
+    /// Compiles one GPU shape and compares four tiles with ONNX Runtime at that shape: the sample page, a dark ramp
+    /// (levels 0 to 32), a black and white 2 px checker and seeded noise, at most <see cref="GpuLevels"/> apart.
+    /// </summary>
+    private static UpscaleProbeOutput Verify(UpscaleProbeRequest request)
+    {
+        var info = new UpscaleModelCatalog().Get(UpscaleModelId.Parse(request.Model));
+        if (!File.Exists(request.Path))
+        {
+            throw new FileNotFoundException($"The model file {request.Path} is not there.", request.Path);
+        }
+
+        var (width, height) = (request.ContextWidth, request.ContextHeight);
+        if (width is <= 0 or > GpuTileMap.MaxContext || height is <= 0 or > GpuTileMap.MaxContext)
+        {
+            throw new InvalidDataException($"{width}x{height} is not a GPU shape.");
+        }
+
+        var inputs = VerifyInputs(width, height);
+        var expected = new List<byte[]>();
+        using (var ort = OnnxTileModel.Load(request.Path, info.InputName))
+        {
+            expected.AddRange(RunTiles(ort, inputs, width, height, info.ModelScale));
+        }
+
+        using var runtime = Runtime(request);
+        int max;
+        string version;
+        IReadOnlyDictionary<string, string> effective;
+        var choice = EngineChoice.Gpu(request.Device, request.Device) with { InFlight = 1, Streams = 1 };
+        using (var ov = OpenVinoTileModel.Load(runtime, request.Path, info, choice, NullLogger.Instance))
+        {
+            var actual = RunTiles(ov, inputs, width, height, info.ModelScale);
+            max = expected.Zip(actual, MaxDifference).Max();
+            effective = ov.EffectiveProperties;
+            version = OpenVinoNative.Version();
+        }
+
+        runtime.ReleaseCoreIfUnused();
+        return max > GpuLevels
+            ? new UpscaleProbeOutput(false, WrongOutput, $"{max} levels from ONNX Runtime", max, OpenVino: version, Effective: effective)
+            : new UpscaleProbeOutput(true, MaxDifference: max, Tiles: inputs.Count, OpenVino: version, Effective: effective);
+    }
+
+    private static List<byte[]> RunTiles(TileModel model, IReadOnlyList<byte[]> inputs, int width, int height, int scale)
+    {
+        using var page = model.Prepare(width, height, scale, 1);
+        var buffers = new PinnedTileBuffers(model, width, height, scale, scale);
+        using var runner = page.CreateRunner(buffers, CancellationToken.None);
+        var outputs = new List<byte[]>();
+        foreach (var input in inputs)
+        {
+            buffers.FillInterleaved(input);
+            runner.Run(CancellationToken.None);
+            var output = new byte[buffers.OutputLength];
+            buffers.ReadInto(output);
+            outputs.Add(output);
+        }
+
+        return outputs;
+    }
+
+    internal static IReadOnlyList<byte[]> VerifyInputs(int width, int height)
+    {
+        var length = width * height * 3;
+        var page = SamplePage(false);
+        var sample = new byte[length];
+        var (left, top) = ((page.Width - width) / 2, (page.Height - height) / 2);
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var p = Math.Clamp(top + y, 0, page.Height - 1) * page.Stride + Math.Clamp(left + x, 0, page.Width - 1) * page.Bands;
+            for (var c = 0; c < 3; c++)
+            {
+                sample[(y * width + x) * 3 + c] = page.Pixels[p + (page.Bands == 1 ? 0 : c)];
+            }
+        }
+
+        var ramp = new byte[length];
+        var checker = new byte[length];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var o = (y * width + x) * 3;
+            var level = (byte)((x + y) * 32 / Math.Max(1, width + height - 2));
+            var check = (byte)((x / 2 + y / 2) % 2 == 0 ? 0 : 255);
+            for (var c = 0; c < 3; c++)
+            {
+                ramp[o + c] = level;
+                checker[o + c] = check;
+            }
+        }
+
+        var noise = new byte[length];
+        new Random(1234).NextBytes(noise);
+        return [sample, ramp, checker, noise];
     }
 
     /// <summary>

@@ -86,6 +86,24 @@ internal static class OpenVinoNative
         }
     }
 
+    /// <summary>A device property as text, or null when the device does not have it.</summary>
+    public static string? CoreProperty(IntPtr core, string device, string key)
+    {
+        if (ov_core_get_property(core, device, key, out var value) != Ok)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Marshal.PtrToStringUTF8(value);
+        }
+        finally
+        {
+            ov_free(value);
+        }
+    }
+
     public static void Check(int status, string what)
     {
         if (status == Ok)
@@ -164,6 +182,12 @@ internal static class OpenVinoNative
 
     [DllImport(Library)]
     internal static extern void ov_core_free(IntPtr core);
+
+    /// <summary>Loads only <paramref name="device"/>'s plugin, unlike <c>ov_core_get_available_devices</c>, which loads every one.</summary>
+    [DllImport(Library)]
+    internal static extern int ov_core_get_property(
+        IntPtr core, [MarshalAs(UnmanagedType.LPUTF8Str)] string device, [MarshalAs(UnmanagedType.LPUTF8Str)] string key,
+        out IntPtr value);
 
     [DllImport(Library)]
     internal static extern int ov_core_read_model(

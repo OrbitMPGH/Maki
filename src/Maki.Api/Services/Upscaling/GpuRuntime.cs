@@ -88,7 +88,7 @@ public sealed class GpuRuntimeLease : IDisposable
 /// after a failure that <see cref="TryAgain"/> skips.
 /// </para>
 /// </summary>
-public sealed partial class GpuRuntime : IDisposable
+public sealed partial class GpuRuntime : IGpuRuntime, IDisposable
 {
     public const string HttpClientName = "intel-gpu-runtime";
 

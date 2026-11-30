@@ -17,9 +17,10 @@ namespace Maki.Api.Tests.Upscaling;
 /// Runs pages through the upscaler on each tile plan and engine path, and compares them with a reference
 /// written here, independent of <c>RunTiles</c>: plan the tiles, run each context through a bare session
 /// one at a time, crop, place, snap. Same session options, same contexts, so no tolerance. The GPU plan
-/// goes through the GPU code path (host workers, an in-flight gate, a shape per page) with an ONNX
-/// Runtime runner underneath, which proves the tiling, buffers, stitch and shape handling on small and
-/// odd pages. It cannot prove a GPU's arithmetic.
+/// goes through the real GPU worker process (<see cref="GpuWorker"/>, the shared map, the messages, host
+/// workers, the in-flight limit and a shape per page) with ONNX Runtime as the child's backend, which proves
+/// the tiling, buffers, protocol, stitch and shape handling on small and odd pages. It cannot prove a GPU's
+/// arithmetic; on OpenVINO's CPU device it is within a level.
 /// </summary>
 public class TileConformanceTests : IDisposable
 {
@@ -35,8 +36,15 @@ public class TileConformanceTests : IDisposable
     private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-conformance-" + Guid.NewGuid().ToString("N"));
     private readonly FakeAppSettings _settings = new FakeAppSettings().Set(SettingKeys.UpscalingThreads, "3");
     private readonly UpscaleModelCatalog _catalog = new();
+    private GpuWorker? _worker;
 
-    public void Dispose() => UpscaleTestKit.TryDelete(_configDir);
+    public void Dispose()
+    {
+        _worker?.Dispose();
+        UpscaleTestKit.TryDelete(_configDir);
+    }
+
+    private GpuWorker Worker(string backend = UpscaleOptions.OnnxRuntimeEngine) => _worker ??= GpuTestKit.Worker(backend);
 
     public static TheoryData<string, Plan, int, int, int> FixturePages()
     {
@@ -90,32 +98,51 @@ public class TileConformanceTests : IDisposable
     }
 
     [Fact]
-    public void A_gpu_page_of_another_shape_is_prepared_for_that_shape()
+    public void A_gpu_page_of_another_shape_is_compiled_for_that_shape_in_the_worker()
     {
-        var probe = new GpuProbe();
-        using var upscaler = NewUpscaler(UpscaleModelId.Maki2x, Plan.Gpu, "identity-2x-crop12.onnx", probe);
+        using var upscaler = NewUpscaler(UpscaleModelId.Maki2x, Plan.Gpu, "identity-2x-crop12.onnx");
+        var shapes = new List<(int, int)?>();
 
-        foreach (var (width, height) in new[] { (300, 513), (784, 1145), (300, 513) })
+        foreach (var (width, height) in new[] { (300, 513), (784, 1145), (784, 1145), (300, 513) })
         {
             AssertMatchesReference(upscaler, UpscaleModelId.Maki2x, Plan.Gpu, Page(width, height, 3),
                 ModelPath(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx"));
+            shapes.Add(upscaler.LoadedModelOf(UpscaleModelId.Maki2x, UpscaleEngineKind.OpenVinoGpu)!.CompiledShape);
         }
 
-        Assert.Equal([(176, 196), (220, 256), (176, 196)], probe.Shapes);
+        Assert.Equal([(176, 196), (220, 256), (220, 256), (176, 196)], shapes);
+        Assert.Equal(3, upscaler.LoadedModelOf(UpscaleModelId.Maki2x, UpscaleEngineKind.OpenVinoGpu)!.Compiles);
+        Assert.Equal(1, _worker!.Starts);
     }
 
-    [Fact]
-    public void A_gpu_page_runs_a_few_host_workers_and_two_tiles_on_the_device_at_once()
+    public static TheoryData<string, int, int, int> OpenVinoGpuPlanPages()
     {
-        var probe = new GpuProbe { HoldForPair = true };
-        using var upscaler = NewUpscaler(UpscaleModelId.Maki2x, Plan.Gpu, "identity-2x-crop12.onnx", probe);
-        var workers = 0;
-        upscaler.WorkerStarted = _ => workers++;
+        var data = new TheoryData<string, int, int, int>();
+        foreach (var id in new[] { UpscaleModelId.Maki2x.Value, UpscaleModelId.Maki2xHq.Value })
+        foreach (var (width, height) in new[] { (1, 1), (255, 257), (300, 513), (784, 1145) })
+        foreach (var bands in new[] { 3, 1 })
+        {
+            data.Add(id, width, height, bands);
+        }
 
-        upscaler.Run(Page(784, 1145, 3), _catalog.Get(UpscaleModelId.Maki2x), threads: 16, luma: false, CancellationToken.None);
+        return data;
+    }
 
-        Assert.Equal(4, workers);
-        Assert.Equal(2, probe.MostInFlight);
+    [OpenVinoTheory]
+    [MemberData(nameof(OpenVinoGpuPlanPages))]
+    public void The_gpu_plan_through_the_worker_on_openvino_cpu_is_within_a_level_of_the_reference(
+        string model, int width, int height, int bands)
+    {
+        var id = UpscaleModelId.Parse(model);
+        var info = _catalog.Get(id);
+        using var upscaler = NewUpscaler(id, Plan.Gpu, fixture: null, backend: UpscaleOptions.OpenVinoEngine);
+        var source = Page(width, height, bands);
+
+        var page = upscaler.Run(source, info, threads: 3, luma: bands == 1, CancellationToken.None);
+
+        var expected = Reference(info, Plan.Gpu, source, ModelPath(id, fixture: null));
+        var max = expected.Zip(page.Pixels, (a, b) => Math.Abs(a - b)).DefaultIfEmpty().Max();
+        Assert.True(max <= 1, $"{max} levels from the reference on a {width}x{height} page.");
     }
 
     public static TheoryData<string?, string, int, Plan> SnapCases()
@@ -262,7 +289,7 @@ public class TileConformanceTests : IDisposable
         Assert.True(skippedBy[UpscaleModelId.Maki2xHq] > 0);
     }
 
-    private OnnxPageUpscaler NewUpscaler(UpscaleModelId id, Plan plan, string? fixture, GpuProbe? probe = null)
+    private OnnxPageUpscaler NewUpscaler(UpscaleModelId id, Plan plan, string? fixture, string backend = UpscaleOptions.OnnxRuntimeEngine)
     {
         var info = _catalog.Get(id);
         string? bundled = null;
@@ -287,10 +314,9 @@ public class TileConformanceTests : IDisposable
                 upscaler.ChooseEngine = _ => EngineChoice.OnnxRuntime with { SquareContext = true };
                 break;
             case Plan.Gpu:
-                probe ??= new GpuProbe();
+                var worker = Worker(backend);
                 upscaler.ChooseEngine = _ => GpuChoice;
-                upscaler.LoadEngine = (model, choice, path) =>
-                    new GpuLikeModel(OnnxTileModel.Load(path, model.InputName), choice.InFlight, probe);
+                upscaler.LoadEngine = (model, _, path) => new GpuWorkerTileModel(worker, model, path);
                 break;
         }
 

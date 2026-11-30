@@ -20,6 +20,7 @@ internal enum UpscaleEngineKind
 /// <param name="InFlight">GPU: tiles on the device at once; else 0, one per worker.</param>
 /// <param name="Streams">OpenVINO CPU: the <c>NUM_STREAMS</c> asked for; else 0.</param>
 /// <param name="Pinned">OpenVINO CPU: <c>ENABLE_CPU_PINNING</c>.</param>
+/// <param name="Device">The OpenVINO device the GPU worker opens, such as <c>GPU.1</c>; empty otherwise.</param>
 internal sealed record EngineChoice(
     UpscaleEngineKind Kind,
     string DeviceName,
@@ -27,9 +28,17 @@ internal sealed record EngineChoice(
     bool SquareContext,
     int InFlight,
     int Streams = 0,
-    bool Pinned = false)
+    bool Pinned = false,
+    string Device = "")
 {
     public static readonly EngineChoice OnnxRuntime = new(UpscaleEngineKind.OnnxCpu, "CPU", UpscaleTiling.TileSize, false, 0);
+
+    /// <summary>Tiles on a GPU at once, a hard limit: more froze the owner's server.</summary>
+    public const int GpuInFlight = 2;
+
+    /// <summary>The GPU engine on <paramref name="device"/>: 256 px tiles at the page's exact context shape, two in flight.</summary>
+    public static EngineChoice Gpu(string device, string name) =>
+        new(UpscaleEngineKind.OpenVinoGpu, name, UpscaleTiling.GpuTileSize, false, GpuInFlight, Device: device);
 }
 
 /// <summary>One loaded model on one engine.</summary>
@@ -59,6 +68,12 @@ internal abstract class TileModel : IDisposable
     /// <summary>Whether <see cref="ReleaseWorkingMemory"/> has anything it could free now.</summary>
     public virtual bool HoldsWorkingMemory => false;
 
+    /// <summary>Compiles since load, for <c>GET system/memory</c>. 0 for an engine that does not compile.</summary>
+    internal virtual int Compiles => 0;
+
+    /// <summary>The context shape compiled now, or null.</summary>
+    internal virtual (int Width, int Height)? CompiledShape => null;
+
     public abstract void Dispose();
 }
 
@@ -67,6 +82,10 @@ internal abstract class TilePage : IDisposable
 {
     /// <summary>How many tiles this page may infer at once, at least 1.</summary>
     public abstract int Concurrency { get; }
+
+    /// <summary>One worker's buffers for this page's shape. Pinned arrays unless the engine reads them elsewhere.</summary>
+    public virtual TileBuffers CreateBuffers(TileModel model, int contextWidth, int contextHeight, int modelScale, int outputScale) =>
+        new PinnedTileBuffers(model, contextWidth, contextHeight, modelScale, outputScale);
 
     public abstract TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop);
 
@@ -85,28 +104,107 @@ internal abstract class TileRunner : IDisposable
 }
 
 /// <summary>
-/// One worker's tensors and scratch for one context shape. The input and output live in pinned arrays
-/// so an engine can bind them and write each result in place. The output is the context tile less the
-/// model's <see cref="TileModel.ContextCrop"/> per side, at the model's scale.
+/// One worker's input, output and scratch for one context shape. The output is the context tile less the
+/// model's <see cref="TileModel.ContextCrop"/> per side, at the model's scale. <see cref="PinnedTileBuffers"/>
+/// holds tensors an in-process engine binds; <see cref="SharedTileBuffers"/> is a slot the GPU worker reads.
 /// </summary>
-internal sealed class TileBuffers
+internal abstract class TileBuffers : IDisposable
 {
-    private static readonly float[] FloatLevels = Enumerable.Range(0, 256).Select(v => v / 255f).ToArray();
-    private static readonly Half[] HalfLevels = FloatLevels.Select(v => (Half)v).ToArray();
-
-    private readonly int[] _columns;
-    private readonly byte[] _rgb;
-
-    public TileBuffers(TileModel model, int contextWidth, int contextHeight, int modelScale, int outputScale)
+    protected TileBuffers(int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
     {
         ContextWidth = contextWidth;
         ContextHeight = contextHeight;
-        var crop = model.ContextCrop;
         ResultWidth = (contextWidth - 2 * crop) * modelScale;
         ResultHeight = (contextHeight - 2 * crop) * modelScale;
         InputLength = contextWidth * contextHeight * 3;
         OutputLength = ResultWidth * ResultHeight * 3;
-        if (model.HalfInput)
+        Resized = modelScale == outputScale ? [] : GC.AllocateUninitializedArray<byte>(InputLength * outputScale * outputScale);
+    }
+
+    public int ContextWidth { get; }
+    public int ContextHeight { get; }
+    public int ResultWidth { get; }
+    public int ResultHeight { get; }
+    public int InputLength { get; }
+    public int OutputLength { get; }
+
+    /// <summary>Where a 4x tile is resized to the output scale.</summary>
+    public byte[] Resized { get; }
+
+    public abstract void Fill(Raster source, UpscaleTile tile);
+
+    /// <summary>What the model returned, as interleaved 8-bit RGB at the model's scale.</summary>
+    public abstract (byte[] Rgb, int Width, int Height) Read();
+
+    public virtual void Dispose()
+    {
+    }
+}
+
+/// <summary>The byte and float conversions every engine shares, so rounding is the same code in and out of process.</summary>
+internal static class TilePixels
+{
+    internal static readonly float[] FloatLevels = Enumerable.Range(0, 256).Select(v => v / 255f).ToArray();
+    internal static readonly Half[] HalfLevels = FloatLevels.Select(v => (Half)v).ToArray();
+
+    internal static byte ToByte(float value) =>
+        value > 0f ? value < 1f ? (byte)(value * 255f + 0.5f) : (byte)255 : (byte)0;
+
+    /// <summary>The tile's context as interleaved RGB: a one-band source gives three equal bytes a pixel.</summary>
+    internal static void Gather(Raster source, UpscaleTile tile, int[] columns, Span<byte> rgb)
+    {
+        var w = tile.ContextWidth;
+        var bands = source.Bands;
+        for (var x = 0; x < w; x++)
+        {
+            columns[x] = tile.SourceX(x, source.Width) * bands;
+        }
+
+        var pixels = source.Pixels;
+        for (var y = 0; y < tile.ContextHeight; y++)
+        {
+            var row = tile.SourceY(y, source.Height) * source.Stride;
+            var o = y * w * 3;
+            if (bands == 1)
+            {
+                for (var x = 0; x < w; x++, o += 3)
+                {
+                    var v = pixels[row + columns[x]];
+                    rgb[o] = v;
+                    rgb[o + 1] = v;
+                    rgb[o + 2] = v;
+                }
+
+                continue;
+            }
+
+            for (var x = 0; x < w; x++, o += 3)
+            {
+                var p = row + columns[x];
+                rgb[o] = pixels[p];
+                rgb[o + 1] = pixels[p + 1];
+                rgb[o + 2] = pixels[p + 2];
+            }
+        }
+    }
+}
+
+/// <summary>Tensors in pinned arrays, so an engine can bind them and write each result in place.</summary>
+internal sealed class PinnedTileBuffers : TileBuffers
+{
+    private readonly int[] _columns;
+    private readonly byte[] _rgb;
+
+    public PinnedTileBuffers(TileModel model, int contextWidth, int contextHeight, int modelScale, int outputScale)
+        : this(model.ContextCrop, model.HalfInput, model.HalfOutput, contextWidth, contextHeight, modelScale, outputScale)
+    {
+    }
+
+    public PinnedTileBuffers(
+        int crop, bool halfInput, bool halfOutput, int contextWidth, int contextHeight, int modelScale, int outputScale)
+        : base(crop, contextWidth, contextHeight, modelScale, outputScale)
+    {
+        if (halfInput)
         {
             HalfInput = GC.AllocateUninitializedArray<Float16>(InputLength, pinned: true);
         }
@@ -115,7 +213,7 @@ internal sealed class TileBuffers
             FloatInput = GC.AllocateUninitializedArray<float>(InputLength, pinned: true);
         }
 
-        if (model.HalfOutput)
+        if (halfOutput)
         {
             HalfOutput = GC.AllocateUninitializedArray<Float16>(OutputLength, pinned: true);
         }
@@ -126,24 +224,14 @@ internal sealed class TileBuffers
 
         _columns = new int[contextWidth];
         _rgb = GC.AllocateUninitializedArray<byte>(OutputLength);
-        Resized = modelScale == outputScale ? [] : GC.AllocateUninitializedArray<byte>(InputLength * outputScale * outputScale);
     }
 
-    public int ContextWidth { get; }
-    public int ContextHeight { get; }
-    public int ResultWidth { get; }
-    public int ResultHeight { get; }
-    public int InputLength { get; }
-    public int OutputLength { get; }
     public float[]? FloatInput { get; }
     public Float16[]? HalfInput { get; }
     public float[]? FloatOutput { get; }
     public Float16[]? HalfOutput { get; }
 
-    /// <summary>Where a 4x tile is resized to the output scale.</summary>
-    public byte[] Resized { get; }
-
-    public void Fill(Raster source, UpscaleTile tile)
+    public override void Fill(Raster source, UpscaleTile tile)
     {
         var w = tile.ContextWidth;
         var h = tile.ContextHeight;
@@ -158,6 +246,7 @@ internal sealed class TileBuffers
         if (HalfInput is not null)
         {
             var halves = MemoryMarshal.Cast<Float16, Half>(HalfInput.AsSpan(0, plane * 3));
+            var levels = TilePixels.HalfLevels;
             if (bands == 1)
             {
                 for (var y = 0; y < h; y++)
@@ -166,7 +255,7 @@ internal sealed class TileBuffers
                     var o = y * w;
                     for (var x = 0; x < w; x++)
                     {
-                        var v = HalfLevels[pixels[row + _columns[x]]];
+                        var v = levels[pixels[row + _columns[x]]];
                         halves[o + x] = v;
                         halves[plane + o + x] = v;
                         halves[2 * plane + o + x] = v;
@@ -183,9 +272,9 @@ internal sealed class TileBuffers
                 for (var x = 0; x < w; x++)
                 {
                     var p = row + _columns[x];
-                    halves[o + x] = HalfLevels[pixels[p]];
-                    halves[plane + o + x] = HalfLevels[pixels[p + 1]];
-                    halves[2 * plane + o + x] = HalfLevels[pixels[p + 2]];
+                    halves[o + x] = levels[pixels[p]];
+                    halves[plane + o + x] = levels[pixels[p + 1]];
+                    halves[2 * plane + o + x] = levels[pixels[p + 2]];
                 }
             }
 
@@ -193,6 +282,7 @@ internal sealed class TileBuffers
         }
 
         var floats = FloatInput.AsSpan(0, plane * 3);
+        var floatLevels = TilePixels.FloatLevels;
         if (bands == 1)
         {
             for (var y = 0; y < h; y++)
@@ -201,7 +291,7 @@ internal sealed class TileBuffers
                 var o = y * w;
                 for (var x = 0; x < w; x++)
                 {
-                    var v = FloatLevels[pixels[row + _columns[x]]];
+                    var v = floatLevels[pixels[row + _columns[x]]];
                     floats[o + x] = v;
                     floats[plane + o + x] = v;
                     floats[2 * plane + o + x] = v;
@@ -218,44 +308,70 @@ internal sealed class TileBuffers
             for (var x = 0; x < w; x++)
             {
                 var p = row + _columns[x];
-                floats[o + x] = FloatLevels[pixels[p]];
-                floats[plane + o + x] = FloatLevels[pixels[p + 1]];
-                floats[2 * plane + o + x] = FloatLevels[pixels[p + 2]];
+                floats[o + x] = floatLevels[pixels[p]];
+                floats[plane + o + x] = floatLevels[pixels[p + 1]];
+                floats[2 * plane + o + x] = floatLevels[pixels[p + 2]];
             }
         }
     }
 
-    /// <summary>What the model returned, as interleaved 8-bit RGB at the model's scale.</summary>
-    public (byte[] Rgb, int Width, int Height) Read()
+    /// <summary>The input from an interleaved RGB context, as <see cref="Fill"/> makes it from the page.</summary>
+    public void FillInterleaved(ReadOnlySpan<byte> rgb)
+    {
+        var plane = ContextWidth * ContextHeight;
+        if (HalfInput is not null)
+        {
+            var halves = MemoryMarshal.Cast<Float16, Half>(HalfInput.AsSpan(0, plane * 3));
+            for (var s = 0; s < plane; s++)
+            {
+                halves[s] = TilePixels.HalfLevels[rgb[s * 3]];
+                halves[plane + s] = TilePixels.HalfLevels[rgb[s * 3 + 1]];
+                halves[2 * plane + s] = TilePixels.HalfLevels[rgb[s * 3 + 2]];
+            }
+
+            return;
+        }
+
+        var floats = FloatInput.AsSpan(0, plane * 3);
+        for (var s = 0; s < plane; s++)
+        {
+            floats[s] = TilePixels.FloatLevels[rgb[s * 3]];
+            floats[plane + s] = TilePixels.FloatLevels[rgb[s * 3 + 1]];
+            floats[2 * plane + s] = TilePixels.FloatLevels[rgb[s * 3 + 2]];
+        }
+    }
+
+    public override (byte[] Rgb, int Width, int Height) Read()
+    {
+        ReadInto(_rgb);
+        return (_rgb, ResultWidth, ResultHeight);
+    }
+
+    /// <summary>The output as interleaved 8-bit RGB into <paramref name="rgb"/>.</summary>
+    public void ReadInto(Span<byte> rgb)
     {
         var plane = ResultWidth * ResultHeight;
-        var rgb = _rgb;
         if (HalfOutput is not null)
         {
             var halves = MemoryMarshal.Cast<Float16, Half>(HalfOutput.AsSpan(0, plane * 3));
             for (var s = 0; s < plane; s++)
             {
-                rgb[s * 3] = ToByte((float)halves[s]);
-                rgb[s * 3 + 1] = ToByte((float)halves[plane + s]);
-                rgb[s * 3 + 2] = ToByte((float)halves[2 * plane + s]);
+                rgb[s * 3] = TilePixels.ToByte((float)halves[s]);
+                rgb[s * 3 + 1] = TilePixels.ToByte((float)halves[plane + s]);
+                rgb[s * 3 + 2] = TilePixels.ToByte((float)halves[2 * plane + s]);
             }
+
+            return;
         }
-        else
+
+        var floats = FloatOutput.AsSpan(0, plane * 3);
+        for (var s = 0; s < plane; s++)
         {
-            var floats = FloatOutput.AsSpan(0, plane * 3);
-            for (var s = 0; s < plane; s++)
-            {
-                rgb[s * 3] = ToByte(floats[s]);
-                rgb[s * 3 + 1] = ToByte(floats[plane + s]);
-                rgb[s * 3 + 2] = ToByte(floats[2 * plane + s]);
-            }
+            rgb[s * 3] = TilePixels.ToByte(floats[s]);
+            rgb[s * 3 + 1] = TilePixels.ToByte(floats[plane + s]);
+            rgb[s * 3 + 2] = TilePixels.ToByte(floats[2 * plane + s]);
         }
-
-        return (rgb, ResultWidth, ResultHeight);
     }
-
-    private static byte ToByte(float value) =>
-        value > 0f ? value < 1f ? (byte)(value * 255f + 0.5f) : (byte)255 : (byte)0;
 }
 
 /// <summary>A model on ONNX Runtime's CPU provider, with one intra-op thread: a page's workers are the parallelism.</summary>
@@ -332,7 +448,8 @@ internal sealed class OnnxTileModel : TileModel
     {
         public override int Concurrency => workers;
 
-        public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) => new Runner(model, buffers, stop);
+        public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) =>
+            new Runner(model, (PinnedTileBuffers)buffers, stop);
     }
 
     /// <summary>One <see cref="OrtValue"/> pair over the worker's buffers, bound once, so ORT writes each result in place.</summary>
@@ -345,7 +462,7 @@ internal sealed class OnnxTileModel : TileModel
         private readonly RunOptions _runOptions = new();
         private readonly CancellationTokenRegistration _terminate;
 
-        public Runner(OnnxTileModel model, TileBuffers buffers, CancellationToken stop)
+        public Runner(OnnxTileModel model, PinnedTileBuffers buffers, CancellationToken stop)
         {
             _model = model;
             long[] inputShape = [1, 3, buffers.ContextHeight, buffers.ContextWidth];
