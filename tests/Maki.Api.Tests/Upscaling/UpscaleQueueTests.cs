@@ -31,6 +31,43 @@ public class UpscaleQueueTests
     }
 
     [Fact]
+    public void Peeking_names_the_page_the_next_dequeue_takes_and_takes_nothing()
+    {
+        _queue.Replace(1, 1, "span-s", [Item(0), Item(1), Item(2)], session: "a", window: 1);
+        _queue.Replace(1, 1, "span-s", [Item(10), Item(11)], session: "b", window: 1);
+        _queue.Replace(2, 2, "span-s", [Item(100, chapterId: 2, fileId: 2), Item(101, chapterId: 2, fileId: 2)]);
+        _queue.Replace(3, 3, "span-s", [Item(200, chapterId: 3, fileId: 3)], visible: false);
+        _queue.Replace(4, 4, "span-s", [Item(300, chapterId: 4, fileId: 4)]);
+        _queue.Cancel(4, null);
+        _queue.SetBackground([Ahead(50), Ahead(51)]);
+
+        var order = new List<int>();
+        while (_queue.PeekNext(allowBackground: true) is { } next)
+        {
+            Assert.Equal(next.Key, _queue.PeekNext(allowBackground: true)!.Key);
+            var job = _queue.TryDequeue(allowBackground: true)!;
+            Assert.Equal(next.Key, job.Key);
+            Assert.Equal(next.Slice, job.Slice);
+            order.Add(job.Key.AbsIndex);
+            _queue.Complete(job, UpscaleOutcome.Ready, null);
+        }
+
+        Assert.Null(_queue.TryDequeue());
+        Assert.Equal([0, 100, 200, 10, 101, 1, 11, 2, 50, 51], order);
+    }
+
+    [Fact]
+    public void Peeking_leaves_prepare_ahead_pages_alone_when_they_may_not_run()
+    {
+        _queue.SetBackground([Ahead(50)]);
+
+        Assert.Null(_queue.PeekNext(allowBackground: false));
+        Assert.Equal(Ahead(50).Key, _queue.PeekNext(allowBackground: true)!.Key);
+        Assert.Equal(Ahead(50).Key, _queue.TryDequeue()!.Key);
+        Assert.Null(_queue.PeekNext(allowBackground: true));
+    }
+
+    [Fact]
     public void Two_readers_are_served_in_turn()
     {
         _queue.Replace(1, 1, "span-s", [Item(0), Item(1), Item(2)]);

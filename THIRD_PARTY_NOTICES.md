@@ -85,7 +85,7 @@ unchanged.
 ## JPEG XL encoder for upscaled pages
 
 Upscaled colour pages are stored as JPEG XL with libjxl, which Maki ships as separate shared libraries
-beside the server (`jxl`, `jxl_cms` and the three `brotli` libraries). Linux builds compile them from
+beside the server (`jxl`, `jxl_cms`, `jxl_threads` and the three `brotli` libraries). Linux builds compile them from
 the sources below (`distribution/libjxl/build.sh`), with Highway and skcms linked into libjxl; Windows
 builds use the libjxl project's own release DLLs.
 

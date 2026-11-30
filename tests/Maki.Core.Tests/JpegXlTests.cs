@@ -18,6 +18,33 @@ public sealed class JpegXlFactAttribute : FactAttribute
     }
 }
 
+/// <summary>
+/// Skipped where libjxl's thread pool library is not beside the tests, unless <c>MAKI_REQUIRE_LIBJXL=1</c>, which fails
+/// instead: CI builds it with libjxl.
+/// </summary>
+public sealed class JpegXlThreadsFactAttribute : FactAttribute
+{
+    public JpegXlThreadsFactAttribute()
+    {
+        if (!JpegXl.ThreadsAvailable && Environment.GetEnvironmentVariable("MAKI_REQUIRE_LIBJXL") != "1")
+        {
+            Skip = "libjxl's thread pool library is not installed beside the tests";
+        }
+    }
+}
+
+/// <summary><see cref="JpegXlThreadsFactAttribute"/> for a theory.</summary>
+public sealed class JpegXlThreadsTheoryAttribute : TheoryAttribute
+{
+    public JpegXlThreadsTheoryAttribute()
+    {
+        if (!JpegXl.ThreadsAvailable && Environment.GetEnvironmentVariable("MAKI_REQUIRE_LIBJXL") != "1")
+        {
+            Skip = "libjxl's thread pool library is not installed beside the tests";
+        }
+    }
+}
+
 public class JpegXlTests
 {
     private static byte[] Gradient(int width, int height)
@@ -55,6 +82,70 @@ public class JpegXlTests
         var (pixels, width, height, bands) = JpegXl.Decode(jxl, 1_000_000);
         Assert.Equal((300, 200, 3), (width, height, bands));
         Assert.True(MeanError(rgb, pixels) < 4, $"mean error {MeanError(rgb, pixels):F2}");
+    }
+
+    /// <summary>A colour page with detail in every 256 px group, so libjxl has work to share out.</summary>
+    private static byte[] Busy(int width, int height)
+    {
+        var rgb = Gradient(width, height);
+        for (var i = 0; i < rgb.Length; i += 3)
+        {
+            var n = (int)((uint)(i * 2654435761) >> 28);
+            rgb[i] = (byte)(rgb[i] ^ n);
+            rgb[i + 2] = (byte)(rgb[i + 2] + n * 3);
+        }
+
+        return rgb;
+    }
+
+    [JpegXlThreadsTheory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_pool_decodes_to_the_same_pixels_as_one_thread(int threads)
+    {
+        Assert.True(JpegXl.ThreadsAvailable, "libjxl's thread pool library is missing");
+        var rgb = Busy(2300, 2600);
+
+        var one = JpegXl.Decode(JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads: 1), 10_000_000);
+        var attached = JpegXl.RunnersAttachedOnThisThread;
+        var pooled = JpegXl.Decode(JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads), 10_000_000);
+
+        Assert.Equal(attached + 1, JpegXl.RunnersAttachedOnThisThread);
+        Assert.Equal((one.Width, one.Height, one.Bands), (pooled.Width, pooled.Height, pooled.Bands));
+        Assert.True(one.Pixels.AsSpan().SequenceEqual(pooled.Pixels), "the pixels differ");
+    }
+
+    [JpegXlThreadsTheory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_pool_writes_the_same_bytes_as_one_thread(int threads)
+    {
+        Assert.True(JpegXl.ThreadsAvailable, "libjxl's thread pool library is missing");
+        var rgb = Busy(2300, 2600);
+
+        var before = JpegXl.RunnersAttachedOnThisThread;
+        var single = JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads: 1);
+        Assert.Equal(before, JpegXl.RunnersAttachedOnThisThread);
+        Assert.Equal(single, JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads));
+        Assert.Equal(ImageCodec.EncodeUpscaled(rgb, 2300, 2600, grey: false, jpegXl: true).Bytes,
+            ImageCodec.EncodeUpscaled(rgb, 2300, 2600, grey: false, jpegXl: true, threads: threads).Bytes);
+        Assert.Equal(before + 2, JpegXl.RunnersAttachedOnThisThread);
+    }
+
+    [JpegXlFact]
+    public void Without_the_thread_pool_library_an_encode_runs_on_one_thread()
+    {
+        var rgb = Busy(1200, 900);
+        var single = JpegXl.Encode(rgb, 1200, 900, 3, 1.5f, 3, threads: 1);
+
+        using (JpegXl.WithoutThreadsLibraryOnThisThread())
+        {
+            var before = JpegXl.RunnersAttachedOnThisThread;
+            var asked = JpegXl.Encode(rgb, 1200, 900, 3, 1.5f, 3, threads: 6);
+
+            Assert.Equal(before, JpegXl.RunnersAttachedOnThisThread);
+            Assert.Equal(single, asked);
+        }
     }
 
     [JpegXlFact]

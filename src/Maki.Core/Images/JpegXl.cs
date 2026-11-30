@@ -11,7 +11,7 @@ namespace Maki.Core.Images;
 /// The library ships beside the app (<c>distribution/libjxl</c>); without it <see cref="IsAvailable"/>
 /// is false and every caller stays on WebP.
 /// </summary>
-public static class JpegXl
+public static unsafe class JpegXl
 {
     private const string Library = "jxl";
 
@@ -50,19 +50,22 @@ public static class JpegXl
         : null;
 
     /// <summary>
-    /// A lossy JPEG XL codestream from interleaved 8-bit sRGB (<paramref name="bands"/> 3) or grey (1),
-    /// on one thread. <paramref name="distance"/> is libjxl's Butteraugli distance (1 is visually
-    /// lossless), <paramref name="effort"/> 1 to 10.
+    /// A lossy JPEG XL codestream from interleaved 8-bit sRGB (<paramref name="bands"/> 3) or grey (1).
+    /// <paramref name="distance"/> is libjxl's Butteraugli distance (1 is visually lossless),
+    /// <paramref name="effort"/> 1 to 10. <paramref name="threads"/> over 1 runs libjxl's own thread pool when
+    /// <see cref="ThreadsAvailable"/>; without it the encode runs on the calling thread, as with 1.
     /// </summary>
-    public static byte[] Encode(byte[] pixels, int width, int height, int bands, float distance, int effort)
+    public static byte[] Encode(byte[] pixels, int width, int height, int bands, float distance, int effort, int threads = 1)
     {
         if (bands is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
         if ((long)width * height * bands > pixels.Length) throw new ArgumentException("Fewer pixels than the size says.", nameof(pixels));
         EnsureAvailable();
 
         var encoder = CreateEncoder(width, height, bands, distance, effort, out var settings);
+        var runner = IntPtr.Zero;
         try
         {
+            runner = AttachRunner(encoder, threads);
             var format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
             Check(JxlEncoderAddImageFrame(settings, ref format, pixels, (nuint)((long)width * height * bands)), "JxlEncoderAddImageFrame");
             JxlEncoderCloseInput(encoder);
@@ -71,19 +74,22 @@ public static class JpegXl
         finally
         {
             JxlEncoderDestroy(encoder);
+            DestroyRunner(runner);
         }
     }
 
-    /// <inheritdoc cref="Encode(byte[], int, int, int, float, int)"/>
-    public static byte[] Encode(IntPtr pixels, long byteLength, int width, int height, int bands, float distance, int effort)
+    /// <inheritdoc cref="Encode(byte[], int, int, int, float, int, int)"/>
+    public static byte[] Encode(IntPtr pixels, long byteLength, int width, int height, int bands, float distance, int effort, int threads = 1)
     {
         if (bands is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
         if ((long)width * height * bands > byteLength) throw new ArgumentException("Fewer pixels than the size says.", nameof(pixels));
         EnsureAvailable();
 
         var encoder = CreateEncoder(width, height, bands, distance, effort, out var settings);
+        var runner = IntPtr.Zero;
         try
         {
+            runner = AttachRunner(encoder, threads);
             var format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
             Check(JxlEncoderAddImageFrame(settings, ref format, pixels, (nuint)((long)width * height * bands)), "JxlEncoderAddImageFrame");
             JxlEncoderCloseInput(encoder);
@@ -92,6 +98,7 @@ public static class JpegXl
         finally
         {
             JxlEncoderDestroy(encoder);
+            DestroyRunner(runner);
         }
     }
 
@@ -101,9 +108,9 @@ public static class JpegXl
     /// calling thread, in rectangles of at most 2048 px a side plus an 8 px border (measured on 0.12: its
     /// 2048 px DC groups in reading order, each released before the next is asked for). The bytes are the
     /// same as <see cref="Encode"/>'s. An <see cref="IJpegXlRows.Acquire"/> that throws ends the encode
-    /// with that exception.
+    /// with that exception. <paramref name="threads"/> as for <see cref="Encode(byte[], int, int, int, float, int, int)"/>.
     /// </summary>
-    public static byte[] EncodeRows(IJpegXlRows rows, int width, int height, int bands, float distance, int effort)
+    public static byte[] EncodeRows(IJpegXlRows rows, int width, int height, int bands, float distance, int effort, int threads = 1)
     {
         if (bands is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
         EnsureAvailable();
@@ -111,8 +118,10 @@ public static class JpegXl
         var encoder = CreateEncoder(width, height, bands, distance, effort, out var settings);
         RowStream? stream = null;
         var handle = default(GCHandle);
+        var runner = IntPtr.Zero;
         try
         {
+            runner = AttachRunner(encoder, threads);
             stream = new RowStream(rows, width, bands, Math.Max(64 * 1024, width * height / 4));
             handle = GCHandle.Alloc(stream);
             var opaque = GCHandle.ToIntPtr(handle);
@@ -129,8 +138,104 @@ public static class JpegXl
         finally
         {
             JxlEncoderDestroy(encoder);
+            DestroyRunner(runner);
             if (handle.IsAllocated) handle.Free();
             stream?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Whether libjxl's thread pool library (<c>jxl_threads</c>) is beside the app, so an encode can take more than one
+    /// thread. Without it every encode runs on one.
+    /// </summary>
+    public static bool ThreadsAvailable => IsAvailable && Threads.Value is not null;
+
+    private sealed class ThreadsLibrary(IntPtr create, IntPtr destroy, IntPtr runner)
+    {
+        public delegate* unmanaged<IntPtr, nuint, IntPtr> Create { get; } = (delegate* unmanaged<IntPtr, nuint, IntPtr>)create;
+
+        public delegate* unmanaged<IntPtr, void> Destroy { get; } = (delegate* unmanaged<IntPtr, void>)destroy;
+
+        /// <summary>JxlThreadParallelRunner, the function libjxl calls with the pool.</summary>
+        public IntPtr Runner { get; } = runner;
+    }
+
+    private static readonly Lazy<ThreadsLibrary?> Threads = new(LoadThreads);
+
+    /// <summary>The file names libjxl's builds give the thread pool library, looked for beside the app only, as libjxl is.</summary>
+    private static readonly string[] ThreadsFileNames =
+        ["jxl_threads.dll", "libjxl_threads.so.0.12", "libjxl_threads.so.0.11", "libjxl_threads.0.12.dylib", "libjxl_threads.0.11.dylib"];
+
+    private static ThreadsLibrary? LoadThreads()
+    {
+        foreach (var path in ThreadsFileNames.Select(file => Path.Combine(AppContext.BaseDirectory, file)).Where(File.Exists))
+        {
+            if (!NativeLibrary.TryLoad(path, out var library))
+            {
+                continue;
+            }
+
+            if (NativeLibrary.TryGetExport(library, "JxlThreadParallelRunnerCreate", out var create)
+                && NativeLibrary.TryGetExport(library, "JxlThreadParallelRunnerDestroy", out var destroy)
+                && NativeLibrary.TryGetExport(library, "JxlThreadParallelRunner", out var runner))
+            {
+                return new ThreadsLibrary(create, destroy, runner);
+            }
+
+            NativeLibrary.Free(library);
+        }
+
+        return null;
+    }
+
+    [ThreadStatic] private static int t_runnersAttached;
+    [ThreadStatic] private static bool t_withoutThreadsLibrary;
+
+    /// <summary>How many encodes on this thread ran on a thread pool. Tests only, so a silent fallback to one thread shows.</summary>
+    internal static int RunnersAttachedOnThisThread => t_runnersAttached;
+
+    /// <summary>Encodes on this thread act as if the thread pool library were missing until disposed. Tests only.</summary>
+    internal static IDisposable WithoutThreadsLibraryOnThisThread()
+    {
+        t_withoutThreadsLibrary = true;
+        return new ThreadsLibraryRestore();
+    }
+
+    private sealed class ThreadsLibraryRestore : IDisposable
+    {
+        public void Dispose() => t_withoutThreadsLibrary = false;
+    }
+
+    /// <summary>A pool of <paramref name="threads"/> set on the encoder, or zero when the encode stays on one thread.</summary>
+    private static IntPtr AttachRunner(IntPtr encoder, int threads)
+    {
+        if (threads <= 1 || t_withoutThreadsLibrary || Threads.Value is not { } library)
+        {
+            return IntPtr.Zero;
+        }
+
+        var runner = library.Create(IntPtr.Zero, (nuint)threads);
+        if (runner == IntPtr.Zero)
+        {
+            return IntPtr.Zero;
+        }
+
+        if (JxlEncoderSetParallelRunner(encoder, library.Runner, runner) != EncSuccess)
+        {
+            library.Destroy(runner);
+            return IntPtr.Zero;
+        }
+
+        t_runnersAttached++;
+        return runner;
+    }
+
+    /// <summary>Only after the encoder that used it is destroyed.</summary>
+    private static void DestroyRunner(IntPtr runner)
+    {
+        if (runner != IntPtr.Zero && Threads.Value is { } library)
+        {
+            library.Destroy(runner);
         }
     }
 
@@ -687,6 +792,7 @@ public static class JpegXl
     [DllImport(Library)] private static extern int JxlEncoderSetOutputProcessor(IntPtr encoder, OutputProcessor processor);
     [DllImport(Library)] private static extern int JxlEncoderFlushInput(IntPtr encoder);
     [DllImport(Library)] private static extern void JxlEncoderCloseInput(IntPtr encoder);
+    [DllImport(Library)] private static extern int JxlEncoderSetParallelRunner(IntPtr encoder, IntPtr runner, IntPtr runnerOpaque);
     [DllImport(Library)] private static extern int JxlEncoderProcessOutput(IntPtr encoder, ref IntPtr nextOut, ref nuint availOut);
     [DllImport(Library)] private static extern IntPtr JxlDecoderCreate(IntPtr memoryManager);
     [DllImport(Library)] private static extern void JxlDecoderDestroy(IntPtr decoder);

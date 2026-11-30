@@ -168,6 +168,7 @@ internal sealed class SharedTileBuffers : TileBuffers
 /// <param name="Device">The OpenVINO device, such as <c>GPU.1</c>; <c>CPU</c> where tests run it.</param>
 /// <param name="TestDelayMs">Tests: how long each tile stays on the device.</param>
 /// <param name="TestHangAt">Tests: the run (counted from 1) that never answers.</param>
+/// <param name="TestSkew">Tests: how many levels every output byte is moved, so a comparison has something to find.</param>
 /// <param name="ParentPid">The server; on Linux the child is killed when it ends, and exits at once if it already has.</param>
 /// <param name="ShutdownMs">How long the child tries to finish its work and free the device before it exits anyway.</param>
 internal sealed record GpuWorkerOptions(
@@ -179,7 +180,8 @@ internal sealed record GpuWorkerOptions(
     int TestDelayMs = 0,
     int TestHangAt = 0,
     int ParentPid = 0,
-    int ShutdownMs = 3000);
+    int ShutdownMs = 3000,
+    int TestSkew = 0);
 
 /// <summary>One request line to the GPU worker; every one but <c>quit</c> gets exactly one reply with its id.</summary>
 internal sealed record GpuWorkerRequest(long Id, string Op, string? Model = null, string? Path = null, int Width = 0, int Height = 0,
@@ -210,8 +212,9 @@ internal sealed record GpuWorkerReply(
 /// <param name="FileBytes"><c>Pss_File</c>: mostly the driver's and OpenVINO's libraries.</param>
 /// <param name="GpuMemory">The GPU plugin's <c>GPU_MEMORY_STATISTICS</c> as it prints them.</param>
 /// <param name="MostInFlight">The most tiles inside the backend at once since the child started.</param>
+/// <param name="PeakRssBytes">The worker's own high-water mark (<c>VmHWM</c>), for its process alone.</param>
 public sealed record GpuWorkerStats(
-    int Pid, long RssBytes, long? AnonBytes, long? FileBytes, string? GpuMemory, int MostInFlight, long Runs);
+    int Pid, long RssBytes, long? AnonBytes, long? FileBytes, string? GpuMemory, int MostInFlight, long Runs, long? PeakRssBytes = null);
 
 /// <summary>The GPU worker failed: it exited, stopped answering or reported an error. The page runs on the CPU.</summary>
 /// <param name="crash">
