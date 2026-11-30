@@ -19,13 +19,16 @@ export HOME=/config
 # it is, since no unprivileged user can open it. Never chmod a device node from here.
 extra=""
 for node in /dev/dri/renderD*; do
-  [ -e "$node" ] || continue
-  gid=$(stat -c '%g' "$node")
+  [ -c "$node" ] || continue
+  gid=$(stat -L -c '%g' "$node" 2>/dev/null) || continue
   [ "$gid" = "0" ] && continue
   case ",$PGID$extra," in *",$gid,"*) ;; *) extra="$extra,$gid" ;; esac
 done
 
 if [ -n "$extra" ]; then
+  # gosu sets HOME to the user's home in /etc/passwd, or / without an entry; setpriv keeps ours.
+  home=$(getent passwd "$PUID" | cut -d: -f6)
+  export HOME="${home:-/}"
   exec setpriv --reuid "$PUID" --regid "$PGID" --groups "$PGID$extra" dotnet /app/Maki.Api.dll "$@"
 fi
 exec gosu "$PUID:$PGID" dotnet /app/Maki.Api.dll "$@"

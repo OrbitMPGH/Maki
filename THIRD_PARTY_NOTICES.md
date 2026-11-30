@@ -47,8 +47,8 @@ the release carries a `LICENSES.txt` with the full licence texts. The same texts
 
 - Files: the `openvino/` folder beside the server in the x64 Docker image and the Windows and Linux x64
   builds. Linux: the OpenVINO core, C API, CPU plugin, GPU plugin with its `cache.json`, ONNX frontend
-  and oneTBB (`libtbb.so.12`). Windows: the same without the GPU plugin and `cache.json`. The arm64
-  builds do not include it.
+  and oneTBB (`libtbb.so.12`). Windows: the same without the GPU plugin and `cache.json`, with oneTBB
+  as `tbb12.dll`. The arm64 builds do not include it.
 - Authors: Intel Corporation and the OpenVINO and oneTBB contributors
 - Licence: Apache License 2.0. The licence text and the third-party notices of OpenVINO, oneTBB and
   oneDNN ship beside the libraries in `openvino/licenses/`.

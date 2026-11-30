@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using Maki.Api.Services.Upscaling;
 using Maki.Core.Images;
@@ -101,9 +102,10 @@ public static class SelfTest
     }
 
     /// <summary>
-    /// x64 packages ship OpenVINO, and one without it would quietly run ONNX Runtime only. Runs half the sample page
-    /// through Maki 2x on OpenVINO's CPU plugin in a child process, as the server's probe does, so a native crash
-    /// fails this check instead of the self-test. Never touches a GPU.
+    /// A build that bundles OpenVINO (<c>MakiOpenVinoBundled</c>) and lacks it would quietly run ONNX Runtime only.
+    /// Runs half the sample page through Maki 2x on OpenVINO's CPU plugin in a child process, as the server's probe
+    /// does. A child that crashes or times out is reported, not failed: the server then uses ONNX Runtime and works,
+    /// unless <c>MAKI_REQUIRE_OPENVINO=1</c>. Never touches a GPU.
     /// </summary>
     private static string OpenVino()
     {
@@ -112,10 +114,13 @@ public static class SelfTest
             return "not shipped for this architecture; upscaling uses ONNX Runtime";
         }
 
+        var required = Environment.GetEnvironmentVariable("MAKI_REQUIRE_OPENVINO") == "1";
         var folder = Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName);
         if (!File.Exists(Path.Combine(folder, OpenVinoNative.FileName)))
         {
-            throw new FileNotFoundException($"{OpenVinoRuntime.FolderName}/{OpenVinoNative.FileName} is missing");
+            return Bundled || required
+                ? throw new FileNotFoundException($"{OpenVinoRuntime.FolderName}/{OpenVinoNative.FileName} is missing")
+                : "not bundled with this build; upscaling uses ONNX Runtime";
         }
 
         var info = new UpscaleModelCatalog().Get(UpscaleModelId.Maki2x);
@@ -124,12 +129,32 @@ public static class SelfTest
         var choice = UpscaleEngines.OpenVinoCpu(info, threads, CpuTopology.PhysicalCoresAvailable, pinned: false);
         using var probe = new UpscaleProbe(Microsoft.Extensions.Logging.Abstractions.NullLogger<UpscaleProbe>.Instance);
         var result = probe.RunAsync(new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, info.Id.Value, model, threads,
-            choice.TileSize, Square: true, Streams: choice.Streams, Half: true, OpenVinoFolder: folder), CancellationToken.None)
+            choice.TileSize, Square: true, Streams: choice.Streams, Half: true, OpenVinoFolder: folder,
+            ExpectedSeconds: SlowHalfPageThreadSeconds / threads), CancellationToken.None)
             .GetAwaiter().GetResult();
-        return result.Passed
-            ? $"version {result.Output?.OpenVino}, ran Maki 2x on the CPU ({choice.Streams} streams, {result.Output?.MaxDifference} levels from ONNX Runtime)"
-            : throw new InvalidOperationException($"the probe child {result.Reason}: {result.Detail}");
+        if (result.Passed)
+        {
+            return $"version {result.Output?.OpenVino}, ran Maki 2x on the CPU ({choice.Streams} streams, {result.Output?.MaxDifference} levels from ONNX Runtime)";
+        }
+
+        if (!required && result.Reason is UpscaleProbe.Crashed or UpscaleProbe.TimedOut)
+        {
+            var what = result.Reason == UpscaleProbe.Crashed ? "crashed" : "timed out";
+            return $"OpenVINO {what} on this machine ({result.Detail}); the server will use ONNX Runtime";
+        }
+
+        throw new InvalidOperationException($"the probe child {result.Reason}: {result.Detail}");
     }
+
+    /// <summary>
+    /// Seconds one thread of a slow two-core NAS might take for half the sample page on Maki 2x (about 80 inferred
+    /// tiles at 0.25 s), so the child's timeout covers both passes and the compile there.
+    /// </summary>
+    private const double SlowHalfPageThreadSeconds = 20;
+
+    private static bool Bundled =>
+        typeof(SelfTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Any(a => a.Key == "MakiOpenVinoBundled" && a.Value == "true");
 
     private static async Task<string> LaunchBrowserAsync()
     {

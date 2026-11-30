@@ -25,8 +25,8 @@ themselves, so enabling the feature changes nobody's reading.
 ## What the server needs
 
 Upscaling runs on the server CPU, through ONNX Runtime and, on x64 servers, OpenVINO. Once upscaling is
-on, Maki times both in the background, once per model, and uses whichever is faster for Maki 2x and
-Maki 2x HQ. The other models always use ONNX Runtime. There is no GPU option. A page takes several
+on, Maki times both in the background, once per model, and uses OpenVINO for Maki 2x and Maki 2x HQ
+only when it is at least 5% faster. The other models always use ONNX Runtime. There is no GPU option. A page takes several
 seconds of CPU, and a few times longer on a NAS.
 
 - **Threads** sets how many CPU threads one page uses, up to the number of cores (the default is half
