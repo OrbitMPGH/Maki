@@ -114,7 +114,6 @@ export const INBOX_CATEGORIES: {
     label: msg`Library`,
     types: [
       'newChapterAvailable',
-      'smartDownloadQueued',
       'seriesStatusChanged',
       'sourceMatchFinished',
       'importListFinished',

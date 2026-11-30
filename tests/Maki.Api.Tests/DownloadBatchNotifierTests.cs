@@ -138,21 +138,23 @@ public class DownloadBatchNotifierTests : IDisposable
     }
 
     [Fact]
-    public async Task Smart_download_announces_the_queue_and_the_completion_in_the_inbox()
+    public async Task Smart_download_announces_only_the_completion()
     {
+        // The reader is usually reading when Smart tops up, so a "queued" ping would only land
+        // beside the summary for the same chapters, in the inbox and on every connection.
         await _batches.QueuedAsync(1, "Berserk", [10, 11], DownloadOrigin.SmartDownload);
 
-        var queued = Assert.Single(_inbox.RaisedForSeries);
-        Assert.Equal(InboxEventType.SmartDownloadQueued, queued.Type);
-        Assert.Equal(1, queued.SeriesId);
+        Assert.Empty(_inbox.RaisedForSeries);
+        Assert.Empty(Sent);
 
         await _batches.CompletedAsync(1, 10);
         await _batches.CompletedAsync(1, 11);
 
-        Assert.Equal(2, _inbox.RaisedForSeries.Count);
-        Assert.Equal(InboxEventType.ChapterDownloaded, _inbox.RaisedForSeries[1].Type);
-        Assert.Equal("inbox.chapters.downloaded", _inbox.RaisedForSeries[1].Message.Key);
-        Assert.Equal(2, _inbox.RaisedForSeries[1].Message.Params?["count"]);
+        var summary = Assert.Single(_inbox.RaisedForSeries);
+        Assert.Equal(InboxEventType.ChapterDownloaded, summary.Type);
+        Assert.Equal("inbox.chapters.downloaded", summary.Message.Key);
+        Assert.Equal(2, summary.Message.Params?["count"]);
+        Assert.Equal("en:notify.downloads.complete.title", Assert.Single(Sent).Message.Title);
     }
 
     [Fact]
