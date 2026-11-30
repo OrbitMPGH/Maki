@@ -141,7 +141,7 @@ library, history and tracker connections are already attached to that account.
 
 ## Sources
 
-35 sources are built in, from official publisher sites to scanlation groups, in over a dozen
+36 sources are built in, from official publisher sites to scanlation groups, in over a dozen
 languages. Nothing to install. If you already run [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server),
 point Maki at it and its extensions appear next to the built-in sources.
 
@@ -169,6 +169,7 @@ Notes on languages, FlareSolverr and mirror overrides are also in
 | MangaKatana | |
 | MangaKakalot | Requires FlareSolverr |
 | Atsumaru | atsu.moe |
+| MangaTaro | English aggregator, scanlation group per chapter |
 | Dynasty Scans | English, yuri |
 | Toonily | Manhwa, adult, requires FlareSolverr |
 | Manhwa18.net | Adult, requires FlareSolverr |

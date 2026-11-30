@@ -74,6 +74,7 @@ will work.
 | MangaKatana | |
 | MangaKakalot | Requires FlareSolverr |
 | Atsumaru | atsu.moe |
+| MangaTaro | English aggregator, scanlation group per chapter |
 | Dynasty Scans | English, yuri |
 | Toonily | Manhwa, adult, requires FlareSolverr |
 | Manhwa18.net | Adult, requires FlareSolverr |

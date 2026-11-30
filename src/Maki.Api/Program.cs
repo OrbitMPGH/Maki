@@ -65,6 +65,7 @@ using Maki.Sources.MangaDenizi;
 using Maki.Sources.ComicWalker;
 using Maki.Sources.Rawkuma;
 using Maki.Sources.TeamX;
+using Maki.Sources.MangaTaro;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -641,6 +642,21 @@ try
         .AddHttpMessageHandler(() => new RateLimitingHandler(asuraLimiter))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 
+    // MangaTaro: WordPress with its own JSON endpoints; they answer XHR-style requests from the site.
+    var mangaTaroLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
+    builder.Services.AddHttpClient(MangaTaroSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://mangataro.org/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangataro.org");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            client.DefaultRequestHeaders.Referrer = new Uri("https://mangataro.org/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("mangataro")
+        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaTaroLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
     // Sen Manga — Japanese raw scans; a client-rendered SPA whose own JSON API is called directly.
     var senMangaLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
     builder.Services.AddHttpClient(SenMangaSource.HttpClientName, client =>
@@ -961,6 +977,7 @@ try
     builder.Services.AddSingleton<ISource, ComicWalkerSource>();
     builder.Services.AddSingleton<ISource, RawkumaSource>();
     builder.Services.AddSingleton<ISource, TeamXSource>();
+    builder.Services.AddSingleton<ISource, MangaTaroSource>();
 
     // Suwayomi: optional, inert until a URL is set. Its clients skip PublicAddressGuard because the
     // server is on the LAN; SuwayomiOriginHandler pins them to the configured origin instead, and

@@ -28,6 +28,7 @@ extensions. A site that isn't built in can be added as a
 | MangaKatana | |
 | MangaKakalot | Requires FlareSolverr |
 | Atsumaru | atsu.moe |
+| MangaTaro | English aggregator, scanlation group per chapter |
 | Dynasty Scans | English, yuri |
 | Toonily | Manhwa, adult, requires FlareSolverr |
 | Manhwa18.net | Adult, requires FlareSolverr |
