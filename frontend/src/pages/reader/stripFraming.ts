@@ -83,8 +83,11 @@ export function frameStripSection(
       : bottom + EDGE_PAD - height
     // Rows between the old bottom edge and the new top are never shown, so they must be gutter.
     const before = gaps[beforeIndex]
-    if (next > edge && (!before || before.top > edge || next > before.bottom)) return
-    return next
+    if (next <= edge) return next
+    if (!before || before.top > edge) return
+    if (next <= before.bottom) return next
+    // A section below the old edge that is too tall to fit starts at the top of the screen.
+    return before.bottom > edge ? before.bottom - EDGE_PAD : undefined
   }
 
   const minStep = height * MIN_STEP_SHARE

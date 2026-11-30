@@ -122,6 +122,16 @@ function wideGutterSvg(page: number) {
   )
 }
 
+function tallAfterGutterSvg(page: number) {
+  return svg(
+    `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="3200" fill="#fff"/>' +
+      '<rect x="30" y="40" width="340" height="460" fill="#445"/>' +
+      '<rect x="30" y="1100" width="340" height="1200" fill="#659"/></g>',
+    400, 800,
+  )
+}
+
 function bannerSvg(seed: string) {
   const h = hue(seed)
   return svg(
@@ -145,6 +155,7 @@ export const imageHandlers = (titleFor: (seed: string) => string = (seed) => see
     const version = new URL(request.url).searchParams.get('v')
     if (version === 'adaptive-scrolling') return framingSvg(Number(params.n) % 6)
     if (version === 'adaptive-wide-gutter') return wideGutterSvg(Number(params.n) % 4)
+    if (version === 'adaptive-tall-after-gutter') return tallAfterGutterSvg(Number(params.n) % 4)
     return pageSvg(String(params.id), String(params.n), titleFor)
   }),
   http.get(api('/reader/chapter/:id/thumb/:n'), ({ params }) => pageSvg(String(params.id), String(params.n), titleFor)),
