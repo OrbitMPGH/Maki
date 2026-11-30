@@ -32,7 +32,8 @@ public sealed class UpscaleWorker(
     EventBroadcaster broadcaster,
     ILogger<UpscaleWorker> logger,
     ArtifactBuildGate? buildGate = null,
-    HeadlessBrowserLauncher? browsers = null) : BackgroundService
+    HeadlessBrowserLauncher? browsers = null,
+    UpscaleCalibration? calibration = null) : BackgroundService
 {
     private static readonly TimeSpan IdleWait = TimeSpan.FromMinutes(1);
 
@@ -166,11 +167,13 @@ public sealed class UpscaleWorker(
 
     /// <summary>
     /// Prepare-ahead yields while an artifact build or headless browser is active so background
-    /// upscaling never stacks on top of them. Page conversion yields to prepare-ahead instead, so
-    /// a long conversion pass never starves whoever is reading. Foreground reader requests never yield.
+    /// upscaling never stacks on top of them, and while the upscale engines are being measured, which it would
+    /// skew. Page conversion yields to prepare-ahead instead, so a long conversion pass never starves whoever is
+    /// reading. Foreground reader requests never yield.
     /// </summary>
     internal bool ShouldYieldBackground() =>
         buildGate is { IsIdle: false } ||
+        calibration is { HoldsBackground: true } ||
         (browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0);
 
     /// <summary>

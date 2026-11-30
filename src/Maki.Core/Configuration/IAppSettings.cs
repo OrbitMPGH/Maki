@@ -603,6 +603,15 @@ public static class SettingKeys
     /// <summary>ONNX Runtime intra-op threads per run. Unset is half the cores, between 1 and 4.</summary>
     public const string UpscalingThreads = "library.upscaling.threads";
 
+    /// <summary>Where pages are upscaled: "auto", "cpu", "gpu:discrete" or "gpu:integrated". Unset or unknown is "auto".</summary>
+    public const string UpscalingDevice = "library.upscaling.device";
+
+    /// <summary>
+    /// The CPU engine for Maki 2x and HQ: "auto" (measured on this machine), "onnxruntime" or "openvino".
+    /// Unset or unknown is "auto". <c>MAKI_UPSCALE_ENGINE</c> wins over it.
+    /// </summary>
+    public const string UpscalingCpuEngine = "library.upscaling.cpuengine";
+
     /// <summary>Cap of the upscaled page cache in MB. Unset is 1024.</summary>
     public const string UpscalingCacheMb = "library.upscaling.cachemb";
 
