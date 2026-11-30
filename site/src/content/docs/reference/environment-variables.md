@@ -29,6 +29,7 @@ In the timer and cache variables below, a value that is not a whole number or is
 
 | Variable | Default | What it does |
 |---|---|---|
+| `MAKI_STARTUP_SEQUENCE` | On | The startup jobs run one after another as soon as the one before finishes, so a restart has its first source sync within a couple of minutes. `0` starts each at its own fixed time instead, up to 30 minutes after boot. |
 | `MAKI_DUMP_BOOT_DOWNLOAD` | On | With no MangaBaka database installed, the download starts about 5 seconds after boot. `0` delays it to 2 minutes. |
 | `MAKI_DROP_SCAN_CACHE` | On | After a scan reads a file end to end, the OS drops its cached pages. Linux only. `0` keeps them, which suits a machine with RAM to spare. |
 | `MAKI_EMBED_IDLE_MINUTES` | `1` | Minutes idle before the embedding model is unloaded from memory. `0` keeps it loaded. |
@@ -42,7 +43,7 @@ In the timer and cache variables below, a value that is not a whole number or is
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO, on the CPU or the GPU, so it also keeps server upscaling off an Intel GPU. `openvino` runs Maki 2x and Maki 2x HQ on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
+| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO, on the CPU or the GPU, so it also keeps server upscaling off an Intel GPU. `openvino` runs Maki 2x on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
 | `MAKI_UPSCALE_GPU` | Unset | `0` never looks for or uses an Intel GPU and never downloads Intel's GPU runtime. |
 | `MAKI_GPU_RUNTIME_DIR` | Unset | A folder that already holds Intel's GPU runtime: `lib/libigdrcl.so` and the libraries beside it. Maki uses it as it is, never writes to it, and downloads nothing. For servers without internet access and for config volumes mounted `noexec`, which cannot load libraries. |
 

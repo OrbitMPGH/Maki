@@ -32,19 +32,17 @@ public sealed class OnnxPageUpscaler(
 
     /// <summary>
     /// A worker's peak per context pixel: SPAN-S measured 22 MB on 120 px contexts (fp32 activations
-    /// of 48 channels in ORT's blocked layout), Real-ESRGAN 18 MB, Maki 2x 11 to 12 MB. A Maki 2x HQ
-    /// worker measured about 0.77 of a Maki 2x one. An OpenVINO stream of Maki 2x measured 14 to 15 MB;
-    /// HQ's is the ONNX Runtime figure plus 10%, an estimate.
+    /// of 48 channels in ORT's blocked layout), Real-ESRGAN 18 MB. A Maki 2x worker measured 1.08 to 1.10
+    /// of the 800 bytes a pixel the retired Maki 2x HQ took (raw sessions in WSL, 7 to 21 workers); its
+    /// OpenVINO stream is the ONNX Runtime figure plus 10%, an estimate.
     /// </summary>
     private static int WorkerBytesPerPixel(UpscaleModelInfo info, bool openVino) =>
-        info.Id == UpscaleModelId.Maki2x ? openVino ? 1040 : 960
-        : info.Id == UpscaleModelId.Maki2xHq ? openVino ? 880 : 800
+        info.Id == UpscaleModelId.Maki2x ? openVino ? 960 : 870
         : 1600;
 
     /// <summary>
     /// Model metadata: the output is already cropped by this many source px per side of the context
-    /// tile (Maki 2x and Maki 2x HQ, built by <c>distribution/upscale-models/crop_maki_2x.py</c> and
-    /// <c>crop_maki_2x_hq.py</c>). Absent means 0.
+    /// tile (Maki 2x, built by <c>distribution/upscale-models/crop_maki_2x.py</c>). Absent means 0.
     /// The crop is baked into the file for one pad, so it may not exceed <see cref="UpscaleTiling.ContextPad"/>.
     /// </summary>
     internal const string ContextCropKey = "maki.context_crop";
@@ -923,17 +921,16 @@ public sealed class OnnxPageUpscaler(
         return value;
     }
 
-    // Maki 2x is within a level of any flat value deep in a tile but up to 6 off near its edges (it reaches
-    // further than the 12 px pad), so filling is closer to the model than running it is. Maki 2x HQ drifts
-    // like Real-ESRGAN instead, up to 6 levels across the whole tile on light greys, so only 0 and 255 stay exact.
+    // Maki 2x drifts like Real-ESRGAN, up to 6 levels across the whole tile on light greys, so only 0 and 255
+    // stay exact. Filling other greys would leave its offset only next to edges, a halo around every line.
     private static bool KeepsFlat(UpscaleModelInfo info, byte value) =>
-        info.Id == UpscaleModelId.SpanS || info.Id == UpscaleModelId.Maki2x || value is 0 or 255;
+        info.Id == UpscaleModelId.SpanS || value is 0 or 255;
 
     /// <summary>
     /// Sets each output pixel whose source pixel and its eight neighbours are one grey value the model
     /// keeps flat to exactly that value, the same value <see cref="FillTile"/> gives a whole flat tile.
-    /// Maki 2x answers flats about a level off (black comes back with green at 1), so on an OLED screen
-    /// a black panel showed every inferred tile as a lit box beside the filled ones.
+    /// The first Maki 2x answered flats about a level off (black came back with green at 1), so on an OLED
+    /// screen a black panel showed every inferred tile as a lit box beside the filled ones.
     /// </summary>
     internal static void SnapFlat(
         Raster source, UpscaleModelInfo info, UpscaleTile tile, int scale, IStitchTarget output, int bands)

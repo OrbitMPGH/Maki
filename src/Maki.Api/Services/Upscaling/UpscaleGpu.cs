@@ -615,8 +615,13 @@ public sealed class UpscaleGpu : IDisposable
                 return;
             }
 
+            // Only failures on model files still in use count: a retired model or older weights says nothing about this GPU now.
+            var inUse = new UpscaleModelCatalog().All
+                .Select(m => _modelPath(m) is { } p ? ModelFingerprint.Of(p) : null)
+                .OfType<string>()
+                .ToHashSet(StringComparer.Ordinal);
             var failed = _state.GpuIfCurrent(identity).Shapes.Count(s => s.Key.StartsWith(deviceKey + "|", StringComparison.Ordinal)
-                && !s.Value.Ok && s.Value.Reason != UpscaleProbe.TimedOut);
+                && !s.Value.Ok && s.Value.Reason != UpscaleProbe.TimedOut && s.Value.Model is { } file && inUse.Contains(file));
             if (failed >= FailedShapeLimit)
             {
                 _state.SetGpuUnusable(identity, deviceKey, new UpscaleGpuUnusable(UpscaleProbe.WrongOutput, Now()));
@@ -715,7 +720,9 @@ public sealed class UpscaleGpu : IDisposable
         foreach (var probe in current?.Probes.Where(p => p.Value.Ok).Select(p => p.Key) ?? [])
         {
             var parts = probe.Split('|');
-            if (parts.Length == 3 && parts[1] == key && UpscaleModelId.TryParse(parts[2], out var id) && catalog.TryGet(id, out var known))
+            // A retired id parses as its replacement, whose own probe is what counts here.
+            if (parts.Length == 3 && parts[1] == key && UpscaleModelId.TryParse(parts[2], out var id) && id.Value == parts[2]
+                && catalog.TryGet(id, out var known))
             {
                 models.TryAdd(id, known);
             }
@@ -761,7 +768,7 @@ public sealed class UpscaleGpu : IDisposable
                     return;
                 }
 
-                shapes[shape] = entry with { At = Now() };
+                shapes[shape] = entry with { At = Now(), Model = file };
             }
         }
 

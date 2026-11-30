@@ -11,7 +11,7 @@ see [Page enhance](/Maki/features/page-enhance/).
 Nothing runs until both steps are done.
 
 1. Open **Settings, Library, Server upscaling** and switch on **Enable server upscaling**.
-2. Pick the models readers may use. Maki 2x and Maki 2x HQ ship with Maki and work offline. The
+2. Pick the models readers may use. Maki 2x ships with Maki and works offline. The
    others download from a Maki GitHub release when you tick them and save, or from their Download
    button, and Maki checks their SHA-256 before using them. Some models are non-commercial only,
    and the licences are listed in `THIRD_PARTY_NOTICES.md` in the Maki repository.
@@ -19,13 +19,13 @@ Nothing runs until both steps are done.
 ![Server upscaling card with Enable server upscaling on, Real-ESRGAN under Models readers can pick with a Manage models button, and rows for Processing, Page cache and Prepare ahead](../../../../assets/ui/settings/upscaling.webp)
 
 Readers then turn **Enhance** on under **Enhance** in the reader's settings panel, where the **Method** list shows
-**Maki 2x**, **Maki 2x HQ**, **Real-ESRGAN** and **SPAN-S** under "On the server". They still choose Off, Auto or Always for
+**Maki 2x**, **Real-ESRGAN** and **SPAN-S** under "On the server". They still choose Off, Auto or Always for
 themselves, so enabling the feature changes nobody's reading.
 
 ## What the server needs
 
 Upscaling runs on the server CPU, through ONNX Runtime and, on x64 servers, OpenVINO. Once upscaling is
-on, Maki times both in the background, once per model, and uses OpenVINO for Maki 2x and Maki 2x HQ
+on, Maki times both once in the background and uses OpenVINO for Maki 2x
 only when it is at least 5% faster. The other models always use ONNX Runtime. There is no GPU option. A page takes several
 seconds of CPU, and a few times longer on a NAS.
 

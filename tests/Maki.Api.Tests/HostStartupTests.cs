@@ -215,6 +215,39 @@ public class HostStartupTests : IDisposable
         Assert.Empty(notSources.Concat(callerTagged).Except(names));
     }
 
+    [Fact]
+    public async Task Every_startup_sequence_trigger_is_registered()
+    {
+        // Quartz stays in standby, so the one-shot triggers cannot fire and vanish before the
+        // assertions on a slow host.
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureServices(s =>
+            s.Configure<Quartz.QuartzHostedServiceOptions>(o => o.StartDelay = TimeSpan.FromHours(1))));
+        _ = factory.Services;
+        var scheduler = await factory.Services.GetRequiredService<Quartz.ISchedulerFactory>().GetScheduler();
+
+        var names = Maki.Api.Jobs.StartupSequence.Chain
+            .Concat(Maki.Api.Jobs.StartupSequence.Followers.Select(f => f.Trigger))
+            .ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+
+        // PullForwardAsync moves StartAt, which only a simple trigger fires from.
+        var problems = new List<string>();
+        foreach (var name in names)
+        {
+            var trigger = await scheduler.GetTrigger(new Quartz.TriggerKey(name));
+            if (trigger is not Quartz.ISimpleTrigger)
+            {
+                problems.Add(trigger is null ? $"{name}: not registered" : $"{name}: not a simple trigger");
+            }
+        }
+
+        Assert.Empty(problems);
+
+        // The sequence finds its run listener on the scheduler.
+        Assert.IsType<Maki.Api.Jobs.StartupRuns>(
+            scheduler.ListenerManager.GetJobListener(Maki.Api.Jobs.StartupRuns.ListenerName));
+    }
+
     private readonly string _configDir;
     private readonly string? _previousConfigDir;
 
