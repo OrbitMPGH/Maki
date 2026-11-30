@@ -21,7 +21,7 @@ namespace Maki.Sources.MangaFire;
 /// Chapter ids are short strings ("7m9vj3e"); before the v2 API they were numbers. The readers below
 /// still accept the older field names. Pages are served plain, with no tile scrambling.
 /// </summary>
-public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstChapterSource
+public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstChapterSource, IMovedSeriesSource
 {
     private const string SourceName = "mangafire";
 
@@ -124,6 +124,81 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
         }
 
         return SourceExternalIds.FromUrls(urls);
+    }
+
+    private const int MaxMovedCandidates = 3;
+
+    /// <summary>
+    /// The v2 move gave some titles a new hid under the same slug (<c>m31yx-dungeon-crawler-carl</c>
+    /// became <c>20qjl-dungeon-crawler-carl</c>). Searches the slug's words and takes the one result
+    /// with exactly that slug, checked against <paramref name="knownIds"/> where there are any.
+    /// </summary>
+    public async Task<SourceSeriesResult?> FindMovedSeriesAsync(
+        string sourceSeriesId, IReadOnlyDictionary<string, string>? knownIds, CancellationToken ct = default)
+    {
+        if (SlugOf(sourceSeriesId) is not { } slug)
+        {
+            return null;
+        }
+
+        var candidates = SameSlug(sourceSeriesId, await SearchAsync(slug.Replace('-', ' '), ct));
+        if (candidates.Count == 0 || candidates.Count > MaxMovedCandidates)
+        {
+            return null;
+        }
+
+        if ((knownIds is null || knownIds.Count == 0) && candidates.Count == 1)
+        {
+            return candidates[0];
+        }
+
+        var checkedCandidates = new List<(SourceSeriesResult, IReadOnlyDictionary<string, string>?)>();
+        foreach (var candidate in candidates)
+        {
+            checkedCandidates.Add((candidate, await GetExternalIdsAsync(candidate.SourceSeriesId, ct)));
+        }
+
+        return PickMoved(checkedCandidates, knownIds);
+    }
+
+    internal static string? SlugOf(string sourceSeriesId)
+    {
+        var dash = sourceSeriesId.IndexOf('-');
+        return dash > 0 && dash < sourceSeriesId.Length - 1 ? sourceSeriesId[(dash + 1)..] : null;
+    }
+
+    /// <summary>Results under the same slug with another hid. Exact only: a slug one letter longer is another title.</summary>
+    internal static IReadOnlyList<SourceSeriesResult> SameSlug(string sourceSeriesId, IReadOnlyList<SourceSeriesResult> results)
+    {
+        var slug = SlugOf(sourceSeriesId);
+        return results
+            .Where(r => slug is not null &&
+                        string.Equals(SlugOf(r.SourceSeriesId), slug, StringComparison.Ordinal) &&
+                        !string.Equals(r.SourceSeriesId, sourceSeriesId, StringComparison.Ordinal))
+            .DistinctBy(r => r.SourceSeriesId)
+            .ToList();
+    }
+
+    /// <summary>
+    /// One candidate whose tracker ids agree with ours wins. Otherwise candidates whose ids all disagree
+    /// are dropped, and one is taken only when it is the only one left and nothing marks it as another work.
+    /// </summary>
+    internal static SourceSeriesResult? PickMoved(
+        IReadOnlyList<(SourceSeriesResult Result, IReadOnlyDictionary<string, string>? Ids)> candidates,
+        IReadOnlyDictionary<string, string>? knownIds)
+    {
+        var verdicts = candidates
+            .Select(c => (c.Result, Verdict: SourceExternalIds.Compare(knownIds, c.Ids)))
+            .ToList();
+
+        var matches = verdicts.Where(v => v.Verdict == ExternalIdVerdict.Match).ToList();
+        if (matches.Count > 0)
+        {
+            return matches.Count == 1 ? matches[0].Result : null;
+        }
+
+        var left = verdicts.Where(v => v.Verdict != ExternalIdVerdict.Mismatch).ToList();
+        return left.Count == 1 ? left[0].Result : null;
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

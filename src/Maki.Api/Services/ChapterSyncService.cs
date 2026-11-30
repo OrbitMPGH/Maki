@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Http;
@@ -158,7 +159,8 @@ public class ChapterSyncService(
                 // shared cache with the result is what keeps the enqueues that a monitored refresh
                 // fires immediately afterwards from resolving against an older listing, which would
                 // report the chapter this pass just discovered as "not listed".
-                var listing = await ListAsync(source, mapping, depth, firstSnapshot || firstSinceRestore, groups, ct);
+                var listing = await ListFollowingMoveAsync(
+                    source, mapping, series, depth, firstSnapshot || firstSinceRestore, groups, ct);
                 var listedChapters = listing.Chapters
                     .Select(ChapterIdentity.Labelled)
                     .ToList();
@@ -428,6 +430,80 @@ public class ChapterSyncService(
         }
 
         return withFiles;
+    }
+
+    /// <summary>
+    /// <see cref="ListAsync"/>, following a series the source moved to a new id
+    /// (<see cref="IMovedSeriesSource"/>) once: on a 404 the source is asked where it went, the
+    /// mapping takes the new id and the whole list is walked. Links match by number and language, so
+    /// chapters, files and reads stay; the walk rewrites each link's source id. With no answer the
+    /// 404 stands.
+    /// </summary>
+    private async Task<ChapterListing> ListFollowingMoveAsync(
+        ISource source, SourceMapping mapping, Series series, ChapterListingDepth depth, bool freshSnapshot,
+        ScanlationGroupPreference groups, CancellationToken ct)
+    {
+        try
+        {
+            return await ListAsync(source, mapping, depth, freshSnapshot, groups, ct);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound && source is IMovedSeriesSource moving)
+        {
+            var moved = await FindMovedAsync(moving, mapping, series, ct);
+            if (moved is null)
+            {
+                throw;
+            }
+
+            var (oldId, oldUrl) = (mapping.SourceSeriesId, mapping.Url);
+            mapping.SourceSeriesId = moved.SourceSeriesId;
+            mapping.Url = moved.Url;
+            try
+            {
+                var listing = await ListAsync(source, mapping, ChapterListingDepth.Full, freshSnapshot, groups, ct);
+                if (listing.Chapters.Count == 0 && mapping.ChapterLinks.Count > 0)
+                {
+                    throw new InvalidOperationException(
+                        $"The source moved this series to {moved.SourceSeriesId}, which listed no chapters, so the mapping was left as it was");
+                }
+
+                logger.LogInformation("{Source} series {Old} moved to {New} (series {SeriesId}); the mapping follows it",
+                    mapping.SourceName, oldId, moved.SourceSeriesId, series.Id);
+                return listing;
+            }
+            catch
+            {
+                // Only a new id that lists is kept.
+                mapping.SourceSeriesId = oldId;
+                mapping.Url = oldUrl;
+                throw;
+            }
+        }
+    }
+
+    private async Task<SourceSeriesResult?> FindMovedAsync(
+        IMovedSeriesSource moving, SourceMapping mapping, Series series, CancellationToken ct)
+    {
+        try
+        {
+            var moved = await moving.FindMovedSeriesAsync(
+                mapping.SourceSeriesId, SourceMatchService.ExternalIdsOf(series), ct);
+            if (moved is null || string.Equals(moved.SourceSeriesId, mapping.SourceSeriesId, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            // (SeriesId, SourceName, SourceSeriesId) is unique.
+            return series.SourceMappings.Any(m => m.Id != mapping.Id && m.SourceName == mapping.SourceName &&
+                                                  m.SourceSeriesId == moved.SourceSeriesId)
+                ? null
+                : moved;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Looking for where {Source} moved {Id} failed", mapping.SourceName, mapping.SourceSeriesId);
+            return null;
+        }
     }
 
     /// <summary>
