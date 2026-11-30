@@ -27,7 +27,7 @@ cd maki
 
 Linux builds listen on every network interface by default, so other devices can reach Maki at once. To keep it to this machine, turn off **Allow other devices on your network** under **Settings → System → Network**, then restart Maki.
 
-To check the bundled libraries (libjxl included) and web files without starting the server, run `./Maki.Api --selftest`.
+To check the bundled libraries (libjxl included, and OpenVINO on x64) and web files without starting the server, run `./Maki.Api --selftest`.
 
 ## Run it as a service
 

@@ -11,4 +11,5 @@ frontend/dist/
 !THIRD_PARTY_NOTICES.md
 .release-test/
 research/
+.artifacts/
 specs/
