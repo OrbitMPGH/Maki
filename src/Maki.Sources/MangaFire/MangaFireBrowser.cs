@@ -960,7 +960,7 @@ public sealed partial class MangaFireBrowser(
     /// </summary>
     private static HttpRequestException NotFound(string navUrl) =>
         new($"MangaFire has nothing at '{navUrl}' (the site answers 404, title or chapter not found). " +
-            "MangaFire gave some titles new ids when it moved to its new API; match the series again to pick up the new one.",
+            "MangaFire gave some titles new ids when it moved to its new API; if Maki could not follow this one, match the series again.",
             null, HttpStatusCode.NotFound);
 
     private static readonly string[] BlockedTitleContains = ["Access denied", "Attention Required"];

@@ -199,7 +199,6 @@ public class MangaFireSourceTests
     {
         var results = new[]
         {
-            Hit("m31yx-dungeon-crawler-carl"),
             Hit("20qjl-dungeon-crawler-carl"),
             Hit("20qjl-dungeon-crawler-carl"),
             Hit("qqk6w-dungeon-crawler-our-failing-marriage"),
@@ -209,6 +208,7 @@ public class MangaFireSourceTests
         var same = MangaFireSource.SameSlug("m31yx-dungeon-crawler-carl", results);
 
         Assert.Equal(["20qjl-dungeon-crawler-carl"], same.Select(r => r.SourceSeriesId));
+        Assert.Empty(MangaFireSource.SameSlug("m31yx-dungeon-crawler-carl", [Hit("m31yx-dungeon-crawler-carl"), .. results]));
         Assert.Null(MangaFireSource.SlugOf("m31yx"));
         Assert.Null(MangaFireSource.SlugOf("m31yx-"));
     }
@@ -221,8 +221,9 @@ public class MangaFireSourceTests
 
         Assert.Equal("monox-x", MangaFireSource.PickMoved(
             [(Hit("3x57y-x"), Ids("999")), (Hit("monox-x"), Ids("1476"))], ours)?.SourceSeriesId);
-        Assert.Equal("monox-x", MangaFireSource.PickMoved(
-            [(Hit("3x57y-x"), Ids("999")), (Hit("monox-x"), null)], ours)?.SourceSeriesId);
+        Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), Ids("999")), (Hit("monox-x"), null)], ours));
+        Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), Ids("1476")), (Hit("monox-x"), Ids("1476"))], ours));
+        Assert.Equal("3x57y-x", MangaFireSource.PickMoved([(Hit("3x57y-x"), null)], ours)?.SourceSeriesId);
         Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), null), (Hit("monox-x"), null)], ours));
         Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), Ids("999"))], ours));
         Assert.Equal("3x57y-x", MangaFireSource.PickMoved([(Hit("3x57y-x"), null)], null)?.SourceSeriesId);
