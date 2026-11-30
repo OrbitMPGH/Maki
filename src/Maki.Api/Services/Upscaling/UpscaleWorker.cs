@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Maki.Api.Configuration;
 using Maki.Api.Hubs;
 using Maki.Api.Jobs;
@@ -36,6 +37,15 @@ public sealed class UpscaleWorker(
     private static readonly TimeSpan IdleWait = TimeSpan.FromMinutes(1);
 
     internal TimeSpan BackgroundYieldWait { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How long the queue stays empty after a burst before the upscaler frees its working memory. It empties
+    /// every time a reader's window is done, every few seconds while someone reads, and freeing on each drain
+    /// would put a compile on most page turns.
+    /// </summary>
+    internal TimeSpan WorkingMemoryReleaseAfter { get; set; } = TimeSpan.FromSeconds(20);
+
+    private long? _releaseAt;
 
     internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
         BrowserIdleShutdownJob.Resolve(
@@ -81,6 +91,23 @@ public sealed class UpscaleWorker(
                     {
                         busy = false;
                         ReleaseMemory();
+                        _releaseAt = upscaler is IReleasesWorkingMemory { HoldsWorkingMemory: true }
+                            ? Stopwatch.GetTimestamp() + (long)(WorkingMemoryReleaseAfter.TotalSeconds * Stopwatch.Frequency)
+                            : null;
+                    }
+
+                    var wait = IdleWait;
+                    if (_releaseAt is { } due)
+                    {
+                        var left = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), due);
+                        if (left <= TimeSpan.Zero)
+                        {
+                            _releaseAt = null;
+                            ReleaseWorkingMemory();
+                            continue;
+                        }
+
+                        wait = left < wait ? left : wait;
                     }
 
                     if (queue.HasBackground)
@@ -90,11 +117,11 @@ public sealed class UpscaleWorker(
                             continue;
                         }
 
-                        await queue.WaitAsync(BackgroundYieldWait, stoppingToken);
+                        await queue.WaitAsync(BackgroundYieldWait < wait ? BackgroundYieldWait : wait, stoppingToken);
                     }
                     else
                     {
-                        await queue.WaitAsync(IdleWait, stoppingToken);
+                        await queue.WaitAsync(wait, stoppingToken);
                     }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -122,6 +149,19 @@ public sealed class UpscaleWorker(
     private static void ReleaseMemory()
     {
         NativeHeap.CollectAndTrim();
+    }
+
+    /// <summary>
+    /// Once the queue has stayed empty for <see cref="WorkingMemoryReleaseAfter"/>: what the upscaler keeps
+    /// between pages and can rebuild (OpenVINO's compiled model, about +105 to +157 MB over ONNX Runtime).
+    /// Nothing happens when it held nothing.
+    /// </summary>
+    private void ReleaseWorkingMemory()
+    {
+        if (upscaler is IReleasesWorkingMemory releases && releases.ReleaseWorkingMemory())
+        {
+            NativeHeap.CollectAndTrim();
+        }
     }
 
     /// <summary>
@@ -313,4 +353,14 @@ public sealed class UpscaleWorker(
 
         return (UpscaleOutcome.Ready, null);
     }
+}
+
+/// <summary>An upscaler that holds memory between pages it can free and rebuild, for <see cref="UpscaleWorker"/>.</summary>
+internal interface IReleasesWorkingMemory
+{
+    /// <summary>Whether anything is held that <see cref="ReleaseWorkingMemory"/> could free. Only then is a release scheduled.</summary>
+    bool HoldsWorkingMemory { get; }
+
+    /// <summary>True when anything was freed.</summary>
+    bool ReleaseWorkingMemory();
 }

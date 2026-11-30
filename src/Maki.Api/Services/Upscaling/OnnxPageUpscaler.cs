@@ -7,8 +7,8 @@ using Maki.Core.Images.Upscaling;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// Runs pages through the upscale models on whichever engine the model was loaded for (a
-/// <see cref="TileModel"/>; ONNX Runtime on the CPU unless chosen otherwise). One model per engine,
+/// Runs pages through the upscale models on whichever engine <see cref="UpscaleEngines"/> picks (a
+/// <see cref="TileModel"/>; ONNX Runtime on the CPU without one). One model per engine,
 /// loaded on first use and dropped by <see cref="ReleaseIfIdle"/>. Decode and encode take
 /// <see cref="ImageWorkGate"/>; inference does not, the caller bounds it.
 ///
@@ -24,7 +24,8 @@ public sealed class OnnxPageUpscaler(
     UpscaleModelCatalog catalog,
     UpscaleModelStore store,
     IAppSettings settings,
-    ILogger<OnnxPageUpscaler> logger) : IPageUpscaler, IDisposable
+    ILogger<OnnxPageUpscaler> logger,
+    UpscaleEngines? engines = null) : IPageUpscaler, IReleasesWorkingMemory, IDisposable
 {
     /// <summary>What the workers of one run may hold in activations, about what one 384 px tile took.</summary>
     internal const long WorkerBudgetBytes = 240L << 20;
@@ -32,11 +33,12 @@ public sealed class OnnxPageUpscaler(
     /// <summary>
     /// A worker's peak per context pixel: SPAN-S measured 22 MB on 120 px contexts (fp32 activations
     /// of 48 channels in ORT's blocked layout), Real-ESRGAN 18 MB, Maki 2x 11 to 12 MB. A Maki 2x HQ
-    /// worker measured about 0.77 of a Maki 2x one.
+    /// worker measured about 0.77 of a Maki 2x one. An OpenVINO stream of Maki 2x measured 14 to 15 MB;
+    /// HQ's is the ONNX Runtime figure plus 10%, an estimate.
     /// </summary>
-    private static int WorkerBytesPerPixel(UpscaleModelInfo info) =>
-        info.Id == UpscaleModelId.Maki2x ? 960
-        : info.Id == UpscaleModelId.Maki2xHq ? 800
+    private static int WorkerBytesPerPixel(UpscaleModelInfo info, bool openVino) =>
+        info.Id == UpscaleModelId.Maki2x ? openVino ? 1040 : 960
+        : info.Id == UpscaleModelId.Maki2xHq ? openVino ? 880 : 800
         : 1600;
 
     /// <summary>
@@ -75,10 +77,10 @@ public sealed class OnnxPageUpscaler(
     /// <summary>How a streamed page takes its <see cref="ImageWorkGate"/> share. Tests replace it to count or hold it.</summary>
     internal Func<int, CancellationToken, Task<IDisposable>> HoldGate { get; set; } = ImageWorkGate.HoldAsync;
 
-    /// <summary>Which engine a model runs on. Tests only until engine selection exists; null is ONNX Runtime.</summary>
+    /// <summary>Which engine a model runs on, over <see cref="UpscaleEngines"/>. Tests only.</summary>
     internal Func<UpscaleModelInfo, EngineChoice>? ChooseEngine { get; set; }
 
-    /// <summary>Loads a model for a non-default choice. Tests only, with <see cref="ChooseEngine"/>.</summary>
+    /// <summary>Loads a model for any choice, over <see cref="UpscaleEngines"/>. Tests only.</summary>
     internal Func<UpscaleModelInfo, EngineChoice, string, TileModel>? LoadEngine { get; set; }
 
     /// <summary>Off fills only tiles whose whole context is flat, as before the all-snap skip. Tests only.</summary>
@@ -324,7 +326,41 @@ public sealed class OnnxPageUpscaler(
             }
         }
 
+        engines?.ReleaseCoreIfUnused();
         return released;
+    }
+
+    /// <summary>
+    /// Frees what each idle model can rebuild for its next page (OpenVINO's compiled model). The worker calls it
+    /// once the queue has been empty a while. True when anything was freed.
+    /// </summary>
+    public bool ReleaseWorkingMemory()
+    {
+        var released = false;
+        lock (_gate)
+        {
+            foreach (var loaded in _sessions.Values)
+            {
+                if (loaded.InUse == 0)
+                {
+                    released |= loaded.Model.ReleaseWorkingMemory();
+                }
+            }
+        }
+
+        return released;
+    }
+
+    /// <summary>Whether a loaded model holds memory <see cref="ReleaseWorkingMemory"/> could free (only OpenVINO's compile).</summary>
+    public bool HoldsWorkingMemory
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _sessions.Values.Any(loaded => loaded.Model.HoldsWorkingMemory);
+            }
+        }
     }
 
     /// <summary>
@@ -341,6 +377,8 @@ public sealed class OnnxPageUpscaler(
                 Retire(loaded!);
             }
         }
+
+        engines?.ReleaseCoreIfUnused();
     }
 
     public void Dispose()
@@ -354,6 +392,8 @@ public sealed class OnnxPageUpscaler(
 
             _sessions.Clear();
         }
+
+        engines?.ReleaseCoreIfUnused();
     }
 
     internal bool IsLoaded(UpscaleModelId id)
@@ -361,6 +401,15 @@ public sealed class OnnxPageUpscaler(
         lock (_gate)
         {
             return _sessions.Keys.Any(k => k.Id == id);
+        }
+    }
+
+    /// <summary>The model loaded for <paramref name="id"/> on <paramref name="kind"/>, or null. Tests only.</summary>
+    internal TileModel? LoadedModelOf(UpscaleModelId id, UpscaleEngineKind kind)
+    {
+        lock (_gate)
+        {
+            return _sessions.TryGetValue((id, kind), out var loaded) ? loaded.Model : null;
         }
     }
 
@@ -414,7 +463,7 @@ public sealed class OnnxPageUpscaler(
     private void RunInto(
         IStitchTarget output, int bands, Raster source, UpscaleModelInfo info, int threads, UpscaleRun run, CancellationToken ct)
     {
-        var loaded = Acquire(info);
+        var loaded = Acquire(info, threads);
         try
         {
             RunTiles(loaded, source, info, threads, output, bands, run, ct);
@@ -475,7 +524,8 @@ public sealed class OnnxPageUpscaler(
 
         var gpu = choice.Kind == UpscaleEngineKind.OpenVinoGpu;
         var full = Math.Min(
-            gpu ? GpuHostWorkers(threads, tiles[0], info, model.ContextCrop) : Math.Min(threads, MaxWorkers(tiles[0], info)),
+            gpu ? GpuHostWorkers(threads, tiles[0], info, model.ContextCrop)
+            : Math.Min(threads, MaxWorkers(tiles[0], info, choice.Kind == UpscaleEngineKind.OpenVinoCpu)),
             inferred);
         if (full == 0)
         {
@@ -579,8 +629,8 @@ public sealed class OnnxPageUpscaler(
     }
 
     /// <summary>How many tiles of this shape may run at once inside <see cref="WorkerBudgetBytes"/>.</summary>
-    internal static int MaxWorkers(UpscaleTile tile, UpscaleModelInfo info) =>
-        (int)Math.Max(1, WorkerBudgetBytes / ((long)tile.ContextWidth * tile.ContextHeight * WorkerBytesPerPixel(info)));
+    internal static int MaxWorkers(UpscaleTile tile, UpscaleModelInfo info, bool openVino = false) =>
+        (int)Math.Max(1, WorkerBudgetBytes / ((long)tile.ContextWidth * tile.ContextHeight * WorkerBytesPerPixel(info, openVino)));
 
     /// <summary>
     /// Host workers for a GPU page: each fills, reads and stitches its own tile while the device runs
@@ -809,9 +859,9 @@ public sealed class OnnxPageUpscaler(
         }
     }
 
-    private LoadedModel Acquire(UpscaleModelInfo info)
+    private LoadedModel Acquire(UpscaleModelInfo info, int threads)
     {
-        var choice = ChooseEngine?.Invoke(info) ?? EngineChoice.OnnxRuntime;
+        var choice = ChooseEngine?.Invoke(info) ?? engines?.Choose(info, threads) ?? EngineChoice.OnnxRuntime;
         lock (_gate)
         {
             if (_sessions.TryGetValue((info.Id, choice.Kind), out var loaded) && loaded.Choice != choice)
@@ -834,14 +884,21 @@ public sealed class OnnxPageUpscaler(
 
     private void Release(LoadedModel loaded)
     {
+        bool disposed;
         lock (_gate)
         {
             loaded.InUse--;
             loaded.LastUsedUtc = DateTime.UtcNow;
-            if (loaded.Retired && loaded.InUse == 0)
+            disposed = loaded.Retired && loaded.InUse == 0;
+            if (disposed)
             {
                 loaded.Model.Dispose();
             }
+        }
+
+        if (disposed)
+        {
+            engines?.ReleaseCoreIfUnused();
         }
     }
 
@@ -859,9 +916,9 @@ public sealed class OnnxPageUpscaler(
         try
         {
             var path = store.PathOf(info.Id);
-            var model = choice.Kind == UpscaleEngineKind.OnnxCpu && LoadEngine is null
-                ? OnnxTileModel.Load(path, info.InputName)
-                : (LoadEngine ?? throw new InvalidOperationException($"No loader for the {choice.Kind} engine."))(info, choice, path);
+            var model = LoadEngine is not null ? LoadEngine(info, choice, path)
+                : choice.Kind == UpscaleEngineKind.OnnxCpu ? OnnxTileModel.Load(path, info.InputName)
+                : (engines ?? throw new InvalidOperationException($"No loader for the {choice.Kind} engine.")).Load(info, choice, path);
             logger.LogInformation("Loaded upscale model {Model} ({Type}) on {Engine} ({Device})",
                 info.Id, model.HalfInput ? "Float16" : "Float", choice.Kind, choice.DeviceName);
             return model;
