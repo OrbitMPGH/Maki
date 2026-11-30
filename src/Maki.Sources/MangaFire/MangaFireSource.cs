@@ -21,7 +21,7 @@ namespace Maki.Sources.MangaFire;
 /// Chapter ids are short strings ("7m9vj3e"); before the v2 API they were numbers. The readers below
 /// still accept the older field names. Pages are served plain, with no tile scrambling.
 /// </summary>
-public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstChapterSource
+public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstChapterSource, IMovedSeriesSource
 {
     private const string SourceName = "mangafire";
 
@@ -124,6 +124,94 @@ public class MangaFireSource(MangaFireBrowser browser) : ISource, INewestFirstCh
         }
 
         return SourceExternalIds.FromUrls(urls);
+    }
+
+    private const int MaxMovedCandidates = 3;
+
+    /// <summary>
+    /// The v2 move gave some titles a new hid under the same slug (<c>m31yx-dungeon-crawler-carl</c>
+    /// became <c>20qjl-dungeon-crawler-carl</c>). Searches the slug's words and takes a result with
+    /// exactly that slug under another hid: the only one when there are no tracker ids to check, else
+    /// the one <see cref="PickMoved"/> picks. Nothing when the old id still shows up in the search,
+    /// since the title is then still there.
+    /// </summary>
+    public async Task<SourceSeriesResult?> FindMovedSeriesAsync(
+        string sourceSeriesId, IReadOnlyDictionary<string, string>? knownIds, CancellationToken ct = default)
+    {
+        if (SlugOf(sourceSeriesId) is not { } slug)
+        {
+            return null;
+        }
+
+        var candidates = SameSlug(sourceSeriesId, await SearchAsync(slug.Replace('-', ' '), ct));
+        if (candidates.Count == 0 || candidates.Count > MaxMovedCandidates)
+        {
+            return null;
+        }
+
+        if (knownIds is null || knownIds.Count == 0)
+        {
+            return candidates.Count == 1 ? candidates[0] : null;
+        }
+
+        var checkedCandidates = new List<(SourceSeriesResult, IReadOnlyDictionary<string, string>?)>();
+        foreach (var candidate in candidates)
+        {
+            try
+            {
+                checkedCandidates.Add((candidate, await GetExternalIdsAsync(candidate.SourceSeriesId, ct)));
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                // listed by the search but gone itself
+            }
+        }
+
+        return PickMoved(checkedCandidates, knownIds);
+    }
+
+    internal static string? SlugOf(string sourceSeriesId)
+    {
+        var dash = sourceSeriesId.IndexOf('-');
+        return dash > 0 && dash < sourceSeriesId.Length - 1 ? sourceSeriesId[(dash + 1)..] : null;
+    }
+
+    /// <summary>
+    /// Results under the same slug with another hid. Exact only: a slug one letter longer is another
+    /// title. Empty when the old id is among the results.
+    /// </summary>
+    internal static IReadOnlyList<SourceSeriesResult> SameSlug(string sourceSeriesId, IReadOnlyList<SourceSeriesResult> results)
+    {
+        var slug = SlugOf(sourceSeriesId);
+        if (slug is null || results.Any(r => string.Equals(r.SourceSeriesId, sourceSeriesId, StringComparison.Ordinal)))
+        {
+            return [];
+        }
+
+        return results
+            .Where(r => string.Equals(SlugOf(r.SourceSeriesId), slug, StringComparison.Ordinal))
+            .DistinctBy(r => r.SourceSeriesId)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Several candidates share the slug, so only the one whose tracker ids agree with ours is taken.
+    /// A lone candidate is taken unless its ids disagree.
+    /// </summary>
+    internal static SourceSeriesResult? PickMoved(
+        IReadOnlyList<(SourceSeriesResult Result, IReadOnlyDictionary<string, string>? Ids)> candidates,
+        IReadOnlyDictionary<string, string>? knownIds)
+    {
+        var verdicts = candidates
+            .Select(c => (c.Result, Verdict: SourceExternalIds.Compare(knownIds, c.Ids)))
+            .ToList();
+        if (verdicts.Count == 1)
+        {
+            return verdicts[0].Verdict != ExternalIdVerdict.Mismatch ? verdicts[0].Result : null;
+        }
+
+        var matches = verdicts.Where(v => v.Verdict == ExternalIdVerdict.Match).ToList();
+        return matches.Count == 1 ? matches[0].Result : null;
     }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(

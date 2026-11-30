@@ -192,6 +192,43 @@ public class MangaFireSourceTests
     public void Only_the_title_or_chapter_endpoint_itself_can_report_a_removed_title(string url, bool expected) =>
         Assert.Equal(expected, MangaFireBrowser.IsEntityRoute(url));
 
+    private static SourceSeriesResult Hit(string id) => new(id, id, $"https://mangafire.to/title/{id}");
+
+    [Fact]
+    public void A_moved_title_is_found_under_its_exact_slug_only()
+    {
+        var results = new[]
+        {
+            Hit("20qjl-dungeon-crawler-carl"),
+            Hit("20qjl-dungeon-crawler-carl"),
+            Hit("qqk6w-dungeon-crawler-our-failing-marriage"),
+            Hit("kw9qr-dungeon-crawler-carll"),
+        };
+
+        var same = MangaFireSource.SameSlug("m31yx-dungeon-crawler-carl", results);
+
+        Assert.Equal(["20qjl-dungeon-crawler-carl"], same.Select(r => r.SourceSeriesId));
+        Assert.Empty(MangaFireSource.SameSlug("m31yx-dungeon-crawler-carl", [Hit("m31yx-dungeon-crawler-carl"), .. results]));
+        Assert.Null(MangaFireSource.SlugOf("m31yx"));
+        Assert.Null(MangaFireSource.SlugOf("m31yx-"));
+    }
+
+    [Fact]
+    public void Tracker_ids_decide_between_titles_that_share_a_slug()
+    {
+        var ours = new Dictionary<string, string> { ["mangabaka"] = "1476" };
+        IReadOnlyDictionary<string, string> Ids(string mb) => new Dictionary<string, string> { ["mangabaka"] = mb };
+
+        Assert.Equal("monox-x", MangaFireSource.PickMoved(
+            [(Hit("3x57y-x"), Ids("999")), (Hit("monox-x"), Ids("1476"))], ours)?.SourceSeriesId);
+        Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), Ids("999")), (Hit("monox-x"), null)], ours));
+        Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), Ids("1476")), (Hit("monox-x"), Ids("1476"))], ours));
+        Assert.Equal("3x57y-x", MangaFireSource.PickMoved([(Hit("3x57y-x"), null)], ours)?.SourceSeriesId);
+        Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), null), (Hit("monox-x"), null)], ours));
+        Assert.Null(MangaFireSource.PickMoved([(Hit("3x57y-x"), Ids("999"))], ours));
+        Assert.Equal("3x57y-x", MangaFireSource.PickMoved([(Hit("3x57y-x"), null)], null)?.SourceSeriesId);
+    }
+
     [Fact]
     public void An_encrypted_answer_decrypts_with_the_page_key()
     {
