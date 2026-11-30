@@ -35,8 +35,7 @@ OpenVINO for server upscaling (x64 only)
   The openvino folder beside Maki.Api lets server upscaling run Maki 2x and Maki 2x HQ on
   OpenVINO. With upscaling on, Maki measures it against ONNX Runtime once in the background and
   uses whichever is faster on your CPU. The arm64 build does not include it and always uses ONNX
-  Runtime. Using an Intel GPU will also need the OpenCL loader (ocl-icd-libopencl1 on Debian and
-  Ubuntu) and the service user in the render group. GPU upscaling is not tested on this build.
+  Runtime.
 
 Updating
   Maki tells you in Settings when a new version is out. Stop the service, replace the files in

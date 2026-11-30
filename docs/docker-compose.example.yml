@@ -10,9 +10,6 @@ services:
       - /path/to/manga-library:/library
     ports:
       - "8990:8990"
-    # Optional. Lets server upscaling use an Intel GPU; the host needs the Intel driver loaded.
-    # devices:
-    #   - /dev/dri:/dev/dri
     mem_reservation: 512m
     restart: unless-stopped
 
