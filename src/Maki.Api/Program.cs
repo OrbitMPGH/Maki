@@ -73,6 +73,20 @@ using Microsoft.EntityFrameworkCore;
 using Quartz;
 using Serilog;
 
+// A child process the upscaler starts to try an engine configuration before the server loads it: no logging, no config.
+if (args is [Maki.Api.Services.Upscaling.UpscaleProbe.Argument, var probeRequest])
+{
+    Environment.ExitCode = Maki.Api.Services.Upscaling.UpscaleProbe.RunChild(probeRequest);
+    return;
+}
+
+// Installs Intel's GPU runtime into a config dir by hand and prints what it did: files only, no GPU.
+if (args is [Maki.Api.Services.Upscaling.UpscaleCheck.Argument, .. var checkArgs])
+{
+    Environment.ExitCode = Maki.Api.Services.Upscaling.UpscaleCheck.Run(checkArgs, Console.Out);
+    return;
+}
+
 if (args.Contains("--selftest"))
 {
     Environment.ExitCode = Maki.Api.SelfTest.Run(Console.Out);
@@ -433,6 +447,13 @@ try
 
     // Models are 1 to 20 MB each, but the line may be slow.
     builder.Services.AddHttpClient(Maki.Api.Services.Upscaling.UpscaleModelStore.HttpClientName, client =>
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.Timeout = TimeSpan.FromMinutes(30);
+    });
+
+    // Intel's GPU runtime: four packages from Intel's GitHub releases, about 112 MB. Not a source.
+    builder.Services.AddHttpClient(Maki.Api.Services.Upscaling.GpuRuntime.HttpClientName, client =>
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
         client.Timeout = TimeSpan.FromMinutes(30);
@@ -1216,6 +1237,14 @@ try
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleModelCatalog>();
     builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Maki.Api.Services.Upscaling.UpscaleModelStore>(
         sp, Path.Combine(AppContext.BaseDirectory, Maki.Api.Services.Upscaling.UpscaleModelStore.BundledFolder)));
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.OpenVinoRuntime>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.GpuRuntime>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleProbe>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.IUpscaleProbe>(sp =>
+        sp.GetRequiredService<Maki.Api.Services.Upscaling.UpscaleProbe>());
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleEngineState>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleCalibration>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleEngines>();
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.OnnxPageUpscaler>();
     builder.Services.AddSingleton<Maki.Core.Images.Upscaling.IPageUpscaler>(sp =>
         sp.GetRequiredService<Maki.Api.Services.Upscaling.OnnxPageUpscaler>());

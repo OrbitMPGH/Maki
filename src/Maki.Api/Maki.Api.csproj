@@ -33,6 +33,43 @@
 
   <Import Project="..\..\distribution\libjxl\LibJxl.targets" />
 
+  <!--
+    OpenVINO for the upscaler on x64 (OpenVinoRuntime). distribution/openvino/fetch.ps1 or fetch.sh
+    puts the pinned libraries in .artifacts/openvino/<rid>, and from there they go to openvino/ in the
+    build output (and so beside the tests) whenever they are there. Without them the upscaler runs on
+    ONNX Runtime only. Publish output gets them only with -p:MakiOpenVino=true, which the x64 native
+    build scripts pass and which fails the publish without the folder. MakiOpenVinoBundled records in the
+    assembly that the build ships openvino/, so the self-test fails without it; MakiOpenVino sets it, and
+    the Docker image, which gets the folder from its own openvino stage (.artifacts is not in its build
+    context), passes it alone.
+  -->
+  <PropertyGroup>
+    <OpenVinoHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</OpenVinoHostArch>
+    <OpenVinoRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</OpenVinoRid>
+    <OpenVinoRid Condition="'$(OpenVinoRid)' == '' And '$(OpenVinoHostArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</OpenVinoRid>
+    <OpenVinoRid Condition="'$(OpenVinoRid)' == '' And '$(OpenVinoHostArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</OpenVinoRid>
+    <OpenVinoDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '.artifacts', 'openvino', '$(OpenVinoRid)'))</OpenVinoDir>
+    <MakiOpenVinoBundled Condition="'$(MakiOpenVino)' == 'true'">true</MakiOpenVinoBundled>
+    <OpenVinoPublish>Never</OpenVinoPublish>
+    <OpenVinoPublish Condition="'$(MakiOpenVino)' == 'true'">PreserveNewest</OpenVinoPublish>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(OpenVinoRid)' != '' And Exists('$(OpenVinoDir)')">
+    <None Include="$(OpenVinoDir)**" Link="openvino\%(RecursiveDir)%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="$(OpenVinoPublish)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MakiOpenVinoBundled)' == 'true'">
+    <AssemblyMetadata Include="MakiOpenVinoBundled" Value="true" />
+  </ItemGroup>
+
+  <Target Name="RequireOpenVinoForPublish" BeforeTargets="PrepareForPublish" Condition="'$(MakiOpenVino)' == 'true'">
+    <Error Condition="'$(OpenVinoRid)' != 'win-x64' And '$(OpenVinoRid)' != 'linux-x64'"
+           Text="MakiOpenVino=true needs a win-x64 or linux-x64 publish, not '$(OpenVinoRid)'." />
+    <Error Condition="!Exists('$(OpenVinoDir)licenses/LICENSE')"
+           Text="MakiOpenVino=true but $(OpenVinoDir) is missing or incomplete. Run distribution/openvino/fetch.sh or fetch.ps1 first." />
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\Maki.Core\Maki.Core.csproj" />
     <ProjectReference Include="..\Maki.Data\Maki.Data.csproj" />

@@ -142,6 +142,26 @@ jobs:
             type=semver,pattern={{major}},value=${{ steps.release.outputs.tag }}
             type=raw,value=latest,enable=${{ steps.release.outputs.stable }}
 
+      # The amd64 half is built and run before anything is pushed: --selftest loads every native library,
+      # OpenVINO included, which the build itself never does. The multi-arch build below reuses this
+      # builder's amd64 layers, so they are not built twice.
+      - name: Build amd64 image for the self-test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: distribution/docker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: maki-selftest:amd64
+          build-args: |
+            VERSION=${{ steps.release.outputs.version }}
+            SOURCE_COMMIT=${{ steps.release.outputs.source_commit }}
+          cache-from: type=gha
+
+      - name: Self-test the amd64 image
+        run: docker run --rm -e MAKI_REQUIRE_OPENVINO=1 maki-selftest:amd64 --selftest
+
       - name: Build and publish multi-arch image
         uses: docker/build-push-action@v7
         with:

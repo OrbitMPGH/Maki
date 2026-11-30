@@ -163,7 +163,7 @@ public class HostStartupTests : IDisposable
         string[] notSources =
         [
             "anilist-reviews", "coread-graph", "custom-source-repositories", "ease-table", "embedding-model", "feel-vectors", "flaresolverr",
-            "github-release-page", "github-releases", "headless-browser", "indexer-download", "jackett", "kavita",
+            "github-release-page", "github-releases", "headless-browser", "indexer-download", "intel-gpu-runtime", "jackett", "kavita",
             "kitsu-reactions", "mal-web", "mangabaka-dump", "notifications", "page-share", "prebuilt-index", "prowlarr",
             "reader-cohorts", "reco-graph", "scrobble", "suwayomi", "suwayomi-pages", "taste-vectors", "upscale-models", "webpush",
         ];
@@ -276,6 +276,14 @@ public class HostStartupTests : IDisposable
         Assert.NotNull(services.GetRequiredService<Maki.Api.Services.RecommendationService>());
         Assert.NotNull(services.GetRequiredService<Maki.Api.Services.RecentActivityRailService>());
         Assert.NotNull(services.GetRequiredService<Maki.Api.Services.SimilarSeriesService>());
+
+        // The engine services build without probing, measuring or reading their state file.
+        var calibration = services.GetRequiredService<Maki.Api.Services.Upscaling.UpscaleCalibration>();
+        Assert.NotNull(services.GetRequiredService<Maki.Api.Services.Upscaling.UpscaleEngines>());
+        Assert.Same(services.GetRequiredService<Maki.Api.Services.Upscaling.UpscaleProbe>(),
+            services.GetRequiredService<Maki.Api.Services.Upscaling.IUpscaleProbe>());
+        Assert.Empty(calibration.Due);
+        Assert.False(calibration.Running);
     }
 
     /// <summary>
@@ -293,6 +301,11 @@ public class HostStartupTests : IDisposable
 
         var backupDir = Path.Combine(_configDir, "backups");
         Assert.Empty(Directory.Exists(backupDir) ? Directory.GetFiles(backupDir, "*-auto.zip") : []);
+
+        // Nothing about the upscale engines runs at startup: no state file, no probe, no log line.
+        Assert.False(File.Exists(Path.Combine(_configDir, Maki.Api.Services.Upscaling.UpscaleEngineState.FileName)));
+        Assert.DoesNotContain(Directory.GetFiles(Path.Combine(_configDir, "logs"), "*.log").SelectMany(ReadShared),
+            line => line.Contains("upscale engine", StringComparison.OrdinalIgnoreCase) || line.Contains("OpenVINO", StringComparison.Ordinal));
 
         var noisy = Directory.GetFiles(Path.Combine(_configDir, "logs"), "*.log")
             .SelectMany(ReadShared)
