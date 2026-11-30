@@ -34,6 +34,9 @@ public class AppPaths
         Directory.CreateDirectory(BackupDir);
     }
 
+    /// <summary>The config dir this process would use, without creating anything.</summary>
+    internal static string ResolveConfigDir() => Resolve();
+
     private static string Resolve()
     {
         var configured = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
