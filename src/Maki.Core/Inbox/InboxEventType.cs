@@ -19,7 +19,11 @@ public enum InboxEventType
     Unknown = 0,
 
     NewChapterAvailable = 1,
+
+    /// <summary>No longer raised: the batch summary (<see cref="ChapterDownloaded"/>) covers Smart's
+    /// top-ups. Kept so older rows still render.</summary>
     SmartDownloadQueued = 2,
+
     ChapterDownloaded = 3,
     DownloadFailed = 4,
     AchievementUnlocked = 5,

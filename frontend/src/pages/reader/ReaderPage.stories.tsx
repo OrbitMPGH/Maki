@@ -305,6 +305,40 @@ export const AdaptiveScrollingAcrossWhitespace: Story = {
   },
 }
 
+/** A panel taller than the screen, past a gutter the screen's bottom edge sits in, opens at its top. */
+export const AdaptiveScrollingTallPanelAfterGutter: Story = {
+  parameters: {
+    ...open(3040),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        pageVersion: 'adaptive-tall-after-gutter',
+        prefs: {
+          ...chapters[3040].prefs, fit: 'width', maxWidth: 400, pageGap: 0,
+          adaptiveScroll: true, chapterBanner: false,
+        },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    for (const page of [1, 2, 3]) {
+      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
+      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+    }
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
+    }
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const height = surface.clientHeight
+    const start = surface.scrollTop
+    await expect(height).toBeGreaterThan(500)
+    await expect(height).toBeLessThan(1100)
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(Math.abs(surface.scrollTop - (start + 1100 - 7))).toBeLessThan(6))
+  },
+}
+
 /** A chapter opening with the previous chapter's last pages offers to skip them, and scrolls past them when asked. */
 export const ContinuousSkipRecap: Story = {
   parameters: { ...open(3040), msw: [recapEndsAt] },
