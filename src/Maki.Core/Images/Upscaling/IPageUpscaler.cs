@@ -17,7 +17,22 @@ public interface IPageUpscaler
     /// </summary>
     async Task<PendingUpscale> StartAsync(byte[] page, string modelId, UpscaleRun run, CancellationToken ct) =>
         PendingUpscale.Done(await UpscaleAsync(page, modelId, ct));
+
+    /// <summary>
+    /// The decode <see cref="StartAsync"/> runs first, on its own, so a caller can decode the next page while this one's
+    /// tiles run and hand it over through <see cref="UpscaleRun.Decoded"/>. Null when this upscaler cannot.
+    /// </summary>
+    Task<DecodedPage?> DecodeAsync(byte[] page, CancellationToken ct) => Task.FromResult<DecodedPage?>(null);
 }
+
+/// <summary>A page decoded for upscaling: the pixels, or why the page cannot be upscaled.</summary>
+public sealed record DecodedPage(Raster? Source, string? SkipReason);
+
+/// <summary>The engine a page's tiles started on, reported through <see cref="UpscaleRun.Started"/>.</summary>
+/// <param name="Engine">The engine's name, such as <c>OnnxCpu</c> or <c>OpenVinoGpu</c>.</param>
+/// <param name="Gpu">Whether the tiles run on a GPU, which leaves the CPU free while they do.</param>
+/// <param name="SourcePixels">The source page's pixels.</param>
+public sealed record UpscaleStarted(string Engine, bool Gpu, long SourcePixels);
 
 /// <summary>How the worker wants one page run.</summary>
 public sealed record UpscaleRun
@@ -39,6 +54,15 @@ public sealed record UpscaleRun
     /// instead of being converted on every request. Null allows it.
     /// </summary>
     public Func<bool>? JpegXl { get; init; }
+
+    /// <summary>
+    /// Called on a worker thread as the tiles start, with the engine they run on: again, with the next engine, when a
+    /// failed engine makes the page run again.
+    /// </summary>
+    public Action<UpscaleStarted>? Started { get; init; }
+
+    /// <summary>This page, decoded already by <see cref="IPageUpscaler.DecodeAsync"/>; null decodes it from the bytes.</summary>
+    public DecodedPage? Decoded { get; init; }
 
     /// <summary>Whether the page should run narrow at this moment.</summary>
     public bool NarrowNow => Narrow && !Widen.IsCancellationRequested;

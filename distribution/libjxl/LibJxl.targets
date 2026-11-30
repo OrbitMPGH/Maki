@@ -35,7 +35,7 @@
     <Message Importance="high" Text="libjxl could not be fetched; upscaled colour pages will be WebP." Condition="!Exists('$(_LibJxlBin)jxl.dll')" />
 
     <ItemGroup Condition="Exists('$(_LibJxlBin)jxl.dll')">
-      <_LibJxlFile Include="$(_LibJxlBin)jxl.dll;$(_LibJxlBin)jxl_cms.dll;$(_LibJxlBin)brotlicommon.dll;$(_LibJxlBin)brotlidec.dll;$(_LibJxlBin)brotlienc.dll" />
+      <_LibJxlFile Include="$(_LibJxlBin)jxl.dll;$(_LibJxlBin)jxl_cms.dll;$(_LibJxlBin)jxl_threads.dll;$(_LibJxlBin)brotlicommon.dll;$(_LibJxlBin)brotlidec.dll;$(_LibJxlBin)brotlienc.dll" />
       <None Include="@(_LibJxlFile)" Link="%(_LibJxlFile.Filename)%(_LibJxlFile.Extension)"
             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     </ItemGroup>

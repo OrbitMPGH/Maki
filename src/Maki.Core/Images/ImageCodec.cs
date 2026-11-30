@@ -561,7 +561,8 @@ public static class ImageCodec
     /// screentone, so the output can fail the test. Sharp YUV stays off: the chroma comes from the
     /// smoothed, upsampled source, and it doubled the encode time and native peak for no smaller file.
     /// </summary>
-    public static UpscaledImage EncodeUpscaled(byte[] rgb, int width, int height, bool grey, bool jpegXl = false)
+    /// <param name="threads">libjxl threads for a JPEG XL encode (<see cref="JpegXl.Encode(byte[], int, int, int, float, int, int)"/>).</param>
+    public static UpscaledImage EncodeUpscaled(byte[] rgb, int width, int height, bool grey, bool jpegXl = false, int threads = 1)
     {
         if (grey)
         {
@@ -572,7 +573,7 @@ public static class ImageCodec
         {
             try
             {
-                return new UpscaledImage(JpegXl.Encode(rgb, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort),
+                return new UpscaledImage(JpegXl.Encode(rgb, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort, threads),
                     "jxl", width, height, 3);
             }
             catch (JpegXlException)
@@ -590,8 +591,8 @@ public static class ImageCodec
     /// A colour page as <see cref="EncodeUpscaled"/> writes it as JPEG XL, the same bytes, with the rows read from
     /// <paramref name="rows"/> as the encoder gets to them. Throws <see cref="JpegXlException"/> when libjxl fails.
     /// </summary>
-    public static UpscaledImage EncodeUpscaledJpegXl(IJpegXlRows rows, int width, int height) =>
-        new(JpegXl.EncodeRows(rows, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort), "jxl", width, height, 3);
+    public static UpscaledImage EncodeUpscaledJpegXl(IJpegXlRows rows, int width, int height, int threads = 1) =>
+        new(JpegXl.EncodeRows(rows, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort, threads), "jxl", width, height, 3);
 
     /// <summary>
     /// A cached JPEG XL page as the WebP or JPEG <see cref="EncodeUpscaled"/> would have written, for a
@@ -610,7 +611,7 @@ public static class ImageCodec
         return EncodeBands(pixels, width, height, bands);
     }
 
-    public static UpscaledImage EncodeUpscaled(IntPtr rgb, long byteLength, int width, int height, bool grey, bool jpegXl = false)
+    public static UpscaledImage EncodeUpscaled(IntPtr rgb, long byteLength, int width, int height, bool grey, bool jpegXl = false, int threads = 1)
     {
         if (grey)
         {
@@ -623,7 +624,7 @@ public static class ImageCodec
         {
             try
             {
-                return new UpscaledImage(JpegXl.Encode(rgb, byteLength, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort),
+                return new UpscaledImage(JpegXl.Encode(rgb, byteLength, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort, threads),
                     "jxl", width, height, 3);
             }
             catch (JpegXlException)
@@ -637,7 +638,7 @@ public static class ImageCodec
     public static UpscaledImage EncodeUpscaledGrey(IntPtr band, long byteLength, int width, int height) =>
         EncodeBands(band, (ulong)byteLength, width, height, 1);
 
-    /// <summary>Encodes an upscaled grey page from one 8-bit band per pixel, as <see cref="EncodeUpscaled(byte[], int, int, bool, bool)"/>.</summary>
+    /// <summary>Encodes an upscaled grey page from one 8-bit band per pixel, as <see cref="EncodeUpscaled(byte[], int, int, bool, bool, int)"/>.</summary>
     public static UpscaledImage EncodeUpscaledGrey(byte[] band, int width, int height) =>
         EncodeBands(band, width, height, 1);
 

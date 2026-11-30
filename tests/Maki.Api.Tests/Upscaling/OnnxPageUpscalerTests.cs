@@ -572,6 +572,45 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal(expected.Bytes, streamed.Bytes);
     }
 
+    [JpegXlTheory]
+    [InlineData(true, 8)]
+    [InlineData(true, 2)]
+    [InlineData(false, 8)]
+    public async Task A_gpu_page_encodes_on_up_to_six_threads_and_a_cpu_page_on_one(bool gpu, int threads)
+    {
+        _settings.Set(SettingKeys.UpscalingThreads, threads.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var upscaler = NewUpscaler();
+        upscaler.ChooseEngine = _ => gpu ? EngineChoice.Gpu("GPU.0", "Test GPU") : EngineChoice.OnnxRuntime;
+        upscaler.LoadEngine = (info, _, path) => OnnxTileModel.Load(path, info.InputName);
+        StreamedJpegXlPage? streamed = null;
+        upscaler.StreamStarted = page => streamed = page;
+        var started = new List<UpscaleStarted>();
+        var png = Pattern(400, 500).EncodePng();
+
+        var pending = await upscaler.StartAsync(png, UpscaleModelId.SpanS, new UpscaleRun { Started = started.Add }, CancellationToken.None);
+        var result = await pending.FinishAsync(CancellationToken.None);
+
+        var expected = gpu ? Math.Min(Math.Min(threads, Environment.ProcessorCount), OnnxPageUpscaler.MaxGpuEncodeThreads) : 1;
+        Assert.Equal((UpscaleOutcome.Ready, "jxl"), (result.Outcome, result.Extension));
+        Assert.Equal(expected, streamed!.EncodeThreads);
+        Assert.Equal([new UpscaleStarted(gpu ? "OpenVinoGpu" : "OnnxCpu", gpu, 400 * 500)], started);
+    }
+
+    [Fact]
+    public async Task A_page_decoded_ahead_is_not_decoded_again()
+    {
+        using var upscaler = NewUpscaler();
+        var png = Pattern(64, 48).EncodePng();
+        var decoded = await upscaler.DecodeAsync(png, CancellationToken.None);
+
+        var result = await (await upscaler.StartAsync([], UpscaleModelId.SpanS, new UpscaleRun { Decoded = decoded }, CancellationToken.None))
+            .FinishAsync(CancellationToken.None);
+
+        Assert.Equal((UpscaleOutcome.Ready, 128, 96), (result.Outcome, result.Width, result.Height));
+        Assert.Equal(UpscaleReasons.Unreadable,
+            (await upscaler.UpscaleAsync([1, 2, 3], "span-s", CancellationToken.None)).Reason);
+    }
+
     [JpegXlFact]
     public async Task A_page_cancelled_during_its_tiles_releases_the_encoder_and_the_gate_for_the_next_page()
     {

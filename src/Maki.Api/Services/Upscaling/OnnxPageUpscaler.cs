@@ -126,8 +126,7 @@ public sealed class OnnxPageUpscaler(
         // A page someone waits for: a calibration running now stops, and none starts while this one runs.
         using var foreground = run.Narrow ? null : engines?.ForegroundPage();
 
-        var (source, skip) = await ImageWorkGate.RunAsync(
-            () => Task.FromResult(ImageCodec.DecodeForUpscale(page, preserveGrey: true)), ImageWorkGate.Weigh(page), ct);
+        var (source, skip) = run.Decoded ?? await Decode(page, ct);
         if (source is null)
         {
             logger.LogDebug("Skipped upscaling a page with {Model}: {Reason}", model, skip);
@@ -147,6 +146,33 @@ public sealed class OnnxPageUpscaler(
         return await StartWholeAsync(source, info, grey, luma, threads, options, options.JpegXl, model, run, gpu: true, ct);
     }
 
+    /// <summary>The page's pixels, converted to sRGB, under <see cref="ImageWorkGate"/>; or why it cannot be upscaled.</summary>
+    public async Task<DecodedPage?> DecodeAsync(byte[] page, CancellationToken ct) => await Decode(page, ct);
+
+    private static async Task<DecodedPage> Decode(byte[] page, CancellationToken ct)
+    {
+        var (source, skip) = await ImageWorkGate.RunAsync(
+            () => Task.FromResult(ImageCodec.DecodeForUpscale(page, preserveGrey: true)), ImageWorkGate.Weigh(page), ct);
+        return new DecodedPage(source, skip);
+    }
+
+    /// <summary>
+    /// libjxl threads for a page's JPEG XL encode: on the CPU the encode hides behind the next page's tiles, so one; on a
+    /// GPU the tiles leave the CPU idle and a single-threaded encode would take as long as they do.
+    /// </summary>
+    internal static int EncodeThreads(EngineChoice choice, int threads) =>
+        choice.Kind == UpscaleEngineKind.OpenVinoGpu ? Math.Clamp(threads, 1, MaxGpuEncodeThreads) : 1;
+
+    internal const int MaxGpuEncodeThreads = 6;
+
+    /// <summary>Tells the run, and <paramref name="chosen"/>, which engine the tiles start on.</summary>
+    private static void Started(UpscaleRun run, EngineChoice choice, Raster source, Action<EngineChoice>? chosen)
+    {
+        chosen?.Invoke(choice);
+        run.Started?.Invoke(new UpscaleStarted(choice.Kind.ToString(), choice.Kind == UpscaleEngineKind.OpenVinoGpu,
+            (long)source.Width * source.Height));
+    }
+
     /// <summary>The tiles into one buffer for the whole page; <see cref="FinishAsync"/> colours and encodes it.</summary>
     /// <param name="gpu">Whether the GPU may run it; not after the GPU already failed this page.</param>
     private async Task<PendingUpscale> StartWholeAsync(
@@ -154,9 +180,11 @@ public sealed class OnnxPageUpscaler(
         UpscaleRun run, bool gpu, CancellationToken ct)
     {
         NativeStitchedPage stitched;
+        var encodeThreads = 1;
         try
         {
-            stitched = await Task.Run(() => RunNative(source, info, threads, options, gpu, luma, ct, run), ct);
+            stitched = await Task.Run(() => RunNative(source, info, threads, options, gpu, luma, ct, run,
+                choice => encodeThreads = EncodeThreads(choice, threads)), ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -173,7 +201,7 @@ public sealed class OnnxPageUpscaler(
             return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.InferenceFailed));
         }
 
-        return new PendingUpscale(finish => FinishAsync(source, stitched, grey, luma, threads, jpegXl, model, run, finish));
+        return new PendingUpscale(finish => FinishAsync(source, stitched, grey, luma, threads, jpegXl, encodeThreads, model, run, finish));
     }
 
     /// <summary>
@@ -192,7 +220,8 @@ public sealed class OnnxPageUpscaler(
         page.StartEncode();
         try
         {
-            await Task.Run(() => RunInto(page, bands: 3, source, info, threads, options.CpuEngine, Gpu(options, source), run, rerun: false, ct), ct);
+            await Task.Run(() => RunInto(page, bands: 3, source, info, threads, options.CpuEngine, Gpu(options, source), run, rerun: false, ct,
+                choice => page.EngineChosen(EncodeThreads(choice, threads))), ct);
         }
         catch (Exception ex)
         {
@@ -282,8 +311,8 @@ public sealed class OnnxPageUpscaler(
     }
 
     private async Task<UpscaleResult> FinishAsync(
-        Raster source, NativeStitchedPage stitched, bool grey, bool luma, int threads, bool jpegXl, UpscaleModelId model,
-        UpscaleRun run, CancellationToken ct)
+        Raster source, NativeStitchedPage stitched, bool grey, bool luma, int threads, bool jpegXl, int encodeThreads,
+        UpscaleModelId model, UpscaleRun run, CancellationToken ct)
     {
         try
         {
@@ -310,7 +339,8 @@ public sealed class OnnxPageUpscaler(
                     source.Width, source.Height, threads);
                 jpegXl = jpegXl && (run.JpegXl?.Invoke() ?? true);
                 var encoded = await ImageWorkGate.RunAsync(
-                    () => Task.FromResult(ImageCodec.EncodeUpscaled(stitched.Buffer, stitched.ByteLength, stitched.Width, stitched.Height, grey, jpegXl)),
+                    () => Task.FromResult(ImageCodec.EncodeUpscaled(stitched.Buffer, stitched.ByteLength, stitched.Width, stitched.Height, grey, jpegXl,
+                        encodeThreads)),
                     outputWeight, ct);
                 return UpscaleResult.Ready(encoded);
             }
@@ -490,7 +520,7 @@ public sealed class OnnxPageUpscaler(
     private static GpuPage Gpu(UpscaleOptions options, Raster source) => new(options, source.Width, source.Height);
 
     private NativeStitchedPage RunNative(Raster source, UpscaleModelInfo info, int threads, UpscaleOptions options, bool gpu, bool luma,
-        CancellationToken ct, UpscaleRun run)
+        CancellationToken ct, UpscaleRun run, Action<EngineChoice> chosen)
     {
         var scale = info.OutputScale;
         var width = source.Width * scale;
@@ -505,7 +535,7 @@ public sealed class OnnxPageUpscaler(
         var page = new NativeStitchedPage(width, height, bands);
         try
         {
-            RunInto(page, bands, source, info, threads, options.CpuEngine, gpu ? Gpu(options, source) : null, run, rerun: true, ct);
+            RunInto(page, bands, source, info, threads, options.CpuEngine, gpu ? Gpu(options, source) : null, run, rerun: true, ct, chosen);
             return page;
         }
         catch
@@ -521,9 +551,10 @@ public sealed class OnnxPageUpscaler(
     /// <see cref="EngineFailedException"/> and the caller runs it again whole.
     /// </param>
     /// <param name="gpu">The page for the GPU step; null keeps it on the CPU. A GPU failure reruns it with null.</param>
+    /// <param name="chosen">Called with the engine as the tiles start on it, again on a rerun.</param>
     private void RunInto(
         IStitchTarget output, int bands, Raster source, UpscaleModelInfo info, int threads, string? cpuEngine, GpuPage? gpu,
-        UpscaleRun run, bool rerun, CancellationToken ct)
+        UpscaleRun run, bool rerun, CancellationToken ct, Action<EngineChoice>? chosen = null)
     {
         // Set when OpenVINO may not be entered for this page at all; nothing was loaded or stitched yet then.
         EngineChoice? instead = null;
@@ -568,6 +599,7 @@ public sealed class OnnxPageUpscaler(
 
                 try
                 {
+                    Started(run, choice, source, chosen);
                     inferred = RunTiles(loaded, source, info, threads, output, bands, run, ct);
                     return;
                 }

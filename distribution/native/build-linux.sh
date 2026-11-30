@@ -63,7 +63,7 @@ echo "== libjxl =="
 # libstdc++ at least this new (README-linux.txt says which); an older system loads none of it and
 # stays on WebP. LIBJXL_DIR keeps a build between runs (native.yml caches it).
 libjxl="${LIBJXL_DIR:-$out/libjxl}"
-if [ ! -e "$libjxl/libjxl.so.0.12" ]; then
+if [ ! -e "$libjxl/libjxl.so.0.12" ] || [ ! -e "$libjxl/libjxl_threads.so.0.12" ]; then
   bash distribution/libjxl/build.sh "$libjxl"
 fi
 cp "$libjxl"/*.so.* "$app/"

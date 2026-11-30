@@ -53,7 +53,7 @@ if [ "$avail_kb" -gt 0 ]; then
   [ "$by_memory" -lt 1 ] && by_memory=1
   [ "$by_memory" -lt "$jobs" ] && jobs="$by_memory"
 fi
-cmake --build "$work/build" --target jxl jxl_cms --parallel "$jobs"
+cmake --build "$work/build" --target jxl jxl_cms jxl_threads --parallel "$jobs"
 
 # Copy the real files under their sonames, the names the dynamic loader asks for. readelf reads any
 # architecture's ELF, so this also works on a cross build.
