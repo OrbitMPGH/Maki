@@ -94,8 +94,12 @@ public sealed class OnnxPageUpscaler(
             ? UpscaleAsync(page, id, ct)
             : Task.FromResult(UpscaleResult.Failed(UpscaleReasons.UnknownModel));
 
-    public async Task<UpscaleResult> UpscaleAsync(byte[] page, UpscaleModelId model, CancellationToken ct) =>
-        await (await StartAsync(page, model, ct)).FinishAsync(ct);
+    public async Task<UpscaleResult> UpscaleAsync(byte[] page, UpscaleModelId model, CancellationToken ct)
+    {
+        // The Settings speed test runs both stages back to back; no calibration may start beside either.
+        using var foreground = engines?.ForegroundPage();
+        return await (await StartAsync(page, model, ct)).FinishAsync(ct);
+    }
 
     public Task<PendingUpscale> StartAsync(byte[] page, string modelId, UpscaleRun run, CancellationToken ct) =>
         UpscaleModelId.TryParse(modelId, out var id)
@@ -119,11 +123,8 @@ public sealed class OnnxPageUpscaler(
             return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.ModelUnavailable));
         }
 
-        // A page someone waits for: a calibration running now stops, so it never competes with a reader.
-        if (!run.Narrow)
-        {
-            engines?.ForegroundPage();
-        }
+        // A page someone waits for: a calibration running now stops, and none starts while this one runs.
+        using var foreground = run.Narrow ? null : engines?.ForegroundPage();
 
         var (source, skip) = await ImageWorkGate.RunAsync(
             () => Task.FromResult(ImageCodec.DecodeForUpscale(page, preserveGrey: true)), ImageWorkGate.Weigh(page), ct);
@@ -195,7 +196,8 @@ public sealed class OnnxPageUpscaler(
         }
         catch (Exception ex)
         {
-            page.Fail(ex);
+            // The encode stops with a cancellation, so only libjxl's own failures ever fault it (EncodeFailure).
+            page.Fail(ex as OperationCanceledException ?? new OperationCanceledException("The page's tiles failed.", ex));
             await page.Encoded.ContinueWith(_ => { }, TaskScheduler.Default);
             page.Dispose();
             if (ex is OperationCanceledException && ct.IsCancellationRequested)
@@ -491,40 +493,65 @@ public sealed class OnnxPageUpscaler(
         IStitchTarget output, int bands, Raster source, UpscaleModelInfo info, int threads, string? cpuEngine, UpscaleRun run,
         bool rerun, CancellationToken ct)
     {
+        // Set when OpenVINO may not be entered for this page at all; nothing was loaded or stitched yet then.
+        EngineChoice? instead = null;
         while (true)
         {
-            var choice = ChooseEngine?.Invoke(info) ?? engines?.Choose(info, threads, cpuEngine) ?? EngineChoice.OnnxRuntime;
-            LoadedModel loaded;
+            var choice = instead ?? ChooseEngine?.Invoke(info) ?? engines?.Choose(info, threads, cpuEngine) ?? EngineChoice.OnnxRuntime;
+            var tripwire = engines?.Arm(info, choice) ?? UpscaleEngines.Tripwire.None;
+            if (tripwire == UpscaleEngines.Tripwire.Unsaved)
+            {
+                instead = EngineChoice.OnnxRuntime;
+                continue;
+            }
+
+            var inferred = false;
             try
             {
-                loaded = Acquire(info, choice);
-            }
-            catch (ModelLoadException ex) when (EngineFailed(info, choice, ex.InnerException!, null))
-            {
-                if (rerun)
+                LoadedModel loaded;
+                try
                 {
+                    loaded = Acquire(info, choice);
+                }
+                catch (ModelLoadException ex) when (ex.InnerException is EngineDeclinedException)
+                {
+                    instead = EngineChoice.OnnxRuntime;
                     continue;
                 }
-
-                throw new EngineFailedException(ex.InnerException!);
-            }
-
-            try
-            {
-                RunTiles(loaded, source, info, threads, output, bands, run, ct);
-                engines?.PageDone(info, choice);
-                return;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException && EngineFailed(info, choice, ex, loaded))
-            {
-                if (!rerun)
+                catch (ModelLoadException ex) when (EngineFailed(info, choice, ex.InnerException!, null))
                 {
-                    throw new EngineFailedException(ex);
+                    if (rerun)
+                    {
+                        continue;
+                    }
+
+                    throw new EngineFailedException(ex.InnerException!);
+                }
+
+                try
+                {
+                    inferred = RunTiles(loaded, source, info, threads, output, bands, run, ct);
+                    return;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && EngineFailed(info, choice, ex, loaded))
+                {
+                    if (!rerun)
+                    {
+                        throw new EngineFailedException(ex);
+                    }
+                }
+                finally
+                {
+                    Release(loaded);
                 }
             }
             finally
             {
-                Release(loaded);
+                // Any way out but a native crash: done, cancelled, abandoned or failed. Only a page that ran an inference confirms it.
+                if (tripwire == UpscaleEngines.Tripwire.Armed)
+                {
+                    engines!.Disarm(info, choice, inferred);
+                }
             }
         }
     }
@@ -556,7 +583,8 @@ public sealed class OnnxPageUpscaler(
         return true;
     }
 
-    private void RunTiles(
+    /// <returns>Whether any tile was inferred; false when every tile was filled.</returns>
+    private bool RunTiles(
         LoadedModel loaded, Raster source, UpscaleModelInfo info, int threads, IStitchTarget output, int bands, UpscaleRun run,
         CancellationToken ct)
     {
@@ -566,24 +594,8 @@ public sealed class OnnxPageUpscaler(
             multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: choice.TileSize, square: choice.SquareContext);
         var scale = info.OutputScale;
         output.Planned(tiles);
-        var flats = new byte?[tiles.Count];
-        var inferred = 0;
-        for (var i = 0; i < tiles.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (FlatValue(source, tiles[i]) is { } flat && KeepsFlat(info, flat))
-            {
-                flats[i] = flat;
-            }
-            else if (SkipSnappedTiles && AllSnap(source, info, tiles[i]) is { } snapped)
-            {
-                flats[i] = snapped;
-            }
-            else
-            {
-                inferred++;
-            }
-        }
+        var flats = Flats(source, info, tiles, ct);
+        var inferred = flats.Count(flat => flat is null);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         // A streamed page holds tiles back until its encoder catches up, and must let them go when they stop.
@@ -617,7 +629,7 @@ public sealed class OnnxPageUpscaler(
                 Fill(i);
             }
 
-            return;
+            return false;
         }
 
         ct.ThrowIfCancellationRequested();
@@ -708,6 +720,36 @@ public sealed class OnnxPageUpscaler(
         {
             ExceptionDispatchInfo.Throw(failure);
         }
+
+        return true;
+    }
+
+    /// <summary>Each tile's fill value when it is filled without inference, null when it is inferred.</summary>
+    private byte?[] Flats(Raster source, UpscaleModelInfo info, IReadOnlyList<UpscaleTile> tiles, CancellationToken ct)
+    {
+        var flats = new byte?[tiles.Count];
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (FlatValue(source, tiles[i]) is { } flat && KeepsFlat(info, flat))
+            {
+                flats[i] = flat;
+            }
+            else if (SkipSnappedTiles && AllSnap(source, info, tiles[i]) is { } snapped)
+            {
+                flats[i] = snapped;
+            }
+        }
+
+        return flats;
+    }
+
+    /// <summary>How many tiles of <paramref name="source"/> a run on <paramref name="plan"/> infers.</summary>
+    internal int InferredTiles(Raster source, UpscaleModelInfo info, EngineChoice plan)
+    {
+        var tiles = UpscaleTiling.Plan(source.Width, source.Height,
+            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: plan.TileSize, square: plan.SquareContext);
+        return Flats(source, info, tiles, CancellationToken.None).Count(flat => flat is null);
     }
 
     /// <summary>How many tiles of this shape may run at once inside <see cref="WorkerBudgetBytes"/>.</summary>
@@ -997,9 +1039,9 @@ public sealed class OnnxPageUpscaler(
         try
         {
             var path = ModelPathOf?.Invoke(info) ?? store.PathOf(info.Id);
-            if (choice.Kind != UpscaleEngineKind.OnnxCpu)
+            if (engines is not null && !engines.MayLoad(info, choice, path))
             {
-                engines?.Loading(info, choice);
+                throw new EngineDeclinedException();
             }
 
             var model = LoadEngine is not null ? LoadEngine(info, choice, path)
@@ -1104,6 +1146,9 @@ public sealed class OnnxPageUpscaler(
     }
 
     private sealed class ModelLoadException(Exception inner) : Exception(inner.Message, inner);
+
+    /// <summary><see cref="UpscaleEngines.MayLoad"/> said no: the page runs on ONNX Runtime, and nothing failed.</summary>
+    private sealed class EngineDeclinedException() : Exception("The engine may not be loaded now.");
 
     /// <summary>A streamed page's engine failed and was marked; the page runs again whole on the next engine.</summary>
     private sealed class EngineFailedException(Exception inner) : Exception(inner.Message, inner);

@@ -42,6 +42,14 @@ internal static class CpuTopology
         }
     }
 
+    /// <summary>A new reading, which <see cref="Current"/> then returns. For a decision the cached one may not make.</summary>
+    public static Snapshot Refresh()
+    {
+        var cached = new Cached(Read(), Stopwatch.GetTimestamp());
+        Volatile.Write(ref _cached, cached);
+        return cached.Value;
+    }
+
     /// <param name="PhysicalCores">Physical cores among the usable CPUs, capped by the quota.</param>
     /// <param name="MayPin">Every online CPU is allowed and there is no quota, both read.</param>
     /// <param name="Detail">What limits the process, for a log line.</param>

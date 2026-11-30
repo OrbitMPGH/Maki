@@ -5,18 +5,28 @@ namespace Maki.Api.Services.Upscaling;
 
 /// <summary>A probe's stored result for one engine configuration (<see cref="UpscaleEngines.ProbeKey"/>).</summary>
 /// <param name="Reason">Why it failed: a <see cref="UpscaleProbe"/> reason, <see cref="UpscaleEngineState.CrashedServer"/> or <see cref="UpscaleEngineState.FailedAtRuntime"/>.</param>
-public sealed record UpscaleProbeEntry(bool Ok, DateTimeOffset At, string? Reason = null, string? Detail = null);
+/// <param name="Model">The model file's <see cref="ModelFingerprint"/>; another file makes the entry unknown.</param>
+/// <param name="RetryAfter">A failure that is not lasting (a timeout) counts as unknown from then on.</param>
+/// <param name="Attempts">How many such failures came in a row, which sets the next back-off.</param>
+public sealed record UpscaleProbeEntry(
+    bool Ok, DateTimeOffset At, string? Reason = null, string? Detail = null, string? Model = null, DateTimeOffset? RetryAfter = null,
+    int Attempts = 0);
 
 /// <summary>One model's calibration: tiles a second per candidate (<see cref="UpscaleEngines.CandidateKey"/>) and the winner.</summary>
 /// <param name="Threads">The <see cref="UpscaleOptions.Threads"/> it was measured at; another value makes it stale.</param>
-/// <param name="ModelLength">The model file's length then; another file makes it stale.</param>
+/// <param name="Model">The model file's <see cref="ModelFingerprint"/> then; another file makes it stale.</param>
+/// <param name="RetryAfter">
+/// Set when ONNX Runtime itself could not be measured: the entry keeps the model on ONNX Runtime until then and is
+/// stale after, so the calibration does not run again after every quiet spell.
+/// </param>
 public sealed record UpscaleCalibrationEntry(
-    int Threads, long ModelLength, string Winner, IReadOnlyDictionary<string, double> TilesPerSecond, DateTimeOffset At,
-    bool Half = false);
+    int Threads, string? Model, string Winner, IReadOnlyDictionary<string, double> TilesPerSecond, DateTimeOffset At,
+    bool Half = false, DateTimeOffset? RetryAfter = null, int Attempts = 0);
 
-/// <summary>An OpenVINO configuration the server process was loading and has not finished a page on yet.</summary>
+/// <summary>An OpenVINO configuration the server process was loading or running a first page on.</summary>
 /// <param name="Process">The process that wrote it, unique per start (a pid repeats across container restarts).</param>
-public sealed record UpscaleLoadingEntry(string Key, int Pid, string Process, DateTimeOffset At);
+/// <param name="Model">The model file's <see cref="ModelFingerprint"/>, carried into a <see cref="UpscaleEngineState.CrashedServer"/> entry.</param>
+public sealed record UpscaleLoadingEntry(string Key, int Pid, string Process, DateTimeOffset At, string? Model = null);
 
 /// <summary>
 /// What Maki learned about the upscale engines on this machine: probe results, calibrations and the crash
@@ -24,9 +34,10 @@ public sealed record UpscaleLoadingEntry(string Key, int Pid, string Process, Da
 /// and backups. The whole file is discarded when its schema, the OpenVINO libraries or the CPU signature
 /// (<see cref="CpuTopology.Snapshot.Signature"/>) differ from the running process; deleting it is always safe and
 /// makes Maki probe and measure again. Read lazily on first use, so startup touches nothing. Writes go to a temp
-/// file and a rename, under one lock.
+/// file, flushed to disk, and a rename, under one lock. Disposing it (a clean shutdown) clears this process's
+/// tripwire entries; a native crash never gets there.
 /// </summary>
-public sealed class UpscaleEngineState
+public sealed class UpscaleEngineState : IDisposable
 {
     public const int SchemaVersion = 1;
     public const string FileName = "upscale-engines.json";
@@ -83,11 +94,20 @@ public sealed class UpscaleEngineState
         }
     }
 
-    public void SetProbe(string key, UpscaleProbeEntry entry, string? openVinoBuild = null)
+    /// <param name="cpu">
+    /// The CPU signature the probe started under. When the CPUs are not those now, the result is dropped and false is
+    /// returned: it describes a configuration this process no longer has.
+    /// </param>
+    public bool SetProbe(string key, UpscaleProbeEntry entry, string? openVinoBuild = null, string? cpu = null)
     {
         lock (_gate)
         {
             var file = Current();
+            if (cpu is not null && file.Cpu != cpu)
+            {
+                return false;
+            }
+
             file.Probes[key] = entry;
             if (openVinoBuild is not null)
             {
@@ -95,6 +115,7 @@ public sealed class UpscaleEngineState
             }
 
             Write(file);
+            return true;
         }
     }
 
@@ -106,33 +127,61 @@ public sealed class UpscaleEngineState
         }
     }
 
-    public void SetCalibration(UpscaleModelId model, UpscaleCalibrationEntry entry)
+    /// <param name="cpu">As for <see cref="SetProbe"/>: the signature the calibration started under.</param>
+    public bool SetCalibration(UpscaleModelId model, UpscaleCalibrationEntry entry, string? cpu = null)
     {
         lock (_gate)
         {
             var file = Current();
+            if (cpu is not null && file.Cpu != cpu)
+            {
+                return false;
+            }
+
             file.Calibration[model.Value] = entry;
             Write(file);
+            return true;
         }
     }
 
-    /// <summary>The tripwire: written before the server's first load of <paramref name="key"/> in this process.</summary>
-    public void BeginLoading(string key)
+    /// <summary>The probes and calibrations as one consistent reading.</summary>
+    internal View Snapshot()
+    {
+        lock (_gate)
+        {
+            var file = Current();
+            return new View(new Dictionary<string, UpscaleProbeEntry>(file.Probes),
+                new Dictionary<string, UpscaleCalibrationEntry>(file.Calibration));
+        }
+    }
+
+    /// <summary>
+    /// The tripwire: written before the server loads <paramref name="key"/> or runs a first page on it in this
+    /// process. False when it could not be saved: nothing is kept then, and OpenVINO must not be entered.
+    /// </summary>
+    public bool BeginLoading(string key, string? model = null)
     {
         lock (_gate)
         {
             var file = Current();
             if (file.Loading.Any(l => l.Key == key && l.Process == _process))
             {
-                return;
+                return true;
             }
 
-            file.Loading.Add(new UpscaleLoadingEntry(key, Environment.ProcessId, _process, DateTimeOffset.UtcNow));
-            Write(file);
+            var entry = new UpscaleLoadingEntry(key, Environment.ProcessId, _process, DateTimeOffset.UtcNow, model);
+            file.Loading.Add(entry);
+            if (Write(file))
+            {
+                return true;
+            }
+
+            file.Loading.Remove(entry);
+            return false;
         }
     }
 
-    /// <summary>Clears the tripwire once a page on <paramref name="key"/> completed, or once it failed in a way that was caught.</summary>
+    /// <summary>Clears the tripwire once the page on <paramref name="key"/> ended without taking the process down.</summary>
     public void EndLoading(string key)
     {
         lock (_gate)
@@ -141,6 +190,18 @@ public sealed class UpscaleEngineState
             if (file.Loading.RemoveAll(l => l.Key == key && l.Process == _process) > 0)
             {
                 Write(file);
+            }
+        }
+    }
+
+    /// <summary>A clean shutdown: this process's tripwire entries go, so the next start does not read them as a crash.</summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_file is not null && _file.Loading.RemoveAll(l => l.Process == _process) > 0)
+            {
+                Write(_file);
             }
         }
     }
@@ -209,7 +270,7 @@ public sealed class UpscaleEngineState
         foreach (var entry in left)
         {
             file.Probes[entry.Key] = new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, CrashedServer,
-                $"process {entry.Pid} stopped after loading it at {entry.At:u}");
+                $"process {entry.Pid} stopped after loading it at {entry.At:u}", entry.Model);
             file.Loading.Remove(entry);
             _logger.LogInformation(
                 "The server stopped while loading upscale engine {Key} (process {Pid}, {At:u}) and before a page finished on it; it stays off",
@@ -226,28 +287,39 @@ public sealed class UpscaleEngineState
 
     private static StateFile Fresh(string openVino, string cpu) => new() { Version = SchemaVersion, OpenVino = openVino, Cpu = cpu };
 
-    private void Write(StateFile file)
+    /// <summary>False when the file could not be saved. What is in memory still holds for this process; the next write tries again.</summary>
+    private bool Write(StateFile file)
     {
         var temp = _path + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(temp, JsonSerializer.Serialize(file, Indented));
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, file, Indented);
+                stream.Flush(flushToDisk: true);
+            }
+
             File.Move(temp, _path, overwrite: true);
             _writeFailed = false;
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // What is in memory still holds for this process; the next write tries again.
             if (!_writeFailed)
             {
                 _writeFailed = true;
                 _logger.LogInformation(ex, "Could not save {Path}", _path);
             }
+
+            return false;
         }
     }
 
     private static readonly JsonSerializerOptions Indented = new(UpscaleProbe.Json) { WriteIndented = true };
+
+    internal sealed record View(
+        IReadOnlyDictionary<string, UpscaleProbeEntry> Probes, IReadOnlyDictionary<string, UpscaleCalibrationEntry> Calibration);
 
     private sealed class StateFile
     {

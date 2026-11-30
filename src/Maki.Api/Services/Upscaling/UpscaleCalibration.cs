@@ -10,23 +10,32 @@ namespace Maki.Api.Services.Upscaling;
 /// by the first <see cref="Request"/>; never at startup and never while the tier is off.
 ///
 /// <para>
-/// A due model runs once the queue has had no foreground work for <see cref="QuietBefore"/> (30 s) and no page is
-/// running. While it runs it holds a lease: a foreground page calls <see cref="Preempt"/>, which kills the child and
-/// makes the model due again, so a reader never waits for it. Prepare-ahead waits for it instead
-/// (<see cref="HoldsBackground"/>), since background pages would skew the timing.
+/// A due model runs once the queue has had no foreground work for <see cref="QuietBefore"/> (30 s), no page is
+/// running and no foreground page holds a lease (<see cref="BeginForeground"/>: the worker's pages and the Settings
+/// speed test, for as long as they run). Quiet is checked again under the lock that starts the child. While it runs it
+/// holds a lease of its own: a foreground page kills the child and makes the model due again, so a reader never waits
+/// for it. Prepare-ahead waits for it instead (<see cref="HoldsBackground"/>), since background pages would skew the timing.
 /// </para>
 ///
 /// <para>
-/// Per model: each OpenVINO candidate without a stored probe gets an untimed safety probe, and a failure removes it.
-/// Under the <c>openvino</c> setting that is all. Under <c>auto</c>, two rounds of timed probes follow, the second
-/// in reverse order, a candidate's score is the mean of its two, and <see cref="UpscaleEngines.Winner"/> picks.
-/// If ONNX Runtime's first pass over the sample page takes more than 20 s, every candidate of that model runs on the
-/// top half of it instead.
+/// Per model: a quick ONNX Runtime sample of a few tiles first, which says how long the sample page takes. Past
+/// <see cref="SlowFirstPass"/> every probe of the model runs on the top half of the page, and each child's timeout grows
+/// with the work it is given. Then each OpenVINO candidate without a stored probe for this model file gets an untimed
+/// safety probe, and a failure removes it. Under the <c>openvino</c> setting that is all. Under <c>auto</c>, two rounds
+/// of timed probes follow, the second in reverse order, a candidate's score is the mean of its two, and
+/// <see cref="UpscaleEngines.Winner"/> picks. A timeout is never a lasting failure: it is tried again after
+/// <see cref="UpscaleEngines.Backoff"/>, and so is the whole model when ONNX Runtime itself could not be measured.
+/// </para>
+///
+/// <para>
+/// Every result is bound to the CPU signature read when its child started, and dropped when the CPUs changed by the
+/// time it returned. A settings save that changes what the calibration depends on raises a revision: the running child
+/// is killed, and an older run can neither store a result nor take a newer request off the queue.
 /// </para>
 /// </summary>
 public sealed class UpscaleCalibration : IDisposable
 {
-    /// <summary>The ONNX Runtime first pass past which a model is measured on half the sample page.</summary>
+    /// <summary>An ONNX Runtime pass over the sample page past which a model is measured on half of it.</summary>
     internal static readonly TimeSpan SlowFirstPass = TimeSpan.FromSeconds(20);
 
     private readonly IUpscaleProbe _probe;
@@ -40,11 +49,14 @@ public sealed class UpscaleCalibration : IDisposable
     private readonly string? _variable;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
-    private readonly List<UpscaleModelId> _due = [];
+    private readonly List<(UpscaleModelId Id, long Revision)> _due = [];
     private readonly CancellationTokenSource _stopping = new();
     private Task? _loop;
+    private long _loopGeneration;
+    private long _revision;
     private CancellationTokenSource? _running;
     private long _lastForeground;
+    private int _foreground;
     private bool _holding;
 
     public UpscaleCalibration(
@@ -55,6 +67,9 @@ public sealed class UpscaleCalibration : IDisposable
     {
     }
 
+    /// <param name="topology">
+    /// A fresh CPU reading, taken as each child starts and again as it returns; <see cref="CpuTopology.Refresh"/> when null.
+    /// </param>
     internal UpscaleCalibration(
         IUpscaleProbe probe, UpscaleEngineState state, UpscaleModelCatalog catalog, Func<UpscaleModelId, string?> pathOf,
         IAppSettings settings, UpscaleQueue? queue, OpenVinoRuntime runtime, string? engineVariable,
@@ -68,7 +83,7 @@ public sealed class UpscaleCalibration : IDisposable
         _queue = queue;
         _runtime = runtime;
         _variable = UpscaleEngines.ParseVariable(engineVariable);
-        _topology = topology ?? (static () => CpuTopology.Current);
+        _topology = topology ?? CpuTopology.Refresh;
         _logger = logger;
         _lastForeground = Stopwatch.GetTimestamp();
     }
@@ -82,6 +97,9 @@ public sealed class UpscaleCalibration : IDisposable
     /// <summary>How long each timed probe runs passes.</summary>
     internal double TimedSeconds { get; set; } = 2;
 
+    /// <summary>Called when the quiet wait returns, before the settings are read and the child starts. Tests only.</summary>
+    internal Action? AfterQuiet { get; set; }
+
     /// <summary>Models waiting to run, oldest first.</summary>
     internal IReadOnlyList<UpscaleModelId> Due
     {
@@ -89,7 +107,7 @@ public sealed class UpscaleCalibration : IDisposable
         {
             lock (_gate)
             {
-                return [.. _due];
+                return [.. _due.Select(d => d.Id)];
             }
         }
     }
@@ -130,6 +148,9 @@ public sealed class UpscaleCalibration : IDisposable
         }
     }
 
+    /// <summary>The ONNX Runtime tiles the first, quick measurement times at <paramref name="threads"/>.</summary>
+    internal static int SampleTiles(int threads) => Math.Max(8, 2 * threads);
+
     /// <summary>Marks <paramref name="id"/> due. It runs later, in the background, when the server is quiet.</summary>
     public void Request(UpscaleModelId id)
     {
@@ -140,12 +161,16 @@ public sealed class UpscaleCalibration : IDisposable
                 return;
             }
 
-            if (!_due.Contains(id))
+            if (!_due.Any(d => d.Id == id))
             {
-                _due.Add(id);
+                _due.Add((id, _revision));
             }
 
-            _loop ??= Task.Run(LoopAsync);
+            if (_loop is null)
+            {
+                var generation = ++_loopGeneration;
+                _loop = Task.Run(() => LoopAsync(generation));
+            }
         }
     }
 
@@ -163,15 +188,47 @@ public sealed class UpscaleCalibration : IDisposable
 
         foreach (var id in options.Models.Where(UpscaleEngines.SuitsOpenVino))
         {
-            if (_pathOf(id) is not { } path)
+            if (ModelFingerprint.Of(_pathOf(id)) is not { } model)
             {
                 continue;
             }
 
-            if (_state.Calibration(id) is not { } entry || !UpscaleEngines.IsValid(entry, options.Threads, UpscaleEngines.LengthOf(path)))
+            if (_state.Calibration(id) is not { } entry || !UpscaleEngines.IsValid(entry, options.Threads, model, DateTimeOffset.UtcNow))
             {
                 Request(id);
             }
+        }
+    }
+
+    /// <summary>
+    /// The upscaling settings were saved. Turning the tier off stops a running child and drops every due model; a
+    /// change to what the calibration depends on (threads, the CPU engine, the models) stops it and queues the stale
+    /// models again under a new revision.
+    /// </summary>
+    public void SettingsSaved(UpscaleOptions before, UpscaleOptions after)
+    {
+        if (!after.Enabled)
+        {
+            Stop();
+            return;
+        }
+
+        if (before.Threads != after.Threads || before.CpuEngine != after.CpuEngine || !before.Models.SequenceEqual(after.Models))
+        {
+            Stop();
+        }
+
+        RequestIfStale(after);
+    }
+
+    /// <summary>Kills a running child, drops every due model, and makes sure nothing an older run measured is stored.</summary>
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            _revision++;
+            _due.Clear();
+            _ = _running?.CancelAsync();
         }
     }
 
@@ -181,18 +238,53 @@ public sealed class UpscaleCalibration : IDisposable
         lock (_gate)
         {
             _lastForeground = Stopwatch.GetTimestamp();
-            _running?.Cancel();
+            _ = _running?.CancelAsync();
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Preempt"/>, and no calibration starts until the lease is disposed and <see cref="QuietBefore"/> has
+    /// passed since. For as long as a foreground page (the worker's or the Settings speed test's) runs.
+    /// </summary>
+    public IDisposable BeginForeground()
+    {
+        lock (_gate)
+        {
+            _foreground++;
+            _holding = false;
+            _lastForeground = Stopwatch.GetTimestamp();
+            _ = _running?.CancelAsync();
+        }
+
+        return new Lease(this);
+    }
+
+    private void EndForeground()
+    {
+        lock (_gate)
+        {
+            _foreground--;
+            _lastForeground = Stopwatch.GetTimestamp();
         }
     }
 
     public void Dispose()
     {
         Task? loop;
+        CancellationTokenSource? running;
         lock (_gate)
         {
-            _stopping.Cancel();
-            _running?.Cancel();
             loop = _loop;
+            running = _running;
+        }
+
+        _stopping.Cancel();
+        try
+        {
+            running?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
         }
 
         try
@@ -204,53 +296,93 @@ public sealed class UpscaleCalibration : IDisposable
         }
     }
 
-    private async Task LoopAsync()
+    private async Task LoopAsync(long generation)
     {
         var stop = _stopping.Token;
+        var errors = 0;
         try
         {
             while (!stop.IsCancellationRequested)
             {
-                lock (_gate)
-                {
-                    if (_due.Count == 0)
-                    {
-                        _loop = null;
-                        return;
-                    }
-                }
-
-                await WaitForQuietAsync(stop);
-                var options = await UpscaleOptions.LoadAsync(_settings, stop);
                 UpscaleModelId model;
+                UpscaleOptions options;
+                long revision;
                 CancellationTokenSource running;
-                lock (_gate)
-                {
-                    if (!options.Enabled || _due.Count == 0)
-                    {
-                        _due.Clear();
-                        _holding = false;
-                        _loop = null;
-                        return;
-                    }
-
-                    model = _due[0];
-                    running = _running = CancellationTokenSource.CreateLinkedTokenSource(stop);
-                }
-
                 try
                 {
-                    await CalibrateAsync(model, options, running.Token);
-                    Done(model);
+                    lock (_gate)
+                    {
+                        if (_due.Count == 0)
+                        {
+                            Exit(generation);
+                            return;
+                        }
+                    }
+
+                    await WaitForQuietAsync(stop);
+                    lock (_gate)
+                    {
+                        revision = _revision;
+                    }
+
+                    AfterQuiet?.Invoke();
+                    options = await UpscaleOptions.LoadAsync(_settings, stop);
+                    lock (_gate)
+                    {
+                        if (!options.Enabled || _due.Count == 0)
+                        {
+                            _due.Clear();
+                            Exit(generation);
+                            return;
+                        }
+
+                        // A page, the speed test or a settings save came in while the settings were read: wait again.
+                        if (_revision != revision || !QuietNow())
+                        {
+                            _holding = false;
+                            continue;
+                        }
+
+                        model = _due[0].Id;
+                        running = _running = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    if (errors++ == 0)
+                    {
+                        _logger.LogInformation(ex, "Measuring the upscale engines could not start; it tries again");
+                    }
+                    else
+                    {
+                        _logger.LogDebug(ex, "Measuring the upscale engines could not start; it tries again");
+                    }
+
+                    lock (_gate)
+                    {
+                        _holding = false;
+                    }
+
+                    await Task.Delay(Poll * Math.Min(60, errors), stop);
+                    continue;
+                }
+
+                errors = 0;
+                try
+                {
+                    if (await CalibrateAsync(model, options, revision, running.Token))
+                    {
+                        Done(model, revision);
+                    }
                 }
                 catch (OperationCanceledException) when (!stop.IsCancellationRequested)
                 {
-                    _logger.LogDebug("Measuring the upscale engines for {Model} stopped for a reader's page; it runs again later", model);
+                    _logger.LogDebug("Measuring the upscale engines for {Model} stopped for a reader's page or a settings change", model);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogInformation(ex, "Measuring the upscale engines for {Model} failed", model);
-                    Done(model);
+                    Done(model, revision);
                 }
                 finally
                 {
@@ -272,39 +404,37 @@ public sealed class UpscaleCalibration : IDisposable
             lock (_gate)
             {
                 _holding = false;
-                if (stop.IsCancellationRequested)
-                {
-                    _loop = null;
-                }
+                Exit(generation);
             }
         }
     }
 
-    private void Done(UpscaleModelId model)
+    /// <summary>Under the lock: this loop is ending, so the next <see cref="Request"/> starts a new one.</summary>
+    private void Exit(long generation)
     {
-        lock (_gate)
+        if (_loopGeneration == generation)
         {
-            _due.Remove(model);
+            _loop = null;
         }
     }
 
-    /// <summary>Returns once nothing ran in the foreground for <see cref="QuietBefore"/> and no page is running, holding background pages back from then.</summary>
+    /// <summary>The run under <paramref name="revision"/> finished <paramref name="model"/>; a request made since stays.</summary>
+    private void Done(UpscaleModelId model, long revision)
+    {
+        lock (_gate)
+        {
+            _due.RemoveAll(d => d.Id == model && d.Revision <= revision);
+        }
+    }
+
+    /// <summary>Returns once <see cref="QuietNow"/>, holding background pages back from when the foreground is quiet.</summary>
     private async Task WaitForQuietAsync(CancellationToken ct)
     {
         while (true)
         {
-            if (_queue is { HasForegroundWork: true })
-            {
-                lock (_gate)
-                {
-                    _lastForeground = Stopwatch.GetTimestamp();
-                }
-            }
-
             lock (_gate)
             {
-                _holding = Stopwatch.GetElapsedTime(_lastForeground) >= QuietBefore;
-                if (_holding && _queue is not { IsWorking: true })
+                if (QuietNow())
                 {
                     return;
                 }
@@ -314,27 +444,87 @@ public sealed class UpscaleCalibration : IDisposable
         }
     }
 
-    private async Task CalibrateAsync(UpscaleModelId model, UpscaleOptions options, CancellationToken ct)
+    /// <summary>Under the lock: no foreground lease, no reader work for <see cref="QuietBefore"/>, and no page running.</summary>
+    private bool QuietNow()
+    {
+        if (_queue is { HasForegroundWork: true })
+        {
+            _lastForeground = Stopwatch.GetTimestamp();
+        }
+
+        _holding = _foreground == 0 && Stopwatch.GetElapsedTime(_lastForeground) >= QuietBefore;
+        return _holding && _queue is not { IsWorking: true };
+    }
+
+    /// <summary>Stores what the run under <paramref name="revision"/> found, unless a settings save came since. Under the lock.</summary>
+    private bool Publish(long revision, Func<bool> write)
+    {
+        lock (_gate)
+        {
+            return _revision == revision && write();
+        }
+    }
+
+    /// <returns>False when the model must run again: the CPUs changed under it, or a newer revision took over.</returns>
+    private async Task<bool> CalibrateAsync(UpscaleModelId model, UpscaleOptions options, long revision, CancellationToken ct)
     {
         var mode = UpscaleEngines.Mode(_variable, options.CpuEngine);
         if (mode == UpscaleOptions.OnnxRuntimeEngine || !UpscaleEngines.SuitsOpenVino(model)
             || !UpscaleEngines.OpenVinoAvailable(_runtime, _variable)
-            || !_catalog.TryGet(model, out var info) || _pathOf(model) is not { } path)
+            || !_catalog.TryGet(model, out var info) || _pathOf(model) is not { } path || ModelFingerprint.Of(path) is not { } file)
         {
-            return;
+            return true;
+        }
+
+        var threads = options.Threads;
+        var topology = _topology();
+        var cpu = topology.Signature;
+        var candidates = UpscaleEngines.OpenVinoCandidates(info, threads, topology).Reverse().ToList();
+        var known = candidates.All(c => UpscaleEngines.Applies(_state.Probe(UpscaleEngines.ProbeKey(model, c)), file, DateTimeOffset.UtcNow) is not null);
+        if (_state.Calibration(model) is { } existing && UpscaleEngines.IsValid(existing, threads, file, DateTimeOffset.UtcNow)
+            && (existing.RetryAfter is not null || (known && mode == UpscaleOptions.Auto)))
+        {
+            return true;
+        }
+
+        if (known && mode == UpscaleOptions.OpenVinoEngine)
+        {
+            return true;
         }
 
         var clock = Stopwatch.StartNew();
-        var threads = options.Threads;
-        var openVino = UpscaleEngines.OpenVinoCandidates(info, threads, _topology()).Reverse().ToList();
+
+        // A few tiles on ONNX Runtime say how long the page takes, which sizes every probe after them.
+        var sample = await RunAsync(info, path, EngineChoice.OnnxRuntime, threads, 0, half: false, expected: 0, ct,
+            sampleTiles: SampleTiles(threads));
+        if (!SameCpu(cpu))
+        {
+            return false;
+        }
+
+        if (!sample.Passed)
+        {
+            return OrtFailed(model, threads, file, half: false, sample, revision, cpu, ct);
+        }
+
+        var pageSeconds = sample.Output!.SecondsPerTile * sample.Output.PageTiles;
+        var half = pageSeconds > SlowFirstPass.TotalSeconds;
+        var expected = half ? pageSeconds / 2 : pageSeconds;
+
         var alive = new List<EngineChoice>();
-        foreach (var candidate in openVino)
+        foreach (var candidate in candidates)
         {
             var key = UpscaleEngines.ProbeKey(model, candidate);
-            if (_state.Probe(key) is not { } entry)
+            if (UpscaleEngines.Applies(_state.Probe(key), file, DateTimeOffset.UtcNow) is not { } entry)
             {
-                var result = await RunAsync(info, path, candidate, threads, 0, half: false, ct);
-                entry = Store(key, result);
+                var result = await RunAsync(info, path, candidate, threads, 0, half, expected, ct);
+                if (Store(key, result, file, revision, cpu) is not { } stored)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    return false;
+                }
+
+                entry = stored;
                 _logger.LogInformation("Tested upscale engine {Key}: {Outcome}", key,
                     result.Passed ? "passed" : $"{result.Reason} ({result.Detail})");
             }
@@ -347,21 +537,25 @@ public sealed class UpscaleCalibration : IDisposable
 
         if (mode == UpscaleOptions.OpenVinoEngine)
         {
-            return;
+            return true;
         }
 
-        var length = UpscaleEngines.LengthOf(path) ?? 0;
         if (alive.Count == 0)
         {
-            _state.SetCalibration(model, new UpscaleCalibrationEntry(threads, length, UpscaleEngines.OrtKey,
-                new Dictionary<string, double>(), DateTimeOffset.UtcNow));
+            var onOrt = new UpscaleCalibrationEntry(threads, file, UpscaleEngines.OrtKey, new Dictionary<string, double>(),
+                DateTimeOffset.UtcNow, half);
+            if (!Publish(revision, () => _state.SetCalibration(model, onOrt, cpu)))
+            {
+                ct.ThrowIfCancellationRequested();
+                return false;
+            }
+
             _logger.LogInformation("Upscale model {Model} runs on ONNX Runtime: no OpenVINO configuration passed its test", model);
-            return;
+            return true;
         }
 
         List<EngineChoice> order = [EngineChoice.OnnxRuntime, .. alive];
         var rounds = new Dictionary<string, List<double>>();
-        var half = false;
         for (var round = 0; round < 2; round++)
         {
             foreach (var candidate in round == 0 ? order : Enumerable.Reverse(order))
@@ -372,24 +566,25 @@ public sealed class UpscaleCalibration : IDisposable
                     continue;
                 }
 
-                var result = await RunAsync(info, path, candidate, threads, TimedSeconds, half, ct);
-                if (round == 0 && ort && !half && result is { Passed: true, Output: { } first }
-                    && first.FirstPassSeconds > SlowFirstPass.TotalSeconds)
+                var result = await RunAsync(info, path, candidate, threads, TimedSeconds, half, expected, ct);
+                if (!SameCpu(cpu))
                 {
-                    half = true;
-                    result = await RunAsync(info, path, candidate, threads, TimedSeconds, half, ct);
+                    return false;
                 }
 
                 if (!result.Passed)
                 {
                     if (ort)
                     {
-                        _logger.LogInformation("Could not measure upscale model {Model} on ONNX Runtime ({Reason}: {Detail}); it stays there",
-                            model, result.Reason, result.Detail);
-                        return;
+                        return OrtFailed(model, threads, file, half, result, revision, cpu, ct);
                     }
 
-                    Store(UpscaleEngines.ProbeKey(model, candidate), result);
+                    if (Store(UpscaleEngines.ProbeKey(model, candidate), result, file, revision, cpu) is null)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        return false;
+                    }
+
                     alive.Remove(candidate);
                     rounds.Remove(UpscaleEngines.CandidateKey(candidate));
                     _logger.LogInformation("Upscale engine {Key} failed while being measured: {Reason} ({Detail})",
@@ -409,29 +604,99 @@ public sealed class UpscaleCalibration : IDisposable
 
         var means = rounds.Where(r => r.Value.Count == 2).ToDictionary(r => r.Key, r => Math.Round(r.Value.Average(), 2));
         var winner = UpscaleEngines.Winner(means);
-        _state.SetCalibration(model, new UpscaleCalibrationEntry(threads, length, winner, means, DateTimeOffset.UtcNow, half));
+        var calibration = new UpscaleCalibrationEntry(threads, file, winner, means, DateTimeOffset.UtcNow, half);
+        if (!Publish(revision, () => _state.SetCalibration(model, calibration, cpu)))
+        {
+            ct.ThrowIfCancellationRequested();
+            return false;
+        }
+
         _logger.LogInformation(
             "Measured the upscale engines for {Model} at {Threads} threads in {Seconds:F0} s{Half}: {Scores} tiles a second; {Winner} is used",
             model, threads, clock.Elapsed.TotalSeconds, half ? " on half the sample page" : "",
             string.Join(", ", means.Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.Key} {m.Value:F1}"))), winner);
+        return true;
     }
 
-    private UpscaleProbeEntry Store(string key, UpscaleProbeResult result)
+    /// <summary>
+    /// ONNX Runtime itself could not be measured. The model stays on it, and the entry says so until a back-off runs
+    /// out, so the calibration does not start again after every quiet spell.
+    /// </summary>
+    private bool OrtFailed(
+        UpscaleModelId model, int threads, string file, bool half, UpscaleProbeResult result, long revision, string cpu,
+        CancellationToken ct)
     {
-        var entry = new UpscaleProbeEntry(result.Passed, DateTimeOffset.UtcNow, result.Reason, result.Passed ? null : result.Detail);
-        _state.SetProbe(key, entry, result.Output?.OpenVino);
-        return entry;
+        var now = DateTimeOffset.UtcNow;
+        var attempts = (_state.Calibration(model) is { RetryAfter: not null } last && last.Threads == threads && last.Model == file
+            ? last.Attempts
+            : 0) + 1;
+        var retry = now + UpscaleEngines.Backoff(attempts);
+        var entry = new UpscaleCalibrationEntry(threads, file, UpscaleEngines.OrtKey, new Dictionary<string, double>(), now, half,
+            retry, attempts);
+        if (!Publish(revision, () => _state.SetCalibration(model, entry, cpu)))
+        {
+            ct.ThrowIfCancellationRequested();
+            return false;
+        }
+
+        _logger.LogInformation(
+            "Could not measure upscale model {Model} on ONNX Runtime ({Reason}: {Detail}); it stays there and is measured again after {Retry:u}",
+            model, result.Reason, result.Detail, retry);
+        return true;
     }
 
-    private Task<UpscaleProbeResult> RunAsync(
-        UpscaleModelInfo info, string path, EngineChoice choice, int threads, double seconds, bool half, CancellationToken ct)
+    /// <summary>
+    /// Stores a probe's result for this model file and these CPUs. A timeout is not lasting: it is unknown again after
+    /// a back-off. Null when it was dropped (the CPUs changed, or a newer revision took over).
+    /// </summary>
+    private UpscaleProbeEntry? Store(string key, UpscaleProbeResult result, string file, long revision, string cpu)
+    {
+        var now = DateTimeOffset.UtcNow;
+        UpscaleProbeEntry entry;
+        if (result.Reason == UpscaleProbe.TimedOut)
+        {
+            var attempts = (_state.Probe(key) is { Reason: UpscaleProbe.TimedOut } last && last.Model == file ? last.Attempts : 0) + 1;
+            entry = new UpscaleProbeEntry(false, now, UpscaleProbe.TimedOut, result.Detail, file, now + UpscaleEngines.Backoff(attempts),
+                attempts);
+        }
+        else
+        {
+            entry = new UpscaleProbeEntry(result.Passed, now, result.Reason, result.Passed ? null : result.Detail, file);
+        }
+
+        return Publish(revision, () => _state.SetProbe(key, entry, result.Output?.OpenVino, cpu)) ? entry : null;
+    }
+
+    /// <summary>A fresh CPU reading still gives <paramref name="cpu"/>; it also brings the state's reading up to date.</summary>
+    private bool SameCpu(string cpu) => _topology().Signature == cpu;
+
+    private async Task<UpscaleProbeResult> RunAsync(
+        UpscaleModelInfo info, string path, EngineChoice choice, int threads, double seconds, bool half, double expected,
+        CancellationToken ct, int sampleTiles = 0)
     {
         var openVino = choice.Kind == UpscaleEngineKind.OpenVinoCpu;
-        return _probe.RunAsync(new UpscaleProbeRequest(
+        var result = await _probe.RunAsync(new UpscaleProbeRequest(
             openVino ? UpscaleOptions.OpenVinoEngine : UpscaleOptions.OnnxRuntimeEngine,
             info.Id.Value, path, threads, choice.TileSize,
             // ONNX Runtime is timed as the server runs it, on today's plan.
             Square: choice.SquareContext, Streams: choice.Streams, Pinned: choice.Pinned, InFlight: choice.InFlight,
-            Seconds: seconds, Half: half, OpenVinoFolder: openVino ? _runtime.Folder : null), ct);
+            Seconds: seconds, Half: half, OpenVinoFolder: openVino ? _runtime.Folder : null, SampleTiles: sampleTiles,
+            ExpectedSeconds: Math.Round(expected, 2)), ct);
+        // The CPUs as the child ends, so a change while it ran is seen before its result is stored.
+        _topology();
+        return result;
+    }
+
+    private sealed class Lease(UpscaleCalibration owner) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                owner.EndForeground();
+            }
+        }
     }
 }

@@ -127,11 +127,9 @@ public class UpscalingController(
             }
         }
 
-        // Measures the CPU engines for Maki 2x and HQ in the background when this machine has no valid result yet.
-        if (request.Enabled)
-        {
-            calibration?.RequestIfStale(await UpscaleOptions.LoadAsync(settings, ct));
-        }
+        // Measures the CPU engines for Maki 2x and HQ in the background when this machine has no valid result yet. A run
+        // measuring under the old settings, or with the tier now off, stops.
+        calibration?.SettingsSaved(before, await UpscaleOptions.LoadAsync(settings, ct));
 
         queue.Wake();
         prepare?.Nudge();

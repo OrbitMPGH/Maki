@@ -17,6 +17,11 @@ namespace Maki.Api.Services.Upscaling;
 /// <param name="Seconds">How long to time whole passes after the first. 0 times nothing.</param>
 /// <param name="Half">Only the top half of the sample page, for a very slow machine.</param>
 /// <param name="OpenVinoFolder">Where the libraries are; null for <c>openvino/</c> beside the app.</param>
+/// <param name="SampleTiles">
+/// More than 0: only time this many inferred tiles on ONNX Runtime and report seconds a tile and the page's
+/// inferred tiles, a cheap first measurement that sizes the rest.
+/// </param>
+/// <param name="ExpectedSeconds">The parent's estimate of one pass over the page asked for, which sets the child's timeout.</param>
 public sealed record UpscaleProbeRequest(
     string Engine,
     string Model,
@@ -31,7 +36,9 @@ public sealed record UpscaleProbeRequest(
     bool Half = false,
     string Device = "CPU",
     string Kind = UpscaleProbeRequest.RunKind,
-    string? OpenVinoFolder = null)
+    string? OpenVinoFolder = null,
+    int SampleTiles = 0,
+    double ExpectedSeconds = 0)
 {
     public const string RunKind = "run";
 }
@@ -41,6 +48,8 @@ public sealed record UpscaleProbeRequest(
 /// <param name="FirstPassSeconds">The first whole pass, which warms the engine up and is not timed.</param>
 /// <param name="TilesPerSecond">Inferred tiles a second over the passes after the first, when timing was asked for.</param>
 /// <param name="Effective">OpenVINO's properties read back after the compile.</param>
+/// <param name="SecondsPerTile">For a <see cref="UpscaleProbeRequest.SampleTiles"/> request: wall seconds a tile at the request's threads.</param>
+/// <param name="PageTiles">For a <see cref="UpscaleProbeRequest.SampleTiles"/> request: the inferred tiles of the whole sample page.</param>
 public sealed record UpscaleProbeOutput(
     bool Ok,
     string? Reason = null,
@@ -51,7 +60,9 @@ public sealed record UpscaleProbeOutput(
     int Tiles = 0,
     int Passes = 0,
     string? OpenVino = null,
-    IReadOnlyDictionary<string, string>? Effective = null);
+    IReadOnlyDictionary<string, string>? Effective = null,
+    double SecondsPerTile = 0,
+    int PageTiles = 0);
 
 /// <param name="Reason">Null when passed, else one of the <see cref="UpscaleProbe"/> reason codes.</param>
 /// <param name="Detail">What the child said, or its exit code, for a log line.</param>
@@ -121,9 +132,15 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     /// <summary>Called with each child once it started. Tests only.</summary>
     internal Action<Process>? Started { get; set; }
 
-    /// <summary>How long a child may take: 60 s plus the request's timed seconds. Tests replace it.</summary>
-    internal Func<UpscaleProbeRequest, TimeSpan> TimeoutOf { get; set; } =
-        static request => BaseTimeout + TimeSpan.FromSeconds(Math.Max(0, request.Seconds));
+    /// <summary>How long a child may take (<see cref="DefaultTimeout"/>). Tests replace it.</summary>
+    internal Func<UpscaleProbeRequest, TimeSpan> TimeoutOf { get; set; } = DefaultTimeout;
+
+    /// <summary>
+    /// 60 s, plus the timed seconds, plus four passes at the parent's estimate: a reference pass, the engine's own,
+    /// and the last timed pass running over.
+    /// </summary>
+    internal static TimeSpan DefaultTimeout(UpscaleProbeRequest request) =>
+        BaseTimeout + TimeSpan.FromSeconds(Math.Max(0, request.Seconds) + 4 * Math.Max(0, request.ExpectedSeconds));
 
     public async Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct)
     {
@@ -140,14 +157,15 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
 
     private async Task<UpscaleProbeResult> RunOneAsync(UpscaleProbeRequest request, CancellationToken ct)
     {
-        var start = StartInfo();
-        if (start is null)
+        var command = _executable is not null
+            ? (_executable, _prefix)
+            : DefaultCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()?.Location);
+        if (command is not { } found)
         {
             return UpscaleProbeResult.Fail(Failed, "the running executable is unknown");
         }
 
-        start.ArgumentList.Add(Argument);
-        start.ArgumentList.Add(JsonSerializer.Serialize(request, Json));
+        var start = StartInfo(found.Executable, found.Prefix, request);
         var clock = Stopwatch.StartNew();
         using var process = new Process { StartInfo = start };
         try
@@ -161,6 +179,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
 
         var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
         var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        PreferForOom(process);
         Started?.Invoke(process);
         using var timeout = new CancellationTokenSource(TimeoutOf(request));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
@@ -179,10 +198,16 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
 
         var output = await Read(stdout);
         var error = await Read(stderr);
-        var parsed = Parse(output);
         var code = process.ExitCode;
         _logger.LogDebug("An upscale probe ({Engine}, {Model}) exited with {Code} after {Seconds:F1} s: {Output} {Error}",
             request.Engine, request.Model, code, clock.Elapsed.TotalSeconds, LastLine(output), LastLine(error));
+        return Interpret(code, output, error);
+    }
+
+    /// <summary>What a child that exited with <paramref name="code"/> and wrote <paramref name="output"/> means.</summary>
+    internal static UpscaleProbeResult Interpret(int code, string output, string error)
+    {
+        var parsed = Parse(output);
         return code switch
         {
             ExitPassed when parsed is { Ok: true } => new UpscaleProbeResult(true, null, parsed, null),
@@ -194,14 +219,27 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         };
     }
 
-    private ProcessStartInfo? StartInfo()
+    /// <summary>
+    /// How to start this program again: its own executable (the apphost), or under <c>dotnet</c> the host with the entry
+    /// assembly first. Null when either is unknown.
+    /// </summary>
+    internal static (string Executable, IReadOnlyList<string> Prefix)? DefaultCommand(string? processPath, string? entryAssembly)
     {
-        var executable = _executable ?? Environment.ProcessPath;
-        if (executable is null)
+        if (string.IsNullOrEmpty(processPath))
         {
             return null;
         }
 
+        if (!Path.GetFileNameWithoutExtension(processPath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            return (processPath, []);
+        }
+
+        return string.IsNullOrEmpty(entryAssembly) ? null : (processPath, [entryAssembly]);
+    }
+
+    internal static ProcessStartInfo StartInfo(string executable, IReadOnlyList<string> prefix, UpscaleProbeRequest request)
+    {
         var start = new ProcessStartInfo(executable)
         {
             RedirectStandardOutput = true,
@@ -209,22 +247,34 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var argument in _prefix)
+        foreach (var argument in prefix)
         {
             start.ArgumentList.Add(argument);
         }
 
-        if (_executable is null && Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-        {
-            if (Assembly.GetEntryAssembly()?.Location is not { Length: > 0 } entry)
-            {
-                return null;
-            }
+        start.ArgumentList.Add(Argument);
+        start.ArgumentList.Add(JsonSerializer.Serialize(request, Json));
+        return start;
+    }
 
-            start.ArgumentList.Add(entry);
+    /// <summary>
+    /// Under a tight container memory limit the kernel should kill the child, not the server. Raising a process's own
+    /// child's score needs no privilege; a child that already exited, or a kernel without the file, changes nothing.
+    /// </summary>
+    private static void PreferForOom(Process process)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
         }
 
-        return start;
+        try
+        {
+            File.WriteAllText($"/proc/{process.Id}/oom_score_adj", "1000");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+        }
     }
 
     private static void Kill(Process process)
@@ -254,21 +304,30 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     private static string? LastLine(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
 
+    /// <summary>The last line that is a JSON result, so anything a library prints after it changes nothing.</summary>
     internal static UpscaleProbeOutput? Parse(string stdout)
     {
-        if (LastLine(stdout) is not { } line)
+        var lines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = lines.Length - 1; i >= 0; i--)
         {
-            return null;
+            if (!lines[i].StartsWith('{'))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (JsonSerializer.Deserialize<UpscaleProbeOutput>(lines[i], Json) is { } output)
+                {
+                    return output;
+                }
+            }
+            catch (JsonException)
+            {
+            }
         }
 
-        try
-        {
-            return JsonSerializer.Deserialize<UpscaleProbeOutput>(line, Json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        return null;
     }
 
     public void Dispose() => _one.Dispose();
@@ -315,6 +374,10 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         var luma = source.Bands == 1 || UpscalePixels.IsExactGrey(source.Pixels);
         var openVino = string.Equals(request.Engine, UpscaleOptions.OpenVinoEngine, StringComparison.OrdinalIgnoreCase);
         var plan = EngineChoice.OnnxRuntime with { TileSize = request.TileSize, SquareContext = request.Square };
+        if (request.SampleTiles > 0)
+        {
+            return Sample(info, request, source, luma, plan);
+        }
 
         // Every inferred tile once on ONNX Runtime, as the server runs it: the reference, and for ONNX Runtime the warm-up.
         var reference = new Pass();
@@ -363,6 +426,61 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         // Each page freed its requests; disposing the upscaler freed the compile and the parsed model. The core goes last.
         runtime.ReleaseCoreIfUnused();
         return runtime.HasCore ? result with { Ok = false, Reason = Failed, Error = "OpenVINO's core was still held" } : result;
+    }
+
+    /// <summary>
+    /// The first <see cref="UpscaleProbeRequest.SampleTiles"/> inferred tiles on ONNX Runtime, timed from the first
+    /// worker's start (the session load is left out), and the page's inferred tiles to scale them by.
+    /// </summary>
+    private static UpscaleProbeOutput Sample(UpscaleModelInfo info, UpscaleProbeRequest request, Raster source, bool luma, EngineChoice plan)
+    {
+        var pass = new Pass();
+        using var ort = Upscaler(info, request.Path, plan, null, pass);
+        var total = ort.InferredTiles(source, info, plan);
+        var wanted = Math.Min(total, request.SampleTiles);
+        if (wanted == 0)
+        {
+            return new UpscaleProbeOutput(true, PageTiles: 0);
+        }
+
+        using var enough = new CancellationTokenSource();
+        var clock = new Stopwatch();
+        var done = 0;
+        var elapsed = 0d;
+        ort.WorkerStarted = _ =>
+        {
+            if (!clock.IsRunning)
+            {
+                clock.Start();
+            }
+        };
+        ort.TileSkipped = _ => pass.Skipped++;
+        ort.TileCompleted = _ =>
+        {
+            pass.Completed++;
+            if (pass.Completed - pass.Skipped == wanted)
+            {
+                done = wanted;
+                elapsed = clock.Elapsed.TotalSeconds;
+                enough.Cancel();
+            }
+        };
+        try
+        {
+            ort.Run(source, info, request.Threads, luma, enough.Token);
+        }
+        catch (OperationCanceledException) when (enough.IsCancellationRequested)
+        {
+        }
+
+        if (done == 0)
+        {
+            done = pass.Completed - pass.Skipped;
+            elapsed = clock.Elapsed.TotalSeconds;
+        }
+
+        return new UpscaleProbeOutput(true, SecondsPerTile: Math.Round(elapsed / Math.Max(1, done), 6), Tiles: done, Passes: 1,
+            PageTiles: total);
     }
 
     private static OnnxPageUpscaler Upscaler(

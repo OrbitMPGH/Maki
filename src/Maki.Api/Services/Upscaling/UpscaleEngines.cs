@@ -12,12 +12,14 @@ namespace Maki.Api.Services.Upscaling;
 /// <list type="bullet">
 /// <item><c>onnxruntime</c> (the <c>cpuengine</c> setting or <c>MAKI_UPSCALE_ENGINE</c>, which wins) never loads OpenVINO.</item>
 /// <item><c>openvino</c> takes the first of pinned (only with the whole machine) and unpinned whose probe passed.</item>
-/// <item><c>auto</c> takes the calibration's winner while it is valid for the threads and the model file.</item>
+/// <item><c>auto</c> takes the calibration's winner while it is valid for the threads and the model file, among the
+/// candidates whose probe passed on that file.</item>
 /// </list>
 ///
-/// No OpenVINO configuration loads in the server before a child process ran it (<see cref="UpscaleProbe"/>). One that
-/// throws in the server anyway is marked <see cref="UpscaleEngineState.FailedAtRuntime"/> and skipped from then on, and
-/// the tripwire marks one the server died on.
+/// No OpenVINO configuration loads in the server before a child process ran it on the same model file
+/// (<see cref="UpscaleProbe"/>), which <see cref="MayLoad"/> checks again at load. One that throws in the server anyway
+/// is marked <see cref="UpscaleEngineState.FailedAtRuntime"/> and skipped from then on, and the tripwire
+/// (<see cref="Arm"/>) marks one the server died on.
 /// </summary>
 public sealed class UpscaleEngines
 {
@@ -30,33 +32,45 @@ public sealed class UpscaleEngines
     private readonly ILogger<UpscaleEngines> _logger;
     private readonly string? _variable;
     private readonly Func<CpuTopology.Snapshot> _topology;
+    private readonly Func<CpuTopology.Snapshot> _freshTopology;
     private readonly UpscaleEngineState? _state;
     private readonly UpscaleCalibration? _calibration;
-    private readonly Func<UpscaleModelInfo, long?> _modelLength;
-    private readonly ConcurrentDictionary<string, bool> _confirmed = new();
+    private readonly Func<UpscaleModelInfo, string?> _modelPath;
+    private readonly ConcurrentDictionary<(string Key, string? Model), bool> _confirmed = new();
     private readonly ConcurrentDictionary<string, bool> _failed = new();
+    private readonly Lock _tripwire = new();
+    private readonly Dictionary<string, int> _armed = [];
+    private int _tripwireUnsaved;
 
     public UpscaleEngines(
         OpenVinoRuntime runtime, UpscaleEngineState state, UpscaleCalibration calibration, UpscaleModelStore store,
         ILogger<UpscaleEngines> logger)
         : this(runtime, logger, Environment.GetEnvironmentVariable(EngineVariable), null, state, calibration,
-            info => LengthOf(store.PathOf(info.Id)))
+            info => store.PathOf(info.Id))
     {
     }
 
     /// <param name="engine">The <see cref="EngineVariable"/> value.</param>
+    /// <param name="topology">The CPU reading <see cref="Choose"/> uses; <see cref="CpuTopology.Current"/> when null.</param>
     /// <param name="state">Null turns probing off: OpenVINO configurations are trusted unprobed and nothing is stored. Tests only.</param>
+    /// <param name="modelPath">Where a model's file is, for its <see cref="ModelFingerprint"/>.</param>
+    /// <param name="freshTopology">
+    /// A new CPU reading for loading a pinned configuration; <see cref="CpuTopology.Refresh"/>, or <paramref name="topology"/>
+    /// when that was given.
+    /// </param>
     internal UpscaleEngines(
         OpenVinoRuntime runtime, ILogger<UpscaleEngines> logger, string? engine, Func<CpuTopology.Snapshot>? topology = null,
-        UpscaleEngineState? state = null, UpscaleCalibration? calibration = null, Func<UpscaleModelInfo, long?>? modelLength = null)
+        UpscaleEngineState? state = null, UpscaleCalibration? calibration = null, Func<UpscaleModelInfo, string?>? modelPath = null,
+        Func<CpuTopology.Snapshot>? freshTopology = null)
     {
         _runtime = runtime;
         _logger = logger;
         _variable = ParseVariable(engine);
         _topology = topology ?? (static () => CpuTopology.Current);
+        _freshTopology = freshTopology ?? topology ?? CpuTopology.Refresh;
         _state = state;
         _calibration = calibration;
-        _modelLength = modelLength ?? (static _ => null);
+        _modelPath = modelPath ?? (static _ => null);
     }
 
     /// <summary><c>onnxruntime</c> or <c>openvino</c> from <see cref="EngineVariable"/>, or null when unset or anything else.</summary>
@@ -73,18 +87,6 @@ public sealed class UpscaleEngines
 
     /// <summary>The models OpenVINO's CPU engine was measured on.</summary>
     internal static bool SuitsOpenVino(UpscaleModelId id) => id == UpscaleModelId.Maki2x || id == UpscaleModelId.Maki2xHq;
-
-    internal static long? LengthOf(string path)
-    {
-        try
-        {
-            return new FileInfo(path).Length;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>One probe's key: engine, model, streams and pinning, such as <c>ovcpu|maki-2x|s8|pin</c>.</summary>
     internal static string ProbeKey(UpscaleModelId id, EngineChoice choice) =>
@@ -116,7 +118,7 @@ public sealed class UpscaleEngines
 
     /// <summary>
     /// The highest score, except that OpenVINO must beat ONNX Runtime by 5%: it costs memory, so a tie goes to
-    /// ONNX Runtime. Between OpenVINO candidates the higher wins outright.
+    /// ONNX Runtime. Between OpenVINO candidates the higher wins outright. No scores at all is ONNX Runtime.
     /// </summary>
     internal static string Winner(IReadOnlyDictionary<string, double> scores)
     {
@@ -125,6 +127,25 @@ public sealed class UpscaleEngines
             .FirstOrDefault();
         return best is { } b && b.Value > 0 && b.Value >= ort * 1.05 ? b.Key : OrtKey;
     }
+
+    /// <summary>
+    /// A stored probe as it applies to the model file <paramref name="model"/> now: null (unknown) when there is
+    /// none, it ran another file, or the back-off of a failure that was not lasting has run out.
+    /// </summary>
+    internal static UpscaleProbeEntry? Applies(UpscaleProbeEntry? entry, string model, DateTimeOffset now) =>
+        entry is null || entry.Model != model || entry.RetryAfter <= now ? null : entry;
+
+    /// <summary>Whether a calibration holds for these threads and this model file, and any back-off it carries has not run out.</summary>
+    internal static bool IsValid(UpscaleCalibrationEntry entry, int threads, string? model, DateTimeOffset now) =>
+        entry.Threads == threads && model is not null && entry.Model == model && !(entry.RetryAfter <= now);
+
+    /// <summary>
+    /// How long a failure that is not lasting (a timeout, or ONNX Runtime itself not measured) waits before it is tried
+    /// again: an hour, then four times as long each time in a row, at most a week.
+    /// </summary>
+    internal static TimeSpan Backoff(int attempts) => TimeSpan.FromHours(Math.Min(168, Math.Pow(4, Math.Max(0, attempts - 1))));
+
+    internal string? Fingerprint(UpscaleModelInfo info) => ModelFingerprint.Of(_modelPath(info));
 
     internal EngineChoice Choose(UpscaleModelInfo info, int threads, string? cpuEngine = null)
     {
@@ -146,12 +167,23 @@ public sealed class UpscaleEngines
             return mode == UpscaleOptions.OpenVinoEngine && candidates.Count > 0 ? candidates[0] : EngineChoice.OnnxRuntime;
         }
 
+        // A file that cannot be read cannot be loaded either; there is nothing to measure.
+        if (Fingerprint(info) is not { } model)
+        {
+            return EngineChoice.OnnxRuntime;
+        }
+
+        var view = _state.Snapshot();
+        var now = DateTimeOffset.UtcNow;
+        var calibration = view.Calibration.GetValueOrDefault(info.Id.Value) is { } entry && IsValid(entry, threads, model, now)
+            ? entry
+            : null;
         if (mode == UpscaleOptions.OpenVinoEngine)
         {
             var unknown = false;
             foreach (var candidate in candidates)
             {
-                var probe = _state.Probe(ProbeKey(info.Id, candidate));
+                var probe = Applies(view.Probes.GetValueOrDefault(ProbeKey(info.Id, candidate)), model, now);
                 if (probe is { Ok: true })
                 {
                     return candidate;
@@ -160,7 +192,8 @@ public sealed class UpscaleEngines
                 unknown |= probe is null;
             }
 
-            if (unknown)
+            // ONNX Runtime could not even be measured lately: the probes wait for the same back-off.
+            if (unknown && calibration?.RetryAfter is null)
             {
                 _calibration?.Request(info.Id);
             }
@@ -168,36 +201,59 @@ public sealed class UpscaleEngines
             return EngineChoice.OnnxRuntime;
         }
 
-        if (Calibrated(info, threads, candidates) is { } winner)
+        if (calibration is null)
         {
-            return winner;
-        }
-
-        _calibration?.Request(info.Id);
-        return EngineChoice.OnnxRuntime;
-    }
-
-    /// <summary>
-    /// The calibration's winner among <paramref name="candidates"/>, or null when this model has no calibration valid
-    /// for these threads and this model file. A winner that failed since gives way to the next best.
-    /// </summary>
-    private EngineChoice? Calibrated(UpscaleModelInfo info, int threads, IReadOnlyList<EngineChoice> candidates)
-    {
-        if (_state!.Calibration(info.Id) is not { } entry || !IsValid(entry, threads, _modelLength(info)))
-        {
-            return null;
+            _calibration?.Request(info.Id);
+            return EngineChoice.OnnxRuntime;
         }
 
         var byKey = candidates.ToDictionary(CandidateKey);
-        var scores = entry.TilesPerSecond
-            .Where(s => s.Key == OrtKey || (byKey.TryGetValue(s.Key, out var c) && _state.Probe(ProbeKey(info.Id, c)) is not { Ok: false }))
+        var scores = calibration.TilesPerSecond
+            .Where(s => s.Key == OrtKey
+                || (byKey.TryGetValue(s.Key, out var c)
+                    && Applies(view.Probes.GetValueOrDefault(ProbeKey(info.Id, c)), model, now) is { Ok: true }))
             .ToDictionary(s => s.Key, s => s.Value);
-        var winner = scores.Count == 0 ? entry.Winner : Winner(scores);
-        return winner == OrtKey ? EngineChoice.OnnxRuntime : byKey.GetValueOrDefault(winner) ?? EngineChoice.OnnxRuntime;
+        return byKey.GetValueOrDefault(Winner(scores)) ?? EngineChoice.OnnxRuntime;
     }
 
-    internal static bool IsValid(UpscaleCalibrationEntry entry, int threads, long? modelLength) =>
-        entry.Threads == threads && (modelLength is null || entry.ModelLength == modelLength);
+    /// <summary>
+    /// Checked as the server loads <paramref name="choice"/> from <paramref name="path"/>: a pinned configuration
+    /// still has the whole machine (a fresh CPU reading, not the cached one), and the probe that passed it ran this
+    /// very file. False means ONNX Runtime runs the page instead; nothing is marked failed.
+    /// </summary>
+    internal bool MayLoad(UpscaleModelInfo info, EngineChoice choice, string path)
+    {
+        if (choice.Kind != UpscaleEngineKind.OpenVinoCpu)
+        {
+            return true;
+        }
+
+        if (choice.Pinned && _freshTopology() is { MayPin: false } fresh)
+        {
+            _logger.LogInformation("Upscale engine {Key} is not loaded: this process no longer has the whole machine ({Detail})",
+                ProbeKey(info.Id, choice), fresh.Detail);
+            return false;
+        }
+
+        if (_state is null)
+        {
+            return true;
+        }
+
+        var model = ModelFingerprint.Of(path);
+        if (model is not null && Applies(_state.Probe(ProbeKey(info.Id, choice)), model, DateTimeOffset.UtcNow) is { Ok: true })
+        {
+            return true;
+        }
+
+        _logger.LogDebug("Upscale engine {Key} is not loaded: no probe passed on the model file it would load", ProbeKey(info.Id, choice));
+        if (model is not null)
+        {
+            _calibration?.Request(info.Id);
+        }
+
+        return false;
+    }
 
     internal TileModel Load(UpscaleModelInfo info, EngineChoice choice, string path)
     {
@@ -209,24 +265,90 @@ public sealed class UpscaleEngines
         return OpenVinoTileModel.Load(_runtime, path, info, choice, _logger);
     }
 
-    /// <summary>
-    /// The tripwire, before the server loads <paramref name="choice"/>: until a page completes on it in this process,
-    /// the state file says it is loading, so a restart after a native crash finds the entry and marks it.
-    /// </summary>
-    internal void Loading(UpscaleModelInfo info, EngineChoice choice)
+    /// <summary>What <see cref="Arm"/> did.</summary>
+    internal enum Tripwire
     {
-        if (choice.Kind == UpscaleEngineKind.OpenVinoCpu && _state is not null && !_confirmed.ContainsKey(ProbeKey(info.Id, choice)))
+        /// <summary>Nothing to guard: not OpenVINO, no state, or a page already ran on it in this process.</summary>
+        None,
+
+        /// <summary>The entry is written; <see cref="Disarm"/> must follow.</summary>
+        Armed,
+
+        /// <summary>The entry could not be saved, so OpenVINO must not be entered: the page runs on ONNX Runtime.</summary>
+        Unsaved,
+    }
+
+    /// <summary>
+    /// The tripwire, before a page loads or runs <paramref name="choice"/> while no page has run an inference on it in
+    /// this process: the state file says it is loading, so a restart after a native crash finds the entry and marks it.
+    /// </summary>
+    internal Tripwire Arm(UpscaleModelInfo info, EngineChoice choice)
+    {
+        if (choice.Kind != UpscaleEngineKind.OpenVinoCpu || _state is null)
         {
-            _state.BeginLoading(ProbeKey(info.Id, choice));
+            return Tripwire.None;
+        }
+
+        var key = ProbeKey(info.Id, choice);
+        var model = Fingerprint(info);
+        if (_confirmed.ContainsKey((key, model)))
+        {
+            return Tripwire.None;
+        }
+
+        lock (_tripwire)
+        {
+            if (_armed.TryGetValue(key, out var pages))
+            {
+                _armed[key] = pages + 1;
+                return Tripwire.Armed;
+            }
+
+            if (!_state.BeginLoading(key, model))
+            {
+                if (Interlocked.Exchange(ref _tripwireUnsaved, 1) == 0)
+                {
+                    _logger.LogInformation(
+                        "Upscale engine {Key} was not loaded because its crash marker could not be saved; pages run on ONNX Runtime until it can",
+                        key);
+                }
+
+                return Tripwire.Unsaved;
+            }
+
+            _armed[key] = 1;
+            return Tripwire.Armed;
         }
     }
 
-    /// <summary>A page finished on <paramref name="choice"/>: the first one in this process clears the tripwire.</summary>
-    internal void PageDone(UpscaleModelInfo info, EngineChoice choice)
+    /// <summary>
+    /// The page that <see cref="Arm"/> guarded ended without taking the process down. The entry goes once no other
+    /// page holds it. <paramref name="inferred"/> (an inference ran on OpenVINO) confirms the configuration, so later
+    /// pages in this process need no entry.
+    /// </summary>
+    internal void Disarm(UpscaleModelInfo info, EngineChoice choice, bool inferred)
     {
-        if (choice.Kind == UpscaleEngineKind.OpenVinoCpu && _state is not null && _confirmed.TryAdd(ProbeKey(info.Id, choice), true))
+        var key = ProbeKey(info.Id, choice);
+        if (inferred)
         {
-            _state.EndLoading(ProbeKey(info.Id, choice));
+            _confirmed.TryAdd((key, Fingerprint(info)), true);
+        }
+
+        lock (_tripwire)
+        {
+            if (!_armed.TryGetValue(key, out var pages))
+            {
+                return;
+            }
+
+            if (pages > 1)
+            {
+                _armed[key] = pages - 1;
+                return;
+            }
+
+            _armed.Remove(key);
+            _state?.EndLoading(key);
         }
     }
 
@@ -248,13 +370,16 @@ public sealed class UpscaleEngines
             _logger.LogInformation(error, "Upscale engine {Key} failed in the server and is not used again; the page runs on the next engine", key);
         }
 
-        _state?.SetProbe(key, new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleEngineState.FailedAtRuntime, error.Message));
-        _state?.EndLoading(key);
+        _state?.SetProbe(key, new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleEngineState.FailedAtRuntime, error.Message,
+            Fingerprint(info)));
         return true;
     }
 
-    /// <summary>A foreground page is starting: a running calibration stops and is due again.</summary>
-    internal void ForegroundPage() => _calibration?.Preempt();
+    /// <summary>
+    /// A foreground page is starting: a running calibration stops and is due again, and none starts until the
+    /// returned lease is disposed and the server has been quiet a while.
+    /// </summary>
+    internal IDisposable? ForegroundPage() => _calibration?.BeginForeground();
 
     /// <summary>Frees OpenVINO's core once no model holds it.</summary>
     internal void ReleaseCoreIfUnused() => _runtime.ReleaseCoreIfUnused();

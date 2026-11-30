@@ -20,7 +20,7 @@ public sealed class UpscaleEngineStateTests : IDisposable
     private UpscaleEngineState New() => new(FilePath, () => _openVino, () => _cpu, _log);
 
     private static UpscaleCalibrationEntry Calibration() =>
-        new(4, 1234, "ovcpu|s4|pin", new Dictionary<string, double> { ["ort"] = 100, ["ovcpu|s4|pin"] = 140 }, DateTimeOffset.UtcNow);
+        new(4, "abc123", "ovcpu|s4|pin", new Dictionary<string, double> { ["ort"] = 100, ["ovcpu|s4|pin"] = 140 }, DateTimeOffset.UtcNow);
 
     [Fact]
     public void Probes_and_calibrations_survive_a_restart()
@@ -35,7 +35,7 @@ public sealed class UpscaleEngineStateTests : IDisposable
         Assert.True(again.Probe(Key)!.Ok);
         Assert.Equal((false, UpscaleProbe.Crashed), (again.Probe("ovcpu|maki-2x|s4|nopin")!.Ok, again.Probe("ovcpu|maki-2x|s4|nopin")!.Reason));
         var calibration = again.Calibration(UpscaleModelId.Maki2x)!;
-        Assert.Equal((4, 1234L, "ovcpu|s4|pin", 140d), (calibration.Threads, calibration.ModelLength, calibration.Winner,
+        Assert.Equal((4, "abc123", "ovcpu|s4|pin", 140d), (calibration.Threads, calibration.Model, calibration.Winner,
             calibration.TilesPerSecond["ovcpu|s4|pin"]));
         Assert.Null(again.Calibration(UpscaleModelId.Maki2xHq));
         Assert.Equal("2026.4.1-22982", again.OpenVinoBuild);
@@ -128,6 +128,72 @@ public sealed class UpscaleEngineStateTests : IDisposable
         Assert.Empty(JsonNode.Parse(File.ReadAllText(FilePath))!["loading"]!.AsArray());
         Assert.Null(New().Probe(Key));
         Assert.Empty(_log.Entries);
+    }
+
+    [Fact]
+    public void A_restart_after_a_clean_shutdown_does_not_read_its_entry_as_a_crash()
+    {
+        var state = New();
+        state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+        Assert.True(state.BeginLoading(Key));
+        Assert.Single(JsonNode.Parse(File.ReadAllText(FilePath))!["loading"]!.AsArray());
+
+        state.Dispose();
+
+        Assert.Empty(JsonNode.Parse(File.ReadAllText(FilePath))!["loading"]!.AsArray());
+        Assert.True(New().Probe(Key)!.Ok);
+        Assert.Empty(_log.Entries);
+    }
+
+    [Fact]
+    public void Disposing_a_state_that_was_never_read_touches_nothing()
+    {
+        New().Dispose();
+
+        Assert.False(Directory.Exists(_dir));
+    }
+
+    [Fact]
+    public void A_tripwire_that_cannot_be_saved_says_so_and_is_not_kept()
+    {
+        var state = New();
+        state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+        Directory.CreateDirectory(FilePath + ".tmp");
+
+        Assert.False(state.BeginLoading(Key));
+
+        Directory.Delete(FilePath + ".tmp");
+        state.SetProbe("other", new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+        Assert.Empty(JsonNode.Parse(File.ReadAllText(FilePath))!["loading"]!.AsArray());
+    }
+
+    [Fact]
+    public void A_result_taken_under_other_cpus_is_dropped()
+    {
+        var state = New();
+        var before = _cpu;
+        _cpu = "Test CPU | 0-3 | max";
+
+        Assert.False(state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow), cpu: before));
+        Assert.False(state.SetCalibration(UpscaleModelId.Maki2x, Calibration(), cpu: before));
+
+        Assert.Null(state.Probe(Key));
+        Assert.Null(state.Calibration(UpscaleModelId.Maki2x));
+        Assert.True(state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow), cpu: _cpu));
+    }
+
+    [Fact]
+    public void A_crash_entry_keeps_the_model_file_it_was_loading()
+    {
+        New().SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: "abc123"));
+        var json = JsonNode.Parse(File.ReadAllText(FilePath))!;
+        json["loading"] = new JsonArray(new JsonObject
+        {
+            ["key"] = Key, ["pid"] = 1, ["process"] = "dead", ["at"] = "2026-11-30T10:00:00+00:00", ["model"] = "abc123",
+        });
+        File.WriteAllText(FilePath, json.ToJsonString());
+
+        Assert.Equal((UpscaleEngineState.CrashedServer, "abc123"), (New().Probe(Key)!.Reason, New().Probe(Key)!.Model));
     }
 
     [Fact]

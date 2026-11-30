@@ -7,8 +7,9 @@ using Xunit.Abstractions;
 namespace Maki.Api.Tests.Upscaling;
 
 /// <summary>
-/// The probe child, started for real from the built <c>Maki.Api</c> in the test output (<see cref="ProbeChildFactAttribute"/>
-/// skips without it), and the child's entry point run in process.
+/// The probe child, started for real from the built <c>Maki.Api</c> in the test output (the project reference puts it
+/// there, so the plain ONNX Runtime runs never skip; the rest skip without it, <see cref="ProbeChildFactAttribute"/>),
+/// the child's entry point run in process, and how the parent reads a child and builds its command line.
 /// </summary>
 public sealed class UpscaleProbeTests(ITestOutputHelper output)
 {
@@ -62,7 +63,83 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
         Assert.Equal((false, UpscaleProbe.Failed), (UpscaleProbe.Parse(writer.ToString())!.Ok, UpscaleProbe.Parse(writer.ToString())!.Reason));
     }
 
-    [ProbeChildFact]
+    [Fact]
+    public void A_sample_request_times_a_few_tiles_and_counts_the_page()
+    {
+        var writer = new StringWriter();
+
+        var code = UpscaleProbe.RunChild(JsonSerializer.Serialize(Ort() with { SampleTiles = 6 }, UpscaleProbe.Json), writer);
+
+        var result = UpscaleProbe.Parse(writer.ToString())!;
+        output.WriteLine(writer.ToString());
+        Assert.Equal((0, true, 6), (code, result.Ok, result.Tiles));
+        Assert.True(result.SecondsPerTile > 0);
+        Assert.True(result.PageTiles > 6);
+    }
+
+    [Fact]
+    public void Output_after_the_json_line_does_not_hide_it()
+    {
+        var stdout = "loading plugins\n{\"ok\":true,\"tiles\":12}\n[ WARN ] something a library printed at exit\n\n";
+
+        var parsed = UpscaleProbe.Parse(stdout);
+
+        Assert.Equal((true, 12), (parsed!.Ok, parsed.Tiles));
+        Assert.Null(UpscaleProbe.Parse("no json here\n{ not json either"));
+    }
+
+    [Theory]
+    [InlineData(0, "{\"ok\":true}", true, null)]
+    [InlineData(2, "{\"ok\":false,\"reason\":\"wrongOutput\",\"maxDifference\":9}", false, UpscaleProbe.WrongOutput)]
+    [InlineData(1, "{\"ok\":false,\"reason\":\"failed\",\"error\":\"boom\"}", false, UpscaleProbe.Failed)]
+    [InlineData(0, "{\"ok\":false,\"reason\":\"failed\",\"error\":\"boom\"}", false, UpscaleProbe.Failed)]
+    [InlineData(1, "", false, UpscaleProbe.Failed)]
+    [InlineData(2, "", false, UpscaleProbe.Crashed)]
+    [InlineData(134, "", false, UpscaleProbe.Crashed)]
+    [InlineData(-1, "{\"ok\":true}", false, UpscaleProbe.Crashed)]
+    public void An_exit_code_and_its_line_map_to_a_reason(int code, string stdout, bool passed, string? reason)
+    {
+        var result = UpscaleProbe.Interpret(code, stdout + "\ntrailing noise\n", "an error line");
+
+        Assert.Equal((passed, reason), (result.Passed, result.Reason));
+        if (reason == UpscaleProbe.WrongOutput)
+        {
+            Assert.Contains("9 levels", result.Detail, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_default_command_is_the_apphost_or_dotnet_with_the_entry_assembly()
+    {
+        var host = Path.Combine("app", OperatingSystem.IsWindows() ? "Maki.Api.exe" : "Maki.Api");
+        var dotnet = Path.Combine("usr", "share", "dotnet", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        var entry = Path.Combine("app", "Maki.Api.dll");
+
+        var apphost = UpscaleProbe.DefaultCommand(host, entry)!.Value;
+        Assert.Equal(host, apphost.Executable);
+        Assert.Empty(apphost.Prefix);
+        var underDotnet = UpscaleProbe.DefaultCommand(dotnet, entry)!.Value;
+        Assert.Equal(dotnet, underDotnet.Executable);
+        Assert.Equal([entry], underDotnet.Prefix);
+        Assert.Null(UpscaleProbe.DefaultCommand(dotnet, null));
+        Assert.Null(UpscaleProbe.DefaultCommand(null, entry));
+
+        var start = UpscaleProbe.StartInfo(dotnet, [entry], Ort());
+        Assert.Equal(dotnet, start.FileName);
+        Assert.Equal([entry, UpscaleProbe.Argument], start.ArgumentList.Take(2));
+        Assert.Equal("maki-2x", JsonSerializer.Deserialize<UpscaleProbeRequest>(start.ArgumentList[2], UpscaleProbe.Json)!.Model);
+        Assert.Equal(3, start.ArgumentList.Count);
+    }
+
+    [Fact]
+    public void A_child_is_given_time_for_the_work_it_was_asked_for()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(60), UpscaleProbe.DefaultTimeout(Ort()));
+        Assert.Equal(TimeSpan.FromSeconds(60 + 2 + 40), UpscaleProbe.DefaultTimeout(Ort(seconds: 2) with { ExpectedSeconds = 10 }));
+    }
+
+    /// <summary>Maki.Api is referenced by the test project, so its build is always here: this one never skips.</summary>
+    [Fact]
     public async Task An_onnx_runtime_run_passes_and_reports_tiles_a_second()
     {
         using var probe = Probe();
@@ -73,6 +150,25 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
         Assert.True(result.Passed, result.Detail);
         Assert.True(result.Output!.TilesPerSecond > 0);
         Assert.True(result.Output.Passes >= 1);
+    }
+
+    /// <summary>The way the server starts itself under <c>dotnet Maki.Api.dll</c>: the host with the assembly first.</summary>
+    [Fact]
+    public async Task A_child_started_as_dotnet_with_the_entry_assembly_passes()
+    {
+        var dll = Path.Combine(AppContext.BaseDirectory, "Maki.Api.dll");
+        var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } path && File.Exists(path)
+            ? path
+            : Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "..", "..", "..",
+                OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        var command = UpscaleProbe.DefaultCommand(Path.GetFullPath(host), dll);
+        Assert.True(File.Exists(command!.Value.Executable), command.Value.Executable);
+        using var probe = new UpscaleProbe(NullLogger.Instance, command.Value.Executable, command.Value.Prefix);
+
+        var result = await probe.RunAsync(Ort(), CancellationToken.None);
+
+        Assert.True(result.Passed, result.Detail);
+        Assert.True(result.Output!.Tiles > 0);
     }
 
     [ProbeChildFact]
