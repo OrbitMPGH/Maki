@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -166,7 +167,7 @@ internal static partial class GpuRuntimeReleases
         }
 
         var asset = matches[0];
-        if (!asset.Url.StartsWith(downloads, StringComparison.Ordinal) || asset.Size <= 0)
+        if (!IsDownloadUrl(asset.Url, downloads) || asset.Size <= 0)
         {
             throw Unavailable($"Release {release.Tag} lists {asset.Name} at an unexpected address.");
         }
@@ -214,9 +215,10 @@ internal static partial class GpuRuntimeReleases
         return IsSafeVersion(version) ? version : null;
     }
 
-    public static async Task<GpuRuntimeRelease> DiscoverAsync(HttpClient client, CancellationToken ct)
+    /// <param name="now">The clock a <c>Retry-After</c> delay is counted from.</param>
+    public static async Task<GpuRuntimeRelease> DiscoverAsync(HttpClient client, Func<DateTimeOffset> now, CancellationToken ct)
     {
-        var computeRuntime = ParseRelease(await GetApiAsync(client, LatestUrl, ct));
+        var computeRuntime = ParseRelease(await GetApiAsync(client, LatestUrl, now, ct));
         var tag = CompilerTag(computeRuntime.Body)
             ?? throw Unavailable($"Release {computeRuntime.Tag} does not name one graphics compiler release.");
         if (!IsSafeVersion(tag.TrimStart('v')))
@@ -227,38 +229,173 @@ internal static partial class GpuRuntimeReleases
         var sums = new List<string>();
         foreach (var asset in computeRuntime.Assets.Where(a => SumsName().IsMatch(a.Name)))
         {
-            if (!asset.Url.StartsWith(ComputeRuntimeDownloads, StringComparison.Ordinal))
+            if (!IsDownloadUrl(asset.Url, ComputeRuntimeDownloads))
             {
                 continue;
             }
 
-            using var response = await client.GetAsync(asset.Url, ct);
+            using var response = await client.GetAsync(new Uri(asset.Url), ct);
             response.EnsureSuccessStatusCode();
+            CheckLanding(response, asset.Url);
             sums.Add(await response.Content.ReadAsStringAsync(ct));
         }
 
-        var compiler = ParseRelease(await GetApiAsync(client, CompilerUrl + Uri.EscapeDataString(tag), ct));
+        var compiler = ParseRelease(await GetApiAsync(client, CompilerUrl + Uri.EscapeDataString(tag), now, ct));
         return Build(computeRuntime, string.Join('\n', sums), compiler);
     }
 
-    private static async Task<string> GetApiAsync(HttpClient client, string url, CancellationToken ct)
+    private static async Task<string> GetApiAsync(HttpClient client, string url, Func<DateTimeOffset> now, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         using var response = await client.SendAsync(request, ct);
-        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests
-            && response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) && remaining.FirstOrDefault() == "0")
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests && RateLimitedUntil(response, now()) is { } until)
         {
-            DateTimeOffset? reset = response.Headers.TryGetValues("X-RateLimit-Reset", out var values)
-                && long.TryParse(values.FirstOrDefault(), out var seconds)
-                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
-                : null;
-            throw new GpuRuntimeException(GpuRuntime.ReleaseUnavailable, "GitHub's API rate limit was reached.") { RetryAt = reset };
+            throw new GpuRuntimeException(GpuRuntime.ReleaseUnavailable, $"GitHub's API rate limit was reached; it can be asked again after {until:u}.")
+            {
+                RetryAt = until,
+            };
         }
 
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(ct);
+    }
+
+    /// <summary>
+    /// When GitHub says to ask again: <c>Retry-After</c> (a secondary rate limit, seconds or a date) first, else
+    /// <c>X-RateLimit-Reset</c> once <c>X-RateLimit-Remaining</c> is 0. Null when the response is no rate limit.
+    /// </summary>
+    internal static DateTimeOffset? RateLimitedUntil(HttpResponseMessage response, DateTimeOffset now)
+    {
+        if (response.Headers.RetryAfter is { } retry)
+        {
+            if (retry.Delta is { } delta)
+            {
+                return now + delta;
+            }
+
+            if (retry.Date is { } date)
+            {
+                return date;
+            }
+        }
+
+        if (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining) && remaining.FirstOrDefault() == "0")
+        {
+            return response.Headers.TryGetValues("X-RateLimit-Reset", out var values) && long.TryParse(values.FirstOrDefault(), out var seconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                : now;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="url"/> is a file in the release folder <paramref name="downloads"/> names on GitHub:
+    /// https on <c>github.com</c>, no user, port, query or fragment, and exactly <c>&lt;tag&gt;/&lt;file&gt;</c> under
+    /// that folder once the path is normalised, so <c>..</c> segments, escaped or not, cannot leave it.
+    /// </summary>
+    internal static bool IsDownloadUrl(string? url, string downloads)
+    {
+        if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort
+            || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0
+            || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var prefix = new Uri(downloads).AbsolutePath;
+        if (!uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = Uri.UnescapeDataString(uri.AbsolutePath[prefix.Length..]).Split('/');
+        return parts.Length == 2 && parts.All(p => p.Length > 0 && p != "." && p != ".." && !p.Contains('\\'));
+    }
+
+    /// <summary>The hosts a release download may land on after GitHub's redirect.</summary>
+    internal static readonly string[] DownloadHosts = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
+
+    /// <summary>Fails a response whose redirects ended anywhere but GitHub's own download hosts over https.</summary>
+    internal static void CheckLanding(HttpResponseMessage response, string url)
+    {
+        if (response.RequestMessage?.RequestUri is { } landed
+            && (landed.Scheme != Uri.UriSchemeHttps || !DownloadHosts.Contains(landed.Host, StringComparer.OrdinalIgnoreCase)))
+        {
+            throw new GpuRuntimeException(GpuRuntime.DownloadFailed, $"{url} was redirected to {landed.Host}, which is not GitHub's.");
+        }
+    }
+
+    /// <summary>
+    /// Whether a release read back from <c>release.json</c> still passes the checks a fresh one does: safe versions
+    /// that make up its version, the four packages once each, and each at Intel's download address with a size and a
+    /// SHA-256.
+    /// </summary>
+    internal static bool IsValid(GpuRuntimeRelease? release)
+    {
+        if (release is null || release.Packages is not { Count: 4 } packages || release.Version is null || release.ComputeRuntime is null
+            || release.Compiler is null || !IsSafeVersion(release.ComputeRuntime) || !IsSafeVersion(release.Compiler)
+            || release.Version != VersionOf(release.ComputeRuntime, release.Compiler))
+        {
+            return false;
+        }
+
+        return packages.Select(p => p.Kind).Distinct().Count() == 4 && packages.All(p =>
+            p.Name is not null && KindOf(p.Name) == p.Kind && p.Size > 0
+            && p.Sha256 is { Length: 64 } sha && sha.All(char.IsAsciiHexDigitLower)
+            && IsDownloadUrl(p.Url, p.Kind is GpuRuntimePackageKind.IgcCore or GpuRuntimePackageKind.IgcOpenCl ? CompilerDownloads : ComputeRuntimeDownloads));
+    }
+
+    /// <summary>
+    /// Orders two versions made by <see cref="VersionOf"/>: compute-runtime first, then compiler, number by number.
+    /// Null when either does not parse.
+    /// </summary>
+    internal static int? Compare(string a, string b)
+    {
+        if (Split(a) is not { } x || Split(b) is not { } y)
+        {
+            return null;
+        }
+
+        var cr = CompareNumbers(x.ComputeRuntime, y.ComputeRuntime);
+        return cr != 0 ? cr : CompareNumbers(x.Compiler, y.Compiler);
+
+        static (long[] ComputeRuntime, long[] Compiler)? Split(string version)
+        {
+            var dash = version.IndexOf("-igc", StringComparison.Ordinal);
+            return dash > 0 && Numbers(version[..dash]) is { } cr && Numbers(version[(dash + 4)..]) is { } igc ? (cr, igc) : null;
+        }
+
+        static long[]? Numbers(string text)
+        {
+            var parts = text.Split('.');
+            var numbers = new long[parts.Length];
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (!long.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[i]))
+                {
+                    return null;
+                }
+            }
+
+            return numbers;
+        }
+
+        static int CompareNumbers(long[] a, long[] b)
+        {
+            for (var i = 0; i < Math.Max(a.Length, b.Length); i++)
+            {
+                var c = (i < a.Length ? a[i] : -1).CompareTo(i < b.Length ? b[i] : -1);
+                if (c != 0)
+                {
+                    return c;
+                }
+            }
+
+            return 0;
+        }
     }
 
     private static GpuRuntimeException Unavailable(string message) => new(GpuRuntime.ReleaseUnavailable, message);

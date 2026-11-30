@@ -11,8 +11,10 @@ public sealed record IntelGpu(string RenderNode, string PciAddress, bool Integra
 
 /// <summary>
 /// Intel GPUs found through sysfs: each <c>/sys/class/drm/renderD*</c> whose device has vendor <c>0x8086</c> and a
-/// display class, and whose <c>/dev/dri</c> node exists. Nothing here loads a driver, OpenCL or OpenVINO. Linux only;
-/// elsewhere the list is empty.
+/// display class, paired with the <c>/dev/dri/renderD*</c> node that has the same major:minor. A container can map a
+/// host node under another name (<c>--device /dev/dri/renderD129:/dev/dri/renderD128</c>), so the name alone is only
+/// used when a node's number cannot be read. Nothing here loads a driver, OpenCL or OpenVINO. Linux only; elsewhere
+/// the list is empty.
 /// </summary>
 public static class IntelGpuDevices
 {
@@ -20,51 +22,63 @@ public static class IntelGpuDevices
     public const string IntegratedAddress = "0000:00:02.0";
 
     public static IReadOnlyList<IntelGpu> Find() =>
-        OperatingSystem.IsLinux() ? Find("/sys/class/drm", "/dev/dri", CanOpen) : [];
+        OperatingSystem.IsLinux() ? Find("/sys/class/drm", "/dev/dri", CanOpen, NativeFiles.DeviceNumber) : [];
+
+    private sealed record SysfsGpu(string Name, string? Number, string Address);
 
     /// <param name="drmClass">The folder standing in for <c>/sys/class/drm</c>.</param>
     /// <param name="devDri">The folder standing in for <c>/dev/dri</c>.</param>
     /// <param name="canOpen">Whether a node opens for reading and writing.</param>
-    internal static IReadOnlyList<IntelGpu> Find(string drmClass, string devDri, Func<string, bool> canOpen)
+    /// <param name="deviceNumber">A node's <c>major:minor</c>, or null when it cannot be read (the name is matched then).</param>
+    internal static IReadOnlyList<IntelGpu> Find(
+        string drmClass, string devDri, Func<string, bool> canOpen, Func<string, string?>? deviceNumber = null)
     {
-        if (!Directory.Exists(drmClass))
+        if (!Directory.Exists(drmClass) || !Directory.Exists(devDri))
         {
             return [];
         }
 
-        var found = new List<(int Number, IntelGpu Gpu)>();
-        IEnumerable<string> entries;
+        List<string> entries;
+        List<string> nodes;
         try
         {
             entries = Directory.EnumerateFileSystemEntries(drmClass, "renderD*").ToList();
+            nodes = Directory.EnumerateFileSystemEntries(devDri, "renderD*").ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return [];
         }
 
+        var intel = new List<SysfsGpu>();
         foreach (var entry in entries)
         {
-            var name = Path.GetFileName(entry);
+            var device = Path.Combine(entry, "device");
+            if (IsIntelDisplay(ReadLine(Path.Combine(device, "vendor")), ReadLine(Path.Combine(device, "class"))))
+            {
+                intel.Add(new SysfsGpu(Path.GetFileName(entry), ReadLine(Path.Combine(entry, "dev")), PciAddress(device)));
+            }
+        }
+
+        var found = new List<(int Number, IntelGpu Gpu)>();
+        foreach (var node in nodes)
+        {
+            var name = Path.GetFileName(node);
             if (!int.TryParse(name.AsSpan("renderD".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
             {
                 continue;
             }
 
-            var device = Path.Combine(entry, "device");
-            if (!IsIntelDisplay(ReadLine(Path.Combine(device, "vendor")), ReadLine(Path.Combine(device, "class"))))
+            var dev = deviceNumber?.Invoke(node);
+            var match = dev is not null
+                ? intel.FirstOrDefault(g => g.Number == dev)
+                : intel.FirstOrDefault(g => g.Name == name);
+            if (match is null)
             {
                 continue;
             }
 
-            var node = Path.Combine(devDri, name);
-            if (!File.Exists(node))
-            {
-                continue;
-            }
-
-            var address = PciAddress(device);
-            found.Add((number, new IntelGpu(node, address, IsIntegrated(address), !canOpen(node))));
+            found.Add((number, new IntelGpu(node, match.Address, IsIntegrated(match.Address), !canOpen(node))));
         }
 
         return found.OrderBy(f => f.Number).Select(f => f.Gpu).ToList();

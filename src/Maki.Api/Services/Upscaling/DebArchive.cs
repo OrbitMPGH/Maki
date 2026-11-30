@@ -15,7 +15,8 @@ internal static class DebArchive
 
     /// <summary>
     /// Calls <paramref name="target"/> with each regular file's name (a leading <c>./</c> removed) and writes the file
-    /// to the path it returns. Null skips the entry. Links, folders and every other entry type are never offered.
+    /// to the path it returns, flushed to disk. Null skips the entry. Links, folders and every other entry type are
+    /// never offered.
     /// </summary>
     public static void Extract(string package, Func<string, string?> target, CancellationToken ct = default)
     {
@@ -86,6 +87,7 @@ internal static class DebArchive
 
             using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
             entry.DataStream.CopyTo(output);
+            output.Flush(flushToDisk: true);
         }
     }
 
@@ -104,7 +106,7 @@ internal static class DebArchive
 
         public override int Read(Span<byte> buffer)
         {
-            if (_left <= 0)
+            if (_left <= 0 || buffer.IsEmpty)
             {
                 return 0;
             }

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Maki.Api.Services.Upscaling;
 using Microsoft.Extensions.Logging;
 using Xunit.Abstractions;
@@ -15,6 +16,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
     private const string Cr = "26.44.40734.8";
     private const string Igc = "2.43.9";
     private const string Version = Cr + "-igc" + Igc;
+    private const string Newer = "26.48.1.1-igc2.44.1";
 
     private readonly string _temp = Directory.CreateTempSubdirectory("maki-gpu-runtime-").FullName;
     private readonly FakeIntel _intel = new(Cr, Igc);
@@ -40,9 +42,11 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 
     private string Root => Path.Combine(_temp, "config", GpuRuntime.FolderName);
     private string SystemVendors => Path.Combine(_temp, "etc", "OpenCL", "vendors");
+    private string StateFile => Path.Combine(Root, "intel", "state.json");
 
-    private GpuRuntime NewRuntime(string? folderVariable = null) =>
-        new(Root, new FakeHttpClientFactory(_intel), _log, folderVariable, SystemVendors, _ => _free, TimeSpan.FromSeconds(30), () => _now);
+    private GpuRuntime NewRuntime(string? folderVariable = null, TimeSpan? ownerWait = null) =>
+        new(Root, new FakeHttpClientFactory(_intel), _log, folderVariable, SystemVendors, _ => _free, TimeSpan.FromSeconds(30), () => _now,
+            ownerWait);
 
     private static void AssertInstalled(GpuRuntime runtime)
     {
@@ -52,6 +56,17 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 
     private static string[] LibraryNames => ["libigc-clang.so", "libigc.so.2", "libiga64.so.2", "libigdfcl.so.2", "libigdgmm.so.12",
         "libigdrcl.so", "libopencl-clang2.so.22.1"];
+
+    /// <summary>The current runtime, then a newer release installed beside it as the candidate.</summary>
+    private async Task InstallWithCandidate(GpuRuntime runtime)
+    {
+        await runtime.InstallAsync(force: false);
+        AssertInstalled(runtime);
+        _intel.Publish("26.48.1.1", "2.44.1");
+        _now += TimeSpan.FromDays(2);
+        await runtime.InstallAsync(force: false);
+        Assert.Equal(Newer, runtime.ResolveCandidate()?.Version);
+    }
 
     // ---- Install ----
 
@@ -76,25 +91,46 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
             Assert.Equal("libigc-clang.so", new FileInfo(Path.Combine(lib, "libigc-clang.so.23.0git")).LinkTarget);
         }
 
-        var marker = File.GetLastWriteTimeUtc(Path.Combine(folder, GpuRuntime.MarkerName));
+        var marker = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, GpuRuntime.MarkerName)))!;
+        foreach (var name in LibraryNames)
+        {
+            Assert.Equal(new FileInfo(Path.Combine(lib, name)).Length, marker["files"]!["lib/" + name]!.GetValue<long>());
+        }
+
+        var markerTime = File.GetLastWriteTimeUtc(Path.Combine(folder, GpuRuntime.MarkerName));
         Assert.All(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
                 .Where(f => new FileInfo(f).LinkTarget is null),
-            f => Assert.True(File.GetLastWriteTimeUtc(f) <= marker, f));
+            f => Assert.True(File.GetLastWriteTimeUtc(f) <= markerTime, f));
         Assert.Equal([Version], Directory.GetDirectories(Path.Combine(Root, "intel")).Select(Path.GetFileName));
         Assert.Empty(Directory.GetFiles(Path.Combine(Root, "intel"), "*.deb", SearchOption.AllDirectories));
+        Assert.Empty(Directory.GetFiles(Path.Combine(Root, "intel"), "*.tmp"));
 
         var resolved = runtime.Resolve();
         Assert.NotNull(resolved);
         Assert.Equal((GpuRuntime.SourceDownload, $"intel:{Version}", Version), (resolved.Source, resolved.Identity, resolved.Version));
         var snapshot = runtime.Snapshot();
-        Assert.Equal(("installed", Version, GpuRuntime.SourceDownload, (string?)null), (snapshot.State, snapshot.Version, snapshot.Source, snapshot.Problem));
+        Assert.Equal(("installed", Version, GpuRuntime.SourceDownload, (string?)null, false),
+            (snapshot.State, snapshot.Version, snapshot.Source, snapshot.Problem, snapshot.Updating));
         Assert.True(snapshot.Bytes > 0);
 
+        Assert.Equal(GpuRuntime.OutcomeInstalled, runtime.LastOutcome);
         Assert.Equal(GpuRuntimeReleases.IntelSums, runtime.LastReport!.Packages.Select(p => p.ChecksumSource).Distinct().Single());
         var info = _log.Entries.Where(e => e.Level == LogLevel.Information).Select(e => e.Message).ToList();
         Assert.Contains(info, m => m.StartsWith($"Installing Intel's GPU runtime {Version}", StringComparison.Ordinal));
         Assert.Contains(info, m => m.StartsWith($"Intel's GPU runtime {Version} installed:", StringComparison.Ordinal));
         Assert.DoesNotContain(_log.Entries, e => e.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task A_truncated_library_is_not_resolved()
+    {
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        Assert.NotNull(runtime.Resolve());
+
+        File.WriteAllText(Path.Combine(Root, "intel", Version, "lib", "libigc.so.2"), "ig");
+        Assert.Null(runtime.Resolve());
+        Assert.Null(runtime.ResolveAndUse());
     }
 
     [Fact]
@@ -110,6 +146,31 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(0, _intel.Requests(_intel.CoreName));
         Assert.Single(_log.Entries, e => e.Level == LogLevel.Warning);
         Assert.Null(runtime.Resolve());
+        Assert.Equal((GpuRuntime.OutcomeFailed, GpuRuntime.Checksum), (runtime.LastOutcome, runtime.LastFailure?.Reason));
+    }
+
+    [Fact]
+    public async Task A_checksum_failure_in_discovery_does_not_fall_back_to_the_offline_folder()
+    {
+        _intel.SumOverride["libigdgmm12_22.10.2_amd64.deb"] = new string('0', 64);
+        WriteOffline(withSums: true);
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        Assert.Equal(GpuRuntime.Checksum, runtime.Snapshot().Problem);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "intel")));
+
+        var calls = _intel.ApiCalls;
+        _now += TimeSpan.FromMinutes(5);
+        using (var second = NewRuntime())
+        {
+            await second.InstallAsync(force: false);
+            Assert.Equal(GpuRuntime.Checksum, second.LastFailure?.Reason);
+        }
+
+        Assert.Equal(calls, _intel.ApiCalls);
+        await runtime.TryAgain();
+        Assert.Equal(GpuRuntime.Checksum, runtime.Snapshot().Problem);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "intel")));
     }
 
     [Fact]
@@ -121,6 +182,19 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 
         Assert.Equal(GpuRuntime.Checksum, runtime.Snapshot().Problem);
         Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "intel")));
+    }
+
+    [Fact]
+    public async Task A_download_longer_than_its_size_stops_and_leaves_no_file()
+    {
+        _intel.Oversize = _intel.CoreName;
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+
+        Assert.Equal(GpuRuntime.Checksum, runtime.Snapshot().Problem);
+        Assert.Contains("longer than", runtime.LastFailure?.Detail, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "intel")));
+        Assert.Empty(Directory.GetFiles(Root, "*.deb", SearchOption.AllDirectories));
     }
 
     [Fact]
@@ -152,6 +226,77 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public async Task A_rate_limit_waits_for_its_reset_even_when_forced()
+    {
+        var reset = _now + TimeSpan.FromHours(1);
+        _intel.ApiResponse = () =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Forbidden);
+            response.Headers.Add("X-RateLimit-Remaining", "0");
+            response.Headers.Add("X-RateLimit-Reset", reset.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return response;
+        };
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        Assert.Equal(GpuRuntime.ReleaseUnavailable, runtime.Snapshot().Problem);
+        Assert.Equal(1, _intel.ApiCalls);
+
+        _intel.ApiResponse = null;
+        _now += TimeSpan.FromMinutes(30);
+        await runtime.TryAgain();
+        Assert.Equal(1, _intel.ApiCalls);
+
+        _now += TimeSpan.FromMinutes(31);
+        await runtime.TryAgain();
+        Assert.Equal(3, _intel.ApiCalls);
+        AssertInstalled(runtime);
+    }
+
+    [Fact]
+    public async Task Retry_after_on_a_secondary_rate_limit_is_honoured()
+    {
+        _intel.ApiResponse = () =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(40));
+            return response;
+        };
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        Assert.Equal(1, _intel.ApiCalls);
+
+        _intel.ApiResponse = null;
+        _now += TimeSpan.FromMinutes(20);
+        await runtime.InstallAsync(force: true);
+        Assert.Equal(1, _intel.ApiCalls);
+
+        _now += TimeSpan.FromMinutes(21);
+        await runtime.InstallAsync(force: false);
+        Assert.Equal(3, _intel.ApiCalls);
+        AssertInstalled(runtime);
+    }
+
+    [Fact]
+    public void Rate_limit_headers_give_the_time_to_ask_again()
+    {
+        var now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
+        using var reset = new HttpResponseMessage(HttpStatusCode.Forbidden);
+        reset.Headers.Add("X-RateLimit-Remaining", "0");
+        reset.Headers.Add("X-RateLimit-Reset", "1796040000");
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1796040000), GpuRuntimeReleases.RateLimitedUntil(reset, now));
+
+        using var retry = new HttpResponseMessage(HttpStatusCode.Forbidden);
+        retry.Headers.Add("Retry-After", "120");
+        retry.Headers.Add("X-RateLimit-Remaining", "0");
+        retry.Headers.Add("X-RateLimit-Reset", "1796040000");
+        Assert.Equal(now + TimeSpan.FromSeconds(120), GpuRuntimeReleases.RateLimitedUntil(retry, now));
+
+        using var plain = new HttpResponseMessage(HttpStatusCode.Forbidden);
+        plain.Headers.Add("X-RateLimit-Remaining", "12");
+        Assert.Null(GpuRuntimeReleases.RateLimitedUntil(plain, now));
+    }
+
+    [Fact]
     public async Task The_release_is_asked_for_at_most_once_a_day()
     {
         using (var runtime = NewRuntime())
@@ -165,6 +310,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         using (var runtime = NewRuntime())
         {
             await runtime.InstallAsync(force: true);
+            Assert.Equal(GpuRuntime.OutcomeUpToDate, runtime.LastOutcome);
         }
 
         Assert.Equal(calls, _intel.ApiCalls);
@@ -176,6 +322,45 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 
         Assert.Equal(calls + 2, _intel.ApiCalls);
         Assert.Equal(4, _intel.PackageRequests);
+    }
+
+    [Fact]
+    public async Task A_stale_release_is_used_when_GitHub_cannot_be_reached_after_a_day()
+    {
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        _intel.ApiFails = true;
+        _now += TimeSpan.FromHours(25);
+        await runtime.TryAgain();
+
+        Assert.Equal(GpuRuntime.OutcomeUpToDate, runtime.LastOutcome);
+        Assert.Equal(3, _intel.ApiCalls);
+        AssertInstalled(runtime);
+        Assert.Equal(4, _intel.PackageRequests);
+        Assert.Contains(_log.Entries, e => e.Level == LogLevel.Information && e.Message.Contains($"using {Version}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_tampered_cached_release_is_ignored()
+    {
+        using (var runtime = NewRuntime())
+        {
+            await runtime.InstallAsync(force: false);
+        }
+
+        var cache = JsonNode.Parse(File.ReadAllText(Path.Combine(Root, "release.json")))!;
+        cache["release"]!["packages"]![0]!["url"] =
+            $"{GpuRuntimeReleases.ComputeRuntimeDownloads}{Cr}/../../../../../evil/x/releases/download/{Cr}/{_intel.OpenClName}";
+        File.WriteAllText(Path.Combine(Root, "release.json"), cache.ToJsonString());
+
+        var calls = _intel.ApiCalls;
+        using (var runtime = NewRuntime())
+        {
+            await runtime.InstallAsync(force: false);
+            Assert.Equal(GpuRuntime.OutcomeUpToDate, runtime.LastOutcome);
+        }
+
+        Assert.Equal(calls + 2, _intel.ApiCalls);
     }
 
     [Fact]
@@ -192,20 +377,18 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public async Task Only_named_entries_are_written()
     {
-        _intel.ExtraOpenClEntries =
+        _intel.Extra[GpuRuntimePackageKind.OpenClIcd] =
         [
             Entry("../../x", "escape"),
             Entry("/usr/lib/x86_64-linux-gnu/intel-opencl/libigdrcl.so", "absolute"),
             Entry("usr/lib/x86_64-linux-gnu/intel-opencl/../../../../y", "escape"),
             Entry("usr/lib/x86_64-linux-gnu/intel-opencl/libother.so", "other"),
-            Link("usr/lib/x86_64-linux-gnu/libigdgmm.so.13.0.0", "/etc/passwd", TarEntryType.SymbolicLink),
-            Link("usr/local/lib/libigc.so.3.0.0", "usr/local/lib/libigc.so.2.43.9+1794319455", TarEntryType.HardLink),
         ];
         using var runtime = NewRuntime();
         await runtime.InstallAsync(force: false);
 
         var folder = Path.Combine(Root, "intel", Version);
-        Assert.Equal("installed", runtime.Snapshot().State);
+        AssertInstalled(runtime);
         Assert.Equal("driver", File.ReadAllText(Path.Combine(folder, "lib", "libigdrcl.so")));
         Assert.Equal(LibraryNames.Order(StringComparer.Ordinal),
             Directory.GetFiles(Path.Combine(folder, "lib")).Select(Path.GetFileName).Where(n => n != "libigc-clang.so.23.0git")
@@ -213,6 +396,64 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         Assert.Empty(Directory.GetFiles(_temp, "x", SearchOption.AllDirectories));
         Assert.Empty(Directory.GetFiles(_temp, "y", SearchOption.AllDirectories));
         Assert.Empty(Directory.GetFiles(_temp, "libother.so", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task Links_with_library_names_are_never_written()
+    {
+        // Both names pass the library patterns, so only skipping links keeps them out (a second gmm or iga64 would fail the install).
+        Assert.NotNull(GpuRuntime.LibraryFor(GpuRuntimePackageKind.Gmm, "usr/lib/x86_64-linux-gnu/libigdgmm.so.13.0.0"));
+        Assert.NotNull(GpuRuntime.LibraryFor(GpuRuntimePackageKind.IgcCore, "usr/local/lib/libiga64.so.3.0.0"));
+        _intel.Extra[GpuRuntimePackageKind.Gmm] = [Link("./usr/lib/x86_64-linux-gnu/libigdgmm.so.13.0.0", "/etc/passwd", TarEntryType.SymbolicLink)];
+        _intel.Extra[GpuRuntimePackageKind.IgcCore] =
+            [Link("./usr/local/lib/libiga64.so.3.0.0", $"./usr/local/lib/libiga64.so.{Igc}+1794319455", TarEntryType.HardLink)];
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+
+        AssertInstalled(runtime);
+        var lib = Path.Combine(Root, "intel", Version, "lib");
+        Assert.False(File.Exists(Path.Combine(lib, "libigdgmm.so.13")));
+        Assert.False(File.Exists(Path.Combine(lib, "libiga64.so.3")));
+        Assert.Equal("gmm library", File.ReadAllText(Path.Combine(lib, "libigdgmm.so.12")));
+        Assert.Equal("iga", File.ReadAllText(Path.Combine(lib, "libiga64.so.2")));
+    }
+
+    [Theory]
+    [InlineData(GpuRuntimePackageKind.Gmm, "./usr/lib/x86_64-linux-gnu/libigdgmm.so.13.0.0")]
+    [InlineData(GpuRuntimePackageKind.IgcOpenCl, "./usr/local/lib/libopencl-clang.so.14")]
+    [InlineData(GpuRuntimePackageKind.IgcCore, "./usr/lib/x86_64-linux-gnu/libigc.so.3.0.0")]
+    public async Task A_second_library_for_one_role_fails_the_install(GpuRuntimePackageKind kind, string entry)
+    {
+        _intel.Extra[kind] = [Entry(entry, "second")];
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+
+        Assert.Equal(GpuRuntime.UnpackFailed, runtime.Snapshot().Problem);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "intel")));
+        Assert.Null(runtime.Resolve());
+    }
+
+    [Fact]
+    public void A_link_that_cannot_be_made_is_written_as_a_copy()
+    {
+        var packages = new Dictionary<GpuRuntimePackageKind, string>();
+        foreach (var name in _intel.Names)
+        {
+            var path = Path.Combine(_temp, name);
+            File.WriteAllBytes(path, _intel.Package(name));
+            packages[GpuRuntimeReleases.KindOf(name)!.Value] = path;
+        }
+
+        var staging = Path.Combine(_temp, "staging");
+        GpuRuntime.Unpack(packages, staging, Path.Combine(_temp, "target"),
+            createLink: (_, _) => throw new IOException("Operation not supported"));
+
+        var copy = new FileInfo(Path.Combine(staging, "lib", "libigc-clang.so.23.0git"));
+        Assert.Null(copy.LinkTarget);
+        Assert.Equal("clang", File.ReadAllText(copy.FullName));
+        var marker = JsonNode.Parse(File.ReadAllText(Path.Combine(staging, GpuRuntime.MarkerName)))!;
+        Assert.Equal(copy.Length, marker["files"]!["lib/libigc-clang.so.23.0git"]!.GetValue<long>());
+        Assert.Empty(marker["links"]!.AsArray());
     }
 
     [Fact]
@@ -233,7 +474,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         var folder = Path.Combine(Root, "intel", Version);
         Directory.CreateDirectory(Path.Combine(folder, "lib"));
         File.WriteAllText(Path.Combine(folder, "lib", "libigdrcl.so"), "half");
-        File.WriteAllText(Path.Combine(Root, "intel", "state.json"), $$"""{"current":"{{Version}}"}""");
+        File.WriteAllText(StateFile, $$"""{"current":"{{Version}}"}""");
 
         using var runtime = NewRuntime();
         Assert.Null(runtime.Resolve());
@@ -242,6 +483,44 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         await runtime.InstallAsync(force: false);
         Assert.Equal("driver", File.ReadAllText(Path.Combine(folder, "lib", "libigdrcl.so")));
         Assert.Equal(Version, runtime.Resolve()?.Version);
+    }
+
+    [Fact]
+    public async Task A_state_that_cannot_be_saved_fails_the_install()
+    {
+        using var runtime = NewRuntime();
+        runtime.WriteHook = path =>
+        {
+            if (path.EndsWith("state.json", StringComparison.Ordinal))
+            {
+                throw new IOException("disk full");
+            }
+        };
+        await runtime.InstallAsync(force: false);
+
+        Assert.Equal((GpuRuntime.OutcomeFailed, GpuRuntime.UnpackFailed), (runtime.LastOutcome, runtime.LastFailure?.Reason));
+        Assert.Null(runtime.Resolve());
+        Assert.False(File.Exists(StateFile));
+        Assert.Empty(Directory.GetFiles(Path.Combine(Root, "intel"), "*.tmp"));
+
+        runtime.WriteHook = null;
+        await runtime.TryAgain();
+        Assert.Equal(Version, runtime.Resolve()?.Version);
+        Assert.Equal(4, _intel.PackageRequests);
+    }
+
+    [Fact]
+    public async Task Nothing_is_written_when_the_runtime_is_already_the_latest()
+    {
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        var written = File.GetLastWriteTimeUtc(StateFile);
+        var files = Directory.GetFiles(Path.Combine(Root, "intel")).Order(StringComparer.Ordinal).ToList();
+
+        await runtime.InstallAsync(force: true);
+        Assert.Equal(GpuRuntime.OutcomeUpToDate, runtime.LastOutcome);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(StateFile));
+        Assert.Equal(files, Directory.GetFiles(Path.Combine(Root, "intel")).Order(StringComparer.Ordinal));
     }
 
     // ---- The offline folder ----
@@ -253,10 +532,11 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         using var runtime = NewRuntime();
         await runtime.InstallAsync(force: false);
 
-        Assert.Equal("installed", runtime.Snapshot().State);
+        AssertInstalled(runtime);
         Assert.Equal(0, _intel.PackageRequests);
         Assert.True(runtime.LastReport!.Offline);
         Assert.Equal(4, Directory.GetFiles(Path.Combine(Root, "offline")).Length);
+        Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "intel"), "*.download"));
     }
 
     [Fact]
@@ -281,8 +561,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         await runtime.InstallAsync(force: false);
         Assert.Equal(GpuRuntime.Checksum, runtime.Snapshot().Problem);
 
-        File.WriteAllLines(Path.Combine(Root, "offline", GpuRuntime.SumsFileName),
-            _intel.Names.Select(n => $"{Sha(_intel.Package(n))}  {n}"));
+        WriteSums();
         await runtime.TryAgain();
         Assert.Equal(("installed", Version), (runtime.Snapshot().State, runtime.Snapshot().Version));
         Assert.Equal(GpuRuntime.SumsFileName, runtime.LastReport!.Packages.Select(p => p.ChecksumSource).Distinct().Single());
@@ -293,7 +572,46 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(GpuRuntime.Checksum, runtime.Snapshot().Problem);
     }
 
-    private void WriteOffline()
+    [Fact]
+    public async Task Newer_offline_packages_win_over_a_stale_cached_release()
+    {
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        var requests = _intel.PackageRequests;
+
+        _intel.Publish("26.48.1.1", "2.44.1");
+        WriteOffline(withSums: true);
+        _intel.ApiFails = true;
+        _now += TimeSpan.FromHours(25);
+        await runtime.TryAgain();
+
+        Assert.Equal(GpuRuntime.OutcomeInstalled, runtime.LastOutcome);
+        Assert.True(runtime.LastReport!.Offline);
+        Assert.Equal(Newer, runtime.ResolveCandidate()?.Version);
+        Assert.Equal(Version, runtime.Resolve()?.Version);
+        Assert.Equal(requests, _intel.PackageRequests);
+    }
+
+    [Fact]
+    public async Task Older_offline_packages_lose_to_a_stale_cached_release()
+    {
+        _intel.Publish("26.48.1.1", "2.44.1");
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        Assert.Equal(Newer, runtime.Resolve()?.Version);
+
+        _intel.Publish(Cr, Igc);
+        WriteOffline(withSums: true);
+        _intel.ApiFails = true;
+        _now += TimeSpan.FromHours(25);
+        await runtime.TryAgain();
+
+        Assert.Equal(GpuRuntime.OutcomeUpToDate, runtime.LastOutcome);
+        Assert.Null(runtime.ResolveCandidate());
+        Assert.False(Directory.Exists(Path.Combine(Root, "intel", Version)));
+    }
+
+    private void WriteOffline(bool withSums = false)
     {
         var offline = Path.Combine(Root, "offline");
         Directory.CreateDirectory(offline);
@@ -301,7 +619,15 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         {
             File.WriteAllBytes(Path.Combine(offline, name), _intel.Package(name));
         }
+
+        if (withSums)
+        {
+            WriteSums();
+        }
     }
+
+    private void WriteSums() =>
+        File.WriteAllLines(Path.Combine(Root, "offline", GpuRuntime.SumsFileName), _intel.Names.Select(n => $"{Sha(_intel.Package(n))}  {n}"));
 
     // ---- Resolve ----
 
@@ -329,6 +655,8 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
             Assert.StartsWith("system:", system.Identity, StringComparison.Ordinal);
             Assert.Equal(["intel.icd"], Directory.GetFiles(system.VendorsFolder).Select(Path.GetFileName));
             Assert.Equal(Path.GetFullPath(driver) + "\n", File.ReadAllText(Path.Combine(system.VendorsFolder, "intel.icd")));
+            using var lease = runtime.ResolveAndUse();
+            Assert.Equal(GpuRuntime.SourceSystem, lease?.Runtime.Source);
         }
 
         var folder = Path.Combine(_temp, "baked");
@@ -346,7 +674,23 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         using (var runtime = NewRuntime(Path.Combine(_temp, "empty")))
         {
             Assert.Null(runtime.Resolve());
+            Assert.Null(runtime.ResolveAndUse());
         }
+    }
+
+    [Fact]
+    public void An_unreadable_icd_does_not_hide_Intels()
+    {
+        var driver = Path.Combine(_temp, "usr", "lib", "x86_64-linux-gnu", "intel-opencl", "libigdrcl.so");
+        Directory.CreateDirectory(Path.GetDirectoryName(driver)!);
+        File.WriteAllText(driver, "system driver");
+        Directory.CreateDirectory(SystemVendors);
+        File.WriteAllText(Path.Combine(SystemVendors, "aaa.icd"), "libother.so\n");
+        File.WriteAllText(Path.Combine(SystemVendors, "intel.icd"), driver + "\n");
+
+        using var held = new FileStream(Path.Combine(SystemVendors, "aaa.icd"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var runtime = NewRuntime();
+        Assert.Equal(GpuRuntime.SourceSystem, runtime.Resolve()?.Source);
     }
 
     [Fact]
@@ -375,47 +719,105 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
     public async Task A_newer_release_waits_as_a_candidate_until_promoted()
     {
         using var runtime = NewRuntime();
-        await runtime.InstallAsync(force: false);
-        AssertInstalled(runtime);
-
-        _intel.Publish("26.48.1.1", "2.44.1");
-        const string newer = "26.48.1.1-igc2.44.1";
-        _now += TimeSpan.FromDays(2);
-        await runtime.InstallAsync(force: false);
+        await InstallWithCandidate(runtime);
         AssertInstalled(runtime);
 
         Assert.Equal(Version, runtime.Resolve()?.Version);
-        Assert.Equal(newer, runtime.ResolveCandidate()?.Version);
-        Assert.Equal(newer, runtime.Snapshot().Candidate);
+        Assert.Equal(Newer, runtime.Snapshot().Candidate);
         Assert.True(Directory.Exists(Path.Combine(Root, "intel", Version)));
 
-        var old = runtime.Resolve()!;
-        var lease = runtime.Use(old);
+        var lease = runtime.ResolveAndUse()!;
+        Assert.Equal(Version, lease.Runtime.Version);
         Assert.False(runtime.Promote("26.0.0.0-igc1.0.0"));
-        Assert.True(runtime.Promote(newer));
-        Assert.Equal(newer, runtime.Resolve()?.Version);
+        Assert.True(runtime.Promote(Newer));
+        Assert.Equal(Newer, runtime.Resolve()?.Version);
         Assert.Null(runtime.ResolveCandidate());
         Assert.True(Directory.Exists(Path.Combine(Root, "intel", Version)));
 
         lease.Dispose();
         Assert.False(Directory.Exists(Path.Combine(Root, "intel", Version)));
-        Assert.Equal(newer, runtime.Resolve()?.Version);
+        Assert.Equal(Newer, runtime.Resolve()?.Version);
+    }
+
+    [Fact]
+    public async Task A_promotion_waits_for_a_lease_being_taken()
+    {
+        using var runtime = NewRuntime();
+        await InstallWithCandidate(runtime);
+
+        Task<bool>? promote = null;
+        runtime.AfterResolve = () =>
+        {
+            runtime.AfterResolve = null;
+            promote = Task.Run(() => runtime.Promote(Newer));
+            Assert.False(promote.Wait(TimeSpan.FromMilliseconds(300)));
+        };
+        using var lease = runtime.ResolveAndUse();
+
+        Assert.NotNull(promote);
+        Assert.True(await promote);
+        Assert.Equal(Version, lease?.Runtime.Version);
+        Assert.True(File.Exists(lease!.Runtime.Driver));
+        Assert.Equal(Newer, runtime.Resolve()?.Version);
+
+        lease.Dispose();
+        Assert.False(Directory.Exists(Path.Combine(Root, "intel", Version)));
+    }
+
+    [Fact]
+    public async Task A_promotion_that_cannot_be_saved_deletes_nothing()
+    {
+        using var runtime = NewRuntime();
+        await InstallWithCandidate(runtime);
+        var state = File.ReadAllText(StateFile);
+
+        runtime.WriteHook = _ => throw new IOException("read-only");
+        Assert.False(runtime.Promote(Newer));
+        Assert.False(runtime.Reject(Newer));
+        Assert.False(runtime.Remove());
+        Assert.Equal(state, File.ReadAllText(StateFile));
+        Assert.True(Directory.Exists(Path.Combine(Root, "intel", Version)));
+        Assert.True(Directory.Exists(Path.Combine(Root, "intel", Newer)));
+        Assert.Equal(Version, runtime.Resolve()?.Version);
+
+        runtime.WriteHook = null;
+        Assert.True(runtime.Promote(Newer));
+        Assert.False(Directory.Exists(Path.Combine(Root, "intel", Version)));
+        Assert.Equal(Newer, runtime.Resolve()?.Version);
+    }
+
+    [Fact]
+    public async Task An_update_shows_as_installed_and_updating()
+    {
+        using var runtime = NewRuntime();
+        await runtime.InstallAsync(force: false);
+        _intel.Publish("26.48.1.1", "2.44.1");
+        _now += TimeSpan.FromDays(2);
+        _intel.HoldPackages = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _intel.PackageAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var update = runtime.InstallAsync(force: false);
+        await _intel.PackageAsked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var during = runtime.Snapshot();
+        Assert.Equal(("installed", Version, true), (during.State, during.Version, during.Updating));
+        Assert.NotNull(during.Percent);
+
+        _intel.HoldPackages.SetResult();
+        await update;
+        var after = runtime.Snapshot();
+        Assert.Equal(("installed", Version, false, Newer), (after.State, after.Version, after.Updating, after.Candidate));
     }
 
     [Fact]
     public async Task A_rejected_release_is_deleted_and_not_downloaded_again()
     {
         using var runtime = NewRuntime();
-        await runtime.InstallAsync(force: false);
-        _intel.Publish("26.48.1.1", "2.44.1");
-        const string newer = "26.48.1.1-igc2.44.1";
-        _now += TimeSpan.FromDays(2);
-        await runtime.InstallAsync(force: false);
+        await InstallWithCandidate(runtime);
         var requests = _intel.PackageRequests;
 
         Assert.False(runtime.Reject(Version));
-        Assert.True(runtime.Reject(newer));
-        Assert.False(Directory.Exists(Path.Combine(Root, "intel", newer)));
+        Assert.True(runtime.Reject(Newer));
+        Assert.False(Directory.Exists(Path.Combine(Root, "intel", Newer)));
         Assert.Equal(Version, runtime.Resolve()?.Version);
         Assert.Null(runtime.ResolveCandidate());
 
@@ -441,12 +843,8 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         Directory.CreateDirectory(notes);
 
         using var runtime = NewRuntime();
-        await runtime.InstallAsync(force: false);
-        Assert.Equal(Version, runtime.Resolve()?.Version);
-        _intel.Publish("26.48.1.1", "2.44.1");
-        _now += TimeSpan.FromDays(2);
-        await runtime.InstallAsync(force: false);
-        Assert.True(runtime.Promote("26.48.1.1-igc2.44.1"));
+        await InstallWithCandidate(runtime);
+        Assert.True(runtime.Promote(Newer));
         Assert.True(runtime.Remove());
 
         Assert.True(Directory.Exists(unknown));
@@ -459,17 +857,89 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
     {
         using var runtime = NewRuntime();
         await runtime.InstallAsync(force: false);
-        var resolved = runtime.Resolve()!;
+        var written = File.GetLastWriteTimeUtc(StateFile);
 
-        using (runtime.Use(resolved))
+        using (var lease = runtime.ResolveAndUse())
         {
+            Assert.NotNull(lease);
             Assert.False(runtime.Remove());
         }
 
+        Assert.Equal(written, File.GetLastWriteTimeUtc(StateFile));
         Assert.True(runtime.Remove());
         Assert.False(Directory.Exists(Path.Combine(Root, "intel", Version)));
         Assert.Null(runtime.Resolve());
         Assert.Equal("notNeeded", runtime.Snapshot(needed: false).State);
+    }
+
+    [Fact]
+    public async Task Starting_after_dispose_does_nothing()
+    {
+        var runtime = NewRuntime();
+        runtime.Dispose();
+        await runtime.InstallAsync(force: false);
+        await runtime.TryAgain();
+        Assert.Null(runtime.ResolveAndUse());
+        Assert.Equal(0, _intel.ApiCalls);
+        runtime.Dispose();
+    }
+
+    // ---- One owner per store ----
+
+    [Fact]
+    public async Task Another_owner_blocks_changes_leases_and_installs()
+    {
+        using var first = NewRuntime();
+        await InstallWithCandidate(first);
+        using var second = NewRuntime(ownerWait: TimeSpan.FromMilliseconds(600));
+
+        using (var hold = first.TryTakeOwnership())
+        {
+            Assert.NotNull(hold);
+            Assert.Null(second.TryTakeOwnership());
+            Assert.Null(second.ResolveAndUse());
+            Assert.Null(second.ResolveCandidateAndUse());
+            Assert.False(second.Promote(Newer));
+            Assert.False(second.Reject(Newer));
+            Assert.False(second.Remove());
+            await second.InstallAsync(force: true);
+            Assert.Equal((GpuRuntime.OutcomeFailed, GpuRuntime.StoreBusy), (second.LastOutcome, second.LastFailure?.Reason));
+            Assert.Equal(Newer, first.ResolveCandidate()?.Version);
+        }
+
+        using (var lease = first.ResolveAndUse())
+        {
+            Assert.NotNull(lease);
+            Assert.Null(second.TryTakeOwnership());
+        }
+
+        using (var hold = second.TryTakeOwnership())
+        {
+            Assert.NotNull(hold);
+            Assert.True(second.Promote(Newer));
+        }
+
+        Assert.Equal(Newer, first.Resolve()?.Version);
+        Assert.True(File.Exists(Path.Combine(Root, GpuRuntime.OwnerFileName)));
+    }
+
+    [Fact]
+    public async Task Two_instances_installing_at_once_download_once()
+    {
+        using var first = NewRuntime();
+        using var second = NewRuntime();
+        await Task.WhenAll(first.InstallAsync(force: false), second.InstallAsync(force: false));
+
+        Assert.Equal(4, _intel.PackageRequests);
+        Assert.Equal(2, _intel.ApiCalls);
+        Assert.Equal(
+            [GpuRuntime.OutcomeInstalled, GpuRuntime.OutcomeUpToDate],
+            new[] { first.LastOutcome, second.LastOutcome }.Order(StringComparer.Ordinal));
+        Assert.Equal(Version, first.Resolve()?.Version);
+        Assert.Equal(Version, second.Resolve()?.Version);
+        Assert.Equal([Version], Directory.GetDirectories(Path.Combine(Root, "intel")).Select(Path.GetFileName));
+        using var hold = first.TryTakeOwnership();
+        Assert.NotNull(hold);
     }
 
     // ---- The trigger ----
@@ -516,6 +986,37 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         }
 
         Assert.Equal(0, _intel.ApiCalls);
+    }
+
+    [Fact]
+    public async Task A_request_on_every_page_starts_nothing_while_the_runtime_is_the_latest()
+    {
+        if (!GpuRuntime.Supported)
+        {
+            return;
+        }
+
+        using var runtime = NewRuntime();
+        var options = new UpscaleOptions(true, [], 4, 1024, null);
+        Assert.True(runtime.RequestInstall(options, [Discrete]));
+        await runtime.InstallAsync(force: false);
+        AssertInstalled(runtime);
+        var calls = _intel.ApiCalls;
+        var written = File.GetLastWriteTimeUtc(StateFile);
+
+        for (var i = 0; i < 50; i++)
+        {
+            Assert.False(runtime.RequestInstall(options, [Discrete]));
+        }
+
+        using (var restarted = NewRuntime())
+        {
+            Assert.False(restarted.RequestInstall(options, [Discrete]));
+            Assert.Null(restarted.LastOutcome);
+        }
+
+        Assert.Equal(calls, _intel.ApiCalls);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(StateFile));
     }
 
     // ---- Discovery ----
@@ -565,6 +1066,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(GpuRuntimeReleases.GitHubDigest, release.Packages.Single(p => p.Kind == GpuRuntimePackageKind.Gmm).ChecksumSource);
         Assert.Equal(Sha(gmm), release.Packages.Single(p => p.Kind == GpuRuntimePackageKind.Gmm).Sha256);
         Assert.Equal(GpuRuntimeReleases.IntelSums, release.Packages.Single(p => p.Kind == GpuRuntimePackageKind.OpenClIcd).ChecksumSource);
+        Assert.True(GpuRuntimeReleases.IsValid(release));
 
         var disagree = Assert.Throws<GpuRuntimeException>(() =>
             GpuRuntimeReleases.Build(cr, $"{new string('a', 64)}  {_intel.GmmName}\n", igc));
@@ -574,6 +1076,39 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
             "https://github.com/intel/compute-runtime/releases/download/", "https://example.com/", StringComparison.Ordinal));
         Assert.Equal(GpuRuntime.ReleaseUnavailable,
             Assert.Throws<GpuRuntimeException>(() => GpuRuntimeReleases.Build(elsewhere, _intel.Sums(), igc)).Reason);
+    }
+
+    [Theory]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/26.44.40734.8/intel-opencl-icd_26.44.40734.8-0_amd64.deb", true)]
+    [InlineData("https://GitHub.com/intel/compute-runtime/releases/download/26.44.40734.8/ww44.sum", true)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/../../../evil/x/releases/download/a/b.deb", false)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/26.44/../../../../evil/compute-runtime/releases/download/a/b.deb", false)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/26.44/%2e%2e/b.deb", false)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/%2E%2E/%2E%2E/b.deb", false)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/26.44/./b.deb", true)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/26.44/sub/b.deb", false)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/26.44/", false)]
+    [InlineData("http://github.com/intel/compute-runtime/releases/download/26.44/b.deb", false)]
+    [InlineData("https://github.com:8443/intel/compute-runtime/releases/download/26.44/b.deb", false)]
+    [InlineData("https://user@github.com/intel/compute-runtime/releases/download/26.44/b.deb", false)]
+    [InlineData("https://github.com.example.com/intel/compute-runtime/releases/download/26.44/b.deb", false)]
+    [InlineData("https://github.com/intel/compute-runtime/releases/download/26.44/b.deb?x=1", false)]
+    [InlineData("https://github.com/intel/intel-graphics-compiler/releases/download/v2.43.9/b.deb", false)]
+    [InlineData("not a url", false)]
+    public void Only_files_of_Intels_release_folder_are_downloaded(string url, bool expected)
+    {
+        Assert.Equal(expected, GpuRuntimeReleases.IsDownloadUrl(url, GpuRuntimeReleases.ComputeRuntimeDownloads));
+    }
+
+    [Fact]
+    public void Versions_order_by_compute_runtime_then_compiler()
+    {
+        Assert.Equal(0, GpuRuntimeReleases.Compare(Version, Version));
+        Assert.True(GpuRuntimeReleases.Compare(Newer, Version) > 0);
+        Assert.True(GpuRuntimeReleases.Compare("26.44.40734.8-igc2.44.0", Version) > 0);
+        Assert.True(GpuRuntimeReleases.Compare("26.44.40734.10-igc2.43.9", Version) > 0);
+        Assert.True(GpuRuntimeReleases.Compare("25.99.1.1-igc9.0.0", Version) < 0);
+        Assert.Null(GpuRuntimeReleases.Compare("26.44.x-igc2.43.9", Version));
     }
 
     [Fact]
@@ -599,15 +1134,16 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 
     // ---- Fixtures ----
 
-    private static string Sha(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
+    internal static string Sha(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
-    private static (string Name, byte[]? Data, TarEntryType Type, string? Link) Entry(string name, string text) =>
+    internal static (string Name, byte[]? Data, TarEntryType Type, string? Link) Entry(string name, string text) =>
         (name, Encoding.UTF8.GetBytes(text), TarEntryType.RegularFile, null);
 
-    private static (string Name, byte[]? Data, TarEntryType Type, string? Link) Link(string name, string target, TarEntryType type) =>
+    internal static (string Name, byte[]? Data, TarEntryType Type, string? Link) Link(string name, string target, TarEntryType type) =>
         (name, null, type, target);
 
-    internal static byte[] Deb(IEnumerable<(string Name, byte[]? Data, TarEntryType Type, string? Link)> entries)
+    /// <param name="dataMember"><c>data.tar.zst</c>, <c>data.tar.gz</c> or <c>data.tar</c>.</param>
+    internal static byte[] Deb(IEnumerable<(string Name, byte[]? Data, TarEntryType Type, string? Link)> entries, string dataMember = "data.tar.zst")
     {
         var tar = new MemoryStream();
         using (var writer = new TarWriter(tar, TarEntryFormat.Gnu, leaveOpen: true))
@@ -634,11 +1170,27 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         deb.Write("!<arch>\n"u8);
         Member(deb, "debian-binary", "2.0\n"u8.ToArray());
         Member(deb, "control.tar.zst", compressor.Wrap(new byte[1024]).ToArray());
-        Member(deb, "data.tar.zst", compressor.Wrap(tar.ToArray()).ToArray());
+        Member(deb, dataMember, dataMember switch
+        {
+            "data.tar.zst" => compressor.Wrap(tar.ToArray()).ToArray(),
+            "data.tar.gz" => Gzip(tar.ToArray()),
+            _ => tar.ToArray(),
+        });
         return deb.ToArray();
     }
 
-    private static void Member(Stream deb, string name, byte[] data)
+    private static byte[] Gzip(byte[] data)
+    {
+        var compressed = new MemoryStream();
+        using (var gzip = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            gzip.Write(data);
+        }
+
+        return compressed.ToArray();
+    }
+
+    internal static void Member(Stream deb, string name, byte[] data)
     {
         var header = $"{name,-16}{"0",-12}{"0",-6}{"0",-6}{"100644",-8}{data.Length,-10}`\n";
         deb.Write(Encoding.ASCII.GetBytes(header));
@@ -656,6 +1208,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         private readonly Dictionary<string, int> _requests = [];
         private string _cr = computeRuntime;
         private string _igc = compiler;
+        private int _apiCalls;
 
         public string OpenClName => Names[0];
         public string GmmName => Names[1];
@@ -664,11 +1217,15 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
         public string[] Names { get; private set; } = NamesFor(computeRuntime, compiler);
 
         public Dictionary<string, string> SumOverride { get; } = [];
-        public List<(string Name, byte[]? Data, TarEntryType Type, string? Link)> ExtraOpenClEntries { get; set; } = [];
+        public Dictionary<GpuRuntimePackageKind, List<(string Name, byte[]? Data, TarEntryType Type, string? Link)>> Extra { get; } = [];
         public string? DropFromOpenCl { get; set; }
         public string? Tamper { get; set; }
+        public string? Oversize { get; set; }
         public bool ApiFails { get; set; }
-        public int ApiCalls { get; private set; }
+        public Func<HttpResponseMessage?>? ApiResponse { get; set; }
+        public TaskCompletionSource? HoldPackages { get; set; }
+        public TaskCompletionSource PackageAsked { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int ApiCalls => Volatile.Read(ref _apiCalls);
 
         public int PackageRequests
         {
@@ -704,7 +1261,7 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 
         public byte[] Package(string name)
         {
-            var kind = GpuRuntimeReleases.KindOf(name);
+            var kind = GpuRuntimeReleases.KindOf(name)!.Value;
             var igcFile = $"{_igc}+1794319455";
             var entries = kind switch
             {
@@ -736,9 +1293,9 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
                     Link("./usr/local/lib/libigc-clang.so", "libigc-clang.so.23.0git", TarEntryType.SymbolicLink),
                 ],
             };
-            if (kind == GpuRuntimePackageKind.OpenClIcd)
+            if (Extra.TryGetValue(kind, out var extra))
             {
-                entries.AddRange(ExtraOpenClEntries);
+                entries.AddRange(extra);
             }
 
             if (kind == GpuRuntimePackageKind.IgcOpenCl && DropFromOpenCl is { } drop)
@@ -792,8 +1349,13 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
 
             if (url.StartsWith("https://api.github.com/", StringComparison.Ordinal))
             {
-                ApiCalls++;
+                Interlocked.Increment(ref _apiCalls);
                 Assert.Null(request.Headers.Authorization);
+                if (ApiResponse?.Invoke() is { } response)
+                {
+                    return Task.FromResult(response);
+                }
+
                 if (ApiFails)
                 {
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
@@ -810,9 +1372,15 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
             }
 
             var name = Names.FirstOrDefault(n => url == Url(n));
-            if (name is null)
+            return name is null ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)) : PackageAsync(name, ct);
+        }
+
+        private async Task<HttpResponseMessage> PackageAsync(string name, CancellationToken ct)
+        {
+            PackageAsked.TrySetResult();
+            if (HoldPackages is { } hold)
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+                await hold.Task.WaitAsync(ct);
             }
 
             var data = Package(name);
@@ -821,7 +1389,28 @@ public sealed class GpuRuntimeTests(ITestOutputHelper output) : IDisposable
                 data[^1] ^= 0xff;
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) });
+            return name == Oversize
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new Unsized(new MemoryStream([.. data, .. new byte[1 << 20]]))) }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
+        }
+
+        /// <summary>A body with no length, so only the bound while streaming can stop it.</summary>
+        private sealed class Unsized(Stream inner) : Stream
+        {
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+            public override void Flush()
+            {
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
 
         private static HttpResponseMessage Text(string? body) => body is null

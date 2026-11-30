@@ -59,6 +59,52 @@ public sealed class IntelGpuDevicesTests : IDisposable
     }
 
     [Fact]
+    public void A_remapped_node_is_paired_by_its_device_number()
+    {
+        Device("renderD128", "0x8086", "0000:00:02.0", hasNode: false);
+        Device("renderD129", "0x8086", "0000:03:00.0", hasNode: false);
+        File.WriteAllText(Path.Combine(Drm, "renderD128", "dev"), "226:128\n");
+        File.WriteAllText(Path.Combine(Drm, "renderD129", "dev"), "226:129\n");
+        Directory.CreateDirectory(Dri);
+        var node = Path.Combine(Dri, "renderD128");
+        File.WriteAllText(node, string.Empty);
+
+        var numbers = new Dictionary<string, string> { [node] = "226:129" };
+        var gpus = IntelGpuDevices.Find(Drm, Dri, _ => true, n => numbers.GetValueOrDefault(n));
+        Assert.Equal([new IntelGpu(node, "0000:03:00.0", Integrated: false, NoAccess: false)], gpus);
+
+        numbers[node] = "226:200";
+        Assert.Empty(IntelGpuDevices.Find(Drm, Dri, _ => true, n => numbers.GetValueOrDefault(n)));
+
+        numbers[node] = "226:128";
+        Assert.Equal([new IntelGpu(node, "0000:00:02.0", Integrated: true, NoAccess: false)],
+            IntelGpuDevices.Find(Drm, Dri, _ => true, n => numbers.GetValueOrDefault(n)));
+    }
+
+    [Fact]
+    public void A_node_whose_number_cannot_be_read_is_paired_by_name()
+    {
+        Device("renderD128", "0x8086", "0000:00:02.0");
+        File.WriteAllText(Path.Combine(Drm, "renderD128", "dev"), "226:128\n");
+        Assert.Single(IntelGpuDevices.Find(Drm, Dri, _ => true, _ => null));
+    }
+
+    [Fact]
+    public void Device_numbers_come_from_the_node()
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            Assert.Equal("1:3", NativeFiles.DeviceNumber("/dev/null"));
+            Assert.Null(NativeFiles.DeviceNumber("/proc/self/status"));
+            Assert.Null(NativeFiles.DeviceNumber("/nonexistent-maki-node"));
+        }
+        else
+        {
+            Assert.Null(NativeFiles.DeviceNumber("NUL"));
+        }
+    }
+
+    [Fact]
     public void Nothing_without_sysfs()
     {
         Assert.Empty(IntelGpuDevices.Find(Path.Combine(_root, "missing"), Dri, _ => true));

@@ -53,7 +53,7 @@ For a server without internet access, put these four packages in `gpu-runtime/of
 - `intel-opencl-icd_<version>_amd64.deb` and `libigdgmm12_<version>_amd64.deb` from the compute-runtime release
 - `intel-igc-core-2_<version>_amd64.deb` and `intel-igc-opencl-2_<version>_amd64.deb` from the graphics compiler release
 
-Beside them, add a `SHA256SUMS` file with one line per package in `sha256sum` format. The compute-runtime release's `ww*.sum` file and the checksum list on the graphics compiler release page have these lines. When Maki can reach GitHub, it checks the packages against Intel's lists instead, and uses them only when they are the latest release.
+Beside them, add a `SHA256SUMS` file with one line per package in `sha256sum` format. The compute-runtime release's `ww*.sum` file and the checksum list on the graphics compiler release page have these lines. When Maki can reach GitHub, it checks the packages against Intel's lists instead, and uses them only when they are the latest release. When it cannot, it checks them against `SHA256SUMS` and uses them unless the last release it saw on GitHub is newer.
 
 ## Embeddings
 
