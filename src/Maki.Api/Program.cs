@@ -67,6 +67,7 @@ using Maki.Sources.Rawkuma;
 using Maki.Sources.TeamX;
 using Maki.Sources.MangaTaro;
 using Maki.Sources.VoyceMe;
+using Maki.Sources.Tapas;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -672,6 +673,22 @@ try
         .AddHttpMessageHandler(() => new RateLimitingHandler(voyceMeLimiter))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 
+    // Tapas: HTML pages plus a JSON episodes endpoint. The birth date cookies pass the age gate
+    // on mature episodes, as Webtoons' ageGatePass does.
+    var tapasLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
+    builder.Services.AddHttpClient(TapasSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://tapas.io/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.Referrer = new Uri("https://tapas.io/");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "birthDate=1990-01-01; adjustedBirthDate=1990-01-01");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("tapas")
+        .AddHttpMessageHandler(() => new RateLimitingHandler(tapasLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
     // Sen Manga — Japanese raw scans; a client-rendered SPA whose own JSON API is called directly.
     var senMangaLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
     builder.Services.AddHttpClient(SenMangaSource.HttpClientName, client =>
@@ -994,6 +1011,7 @@ try
     builder.Services.AddSingleton<ISource, TeamXSource>();
     builder.Services.AddSingleton<ISource, MangaTaroSource>();
     builder.Services.AddSingleton<ISource, VoyceMeSource>();
+    builder.Services.AddSingleton<ISource, TapasSource>();
 
     // Suwayomi: optional, inert until a URL is set. Its clients skip PublicAddressGuard because the
     // server is on the LAN; SuwayomiOriginHandler pins them to the configured origin instead, and
