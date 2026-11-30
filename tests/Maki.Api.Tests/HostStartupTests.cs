@@ -215,6 +215,30 @@ public class HostStartupTests : IDisposable
         Assert.Empty(notSources.Concat(callerTagged).Except(names));
     }
 
+    [Fact]
+    public async Task Every_startup_sequence_trigger_is_registered()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        _ = factory.Services;
+        var scheduler = await factory.Services.GetRequiredService<Quartz.ISchedulerFactory>().GetScheduler();
+
+        var names = Maki.Api.Jobs.StartupSequence.Chain
+            .Concat(Maki.Api.Jobs.StartupSequence.Followers.Select(f => f.Trigger))
+            .ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+
+        var missing = new List<string>();
+        foreach (var name in names)
+        {
+            if (await scheduler.GetTrigger(new Quartz.TriggerKey(name)) is null)
+            {
+                missing.Add(name);
+            }
+        }
+
+        Assert.Empty(missing);
+    }
+
     private readonly string _configDir;
     private readonly string? _previousConfigDir;
 

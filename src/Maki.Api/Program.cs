@@ -1382,11 +1382,11 @@ try
         // Start offsets are fixed at registration, before migrations run. Triggers of an hour or
         // more fire once on a late start (FireNow) instead of skipping a whole interval; the short
         // polls keep the default so a long stall cannot cause a catch-up burst.
-        // Twenty minutes rather than five, to keep the first source sync out of the window where
-        // every index is being built. It is the one startup job that launches a headless browser
-        // (MangaFire), so it used to add ~120 MB of native memory at exactly the minute the builds
-        // were at their peak. Nothing needs it sooner: it repeats every quarter hour regardless, and
-        // each tick syncs only the series whose NextCheckAt has come.
+        // StartupSequence pulls the artifact jobs and the jobs in its Followers list forward, so for
+        // those the offsets below are only the latest a first run can start.
+        // The first source sync waits for the artifact builds (StartupSequence.Followers), or +20 at
+        // the latest. It launches a headless browser (MangaFire), and doing that while the indexes
+        // were building added ~120 MB of native memory at exactly the builds' peak.
         q.ScheduleJob<Maki.Api.Jobs.RefreshMonitoredSeriesJob>(t => t
             .WithIdentity("refresh-monitored")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
@@ -1476,12 +1476,12 @@ try
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Every-minute tick; ImportListService decides whether the configured interval has elapsed.
-        // Starts well after the scrobble tick so the first passes don't hit the trackers together.
+        // Starts two minutes after the scrobble tick so the first passes don't hit the trackers together.
         q.AddJob<Maki.Api.Jobs.ImportListJob>(j => j.WithIdentity(Maki.Api.Jobs.ImportListJob.Key));
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ImportListJob.Key)
             .WithIdentity("import-lists-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(10))
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(5))
             .WithSimpleSchedule(s => s.WithIntervalInMinutes(1).RepeatForever()));
 
         // Hourly tick; AnimeSignalSyncService decides whether its own (much longer) interval has
@@ -1529,6 +1529,8 @@ try
             .WithIdentity("score-standings-warm-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddSeconds(15)));
 
+        // The artifact jobs below run back to back through StartupSequence.Chain, in this order;
+        // their offsets only apply when the sequence is off or stuck.
         // Prebuilt embedding index. Runs before the local indexer's trigger so a fresh install
         // downloads the vectors instead of spending an hour deriving them; no-ops when the
         // artifact is absent, incompatible, or older than what's installed.
@@ -1638,7 +1640,7 @@ try
         q.AddTrigger(t => t
             .ForJob(Maki.Api.Jobs.ReadingStatusAutoJob.Key)
             .WithIdentity("reading-status-rules-trigger")
-            .StartAt(DateTimeOffset.UtcNow.AddMinutes(25))
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(4))
             .WithSimpleSchedule(s => s.WithIntervalInHours(6).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Warms Discover's rail caches so the first visit after boot doesn't pay for the scan.
@@ -1721,8 +1723,8 @@ try
             .StoreDurably());
 
         // Measures chapter files nothing has opened yet. Also fired after library and torrent
-        // imports; the timer catches anything those triggers missed. First run at +15, clear of the
-        // artifact builds in the first minutes after startup.
+        // imports; the timer catches anything those triggers missed. First run once the artifact
+        // builds are done (StartupSequence.Followers), +15 at the latest.
         q.AddJob<Maki.Api.Jobs.ChapterFileMeasureJob>(j => j
             .WithIdentity(Maki.Api.Jobs.ChapterFileMeasureJob.Key)
             .StoreDurably());
@@ -1733,7 +1735,7 @@ try
             .WithSimpleSchedule(s => s.WithIntervalInHours(6).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Fetches the page counts pending chapter folds wait on, a budget of page lists per run. First
-        // run at +30, after the first monitored sync has had its turn at the sources.
+        // run after the first monitored sync has had its turn at the sources (StartupSequence.Followers).
         q.AddJob<Maki.Api.Jobs.ChapterPageCountJob>(j => j
             .WithIdentity(Maki.Api.Jobs.ChapterPageCountJob.Key)
             .StoreDurably());
@@ -1757,9 +1759,9 @@ try
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Daily upgrade scan. Polls every 15 minutes and runs once per local day after the configured
-        // hour (UpgradeScanJob checks the marker), so changing the hour needs no reschedule. First
-        // poll at +25: a scan probes sources, some of which launch a browser, so it stays clear of
-        // the artifact builds and the +20 monitored sync.
+        // hour (UpgradeScanJob checks the marker), so changing the hour needs no reschedule. A scan
+        // probes sources, some of which launch a browser, so its first poll waits for the artifact
+        // builds and the first monitored sync (StartupSequence.Followers), +25 at the latest.
         q.AddJob<Maki.Api.Jobs.UpgradeScanJob>(j => j
             .WithIdentity(Maki.Api.Jobs.UpgradeScanJob.Key)
             .StoreDurably());
@@ -1792,6 +1794,8 @@ try
     // QuartzShutdownInterrupter is what keeps that from meaning "wait forever" - see its remarks.
     builder.Services.AddQuartzHostedService(o => o.WaitForJobsToComplete = true);
     builder.Services.AddHostedService<QuartzShutdownInterrupter>();
+    builder.Services.AddSingleton<Maki.Api.Jobs.StartupSequence>();
+    builder.Services.AddHostedService<Maki.Api.Jobs.StartupSequenceService>();
 
     // Outbound request logging, added to every named client at once rather than to each of the
     // thirty registrations above, where one would eventually be forgotten. This replaces the four
