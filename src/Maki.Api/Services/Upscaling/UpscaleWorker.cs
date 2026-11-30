@@ -91,7 +91,7 @@ public sealed class UpscaleWorker(
                     {
                         busy = false;
                         ReleaseMemory();
-                        _releaseAt = upscaler is IReleasesWorkingMemory
+                        _releaseAt = upscaler is IReleasesWorkingMemory { HoldsWorkingMemory: true }
                             ? Stopwatch.GetTimestamp() + (long)(WorkingMemoryReleaseAfter.TotalSeconds * Stopwatch.Frequency)
                             : null;
                     }
@@ -358,6 +358,9 @@ public sealed class UpscaleWorker(
 /// <summary>An upscaler that holds memory between pages it can free and rebuild, for <see cref="UpscaleWorker"/>.</summary>
 internal interface IReleasesWorkingMemory
 {
+    /// <summary>Whether anything is held that <see cref="ReleaseWorkingMemory"/> could free. Only then is a release scheduled.</summary>
+    bool HoldsWorkingMemory { get; }
+
     /// <summary>True when anything was freed.</summary>
     bool ReleaseWorkingMemory();
 }

@@ -17,6 +17,7 @@ public sealed class OpenVinoRuntime : IDisposable
     private readonly Lock _gate = new();
     private IntPtr _core;
     private int _users;
+    private int _coreRequests;
 
     public OpenVinoRuntime(ILogger<OpenVinoRuntime> logger)
         : this(logger, Path.Combine(AppContext.BaseDirectory, FolderName))
@@ -50,9 +51,13 @@ public sealed class OpenVinoRuntime : IDisposable
         }
     }
 
+    /// <summary>How many times a model asked for the core. Tests only.</summary>
+    internal int CoreRequests => Volatile.Read(ref _coreRequests);
+
     /// <summary>The shared core, loading the library and creating the core first if need be. Pair with <see cref="ReleaseCore"/>.</summary>
     internal IntPtr AcquireCore()
     {
+        Interlocked.Increment(ref _coreRequests);
         lock (_gate)
         {
             if (_core == IntPtr.Zero)

@@ -3,26 +3,57 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// The CPUs this process may run on, the physical cores among them and any CPU quota, read once per
-/// process. OpenVINO's CPU engine sizes its streams from <see cref="PhysicalCoresAvailable"/> and pins
-/// them only when <see cref="MayPin"/>: pinning under a partial cpuset is what crashed OpenVINO 2026.4.1
-/// in a container. The parsers take text, so tests feed them fixtures.
+/// The CPUs this process may run on, the physical cores among them and any CPU quota, read again once
+/// <see cref="MaxAge"/> has passed so a live cpuset or quota change is seen. OpenVINO's CPU engine sizes
+/// its streams from <see cref="PhysicalCoresAvailable"/> and runs only when <see cref="MayPin"/>: a partial
+/// cpuset is what crashed OpenVINO 2026.4.1 in a container. The parsers take text, so tests feed them fixtures.
 /// </summary>
 internal static class CpuTopology
 {
-    private static readonly Lazy<Snapshot> Current = new(Read);
+    internal static readonly TimeSpan MaxAge = TimeSpan.FromSeconds(60);
+
+    private static Cached? _cached;
 
     /// <summary>Physical cores among the CPUs this process may use, capped by a CPU quota.</summary>
-    public static int PhysicalCoresAvailable => Current.Value.PhysicalCores;
+    public static int PhysicalCoresAvailable => Current.PhysicalCores;
 
-    /// <summary>The process may use the whole machine: every online CPU and no quota.</summary>
-    public static bool MayPin => Current.Value.MayPin;
+    /// <summary>The process may use the whole machine: every online CPU and no quota, both known.</summary>
+    public static bool MayPin => Current.MayPin;
 
-    internal readonly record struct Snapshot(int PhysicalCores, bool MayPin);
+    /// <summary>The last reading, taken again when it is older than <see cref="MaxAge"/>.</summary>
+    public static Snapshot Current
+    {
+        get
+        {
+            var cached = Volatile.Read(ref _cached);
+            var now = Stopwatch.GetTimestamp();
+            if (cached is null || Stopwatch.GetElapsedTime(cached.At, now) >= MaxAge)
+            {
+                cached = new Cached(Read(), now);
+                Volatile.Write(ref _cached, cached);
+            }
+
+            return cached.Value;
+        }
+    }
+
+    /// <param name="PhysicalCores">Physical cores among the usable CPUs, capped by the quota.</param>
+    /// <param name="MayPin">Every online CPU is allowed and there is no quota, both read.</param>
+    /// <param name="Detail">What limits the process, for a log line.</param>
+    internal readonly record struct Snapshot(int PhysicalCores, bool MayPin, string Detail);
+
+    /// <summary>A CPU quota in CPUs (null for none), or <see cref="Known"/> false when it could not be read.</summary>
+    internal readonly record struct CgroupQuota(bool Known, double? Cpus)
+    {
+        public static readonly CgroupQuota Unknown = new(false, null);
+    }
+
+    private sealed record Cached(Snapshot Value, long At);
 
     /// <summary>A kernel CPU list such as <c>0-3,8-11</c> or <c>0,2,4,6</c>.</summary>
     public static SortedSet<int> ParseCpuList(string text)
@@ -72,16 +103,211 @@ internal static class CpuTopology
             ? (double)q / p
             : null;
 
-    /// <summary>Distinct <c>(physical_package_id, core_id)</c> pairs over <paramref name="allowed"/>, capped by the quota rounded up.</summary>
-    public static int PhysicalCores(
-        IEnumerable<int> allowed, IReadOnlyDictionary<int, (int Package, int Core)> topology, double? quota)
+    /// <summary>
+    /// The process's cgroup from <c>/proc/self/cgroup</c>: the v1 hierarchy whose controllers include
+    /// <c>cpu</c> when there is one (a hybrid host keeps the CPU controller there), else the v2 <c>0::</c> line.
+    /// </summary>
+    public static (int Version, string Path)? ParseProcCgroup(string text)
     {
-        var cores = allowed.Select(cpu => topology.TryGetValue(cpu, out var at) ? at : (-1, cpu)).Distinct().Count();
+        string? unified = null;
+        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split(':', 3);
+            if (parts.Length != 3)
+            {
+                continue;
+            }
+
+            if (parts[0] == "0" && parts[1].Length == 0)
+            {
+                unified = parts[2];
+            }
+            else if (parts[1].Split(',').Contains("cpu"))
+            {
+                return (1, parts[2]);
+            }
+        }
+
+        return unified is null ? null : (2, unified);
+    }
+
+    /// <summary>
+    /// The cgroup mount for <paramref name="version"/> in <c>/proc/self/mountinfo</c>: the root of the hierarchy it
+    /// shows and where it is mounted. v1 takes the <c>cgroup</c> mount whose options include <c>cpu</c>.
+    /// </summary>
+    public static (string Root, string MountPoint)? ParseCgroupMount(string mountinfo, int version)
+    {
+        foreach (var line in mountinfo.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var fields = line.Split(' ');
+            var dash = Array.IndexOf(fields, "-");
+            if (dash < 6 || fields.Length < dash + 4)
+            {
+                continue;
+            }
+
+            var type = fields[dash + 1];
+            var matches = version == 2
+                ? type == "cgroup2"
+                : type == "cgroup" && fields[dash + 3].Split(',').Contains("cpu");
+            if (matches)
+            {
+                return (Unescape(fields[3]), Unescape(fields[4]));
+            }
+        }
+
+        return null;
+    }
+
+    // mountinfo writes a space, tab, newline or backslash in a path as a backslash and three octal digits.
+    private static string Unescape(string field)
+    {
+        if (!field.Contains('\\', StringComparison.Ordinal))
+        {
+            return field;
+        }
+
+        var text = new StringBuilder(field.Length);
+        for (var i = 0; i < field.Length; i++)
+        {
+            if (field[i] == '\\' && i + 4 <= field.Length &&field.AsSpan(i + 1, 3).IndexOfAnyExceptInRange('0', '7') < 0)
+            {
+                text.Append((char)Convert.ToInt32(field.Substring(i + 1, 3), 8));
+                i += 3;
+            }
+            else
+            {
+                text.Append(field[i]);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The folders from the process's cgroup up to the mount point, deepest first, or null when the cgroup is
+    /// not under the mount's root (a view from another cgroup namespace).
+    /// </summary>
+    public static IReadOnlyList<string>? CgroupFolders(string cgroupPath, string mountRoot, string mountPoint)
+    {
+        var root = mountRoot.TrimEnd('/');
+        string relative;
+        if (root.Length == 0)
+        {
+            relative = cgroupPath;
+        }
+        else if (cgroupPath == root || cgroupPath.StartsWith(root + "/", StringComparison.Ordinal))
+        {
+            relative = cgroupPath[root.Length..];
+        }
+        else
+        {
+            return null;
+        }
+
+        var parts = relative.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (!cgroupPath.StartsWith('/') || parts.Contains("..") || parts.Contains("."))
+        {
+            return null;
+        }
+
+        var mount = mountPoint.TrimEnd('/');
+        var folders = new List<string>(parts.Length + 1);
+        for (var n = parts.Length; n > 0; n--)
+        {
+            folders.Add(mount + "/" + string.Join('/', parts.Take(n)));
+        }
+
+        folders.Add(mount.Length == 0 ? "/" : mount);
+        return folders;
+    }
+
+    /// <summary>
+    /// The tightest CPU quota (smallest quota over period) from the process's cgroup up to the mount root.
+    /// <paramref name="read"/> returns a file's text, or null when the file is missing, and may throw when it
+    /// cannot be read. Unknown when the cgroup cannot be found or read.
+    /// </summary>
+    public static CgroupQuota ReadCgroupQuota(string? procSelfCgroup, string? mountinfo, Func<string, string?> read)
+    {
+        try
+        {
+            if (procSelfCgroup is null || mountinfo is null || ParseProcCgroup(procSelfCgroup) is not { } cgroup
+                || ParseCgroupMount(mountinfo, cgroup.Version) is not { } mount
+                || CgroupFolders(cgroup.Path, mount.Root, mount.MountPoint) is not { } folders)
+            {
+                return CgroupQuota.Unknown;
+            }
+
+            // Every cgroup folder has this file, so without it the path did not map onto the mount.
+            if (read(folders[0] + (cgroup.Version == 2 ? "/cgroup.controllers" : "/cpu.cfs_period_us")) is null)
+            {
+                return CgroupQuota.Unknown;
+            }
+
+            double? tightest = null;
+            foreach (var folder in folders)
+            {
+                var quota = cgroup.Version == 2
+                    ? read(folder + "/cpu.max") is { } max ? ParseCpuMax(max) : null
+                    : read(folder + "/cpu.cfs_quota_us") is { } q && read(folder + "/cpu.cfs_period_us") is { } p
+                        ? ParseCfsQuota(q, p)
+                        : null;
+                if (quota is { } cpus && (tightest is null || cpus < tightest))
+                {
+                    tightest = cpus;
+                }
+            }
+
+            return new CgroupQuota(true, tightest);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or OverflowException)
+        {
+            return CgroupQuota.Unknown;
+        }
+    }
+
+    /// <summary>
+    /// Distinct <c>(physical_package_id, core_id)</c> pairs over <paramref name="cpus"/>, capped by the quota rounded
+    /// up. A CPU with no topology, or one reporting -1 for either id (some VMs do on every vCPU), is its own core.
+    /// </summary>
+    public static int PhysicalCores(
+        IEnumerable<int> cpus, IReadOnlyDictionary<int, (int Package, int Core)> topology, double? quota)
+    {
+        var cores = cpus
+            .Select(cpu => topology.TryGetValue(cpu, out var at) && at.Package >= 0 && at.Core >= 0 ? at : (-1, cpu))
+            .Distinct()
+            .Count();
         return quota is { } q ? Math.Max(1, Math.Min(cores, (int)Math.Ceiling(q))) : Math.Max(1, cores);
     }
 
+    /// <summary>Every online CPU is allowed (an allowed CPU that is offline does not matter) and there is no quota.</summary>
     public static bool CanPin(IReadOnlySet<int> allowed, IReadOnlySet<int> online, double? quota) =>
-        quota is null && allowed.SetEquals(online);
+        quota is null && online.IsSubsetOf(allowed);
+
+    /// <summary>
+    /// A snapshot from the allowed and online CPUs, each usable CPU's topology (null when unreadable) and the quota.
+    /// Only CPUs both allowed and online are looked up, since an offline CPU has no topology to read.
+    /// </summary>
+    public static Snapshot Compute(
+        IReadOnlySet<int> allowed, IReadOnlySet<int> online, Func<int, (int Package, int Core)?> topologyOf, CgroupQuota quota)
+    {
+        var usable = allowed.Where(online.Contains).ToList();
+        var topology = new Dictionary<int, (int, int)>();
+        foreach (var cpu in usable)
+        {
+            if (topologyOf(cpu) is { } at)
+            {
+                topology[cpu] = at;
+            }
+        }
+
+        var whole = online.IsSubsetOf(allowed);
+        var detail = !quota.Known ? "its cgroup CPU quota could not be read"
+            : quota.Cpus is { } cpus ? string.Create(CultureInfo.InvariantCulture, $"a CPU quota of {cpus:0.##} CPUs")
+            : !whole ? string.Create(CultureInfo.InvariantCulture, $"{usable.Count} of {online.Count} online CPUs allowed")
+            : "the whole machine";
+        return new Snapshot(PhysicalCores(usable, topology, quota.Cpus), quota.Known && CanPin(allowed, online, quota.Cpus), detail);
+    }
 
     private static Snapshot Read()
     {
@@ -103,7 +329,7 @@ internal static class CpuTopology
         }
 
         // OpenVINO trims the stream count itself with hyperthreading off, and Maki uses the effective value.
-        return new Snapshot(Environment.ProcessorCount, false);
+        return new Snapshot(Environment.ProcessorCount, false, "its CPU topology could not be read");
     }
 
     private static Snapshot ReadLinux()
@@ -111,37 +337,25 @@ internal static class CpuTopology
         var allowed = ParseAllowedFromStatus(File.ReadAllText("/proc/self/status"))
             ?? throw new InvalidOperationException("No Cpus_allowed_list.");
         var online = ParseCpuList(File.ReadAllText("/sys/devices/system/cpu/online"));
-        var quota = ReadQuota();
-        var topology = new Dictionary<int, (int, int)>();
-        foreach (var cpu in allowed)
+        var quota = ReadCgroupQuota(ReadIfThere("/proc/self/cgroup"), ReadIfThere("/proc/self/mountinfo"), ReadIfThere);
+        return Compute(allowed, online, TopologyOf, quota);
+
+        static string? ReadIfThere(string path) => File.Exists(path) ? File.ReadAllText(path) : null;
+
+        static (int, int)? TopologyOf(int cpu)
         {
-            var folder = $"/sys/devices/system/cpu/cpu{cpu}/topology";
-            topology[cpu] = (ReadInt(Path.Combine(folder, "physical_package_id")), ReadInt(Path.Combine(folder, "core_id")));
-        }
-
-        return new Snapshot(PhysicalCores(allowed, topology, quota), CanPin(allowed, online, quota));
-
-        static int ReadInt(string path) => int.Parse(File.ReadAllText(path).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
-    }
-
-    private static double? ReadQuota()
-    {
-        if (File.Exists("/sys/fs/cgroup/cpu.max"))
-        {
-            return ParseCpuMax(File.ReadAllText("/sys/fs/cgroup/cpu.max"));
-        }
-
-        foreach (var folder in new[] { "/sys/fs/cgroup/cpu", "/sys/fs/cgroup/cpu,cpuacct" })
-        {
-            var quota = Path.Combine(folder, "cpu.cfs_quota_us");
-            var period = Path.Combine(folder, "cpu.cfs_period_us");
-            if (File.Exists(quota) && File.Exists(period))
+            var folder = $"/sys/devices/system/cpu/cpu{cpu}/topology/";
+            try
             {
-                return ParseCfsQuota(File.ReadAllText(quota), File.ReadAllText(period));
+                return (ReadInt(folder + "physical_package_id"), ReadInt(folder + "core_id"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or OverflowException)
+            {
+                return null;
             }
         }
 
-        return null;
+        static int ReadInt(string path) => int.Parse(File.ReadAllText(path).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
     }
 
     [SupportedOSPlatform("windows")]
@@ -175,7 +389,10 @@ internal static class CpuTopology
                 offset += Marshal.ReadInt32(entry, 4);
             }
 
-            return new Snapshot(Math.Max(1, cores), CanPin(allowed, online, quota: null));
+            var whole = CanPin(allowed, online, quota: null);
+            return new Snapshot(Math.Max(1, cores), whole, whole
+                ? "the whole machine"
+                : string.Create(CultureInfo.InvariantCulture, $"{allowed.Count} of {online.Count} CPUs in its affinity"));
         }
         finally
         {

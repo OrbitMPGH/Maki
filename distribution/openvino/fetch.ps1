@@ -33,14 +33,29 @@ $files = $pins["OPENVINO_${key}_FILES"] -split '\s+' | Where-Object { $_ }
 
 $defaultDestination = Join-Path $PSScriptRoot "../../.artifacts/openvino/$Rid"
 if (-not $Destination) { $Destination = $defaultDestination }
-$stamp = if ($Destination -eq $defaultDestination) { "$Destination.stamp" } else { $null }
-if ($stamp -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Trim() -eq "$sha $($files -join " ")") {
+$Destination = [IO.Path]::GetFullPath($Destination)
+
+# Every library and the licence must be in a folder for it to count as fetched.
+function Test-Complete([string]$Folder) {
+  if (-not (Test-Path -LiteralPath (Join-Path $Folder "licenses/LICENSE") -PathType Leaf)) { return $false }
+  foreach ($file in $files) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Folder $file) -PathType Leaf)) { return $false }
+  }
+  return $true
+}
+
+$stamp = if ($Destination -eq [IO.Path]::GetFullPath($defaultDestination)) { "$Destination.stamp" } else { $null }
+if ($stamp -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Trim() -eq "$sha $($files -join " ")" -and (Test-Complete $Destination)) {
   Write-Host "OpenVINO $version for $Rid is already in $Destination"
   return
 }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) "maki-openvino-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory $work | Out-Null
+# Staged beside the destination, checked, then swapped in, so a failed fetch never leaves a partial folder.
+$parent = Split-Path $Destination -Parent
+New-Item -ItemType Directory -Force $parent | Out-Null
+$stage = Join-Path $parent ".openvino-stage-$([guid]::NewGuid().ToString('N'))"
 try {
   $wheel = Join-Path $work "openvino.whl"
   Write-Host "Downloading OpenVINO $version for $Rid"
@@ -49,8 +64,7 @@ try {
   $actual = (Get-FileHash $wheel -Algorithm SHA256).Hash.ToLowerInvariant()
   if ($actual -ne $sha) { throw "SHA-256 mismatch for $url (expected $sha, got $actual)" }
 
-  if (Test-Path $Destination) { Remove-Item $Destination -Recurse -Force }
-  $licenses = New-Item -ItemType Directory -Force (Join-Path $Destination "licenses")
+  $licenses = New-Item -ItemType Directory -Force (Join-Path $stage "licenses")
   $info = "openvino-$version.dist-info/licenses/"
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $zip = [IO.Compression.ZipFile]::OpenRead($wheel)
@@ -58,16 +72,21 @@ try {
     foreach ($file in $files) {
       $entry = $zip.GetEntry("openvino/libs/$file")
       if (-not $entry) { throw "openvino/libs/$file is not in the wheel" }
-      [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $Destination $file))
+      [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $stage $file))
     }
     foreach ($entry in $zip.Entries | Where-Object { $_.FullName.StartsWith($info) -and $_.Name }) {
       [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $licenses $entry.Name))
     }
   } finally { $zip.Dispose() }
+  if (-not (Test-Complete $stage)) { throw "The wheel did not give every file in $($files -join " ")" }
 
+  if ($stamp -and (Test-Path $stamp)) { Remove-Item $stamp -Force }
+  if (Test-Path $Destination) { Remove-Item $Destination -Recurse -Force }
+  Move-Item $stage $Destination
   if ($stamp) { Set-Content $stamp "$sha $($files -join " ")" -NoNewline }
   $size = (Get-ChildItem $Destination -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
   Write-Host ("OpenVINO $version for $Rid is in $Destination ({0:N1} MB)" -f $size)
 } finally {
   Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path $stage) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }
 }

@@ -11,7 +11,8 @@ namespace Maki.Api.Services.Upscaling;
 /// slot keyed by context shape, stream count and pinning. With the square plan the shape never changes,
 /// so a load compiles once and <see cref="UpscaleOptions.Threads"/> changing reloads it. The compile
 /// holds its streams' working memory between pages; <see cref="ReleaseWorkingMemory"/> frees it and the
-/// next page compiles again. A compile still in use when it is replaced is freed by its last page.
+/// next page compiles again. A compile still in use when it is replaced is freed by its last page, and
+/// the core is given back only once the model and every compile of it are freed.
 /// Tiles run as asynchronous requests on the plugin's own stream threads, one per worker, which is
 /// how the settings were measured.
 /// </summary>
@@ -35,6 +36,8 @@ internal sealed class OpenVinoTileModel : TileModel
     private IntPtr _model;
     private (int Width, int Height)? _reshaped;
     private Compiled? _current;
+    private int _liveCompiles;
+    private bool _holdsCore = true;
 
     private OpenVinoTileModel(
         OpenVinoRuntime runtime, IntPtr core, IntPtr model, int crop, int modelScale, int streams, bool pinned, string name,
@@ -74,6 +77,21 @@ internal sealed class OpenVinoTileModel : TileModel
             }
         }
     }
+
+    /// <summary>Compiled models not yet freed: the current one and any retired one a page still uses. Tests only.</summary>
+    internal int LiveCompiles
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _liveCompiles;
+            }
+        }
+    }
+
+    /// <summary>Runs on the worker's thread after a tile's cancel check and before its request starts. Tests only.</summary>
+    internal Action? StartingTile { get; set; }
 
     /// <summary>What the last compile reported for <see cref="ReadBack"/>.</summary>
     internal IReadOnlyDictionary<string, string> EffectiveProperties { get; private set; } = new Dictionary<string, string>();
@@ -177,7 +195,11 @@ internal sealed class OpenVinoTileModel : TileModel
             {
                 Reshape(contextWidth, contextHeight);
                 var compiled = Compile(contextWidth, contextHeight);
-                current?.Retire();
+                if (current is not null)
+                {
+                    Retire(current);
+                }
+
                 _current = current = compiled;
             }
 
@@ -195,6 +217,8 @@ internal sealed class OpenVinoTileModel : TileModel
         }
 
         Check(ov_partial_shape_create_static(4, [1, 3, height, width], out var shape), "making a shape");
+        // Recorded again only once the new shape checks out, so a failed check never leaves the old one named.
+        _reshaped = null;
         try
         {
             Check(ov_model_reshape_single_input(_model, shape), "reshaping the model");
@@ -273,6 +297,7 @@ internal sealed class OpenVinoTileModel : TileModel
             }
         }
 
+        _liveCompiles++;
         Compiles++;
         LastCompileMs = clock.ElapsedMilliseconds;
         var effective = ReadBack.ToDictionary(key => key, key => Property(handle, key) ?? "?");
@@ -314,9 +339,21 @@ internal sealed class OpenVinoTileModel : TileModel
                 return false;
             }
 
-            idle.Retire();
+            Retire(idle);
             _current = null;
             return true;
+        }
+    }
+
+    /// <summary>A compiled model is held between pages, which <see cref="ReleaseWorkingMemory"/> could free.</summary>
+    public override bool HoldsWorkingMemory
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _current is not null;
+            }
         }
     }
 
@@ -329,11 +366,15 @@ internal sealed class OpenVinoTileModel : TileModel
                 return;
             }
 
-            _current?.Retire();
-            _current = null;
+            if (_current is not null)
+            {
+                Retire(_current);
+                _current = null;
+            }
+
             ov_model_free(_model);
             _model = IntPtr.Zero;
-            _runtime.ReleaseCore();
+            ReleaseCoreIfDone();
         }
     }
 
@@ -342,34 +383,45 @@ internal sealed class OpenVinoTileModel : TileModel
         lock (_gate)
         {
             compiled.Users--;
-            compiled.FreeIfDone();
+            FreeIfDone(compiled);
+            ReleaseCoreIfDone();
+        }
+    }
+
+    private void Retire(Compiled compiled)
+    {
+        compiled.Retired = true;
+        FreeIfDone(compiled);
+    }
+
+    private void FreeIfDone(Compiled compiled)
+    {
+        if (compiled.Retired && compiled.Users == 0 && compiled.Handle != IntPtr.Zero)
+        {
+            ov_compiled_model_free(compiled.Handle);
+            compiled.Handle = IntPtr.Zero;
+            _liveCompiles--;
+        }
+    }
+
+    // A compile still running a page needs the core's plugin, so the core goes back last.
+    private void ReleaseCoreIfDone()
+    {
+        if (_holdsCore && _model == IntPtr.Zero && _liveCompiles == 0)
+        {
+            _holdsCore = false;
+            _runtime.ReleaseCore();
         }
     }
 
     private sealed class Compiled(IntPtr handle, int width, int height, int concurrency)
     {
-        private bool _retired;
-
-        public IntPtr Handle { get; private set; } = handle;
+        public IntPtr Handle { get; set; } = handle;
         public int Width { get; } = width;
         public int Height { get; } = height;
         public int Concurrency { get; } = concurrency;
         public int Users { get; set; }
-
-        public void Retire()
-        {
-            _retired = true;
-            FreeIfDone();
-        }
-
-        public void FreeIfDone()
-        {
-            if (_retired && Users == 0 && Handle != IntPtr.Zero)
-            {
-                ov_compiled_model_free(Handle);
-                Handle = IntPtr.Zero;
-            }
-        }
+        public bool Retired { get; set; }
     }
 
     private sealed class Page(OpenVinoTileModel model, Compiled compiled) : TilePage
@@ -378,7 +430,8 @@ internal sealed class OpenVinoTileModel : TileModel
 
         public override int Concurrency => compiled.Concurrency;
 
-        public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) => new Runner(compiled, buffers, stop);
+        public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) =>
+            new Runner(model, compiled, buffers, stop);
 
         public override void Dispose()
         {
@@ -392,16 +445,23 @@ internal sealed class OpenVinoTileModel : TileModel
     /// <summary>
     /// One infer request over the worker's pinned buffers, set as its input and output tensors so
     /// OpenVINO reads and writes them in place. Cancelling the run cancels the request mid-tile.
+    /// The tensors hold only pointers into the buffers, so the runner keeps the buffers alive until
+    /// the request and its tensors are freed.
     /// </summary>
     private sealed class Runner : TileRunner
     {
+        private readonly OpenVinoTileModel _model;
+        private readonly TileBuffers _buffers;
         private readonly IntPtr _request;
         private readonly IntPtr _input;
         private readonly IntPtr _output;
         private readonly CancellationTokenRegistration _cancel;
+        private int _disposed;
 
-        public Runner(Compiled compiled, TileBuffers buffers, CancellationToken stop)
+        public Runner(OpenVinoTileModel model, Compiled compiled, TileBuffers buffers, CancellationToken stop)
         {
+            _model = model;
+            _buffers = buffers;
             Check(ov_compiled_model_create_infer_request(compiled.Handle, out _request), "creating an infer request");
             try
             {
@@ -441,18 +501,26 @@ internal sealed class OpenVinoTileModel : TileModel
         public override void Run(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            _model.StartingTile?.Invoke();
             Check(ov_infer_request_start_async(_request), "starting a tile");
-            var status = ov_infer_request_wait(_request);
-            if (status != Ok && ct.IsCancellationRequested)
+            // A cancel that landed before the start found the request idle and did nothing.
+            if (ct.IsCancellationRequested)
             {
-                throw new OperationCanceledException(ct);
+                ov_infer_request_cancel(_request);
             }
 
+            var status = ov_infer_request_wait(_request);
+            ct.ThrowIfCancellationRequested();
             Check(status, "running a tile");
         }
 
         public override void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
             _cancel.Dispose();
             Free();
         }
@@ -474,6 +542,8 @@ internal sealed class OpenVinoTileModel : TileModel
             {
                 ov_tensor_free(_output);
             }
+
+            GC.KeepAlive(_buffers);
         }
     }
 }

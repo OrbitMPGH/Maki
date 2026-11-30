@@ -17,6 +17,9 @@ namespace Maki.Api.Tests.Upscaling;
 public class OpenVinoTests(ITestOutputHelper output) : IDisposable
 {
     private static readonly string LibraryFolder = Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+
+    private static CpuTopology.Snapshot WholeMachine() => new(4, true, "the whole machine");
 
     private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-openvino-" + Guid.NewGuid().ToString("N"));
     private readonly FakeAppSettings _settings = new FakeAppSettings().Set(SettingKeys.UpscalingThreads, "2");
@@ -36,7 +39,8 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     private (OnnxPageUpscaler Upscaler, OpenVinoRuntime Runtime) New(
-        UpscaleModelId id, string? fixture, string? engine = "openvino", string? folder = null)
+        UpscaleModelId id, string? fixture, string? engine = "openvino", string? folder = null,
+        Func<CpuTopology.Snapshot>? topology = null)
     {
         string? bundled = null;
         if (fixture is null)
@@ -54,7 +58,7 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
             NullLogger<UpscaleModelStore>.Instance, bundled);
         var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, folder ?? LibraryFolder);
         var upscaler = new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance,
-            new UpscaleEngines(runtime, _engineLog, engine));
+            new UpscaleEngines(runtime, _engineLog, engine, topology));
         _made.Add((upscaler, runtime));
         return (upscaler, runtime);
     }
@@ -111,6 +115,41 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
 
     private OpenVinoTileModel Loaded(OnnxPageUpscaler upscaler, UpscaleModelId id) =>
         Assert.IsType<OpenVinoTileModel>(upscaler.LoadedModelOf(id, UpscaleEngineKind.OpenVinoCpu));
+
+    /// <summary>A folder with an empty file named as the C library: enough for Choose, which loads nothing.</summary>
+    private string FakeLibraryFolder()
+    {
+        var folder = Path.Combine(_configDir, "fake-openvino");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, OpenVinoNative.FileName), "");
+        return folder;
+    }
+
+    /// <summary>One identity tile straight through a runner: the output is the context less the crop, at 2x nearest.</summary>
+    private static void AssertIdentityTile(OpenVinoTileModel model, TileRunner runner, TileBuffers buffers)
+    {
+        var input = Assert.IsType<float[]>(buffers.FloatInput);
+        var output = Assert.IsType<float[]>(buffers.FloatOutput);
+        for (var i = 0; i < input.Length; i++)
+        {
+            input[i] = i % 251 / 255f;
+        }
+
+        runner.Run(CancellationToken.None);
+
+        var crop = model.ContextCrop;
+        for (var c = 0; c < 3; c++)
+        for (var y = 0; y < buffers.ResultHeight; y++)
+        for (var x = 0; x < buffers.ResultWidth; x++)
+        {
+            var want = input[(c * buffers.ContextHeight + y / 2 + crop) * buffers.ContextWidth + x / 2 + crop];
+            var got = output[(c * buffers.ResultHeight + y) * buffers.ResultWidth + x];
+            if (Math.Abs(want - got) > 1e-6f)
+            {
+                Assert.Fail($"Output ({x}, {y}) channel {c} is {got}, expected {want}.");
+            }
+        }
+    }
 
     [Theory]
     [InlineData("identity-2x.onnx", null)]
@@ -181,7 +220,8 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         }
 
         var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, folder);
-        var choice = new UpscaleEngines(runtime, _engineLog, engine).Choose(_catalog.Get(UpscaleModelId.Parse(model)), threads: 4);
+        var choice = new UpscaleEngines(runtime, _engineLog, engine, WholeMachine)
+            .Choose(_catalog.Get(UpscaleModelId.Parse(model)), threads: 4);
 
         Assert.Equal(openVino && OpenVinoRuntime.Shipped, choice.Kind == UpscaleEngineKind.OpenVinoCpu);
         if (choice.Kind != UpscaleEngineKind.OpenVinoCpu)
@@ -190,6 +230,37 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         }
 
         Assert.False(runtime.HasCore);
+        Assert.Equal(0, runtime.CoreRequests);
+    }
+
+    [Fact]
+    public void Without_the_whole_machine_models_stay_on_onnx_runtime_and_it_says_so_once()
+    {
+        var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, FakeLibraryFolder());
+        var topology = new CpuTopology.Snapshot(4, false, "4 of 16 online CPUs allowed");
+        var engines = new UpscaleEngines(runtime, _engineLog, "openvino", () => topology);
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+
+        Assert.Same(EngineChoice.OnnxRuntime, engines.Choose(info, threads: 4));
+        Assert.Same(EngineChoice.OnnxRuntime, engines.Choose(info, threads: 4));
+        if (OpenVinoRuntime.Shipped)
+        {
+            var line = Assert.Single(_engineLog.Entries);
+            Assert.Equal(LogLevel.Information, line.Level);
+            Assert.Contains("4 of 16 online CPUs allowed", line.Message, StringComparison.Ordinal);
+
+            // A later reading with the whole machine (the snapshot is read again every minute) picks OpenVINO, pinned.
+            topology = WholeMachine();
+            var choice = engines.Choose(info, threads: 4);
+            Assert.Equal((UpscaleEngineKind.OpenVinoCpu, true), (choice.Kind, choice.Pinned));
+            Assert.Single(_engineLog.Entries);
+        }
+        else
+        {
+            Assert.Empty(_engineLog.Entries);
+        }
+
+        Assert.Equal(0, runtime.CoreRequests);
     }
 
     [Fact]
@@ -273,10 +344,16 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         Assert.InRange(squareToday.Max, 0, Math.Max(3, ortSquareToday.Max + 1));
     }
 
-    [OpenVinoTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void The_compile_gets_the_settings_it_asked_for_and_pages_run_its_streams(bool pinned)
+    [OpenVinoFact]
+    public void The_unpinned_compile_gets_the_settings_it_asked_for_and_pages_run_its_streams() =>
+        CompileGetsTheSettingsItAskedFor(pinned: false);
+
+    /// <summary>Pinning under a partial cpuset can crash OpenVINO, so this runs only where pinning is allowed.</summary>
+    [OpenVinoFact(NeedsWholeMachine = true)]
+    public void The_pinned_compile_gets_the_settings_it_asked_for_and_pages_run_its_streams() =>
+        CompileGetsTheSettingsItAskedFor(pinned: true);
+
+    private void CompileGetsTheSettingsItAskedFor(bool pinned)
     {
         var (upscaler, _) = New(UpscaleModelId.Maki2x, fixture: null);
         var info = _catalog.Get(UpscaleModelId.Maki2x);
@@ -367,16 +444,27 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         Assert.False(runtime.HasCore);
     }
 
-    [OpenVinoFact]
+    /// <summary>Runs without the libraries too: the crop is read from the file before OpenVINO is asked for anything.</summary>
+    [Fact]
     public async Task A_crop_past_the_pad_fails_the_model_without_loading_openvino()
     {
-        var (upscaler, runtime) = New(UpscaleModelId.Maki2x, "identity-2x-crop16.onnx");
+        var loadedBefore = OpenVinoNative.IsLoaded;
+        var (upscaler, runtime) = New(UpscaleModelId.Maki2x, "identity-2x-crop16.onnx", folder: FakeLibraryFolder(),
+            topology: WholeMachine);
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var engines = new UpscaleEngines(runtime, _engineLog, "openvino", WholeMachine);
 
         var result = await upscaler.UpscaleAsync(Pattern(200, 200).EncodePng(), "maki-2x", CancellationToken.None);
 
+        Assert.Equal(OpenVinoRuntime.Shipped, engines.Choose(info, threads: 2).Kind == UpscaleEngineKind.OpenVinoCpu);
         Assert.Equal((UpscaleOutcome.Failed, UpscaleReasons.ModelUnavailable), (result.Outcome, result.Reason));
         Assert.False(upscaler.IsLoaded(UpscaleModelId.Maki2x));
+        Assert.Equal(0, runtime.CoreRequests);
         Assert.False(runtime.HasCore);
+        if (!loadedBefore)
+        {
+            Assert.False(OpenVinoNative.IsLoaded);
+        }
     }
 
     [OpenVinoFact]
@@ -387,18 +475,158 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         var tiles = 0;
         upscaler.TileCompleted = _ =>
         {
-            tiles++;
+            Interlocked.Increment(ref tiles);
             cts.Cancel();
         };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             upscaler.UpscaleAsync(Pattern(900, 1300).EncodePng(), "maki-2x", cts.Token));
 
-        Assert.InRange(tiles, 1, 2);
+        Assert.InRange(Volatile.Read(ref tiles), 1, 2);
         upscaler.TileCompleted = null;
         var again = await upscaler.UpscaleAsync(Pattern(200, 200).EncodePng(), "maki-2x", CancellationToken.None);
         Assert.Equal(UpscaleOutcome.Ready, again.Outcome);
         Assert.NotNull(upscaler.LoadedModelOf(UpscaleModelId.Maki2x, UpscaleEngineKind.OpenVinoCpu));
+    }
+
+    [OpenVinoFact]
+    public void A_cancel_between_the_check_and_the_start_still_stops_the_tile()
+    {
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var source = Pattern(300, 200);
+        upscaler.Run(source, info, threads: 2, luma: false, CancellationToken.None);
+        var model = Loaded(upscaler, UpscaleModelId.Maki2x);
+        using var cts = new CancellationTokenSource();
+        // The cancel callback runs here, on an idle request; the start comes after it.
+        model.StartingTile = cts.Cancel;
+
+        using (var page = model.Prepare(120, 120, info.ModelScale, workers: 1))
+        {
+            var buffers = new TileBuffers(model, 120, 120, info.ModelScale, info.OutputScale);
+            var runner = page.CreateRunner(buffers, cts.Token);
+            Assert.ThrowsAny<OperationCanceledException>(() => runner.Run(cts.Token));
+            runner.Dispose();
+            runner.Dispose();
+        }
+
+        model.StartingTile = null;
+        AssertNearest2x(source, upscaler.Run(source, info, threads: 2, luma: false, CancellationToken.None));
+    }
+
+    [OpenVinoFact]
+    public async Task A_cancel_from_another_thread_while_a_tile_runs_stops_the_page()
+    {
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, fixture: null);
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var source = TileConformanceTests.Page(900, 1300, 3);
+        upscaler.Run(TileConformanceTests.Page(60, 60, 3), info, threads: 2, luma: false, CancellationToken.None);
+        var model = Loaded(upscaler, UpscaleModelId.Maki2x);
+        using var started = new ManualResetEventSlim();
+        using var cts = new CancellationTokenSource();
+        model.StartingTile = started.Set;
+
+        var run = Task.Run(() => upscaler.Run(source, info, threads: 2, luma: false, cts.Token));
+        Assert.True(started.Wait(Wait));
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(Wait));
+        model.StartingTile = null;
+        var again = upscaler.Run(TileConformanceTests.Page(60, 60, 3), info, threads: 2, luma: false, CancellationToken.None);
+        Assert.Equal((120, 120), (again.Width, again.Height));
+    }
+
+    [OpenVinoFact]
+    public void Releasing_working_memory_waits_for_the_page_that_holds_the_compile()
+    {
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var source = Pattern(300, 200);
+        upscaler.Run(source, info, threads: 2, luma: false, CancellationToken.None);
+        var model = Loaded(upscaler, UpscaleModelId.Maki2x);
+        var page = model.Prepare(120, 120, info.ModelScale, workers: 1);
+
+        Assert.True(upscaler.HoldsWorkingMemory);
+        Assert.False(model.ReleaseWorkingMemory());
+        Assert.False(upscaler.ReleaseWorkingMemory());
+        Assert.Equal(((int, int)?)(120, 120), model.CurrentShape);
+        Assert.Equal(1, model.LiveCompiles);
+        AssertNearest2x(source, upscaler.Run(source, info, threads: 2, luma: false, CancellationToken.None));
+        Assert.Equal(1, model.Compiles);
+
+        page.Dispose();
+        page.Dispose();
+        Assert.True(upscaler.ReleaseWorkingMemory());
+        Assert.Equal((null, 0), (model.CurrentShape, model.LiveCompiles));
+        Assert.False(upscaler.HoldsWorkingMemory);
+    }
+
+    [OpenVinoFact]
+    public void A_compile_retired_under_a_running_page_is_freed_by_that_page_and_holds_the_core_until_then()
+    {
+        var (upscaler, runtime) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        upscaler.Run(Pattern(60, 60), info, threads: 2, luma: false, CancellationToken.None);
+        var model = Loaded(upscaler, UpscaleModelId.Maki2x);
+        var page = model.Prepare(120, 120, info.ModelScale, workers: 1);
+        var buffers = new TileBuffers(model, 120, 120, info.ModelScale, info.OutputScale);
+        var runner = page.CreateRunner(buffers, CancellationToken.None);
+
+        upscaler.ReleaseModel(UpscaleModelId.Maki2x);
+
+        Assert.False(upscaler.IsLoaded(UpscaleModelId.Maki2x));
+        Assert.Equal(1, model.LiveCompiles);
+        Assert.True(runtime.HasCore);
+        AssertIdentityTile(model, runner, buffers);
+
+        runner.Dispose();
+        page.Dispose();
+        Assert.Equal(0, model.LiveCompiles);
+        runtime.ReleaseCoreIfUnused();
+        Assert.False(runtime.HasCore);
+    }
+
+    [OpenVinoFact]
+    public async Task A_threads_change_while_a_page_runs_frees_the_old_compile_when_that_page_ends()
+    {
+        var (upscaler, runtime) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        upscaler.Run(Pattern(60, 60), info, threads: 2, luma: false, CancellationToken.None);
+        var old = Loaded(upscaler, UpscaleModelId.Maki2x);
+        using var entered = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        var held = 0;
+        old.StartingTile = () =>
+        {
+            if (Interlocked.Exchange(ref held, 1) == 0)
+            {
+                entered.Set();
+                go.Wait(Wait);
+            }
+        };
+        var a = Pattern(700, 500);
+        var b = Pattern(400, 900);
+
+        var first = Task.Run(() => upscaler.Run(a, info, threads: 2, luma: false, CancellationToken.None));
+        try
+        {
+            Assert.True(entered.Wait(Wait));
+            var second = upscaler.Run(b, info, threads: 3, luma: false, CancellationToken.None);
+            var current = Loaded(upscaler, UpscaleModelId.Maki2x);
+
+            Assert.NotSame(old, current);
+            Assert.Equal(1, old.LiveCompiles);
+            AssertNearest2x(b, second);
+            go.Set();
+            AssertNearest2x(a, await first.WaitAsync(Wait));
+            Assert.Equal((null, 0), (old.CurrentShape, old.LiveCompiles));
+            Assert.Equal(1, current.LiveCompiles);
+            Assert.True(runtime.HasCore);
+        }
+        finally
+        {
+            go.Set();
+        }
     }
 
     [OpenVinoFact]
@@ -482,6 +710,20 @@ public sealed class OpenVinoFactAttribute : FactAttribute
         if (OpenVinoTestGate.Skipped)
         {
             Skip = OpenVinoTestGate.Reason;
+        }
+    }
+
+    /// <summary>Skips where this process may not pin (<see cref="CpuTopology.MayPin"/>), even with <c>MAKI_REQUIRE_OPENVINO=1</c>.</summary>
+    public bool NeedsWholeMachine
+    {
+        get => field;
+        set
+        {
+            field = value;
+            if (value && Skip is null && !CpuTopology.MayPin)
+            {
+                Skip = "Pinning is only allowed on the whole machine: " + CpuTopology.Current.Detail + ".";
+            }
         }
     }
 }

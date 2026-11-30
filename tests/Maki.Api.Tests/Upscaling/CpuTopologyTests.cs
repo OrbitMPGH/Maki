@@ -77,6 +77,163 @@ public class CpuTopologyTests
         Assert.True(CpuTopology.CanPin(all, CpuTopology.ParseCpuList("0-19"), quota: null));
         Assert.False(CpuTopology.CanPin(all, CpuTopology.ParseCpuList("0-19"), quota: 4.0));
         Assert.False(CpuTopology.CanPin(CpuTopology.ParseCpuList("0,2,4,6"), all, quota: null));
+        Assert.True(CpuTopology.CanPin(CpuTopology.ParseCpuList("0-63"), all, quota: null));
+    }
+
+    private const string V2Mount = "35 24 0:30 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:9 - cgroup2 cgroup2 rw,nsdelegate\n";
+
+    private static Func<string, string?> Files(params (string Path, string Text)[] files) =>
+        path => files.FirstOrDefault(f => f.Path == path).Text;
+
+    [Fact]
+    public void A_systemd_service_quota_is_found_below_a_parent_without_one()
+    {
+        var quota = CpuTopology.ReadCgroupQuota("0::/system.slice/maki.service\n",
+            "22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n" + V2Mount,
+            Files(
+                ("/sys/fs/cgroup/system.slice/maki.service/cgroup.controllers", "cpu memory pids\n"),
+                ("/sys/fs/cgroup/system.slice/maki.service/cpu.max", "200000 100000\n"),
+                ("/sys/fs/cgroup/system.slice/cpu.max", "max 100000\n")));
+
+        Assert.Equal(new CpuTopology.CgroupQuota(true, 2.0), quota);
+    }
+
+    [Fact]
+    public void The_tightest_quota_on_the_way_up_wins()
+    {
+        var quota = CpuTopology.ReadCgroupQuota("0::/system.slice/docker-abc.scope\n", V2Mount,
+            Files(
+                ("/sys/fs/cgroup/system.slice/docker-abc.scope/cgroup.controllers", "cpu\n"),
+                ("/sys/fs/cgroup/system.slice/docker-abc.scope/cpu.max", "400000 100000\n"),
+                ("/sys/fs/cgroup/system.slice/cpu.max", "150000 100000\n"),
+                ("/sys/fs/cgroup/cpu.max", "max 100000\n")));
+
+        Assert.Equal(new CpuTopology.CgroupQuota(true, 1.5), quota);
+    }
+
+    [Fact]
+    public void A_container_at_its_own_cgroup_root_reads_the_mount_point()
+    {
+        var quota = CpuTopology.ReadCgroupQuota("0::/\n", V2Mount,
+            Files(("/sys/fs/cgroup/cgroup.controllers", "cpu\n"), ("/sys/fs/cgroup/cpu.max", "400000 100000\n")));
+        var none = CpuTopology.ReadCgroupQuota("0::/\n", V2Mount, Files(("/sys/fs/cgroup/cgroup.controllers", "cpu\n")));
+
+        Assert.Equal(new CpuTopology.CgroupQuota(true, 4.0), quota);
+        Assert.Equal(new CpuTopology.CgroupQuota(true, null), none);
+    }
+
+    [Fact]
+    public void Cgroup_v1_reads_the_cpu_hierarchy_under_its_mount_root()
+    {
+        const string cgroup = "12:memory:/docker/abc\n4:cpu,cpuacct:/docker/abc\n1:name=systemd:/docker/abc\n0::/\n";
+        const string mountinfo =
+            "40 30 0:35 /docker/abc /sys/fs/cgroup/memory ro,nosuid master:15 - cgroup cgroup rw,memory\n" +
+            "41 30 0:36 /docker/abc /sys/fs/cgroup/cpu,cpuacct ro,nosuid master:16 - cgroup cgroup rw,cpu,cpuacct\n";
+
+        var quota = CpuTopology.ReadCgroupQuota(cgroup, mountinfo,
+            Files(
+                ("/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_quota_us", "150000\n"),
+                ("/sys/fs/cgroup/cpu,cpuacct/cpu.cfs_period_us", "100000\n")));
+
+        Assert.Equal((1, "/docker/abc"), CpuTopology.ParseProcCgroup(cgroup));
+        Assert.Equal(new CpuTopology.CgroupQuota(true, 1.5), quota);
+    }
+
+    [Fact]
+    public void Cgroup_v1_on_a_host_walks_up_from_the_process_cgroup()
+    {
+        var quota = CpuTopology.ReadCgroupQuota("3:cpu,cpuacct:/system.slice/maki.service\n",
+            "41 30 0:36 / /sys/fs/cgroup/cpu,cpuacct rw,nosuid shared:16 - cgroup cgroup rw,cpu,cpuacct\n",
+            Files(
+                ("/sys/fs/cgroup/cpu,cpuacct/system.slice/maki.service/cpu.cfs_quota_us", "-1\n"),
+                ("/sys/fs/cgroup/cpu,cpuacct/system.slice/maki.service/cpu.cfs_period_us", "100000\n"),
+                ("/sys/fs/cgroup/cpu,cpuacct/system.slice/cpu.cfs_quota_us", "300000\n"),
+                ("/sys/fs/cgroup/cpu,cpuacct/system.slice/cpu.cfs_period_us", "100000\n")));
+
+        Assert.Equal(new CpuTopology.CgroupQuota(true, 3.0), quota);
+    }
+
+    [Fact]
+    public void An_unreadable_or_unmapped_cgroup_is_unknown()
+    {
+        var readable = Files(("/sys/fs/cgroup/cgroup.controllers", "cpu\n"));
+
+        Assert.Equal(CpuTopology.CgroupQuota.Unknown, CpuTopology.ReadCgroupQuota(null, V2Mount, readable));
+        Assert.Equal(CpuTopology.CgroupQuota.Unknown, CpuTopology.ReadCgroupQuota("0::/\n", null, readable));
+        Assert.Equal(CpuTopology.CgroupQuota.Unknown,
+            CpuTopology.ReadCgroupQuota("0::/\n", V2Mount, _ => throw new UnauthorizedAccessException()));
+        // No cgroup2 mount, a cgroup outside the mount's root, and a folder that is not there.
+        Assert.Equal(CpuTopology.CgroupQuota.Unknown,
+            CpuTopology.ReadCgroupQuota("0::/\n", "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n", readable));
+        Assert.Equal(CpuTopology.CgroupQuota.Unknown,
+            CpuTopology.ReadCgroupQuota("0::/a\n", "35 24 0:30 /b /sys/fs/cgroup rw - cgroup2 cgroup2 rw\n", readable));
+        Assert.Equal(CpuTopology.CgroupQuota.Unknown, CpuTopology.ReadCgroupQuota("0::/gone.scope\n", V2Mount, readable));
+    }
+
+    [Fact]
+    public void Cgroup_folders_run_from_the_process_up_to_the_mount_point()
+    {
+        Assert.Equal(["/sys/fs/cgroup/a/b", "/sys/fs/cgroup/a", "/sys/fs/cgroup"], CpuTopology.CgroupFolders("/a/b", "/", "/sys/fs/cgroup")!);
+        Assert.Equal(["/sys/fs/cgroup/c", "/sys/fs/cgroup"], CpuTopology.CgroupFolders("/a/b/c", "/a/b", "/sys/fs/cgroup")!);
+        Assert.Equal(["/sys/fs/cgroup"], CpuTopology.CgroupFolders("/", "/", "/sys/fs/cgroup")!);
+        Assert.Null(CpuTopology.CgroupFolders("/a/../b", "/", "/sys/fs/cgroup"));
+    }
+
+    [Fact]
+    public void Mountinfo_paths_are_unescaped()
+    {
+        var mount = CpuTopology.ParseCgroupMount(@"35 24 0:30 / /mnt/cgroup\040root rw - cgroup2 cgroup2 rw", 2);
+
+        Assert.Equal(("/", "/mnt/cgroup root"), mount);
+    }
+
+    private static (int, int)? SmtPairs(int cpu) =>
+        cpu < 4 ? (0, cpu / 2) : throw new IOException($"cpu{cpu} is offline and has no topology");
+
+    [Fact]
+    public void Allowed_cpus_that_are_offline_are_not_looked_up()
+    {
+        var snapshot = CpuTopology.Compute(CpuTopology.ParseCpuList("0-7"), CpuTopology.ParseCpuList("0-3"), SmtPairs,
+            new CpuTopology.CgroupQuota(true, null));
+
+        Assert.Equal((2, true), (snapshot.PhysicalCores, snapshot.MayPin));
+    }
+
+    [Fact]
+    public void A_cpu_reporting_minus_one_counts_as_its_own_core()
+    {
+        var all = CpuTopology.ParseCpuList("0-7");
+        var known = new CpuTopology.CgroupQuota(true, null);
+
+        var vm = CpuTopology.Compute(all, all, _ => (-1, -1), known);
+        var noCore = CpuTopology.Compute(all, all, _ => (0, -1), known);
+        var unreadable = CpuTopology.Compute(all, all, _ => null, known);
+
+        Assert.Equal((8, 8, 8), (vm.PhysicalCores, noCore.PhysicalCores, unreadable.PhysicalCores));
+    }
+
+    [Fact]
+    public void Only_the_whole_machine_with_a_known_quota_may_pin()
+    {
+        var all = CpuTopology.ParseCpuList("0-3");
+        static (int, int)? Cores(int cpu) => (0, cpu);
+
+        var whole = CpuTopology.Compute(all, all, Cores, new CpuTopology.CgroupQuota(true, null));
+        var quota = CpuTopology.Compute(all, all, Cores, new CpuTopology.CgroupQuota(true, 2.0));
+        var unknown = CpuTopology.Compute(all, all, Cores, CpuTopology.CgroupQuota.Unknown);
+        var sparse = CpuTopology.Compute(CpuTopology.ParseCpuList("0,2"), all, Cores, new CpuTopology.CgroupQuota(true, null));
+
+        Assert.Equal((4, true, "the whole machine"), (whole.PhysicalCores, whole.MayPin, whole.Detail));
+        Assert.Equal((2, false, "a CPU quota of 2 CPUs"), (quota.PhysicalCores, quota.MayPin, quota.Detail));
+        Assert.Equal((4, false), (unknown.PhysicalCores, unknown.MayPin));
+        Assert.Equal((2, false, "2 of 4 online CPUs allowed"), (sparse.PhysicalCores, sparse.MayPin, sparse.Detail));
+    }
+
+    [Fact]
+    public void The_snapshot_is_reused_within_its_max_age()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(60), CpuTopology.MaxAge);
+        Assert.Equal(CpuTopology.Current, CpuTopology.Current);
     }
 
     [Fact]

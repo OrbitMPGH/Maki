@@ -98,9 +98,22 @@ internal static class OpenVinoNative
             throw new OperationCanceledException($"OpenVINO cancelled {what}.");
         }
 
-        // The message is a copy the C API allocates per call; it is left alone rather than freed,
-        // because nothing in the header promises ov_free may release it.
-        var message = Marshal.PtrToStringUTF8(ov_get_last_err_msg());
+        // A fresh new[] copy per call (ov_common.cpp), freed with ov_free. The message is process-global,
+        // so a failure on another thread may have replaced it.
+        var copy = ov_get_last_err_msg();
+        string? message;
+        try
+        {
+            message = copy == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(copy);
+        }
+        finally
+        {
+            if (copy != IntPtr.Zero)
+            {
+                ov_free(copy);
+            }
+        }
+
         throw new OpenVinoException($"OpenVINO failed {what} (status {status}): {message?.Trim()}");
     }
 

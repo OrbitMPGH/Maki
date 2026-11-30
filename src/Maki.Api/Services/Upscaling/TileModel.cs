@@ -56,6 +56,9 @@ internal abstract class TileModel : IDisposable
     /// </summary>
     public virtual bool ReleaseWorkingMemory() => false;
 
+    /// <summary>Whether <see cref="ReleaseWorkingMemory"/> has anything it could free now.</summary>
+    public virtual bool HoldsWorkingMemory => false;
+
     public abstract void Dispose();
 }
 

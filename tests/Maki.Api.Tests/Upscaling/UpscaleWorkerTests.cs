@@ -121,6 +121,64 @@ public sealed class UpscaleWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task No_release_is_scheduled_when_the_upscaler_holds_nothing()
+    {
+        var upscaler = new ReleasingUpscaler { Holds = false };
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(200);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            await WaitForSentAsync(2);
+            await Task.Delay(1000);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
+
+        Assert.True(upscaler.HoldsAsked > 0);
+        Assert.Equal(0, upscaler.Releases);
+    }
+
+    [Fact]
+    public async Task The_release_waits_while_the_previous_page_is_still_finishing()
+    {
+        var upscaler = new StagedUpscaler { HoldsMemory = true };
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromSeconds(1);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            upscaler.Release(0);
+            await WaitForSentAsync(2);
+            // The release is now due a second after page 0. Page 1's finish stays open well past that.
+            _queue.Replace(1, 7, "span-s", [Item(1)]);
+            await upscaler.Finishing(1).Task.WaitAsync(Wait);
+            await Task.Delay(1500);
+            Assert.Equal(0, upscaler.Releases);
+
+            upscaler.Release(1);
+            await WaitForSentAsync(4);
+            var deadline = DateTime.UtcNow + Wait;
+            while (upscaler.Releases == 0 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(1, upscaler.Releases);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
+    }
+
+    [Fact]
     public async Task A_throwing_upscaler_fails_that_page_and_the_loop_keeps_going()
     {
         var upscaler = new FakeUpscaler();
@@ -546,8 +604,23 @@ public sealed class UpscaleWorkerTests : IDisposable
     /// Two stages that report as they go, numbered by call. A page's finish waits until the test
     /// calls <see cref="Release"/> for it.
     /// </summary>
-    private sealed class StagedUpscaler : IPageUpscaler
+    private sealed class StagedUpscaler : IPageUpscaler, IReleasesWorkingMemory
     {
+        private int _releases;
+
+        /// <summary>Whether it reports memory a release could free. Off, the worker never schedules one.</summary>
+        public bool HoldsMemory { get; init; }
+
+        public int Releases => Volatile.Read(ref _releases);
+
+        public bool HoldsWorkingMemory => HoldsMemory;
+
+        public bool ReleaseWorkingMemory()
+        {
+            Interlocked.Increment(ref _releases);
+            return true;
+        }
+
         private readonly ConcurrentDictionary<int, TaskCompletionSource> _started = new();
         private readonly ConcurrentDictionary<int, TaskCompletionSource> _finishing = new();
         private readonly ConcurrentDictionary<int, TaskCompletionSource> _released = new();
@@ -630,8 +703,22 @@ public sealed class UpscaleWorkerTests : IDisposable
         private readonly Lock _gate = new();
         private readonly List<int> _atCall = [];
         private int _releases;
+        private int _holdsAsked;
 
         public int Releases => Volatile.Read(ref _releases);
+
+        public bool Holds { get; init; } = true;
+
+        public int HoldsAsked => Volatile.Read(ref _holdsAsked);
+
+        public bool HoldsWorkingMemory
+        {
+            get
+            {
+                Interlocked.Increment(ref _holdsAsked);
+                return Holds;
+            }
+        }
 
         /// <summary><see cref="Releases"/> as each page started.</summary>
         public IReadOnlyList<int> ReleasesAtCall

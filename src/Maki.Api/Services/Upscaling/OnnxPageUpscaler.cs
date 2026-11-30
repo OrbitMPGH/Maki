@@ -351,6 +351,18 @@ public sealed class OnnxPageUpscaler(
         return released;
     }
 
+    /// <summary>Whether a loaded model holds memory <see cref="ReleaseWorkingMemory"/> could free (only OpenVINO's compile).</summary>
+    public bool HoldsWorkingMemory
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _sessions.Values.Any(loaded => loaded.Model.HoldsWorkingMemory);
+            }
+        }
+    }
+
     /// <summary>
     /// Drops the model's session so its file can be deleted. A run still using it keeps it until it
     /// finishes; the next run loads the file again.
@@ -872,14 +884,21 @@ public sealed class OnnxPageUpscaler(
 
     private void Release(LoadedModel loaded)
     {
+        bool disposed;
         lock (_gate)
         {
             loaded.InUse--;
             loaded.LastUsedUtc = DateTime.UtcNow;
-            if (loaded.Retired && loaded.InUse == 0)
+            disposed = loaded.Retired && loaded.InUse == 0;
+            if (disposed)
             {
                 loaded.Model.Dispose();
             }
+        }
+
+        if (disposed)
+        {
+            engines?.ReleaseCoreIfUnused();
         }
     }
 
