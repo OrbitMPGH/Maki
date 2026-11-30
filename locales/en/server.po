@@ -3307,17 +3307,6 @@ msgstr ""
 "{series}{hasChapter, select, yes {, chapter {chapter}} other {}}: {error}"
 
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
-msgid "inbox.smartDownload.queued.title"
-msgstr "Smart Download queued chapters"
-
-#. Smart Download is a feature name and is never translated.
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-msgid "inbox.smartDownload.queued.body"
-msgstr ""
-"{series}: {count, plural, one {# chapter queued} other {# chapters queued}} to stay ahead of "
-"your reading"
-
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.chapters.downloaded.title"
 msgstr "New chapters downloaded"
 
