@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Collections.Concurrent;
+using System.Net;
 using Maki.Core.Http;
 using Maki.Core.Http.Proxy;
 using Maki.Core.Reading;
@@ -26,6 +27,9 @@ public class PageDownloader(
     // otherwise hold the page, and the worker, until the per-item deadline.
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
 
+    private const int MaxErrorBodyBytes = 256 * 1024;
+    private static readonly TimeSpan ErrorBodyTimeout = TimeSpan.FromSeconds(15);
+
     /// <param name="sourceName">The cooldown key.</param>
     /// <param name="pageClient">
     /// The source, when it fetches pages from an admin-configured origin (see
@@ -38,7 +42,8 @@ public class PageDownloader(
         string workingDir,
         Func<int, int, Task>? onProgress = null,
         CancellationToken ct = default,
-        IPageClientSource? pageClient = null)
+        IPageClientSource? pageClient = null,
+        GhostChapterCheck? ghostCheck = null)
     {
         Directory.CreateDirectory(workingDir);
         var client = httpClientFactory.CreateClient(pageClient?.PageHttpClientName ?? HttpClientName);
@@ -47,33 +52,113 @@ public class PageDownloader(
 
         var results = new string[pages.Pages.Count];
         var done = 0;
+        var failures = ghostCheck is null ? null : new ConcurrentDictionary<int, PageFailure>();
 
-        await Parallel.ForAsync(0, pages.Pages.Count,
-            new ParallelOptions { MaxDegreeOfParallelism = MaxParallelPerChapter, CancellationToken = ct },
-            async (i, token) =>
+        try
+        {
+            await Parallel.ForAsync(0, pages.Pages.Count,
+                new ParallelOptions { MaxDegreeOfParallelism = MaxParallelPerChapter, CancellationToken = ct },
+                async (i, token) =>
+                {
+                    var page = pages.Pages[i];
+                    var target = Path.Combine(workingDir, $"{i:000}{ExtensionFor(page.Url)}");
+                    results[i] = target;
+
+                    if (!File.Exists(target))
+                    {
+                        await DownloadPageAsync(client, pageClient, page, sourceName, route, target, token, Recorder(failures, i));
+                    }
+
+                    var current = Interlocked.Increment(ref done);
+                    if (onProgress != null)
+                    {
+                        await onProgress(current, pages.Pages.Count);
+                    }
+                });
+        }
+        catch (HttpRequestException first) when (ghostCheck is not null && failures is not null &&
+                                                 MayBeGhost(first, Volatile.Read(ref done), pages.Pages.Count, failures, ghostCheck))
+        {
+            await GatherGhostEvidenceAsync(client, pageClient, pages, sourceName, route, workingDir, failures, ct);
+            var signature = failures.Values.First();
+            if (GhostChapter.Matches(Volatile.Read(ref done), pages.Pages.Count, [.. failures.Values], ghostCheck.SoleSource))
             {
-                var page = pages.Pages[i];
-                var extension = ExtensionFor(page.Url);
-                var target = Path.Combine(workingDir, $"{i:000}{extension}");
-                results[i] = target;
+                logger.LogInformation(
+                    "Every page of a {Source} chapter tried answered HTTP {Status} with {Size} bytes: a placeholder",
+                    sourceName, signature.Status, signature.BodySize);
+                throw new GhostChapterException(signature, failures.Count, pages.Pages.Count, first);
+            }
 
-                if (!File.Exists(target))
-                {
-                    await DownloadPageAsync(client, pageClient, page, sourceName, route, target, token);
-                }
-
-                var current = Interlocked.Increment(ref done);
-                if (onProgress != null)
-                {
-                    await onProgress(current, pages.Pages.Count);
-                }
-            });
+            throw;
+        }
 
         return [.. results];
     }
 
+    private static Action<PageFailure>? Recorder(ConcurrentDictionary<int, PageFailure>? failures, int index) =>
+        failures is null ? null : failure => failures[index] = failure;
+
+    /// <summary>
+    /// Whether a chapter that just failed could be a ghost: nothing arrived, the chapter is big enough, and
+    /// every error so far is the same 4xx page. A 404 already fails over at once, so it is left to that path.
+    /// </summary>
+    private static bool MayBeGhost(
+        HttpRequestException first, int done, int pageCount, ConcurrentDictionary<int, PageFailure> failures, GhostChapterCheck check)
+    {
+        if (first.StatusCode is not { } status || status == HttpStatusCode.NotFound || (int)status is < 400 or >= 500 ||
+            done != 0 || pageCount < GhostChapter.MinPagesFor(check.SoleSource) || failures.IsEmpty)
+        {
+            return false;
+        }
+
+        var signature = failures.Values.First();
+        return GhostChapter.IsCandidate(signature) && failures.Values.All(f => f == signature);
+    }
+
+    /// <summary>
+    /// The parallel pass stops at the first failed page, so it seldom sees enough of them to tell. Further
+    /// pages are asked for one at a time, from the end of the chapter and through the source's cooldown,
+    /// until there are enough identical failures or a page breaks the pattern. A real chapter with one bad
+    /// page costs one extra request; a placeholder costs at most half its pages in small error answers.
+    /// </summary>
+    private async Task GatherGhostEvidenceAsync(
+        HttpClient client, IPageClientSource? pageClient, ChapterPages pages, string sourceName, ProxyRoute route,
+        string workingDir, ConcurrentDictionary<int, PageFailure> failures, CancellationToken ct)
+    {
+        var signature = failures.Values.First();
+        var needed = GhostChapter.FailuresNeeded(pages.Pages.Count);
+        for (var i = pages.Pages.Count - 1; i >= 0 && failures.Count < needed; i--)
+        {
+            if (failures.ContainsKey(i))
+            {
+                continue;
+            }
+
+            var page = pages.Pages[i];
+            var target = Path.Combine(workingDir, $"{i:000}{ExtensionFor(page.Url)}");
+            if (File.Exists(target))
+            {
+                return;
+            }
+
+            try
+            {
+                await DownloadPageAsync(client, pageClient, page, sourceName, route, target, ct, Recorder(failures, i));
+                return;
+            }
+            catch (HttpRequestException) when (failures.TryGetValue(i, out var failure) && failure == signature)
+            {
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not RateLimitException)
+            {
+                return;
+            }
+        }
+    }
+
     private async Task DownloadPageAsync(
-        HttpClient client, IPageClientSource? pageClient, PageRequest page, string sourceName, ProxyRoute route, string target, CancellationToken ct)
+        HttpClient client, IPageClientSource? pageClient, PageRequest page, string sourceName, ProxyRoute route, string target,
+        CancellationToken ct, Action<PageFailure>? onFailure = null)
     {
         var temp = target + ".tmp";
 
@@ -123,6 +208,11 @@ public class PageDownloader(
                     $"Rate limited by {request.RequestUri?.Host} (HTTP {(int)response.StatusCode})", retryAfter);
             }
 
+            if (!response.IsSuccessStatusCode && onFailure is not null)
+            {
+                onFailure(new PageFailure((int)response.StatusCode, await ErrorBodySizeAsync(response.Content, ct)));
+            }
+
             response.EnsureSuccessStatusCode();
 
             await using (var file = File.Create(temp))
@@ -139,6 +229,35 @@ public class PageDownloader(
 
         File.Move(temp, target, overwrite: true);
         logger.LogDebug("Downloaded page {Target}", Path.GetFileName(target));
+    }
+
+    /// <summary>The length of an error page, or null when it is too long to be a template or does not arrive.</summary>
+    private static async Task<long?> ErrorBodySizeAsync(HttpContent content, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(ErrorBodyTimeout);
+        try
+        {
+            await using var body = await content.ReadAsStreamAsync(limit.Token);
+            var buffer = new byte[CopyBufferSize];
+            long total = 0;
+            int read;
+            while ((read = await body.ReadAsync(buffer, limit.Token)) > 0)
+            {
+                total += read;
+                if (total > MaxErrorBodyBytes)
+                {
+                    return null;
+                }
+            }
+
+            return total;
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException ||
+                                   (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return null;
+        }
     }
 
     /// <summary>
