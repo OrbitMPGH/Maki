@@ -34,6 +34,9 @@ public static class UpscaleTiling
 {
     public const int TileSize = 96;
 
+    /// <summary>The tile size on a GPU, where a 96 px tile leaves the device idle between dispatches.</summary>
+    public const int GpuTileSize = 256;
+
     /// <summary>
     /// The bundled Maki 2x and Maki 2x HQ files are cropped for this pad and return only the interior,
     /// so change it together with them (<c>distribution/upscale-models/crop_maki_2x.py --pad</c> and
@@ -66,16 +69,21 @@ public static class UpscaleTiling
     }
 
     /// <param name="multiple">The context tile is rounded up to this (4 for SPAN-S, else 1).</param>
+    /// <param name="square">
+    /// Every page gets the same <c>tile + 2 * pad</c> square context, whatever its size, so an engine that
+    /// compiles per input shape compiles once. Interiors and positions do not change; the extra context
+    /// runs off the right and bottom like any rounding.
+    /// </param>
     public static IReadOnlyList<UpscaleTile> Plan(
-        int width, int height, int multiple = 1, int tile = TileSize, int pad = ContextPad)
+        int width, int height, int multiple = 1, int tile = TileSize, int pad = ContextPad, bool square = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(tile, 1);
         var columns = Spans(width, tile);
         var rows = Spans(height, tile);
-        var contextWidth = RoundUp(columns[0].Length + 2 * pad, multiple);
-        var contextHeight = RoundUp(rows[0].Length + 2 * pad, multiple);
+        var contextWidth = RoundUp((square ? tile : columns[0].Length) + 2 * pad, multiple);
+        var contextHeight = RoundUp((square ? tile : rows[0].Length) + 2 * pad, multiple);
         var tiles = new List<UpscaleTile>(columns.Count * rows.Count);
         foreach (var (y, th) in rows)
         foreach (var (x, tw) in columns)

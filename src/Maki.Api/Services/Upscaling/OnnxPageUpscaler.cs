@@ -1,18 +1,15 @@
-using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Maki.Core.Configuration;
 using Maki.Core.Images;
 using Maki.Core.Images.Upscaling;
-using Maki.Metadata.Embedding;
-using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// Runs pages through the downloaded upscale models on the CPU. One <see cref="InferenceSession"/> per
-/// model, loaded on first use and dropped by <see cref="ReleaseIfIdle"/>. Decode and encode take
+/// Runs pages through the upscale models on whichever engine the model was loaded for (a
+/// <see cref="TileModel"/>; ONNX Runtime on the CPU unless chosen otherwise). One model per engine,
+/// loaded on first use and dropped by <see cref="ReleaseIfIdle"/>. Decode and encode take
 /// <see cref="ImageWorkGate"/>; inference does not, the caller bounds it.
 ///
 /// <para>
@@ -50,9 +47,15 @@ public sealed class OnnxPageUpscaler(
     /// </summary>
     internal const string ContextCropKey = "maki.context_crop";
 
+    /// <summary>
+    /// What the host workers of a GPU page may hold in tile buffers. A 256 px tile's input, output and
+    /// scratch are about 5 MB for a 2x model and about 18 MB for Real-ESRGAN's 4x output.
+    /// </summary>
+    internal const long GpuHostBudgetBytes = 40L << 20;
+
     private readonly object _gate = new();
     private readonly Lock _hooks = new();
-    private readonly Dictionary<UpscaleModelId, LoadedModel> _sessions = [];
+    private readonly Dictionary<(UpscaleModelId Id, UpscaleEngineKind Kind), LoadedModel> _sessions = [];
 
     /// <summary>One streamed JPEG XL encode working at a time; see <see cref="StreamedJpegXlPage"/>.</summary>
     private readonly SemaphoreSlim _encoderSlot = new(1);
@@ -71,6 +74,15 @@ public sealed class OnnxPageUpscaler(
 
     /// <summary>How a streamed page takes its <see cref="ImageWorkGate"/> share. Tests replace it to count or hold it.</summary>
     internal Func<int, CancellationToken, Task<IDisposable>> HoldGate { get; set; } = ImageWorkGate.HoldAsync;
+
+    /// <summary>Which engine a model runs on. Tests only until engine selection exists; null is ONNX Runtime.</summary>
+    internal Func<UpscaleModelInfo, EngineChoice>? ChooseEngine { get; set; }
+
+    /// <summary>Loads a model for a non-default choice. Tests only, with <see cref="ChooseEngine"/>.</summary>
+    internal Func<UpscaleModelInfo, EngineChoice, string, TileModel>? LoadEngine { get; set; }
+
+    /// <summary>Off fills only tiles whose whole context is flat, as before the all-snap skip. Tests only.</summary>
+    internal bool SkipSnappedTiles { get; set; } = true;
 
     public Task<UpscaleResult> UpscaleAsync(byte[] page, string modelId, CancellationToken ct) =>
         UpscaleModelId.TryParse(modelId, out var id)
@@ -297,18 +309,18 @@ public sealed class OnnxPageUpscaler(
         lock (_gate)
         {
             var now = DateTime.UtcNow;
-            foreach (var (id, loaded) in _sessions.ToList())
+            foreach (var (key, loaded) in _sessions.ToList())
             {
                 if (loaded.InUse > 0 || now - loaded.LastUsedUtc < idleFor)
                 {
                     continue;
                 }
 
-                _sessions.Remove(id);
-                loaded.Session.Dispose();
+                _sessions.Remove(key);
+                loaded.Model.Dispose();
                 released++;
                 logger.LogInformation("Unloaded upscale model {Model} after {Minutes:F0} idle minute(s)",
-                    id, (now - loaded.LastUsedUtc).TotalMinutes);
+                    key.Id, (now - loaded.LastUsedUtc).TotalMinutes);
             }
         }
 
@@ -323,9 +335,10 @@ public sealed class OnnxPageUpscaler(
     {
         lock (_gate)
         {
-            if (_sessions.Remove(id, out var loaded))
+            foreach (var key in _sessions.Keys.Where(k => k.Id == id).ToList())
             {
-                Retire(loaded);
+                _sessions.Remove(key, out var loaded);
+                Retire(loaded!);
             }
         }
     }
@@ -347,7 +360,7 @@ public sealed class OnnxPageUpscaler(
     {
         lock (_gate)
         {
-            return _sessions.ContainsKey(id);
+            return _sessions.Keys.Any(k => k.Id == id);
         }
     }
 
@@ -416,17 +429,24 @@ public sealed class OnnxPageUpscaler(
         LoadedModel loaded, Raster source, UpscaleModelInfo info, int threads, IStitchTarget output, int bands, UpscaleRun run,
         CancellationToken ct)
     {
+        var choice = loaded.Choice;
+        var model = loaded.Model;
         var tiles = UpscaleTiling.Plan(source.Width, source.Height,
-            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4);
+            multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: choice.TileSize, square: choice.SquareContext);
         var scale = info.OutputScale;
         output.Planned(tiles);
         var flats = new byte?[tiles.Count];
         var inferred = 0;
         for (var i = 0; i < tiles.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
             if (FlatValue(source, tiles[i]) is { } flat && KeepsFlat(info, flat))
             {
                 flats[i] = flat;
+            }
+            else if (SkipSnappedTiles && AllSnap(source, info, tiles[i]) is { } snapped)
+            {
+                flats[i] = snapped;
             }
             else
             {
@@ -453,7 +473,10 @@ public sealed class OnnxPageUpscaler(
             return true;
         }
 
-        var full = Math.Min(Math.Min(threads, MaxWorkers(tiles[0], info)), inferred);
+        var gpu = choice.Kind == UpscaleEngineKind.OpenVinoGpu;
+        var full = Math.Min(
+            gpu ? GpuHostWorkers(threads, tiles[0], info, model.ContextCrop) : Math.Min(threads, MaxWorkers(tiles[0], info)),
+            inferred);
         if (full == 0)
         {
             for (var i = 0; i < tiles.Count; i++)
@@ -465,6 +488,15 @@ public sealed class OnnxPageUpscaler(
             return;
         }
 
+        ct.ThrowIfCancellationRequested();
+        var contextWidth = tiles[0].ContextWidth;
+        var contextHeight = tiles[0].ContextHeight;
+        using var page = model.Prepare(contextWidth, contextHeight, info.ModelScale, full);
+        if (!gpu)
+        {
+            full = Math.Max(1, Math.Min(full, page.Concurrency));
+        }
+
         var workers = run.NarrowNow ? Math.Min(full, UpscaleRun.NarrowWorkers(threads)) : full;
         var next = -1;
         Exception? failure = null;
@@ -474,9 +506,8 @@ public sealed class OnnxPageUpscaler(
             try
             {
                 Report(WorkerStarted, 0);
-                using var buffers = new TileBuffers(loaded, tiles, info.ModelScale, scale);
-                using var runOptions = new RunOptions();
-                using var terminate = stop.Token.Register(() => runOptions.Terminate = true);
+                var buffers = new TileBuffers(model, contextWidth, contextHeight, info.ModelScale, scale);
+                using var runner = page.CreateRunner(buffers, stop.Token);
                 while (!stop.IsCancellationRequested)
                 {
                     var n = Interlocked.Increment(ref next);
@@ -490,7 +521,7 @@ public sealed class OnnxPageUpscaler(
                         continue;
                     }
 
-                    RunTile(loaded, buffers, runOptions, source, info, tiles[n], output, bands, stop.Token);
+                    RunTile(runner, buffers, model.ContextCrop, source, info, tiles[n], output, bands, stop.Token);
                     output.Stitched(tiles[n]);
                     Report(TileCompleted, n);
                 }
@@ -551,23 +582,28 @@ public sealed class OnnxPageUpscaler(
     internal static int MaxWorkers(UpscaleTile tile, UpscaleModelInfo info) =>
         (int)Math.Max(1, WorkerBudgetBytes / ((long)tile.ContextWidth * tile.ContextHeight * WorkerBytesPerPixel(info)));
 
+    /// <summary>
+    /// Host workers for a GPU page: each fills, reads and stitches its own tile while the device runs
+    /// another, so up to 4 of them keep it fed, no more than <paramref name="threads"/> and bounded by their
+    /// buffers inside <see cref="GpuHostBudgetBytes"/>.
+    /// </summary>
+    internal static int GpuHostWorkers(int threads, UpscaleTile tile, UpscaleModelInfo info, int crop)
+    {
+        var input = (long)tile.ContextWidth * tile.ContextHeight * 3;
+        var result = (long)(tile.ContextWidth - 2 * crop) * (tile.ContextHeight - 2 * crop) * 3 * info.ModelScale * info.ModelScale;
+        var resized = info.ModelScale == info.OutputScale ? 0 : input * info.OutputScale * info.OutputScale;
+        var perWorker = input * sizeof(float) + result * (sizeof(float) + 1) + resized;
+        return (int)Math.Min(Math.Clamp(threads, 1, 4), Math.Max(1, GpuHostBudgetBytes / perWorker));
+    }
+
     private static void RunTile(
-        LoadedModel loaded, TileBuffers buffers, RunOptions runOptions, Raster source, UpscaleModelInfo info,
+        TileRunner runner, TileBuffers buffers, int crop, Raster source, UpscaleModelInfo info,
         UpscaleTile tile, IStitchTarget output, int bands, CancellationToken ct)
     {
         var scale = info.OutputScale;
         buffers.Fill(source, tile);
-        try
-        {
-            loaded.Session.RunWithBinding(runOptions, buffers.Bind(tile));
-        }
-        catch (OnnxRuntimeException) when (ct.IsCancellationRequested)
-        {
-            throw new OperationCanceledException(ct);
-        }
-
-        var (rgb, tileWidth, tileHeight) = buffers.Read(tile);
-        var crop = loaded.ContextCrop;
+        runner.Run(ct);
+        var (rgb, tileWidth, tileHeight) = buffers.Read();
         if (info.ModelScale != scale)
         {
             var halved = buffers.Resized;
@@ -675,6 +711,29 @@ public sealed class OnnxPageUpscaler(
         }
     }
 
+    /// <summary>
+    /// The grey value of a tile whose every interior pixel <see cref="SnapFlat"/> would set, or null.
+    /// Nothing the model returns for such a tile survives, so it is filled like a flat tile.
+    /// </summary>
+    private static byte? AllSnap(Raster source, UpscaleModelInfo info, UpscaleTile tile)
+    {
+        byte? value = null;
+        for (var y = tile.Y; y < tile.Y + tile.Height; y++)
+        {
+            for (var x = tile.X; x < tile.X + tile.Width; x++)
+            {
+                if (FlatAround(source, x, y) is not { } around || !KeepsFlat(info, around) || (value is { } seen && seen != around))
+                {
+                    return null;
+                }
+
+                value = around;
+            }
+        }
+
+        return value;
+    }
+
     private static byte? FlatAround(Raster source, int x, int y)
     {
         var pixels = source.Pixels;
@@ -750,234 +809,22 @@ public sealed class OnnxPageUpscaler(
         }
     }
 
-    private static readonly float[] FloatLevels = Enumerable.Range(0, 256).Select(v => v / 255f).ToArray();
-    private static readonly Half[] HalfLevels = FloatLevels.Select(v => (Half)v).ToArray();
-
-    /// <summary>
-    /// One page's tensors and scratch. The input and output tensors live in pinned arrays sized to the
-    /// largest context tile, with one <see cref="OrtValue"/> pair over them per tile shape, so ORT
-    /// writes each result in place instead of allocating it. The output is the context tile less the
-    /// model's <see cref="LoadedModel.ContextCrop"/> per side.
-    /// </summary>
-    private sealed class TileBuffers : IDisposable
-    {
-        private readonly LoadedModel _model;
-        private readonly int _modelScale;
-        private readonly int _crop;
-        private readonly float[]? _floatInput;
-        private readonly Float16[]? _halfInput;
-        private readonly float[]? _floatOutput;
-        private readonly Float16[]? _halfOutput;
-        private readonly int[] _columns;
-        private readonly byte[] _rgb;
-        private readonly OrtIoBinding _binding;
-        private readonly Dictionary<(int Width, int Height), (OrtValue Input, OrtValue Output)> _shapes = [];
-        private (int Width, int Height)? _bound;
-
-        public TileBuffers(LoadedModel model, IReadOnlyList<UpscaleTile> tiles, int modelScale, int outputScale)
-        {
-            _model = model;
-            _modelScale = modelScale;
-            _crop = model.ContextCrop;
-            var maxWidth = tiles.Max(t => t.ContextWidth);
-            var maxHeight = tiles.Max(t => t.ContextHeight);
-            var input = maxWidth * maxHeight * 3;
-            var result = (maxWidth - 2 * _crop) * (maxHeight - 2 * _crop) * 3 * modelScale * modelScale;
-            if (model.InputType == TensorElementType.Float16)
-            {
-                _halfInput = GC.AllocateUninitializedArray<Float16>(input, pinned: true);
-            }
-            else
-            {
-                _floatInput = GC.AllocateUninitializedArray<float>(input, pinned: true);
-            }
-
-            if (model.OutputType == TensorElementType.Float16)
-            {
-                _halfOutput = GC.AllocateUninitializedArray<Float16>(result, pinned: true);
-            }
-            else
-            {
-                _floatOutput = GC.AllocateUninitializedArray<float>(result, pinned: true);
-            }
-
-            _columns = new int[maxWidth];
-            _rgb = GC.AllocateUninitializedArray<byte>(result);
-            Resized = modelScale == outputScale ? [] : GC.AllocateUninitializedArray<byte>(input * outputScale * outputScale);
-            _binding = model.Session.CreateIoBinding();
-        }
-
-        /// <summary>Where a 4x tile is resized to the output scale.</summary>
-        public byte[] Resized { get; }
-
-        public void Fill(Raster source, UpscaleTile tile)
-        {
-            var w = tile.ContextWidth;
-            var h = tile.ContextHeight;
-            var plane = w * h;
-            var bands = source.Bands;
-            for (var x = 0; x < w; x++)
-            {
-                _columns[x] = tile.SourceX(x, source.Width) * bands;
-            }
-
-            var pixels = source.Pixels;
-            if (_halfInput is not null)
-            {
-                var halves = MemoryMarshal.Cast<Float16, Half>(_halfInput.AsSpan(0, plane * 3));
-                if (bands == 1)
-                {
-                    for (var y = 0; y < h; y++)
-                    {
-                        var row = tile.SourceY(y, source.Height) * source.Stride;
-                        var o = y * w;
-                        for (var x = 0; x < w; x++)
-                        {
-                            var v = HalfLevels[pixels[row + _columns[x]]];
-                            halves[o + x] = v;
-                            halves[plane + o + x] = v;
-                            halves[2 * plane + o + x] = v;
-                        }
-                    }
-
-                    return;
-                }
-
-                for (var y = 0; y < h; y++)
-                {
-                    var row = tile.SourceY(y, source.Height) * source.Stride;
-                    var o = y * w;
-                    for (var x = 0; x < w; x++)
-                    {
-                        var p = row + _columns[x];
-                        halves[o + x] = HalfLevels[pixels[p]];
-                        halves[plane + o + x] = HalfLevels[pixels[p + 1]];
-                        halves[2 * plane + o + x] = HalfLevels[pixels[p + 2]];
-                    }
-                }
-
-                return;
-            }
-
-            var floats = _floatInput.AsSpan(0, plane * 3);
-            if (bands == 1)
-            {
-                for (var y = 0; y < h; y++)
-                {
-                    var row = tile.SourceY(y, source.Height) * source.Stride;
-                    var o = y * w;
-                    for (var x = 0; x < w; x++)
-                    {
-                        var v = FloatLevels[pixels[row + _columns[x]]];
-                        floats[o + x] = v;
-                        floats[plane + o + x] = v;
-                        floats[2 * plane + o + x] = v;
-                    }
-                }
-
-                return;
-            }
-
-            for (var y = 0; y < h; y++)
-            {
-                var row = tile.SourceY(y, source.Height) * source.Stride;
-                var o = y * w;
-                for (var x = 0; x < w; x++)
-                {
-                    var p = row + _columns[x];
-                    floats[o + x] = FloatLevels[pixels[p]];
-                    floats[plane + o + x] = FloatLevels[pixels[p + 1]];
-                    floats[2 * plane + o + x] = FloatLevels[pixels[p + 2]];
-                }
-            }
-        }
-
-        public OrtIoBinding Bind(UpscaleTile tile)
-        {
-            var shape = (tile.ContextWidth, tile.ContextHeight);
-            if (_bound == shape)
-            {
-                return _binding;
-            }
-
-            if (!_shapes.TryGetValue(shape, out var values))
-            {
-                var length = tile.ContextWidth * tile.ContextHeight * 3;
-                var (resultWidth, resultHeight) = ResultSize(tile);
-                var resultLength = resultWidth * resultHeight * 3;
-                long[] inputShape = [1, 3, tile.ContextHeight, tile.ContextWidth];
-                long[] outputShape = [1, 3, resultHeight, resultWidth];
-                var input = _halfInput is not null
-                    ? OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, _halfInput.AsMemory(0, length), inputShape)
-                    : OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, _floatInput.AsMemory(0, length), inputShape);
-                var output = _halfOutput is not null
-                    ? OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, _halfOutput.AsMemory(0, resultLength), outputShape)
-                    : OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, _floatOutput.AsMemory(0, resultLength), outputShape);
-                values = (input, output);
-                _shapes[shape] = values;
-            }
-
-            _binding.BindInput(_model.InputName, values.Input);
-            _binding.BindOutput(_model.OutputName, values.Output);
-            _bound = shape;
-            return _binding;
-        }
-
-        private (int Width, int Height) ResultSize(UpscaleTile tile) =>
-            ((tile.ContextWidth - 2 * _crop) * _modelScale, (tile.ContextHeight - 2 * _crop) * _modelScale);
-
-        /// <summary>What the model returned for the tile, as interleaved 8-bit RGB at the model's scale.</summary>
-        public (byte[] Rgb, int Width, int Height) Read(UpscaleTile tile)
-        {
-            var (width, height) = ResultSize(tile);
-            var plane = width * height;
-            var rgb = _rgb;
-            if (_halfOutput is not null)
-            {
-                var halves = MemoryMarshal.Cast<Float16, Half>(_halfOutput.AsSpan(0, plane * 3));
-                for (var s = 0; s < plane; s++)
-                {
-                    rgb[s * 3] = ToByte((float)halves[s]);
-                    rgb[s * 3 + 1] = ToByte((float)halves[plane + s]);
-                    rgb[s * 3 + 2] = ToByte((float)halves[2 * plane + s]);
-                }
-            }
-            else
-            {
-                var floats = _floatOutput.AsSpan(0, plane * 3);
-                for (var s = 0; s < plane; s++)
-                {
-                    rgb[s * 3] = ToByte(floats[s]);
-                    rgb[s * 3 + 1] = ToByte(floats[plane + s]);
-                    rgb[s * 3 + 2] = ToByte(floats[2 * plane + s]);
-                }
-            }
-
-            return (rgb, width, height);
-        }
-
-        public void Dispose()
-        {
-            _binding.Dispose();
-            foreach (var (input, output) in _shapes.Values)
-            {
-                input.Dispose();
-                output.Dispose();
-            }
-        }
-    }
-
-    private static byte ToByte(float value) =>
-        value > 0f ? value < 1f ? (byte)(value * 255f + 0.5f) : (byte)255 : (byte)0;
-
     private LoadedModel Acquire(UpscaleModelInfo info)
     {
+        var choice = ChooseEngine?.Invoke(info) ?? EngineChoice.OnnxRuntime;
         lock (_gate)
         {
-            if (!_sessions.TryGetValue(info.Id, out var loaded))
+            if (_sessions.TryGetValue((info.Id, choice.Kind), out var loaded) && loaded.Choice != choice)
             {
-                loaded = Load(info);
-                _sessions[info.Id] = loaded;
+                _sessions.Remove((info.Id, choice.Kind));
+                Retire(loaded);
+                loaded = null;
+            }
+
+            if (loaded is null)
+            {
+                loaded = new LoadedModel(Load(info, choice), choice);
+                _sessions[(info.Id, choice.Kind)] = loaded;
             }
 
             loaded.InUse++;
@@ -993,7 +840,7 @@ public sealed class OnnxPageUpscaler(
             loaded.LastUsedUtc = DateTime.UtcNow;
             if (loaded.Retired && loaded.InUse == 0)
             {
-                loaded.Session.Dispose();
+                loaded.Model.Dispose();
             }
         }
     }
@@ -1003,54 +850,27 @@ public sealed class OnnxPageUpscaler(
         loaded.Retired = true;
         if (loaded.InUse == 0)
         {
-            loaded.Session.Dispose();
+            loaded.Model.Dispose();
         }
     }
 
-    /// <summary>One intra-op thread: the workers of <see cref="RunTiles"/> are the parallelism.</summary>
-    private LoadedModel Load(UpscaleModelInfo info)
+    private TileModel Load(UpscaleModelInfo info, EngineChoice choice)
     {
-        InferenceSession? session = null;
         try
         {
-            using var options = OnnxMemoryOptions.Create(intraOpThreads: 1, fixedShapes: true);
-            session = new InferenceSession(store.PathOf(info.Id), options);
-            var output = session.OutputNames[0];
-            var inputType = ElementType(session.InputMetadata[info.InputName]);
-            var outputType = ElementType(session.OutputMetadata[output]);
-            var crop = ContextCrop(session);
-            logger.LogInformation("Loaded upscale model {Model} ({Type})", info.Id, inputType);
-            return new LoadedModel(session, info.InputName, output, inputType, outputType, crop);
+            var path = store.PathOf(info.Id);
+            var model = choice.Kind == UpscaleEngineKind.OnnxCpu && LoadEngine is null
+                ? OnnxTileModel.Load(path, info.InputName)
+                : (LoadEngine ?? throw new InvalidOperationException($"No loader for the {choice.Kind} engine."))(info, choice, path);
+            logger.LogInformation("Loaded upscale model {Model} ({Type}) on {Engine} ({Device})",
+                info.Id, model.HalfInput ? "Float16" : "Float", choice.Kind, choice.DeviceName);
+            return model;
         }
         catch (Exception ex)
         {
-            session?.Dispose();
             throw new ModelLoadException(ex);
         }
     }
-
-    private static int ContextCrop(InferenceSession session)
-    {
-        if (!session.ModelMetadata.CustomMetadataMap.TryGetValue(ContextCropKey, out var text))
-        {
-            return 0;
-        }
-
-        if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var crop))
-        {
-            throw new InvalidDataException($"The model's {ContextCropKey} '{text}' is not a number.");
-        }
-
-        return crop <= UpscaleTiling.ContextPad
-            ? crop
-            : throw new InvalidDataException(
-                $"The model crops {crop} px of context per side but tiles carry {UpscaleTiling.ContextPad}.");
-    }
-
-    private static TensorElementType ElementType(NodeMetadata metadata) =>
-        metadata.ElementDataType is TensorElementType.Float or TensorElementType.Float16
-            ? metadata.ElementDataType
-            : throw new InvalidDataException($"Unsupported tensor type {metadata.ElementDataType}.");
 
     /// <summary>Where a run's tiles go, a row at a time, and when each tile is in.</summary>
     internal interface IStitchTarget
@@ -1142,16 +962,10 @@ public sealed class OnnxPageUpscaler(
 
     private sealed class ModelLoadException(Exception inner) : Exception(inner.Message, inner);
 
-    private sealed class LoadedModel(
-        InferenceSession session, string inputName, string outputName, TensorElementType inputType,
-        TensorElementType outputType, int contextCrop)
+    private sealed class LoadedModel(TileModel model, EngineChoice choice)
     {
-        public InferenceSession Session { get; } = session;
-        public int ContextCrop { get; } = contextCrop;
-        public string InputName { get; } = inputName;
-        public string OutputName { get; } = outputName;
-        public TensorElementType InputType { get; } = inputType;
-        public TensorElementType OutputType { get; } = outputType;
+        public TileModel Model { get; } = model;
+        public EngineChoice Choice { get; } = choice;
         public int InUse { get; set; }
         public DateTime LastUsedUtc { get; set; } = DateTime.UtcNow;
         public bool Retired { get; set; }
