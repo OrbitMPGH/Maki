@@ -4711,7 +4711,7 @@ msgstr "Scheduled backup"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.scoreStandingsWarm"
-msgstr "Prepare Discover score standings"
+msgstr "Prepare rating standings"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.scrobble"

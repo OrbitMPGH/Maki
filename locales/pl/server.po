@@ -6693,7 +6693,7 @@ msgstr "Ponów nieudane pobierania"
 msgid "health.job.scheduledBackup"
 msgstr "Zaplanowana kopia zapasowa"
 
-#. English: Prepare Discover score standings
+#. English: Prepare rating standings
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.scoreStandingsWarm"
 msgstr ""

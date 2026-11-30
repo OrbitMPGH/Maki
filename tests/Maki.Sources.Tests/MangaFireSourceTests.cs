@@ -183,6 +183,15 @@ public class MangaFireSourceTests
         Assert.False(MangaFireBrowser.IsSearchUrl("https://mangafire.to/api/v2/filter-options?vrf=x"));
     }
 
+    [Theory]
+    [InlineData("https://mangafire.to/api/v2/titles/m31yx?vrf=x", true)]
+    [InlineData("https://mangafire.to/api/v2/chapters/7m9vj3e?vrf=x", true)]
+    [InlineData("https://mangafire.to/api/v2/titles/m31yx/recommendations?page=1", false)]
+    [InlineData("https://mangafire.to/api/v2/titles?keyword=carl", false)]
+    [InlineData("https://mangafire.to/api/v2/me?vrf=x", false)]
+    public void Only_the_title_or_chapter_endpoint_itself_can_report_a_removed_title(string url, bool expected) =>
+        Assert.Equal(expected, MangaFireBrowser.IsEntityRoute(url));
+
     [Fact]
     public void An_encrypted_answer_decrypts_with_the_page_key()
     {

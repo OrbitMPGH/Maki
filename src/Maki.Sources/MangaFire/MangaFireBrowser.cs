@@ -126,10 +126,14 @@ public sealed partial class MangaFireBrowser(
         }
     }
 
-    /// <summary>Search-results JSON for a keyword (the <c>/api/v2/titles?keyword=…</c> payload).</summary>
+    /// <summary>
+    /// Search-results JSON for a keyword (the <c>/api/v2/titles?keyword=…</c> payload), best match
+    /// first. The browse page otherwise sorts by latest update and matches any one word, so an exact
+    /// title can fall far below the first page.
+    /// </summary>
     public Task<string> SearchAsync(string keyword, CancellationToken ct) =>
         CaptureAsync(
-            $"{BaseUrl}/browse?keyword={Uri.EscapeDataString(keyword)}",
+            $"{BaseUrl}/browse?keyword={Uri.EscapeDataString(keyword)}&sort=relevance:desc",
             IsSearchUrl,
             ct);
 
@@ -845,12 +849,18 @@ public sealed partial class MangaFireBrowser(
         // call at all (results rendered server-side, or a boot the SPA never finished). Without the
         // list the timeout says the same thing for both and there is nothing to act on.
         var seen = new List<string>();
+        var missing = new TaskCompletionSource<IResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Record(object? _, ResponseCreatedEventArgs e)
         {
             var r = e.Response;
             if (!r.Url.Contains("/api/", StringComparison.Ordinal))
             {
                 return;
+            }
+
+            if (IsMissingTitle(r))
+            {
+                missing.TrySetResult(r);
             }
 
             lock (seen)
@@ -865,7 +875,7 @@ public sealed partial class MangaFireBrowser(
         page.Response += Record;
         try
         {
-            return await NavigateAndCaptureCoreAsync(page, waitTask, navUrl, seen, ct);
+            return await NavigateAndCaptureCoreAsync(page, waitTask, missing.Task, navUrl, seen, ct);
         }
         finally
         {
@@ -874,7 +884,7 @@ public sealed partial class MangaFireBrowser(
     }
 
     private async Task<IResponse> NavigateAndCaptureCoreAsync(
-        IPage page, Task<IResponse> waitTask, string navUrl, List<string> seen, CancellationToken ct)
+        IPage page, Task<IResponse> waitTask, Task<IResponse> missingTask, string navUrl, List<string> seen, CancellationToken ct)
     {
         var started = Stopwatch.GetTimestamp();
         await page.GoToAsync(navUrl, Navigation(ct));
@@ -883,6 +893,14 @@ public sealed partial class MangaFireBrowser(
         IResponse response;
         try
         {
+            // A title or chapter the site no longer has answers 404 and the page stops there, so the
+            // call being waited for never comes; that answer ends the wait instead of the timeout.
+            if (await Task.WhenAny(waitTask, missingTask) == missingTask && !waitTask.IsCompletedSuccessfully)
+            {
+                _ = waitTask.ContinueWith(t => t.Exception, TaskScheduler.Default);
+                throw NotFound(navUrl);
+            }
+
             response = await waitTask;
         }
         catch (TimeoutException)
@@ -920,8 +938,30 @@ public sealed partial class MangaFireBrowser(
             throw new ChallengeException();
         }
 
+        if (IsMissingTitle(response))
+        {
+            throw NotFound(navUrl);
+        }
+
         return response;
     }
+
+    /// <summary>A 404 from the detail or chapter endpoint itself: <c>titles/{hid}</c> or <c>chapters/{id}</c>.</summary>
+    internal static bool IsMissingTitle(IResponse response) =>
+        response.Status == HttpStatusCode.NotFound && IsEntityRoute(response.Url);
+
+    internal static bool IsEntityRoute(string url) =>
+        ApiRoute(url) is { } route &&
+        route.Split('/') is [("titles" or "chapters"), { Length: > 0 }];
+
+    /// <summary>
+    /// A status the callers already understand: the sync keeps its links and reports the failure, and
+    /// a download moves to the next source as it does for any 404.
+    /// </summary>
+    private static HttpRequestException NotFound(string navUrl) =>
+        new($"MangaFire has nothing at '{navUrl}' (the site answers 404, title or chapter not found). " +
+            "MangaFire gave some titles new ids when it moved to its new API; match the series again to pick up the new one.",
+            null, HttpStatusCode.NotFound);
 
     private static readonly string[] BlockedTitleContains = ["Access denied", "Attention Required"];
     private static readonly string[] BlockedContentContains =

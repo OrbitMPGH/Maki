@@ -6692,7 +6692,7 @@ msgstr "Tentar de novo os downloads com falha"
 msgid "health.job.scheduledBackup"
 msgstr "Backup agendado"
 
-#. English: Prepare Discover score standings
+#. English: Prepare rating standings
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.scoreStandingsWarm"
 msgstr ""
