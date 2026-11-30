@@ -29,21 +29,24 @@ internal sealed record GpuPage(UpscaleOptions Options, int Width, int Height);
 /// holds, checked in order, and otherwise on the CPU at once, never waiting: the device setting allows a GPU,
 /// <c>MAKI_UPSCALE_GPU</c> is not 0, OpenVINO is available, sysfs lists an Intel GPU this process can open that the
 /// setting would use (Automatic only a discrete one), Intel's runtime resolves (else <see cref="IGpuRuntime.RequestInstall"/>,
-/// the trigger rule), a <c>devices</c> probe found a matching device, the device is not marked unusable, a GPU
-/// engine probe passed for the model file, and a <c>verify</c> probe passed for the page's context shape. Anything
-/// unknown is scheduled here, one child at a time, in the background.
+/// the trigger rule), a <c>devices</c> probe found a matching device whose PCI address is an openable render node, the
+/// device is not marked unusable, a GPU engine probe passed for the model file, a <c>verify</c> probe passed for the
+/// page's context shape, and no probe holds the device. Anything unknown is scheduled here, one child at a time, in
+/// the background.
 ///
 /// <para>
-/// Every result is stored under the runtime's identity (<see cref="UpscaleEngineState.Gpu"/>), so a new driver is
-/// probed and verified afresh. A newer download waiting as the runtime's candidate is probed through
-/// <see cref="IGpuRuntime.ResolveCandidateAndUse"/> on the device, the models and the shapes in use: it is promoted when
-/// all pass and rejected otherwise, so a release that fails never replaces a working one.
+/// Every result is stored under the runtime's identity (<see cref="UpscaleEngineState.Gpu"/>) and the device's PCI
+/// address (<see cref="DeviceKey"/>), so a new driver is probed and verified afresh and two identical cards never share
+/// results. The choice carries both, and the worker runs that very runtime on that device or the page runs on the CPU.
+/// A newer download waiting as the runtime's candidate is probed through <see cref="IGpuRuntime.ResolveCandidateAndUse"/>
+/// on the device, the models and the shapes in use: it is promoted when all pass and rejected when one fails, so a
+/// release that fails never replaces a working one; a timeout tries it again later.
 /// </para>
 ///
 /// <para>
 /// A worker that dies (<see cref="GpuWorkerException"/>) fails its page's tiles; the page runs again on the CPU and the
-/// crash is stored. The second within 24 hours marks the device unusable, as do three shapes that fail
-/// verification. The workers (<see cref="GpuWorker"/>, one per device) live here and stop at shutdown.
+/// crash is stored once per worker, per device. The second within 24 hours marks the device unusable, as do three
+/// shapes that fail verification. The workers (<see cref="GpuWorker"/>, one per device) live here and stop at shutdown.
 /// </para>
 /// </summary>
 public sealed class UpscaleGpu : IDisposable
@@ -70,8 +73,9 @@ public sealed class UpscaleGpu : IDisposable
     private readonly Queue<(string Key, Func<CancellationToken, Task> Work)> _queue = new();
     private readonly HashSet<string> _scheduled = [];
     private readonly HashSet<string> _devicesProbed = [];
-    private readonly HashSet<string> _candidatesTried = [];
+    private readonly Dictionary<string, (DateTimeOffset RetryAt, int Attempts)> _candidates = [];
     private readonly Dictionary<string, GpuWorker> _workers = [];
+    private readonly Dictionary<string, GpuDeviceGate> _devices = [];
     private Task? _loop;
     private (DateTimeOffset At, IReadOnlyList<IntelGpu> Gpus)? _gpus;
     private (DateTimeOffset At, GpuRuntimeResolved? Runtime)? _resolved;
@@ -87,7 +91,7 @@ public sealed class UpscaleGpu : IDisposable
     {
     }
 
-    /// <param name="launch">How each device's worker starts; OpenVINO with the runtime's lease when null. Tests only.</param>
+    /// <param name="launch">How each device's worker starts, by device key; OpenVINO with the runtime's lease when null. Tests only.</param>
     internal UpscaleGpu(
         IGpuRuntime runtime, UpscaleEngineState state, IUpscaleProbe probe, OpenVinoRuntime openVino, Func<UpscaleModelInfo, string?> modelPath,
         Func<IReadOnlyList<IntelGpu>> findGpus, string? gpuVariable, string? engineVariable, ILogger logger,
@@ -125,16 +129,26 @@ public sealed class UpscaleGpu : IDisposable
         }
     }
 
-    /// <summary><c>ovgpu|&lt;device name&gt;|&lt;model&gt;</c>: one GPU engine probe.</summary>
-    internal static string ProbeKey(string deviceName, UpscaleModelId model) => $"ovgpu|{deviceName}|{model.Value}";
+    /// <summary>
+    /// What a device's results, worker and crashes go by: its PCI address, which stays with the card whatever order
+    /// OpenVINO lists it in; name and index only when the plugin gives no address.
+    /// </summary>
+    internal static string DeviceKey(UpscaleGpuDevice device) =>
+        string.IsNullOrEmpty(device.Pci) ? $"{device.Name}@{device.Id}" : device.Pci;
 
-    /// <summary><c>&lt;device name&gt;|&lt;model&gt;|&lt;w&gt;x&lt;h&gt;</c>: one verified shape.</summary>
-    internal static string ShapeKey(string deviceName, UpscaleModelId model, int width, int height) =>
-        string.Create(CultureInfo.InvariantCulture, $"{deviceName}|{model.Value}|{width}x{height}");
+    /// <summary><c>ovgpu|&lt;device key&gt;|&lt;model&gt;</c>: one GPU engine probe.</summary>
+    internal static string ProbeKey(string device, UpscaleModelId model) => $"ovgpu|{device}|{model.Value}";
 
-    /// <summary>The Intel GPUs a <c>devices</c> probe ran for: their PCI addresses and guesses, so a changed list is seen.</summary>
+    /// <summary><c>&lt;device key&gt;|&lt;model&gt;|&lt;w&gt;x&lt;h&gt;</c>: one verified shape.</summary>
+    internal static string ShapeKey(string device, UpscaleModelId model, int width, int height) =>
+        string.Create(CultureInfo.InvariantCulture, $"{device}|{model.Value}|{width}x{height}");
+
+    /// <summary>
+    /// The Intel GPUs a <c>devices</c> probe ran for: their PCI addresses, guesses, render nodes and whether this process
+    /// can open them, so a changed list or a change of access lists them again.
+    /// </summary>
     internal static string SysfsSignature(IReadOnlyList<IntelGpu> gpus) =>
-        string.Join(',', gpus.Select(g => $"{g.PciAddress}:{(g.Integrated ? "i" : "d")}"));
+        string.Join(',', gpus.Select(g => $"{g.PciAddress}:{(g.Integrated ? "i" : "d")}:{g.RenderNode}:{(g.NoAccess ? "no" : "rw")}"));
 
     /// <summary>The context shape every tile of a <paramref name="width"/> x <paramref name="height"/> page has on the GPU plan.</summary>
     internal static (int Width, int Height) Shape(UpscaleModelInfo info, int width, int height)
@@ -143,6 +157,16 @@ public sealed class UpscaleGpu : IDisposable
             multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4, tile: UpscaleTiling.GpuTileSize)[0];
         return (tile.ContextWidth, tile.ContextHeight);
     }
+
+    /// <summary>
+    /// The devices OpenVINO listed that are render nodes this process can open, matched by PCI address. A device the
+    /// plugin gives no address for counts only when sysfs lists one Intel GPU and it opens.
+    /// </summary>
+    internal static IReadOnlyList<UpscaleGpuDevice> Openable(IReadOnlyList<UpscaleGpuDevice> devices, IReadOnlyList<IntelGpu> gpus) =>
+        devices.Where(d => string.IsNullOrEmpty(d.Pci)
+                ? gpus.Count == 1 && !gpus[0].NoAccess
+                : gpus.Any(g => !g.NoAccess && string.Equals(g.PciAddress, d.Pci, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
 
     /// <summary>The device the setting asks for among those OpenVINO listed: Automatic and discrete take a discrete card.</summary>
     internal static UpscaleGpuDevice? Pick(IReadOnlyList<UpscaleGpuDevice> devices, string setting) =>
@@ -170,58 +194,74 @@ public sealed class UpscaleGpu : IDisposable
         }
 
         CheckCandidate(info, threads, page);
-        var view = _state.Gpu(runtime.Identity);
-        var sysfs = SysfsSignature(gpus);
-        if (view.Devices is not { } listed || listed.Sysfs != sysfs)
+        var identity = runtime.Identity;
+        var view = _state.Gpu(identity);
+        var now = Now();
+        if (view.Devices is not { } listed || listed.Sysfs != SysfsSignature(gpus))
         {
-            ScheduleDevices(gpus);
+            ScheduleDevices(gpus, identity);
+            return null;
+        }
+
+        if (!listed.Ok)
+        {
+            if (!(listed.RetryAfter > now))
+            {
+                ScheduleDevices(gpus, identity);
+            }
+
             return null;
         }
 
         bool probed;
         lock (_gate)
         {
-            probed = _devicesProbed.Contains(runtime.Identity);
+            probed = _devicesProbed.Contains(identity);
         }
 
         if (!probed)
         {
-            ScheduleDevices(gpus);
+            ScheduleDevices(gpus, identity);
         }
 
-        if (!listed.Ok || Pick(listed.Devices, setting) is not { } device || view.Unusable.ContainsKey(device.Name)
-            || _modelPath(info) is not { } path || ModelFingerprint.Of(path) is not { } model)
+        if (Pick(Openable(listed.Devices, gpus), setting) is not { } device)
         {
             return null;
         }
 
-        var now = Now();
-        switch (UpscaleEngines.Applies(view.Probes.GetValueOrDefault(ProbeKey(device.Name, info.Id)), model, now))
+        var key = DeviceKey(device);
+        if (view.Unusable.ContainsKey(key) || _modelPath(info) is not { } path || ModelFingerprint.Of(path) is not { } model)
+        {
+            return null;
+        }
+
+        switch (UpscaleEngines.Applies(view.Probes.GetValueOrDefault(ProbeKey(key, info.Id)), model, now))
         {
             case null:
-                ScheduleEngineProbe(device, info, path, threads);
+                ScheduleEngineProbe(device, identity, info, path, threads);
                 return null;
             case { Ok: false }:
                 return null;
         }
 
         var (width, height) = Shape(info, page.Width, page.Height);
-        switch (UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(device.Name, info.Id, width, height)), model, now))
+        switch (UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(key, info.Id, width, height)), model, now))
         {
             case null:
-                ScheduleVerify(device, info, path, width, height);
+                ScheduleVerify(device, identity, info, path, width, height);
                 return null;
             case { Ok: false }:
                 return null;
         }
 
-        return EngineChoice.Gpu(device.Id, device.Name);
+        // A probe has the device: this page goes to the CPU rather than wait.
+        return Device(key).Probing ? null : EngineChoice.Gpu(device.Id, device.Name, key, identity);
     }
 
     /// <summary>Settings were saved: the trigger rule's other point. Starts the runtime's install when a GPU would be used.</summary>
     public void SettingsSaved(UpscaleOptions after)
     {
-        if (after.Device == "cpu" || _gpuVariable == "0" || !UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
+        if (!after.Enabled || after.Device == "cpu" || _gpuVariable == "0" || !UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
         {
             return;
         }
@@ -238,11 +278,12 @@ public sealed class UpscaleGpu : IDisposable
         gpus.Any(g => !g.NoAccess && (setting != UpscaleOptions.Auto || !g.Integrated));
 
     internal TileModel Load(UpscaleModelInfo info, EngineChoice choice, string path) =>
-        new GpuWorkerTileModel(Worker(choice.Device), info, path);
+        new GpuWorkerTileModel(Worker(choice.DeviceKey), info, path, new GpuTarget(choice.Device, choice.Runtime));
 
     /// <summary>
-    /// Whether <paramref name="error"/> on the GPU engine was the worker's: then the page runs again on the CPU, and a
-    /// crash is stored, the second within a day marking the device unusable.
+    /// Whether <paramref name="error"/> on the GPU engine was the worker's: then the page runs again on the CPU. A crash
+    /// is stored against the runtime and device the page was chosen for, once per worker; the second within a day marks
+    /// the device unusable.
     /// </summary>
     internal bool Failed(EngineChoice choice, Exception error)
     {
@@ -251,17 +292,22 @@ public sealed class UpscaleGpu : IDisposable
             return false;
         }
 
-        if (error is not GpuWorkerException { Crash: true } || Resolved() is not { } runtime)
+        if (error is not GpuWorkerException { Crash: true } crash || choice.Runtime.Length == 0)
         {
             _logger.LogInformation("The GPU engine on {Device} could not run a page; it runs on the CPU: {Error}", choice.DeviceName,
                 error.Message);
             return true;
         }
 
-        var crashes = _state.AddGpuCrash(runtime.Identity, Now(), CrashWindow);
-        if (crashes >= CrashLimit)
+        var crashes = _state.AddGpuCrash(choice.Runtime, choice.DeviceKey, crash.Worker, Now(), CrashWindow);
+        if (crashes is null)
         {
-            _state.SetGpuUnusable(runtime.Identity, choice.DeviceName, new UpscaleGpuUnusable(Crashed, Now()));
+            _logger.LogInformation("The GPU upscale worker on {Device} failed on {Runtime}, no longer the runtime in use; the page runs on the CPU: {Error}",
+                choice.DeviceName, choice.Runtime, error.Message);
+        }
+        else if (crashes >= CrashLimit)
+        {
+            _state.SetGpuUnusable(choice.Runtime, choice.DeviceKey, new UpscaleGpuUnusable(Crashed, Now()));
             _logger.LogInformation(
                 "The GPU upscale worker on {Device} failed {Count} times within a day and the GPU is no longer used: {Error}",
                 choice.DeviceName, crashes, error.Message);
@@ -289,6 +335,7 @@ public sealed class UpscaleGpu : IDisposable
             device = w.Device,
             running = w.Running,
             pid = w.Pid,
+            runtime = w.Runtime,
             starts = w.Starts,
             stats = w.Stats(),
         }).ToList();
@@ -326,21 +373,40 @@ public sealed class UpscaleGpu : IDisposable
         }
     }
 
-    private GpuWorker Worker(string device)
+    private GpuWorker Worker(string key)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_workers.TryGetValue(device, out var worker))
+            if (!_workers.TryGetValue(key, out var worker))
             {
-                var launch = _launch?.Invoke(device)
+                var launch = _launch?.Invoke(key)
                     ?? new GpuWorkerLaunch(UpscaleOptions.OpenVinoEngine, _openVino.Folder, _runtime.ResolveAndUse);
-                _workers[device] = worker = new GpuWorker(device, launch, _logger);
+                _workers[key] = worker = new GpuWorker(key, launch, _logger, DeviceUnlocked(key));
                 WorkerCreated?.Invoke(worker);
             }
 
             return worker;
         }
+    }
+
+    /// <summary>The reservation a device's worker and probes share.</summary>
+    private GpuDeviceGate Device(string key)
+    {
+        lock (_gate)
+        {
+            return DeviceUnlocked(key);
+        }
+    }
+
+    private GpuDeviceGate DeviceUnlocked(string key)
+    {
+        if (!_devices.TryGetValue(key, out var gate))
+        {
+            _devices[key] = gate = new GpuDeviceGate();
+        }
+
+        return gate;
     }
 
     private IReadOnlyList<IntelGpu> Gpus(bool fresh = false)
@@ -457,64 +523,90 @@ public sealed class UpscaleGpu : IDisposable
         new(UpscaleOptions.OpenVinoEngine, info.Id.Value, path, 1, Device: device.Id, Kind: UpscaleProbeRequest.VerifyKind,
             OpenVinoFolder: _openVino.Folder, ContextWidth: width, ContextHeight: height);
 
-    private void ScheduleDevices(IReadOnlyList<IntelGpu> gpus) =>
-        Schedule("devices", async ct =>
+    /// <summary>A probe that opens a device, under a lease on <paramref name="identity"/>; nothing when another runtime is in use now.</summary>
+    private void ScheduleOnDevice(string key, string identity, Func<GpuRuntimeLease, CancellationToken, Task> work) =>
+        Schedule(key, async ct =>
         {
             using var lease = _runtime.ResolveAndUse();
-            if (lease is null)
+            if (lease?.Runtime.Identity == identity)
             {
-                return;
+                await work(lease, ct);
             }
+        });
 
-            var runtime = lease.Runtime;
-            var entry = await ProbeDevicesAsync(gpus, runtime, ct);
+    private void ScheduleDevices(IReadOnlyList<IntelGpu> gpus, string identity) =>
+        ScheduleOnDevice("devices", identity, async (lease, ct) =>
+        {
+            var previous = _state.GpuIfCurrent(identity).Devices;
+            var entry = await ProbeDevicesAsync(gpus, lease.Runtime, previous, ct);
             lock (_gate)
             {
-                _devicesProbed.Add(runtime.Identity);
+                _devicesProbed.Add(identity);
             }
 
-            _state.SetGpuDevices(runtime.Identity, entry);
+            _state.SetGpuDevices(identity, entry);
             _logger.LogInformation("Listed the Intel GPUs for upscaling: {Outcome}", entry.Ok
-                ? string.Join(", ", entry.Devices.Select(d => $"{d.Id} {d.Name} ({d.Type})"))
-                : $"{entry.Reason} ({entry.Detail})");
+                ? string.Join(", ", entry.Devices.Select(d => $"{d.Id} {d.Name} ({d.Type}, {d.Pci ?? "no PCI address"})"))
+                : $"{entry.Reason} ({entry.Detail}); listed again after {entry.RetryAfter:u}");
         });
 
-    private async Task<UpscaleGpuDevicesEntry> ProbeDevicesAsync(IReadOnlyList<IntelGpu> gpus, GpuRuntimeResolved runtime, CancellationToken ct)
+    /// <summary>A failed or timed-out listing backs off and is tried again, as a timed-out CPU probe is.</summary>
+    private async Task<UpscaleGpuDevicesEntry> ProbeDevicesAsync(
+        IReadOnlyList<IntelGpu> gpus, GpuRuntimeResolved runtime, UpscaleGpuDevicesEntry? previous, CancellationToken ct)
     {
         var result = await _probe.RunAsync(DevicesRequest(gpus.Count, _openVino.Folder), GpuRuntime.Environment(runtime), ct);
-        return new UpscaleGpuDevicesEntry(result.Passed, Now(), SysfsSignature(gpus), result.Output?.Devices ?? [],
-            result.Passed ? null : result.Reason, result.Passed ? null : result.Detail);
+        var now = Now();
+        var sysfs = SysfsSignature(gpus);
+        if (result.Passed)
+        {
+            return new UpscaleGpuDevicesEntry(true, now, sysfs, result.Output?.Devices ?? []);
+        }
+
+        var attempts = (previous is { Ok: false } last && last.Sysfs == sysfs ? last.Attempts : 0) + 1;
+        return new UpscaleGpuDevicesEntry(false, now, sysfs, result.Output?.Devices ?? [], result.Reason, result.Detail,
+            now + UpscaleEngines.Backoff(attempts), attempts);
     }
 
-    private void ScheduleEngineProbe(UpscaleGpuDevice device, UpscaleModelInfo info, string path, int threads) =>
-        Schedule(ProbeKey(device.Name, info.Id), async ct =>
+    private void ScheduleEngineProbe(UpscaleGpuDevice device, string identity, UpscaleModelInfo info, string path, int threads)
+    {
+        var key = ProbeKey(DeviceKey(device), info.Id);
+        ScheduleOnDevice(key, identity, async (lease, ct) =>
         {
-            using var lease = _runtime.ResolveAndUse();
-            if (lease is null || ModelFingerprint.Of(path) is not { } model)
+            if (ModelFingerprint.Of(path) is not { } model)
             {
                 return;
             }
 
-            var key = ProbeKey(device.Name, info.Id);
-            var result = await _probe.RunAsync(RunRequest(device, info, path, threads), GpuRuntime.Environment(lease.Runtime), ct);
-            var previous = _state.Gpu(lease.Runtime.Identity).Probes.GetValueOrDefault(key);
-            _state.SetGpuProbe(lease.Runtime.Identity, key, Entry(result, model, previous));
+            UpscaleProbeResult result;
+            using (await Device(DeviceKey(device)).ProbeAsync(ct))
+            {
+                result = await _probe.RunAsync(RunRequest(device, info, path, threads), GpuRuntime.Environment(lease.Runtime), ct);
+            }
+
+            var previous = _state.GpuIfCurrent(identity).Probes.GetValueOrDefault(key);
+            _state.SetGpuProbe(identity, key, Entry(result, model, previous));
             _logger.LogInformation("Tested upscale engine {Key}: {Outcome}", key, result.Passed ? "passed" : $"{result.Reason} ({result.Detail})");
         });
+    }
 
-    private void ScheduleVerify(UpscaleGpuDevice device, UpscaleModelInfo info, string path, int width, int height) =>
-        Schedule(ShapeKey(device.Name, info.Id, width, height), async ct =>
+    private void ScheduleVerify(UpscaleGpuDevice device, string identity, UpscaleModelInfo info, string path, int width, int height)
+    {
+        var deviceKey = DeviceKey(device);
+        var key = ShapeKey(deviceKey, info.Id, width, height);
+        ScheduleOnDevice(key, identity, async (lease, ct) =>
         {
-            using var lease = _runtime.ResolveAndUse();
-            if (lease is null || ModelFingerprint.Of(path) is not { } model)
+            if (ModelFingerprint.Of(path) is not { } model)
             {
                 return;
             }
 
-            var identity = lease.Runtime.Identity;
-            var key = ShapeKey(device.Name, info.Id, width, height);
-            var result = await _probe.RunAsync(VerifyRequest(device, info, path, width, height), GpuRuntime.Environment(lease.Runtime), ct);
-            var previous = _state.Gpu(identity).Shapes.GetValueOrDefault(key);
+            UpscaleProbeResult result;
+            using (await Device(deviceKey).ProbeAsync(ct))
+            {
+                result = await _probe.RunAsync(VerifyRequest(device, info, path, width, height), GpuRuntime.Environment(lease.Runtime), ct);
+            }
+
+            var previous = _state.GpuIfCurrent(identity).Shapes.GetValueOrDefault(key);
             _state.SetGpuShape(identity, key, Entry(result, model, previous));
             _logger.LogInformation("Verified the GPU's output for {Key}: {Outcome}", key,
                 result.Passed ? $"{result.Output?.MaxDifference} levels from the CPU" : $"{result.Reason} ({result.Detail})");
@@ -523,14 +615,15 @@ public sealed class UpscaleGpu : IDisposable
                 return;
             }
 
-            var failed = _state.Gpu(identity).Shapes.Count(s => s.Key.StartsWith(device.Name + "|", StringComparison.Ordinal) && !s.Value.Ok
-                && s.Value.Reason != UpscaleProbe.TimedOut);
+            var failed = _state.GpuIfCurrent(identity).Shapes.Count(s => s.Key.StartsWith(deviceKey + "|", StringComparison.Ordinal)
+                && !s.Value.Ok && s.Value.Reason != UpscaleProbe.TimedOut);
             if (failed >= FailedShapeLimit)
             {
-                _state.SetGpuUnusable(identity, device.Name, new UpscaleGpuUnusable(UpscaleProbe.WrongOutput, Now()));
+                _state.SetGpuUnusable(identity, deviceKey, new UpscaleGpuUnusable(UpscaleProbe.WrongOutput, Now()));
                 _logger.LogInformation("{Count} page shapes failed verification on {Device}; the GPU is no longer used", failed, device.Name);
             }
         });
+    }
 
     /// <summary>A timeout is not lasting: it backs off as on the CPU and is tried again.</summary>
     private UpscaleProbeEntry Entry(UpscaleProbeResult result, string model, UpscaleProbeEntry? previous)
@@ -545,7 +638,10 @@ public sealed class UpscaleGpu : IDisposable
         return new UpscaleProbeEntry(false, now, UpscaleProbe.TimedOut, result.Detail, model, now + UpscaleEngines.Backoff(attempts), attempts);
     }
 
-    /// <summary>A newer runtime waiting as the candidate is probed once a minute at most, once per version per process.</summary>
+    /// <summary>
+    /// A newer runtime waiting as the candidate is looked at once a minute at most and tried once per version per process,
+    /// again after a back-off when a probe of it timed out.
+    /// </summary>
     private void CheckCandidate(UpscaleModelInfo info, int threads, GpuPage page)
     {
         var now = Now();
@@ -566,10 +662,18 @@ public sealed class UpscaleGpu : IDisposable
 
         lock (_gate)
         {
-            if (!_candidatesTried.Add(version))
+            var attempts = 0;
+            if (_candidates.TryGetValue(version, out var tried))
             {
-                return;
+                if (now < tried.RetryAt)
+                {
+                    return;
+                }
+
+                attempts = tried.Attempts;
             }
+
+            _candidates[version] = (DateTimeOffset.MaxValue, attempts);
         }
 
         var setting = page.Options.Device;
@@ -578,7 +682,8 @@ public sealed class UpscaleGpu : IDisposable
 
     /// <summary>
     /// The candidate on the device, every model and every shape the current runtime has passed (and this page's model):
-    /// promoted when all pass, rejected at the first failure. The current runtime stays in use either way until then.
+    /// promoted when all pass, rejected at the first failure, tried again later after a timeout. The current runtime
+    /// stays in use until then.
     /// </summary>
     internal async Task TryCandidateAsync(UpscaleModelInfo info, int threads, string setting, CancellationToken ct)
     {
@@ -588,28 +693,29 @@ public sealed class UpscaleGpu : IDisposable
             return;
         }
 
-        var current = Resolved() is { } now ? _state.Gpu(now.Identity) : null;
+        var current = Resolved() is { } now ? _state.GpuIfCurrent(now.Identity) : null;
         var gpus = Gpus(fresh: true);
         var environment = GpuRuntime.Environment(candidate);
-        var devices = await ProbeDevicesAsync(gpus, candidate, ct);
+        var devices = await ProbeDevicesAsync(gpus, candidate, null, ct);
         if (!devices.Ok)
         {
-            Reject(version, $"the devices probe failed: {devices.Reason} ({devices.Detail})");
+            Fail(version, devices.Reason, $"the devices probe failed: {devices.Reason} ({devices.Detail})");
             return;
         }
 
-        if (Pick(devices.Devices, setting) is not { } device)
+        if (Pick(Openable(devices.Devices, gpus), setting) is not { } device)
         {
             _logger.LogDebug("Intel's GPU runtime {Version} lists no GPU the device setting uses; it waits", version);
             return;
         }
 
+        var key = DeviceKey(device);
         var catalog = new UpscaleModelCatalog();
         var models = new Dictionary<UpscaleModelId, UpscaleModelInfo> { [info.Id] = info };
-        foreach (var key in current?.Probes.Where(p => p.Value.Ok).Select(p => p.Key) ?? [])
+        foreach (var probe in current?.Probes.Where(p => p.Value.Ok).Select(p => p.Key) ?? [])
         {
-            var parts = key.Split('|');
-            if (parts.Length == 3 && parts[1] == device.Name && UpscaleModelId.TryParse(parts[2], out var id) && catalog.TryGet(id, out var known))
+            var parts = probe.Split('|');
+            if (parts.Length == 3 && parts[1] == key && UpscaleModelId.TryParse(parts[2], out var id) && catalog.TryGet(id, out var known))
             {
                 models.TryAdd(id, known);
             }
@@ -624,28 +730,38 @@ public sealed class UpscaleGpu : IDisposable
                 continue;
             }
 
-            var run = await _probe.RunAsync(RunRequest(device, model, path, threads), environment, ct);
+            UpscaleProbeResult run;
+            using (await Device(key).ProbeAsync(ct))
+            {
+                run = await _probe.RunAsync(RunRequest(device, model, path, threads), environment, ct);
+            }
+
             if (!run.Passed)
             {
-                Reject(version, $"{model.Id} failed the GPU probe: {run.Reason} ({run.Detail})");
+                Fail(version, run.Reason, $"{model.Id} failed the GPU probe: {run.Reason} ({run.Detail})");
                 return;
             }
 
-            probes[ProbeKey(device.Name, model.Id)] = new UpscaleProbeEntry(true, Now(), Model: file);
-            var prefix = $"{device.Name}|{model.Id.Value}|";
-            foreach (var (key, entry) in current?.Shapes.Where(s => s.Value.Ok && s.Key.StartsWith(prefix, StringComparison.Ordinal)) ?? [])
+            probes[ProbeKey(key, model.Id)] = new UpscaleProbeEntry(true, Now(), Model: file);
+            var prefix = $"{key}|{model.Id.Value}|";
+            foreach (var (shape, entry) in current?.Shapes.Where(s => s.Value.Ok && s.Key.StartsWith(prefix, StringComparison.Ordinal)) ?? [])
             {
-                var size = key[prefix.Length..].Split('x');
+                var size = shape[prefix.Length..].Split('x');
                 var width = int.Parse(size[0], CultureInfo.InvariantCulture);
                 var height = int.Parse(size[1], CultureInfo.InvariantCulture);
-                var verify = await _probe.RunAsync(VerifyRequest(device, model, path, width, height), environment, ct);
+                UpscaleProbeResult verify;
+                using (await Device(key).ProbeAsync(ct))
+                {
+                    verify = await _probe.RunAsync(VerifyRequest(device, model, path, width, height), environment, ct);
+                }
+
                 if (!verify.Passed)
                 {
-                    Reject(version, $"{model.Id} at {width}x{height} failed verification: {verify.Reason} ({verify.Detail})");
+                    Fail(version, verify.Reason, $"{model.Id} at {width}x{height} failed verification: {verify.Reason} ({verify.Detail})");
                     return;
                 }
 
-                shapes[key] = entry with { At = Now() };
+                shapes[shape] = entry with { At = Now() };
             }
         }
 
@@ -654,17 +770,35 @@ public sealed class UpscaleGpu : IDisposable
             return;
         }
 
-        _state.ReplaceGpu(new UpscaleEngineState.GpuView(candidate.Identity, devices, probes, shapes, [], new Dictionary<string, UpscaleGpuUnusable>()));
+        Forget();
+        _state.ReplaceGpu(new UpscaleEngineState.GpuView(candidate.Identity, devices, probes, shapes,
+            new Dictionary<string, IReadOnlyList<UpscaleGpuCrash>>(), new Dictionary<string, UpscaleGpuUnusable>()));
         lock (_gate)
         {
             _devicesProbed.Add(candidate.Identity);
         }
 
         Forget();
+        _logger.LogInformation("Intel's GPU runtime {Version} passed on {Device} and is used from now on", version, device.Name);
     }
 
-    private void Reject(string version, string why)
+    /// <summary>A timed-out probe tries the candidate again after a back-off; any other failure rejects it.</summary>
+    private void Fail(string version, string? reason, string why)
     {
+        if (reason == UpscaleProbe.TimedOut)
+        {
+            DateTimeOffset retry;
+            lock (_gate)
+            {
+                var attempts = (_candidates.TryGetValue(version, out var tried) ? tried.Attempts : 0) + 1;
+                retry = Now() + UpscaleEngines.Backoff(attempts);
+                _candidates[version] = (retry, attempts);
+            }
+
+            _logger.LogInformation("Intel's GPU runtime {Version} is not used yet: {Why}; it is tried again after {Retry:u}", version, why, retry);
+            return;
+        }
+
         _logger.LogInformation("Intel's GPU runtime {Version} is not used: {Why}", version, why);
         _runtime.Reject(version);
         Forget();

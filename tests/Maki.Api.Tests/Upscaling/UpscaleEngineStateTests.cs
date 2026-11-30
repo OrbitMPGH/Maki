@@ -66,17 +66,39 @@ public sealed class UpscaleEngineStateTests : IDisposable
     }
 
     [Fact]
-    public void Gpu_crashes_count_within_their_window()
+    public void Gpu_crashes_count_within_their_window_per_device_and_once_per_worker()
     {
         var state = New();
         var now = DateTimeOffset.UtcNow;
+        var day = TimeSpan.FromHours(24);
 
-        Assert.Equal(1, state.AddGpuCrash("r", now.AddHours(-30), TimeSpan.FromHours(24)));
-        Assert.Equal(1, state.AddGpuCrash("r", now, TimeSpan.FromHours(24)));
-        Assert.Equal(2, state.AddGpuCrash("r", now.AddHours(1), TimeSpan.FromHours(24)));
-        state.SetGpuUnusable("r", "Test GPU", new UpscaleGpuUnusable(UpscaleGpu.Crashed, now));
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:03:00.0", "w1", now.AddHours(-30), day));
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:03:00.0", "w2", now, day));
+        // The same worker seen by another page, and a crash on another card, do not add up.
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:03:00.0", "w2", now.AddMinutes(1), day));
+        Assert.Equal(1, state.AddGpuCrash("r", "0000:04:00.0", "w3", now, day));
+        Assert.Equal(2, state.AddGpuCrash("r", "0000:03:00.0", "w4", now.AddHours(1), day));
+        state.SetGpuUnusable("r", "0000:03:00.0", new UpscaleGpuUnusable(UpscaleGpu.Crashed, now));
 
-        Assert.Equal(UpscaleGpu.Crashed, New().Gpu("r").Unusable["Test GPU"].Reason);
+        var again = New().Gpu("r");
+        Assert.Equal(UpscaleGpu.Crashed, again.Unusable["0000:03:00.0"].Reason);
+        Assert.Equal((2, 1), (again.Crashes["0000:03:00.0"].Count, again.Crashes["0000:04:00.0"].Count));
+    }
+
+    [Fact]
+    public void A_result_for_a_runtime_no_longer_in_use_is_dropped_and_resets_nothing()
+    {
+        var state = New();
+        var entry = new UpscaleProbeEntry(true, DateTimeOffset.UtcNow, Model: "m");
+        state.SetGpuProbe("intel:new", "ovgpu|0000:03:00.0|maki-2x", entry);
+
+        Assert.False(state.SetGpuProbe("intel:old", "ovgpu|0000:03:00.0|maki-2x", entry with { Ok = false }));
+        Assert.Null(state.AddGpuCrash("intel:old", "0000:03:00.0", "w", DateTimeOffset.UtcNow, TimeSpan.FromHours(24)));
+        Assert.Empty(state.GpuIfCurrent("intel:old").Probes);
+
+        var view = state.Gpu("intel:new");
+        Assert.True(view.Probes["ovgpu|0000:03:00.0|maki-2x"].Ok);
+        Assert.Empty(view.Crashes);
     }
 
     [Fact]

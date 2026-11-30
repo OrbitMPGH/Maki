@@ -20,6 +20,7 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
     private readonly string _modelFile;
     private readonly List<UpscaleGpu> _gpus = [];
     private IReadOnlyList<IntelGpu> _sysfs = [GpuTestKit.Discrete];
+    private int _scans;
 
     public UpscaleEnginesGpuTests()
     {
@@ -57,7 +58,11 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
 
     private (UpscaleEngines Engines, UpscaleGpu Gpu) New(string? gpuVariable = null, string? engineVariable = null)
     {
-        var gpu = new UpscaleGpu(_gpuRuntime, _state, _probe, _runtime, _ => _modelFile, () => _sysfs, gpuVariable, engineVariable,
+        var gpu = new UpscaleGpu(_gpuRuntime, _state, _probe, _runtime, _ => _modelFile, () =>
+        {
+            Interlocked.Increment(ref _scans);
+            return _sysfs;
+        }, gpuVariable, engineVariable,
             NullLogger.Instance) { CacheFor = TimeSpan.Zero };
         _gpus.Add(gpu);
         return (new UpscaleEngines(_runtime, _log, engineVariable, null, null, null, _ => _modelFile, gpu: gpu), gpu);
@@ -68,13 +73,15 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
 
     private void Listed(params UpscaleGpuDevice[] devices) =>
         _state.SetGpuDevices(Identity, new UpscaleGpuDevicesEntry(true, DateTimeOffset.UtcNow, UpscaleGpu.SysfsSignature(_sysfs),
-            devices.Length > 0 ? devices : [new UpscaleGpuDevice("GPU.0", "Test GPU", UpscaleGpuDevice.Discrete)]));
+            devices.Length > 0 ? devices : [GpuTestKit.DiscreteDevice]));
 
-    private void Probed(bool ok = true, string device = "Test GPU") =>
+    private static string Key => GpuTestKit.DiscreteKey;
+
+    private void Probed(bool ok = true, string device = "0000:03:00.0") =>
         _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(device, UpscaleModelId.Maki2x),
             new UpscaleProbeEntry(ok, DateTimeOffset.UtcNow, ok ? null : UpscaleProbe.WrongOutput, Model: Model));
 
-    private void Verified(int width = 300, int height = 513, bool ok = true, string device = "Test GPU")
+    private void Verified(int width = 300, int height = 513, bool ok = true, string device = "0000:03:00.0")
     {
         var (w, h) = UpscaleGpu.Shape(Maki, width, height);
         _state.SetGpuShape(Identity, UpscaleGpu.ShapeKey(device, UpscaleModelId.Maki2x, w, h),
@@ -98,6 +105,7 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
 
         Assert.Equal((UpscaleEngineKind.OpenVinoGpu, "GPU.0", "Test GPU", UpscaleTiling.GpuTileSize, false, 2),
             (choice.Kind, choice.Device, choice.DeviceName, choice.TileSize, choice.SquareContext, choice.InFlight));
+        Assert.Equal((Key, Identity), (choice.DeviceKey, choice.Runtime));
         // Stored devices are used at once; they are listed again once per process, in the background.
         await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(["devices"], _probe.Requests.Select(FakeProbe.KeyOf));
@@ -220,7 +228,7 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Equal((UpscaleOptions.OpenVinoEngine, "GPU.0", UpscaleTiling.GpuTileSize, false, 2, _modelFile),
             (run.Engine, run.Device, run.TileSize, run.Square, run.InFlight, run.Path));
         Assert.True(run.OnGpu);
-        Assert.True(_state.Gpu(Identity).Probes[UpscaleGpu.ProbeKey("Test GPU", UpscaleModelId.Maki2x)].Ok);
+        Assert.True(_state.Gpu(Identity).Probes[UpscaleGpu.ProbeKey(Key, UpscaleModelId.Maki2x)].Ok);
     }
 
     [Fact]
@@ -271,7 +279,7 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
             await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
-        Assert.Equal(UpscaleProbe.WrongOutput, _state.Gpu(Identity).Unusable["Test GPU"].Reason);
+        Assert.Equal(UpscaleProbe.WrongOutput, _state.Gpu(Identity).Unusable[Key].Reason);
         Verified(600, 300);
         Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines, width: 600, height: 300));
     }
@@ -283,16 +291,16 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         var (engines, _) = New();
         var choice = Choose(engines);
 
-        Assert.True(engines.Failed(Maki, choice, new GpuWorkerException("exited")));
+        Assert.True(engines.Failed(Maki, choice, new GpuWorkerException("exited", worker: "w1")));
         Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
-        Assert.True(engines.Failed(Maki, choice, new GpuWorkerException("exited")));
+        Assert.True(engines.Failed(Maki, choice, new GpuWorkerException("exited", worker: "w2")));
         Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
-        Assert.Equal(UpscaleGpu.Crashed, _state.Gpu(Identity).Unusable["Test GPU"].Reason);
+        Assert.Equal(UpscaleGpu.Crashed, _state.Gpu(Identity).Unusable[Key].Reason);
 
         // A worker that could not start for want of a runtime is not a crash; other errors are the page's own.
         Assert.True(engines.Failed(Maki, choice, new GpuWorkerException("no runtime", crash: false)));
         Assert.False(engines.Failed(Maki, choice, new InvalidDataException("model")));
-        Assert.Equal(2, _state.Gpu(Identity).Crashes.Count);
+        Assert.Equal(2, _state.Gpu(Identity).Crashes[Key].Count);
     }
 
     [Fact]
@@ -308,7 +316,7 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
 
         engines.Failed(Maki, choice, new GpuWorkerException("exited"));
 
-        Assert.Single(_state.Gpu(Identity).Crashes);
+        Assert.Single(_state.Gpu(Identity).Crashes[Key]);
         Assert.Empty(_state.Gpu(Identity).Unusable);
     }
 
@@ -334,11 +342,13 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
     public async Task The_device_setting_picks_by_type_and_automatic_never_takes_an_integrated_gpu(string setting, string expected)
     {
         _sysfs = [GpuTestKit.Integrated, GpuTestKit.Discrete];
-        Listed(new UpscaleGpuDevice("GPU.0", "Intel UHD", UpscaleGpuDevice.Integrated), new UpscaleGpuDevice("GPU.1", "Intel Arc", UpscaleGpuDevice.Discrete));
-        foreach (var name in new[] { "Intel UHD", "Intel Arc" })
+        var uhd = new UpscaleGpuDevice("GPU.0", "Intel UHD", UpscaleGpuDevice.Integrated, IntelGpuDevices.IntegratedAddress);
+        var arc = new UpscaleGpuDevice("GPU.1", "Intel Arc", UpscaleGpuDevice.Discrete, GpuTestKit.Discrete.PciAddress);
+        Listed(uhd, arc);
+        foreach (var device in new[] { uhd, arc })
         {
-            Probed(device: name);
-            Verified(device: name);
+            Probed(device: UpscaleGpu.DeviceKey(device));
+            Verified(device: UpscaleGpu.DeviceKey(device));
         }
 
         _probe.GpuDevices.Clear();
@@ -348,7 +358,7 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Equal(expected, Choose(engines, setting).Device);
         await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
 
-        Listed(new UpscaleGpuDevice("GPU.0", "Intel UHD", UpscaleGpuDevice.Integrated));
+        Listed(uhd);
         Assert.Equal(setting == "gpu:integrated" ? UpscaleEngineKind.OpenVinoGpu : UpscaleEngineKind.OnnxCpu, Choose(engines, setting).Kind);
     }
 
@@ -413,6 +423,205 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Equal(EngineChoice.OnnxRuntime, engines.Choose(Maki, threads: 2, "onnxruntime"));
         await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Empty(_probe.Requests);
+        Assert.Empty(_gpuRuntime.InstallRequests);
+    }
+
+    [Fact]
+    public void A_crash_on_a_runtime_no_longer_in_use_is_not_counted_against_the_new_one()
+    {
+        Ready();
+        var (engines, _) = New();
+        var choice = Choose(engines);
+        Assert.Equal(Identity, choice.Runtime);
+
+        _gpuRuntime.Current = FakeGpuRuntime.Folder(_dir, "other");
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+
+        Assert.True(engines.Failed(Maki, choice, new GpuWorkerException("exited", worker: "w1")));
+        Assert.True(engines.Failed(Maki, choice, new GpuWorkerException("exited", worker: "w2")));
+        Assert.Empty(_state.Gpu("folder:other").Crashes);
+        Assert.Empty(_state.Gpu("folder:other").Unusable);
+    }
+
+    [Fact]
+    public void Crashes_count_per_device_and_once_per_worker()
+    {
+        var arc = new UpscaleGpuDevice("GPU.0", "Intel Arc", UpscaleGpuDevice.Discrete, "0000:03:00.0");
+        var twin = arc with { Id = "GPU.1", Pci = "0000:04:00.0" };
+        _sysfs = [GpuTestKit.Discrete, GpuTestKit.Discrete with { RenderNode = "/dev/dri/renderD129", PciAddress = "0000:04:00.0" }];
+        Listed(arc, twin);
+        var (engines, _) = New();
+        var onArc = EngineChoice.Gpu(arc.Id, arc.Name, UpscaleGpu.DeviceKey(arc), Identity);
+        var onTwin = EngineChoice.Gpu(twin.Id, twin.Name, UpscaleGpu.DeviceKey(twin), Identity);
+
+        // Four pages saw one worker die, then the other card's worker died once.
+        for (var i = 0; i < 4; i++)
+        {
+            engines.Failed(Maki, onArc, new GpuWorkerException("exited", worker: "a1"));
+        }
+
+        engines.Failed(Maki, onTwin, new GpuWorkerException("exited", worker: "b1"));
+
+        var view = _state.Gpu(Identity);
+        Assert.Equal((1, 1), (view.Crashes["0000:03:00.0"].Count, view.Crashes["0000:04:00.0"].Count));
+        Assert.Empty(view.Unusable);
+
+        engines.Failed(Maki, onArc, new GpuWorkerException("exited", worker: "a2"));
+        Assert.Equal([UpscaleGpu.DeviceKey(arc)], _state.Gpu(Identity).Unusable.Keys);
+    }
+
+    [Fact]
+    public async Task Results_follow_the_card_by_pci_address_when_openvino_lists_two_identical_cards_in_another_order()
+    {
+        var first = new UpscaleGpuDevice("GPU.0", "Intel Arc", UpscaleGpuDevice.Discrete, "0000:03:00.0");
+        var second = new UpscaleGpuDevice("GPU.1", "Intel Arc", UpscaleGpuDevice.Discrete, "0000:04:00.0");
+        var other = GpuTestKit.Discrete with { RenderNode = "/dev/dri/renderD129", PciAddress = "0000:04:00.0" };
+        _sysfs = [GpuTestKit.Discrete, other];
+        Listed(first, second);
+        Probed(device: "0000:03:00.0");
+        Verified(device: "0000:03:00.0");
+        var (engines, gpu) = New();
+        _probe.GpuDevices.Clear();
+        _probe.GpuDevices.AddRange([first, second]);
+
+        var choice = Choose(engines);
+        Assert.Equal(("GPU.0", "0000:03:00.0"), (choice.Device, choice.DeviceKey));
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // OpenVINO numbers the cards the other way round: the checked card is GPU.1 now and keeps its results.
+        Listed(first with { Id = "GPU.1" }, second with { Id = "GPU.0" });
+        var moved = Choose(engines);
+        Assert.Equal(("GPU.1", "0000:03:00.0"), (moved.Device, moved.DeviceKey));
+
+        // Listed first, the card never checked is checked before a page runs on it.
+        Listed(second with { Id = "GPU.0" }, first with { Id = "GPU.1" });
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        var run = Assert.Single(_probe.Requests, r => r.Kind == UpscaleProbeRequest.RunKind);
+        Assert.Equal("GPU.0", run.Device);
+        Assert.True(_state.Gpu(Identity).Probes.ContainsKey(UpscaleGpu.ProbeKey("0000:04:00.0", UpscaleModelId.Maki2x)));
+
+        // The checked card cannot be opened any more: the list is taken again.
+        _sysfs = [GpuTestKit.Discrete with { NoAccess = true }, other];
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(UpscaleGpu.SysfsSignature(_sysfs), _state.Gpu(Identity).Devices!.Sysfs);
+    }
+
+    [Fact]
+    public void A_device_with_no_pci_address_is_used_only_when_it_is_the_one_gpu_the_system_lists()
+    {
+        var bare = new UpscaleGpuDevice("GPU.0", "Intel Arc", UpscaleGpuDevice.Discrete);
+        Assert.Single(UpscaleGpu.Openable([bare], [GpuTestKit.Discrete]));
+        Assert.Empty(UpscaleGpu.Openable([bare], [GpuTestKit.Discrete with { NoAccess = true }]));
+        Assert.Empty(UpscaleGpu.Openable([bare], [GpuTestKit.Discrete, GpuTestKit.Integrated]));
+        Assert.Empty(UpscaleGpu.Openable([GpuTestKit.DiscreteDevice with { Pci = "0000:09:00.0" }], [GpuTestKit.Discrete]));
+    }
+
+    [Theory]
+    [InlineData("discrete", UpscaleGpuDevice.Discrete)]
+    [InlineData(" DISCRETE ", UpscaleGpuDevice.Discrete)]
+    [InlineData("integrated", UpscaleGpuDevice.Integrated)]
+    [InlineData("", UpscaleGpuDevice.Integrated)]
+    [InlineData("unknown", UpscaleGpuDevice.Integrated)]
+    [InlineData(null, UpscaleGpuDevice.Integrated)]
+    public void Only_an_explicit_discrete_report_is_discrete(string? reported, string expected) =>
+        Assert.Equal(expected, UpscaleProbe.DeviceType(reported));
+
+    [Theory]
+    [InlineData("{domain: 0 bus: 3 device: 0x0 function: 0}", "0000:03:00.0")]
+    [InlineData("{domain: 0 bus: 26 device: 0x1f function: 7}", "0000:1a:1f.7")]
+    [InlineData("{domain: 1, bus: 0, device: 0x2, function: 0}", "0001:00:02.0")]
+    [InlineData("", null)]
+    [InlineData("not available", null)]
+    [InlineData(null, null)]
+    public void The_pci_address_is_read_as_sysfs_writes_it(string? info, string? expected) =>
+        Assert.Equal(expected, UpscaleProbe.PciAddress(info));
+
+    [Fact]
+    public async Task A_failed_devices_probe_is_tried_again_after_a_back_off()
+    {
+        _probe.Failures["devices"] = UpscaleProbe.TimedOut;
+        var (engines, gpu) = New();
+        var now = DateTimeOffset.UtcNow;
+        gpu.Now = () => now;
+
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        var failed = _state.Gpu(Identity).Devices!;
+        Assert.Equal((false, 1, now + TimeSpan.FromHours(1)), (failed.Ok, failed.Attempts, failed.RetryAfter));
+
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Single(_probe.Requests);
+
+        now = now.AddHours(2);
+        _probe.Failures.Clear();
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, _probe.Requests.Count);
+        Assert.True(_state.Gpu(Identity).Devices!.Ok);
+    }
+
+    [Fact]
+    public async Task A_candidate_whose_probe_times_out_is_not_rejected_and_is_tried_again_later()
+    {
+        Ready();
+        _gpuRuntime.Candidate = FakeGpuRuntime.Folder(_dir, "next", "27.1.1-igc2.44.1");
+        _probe.FailFor = (request, environment) =>
+            FakeProbe.KeyOf(request) == "ovgpu|maki-2x" && environment?["OCL_ICD_VENDORS"].Contains("next", StringComparison.Ordinal) == true
+                ? UpscaleProbe.TimedOut
+                : null;
+        var (engines, gpu) = New();
+        var now = DateTimeOffset.UtcNow;
+        gpu.Now = () => now;
+
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Empty(_gpuRuntime.Rejected);
+        Assert.Empty(_gpuRuntime.Promoted);
+        Assert.Equal("folder:current", _gpuRuntime.Current!.Identity);
+
+        // Within the back-off it is not tried again; after it, it is, and passes.
+        now = now.AddMinutes(30);
+        Choose(engines);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Empty(_gpuRuntime.Promoted);
+        now = now.AddHours(1);
+        _probe.FailFor = null;
+        Choose(engines);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(["27.1.1-igc2.44.1"], _gpuRuntime.Promoted);
+    }
+
+    [Fact]
+    public async Task While_a_probe_has_the_device_pages_go_to_the_cpu_at_once()
+    {
+        Ready();
+        var (engines, gpu) = New();
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        _probe.HoldNextRegardless = (started, release);
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines, width: 784, height: 1145));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(EngineChoice.OnnxRuntime, Choose(engines));
+        release.SetResult();
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+    }
+
+    [Fact]
+    public void Saving_the_settings_with_upscaling_off_reads_no_gpu()
+    {
+        var (_, gpu) = New();
+
+        gpu.SettingsSaved(Options() with { Enabled = false });
+
+        Assert.Equal(0, _scans);
         Assert.Empty(_gpuRuntime.InstallRequests);
     }
 }

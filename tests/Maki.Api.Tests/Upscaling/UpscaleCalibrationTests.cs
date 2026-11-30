@@ -43,7 +43,7 @@ internal sealed class FakeProbe : IUpscaleProbe
     }
 
     /// <summary>What a <c>devices</c> probe lists.</summary>
-    public List<UpscaleGpuDevice> GpuDevices { get; } = [new("GPU.0", "Test GPU", UpscaleGpuDevice.Discrete)];
+    public List<UpscaleGpuDevice> GpuDevices { get; } = [GpuTestKit.DiscreteDevice];
 
     /// <summary>A reason to fail a request with, from the request and its environment, before <see cref="Failures"/>.</summary>
     public Func<UpscaleProbeRequest, IReadOnlyDictionary<string, string>?, string?>? FailFor { get; set; }

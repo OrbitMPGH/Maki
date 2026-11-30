@@ -168,6 +168,8 @@ internal sealed class SharedTileBuffers : TileBuffers
 /// <param name="Device">The OpenVINO device, such as <c>GPU.1</c>; <c>CPU</c> where tests run it.</param>
 /// <param name="TestDelayMs">Tests: how long each tile stays on the device.</param>
 /// <param name="TestHangAt">Tests: the run (counted from 1) that never answers.</param>
+/// <param name="ParentPid">The server; on Linux the child is killed when it ends, and exits at once if it already has.</param>
+/// <param name="ShutdownMs">How long the child tries to finish its work and free the device before it exits anyway.</param>
 internal sealed record GpuWorkerOptions(
     string Backend,
     string Device,
@@ -175,7 +177,9 @@ internal sealed record GpuWorkerOptions(
     int InFlight = EngineChoice.GpuInFlight,
     string? OpenVinoFolder = null,
     int TestDelayMs = 0,
-    int TestHangAt = 0);
+    int TestHangAt = 0,
+    int ParentPid = 0,
+    int ShutdownMs = 3000);
 
 /// <summary>One request line to the GPU worker; every one but <c>quit</c> gets exactly one reply with its id.</summary>
 internal sealed record GpuWorkerRequest(long Id, string Op, string? Model = null, string? Path = null, int Width = 0, int Height = 0,
@@ -210,8 +214,15 @@ public sealed record GpuWorkerStats(
     int Pid, long RssBytes, long? AnonBytes, long? FileBytes, string? GpuMemory, int MostInFlight, long Runs);
 
 /// <summary>The GPU worker failed: it exited, stopped answering or reported an error. The page runs on the CPU.</summary>
-/// <param name="Crash">Counts toward the device's crash limit; false when the worker could not start for want of a runtime.</param>
-internal sealed class GpuWorkerException(string message, bool crash = true, Exception? inner = null) : Exception(message, inner)
+/// <param name="crash">
+/// Counts toward the device's crash limit; false when the worker was stopped on purpose or did not start for want of
+/// the runtime the page was chosen for, or a probe had the device.
+/// </param>
+/// <param name="worker">The child it was about, so one death is counted once however many pages saw it.</param>
+internal sealed class GpuWorkerException(string message, bool crash = true, Exception? inner = null, string? worker = null)
+    : Exception(message, inner)
 {
     public bool Crash { get; } = crash;
+
+    public string? Worker { get; } = worker;
 }

@@ -134,6 +134,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     };
 
     private static readonly TimeSpan BaseTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan GpuBaseTimeout = TimeSpan.FromSeconds(240);
 
     private readonly ILogger _logger;
     private readonly string? _executable;
@@ -161,11 +162,13 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     internal Func<UpscaleProbeRequest, TimeSpan> TimeoutOf { get; set; } = DefaultTimeout;
 
     /// <summary>
-    /// 60 s, plus the timed seconds, plus four passes at the parent's estimate: a reference pass, the engine's own,
-    /// and the last timed pass running over.
+    /// 60 s (240 s for a GPU, whose first compile of a large model can take minutes on top of a slow CPU's reference
+    /// pass), plus the timed seconds, plus four passes at the parent's estimate: a reference pass, the engine's own, and
+    /// the last timed pass running over.
     /// </summary>
     internal static TimeSpan DefaultTimeout(UpscaleProbeRequest request) =>
-        BaseTimeout + TimeSpan.FromSeconds(Math.Max(0, request.Seconds) + 4 * Math.Max(0, request.ExpectedSeconds));
+        (request.OnGpu ? GpuBaseTimeout : BaseTimeout)
+        + TimeSpan.FromSeconds(Math.Max(0, request.Seconds) + 4 * Math.Max(0, request.ExpectedSeconds));
 
     public Task<UpscaleProbeResult> RunAsync(UpscaleProbeRequest request, CancellationToken ct) => RunAsync(request, null, ct);
 
@@ -496,9 +499,9 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             {
                 var device = $"GPU.{id}";
                 var name = OpenVinoNative.CoreProperty(core, device, "FULL_DEVICE_NAME") ?? "";
-                var type = OpenVinoNative.CoreProperty(core, device, "DEVICE_TYPE")?.Trim().ToLowerInvariant() ?? "";
-                devices.Add(new UpscaleGpuDevice(device, name.Trim(),
-                    type.Contains(UpscaleGpuDevice.Integrated, StringComparison.Ordinal) ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete));
+                var type = OpenVinoNative.CoreProperty(core, device, "DEVICE_TYPE");
+                devices.Add(new UpscaleGpuDevice(device, name.Trim(), DeviceType(type),
+                    PciAddress(OpenVinoNative.CoreProperty(core, device, "DEVICE_PCI_INFO"))));
             }
 
             version = OpenVinoNative.Version();
@@ -522,6 +525,42 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         }
 
         return new UpscaleProbeOutput(true, OpenVino: version, Devices: devices);
+    }
+
+    /// <summary>Only an explicit <c>discrete</c> is discrete; anything else, unknown included, counts as integrated, which Automatic never takes.</summary>
+    internal static string DeviceType(string? reported) =>
+        string.Equals(reported?.Trim(), UpscaleGpuDevice.Discrete, StringComparison.OrdinalIgnoreCase)
+            ? UpscaleGpuDevice.Discrete
+            : UpscaleGpuDevice.Integrated;
+
+    /// <summary>
+    /// The GPU plugin's <c>DEVICE_PCI_INFO</c> (<c>{domain: 0 bus: 3 device: 0x0 function: 0}</c> in 2026.4.1: decimal
+    /// but for the device) as sysfs writes the address, such as <c>0000:03:00.0</c>; null when absent or unreadable.
+    /// </summary>
+    internal static string? PciAddress(string? info)
+    {
+        if (string.IsNullOrWhiteSpace(info))
+        {
+            return null;
+        }
+
+        var match = System.Text.RegularExpressions.Regex.Match(info,
+            @"domain\W*(?<domain>0x[0-9a-f]+|\d+).*?bus\W*(?<bus>0x[0-9a-f]+|\d+).*?device\W*(?<device>0x[0-9a-f]+|\d+).*?function\W*(?<function>0x[0-9a-f]+|\d+)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        static uint? Number(string text) =>
+            text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                ? uint.TryParse(text.AsSpan(2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var hex) ? hex : null
+                : uint.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var dec) ? dec : null;
+
+        return (Number(match.Groups["domain"].Value), Number(match.Groups["bus"].Value), Number(match.Groups["device"].Value),
+                Number(match.Groups["function"].Value)) is ({ } domain, { } bus, { } slot, { } function)
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{domain:x4}:{bus:x2}:{slot:x2}.{function:x}")
+            : null;
     }
 
     /// <summary>

@@ -673,7 +673,7 @@ public sealed class OnnxPageUpscaler(
         ct.ThrowIfCancellationRequested();
         var contextWidth = tiles[0].ContextWidth;
         var contextHeight = tiles[0].ContextHeight;
-        using var page = model.Prepare(contextWidth, contextHeight, info.ModelScale, full);
+        using var page = model.Prepare(contextWidth, contextHeight, info.ModelScale, full, ct);
         if (!gpu)
         {
             full = Math.Max(1, Math.Min(full, page.Concurrency));
@@ -1028,8 +1028,26 @@ public sealed class OnnxPageUpscaler(
             if (_sessions.TryGetValue((info.Id, choice.Kind), out var loaded) && loaded.Choice != choice)
             {
                 _sessions.Remove((info.Id, choice.Kind));
-                Retire(loaded);
+                var retired = loaded;
                 loaded = null;
+                if (choice.Kind != UpscaleEngineKind.OpenVinoGpu)
+                {
+                    Retire(retired);
+                }
+                else
+                {
+                    // A GPU model is a handle on its device's worker. The replacement opens first, so the worker is not
+                    // stopped under this lock: its next page restarts it if the runtime or device changed.
+                    try
+                    {
+                        loaded = new LoadedModel(Load(info, choice), choice);
+                        _sessions[(info.Id, choice.Kind)] = loaded;
+                    }
+                    finally
+                    {
+                        Retire(retired);
+                    }
+                }
             }
 
             if (loaded is null)

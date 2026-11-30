@@ -20,6 +20,11 @@ internal sealed class FakeGpuRuntime(string root) : IGpuRuntime
 
     public int Leases;
 
+    public int Released;
+
+    /// <summary>What <see cref="ResolveAndUse"/> leases instead of <see cref="Current"/>, when set.</summary>
+    public GpuRuntimeResolved? LeaseInstead { get; set; }
+
     public static GpuRuntimeResolved Folder(string root, string name, string? version = null)
     {
         var vendors = Path.Combine(root, name, "vendors");
@@ -33,7 +38,7 @@ internal sealed class FakeGpuRuntime(string root) : IGpuRuntime
     public GpuRuntimeLease? ResolveAndUse()
     {
         Interlocked.Increment(ref Leases);
-        return Current is { } current ? new GpuRuntimeLease(current, null, null) : null;
+        return (LeaseInstead ?? Current) is { } current ? new GpuRuntimeLease(current, null, null, () => Interlocked.Increment(ref Released)) : null;
     }
 
     public GpuRuntimeResolved? ResolveCandidate() => Candidate;
@@ -76,12 +81,20 @@ internal static class GpuTestKit
     public static readonly IntelGpu Discrete = new("/dev/dri/renderD128", "0000:03:00.0", Integrated: false, NoAccess: false);
     public static readonly IntelGpu Integrated = new("/dev/dri/renderD129", IntelGpuDevices.IntegratedAddress, Integrated: true, NoAccess: false);
 
+    /// <summary>The discrete card as OpenVINO lists it, at <see cref="Discrete"/>'s PCI address.</summary>
+    public static readonly UpscaleGpuDevice DiscreteDevice = new("GPU.0", "Test GPU", UpscaleGpuDevice.Discrete, Discrete.PciAddress);
+
+    /// <summary>The key the discrete card's results go by.</summary>
+    public static string DiscreteKey => UpscaleGpu.DeviceKey(DiscreteDevice);
+
     /// <summary>The built Maki.Api as the GPU worker, with ONNX Runtime (or OpenVINO on the CPU) standing in for a GPU.</summary>
-    public static GpuWorkerLaunch Launch(string backend = UpscaleOptions.OnnxRuntimeEngine, int delayMs = 0, int hangAt = 0)
+    /// <param name="lease">The runtime each child leases; none (and no runtime check) when null.</param>
+    public static GpuWorkerLaunch Launch(string backend = UpscaleOptions.OnnxRuntimeEngine, int delayMs = 0, int hangAt = 0,
+        Func<GpuRuntimeLease?>? lease = null)
     {
         var (executable, prefix) = ProbeChild.Command() ?? throw new InvalidOperationException("Maki.Api is not in the test output.");
-        return new GpuWorkerLaunch(backend, Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName), Lease: null,
-            (executable, prefix), delayMs, hangAt);
+        return new GpuWorkerLaunch(backend, Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName), lease,
+            (executable, prefix), delayMs, hangAt, Device: "CPU");
     }
 
     public static GpuWorker Worker(string backend = UpscaleOptions.OnnxRuntimeEngine, int delayMs = 0, int hangAt = 0) =>

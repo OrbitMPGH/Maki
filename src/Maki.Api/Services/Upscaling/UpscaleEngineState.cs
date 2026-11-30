@@ -24,9 +24,10 @@ public sealed record UpscaleCalibrationEntry(
     bool Half = false, DateTimeOffset? RetryAfter = null, int Attempts = 0);
 
 /// <summary>An Intel GPU as OpenVINO lists it in the <c>devices</c> probe.</summary>
-/// <param name="Id">The OpenVINO device, such as <c>GPU.1</c>.</param>
+/// <param name="Id">The OpenVINO device, such as <c>GPU.1</c>; the order can change between starts.</param>
 /// <param name="Type"><c>discrete</c> or <c>integrated</c>.</param>
-public sealed record UpscaleGpuDevice(string Id, string Name, string Type)
+/// <param name="Pci">Its PCI address from <c>DEVICE_PCI_INFO</c> as sysfs writes it, such as <c>0000:03:00.0</c>; null when the plugin does not say.</param>
+public sealed record UpscaleGpuDevice(string Id, string Name, string Type, string? Pci = null)
 {
     public const string Discrete = "discrete";
     public const string Integrated = "integrated";
@@ -34,8 +35,15 @@ public sealed record UpscaleGpuDevice(string Id, string Name, string Type)
 
 /// <summary>The last <c>devices</c> probe.</summary>
 /// <param name="Sysfs">The sysfs GPU list it ran for (<see cref="UpscaleGpu.SysfsSignature"/>); another list makes it stale.</param>
+/// <param name="RetryAfter">A failure is listed again from then on.</param>
+/// <param name="Attempts">Failures in a row, which set the next back-off.</param>
 public sealed record UpscaleGpuDevicesEntry(
-    bool Ok, DateTimeOffset At, string Sysfs, IReadOnlyList<UpscaleGpuDevice> Devices, string? Reason = null, string? Detail = null);
+    bool Ok, DateTimeOffset At, string Sysfs, IReadOnlyList<UpscaleGpuDevice> Devices, string? Reason = null, string? Detail = null,
+    DateTimeOffset? RetryAfter = null, int Attempts = 0);
+
+/// <summary>One GPU worker that died, counted once however many pages saw it.</summary>
+/// <param name="Worker">The child's own id (<see cref="GpuWorkerException.Worker"/>).</param>
+public sealed record UpscaleGpuCrash(DateTimeOffset At, string? Worker);
 
 /// <summary>A GPU device Maki stopped using, until the state file is discarded or the runtime changes.</summary>
 /// <param name="Reason"><see cref="UpscaleGpu.Crashed"/> or <see cref="UpscaleProbe.WrongOutput"/>.</param>
@@ -164,20 +172,33 @@ public sealed class UpscaleEngineState : IDisposable
     }
 
     /// <summary>
-    /// The GPU entries as they hold for the runtime <paramref name="runtime"/> (its <see cref="GpuRuntimeResolved.Identity"/>).
-    /// Entries written for another runtime are dropped first, with one Information line, so a new driver is probed and
-    /// its shapes verified afresh.
+    /// The GPU entries as they hold for the runtime <paramref name="runtime"/> (its <see cref="GpuRuntimeResolved.Identity"/>),
+    /// the one in use now. Entries written for another runtime are dropped first, with one Information line, so a new
+    /// driver is probed and its shapes verified afresh.
     /// </summary>
     internal GpuView Gpu(string runtime)
     {
         lock (_gate)
         {
-            var file = GpuFor(runtime);
-            return new GpuView(runtime, file.GpuDevices, new Dictionary<string, UpscaleProbeEntry>(file.GpuProbes),
-                new Dictionary<string, UpscaleProbeEntry>(file.GpuShapes), [.. file.GpuCrashes],
-                new Dictionary<string, UpscaleGpuUnusable>(file.GpuUnusable));
+            return ViewOf(GpuFor(runtime), runtime);
         }
     }
+
+    /// <summary>The GPU entries when they were written for <paramref name="runtime"/>, else none; never drops anything.</summary>
+    internal GpuView GpuIfCurrent(string runtime)
+    {
+        lock (_gate)
+        {
+            var file = Current();
+            return ViewOf(file.GpuRuntime == runtime ? file : new StateFile(), runtime);
+        }
+    }
+
+    private static GpuView ViewOf(StateFile file, string runtime) =>
+        new(runtime, file.GpuDevices, new Dictionary<string, UpscaleProbeEntry>(file.GpuProbes),
+            new Dictionary<string, UpscaleProbeEntry>(file.GpuShapes),
+            file.GpuCrashes.ToDictionary(c => c.Key, c => (IReadOnlyList<UpscaleGpuCrash>)[.. c.Value]),
+            new Dictionary<string, UpscaleGpuUnusable>(file.GpuUnusable));
 
     internal bool SetGpuDevices(string runtime, UpscaleGpuDevicesEntry entry) =>
         GpuChange(runtime, file => file.GpuDevices = entry);
@@ -190,18 +211,32 @@ public sealed class UpscaleEngineState : IDisposable
     internal bool SetGpuShape(string runtime, string key, UpscaleProbeEntry entry) =>
         GpuChange(runtime, file => file.GpuShapes[key] = entry);
 
+    /// <param name="device">The device's key (<see cref="UpscaleGpu.DeviceKey"/>).</param>
     internal bool SetGpuUnusable(string runtime, string device, UpscaleGpuUnusable entry) =>
         GpuChange(runtime, file => file.GpuUnusable[device] = entry);
 
-    /// <summary>Records a worker crash and returns how many happened within <paramref name="window"/> of it.</summary>
-    internal int AddGpuCrash(string runtime, DateTimeOffset at, TimeSpan window)
+    /// <summary>
+    /// Records that worker <paramref name="worker"/> died on <paramref name="device"/> and returns how many workers died
+    /// there within <paramref name="window"/>; a worker already counted is not counted again. Null when the GPU entries
+    /// belong to another runtime by now, and nothing is recorded.
+    /// </summary>
+    internal int? AddGpuCrash(string runtime, string device, string? worker, DateTimeOffset at, TimeSpan window)
     {
-        var count = 0;
+        int? count = null;
         GpuChange(runtime, file =>
         {
-            file.GpuCrashes.RemoveAll(c => at - c > window);
-            file.GpuCrashes.Add(at);
-            count = file.GpuCrashes.Count;
+            if (!file.GpuCrashes.TryGetValue(device, out var crashes))
+            {
+                file.GpuCrashes[device] = crashes = [];
+            }
+
+            crashes.RemoveAll(c => at - c.At > window);
+            if (worker is null || crashes.TrueForAll(c => c.Worker != worker))
+            {
+                crashes.Add(new UpscaleGpuCrash(at, worker));
+            }
+
+            count = crashes.Count;
         });
         return count;
     }
@@ -219,16 +254,25 @@ public sealed class UpscaleEngineState : IDisposable
             file.GpuDevices = view.Devices;
             file.GpuProbes = new Dictionary<string, UpscaleProbeEntry>(view.Probes);
             file.GpuShapes = new Dictionary<string, UpscaleProbeEntry>(view.Shapes);
-            file.GpuCrashes = [.. view.Crashes];
+            file.GpuCrashes = view.Crashes.ToDictionary(c => c.Key, c => c.Value.ToList());
             file.GpuUnusable = new Dictionary<string, UpscaleGpuUnusable>(view.Unusable);
             return Write(file);
         }
     }
 
+    /// <summary>
+    /// Changes the GPU entries of <paramref name="runtime"/>. A result for a runtime that is no longer the one in use (a
+    /// probe or a worker that started before a promotion) is dropped, so it never resets the newer runtime's entries.
+    /// </summary>
     private bool GpuChange(string runtime, Action<StateFile> change)
     {
         lock (_gate)
         {
+            if (Current().GpuRuntime is { } held && held != runtime)
+            {
+                return false;
+            }
+
             var file = GpuFor(runtime);
             change(file);
             return Write(file);
@@ -446,7 +490,7 @@ public sealed class UpscaleEngineState : IDisposable
         UpscaleGpuDevicesEntry? Devices,
         IReadOnlyDictionary<string, UpscaleProbeEntry> Probes,
         IReadOnlyDictionary<string, UpscaleProbeEntry> Shapes,
-        IReadOnlyList<DateTimeOffset> Crashes,
+        IReadOnlyDictionary<string, IReadOnlyList<UpscaleGpuCrash>> Crashes,
         IReadOnlyDictionary<string, UpscaleGpuUnusable> Unusable);
 
     private sealed class StateFile
@@ -464,7 +508,7 @@ public sealed class UpscaleEngineState : IDisposable
         public UpscaleGpuDevicesEntry? GpuDevices { get; set; }
         public Dictionary<string, UpscaleProbeEntry> GpuProbes { get; set; } = [];
         public Dictionary<string, UpscaleProbeEntry> GpuShapes { get; set; } = [];
-        public List<DateTimeOffset> GpuCrashes { get; set; } = [];
+        public Dictionary<string, List<UpscaleGpuCrash>> GpuCrashes { get; set; } = [];
         public Dictionary<string, UpscaleGpuUnusable> GpuUnusable { get; set; } = [];
     }
 }

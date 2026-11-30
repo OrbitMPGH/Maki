@@ -9,41 +9,154 @@ namespace Maki.Api.Services.Upscaling;
 /// <summary>How the server starts a GPU worker.</summary>
 /// <param name="Command">The program and the arguments before <see cref="UpscaleGpuWorker.Argument"/>; this process's own when null.</param>
 /// <param name="Lease">The runtime the child runs from, held as long as it lives. Null leaves the environment alone (tests).</param>
+/// <param name="Device">The device every child opens whatever a page asks for, such as <c>CPU</c> in tests; null in the server.</param>
 internal sealed record GpuWorkerLaunch(
     string Backend,
     string? OpenVinoFolder,
     Func<GpuRuntimeLease?>? Lease,
     (string Executable, IReadOnlyList<string> Prefix)? Command = null,
     int TestDelayMs = 0,
-    int TestHangAt = 0);
+    int TestHangAt = 0,
+    string? Device = null);
+
+/// <summary>What a page needs its worker's child to be: on this OpenVINO device, from this runtime (empty takes any).</summary>
+internal readonly record struct GpuTarget(string Device, string Runtime);
+
+/// <summary>
+/// One GPU's reservation, shared by its worker and the GPU probes, so no more than one of them puts tiles on the device
+/// at once. A probe takes it once the page on the device ends, and from the moment it asks, pages go to the CPU at once.
+/// </summary>
+internal sealed class GpuDeviceGate
+{
+    private readonly Lock _lock = new();
+    private int _pages;
+    private bool _probe;
+    private TaskCompletionSource? _idle;
+
+    /// <summary>A probe holds the device or waits for it: pages run on the CPU.</summary>
+    public bool Probing
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _probe;
+            }
+        }
+    }
+
+    public bool TryEnterPage()
+    {
+        lock (_lock)
+        {
+            if (_probe)
+            {
+                return false;
+            }
+
+            _pages++;
+            return true;
+        }
+    }
+
+    public void ExitPage()
+    {
+        lock (_lock)
+        {
+            if (--_pages == 0)
+            {
+                _idle?.TrySetResult();
+            }
+        }
+    }
+
+    /// <summary>The device for one probe, once no page uses it. One probe at a time.</summary>
+    public async Task<IDisposable> ProbeAsync(CancellationToken ct)
+    {
+        Task idle;
+        lock (_lock)
+        {
+            if (_probe)
+            {
+                throw new InvalidOperationException("A GPU probe already holds the device.");
+            }
+
+            _probe = true;
+            _idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (_pages == 0)
+            {
+                _idle.TrySetResult();
+            }
+
+            idle = _idle.Task;
+        }
+
+        var hold = new Hold(this);
+        try
+        {
+            await idle.WaitAsync(ct);
+        }
+        catch
+        {
+            hold.Dispose();
+            throw;
+        }
+
+        return hold;
+    }
+
+    private sealed class Hold(GpuDeviceGate owner) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                lock (owner._lock)
+                {
+                    owner._probe = false;
+                    owner._idle = null;
+                }
+            }
+        }
+    }
+}
 
 /// <summary>
 /// The server's side of the GPU worker for one device (<see cref="UpscaleGpuWorker"/> is the child): starts the child
 /// on the first page that needs it, with Intel's runtime in its environment from a lease held for the child's whole
 /// life, and talks to it over standard input and output, one JSON line each way, while tiles go through a
-/// <see cref="GpuTileMap"/>. One page uses it at a time (<see cref="EnterPage"/>). Any failure (an exit, a closed
-/// pipe, a <c>load</c> past 120 s or a <c>run</c> past 30 s, an error reply) kills the child and surfaces as
-/// <see cref="GpuWorkerException"/>; the next page starts a new one. It stops when its last model is released
-/// (the three idle minutes, a model delete) and at shutdown: <c>quit</c>, 5 s, then the process tree is killed. The
-/// child also exits when its standard input closes, so it cannot outlive the server.
+/// <see cref="GpuTileMap"/>. One page uses it at a time (<see cref="EnterPage"/>), and a page chosen for another runtime
+/// or device than the child's restarts it; a lease that resolves to another runtime than the page's fails the page to the
+/// CPU. Any failure (an exit, a closed pipe, a <c>load</c> past 120 s or a <c>run</c> past 30 s, an error reply) kills
+/// the child and surfaces as <see cref="GpuWorkerException"/>; the next page starts a new one. A page is released only
+/// once every run it sent was answered, so a cancelled page's late tile never lands in the next page's slot. It stops
+/// when its last model is released (the three idle minutes, a model delete) and at shutdown: <c>quit</c>, 5 s, then
+/// the process tree is killed. The child also exits when its standard input closes, and the OS ends it with the server
+/// (<see cref="GpuChildLifetime"/>).
 /// </summary>
 internal sealed class GpuWorker : IDisposable
 {
     private readonly GpuWorkerLaunch _launch;
+    private readonly GpuDeviceGate _device;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _page = new(1);
-    private readonly HashSet<string> _models = [];
+    private readonly Dictionary<string, int> _models = [];
     private Child? _child;
     private GpuTileMap? _lastMap;
     private bool _disposed;
     private int _starts;
 
-    public GpuWorker(string device, GpuWorkerLaunch launch, ILogger logger)
+    /// <param name="key">The device's stable key (<see cref="UpscaleGpu.DeviceKey"/>).</param>
+    /// <param name="device">The reservation it shares with the device's probes; its own when null.</param>
+    public GpuWorker(string key, GpuWorkerLaunch launch, ILogger logger, GpuDeviceGate? device = null)
     {
-        Device = device;
+        Device = key;
         _launch = launch;
         _logger = logger;
+        _device = device ?? new GpuDeviceGate();
     }
 
     public string Device { get; }
@@ -52,6 +165,12 @@ internal sealed class GpuWorker : IDisposable
     internal TimeSpan LoadTimeout { get; set; } = TimeSpan.FromSeconds(120);
     internal TimeSpan RunTimeout { get; set; } = TimeSpan.FromSeconds(30);
     internal TimeSpan QuitWait { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long <see cref="Stop"/> waits for a page that still runs.</summary>
+    internal TimeSpan StopWait { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Makes each child's map. Tests replace it.</summary>
+    internal Func<GpuTileMap> CreateMap { get; set; } = static () => GpuTileMap.Create(GpuTileMap.Folder());
 
     /// <summary>Called with each child once it started. Tests only.</summary>
     internal Action<Process>? Started { get; set; }
@@ -85,20 +204,49 @@ internal sealed class GpuWorker : IDisposable
         }
     }
 
-    /// <summary>One page at a time: the child holds one compiled shape per model.</summary>
-    public IDisposable EnterPage()
+    /// <summary>The identity of the runtime the running child leased, or null.</summary>
+    public string? Runtime
     {
-        _page.Wait();
+        get
+        {
+            lock (_gate)
+            {
+                return _child is { Failed: null } child ? child.Runtime : null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// One page at a time: the child holds one compiled shape per model. Fails at once, as no crash, while a probe has
+    /// the device; waits for another page until <paramref name="ct"/> is cancelled.
+    /// </summary>
+    public IDisposable EnterPage(CancellationToken ct = default)
+    {
+        if (!_device.TryEnterPage())
+        {
+            throw new GpuWorkerException("A GPU probe is using the device.", crash: false);
+        }
+
+        try
+        {
+            _page.Wait(ct);
+        }
+        catch
+        {
+            _device.ExitPage();
+            throw;
+        }
+
         return new PageLease(this);
     }
 
     /// <summary>
-    /// The child, started if need be, with <paramref name="model"/> compiled for this shape. Under the page lease.
-    /// Returns the map the page's buffers write into.
+    /// The child, started or restarted for <paramref name="target"/> if need be, with <paramref name="model"/> compiled
+    /// for this shape. Under the page lease. Returns the map the page's buffers write into.
     /// </summary>
-    public GpuTileMap Load(string model, string path, int width, int height, int crop, int modelScale)
+    public GpuTileMap Load(string model, string path, int width, int height, int crop, int modelScale, GpuTarget target)
     {
-        var child = Ensure();
+        var child = Ensure(target);
         lock (child.Shapes)
         {
             if (child.Shapes.TryGetValue(model, out var shape) && shape == (width, height))
@@ -112,7 +260,8 @@ internal sealed class GpuWorker : IDisposable
         if ((reply.OutputWidth, reply.OutputHeight) != ((width - 2 * crop) * modelScale, (height - 2 * crop) * modelScale))
         {
             Fail(child, $"it returned {reply.OutputWidth}x{reply.OutputHeight} for a {width}x{height} context");
-            throw new GpuWorkerException($"The GPU worker returned {reply.OutputWidth}x{reply.OutputHeight} for a {width}x{height} context.");
+            throw new GpuWorkerException($"The GPU worker returned {reply.OutputWidth}x{reply.OutputHeight} for a {width}x{height} context.",
+                worker: child.Id);
         }
 
         lock (child.Shapes)
@@ -125,13 +274,23 @@ internal sealed class GpuWorker : IDisposable
         return child.Map;
     }
 
-    /// <summary>Infers the slot's input into its output in the child. Blocks.</summary>
+    /// <summary>Infers the slot's input into its output in the child. Blocks; a cancelled call leaves the run to the page's release.</summary>
     public void Run(string model, int slot, CancellationToken ct)
     {
-        Child child;
+        Child? child;
         lock (_gate)
         {
-            child = _child is { Failed: null } running ? running : throw new GpuWorkerException("The GPU worker is not running.");
+            child = _child;
+        }
+
+        if (child is null)
+        {
+            throw new GpuWorkerException("The GPU worker was stopped.", crash: false);
+        }
+
+        if (child.Failed is { } why)
+        {
+            throw new GpuWorkerException($"The GPU worker stopped: {why}.", !child.Quitting, worker: child.Id);
         }
 
         Send(child, new GpuWorkerRequest(0, GpuWorkerRequest.Run, model, Slot: slot), RunTimeout, ct);
@@ -186,21 +345,33 @@ internal sealed class GpuWorker : IDisposable
         }
     }
 
+    /// <summary>A <see cref="GpuWorkerTileModel"/> opened <paramref name="model"/>; two can hold it while one is retired.</summary>
     public void ModelOpened(string model)
     {
         lock (_gate)
         {
-            _models.Add(model);
+            _models[model] = _models.GetValueOrDefault(model) + 1;
         }
     }
 
-    /// <summary>A model went: the child frees it, and the child stops once it holds none.</summary>
+    /// <summary>One holder of <paramref name="model"/> went. At none the child frees it, and the child stops once it holds no model.</summary>
     public void ModelClosed(string model)
     {
         Child? child;
         bool last;
         lock (_gate)
         {
+            if (!_models.TryGetValue(model, out var holders))
+            {
+                return;
+            }
+
+            if (holders > 1)
+            {
+                _models[model] = holders - 1;
+                return;
+            }
+
             _models.Remove(model);
             last = _models.Count == 0;
             child = _child is { Failed: null } running ? running : null;
@@ -235,10 +406,13 @@ internal sealed class GpuWorker : IDisposable
         }
     }
 
-    /// <summary>Asks the child to quit, waits 5 s, then kills it. Waits for a page that still runs, up to 10 s.</summary>
+    /// <summary>
+    /// Asks the child to quit, waits 5 s, then kills it. Waits for a page that still runs, up to 10 s; its waiting
+    /// calls fail as no crash.
+    /// </summary>
     public void Stop()
     {
-        var entered = _page.Wait(TimeSpan.FromSeconds(10));
+        var entered = _page.Wait(StopWait);
         try
         {
             Child? child;
@@ -286,114 +460,235 @@ internal sealed class GpuWorker : IDisposable
         Stop();
     }
 
-    private Child Ensure()
+    private void ExitPage()
     {
+        try
+        {
+            Drain();
+        }
+        finally
+        {
+            _page.Release();
+            _device.ExitPage();
+        }
+    }
+
+    /// <summary>
+    /// Waits for runs a cancelled page left in the child, so the next page never shares a slot with one. A child that
+    /// does not answer them within the run timeout is killed.
+    /// </summary>
+    private void Drain()
+    {
+        Child? child;
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_child is { Failed: null } running)
+            child = _child is { Failed: null } running ? running : null;
+        }
+
+        foreach (var run in child?.Runs.Values ?? [])
+        {
+            var left = run.Posted + (long)RunTimeout.TotalMilliseconds - Environment.TickCount64;
+            bool answered;
+            try
+            {
+                answered = run.Reply.Task.Wait(TimeSpan.FromMilliseconds(Math.Max(0, left)));
+            }
+            catch (AggregateException)
+            {
+                answered = true;
+            }
+
+            if (!answered)
+            {
+                Fail(child!, $"no answer to a cancelled page's run in {RunTimeout.TotalSeconds:F0} s");
+                return;
+            }
+        }
+    }
+
+    private Child Ensure(GpuTarget target)
+    {
+        Child? old;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                throw new GpuWorkerException("The GPU worker was stopped.", crash: false);
+            }
+
+            if (_child is { Failed: null } running && Serves(running, target))
             {
                 return running;
             }
 
+            old = _child is { Failed: null } live ? live : null;
+            _child = null;
+
             // Under the page lease: no page's buffers still point into the old map.
             _lastMap?.Dispose();
             _lastMap = null;
-            _child = Start();
-            _lastMap = _child.Map;
-            return _child;
         }
+
+        if (old is not null)
+        {
+            _logger.LogInformation("Restarting the GPU upscale worker on {Device}: it runs {Runtime} on {OldDevice}, the page needs {Target} on {NewDevice}",
+                Device, old.Runtime, old.Device, target.Runtime, target.Device);
+            Quit(old);
+            old.Map.Dispose();
+        }
+
+        // Outside the lock, which diagnostics and shutdown take; the page lease keeps starts one at a time.
+        var child = Start(target);
+        bool disposed;
+        lock (_gate)
+        {
+            disposed = _disposed;
+            if (!disposed)
+            {
+                _child = child;
+                _lastMap = child.Map;
+            }
+        }
+
+        if (disposed)
+        {
+            Quit(child);
+            child.Map.Dispose();
+            throw new GpuWorkerException("The GPU worker was stopped.", crash: false);
+        }
+
+        return child;
     }
 
-    private Child Start()
+    private bool Serves(Child child, GpuTarget target) =>
+        child.Device == (_launch.Device ?? target.Device)
+        && (_launch.Lease is null || target.Runtime.Length == 0 || child.Runtime == target.Runtime);
+
+    /// <summary>One cleanup path: whatever step fails, the map, the lease and the process are freed, and the caller owns them only on success.</summary>
+    private Child Start(GpuTarget target)
     {
-        var command = _launch.Command
-            ?? UpscaleProbe.DefaultCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()?.Location)
-            ?? throw new GpuWorkerException("The running executable is unknown.", crash: false);
         GpuRuntimeLease? lease = null;
-        if (_launch.Lease is { } take && (lease = take()) is null)
-        {
-            throw new GpuWorkerException("Intel's GPU runtime is not available.", crash: false);
-        }
-
-        var map = GpuTileMap.Create(GpuTileMap.Folder());
-        var options = new GpuWorkerOptions(_launch.Backend, Device, map.Path, EngineChoice.GpuInFlight, _launch.OpenVinoFolder,
-            _launch.TestDelayMs, _launch.TestHangAt);
-        var start = new ProcessStartInfo(command.Executable)
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var argument in command.Prefix)
-        {
-            start.ArgumentList.Add(argument);
-        }
-
-        start.ArgumentList.Add(UpscaleGpuWorker.Argument);
-        start.ArgumentList.Add(JsonSerializer.Serialize(options, UpscaleProbe.Json));
-        if (lease is not null)
-        {
-            foreach (var (key, value) in GpuRuntime.Environment(lease.Runtime))
-            {
-                start.Environment[key] = value;
-            }
-        }
-
-        var process = new Process { StartInfo = start };
+        GpuTileMap? map = null;
+        Child? child = null;
+        var reading = false;
         try
         {
-            process.Start();
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            process.Dispose();
-            map.Dispose();
-            lease?.Dispose();
-            throw new GpuWorkerException($"The GPU worker could not start: {ex.Message}", crash: false, ex);
-        }
-
-        Interlocked.Increment(ref _starts);
-        UpscaleProbe.PreferForOom(process);
-        var child = new Child(process, map, lease);
-        process.ErrorDataReceived += (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Data))
+            var command = _launch.Command
+                ?? UpscaleProbe.DefaultCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()?.Location)
+                ?? throw new GpuWorkerException("The running executable is unknown.", crash: false);
+            string? runtime = null;
+            if (_launch.Lease is { } take)
             {
-                _logger.LogDebug("GPU worker: {Line}", e.Data);
+                lease = take() ?? throw new GpuWorkerException("Intel's GPU runtime is not available.", crash: false);
+                runtime = lease.Runtime.Identity;
+                if (target.Runtime.Length > 0 && runtime != target.Runtime)
+                {
+                    throw new GpuWorkerException(
+                        $"Intel's GPU runtime is {runtime} now, not {target.Runtime} that the page was checked for.", crash: false);
+                }
             }
-        };
-        process.BeginErrorReadLine();
-        new Thread(() => ReadLoop(child)) { IsBackground = true, Name = "gpu-worker-reader" }.Start();
-        Started?.Invoke(process);
-        try
-        {
-            if (!child.Ready.Task.Wait(StartTimeout))
+
+            map = CreateMap();
+            var device = _launch.Device ?? target.Device;
+            var options = new GpuWorkerOptions(_launch.Backend, device, map.Path, EngineChoice.GpuInFlight, _launch.OpenVinoFolder,
+                _launch.TestDelayMs, _launch.TestHangAt, Environment.ProcessId);
+            var start = new ProcessStartInfo(command.Executable)
+            {
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardInputEncoding = new UTF8Encoding(false),
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            foreach (var argument in command.Prefix)
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            start.ArgumentList.Add(UpscaleGpuWorker.Argument);
+            start.ArgumentList.Add(JsonSerializer.Serialize(options, UpscaleProbe.Json));
+            if (lease is not null)
+            {
+                foreach (var (key, value) in GpuRuntime.Environment(lease.Runtime))
+                {
+                    start.Environment[key] = value;
+                }
+            }
+
+            var process = new Process { StartInfo = start };
+            try
+            {
+                GpuChildLifetime.Start(process);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                process.Dispose();
+                throw new GpuWorkerException($"The GPU worker could not start: {ex.Message}", crash: false, ex);
+            }
+
+            child = new Child(process, map, lease, device, runtime);
+            (map, lease) = (null, null);
+            Interlocked.Increment(ref _starts);
+            GpuChildLifetime.Adopt(process);
+            UpscaleProbe.PreferForOom(process);
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                {
+                    _logger.LogDebug("GPU worker: {Line}", e.Data);
+                }
+            };
+            process.BeginErrorReadLine();
+            var reader = child;
+            new Thread(() => ReadLoop(reader)) { IsBackground = true, Name = "gpu-worker-reader" }.Start();
+            reading = true;
+            Started?.Invoke(process);
+            bool ready;
+            try
+            {
+                ready = child.Ready.Task.Wait(StartTimeout);
+            }
+            catch (AggregateException ex)
+            {
+                throw new GpuWorkerException($"The GPU worker failed to start: {ex.InnerException?.Message}", worker: child.Id);
+            }
+
+            if (!ready)
             {
                 Fail(child, $"it did not start in {StartTimeout.TotalSeconds:F0} s");
             }
 
             if (child.Failed is { } why)
             {
-                map.Dispose();
-                throw new GpuWorkerException($"The GPU worker failed to start: {why}.");
+                throw new GpuWorkerException($"The GPU worker failed to start: {why}.", worker: child.Id);
             }
-        }
-        catch (AggregateException ex)
-        {
-            Fail(child, ex.InnerException?.Message ?? "it did not start");
-            map.Dispose();
-            throw new GpuWorkerException($"The GPU worker failed to start: {ex.InnerException?.Message}");
-        }
 
-        map.Unlink();
-        _logger.LogInformation("Started the GPU upscale worker on {Device} (process {Pid})", Device, process.Id);
-        return child;
+            child.Map.Unlink();
+            _logger.LogInformation("Started the GPU upscale worker on {Device} (process {Pid}, {Runtime})", Device, process.Id,
+                runtime ?? "no runtime");
+            var started = child;
+            child = null;
+            return started;
+        }
+        finally
+        {
+            if (child is not null)
+            {
+                Fail(child, "it did not start");
+                if (!reading)
+                {
+                    child.Release();
+                }
+
+                child.Map.Dispose();
+            }
+
+            map?.Dispose();
+            lease?.Dispose();
+        }
     }
 
     private GpuWorkerReply Send(Child child, GpuWorkerRequest request, TimeSpan timeout, CancellationToken ct)
@@ -403,7 +698,7 @@ internal sealed class GpuWorker : IDisposable
         {
             if (reply is null)
             {
-                throw new GpuWorkerException($"The GPU worker stopped: {child.Failed}.");
+                throw new GpuWorkerException($"The GPU worker stopped: {child.Failed}.", !child.Quitting, worker: child.Id);
             }
 
             bool done;
@@ -419,13 +714,13 @@ internal sealed class GpuWorker : IDisposable
             if (!done)
             {
                 Fail(child, $"no answer to {request.Op} in {timeout.TotalSeconds:F0} s");
-                throw new GpuWorkerException($"The GPU worker did not answer {request.Op} in {timeout.TotalSeconds:F0} s.");
+                throw new GpuWorkerException($"The GPU worker did not answer {request.Op} in {timeout.TotalSeconds:F0} s.", worker: child.Id);
             }
 
             if (!reply.Result.Ok)
             {
                 Fail(child, $"{request.Op} failed: {reply.Result.Error}");
-                throw new GpuWorkerException($"The GPU worker failed {request.Op}: {reply.Result.Error}");
+                throw new GpuWorkerException($"The GPU worker failed {request.Op}: {reply.Result.Error}", worker: child.Id);
             }
 
             return reply.Result;
@@ -436,14 +731,21 @@ internal sealed class GpuWorker : IDisposable
         }
     }
 
-    /// <summary>Writes the request with a fresh id; null when the child is gone.</summary>
+    /// <summary>Writes the request with a fresh id; null when the child is gone. A run is tracked until it is answered.</summary>
     private static (long Id, Task<GpuWorkerReply>? Reply) Post(Child child, GpuWorkerRequest request)
     {
         var id = Interlocked.Increment(ref child.NextId);
         var reply = new TaskCompletionSource<GpuWorkerReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         child.Pending[id] = reply;
+        var run = request.Op == GpuWorkerRequest.Run;
+        if (run)
+        {
+            child.Runs[id] = (reply, Environment.TickCount64);
+        }
+
         if (child.Failed is not null)
         {
+            child.Runs.TryRemove(id, out _);
             return (id, null);
         }
 
@@ -457,6 +759,7 @@ internal sealed class GpuWorker : IDisposable
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
         {
+            child.Runs.TryRemove(id, out _);
             return (id, null);
         }
 
@@ -492,10 +795,17 @@ internal sealed class GpuWorker : IDisposable
                 if (reply.Ready)
                 {
                     child.Ready.TrySetResult();
+                    continue;
                 }
-                else if (child.Pending.TryGetValue(reply.Id, out var waiting))
+
+                if (child.Pending.TryGetValue(reply.Id, out var waiting))
                 {
                     waiting.TrySetResult(reply);
+                }
+
+                if (child.Runs.TryRemove(reply.Id, out var run))
+                {
+                    run.Reply.TrySetResult(reply);
                 }
             }
         }
@@ -511,15 +821,18 @@ internal sealed class GpuWorker : IDisposable
                 code = child.Process.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
         {
         }
 
         Fail(child, $"it exited with code {code}");
-        child.Process.Dispose();
+        child.Release();
     }
 
-    /// <summary>Kills the child once and fails everything waiting on it. The next page starts a new one.</summary>
+    /// <summary>
+    /// Kills the child once and fails everything waiting on it, as a crash unless it was stopped on purpose. The next
+    /// page starts a new one.
+    /// </summary>
     private void Fail(Child child, string why)
     {
         lock (child)
@@ -532,19 +845,26 @@ internal sealed class GpuWorker : IDisposable
             child.Failed = why;
         }
 
-        if (!child.Quitting)
+        var crash = !child.Quitting;
+        if (crash)
         {
             _logger.LogInformation("The GPU upscale worker on {Device} stopped: {Why}", Device, why);
         }
 
         Kill(child.Process);
-        child.Ready.TrySetException(new GpuWorkerException(why));
+        child.Ready.TrySetException(new GpuWorkerException(why, crash, worker: child.Id));
         foreach (var waiting in child.Pending.Values)
         {
-            waiting.TrySetException(new GpuWorkerException($"The GPU worker stopped: {why}."));
+            waiting.TrySetException(new GpuWorkerException($"The GPU worker stopped: {why}.", crash, worker: child.Id));
+        }
+
+        foreach (var run in child.Runs.Values)
+        {
+            run.Reply.TrySetException(new GpuWorkerException($"The GPU worker stopped: {why}.", crash, worker: child.Id));
         }
 
         child.Lease?.Dispose();
+        child.Release();
     }
 
     private void Quit(Child child)
@@ -569,7 +889,7 @@ internal sealed class GpuWorker : IDisposable
             {
                 child.Process.WaitForExit(QuitWait);
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
             {
             }
         }
@@ -587,24 +907,45 @@ internal sealed class GpuWorker : IDisposable
                 process.WaitForExit(5000);
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception)
         {
         }
     }
 
-    private sealed class Child(Process process, GpuTileMap map, GpuRuntimeLease? lease)
+    /// <summary>
+    /// One child. Its <see cref="Process"/> is disposed once both the reader and the first <see cref="Fail"/> are done
+    /// with it, never under either.
+    /// </summary>
+    private sealed class Child(Process process, GpuTileMap map, GpuRuntimeLease? lease, string device, string? runtime)
     {
+        private int _holds = 2;
+
         public Process Process { get; } = process;
         public int Pid { get; } = process.Id;
         public GpuTileMap Map { get; } = map;
         public GpuRuntimeLease? Lease { get; } = lease;
+        public string Device { get; } = device;
+        public string? Runtime { get; } = runtime;
+        public string Id { get; } = Guid.NewGuid().ToString("N");
         public StreamWriter Writer { get; } = process.StandardInput;
         public ConcurrentDictionary<long, TaskCompletionSource<GpuWorkerReply>> Pending { get; } = new();
+
+        /// <summary>Runs posted and not answered yet, with when each was posted.</summary>
+        public ConcurrentDictionary<long, (TaskCompletionSource<GpuWorkerReply> Reply, long Posted)> Runs { get; } = new();
+
         public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Dictionary<string, (int Width, int Height)> Shapes { get; } = [];
         public long NextId;
         public volatile string? Failed;
         public volatile bool Quitting;
+
+        public void Release()
+        {
+            if (Interlocked.Decrement(ref _holds) == 0)
+            {
+                Process.Dispose();
+            }
+        }
     }
 
     private sealed class PageLease(GpuWorker owner) : IDisposable
@@ -615,31 +956,35 @@ internal sealed class GpuWorker : IDisposable
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
             {
-                owner._page.Release();
+                owner.ExitPage();
             }
         }
     }
 }
 
 /// <summary>
-/// One model on the GPU engine, run by the device's <see cref="GpuWorker"/>. <see cref="Prepare"/> takes the worker's
-/// page lease and compiles the page's shape in the child when it differs; each host worker gets a slot of the shared
-/// map, and its runner sends <c>run</c> and blocks for the answer. At most two tiles are on the device at once,
-/// enforced in the child. There is no cancel message: a cancelled page stops sending tiles and ignores those in flight.
+/// One model on the GPU engine, run by the device's <see cref="GpuWorker"/>. <see cref="Prepare(int, int, int, int, CancellationToken)"/>
+/// takes the worker's page lease and compiles the page's shape in the child when it differs; each host worker gets a
+/// slot of the shared map, and its runner sends <c>run</c> and blocks for the answer. At most two tiles are on the
+/// device at once, enforced in the child. There is no cancel message: a cancelled page stops sending tiles, and its
+/// release waits for those in flight.
 /// </summary>
 internal sealed class GpuWorkerTileModel : TileModel
 {
     private readonly GpuWorker _worker;
     private readonly string _model;
     private readonly string _path;
+    private readonly GpuTarget _target;
     private int _loads;
     private int _disposed;
 
-    public GpuWorkerTileModel(GpuWorker worker, UpscaleModelInfo info, string path)
+    /// <param name="target">The device and runtime the page was chosen for; the worker's own key and any runtime when null.</param>
+    public GpuWorkerTileModel(GpuWorker worker, UpscaleModelInfo info, string path, GpuTarget? target = null)
     {
         _worker = worker;
         _model = info.Id.Value;
         _path = path;
+        _target = target ?? new GpuTarget(worker.Device, "");
         ContextCrop = OpenVinoTileModel.ContextCropOf(path);
         _worker.ModelOpened(_model);
     }
@@ -655,18 +1000,21 @@ internal sealed class GpuWorkerTileModel : TileModel
 
     internal GpuWorker Worker => _worker;
 
-    public override TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers)
+    public override TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers) =>
+        Prepare(contextWidth, contextHeight, modelScale, workers, CancellationToken.None);
+
+    public override TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers, CancellationToken ct)
     {
         if (contextWidth > GpuTileMap.MaxContext || contextHeight > GpuTileMap.MaxContext || modelScale > GpuTileMap.MaxModelScale)
         {
             throw new InvalidOperationException($"A {contextWidth}x{contextHeight} context is past the GPU's limit.");
         }
 
-        var lease = _worker.EnterPage();
+        var lease = _worker.EnterPage(ct);
         try
         {
             var before = _worker.ShapeOf(_model);
-            var map = _worker.Load(_model, _path, contextWidth, contextHeight, ContextCrop, modelScale);
+            var map = _worker.Load(_model, _path, contextWidth, contextHeight, ContextCrop, modelScale, _target);
             if (before != (contextWidth, contextHeight))
             {
                 Interlocked.Increment(ref _loads);

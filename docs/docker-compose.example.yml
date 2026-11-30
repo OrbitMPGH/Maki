@@ -10,8 +10,10 @@ services:
       - /path/to/manga-library:/library
     ports:
       - "8990:8990"
-    # Optional. Lets server upscaling use an Intel Arc GPU. The first use downloads Intel's GPU
-    # runtime from Intel: about 110 MB, about 430 MB in the config folder.
+    # Optional. Lets server upscaling use a discrete Intel GPU such as an Arc card (an integrated
+    # one is not used). Unless the container has Intel's OpenCL driver, the first use downloads
+    # Intel's GPU runtime from Intel's releases on GitHub: about 110 MB, about 430 MB in the
+    # config folder.
     # devices:
     #   - /dev/dri:/dev/dri
     mem_reservation: 512m

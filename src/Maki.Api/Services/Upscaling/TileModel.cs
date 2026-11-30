@@ -29,7 +29,9 @@ internal sealed record EngineChoice(
     int InFlight,
     int Streams = 0,
     bool Pinned = false,
-    string Device = "")
+    string Device = "",
+    string DeviceKey = "",
+    string Runtime = "")
 {
     public static readonly EngineChoice OnnxRuntime = new(UpscaleEngineKind.OnnxCpu, "CPU", UpscaleTiling.TileSize, false, 0);
 
@@ -37,8 +39,11 @@ internal sealed record EngineChoice(
     public const int GpuInFlight = 2;
 
     /// <summary>The GPU engine on <paramref name="device"/>: 256 px tiles at the page's exact context shape, two in flight.</summary>
-    public static EngineChoice Gpu(string device, string name) =>
-        new(UpscaleEngineKind.OpenVinoGpu, name, UpscaleTiling.GpuTileSize, false, GpuInFlight, Device: device);
+    /// <param name="key">The device's stable key (<see cref="UpscaleGpu.DeviceKey"/>), which its worker and crashes go by.</param>
+    /// <param name="runtime">The identity of Intel's runtime everything about this choice was checked on; the worker must run it.</param>
+    public static EngineChoice Gpu(string device, string name, string? key = null, string runtime = "") =>
+        new(UpscaleEngineKind.OpenVinoGpu, name, UpscaleTiling.GpuTileSize, false, GpuInFlight, Device: device, DeviceKey: key ?? device,
+            Runtime: runtime);
 }
 
 /// <summary>One loaded model on one engine.</summary>
@@ -58,6 +63,10 @@ internal abstract class TileModel : IDisposable
     /// An engine that compiles per shape compiles here.
     /// </summary>
     public abstract TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers);
+
+    /// <summary>As <see cref="Prepare(int, int, int, int)"/>, for a page that can be cancelled while it waits for the engine.</summary>
+    public virtual TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers, CancellationToken ct) =>
+        Prepare(contextWidth, contextHeight, modelScale, workers);
 
     /// <summary>
     /// Frees what a burst left behind and the next page can rebuild cheaply, when no page uses it.

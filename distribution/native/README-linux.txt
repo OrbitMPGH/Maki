@@ -38,13 +38,13 @@ OpenVINO for server upscaling (x64 only)
   Runtime.
 
 Intel GPU for server upscaling (x64 only, untested on bare metal)
-  With upscaling on, Maki uses an Intel Arc GPU when the service user can open it and the OpenCL
-  loader is installed (Debian and Ubuntu):
+  With upscaling on, Maki uses a discrete Intel GPU such as an Arc card (not an integrated one)
+  when the service user can open it and the OpenCL loader is installed (Debian and Ubuntu):
     sudo apt install ocl-icd-libopencl1
     sudo usermod -aG render maki
   If the distribution's intel-opencl-icd package is installed, Maki uses that driver. Otherwise the
-  first use downloads Intel's GPU runtime from Intel: about 110 MB, about 430 MB in the config
-  folder. Until it is ready, and whenever the GPU fails, pages run on the CPU.
+  first use downloads Intel's GPU runtime from Intel's releases on GitHub: about 110 MB, about
+  430 MB in the config folder. Until it is ready, and whenever the GPU fails, pages run on the CPU.
 
 Updating
   Maki tells you in Settings when a new version is out. Stop the service, replace the files in
