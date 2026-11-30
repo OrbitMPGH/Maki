@@ -544,14 +544,24 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
             return;
         }
 
+        Assert.True(WorkerDiesWithItsShell(tied: true));
+
+        // The control: a child that never asked for the signal outlives the shell, so its input is still open.
+        Assert.False(WorkerDiesWithItsShell(tied: false));
+    }
+
+    /// <summary>Starts a worker from a shell standing in for the server, kills the shell, and says whether the worker went too.</summary>
+    private static bool WorkerDiesWithItsShell(bool tied)
+    {
         using var map = GpuTileMap.Create(Path.GetTempPath());
         var (executable, prefix) = ProbeChild.Command()!.Value;
         const int Placeholder = 999_999_999;
-        var options = JsonSerializer.Serialize(new GpuWorkerOptions(UpscaleOptions.OnnxRuntimeEngine, "CPU", map.Path, ParentPid: Placeholder),
-            UpscaleProbe.Json);
+        var options = JsonSerializer.Serialize(
+            new GpuWorkerOptions(UpscaleOptions.OnnxRuntimeEngine, "CPU", map.Path, ParentPid: tied ? Placeholder : 0), UpscaleProbe.Json);
         var command = string.Join(' ', new[] { executable }.Concat(prefix).Append(UpscaleGpuWorker.Argument).Select(a => $"'{a}'"));
 
         // A shell stands in for the server: it starts the worker with the test's pipe as its input and then is killed.
+        // The pipe goes through fd 3, since a background command's own standard input is /dev/null before any redirection.
         var start = new ProcessStartInfo("/bin/sh")
         {
             RedirectStandardInput = true,
@@ -559,7 +569,8 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
             UseShellExecute = false,
         };
         start.ArgumentList.Add("-c");
-        start.ArgumentList.Add($"{command} \"$(printf '%s' \"$MAKI_TEST_OPTIONS\" | sed \"s/{Placeholder}/$$/\")\" <&0 & echo \"pid $!\"; wait");
+        start.ArgumentList.Add(
+            $"exec 3<&0; {command} \"$(printf '%s' \"$MAKI_TEST_OPTIONS\" | sed \"s/{Placeholder}/$$/\")\" <&3 3<&- & echo \"pid $!\"; wait");
         start.Environment["MAKI_TEST_OPTIONS"] = options;
         using var shell = Process.Start(start)!;
         int? pid = null;
@@ -581,8 +592,15 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
 
         shell.Kill();
 
-        Assert.True(GpuTestKit.Gone(pid.Value, 5000));
+        var gone = GpuTestKit.Gone(pid.Value, tied ? 5000 : 1500);
+        if (!gone)
+        {
+            using var stray = Process.GetProcessById(pid.Value);
+            stray.Kill();
+        }
+
         shell.StandardInput.Close();
+        return gone;
     }
 
     [Fact]
