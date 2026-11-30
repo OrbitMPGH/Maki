@@ -1,0 +1,145 @@
+using System.Text.Json.Nodes;
+using Maki.Api.Services.Upscaling;
+using Microsoft.Extensions.Logging;
+
+namespace Maki.Api.Tests.Upscaling;
+
+public sealed class UpscaleEngineStateTests : IDisposable
+{
+    private const string Key = "ovcpu|maki-2x|s4|pin";
+
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "maki-engine-state-" + Guid.NewGuid().ToString("N"));
+    private readonly OpenVinoTests.ListLogger<UpscaleEngineState> _log = new();
+    private string _openVino = "libopenvino_c.so.2641#abc";
+    private string _cpu = "Test CPU | 0-7 | max";
+
+    private string FilePath => Path.Combine(_dir, UpscaleEngineState.FileName);
+
+    public void Dispose() => UpscaleTestKit.TryDelete(_dir);
+
+    private UpscaleEngineState New() => new(FilePath, () => _openVino, () => _cpu, _log);
+
+    private static UpscaleCalibrationEntry Calibration() =>
+        new(4, 1234, "ovcpu|s4|pin", new Dictionary<string, double> { ["ort"] = 100, ["ovcpu|s4|pin"] = 140 }, DateTimeOffset.UtcNow);
+
+    [Fact]
+    public void Probes_and_calibrations_survive_a_restart()
+    {
+        var state = New();
+        state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow), "2026.4.1-22982");
+        state.SetProbe("ovcpu|maki-2x|s4|nopin", new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.Crashed, "exit code 134"));
+        state.SetCalibration(UpscaleModelId.Maki2x, Calibration());
+
+        var again = New();
+
+        Assert.True(again.Probe(Key)!.Ok);
+        Assert.Equal((false, UpscaleProbe.Crashed), (again.Probe("ovcpu|maki-2x|s4|nopin")!.Ok, again.Probe("ovcpu|maki-2x|s4|nopin")!.Reason));
+        var calibration = again.Calibration(UpscaleModelId.Maki2x)!;
+        Assert.Equal((4, 1234L, "ovcpu|s4|pin", 140d), (calibration.Threads, calibration.ModelLength, calibration.Winner,
+            calibration.TilesPerSecond["ovcpu|s4|pin"]));
+        Assert.Null(again.Calibration(UpscaleModelId.Maki2xHq));
+        Assert.Equal("2026.4.1-22982", again.OpenVinoBuild);
+        Assert.False(File.Exists(FilePath + ".tmp"));
+        Assert.Empty(_log.Entries);
+    }
+
+    [Fact]
+    public void Nothing_is_read_or_written_until_first_use()
+    {
+        _ = New();
+
+        Assert.False(Directory.Exists(_dir));
+    }
+
+    [Theory]
+    [InlineData("version")]
+    [InlineData("openVino")]
+    [InlineData("cpu")]
+    public void Another_schema_openvino_or_cpu_discards_the_file(string changed)
+    {
+        New().SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+        switch (changed)
+        {
+            case "version":
+                var json = JsonNode.Parse(File.ReadAllText(FilePath))!;
+                json["version"] = UpscaleEngineState.SchemaVersion + 1;
+                File.WriteAllText(FilePath, json.ToJsonString());
+                break;
+            case "openVino":
+                _openVino = "libopenvino_c.so.2650#def";
+                break;
+            default:
+                _cpu = "Test CPU | 0,2,4,6 | max";
+                break;
+        }
+
+        var state = New();
+
+        Assert.Null(state.Probe(Key));
+        var line = Assert.Single(_log.Entries);
+        Assert.Equal(LogLevel.Information, line.Level);
+        Assert.Contains("reset", line.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_cpuset_change_while_running_discards_what_was_learned()
+    {
+        var state = New();
+        state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+
+        _cpu = "Test CPU | 0-3 | 2";
+
+        Assert.Null(state.Probe(Key));
+        Assert.Contains("0-3 | 2", File.ReadAllText(FilePath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_loading_entry_left_by_another_process_marks_that_configuration_crashed()
+    {
+        New().SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+        var json = JsonNode.Parse(File.ReadAllText(FilePath))!;
+        json["loading"] = new JsonArray(new JsonObject
+        {
+            ["key"] = Key, ["pid"] = 999999, ["process"] = "dead", ["at"] = "2026-11-30T10:00:00+00:00",
+        });
+        File.WriteAllText(FilePath, json.ToJsonString());
+
+        var state = New();
+
+        var probe = state.Probe(Key)!;
+        Assert.Equal((false, UpscaleEngineState.CrashedServer), (probe.Ok, probe.Reason));
+        var line = Assert.Single(_log.Entries);
+        Assert.Equal(LogLevel.Information, line.Level);
+        Assert.Contains("999999", line.Message, StringComparison.Ordinal);
+        Assert.Empty(JsonNode.Parse(File.ReadAllText(FilePath))!["loading"]!.AsArray());
+    }
+
+    [Fact]
+    public void This_process_clears_its_own_loading_entry_and_never_trips_on_it()
+    {
+        var state = New();
+        state.BeginLoading(Key);
+        state.BeginLoading(Key);
+        Assert.Single(JsonNode.Parse(File.ReadAllText(FilePath))!["loading"]!.AsArray());
+        Assert.Null(state.Probe(Key));
+
+        state.EndLoading(Key);
+
+        Assert.Empty(JsonNode.Parse(File.ReadAllText(FilePath))!["loading"]!.AsArray());
+        Assert.Null(New().Probe(Key));
+        Assert.Empty(_log.Entries);
+    }
+
+    [Fact]
+    public void A_corrupt_file_reads_as_empty_and_is_replaced()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(FilePath, "{ \"version\": 1, \"probes\": ");
+
+        var state = New();
+        Assert.Null(state.Probe(Key));
+        state.SetProbe(Key, new UpscaleProbeEntry(true, DateTimeOffset.UtcNow));
+
+        Assert.True(New().Probe(Key)!.Ok);
+    }
+}

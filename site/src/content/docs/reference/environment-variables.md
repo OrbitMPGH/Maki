@@ -38,6 +38,12 @@ In the timer and cache variables below, a value that is not a whole number or is
 | `MAKI_EMBED_MMAP` | On | The search model's weights are read from a memory-mapped copy of the model (about 110 MB in the config folder, written on the first search by meaning) instead of being copied into memory, which saves about 100 MB while the model is loaded. Applies to the CPU provider. `0` turns it off, for a filesystem where memory-mapped files misbehave. |
 | `MAKI_BROWSER_IDLE_MINUTES` | `1` | Minutes idle before the headless browser used by some sources shuts down. `0` keeps it running. |
 
+## Server upscaling
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO. `openvino` runs Maki 2x and Maki 2x HQ on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
+
 ## Embeddings
 
 | Variable | Default | What it does |

@@ -1,0 +1,229 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Maki.Api.Services.Upscaling;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit.Abstractions;
+
+namespace Maki.Api.Tests.Upscaling;
+
+/// <summary>
+/// The probe child, started for real from the built <c>Maki.Api</c> in the test output (<see cref="ProbeChildFactAttribute"/>
+/// skips without it), and the child's entry point run in process.
+/// </summary>
+public sealed class UpscaleProbeTests(ITestOutputHelper output)
+{
+    private static readonly UpscaleModelCatalog Catalog = new();
+
+    private static string Bundled(UpscaleModelId id) =>
+        Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, Catalog.Get(id).FileName);
+
+    private static UpscaleProbe Probe() => ProbeChild.Command() is var (executable, prefix)
+        ? new UpscaleProbe(NullLogger.Instance, executable, prefix)
+        : throw new InvalidOperationException("Maki.Api is not in the test output.");
+
+    private static UpscaleProbeRequest Ort(double seconds = 0, string? path = null) =>
+        new(UpscaleOptions.OnnxRuntimeEngine, "maki-2x", path ?? Bundled(UpscaleModelId.Maki2x), Threads: 2, Seconds: seconds);
+
+    private static UpscaleProbeRequest OpenVino(bool pinned, string model = "maki-2x", double seconds = 0.5)
+    {
+        var info = Catalog.Get(UpscaleModelId.Parse(model));
+        var choice = UpscaleEngines.OpenVinoCpu(info, threads: 2, physicalCores: 2, pinned);
+        return new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, model, Bundled(info.Id), Threads: 2, choice.TileSize,
+            Square: true, Streams: choice.Streams, Pinned: pinned, Seconds: seconds);
+    }
+
+    [Fact]
+    public void The_child_writes_exactly_one_json_line()
+    {
+        var writer = new StringWriter();
+
+        var code = UpscaleProbe.RunChild(JsonSerializer.Serialize(Ort(), UpscaleProbe.Json), writer);
+
+        var lines = writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Single(lines);
+        var result = UpscaleProbe.Parse(writer.ToString())!;
+        output.WriteLine(lines[0]);
+        Assert.Equal((0, true), (code, result.Ok));
+        Assert.True(result.Tiles > 0);
+        Assert.Equal(1, result.Passes);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"kind\":\"devices\",\"engine\":\"openvino\",\"model\":\"maki-2x\",\"path\":\"x\",\"threads\":1}")]
+    public void A_bad_request_fails_with_one_line_and_exit_1(string request)
+    {
+        var writer = new StringWriter();
+
+        var code = UpscaleProbe.RunChild(request, writer);
+
+        Assert.Equal(1, code);
+        Assert.Single(writer.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal((false, UpscaleProbe.Failed), (UpscaleProbe.Parse(writer.ToString())!.Ok, UpscaleProbe.Parse(writer.ToString())!.Reason));
+    }
+
+    [ProbeChildFact]
+    public async Task An_onnx_runtime_run_passes_and_reports_tiles_a_second()
+    {
+        using var probe = Probe();
+
+        var result = await probe.RunAsync(Ort(seconds: 0.5), CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.True(result.Output!.TilesPerSecond > 0);
+        Assert.True(result.Output.Passes >= 1);
+    }
+
+    [ProbeChildFact]
+    public async Task A_missing_model_fails_with_a_reason_and_a_non_zero_exit()
+    {
+        using var probe = Probe();
+
+        var result = await probe.RunAsync(Ort(path: Path.Combine(Path.GetTempPath(), "no-such-model.onnx")), CancellationToken.None);
+
+        Assert.Equal((false, UpscaleProbe.Failed), (result.Passed, result.Reason));
+        Assert.Contains("FileNotFoundException", result.Detail, StringComparison.Ordinal);
+    }
+
+    [ProbeChildFact]
+    public async Task A_child_killed_mid_run_is_crashed()
+    {
+        using var probe = Probe();
+        probe.Started = process => _ = Task.Delay(500).ContinueWith(_ =>
+        {
+            try
+            {
+                process.Kill();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }, TaskScheduler.Default);
+
+        var result = await probe.RunAsync(Ort(seconds: 30), CancellationToken.None);
+
+        output.WriteLine(result.Detail);
+        Assert.Equal((false, UpscaleProbe.Crashed), (result.Passed, result.Reason));
+    }
+
+    [ProbeChildFact]
+    public async Task A_child_that_does_not_answer_in_time_is_killed()
+    {
+        using var probe = Probe();
+        probe.TimeoutOf = _ => TimeSpan.FromSeconds(1);
+
+        var clock = Stopwatch.StartNew();
+        var result = await probe.RunAsync(Ort(seconds: 30), CancellationToken.None);
+
+        Assert.Equal((false, UpscaleProbe.TimedOut), (result.Passed, result.Reason));
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0.9, 15);
+    }
+
+    [ProbeChildFact]
+    public async Task Cancelling_kills_the_child()
+    {
+        using var probe = Probe();
+        using var cts = new CancellationTokenSource();
+        int? pid = null;
+        probe.Started = process =>
+        {
+            pid = process.Id;
+            cts.CancelAfter(500);
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probe.RunAsync(Ort(seconds: 30), cts.Token));
+
+        Assert.NotNull(pid);
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(pid!.Value));
+    }
+
+    [ProbeChildOpenVinoFact]
+    public async Task Openvino_unpinned_passes_within_two_levels_and_reports_its_build()
+    {
+        using var probe = Probe();
+
+        var result = await probe.RunAsync(OpenVino(pinned: false), CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.InRange(result.Output!.MaxDifference!.Value, 0, UpscaleProbe.CpuLevels);
+        Assert.StartsWith("2026.4.1", result.Output.OpenVino, StringComparison.Ordinal);
+        Assert.Equal(("2", "NO"), (result.Output.Effective!["NUM_STREAMS"], result.Output.Effective["ENABLE_CPU_PINNING"]));
+        Assert.True(result.Output.TilesPerSecond > 0);
+    }
+
+    [ProbeChildOpenVinoFact(NeedsWholeMachine = true)]
+    public async Task Openvino_pinned_passes_and_keeps_its_pinning()
+    {
+        using var probe = Probe();
+
+        var result = await probe.RunAsync(OpenVino(pinned: true, model: "maki-2x-hq", seconds: 0), CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.Equal("YES", result.Output!.Effective!["ENABLE_CPU_PINNING"]);
+        Assert.InRange(result.Output.MaxDifference!.Value, 0, UpscaleProbe.CpuLevels);
+    }
+}
+
+internal static class ProbeChild
+{
+    /// <summary>How to start the built Maki.Api from the test output, or null when it is not there.</summary>
+    public static (string Executable, string[] Prefix)? Command()
+    {
+        var folder = AppContext.BaseDirectory;
+        var host = Path.Combine(folder, OperatingSystem.IsWindows() ? "Maki.Api.exe" : "Maki.Api");
+        if (File.Exists(host))
+        {
+            return (host, []);
+        }
+
+        var dll = Path.Combine(folder, "Maki.Api.dll");
+        return File.Exists(dll) && File.Exists(Path.Combine(folder, "Maki.Api.runtimeconfig.json"))
+            ? (Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet", [dll])
+            : null;
+    }
+}
+
+/// <summary>Skips when the built Maki.Api is not in the test output to start as the probe child.</summary>
+public sealed class ProbeChildFactAttribute : FactAttribute
+{
+    public ProbeChildFactAttribute()
+    {
+        if (ProbeChild.Command() is null)
+        {
+            Skip = "Maki.Api is not in the test output to start as a probe child.";
+        }
+    }
+}
+
+/// <summary>A probe child that loads OpenVINO: needs the libraries too, as <see cref="OpenVinoFactAttribute"/>.</summary>
+public sealed class ProbeChildOpenVinoFactAttribute : FactAttribute
+{
+    public ProbeChildOpenVinoFactAttribute()
+    {
+        if (OpenVinoTestGate.Skipped)
+        {
+            Skip = OpenVinoTestGate.Reason;
+        }
+        else if (ProbeChild.Command() is null)
+        {
+            Skip = "Maki.Api is not in the test output to start as a probe child.";
+        }
+    }
+
+    /// <summary>Skips where this process may not pin, even with <c>MAKI_REQUIRE_OPENVINO=1</c>.</summary>
+    public bool NeedsWholeMachine
+    {
+        get => field;
+        set
+        {
+            field = value;
+            if (value && Skip is null && !CpuTopology.MayPin)
+            {
+                Skip = "Pinning is only allowed on the whole machine: " + CpuTopology.Current.Detail + ".";
+            }
+        }
+    }
+}

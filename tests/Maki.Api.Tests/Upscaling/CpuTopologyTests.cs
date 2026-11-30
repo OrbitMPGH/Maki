@@ -241,4 +241,24 @@ public class CpuTopologyTests
     {
         Assert.InRange(CpuTopology.PhysicalCoresAvailable, 1, Environment.ProcessorCount);
     }
+
+    [Fact]
+    public void The_signature_names_the_cpu_the_usable_cpus_and_the_quota()
+    {
+        var all = CpuTopology.ParseCpuList("0-19");
+        const string cpuinfo = "processor\t: 0\nvendor_id\t: GenuineIntel\nmodel name\t: 13th Gen Intel(R) Core(TM) i5-14500\nflags\t: fpu\n";
+        var model = CpuTopology.ParseModelName(cpuinfo);
+
+        var whole = CpuTopology.Compute(all, all, cpu => I5_14500[cpu], new CpuTopology.CgroupQuota(true, null), model);
+        var sparse = CpuTopology.Compute(CpuTopology.ParseCpuList("0,2,4,6,8,10,12,14"), all, cpu => I5_14500[cpu],
+            new CpuTopology.CgroupQuota(true, null), model);
+        var quota = CpuTopology.Compute(all, all, cpu => I5_14500[cpu], new CpuTopology.CgroupQuota(true, 4), model);
+
+        Assert.Equal("13th Gen Intel(R) Core(TM) i5-14500 | 0-19 | max", whole.Signature);
+        Assert.Equal("13th Gen Intel(R) Core(TM) i5-14500 | 0,2,4,6,8,10,12,14 | max", sparse.Signature);
+        Assert.Equal("13th Gen Intel(R) Core(TM) i5-14500 | 0-19 | 4", quota.Signature);
+        Assert.Null(CpuTopology.ParseModelName("processor\t: 0\n"));
+        Assert.Equal("0-3,8,10-11", CpuTopology.FormatCpuList([11, 0, 1, 2, 3, 8, 10]));
+        Assert.NotEmpty(CpuTopology.Current.Signature);
+    }
 }

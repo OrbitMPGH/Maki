@@ -234,32 +234,30 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public void Without_the_whole_machine_models_stay_on_onnx_runtime_and_it_says_so_once()
+    public void Without_the_whole_machine_the_forced_engine_runs_unpinned()
     {
+        // Probing is off here (no state), so the forced engine trusts its first candidate; a sparse cpuset is
+        // the probe's job in a child process now, not a reason to stay off OpenVINO.
         var runtime = new OpenVinoRuntime(NullLogger<OpenVinoRuntime>.Instance, FakeLibraryFolder());
         var topology = new CpuTopology.Snapshot(4, false, "4 of 16 online CPUs allowed");
         var engines = new UpscaleEngines(runtime, _engineLog, "openvino", () => topology);
         var info = _catalog.Get(UpscaleModelId.Maki2x);
 
-        Assert.Same(EngineChoice.OnnxRuntime, engines.Choose(info, threads: 4));
-        Assert.Same(EngineChoice.OnnxRuntime, engines.Choose(info, threads: 4));
+        var sparse = engines.Choose(info, threads: 4);
+        topology = WholeMachine();
+        var whole = engines.Choose(info, threads: 4);
+
         if (OpenVinoRuntime.Shipped)
         {
-            var line = Assert.Single(_engineLog.Entries);
-            Assert.Equal(LogLevel.Information, line.Level);
-            Assert.Contains("4 of 16 online CPUs allowed", line.Message, StringComparison.Ordinal);
-
-            // A later reading with the whole machine (the snapshot is read again every minute) picks OpenVINO, pinned.
-            topology = WholeMachine();
-            var choice = engines.Choose(info, threads: 4);
-            Assert.Equal((UpscaleEngineKind.OpenVinoCpu, true), (choice.Kind, choice.Pinned));
-            Assert.Single(_engineLog.Entries);
+            Assert.Equal((UpscaleEngineKind.OpenVinoCpu, false), (sparse.Kind, sparse.Pinned));
+            Assert.Equal((UpscaleEngineKind.OpenVinoCpu, true), (whole.Kind, whole.Pinned));
         }
         else
         {
-            Assert.Empty(_engineLog.Entries);
+            Assert.Same(EngineChoice.OnnxRuntime, sparse);
         }
 
+        Assert.Empty(_engineLog.Entries);
         Assert.Equal(0, runtime.CoreRequests);
     }
 

@@ -39,6 +39,37 @@ public sealed class OpenVinoRuntime : IDisposable
     /// <summary>Shipped and its C library is in <see cref="Folder"/>. Loads nothing.</summary>
     internal bool Available => Shipped && File.Exists(Path.Combine(Folder, FileName));
 
+    /// <summary>
+    /// The shipped libraries' names and sizes, hashed, or <c>none</c>. Stored measurements are only valid for the
+    /// libraries they were taken with. Read from the folder, never by loading OpenVINO: the server does not load it
+    /// before a child process has run the configuration.
+    /// </summary>
+    internal string Identity => _identity ??= ReadIdentity();
+
+    private string? _identity;
+
+    private string ReadIdentity()
+    {
+        if (!Available)
+        {
+            return "none";
+        }
+
+        try
+        {
+            var files = Directory.GetFiles(Folder)
+                .Select(f => new FileInfo(f))
+                .OrderBy(f => f.Name, StringComparer.Ordinal)
+                .Select(f => $"{f.Name}:{f.Length}");
+            var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', files)));
+            return $"{FileName}#{Convert.ToHexStringLower(hash)[..16]}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"{FileName}#unreadable";
+        }
+    }
+
     /// <summary>Whether a core exists now. Tests only.</summary>
     internal bool HasCore
     {

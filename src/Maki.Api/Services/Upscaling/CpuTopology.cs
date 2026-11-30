@@ -45,7 +45,11 @@ internal static class CpuTopology
     /// <param name="PhysicalCores">Physical cores among the usable CPUs, capped by the quota.</param>
     /// <param name="MayPin">Every online CPU is allowed and there is no quota, both read.</param>
     /// <param name="Detail">What limits the process, for a log line.</param>
-    internal readonly record struct Snapshot(int PhysicalCores, bool MayPin, string Detail);
+    /// <param name="Signature">
+    /// The CPU model, the CPUs this process may use and its quota. Stored engine measurements are only valid
+    /// for the signature they were taken under.
+    /// </param>
+    internal readonly record struct Snapshot(int PhysicalCores, bool MayPin, string Detail, string Signature = "");
 
     /// <summary>A CPU quota in CPUs (null for none), or <see cref="Known"/> false when it could not be read.</summary>
     internal readonly record struct CgroupQuota(bool Known, double? Cpus)
@@ -289,7 +293,8 @@ internal static class CpuTopology
     /// Only CPUs both allowed and online are looked up, since an offline CPU has no topology to read.
     /// </summary>
     public static Snapshot Compute(
-        IReadOnlySet<int> allowed, IReadOnlySet<int> online, Func<int, (int Package, int Core)?> topologyOf, CgroupQuota quota)
+        IReadOnlySet<int> allowed, IReadOnlySet<int> online, Func<int, (int Package, int Core)?> topologyOf, CgroupQuota quota,
+        string? modelName = null)
     {
         var usable = allowed.Where(online.Contains).ToList();
         var topology = new Dictionary<int, (int, int)>();
@@ -306,7 +311,50 @@ internal static class CpuTopology
             : quota.Cpus is { } cpus ? string.Create(CultureInfo.InvariantCulture, $"a CPU quota of {cpus:0.##} CPUs")
             : !whole ? string.Create(CultureInfo.InvariantCulture, $"{usable.Count} of {online.Count} online CPUs allowed")
             : "the whole machine";
-        return new Snapshot(PhysicalCores(usable, topology, quota.Cpus), quota.Known && CanPin(allowed, online, quota.Cpus), detail);
+        return new Snapshot(PhysicalCores(usable, topology, quota.Cpus), quota.Known && CanPin(allowed, online, quota.Cpus), detail,
+            Signature(modelName, usable, quota));
+    }
+
+    /// <summary><c>model | cpus | quota</c>, such as <c>13th Gen Intel(R) Core(TM) i5-14500 | 0-19 | max</c>.</summary>
+    public static string Signature(string? modelName, IEnumerable<int> cpus, CgroupQuota quota) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{(string.IsNullOrWhiteSpace(modelName) ? "unknown" : modelName.Trim())} | {FormatCpuList(cpus)} | {(!quota.Known ? "unknown" : quota.Cpus is { } q ? q.ToString("0.##", CultureInfo.InvariantCulture) : "max")}");
+
+    /// <summary>The kernel's list form: <c>0-3,8,10-11</c>.</summary>
+    public static string FormatCpuList(IEnumerable<int> cpus)
+    {
+        var sorted = cpus.Distinct().Order().ToList();
+        var parts = new List<string>();
+        for (var i = 0; i < sorted.Count;)
+        {
+            var j = i;
+            while (j + 1 < sorted.Count && sorted[j + 1] == sorted[j] + 1)
+            {
+                j++;
+            }
+
+            parts.Add(i == j
+                ? sorted[i].ToString(CultureInfo.InvariantCulture)
+                : string.Create(CultureInfo.InvariantCulture, $"{sorted[i]}-{sorted[j]}"));
+            i = j + 1;
+        }
+
+        return string.Join(',', parts);
+    }
+
+    /// <summary>The first <c>model name</c> line of <c>/proc/cpuinfo</c>, or null.</summary>
+    public static string? ParseModelName(string cpuinfo)
+    {
+        foreach (var line in cpuinfo.Split('\n'))
+        {
+            var colon = line.IndexOf(':', StringComparison.Ordinal);
+            if (colon > 0 && line[..colon].Trim() == "model name")
+            {
+                return line[(colon + 1)..].Trim();
+            }
+        }
+
+        return null;
     }
 
     private static Snapshot Read()
@@ -329,7 +377,8 @@ internal static class CpuTopology
         }
 
         // OpenVINO trims the stream count itself with hyperthreading off, and Maki uses the effective value.
-        return new Snapshot(Environment.ProcessorCount, false, "its CPU topology could not be read");
+        return new Snapshot(Environment.ProcessorCount, false, "its CPU topology could not be read",
+            Signature(null, Enumerable.Range(0, Environment.ProcessorCount), CgroupQuota.Unknown));
     }
 
     private static Snapshot ReadLinux()
@@ -338,7 +387,8 @@ internal static class CpuTopology
             ?? throw new InvalidOperationException("No Cpus_allowed_list.");
         var online = ParseCpuList(File.ReadAllText("/sys/devices/system/cpu/online"));
         var quota = ReadCgroupQuota(ReadIfThere("/proc/self/cgroup"), ReadIfThere("/proc/self/mountinfo"), ReadIfThere);
-        return Compute(allowed, online, TopologyOf, quota);
+        var model = ReadIfThere("/proc/cpuinfo") is { } cpuinfo ? ParseModelName(cpuinfo) : null;
+        return Compute(allowed, online, TopologyOf, quota, model);
 
         static string? ReadIfThere(string path) => File.Exists(path) ? File.ReadAllText(path) : null;
 
@@ -390,9 +440,13 @@ internal static class CpuTopology
             }
 
             var whole = CanPin(allowed, online, quota: null);
+            var model = Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string
+                ?? Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER");
             return new Snapshot(Math.Max(1, cores), whole, whole
                 ? "the whole machine"
-                : string.Create(CultureInfo.InvariantCulture, $"{allowed.Count} of {online.Count} CPUs in its affinity"));
+                : string.Create(CultureInfo.InvariantCulture, $"{allowed.Count} of {online.Count} CPUs in its affinity"),
+                Signature(model, allowed.Where(online.Contains), new CgroupQuota(true, null)));
         }
         finally
         {

@@ -83,6 +83,9 @@ public sealed class OnnxPageUpscaler(
     /// <summary>Loads a model for any choice, over <see cref="UpscaleEngines"/>. Tests only.</summary>
     internal Func<UpscaleModelInfo, EngineChoice, string, TileModel>? LoadEngine { get; set; }
 
+    /// <summary>Where a model's file is, over the store. The probe child only.</summary>
+    internal Func<UpscaleModelInfo, string>? ModelPathOf { get; set; }
+
     /// <summary>Off fills only tiles whose whole context is flat, as before the all-snap skip. Tests only.</summary>
     internal bool SkipSnappedTiles { get; set; } = true;
 
@@ -116,6 +119,12 @@ public sealed class OnnxPageUpscaler(
             return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.ModelUnavailable));
         }
 
+        // A page someone waits for: a calibration running now stops, so it never competes with a reader.
+        if (!run.Narrow)
+        {
+            engines?.ForegroundPage();
+        }
+
         var (source, skip) = await ImageWorkGate.RunAsync(
             () => Task.FromResult(ImageCodec.DecodeForUpscale(page, preserveGrey: true)), ImageWorkGate.Weigh(page), ct);
         if (source is null)
@@ -128,24 +137,25 @@ public sealed class OnnxPageUpscaler(
         var luma = source.Bands == 1 || (grey && UpscalePixels.IsExactGrey(source.Pixels));
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         var threads = options.Threads;
+        var cpuEngine = options.CpuEngine;
         if (!grey && options.JpegXl && ImageCodec.FitsJpegXl(source.Width * info.OutputScale, source.Height * info.OutputScale)
             && (run.JpegXl?.Invoke() ?? true))
         {
-            return await StartStreamedAsync(source, info, threads, model, run, ct);
+            return await StartStreamedAsync(source, info, threads, cpuEngine, model, run, ct);
         }
 
-        return await StartWholeAsync(source, info, grey, luma, threads, options.JpegXl, model, run, ct);
+        return await StartWholeAsync(source, info, grey, luma, threads, cpuEngine, options.JpegXl, model, run, ct);
     }
 
     /// <summary>The tiles into one buffer for the whole page; <see cref="FinishAsync"/> colours and encodes it.</summary>
     private async Task<PendingUpscale> StartWholeAsync(
-        Raster source, UpscaleModelInfo info, bool grey, bool luma, int threads, bool jpegXl, UpscaleModelId model,
+        Raster source, UpscaleModelInfo info, bool grey, bool luma, int threads, string cpuEngine, bool jpegXl, UpscaleModelId model,
         UpscaleRun run, CancellationToken ct)
     {
         NativeStitchedPage stitched;
         try
         {
-            stitched = await Task.Run(() => RunNative(source, info, threads, luma, ct, run), ct);
+            stitched = await Task.Run(() => RunNative(source, info, threads, cpuEngine, luma, ct, run), ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -168,10 +178,12 @@ public sealed class OnnxPageUpscaler(
     /// <summary>
     /// A colour page that will be JPEG XL, encoded strip by strip while its tiles run, so the whole upscaled page
     /// never sits in one buffer. The finish waits for the strips the tiles completed last. A failed encode has no
-    /// pixels left to fall back on, so the page is run again whole, which can still fall back to WebP.
+    /// pixels left to fall back on, so the page is run again whole, which can still fall back to WebP. So is a page
+    /// whose engine failed, on the next engine.
     /// </summary>
     private async Task<PendingUpscale> StartStreamedAsync(
-        Raster source, UpscaleModelInfo info, int threads, UpscaleModelId model, UpscaleRun run, CancellationToken ct)
+        Raster source, UpscaleModelInfo info, int threads, string cpuEngine, UpscaleModelId model, UpscaleRun run,
+        CancellationToken ct)
     {
         var page = new StreamedJpegXlPage(source, info.OutputScale, _encoderSlot,
             () => run.NarrowNow ? UpscaleRun.NarrowWorkers(threads) : threads, HoldGate);
@@ -179,7 +191,7 @@ public sealed class OnnxPageUpscaler(
         page.StartEncode();
         try
         {
-            await Task.Run(() => RunInto(page, bands: 3, source, info, threads, run, ct), ct);
+            await Task.Run(() => RunInto(page, bands: 3, source, info, threads, cpuEngine, run, rerun: false, ct), ct);
         }
         catch (Exception ex)
         {
@@ -193,7 +205,12 @@ public sealed class OnnxPageUpscaler(
 
             if (EncodeFailure(page) is { } failed)
             {
-                return await RetryWholeAsync(source, info, threads, model, run, failed, ct);
+                return await RetryWholeAsync(source, info, threads, cpuEngine, model, run, failed, ct);
+            }
+
+            if (ex is EngineFailedException)
+            {
+                return await RetryWholeAsync(source, info, threads, cpuEngine, model, run, failure: null, ct);
             }
 
             if (ex is ModelLoadException)
@@ -209,23 +226,28 @@ public sealed class OnnxPageUpscaler(
         _ = page.Encoded.ContinueWith(_ => page.Dispose(), TaskScheduler.Default);
         if (EncodeFailure(page) is { } early)
         {
-            return await RetryWholeAsync(source, info, threads, model, run, early, ct);
+            return await RetryWholeAsync(source, info, threads, cpuEngine, model, run, early, ct);
         }
 
-        return new PendingUpscale(finish => FinishStreamedAsync(page, source, info, threads, model, run, finish));
+        return new PendingUpscale(finish => FinishStreamedAsync(page, source, info, threads, cpuEngine, model, run, finish));
     }
 
     /// <summary>The encode's own failure, or null when it has not failed or only stopped because the page did.</summary>
     private static Exception? EncodeFailure(StreamedJpegXlPage page) =>
         page.Encoded.IsFaulted && page.Encoded.Exception?.InnerException is { } ex and not OperationCanceledException ? ex : null;
 
+    /// <param name="failure">The encode's failure, logged; null when the engine failed, which logged itself.</param>
     private Task<PendingUpscale> RetryWholeAsync(
-        Raster source, UpscaleModelInfo info, int threads, UpscaleModelId model, UpscaleRun run, Exception failure,
-        CancellationToken ct)
+        Raster source, UpscaleModelInfo info, int threads, string cpuEngine, UpscaleModelId model, UpscaleRun run,
+        Exception? failure, CancellationToken ct)
     {
-        logger.LogInformation(failure, "Streaming a {Width}x{Height} page from {Model} into JPEG XL failed; upscaling it again whole",
-            source.Width, source.Height, model);
-        return StartWholeAsync(source, info, grey: false, luma: false, threads, jpegXl: true, model, run, ct);
+        if (failure is not null)
+        {
+            logger.LogInformation(failure, "Streaming a {Width}x{Height} page from {Model} into JPEG XL failed; upscaling it again whole",
+                source.Width, source.Height, model);
+        }
+
+        return StartWholeAsync(source, info, grey: false, luma: false, threads, cpuEngine, jpegXl: true, model, run, ct);
     }
 
     /// <remarks>
@@ -233,8 +255,8 @@ public sealed class OnnxPageUpscaler(
     /// page is: converting it here would store a second lossy generation under the name of a direct encode.
     /// </remarks>
     private async Task<UpscaleResult> FinishStreamedAsync(
-        StreamedJpegXlPage page, Raster source, UpscaleModelInfo info, int threads, UpscaleModelId model, UpscaleRun run,
-        CancellationToken ct)
+        StreamedJpegXlPage page, Raster source, UpscaleModelInfo info, int threads, string cpuEngine, UpscaleModelId model,
+        UpscaleRun run, CancellationToken ct)
     {
         UpscaledImage encoded;
         await using (ct.Register(() => page.Fail(new OperationCanceledException(ct))))
@@ -246,7 +268,7 @@ public sealed class OnnxPageUpscaler(
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 // The tiles run again in the finish, beside the next page's: rare enough not to matter.
-                var pending = await RetryWholeAsync(source, info, threads, model, run, ex, ct);
+                var pending = await RetryWholeAsync(source, info, threads, cpuEngine, model, run, ex, ct);
                 return await pending.FinishAsync(ct);
             }
         }
@@ -418,7 +440,7 @@ public sealed class OnnxPageUpscaler(
     /// (<see cref="UpscalePixels.IsExactGrey"/>), where it equals the colour pass and band average.
     /// </param>
     internal StitchedPage Run(Raster source, UpscaleModelInfo info, int threads, bool luma, CancellationToken ct,
-        UpscaleRun? run = null)
+        UpscaleRun? run = null, string? cpuEngine = null)
     {
         var scale = info.OutputScale;
         var width = source.Width * scale;
@@ -430,12 +452,12 @@ public sealed class OnnxPageUpscaler(
         }
 
         var page = new StitchedPage(new byte[width * height * bands], width, height, bands);
-        RunInto(page, bands, source, info, threads, run ?? UpscaleRun.Default, ct);
+        RunInto(page, bands, source, info, threads, cpuEngine, run ?? UpscaleRun.Default, rerun: true, ct);
         return page;
     }
 
-    private NativeStitchedPage RunNative(Raster source, UpscaleModelInfo info, int threads, bool luma, CancellationToken ct,
-        UpscaleRun run)
+    private NativeStitchedPage RunNative(Raster source, UpscaleModelInfo info, int threads, string cpuEngine, bool luma,
+        CancellationToken ct, UpscaleRun run)
     {
         var scale = info.OutputScale;
         var width = source.Width * scale;
@@ -450,7 +472,7 @@ public sealed class OnnxPageUpscaler(
         var page = new NativeStitchedPage(width, height, bands);
         try
         {
-            RunInto(page, bands, source, info, threads, run, ct);
+            RunInto(page, bands, source, info, threads, cpuEngine, run, rerun: true, ct);
             return page;
         }
         catch
@@ -460,18 +482,78 @@ public sealed class OnnxPageUpscaler(
         }
     }
 
+    /// <param name="rerun">
+    /// When the engine fails, run the page again on the next one into the same <paramref name="output"/>, which every
+    /// tile overwrites. Off for a streamed page, whose strips may be encoded already: it throws
+    /// <see cref="EngineFailedException"/> and the caller runs it again whole.
+    /// </param>
     private void RunInto(
-        IStitchTarget output, int bands, Raster source, UpscaleModelInfo info, int threads, UpscaleRun run, CancellationToken ct)
+        IStitchTarget output, int bands, Raster source, UpscaleModelInfo info, int threads, string? cpuEngine, UpscaleRun run,
+        bool rerun, CancellationToken ct)
     {
-        var loaded = Acquire(info, threads);
-        try
+        while (true)
         {
-            RunTiles(loaded, source, info, threads, output, bands, run, ct);
+            var choice = ChooseEngine?.Invoke(info) ?? engines?.Choose(info, threads, cpuEngine) ?? EngineChoice.OnnxRuntime;
+            LoadedModel loaded;
+            try
+            {
+                loaded = Acquire(info, choice);
+            }
+            catch (ModelLoadException ex) when (EngineFailed(info, choice, ex.InnerException!, null))
+            {
+                if (rerun)
+                {
+                    continue;
+                }
+
+                throw new EngineFailedException(ex.InnerException!);
+            }
+
+            try
+            {
+                RunTiles(loaded, source, info, threads, output, bands, run, ct);
+                engines?.PageDone(info, choice);
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && EngineFailed(info, choice, ex, loaded))
+            {
+                if (!rerun)
+                {
+                    throw new EngineFailedException(ex);
+                }
+            }
+            finally
+            {
+                Release(loaded);
+            }
         }
-        finally
+    }
+
+    /// <summary>
+    /// Whether the engine, not the page or the model, failed: <see cref="UpscaleEngines.Failed"/> then marks the
+    /// configuration so the next choice skips it, and a loaded model is retired. Never with a forced choice, which
+    /// would choose the same engine again.
+    /// </summary>
+    private bool EngineFailed(UpscaleModelInfo info, EngineChoice choice, Exception error, LoadedModel? loaded)
+    {
+        if (ChooseEngine is not null || engines is null || !engines.Failed(info, choice, error))
         {
-            Release(loaded);
+            return false;
         }
+
+        if (loaded is not null)
+        {
+            lock (_gate)
+            {
+                if (_sessions.TryGetValue((info.Id, choice.Kind), out var current) && current == loaded)
+                {
+                    _sessions.Remove((info.Id, choice.Kind));
+                    loaded.Retired = true;
+                }
+            }
+        }
+
+        return true;
     }
 
     private void RunTiles(
@@ -859,9 +941,8 @@ public sealed class OnnxPageUpscaler(
         }
     }
 
-    private LoadedModel Acquire(UpscaleModelInfo info, int threads)
+    private LoadedModel Acquire(UpscaleModelInfo info, EngineChoice choice)
     {
-        var choice = ChooseEngine?.Invoke(info) ?? engines?.Choose(info, threads) ?? EngineChoice.OnnxRuntime;
         lock (_gate)
         {
             if (_sessions.TryGetValue((info.Id, choice.Kind), out var loaded) && loaded.Choice != choice)
@@ -915,7 +996,12 @@ public sealed class OnnxPageUpscaler(
     {
         try
         {
-            var path = store.PathOf(info.Id);
+            var path = ModelPathOf?.Invoke(info) ?? store.PathOf(info.Id);
+            if (choice.Kind != UpscaleEngineKind.OnnxCpu)
+            {
+                engines?.Loading(info, choice);
+            }
+
             var model = LoadEngine is not null ? LoadEngine(info, choice, path)
                 : choice.Kind == UpscaleEngineKind.OnnxCpu ? OnnxTileModel.Load(path, info.InputName)
                 : (engines ?? throw new InvalidOperationException($"No loader for the {choice.Kind} engine.")).Load(info, choice, path);
@@ -1018,6 +1104,9 @@ public sealed class OnnxPageUpscaler(
     }
 
     private sealed class ModelLoadException(Exception inner) : Exception(inner.Message, inner);
+
+    /// <summary>A streamed page's engine failed and was marked; the page runs again whole on the next engine.</summary>
+    private sealed class EngineFailedException(Exception inner) : Exception(inner.Message, inner);
 
     private sealed class LoadedModel(TileModel model, EngineChoice choice)
     {
