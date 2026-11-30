@@ -104,6 +104,10 @@ if ! "$DOCKER" image inspect "$IMAGE" >/dev/null 2>&1; then
   preflight || exit 1
 fi
 
+# nice wraps the image's own entrypoint, so its PUID and render-group handling still runs.
+mapfile -t ENTRY < <("$DOCKER" image inspect -f '{{range .Config.Entrypoint}}{{println .}}{{end}}' "$IMAGE" | sed '/^$/d')
+[ "${#ENTRY[@]}" -gt 0 ] || ENTRY=(/entrypoint.sh)
+
 mkdir -p "$STATE" "$OUT" || exit 1
 {
   echo "image: $IMAGE ($("$DOCKER" image inspect -f '{{.Id}}' "$IMAGE" 2>/dev/null))"
@@ -139,9 +143,7 @@ run_container() {
 
   "$DOCKER" rm -f "$NAME" >/dev/null 2>&1
   rm -f "$OUT/watchdog.txt"
-  # nice wraps the image's own entrypoint, so the PUID and render-group handling still runs.
-  if ! "$DOCKER" run -d "${args[@]}" --entrypoint /usr/bin/nice "$IMAGE" -n 10 /usr/bin/tini -- /entrypoint.sh \
-      --upscale-check "$@" >/dev/null; then
+  if ! "$DOCKER" run -d "${args[@]}" --entrypoint /usr/bin/nice "$IMAGE" -n 10 "${ENTRY[@]}" --upscale-check "$@" >/dev/null; then
     echo "could not start the container" | tee "$log"
     return 125
   fi
@@ -196,8 +198,10 @@ run_container() {
   return "${code:-1}"
 }
 
+FAILED=0
 record() {
   local label="$1" code="$2" seconds="$3" note=""
+  [ "$code" = 0 ] || FAILED=1
   [ "$code" = 137 ] && note=" (killed: the watchdog or the ${MEM} memory cap; see $label.log)"
   echo "$(date +%H:%M:%S) $label exit $code after ${seconds}s$note" | tee -a "$STATUS"
 }
@@ -251,3 +255,4 @@ cat "$STATUS"
 echo
 echo "Results: $TAR"
 echo "Send that file back."
+exit "$FAILED"
