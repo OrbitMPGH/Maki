@@ -11,29 +11,20 @@ namespace Maki.Api.Services.Upscaling;
 internal enum UpscaleEngineKind
 {
     OnnxCpu,
-    OpenVinoCpu,
     OpenVinoGpu,
 }
 
 /// <summary>What a page needs to know to plan and run its tiles on one engine.</summary>
-/// <param name="Device">"CPU", or an OpenVINO GPU device such as "GPU.1"; empty for ONNX Runtime.</param>
-/// <param name="DeviceName">For logs and the UI: "CPU" or the GPU's full name.</param>
 /// <param name="SquareContext">Every page uses the full <c>TileSize + 2 * pad</c> square context.</param>
-/// <param name="Streams">OpenVINO CPU: the requested stream count; else 0.</param>
-/// <param name="Pinned">OpenVINO CPU only.</param>
-/// <param name="InFlight">OpenVINO GPU: tiles on the device at once; else 0, one per worker.</param>
+/// <param name="InFlight">GPU: tiles on the device at once; else 0, one per worker.</param>
 internal sealed record EngineChoice(
     UpscaleEngineKind Kind,
-    string Device,
     string DeviceName,
     int TileSize,
     bool SquareContext,
-    int Streams,
-    bool Pinned,
     int InFlight)
 {
-    public static readonly EngineChoice OnnxRuntime =
-        new(UpscaleEngineKind.OnnxCpu, "", "CPU", UpscaleTiling.TileSize, false, 0, false, 0);
+    public static readonly EngineChoice OnnxRuntime = new(UpscaleEngineKind.OnnxCpu, "CPU", UpscaleTiling.TileSize, false, 0);
 }
 
 /// <summary>One loaded model on one engine.</summary>
@@ -54,18 +45,13 @@ internal abstract class TileModel : IDisposable
     /// </summary>
     public abstract TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers);
 
-    /// <summary>Frees what a burst left behind and can be rebuilt cheaply.</summary>
-    public virtual void ReleaseWorkingMemory()
-    {
-    }
-
     public abstract void Dispose();
 }
 
 /// <summary>One page's use of a <see cref="TileModel"/>, at the page's one context shape.</summary>
 internal abstract class TilePage : IDisposable
 {
-    /// <summary>How many tiles this page may infer at once.</summary>
+    /// <summary>How many tiles this page may infer at once, at least 1.</summary>
     public abstract int Concurrency { get; }
 
     public abstract TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop);
@@ -350,16 +336,34 @@ internal sealed class OnnxTileModel : TileModel
             _model = model;
             long[] inputShape = [1, 3, buffers.ContextHeight, buffers.ContextWidth];
             long[] outputShape = [1, 3, buffers.ResultHeight, buffers.ResultWidth];
-            _input = buffers.HalfInput is not null
-                ? OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.HalfInput.AsMemory(0, buffers.InputLength), inputShape)
-                : OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.FloatInput.AsMemory(0, buffers.InputLength), inputShape);
-            _output = buffers.HalfOutput is not null
-                ? OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.HalfOutput.AsMemory(0, buffers.OutputLength), outputShape)
-                : OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.FloatOutput.AsMemory(0, buffers.OutputLength), outputShape);
-            _binding = model._session.CreateIoBinding();
-            _binding.BindInput(model._inputName, _input);
-            _binding.BindOutput(model._outputName, _output);
-            _terminate = stop.Register(() => _runOptions.Terminate = true);
+            OrtValue? input = null;
+            OrtValue? output = null;
+            OrtIoBinding? binding = null;
+            try
+            {
+                input = buffers.HalfInput is not null
+                    ? OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.HalfInput.AsMemory(0, buffers.InputLength), inputShape)
+                    : OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.FloatInput.AsMemory(0, buffers.InputLength), inputShape);
+                output = buffers.HalfOutput is not null
+                    ? OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.HalfOutput.AsMemory(0, buffers.OutputLength), outputShape)
+                    : OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, buffers.FloatOutput.AsMemory(0, buffers.OutputLength), outputShape);
+                binding = model._session.CreateIoBinding();
+                binding.BindInput(model._inputName, input);
+                binding.BindOutput(model._outputName, output);
+                _terminate = stop.Register(() => _runOptions.Terminate = true);
+            }
+            catch
+            {
+                binding?.Dispose();
+                input?.Dispose();
+                output?.Dispose();
+                _runOptions.Dispose();
+                throw;
+            }
+
+            _input = input;
+            _output = output;
+            _binding = binding;
         }
 
         public override void Run(CancellationToken ct)

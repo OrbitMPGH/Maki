@@ -30,8 +30,7 @@ public class TileConformanceTests : IDisposable
         Gpu,
     }
 
-    private static readonly EngineChoice GpuChoice = new(
-        UpscaleEngineKind.OpenVinoGpu, "GPU.test", "Test GPU", UpscaleTiling.GpuTileSize, false, 0, false, 2);
+    private static readonly EngineChoice GpuChoice = new(UpscaleEngineKind.OpenVinoGpu, "Test GPU", UpscaleTiling.GpuTileSize, false, 2);
 
     private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-conformance-" + Guid.NewGuid().ToString("N"));
     private readonly FakeAppSettings _settings = new FakeAppSettings().Set(SettingKeys.UpscalingThreads, "3");
@@ -43,7 +42,7 @@ public class TileConformanceTests : IDisposable
     {
         var data = new TheoryData<string, Plan, int, int, int>();
         (int, int)[] sizes = [(1, 1), (3, 300), (255, 257), (256, 256), (257, 255), (300, 513), (784, 1145)];
-        foreach (var fixture in new[] { "identity-2x-crop12.onnx", "identity-2x-fp16.onnx" })
+        foreach (var fixture in new[] { "identity-2x-crop12.onnx", "identity-2x-fp16.onnx", "identity-4x.onnx" })
         foreach (var plan in Enum.GetValues<Plan>())
         foreach (var (width, height) in sizes)
         foreach (var bands in new[] { 3, 1 })
@@ -58,7 +57,7 @@ public class TileConformanceTests : IDisposable
     [MemberData(nameof(FixturePages))]
     public void A_fixture_model_matches_the_reference_on_every_plan(string fixture, Plan plan, int width, int height, int bands)
     {
-        var id = fixture.Contains("crop12", StringComparison.Ordinal) ? UpscaleModelId.Maki2x : UpscaleModelId.SpanS;
+        var id = FixtureModel(fixture);
         using var upscaler = NewUpscaler(id, plan, fixture);
         var source = Page(width, height, bands);
 
@@ -108,7 +107,7 @@ public class TileConformanceTests : IDisposable
     [Fact]
     public void A_gpu_page_runs_a_few_host_workers_and_two_tiles_on_the_device_at_once()
     {
-        var probe = new GpuProbe();
+        var probe = new GpuProbe { HoldForPair = true };
         using var upscaler = NewUpscaler(UpscaleModelId.Maki2x, Plan.Gpu, "identity-2x-crop12.onnx", probe);
         var workers = 0;
         upscaler.WorkerStarted = _ => workers++;
@@ -119,19 +118,30 @@ public class TileConformanceTests : IDisposable
         Assert.Equal(2, probe.MostInFlight);
     }
 
+    public static TheoryData<string?, string, int, Plan> SnapCases()
+    {
+        var data = new TheoryData<string?, string, int, Plan>();
+        foreach (var (fixture, model) in new (string?, string)[]
+                 {
+                     ("identity-2x-crop12.onnx", "maki-2x"), ("identity-4x.onnx", "realesrgan-av3"), (null, "maki-2x"), (null, "maki-2x-hq"),
+                 })
+        foreach (var bands in new[] { 3, 1 })
+        foreach (var plan in Enum.GetValues<Plan>())
+        {
+            data.Add(fixture, model, bands, plan);
+        }
+
+        return data;
+    }
+
     [Theory]
-    [InlineData("identity-2x-crop12.onnx", "maki-2x", 3)]
-    [InlineData("identity-2x-crop12.onnx", "maki-2x", 1)]
-    [InlineData(null, "maki-2x", 3)]
-    [InlineData(null, "maki-2x", 1)]
-    [InlineData(null, "maki-2x-hq", 3)]
-    [InlineData(null, "maki-2x-hq", 1)]
-    public void Tiles_snap_would_overwrite_are_filled_and_give_the_same_pixels(string? fixture, string model, int bands)
+    [MemberData(nameof(SnapCases))]
+    public void Tiles_snap_would_overwrite_are_filled_and_give_the_same_pixels(string? fixture, string model, int bands, Plan plan)
     {
         var id = UpscaleModelId.Parse(model);
         var info = _catalog.Get(id);
         var source = Panel(border: 255, bands);
-        using var upscaler = NewUpscaler(id, Plan.Cpu, fixture);
+        using var upscaler = NewUpscaler(id, plan, fixture);
         var skipped = 0;
         upscaler.TileSkipped = _ => Interlocked.Increment(ref skipped);
 
@@ -143,7 +153,93 @@ public class TileConformanceTests : IDisposable
         var after = upscaler.Run(source, info, threads: 3, luma: bands == 1, CancellationToken.None);
 
         Assert.Equal(before.Pixels, after.Pixels);
-        Assert.True(skipped > skippedBefore, $"{skipped} tiles skipped with the snap check, {skippedBefore} without.");
+        Assert.Equal(Reference(info, plan, source, ModelPath(id, fixture)), after.Pixels);
+        // No 256 px tile of this page lies wholly inside the border or the panel.
+        Assert.True(plan == Plan.Gpu ? skipped == skippedBefore : skipped > skippedBefore,
+            $"{skipped} tiles skipped with the snap check, {skippedBefore} without.");
+    }
+
+    [Fact]
+    public void A_cpu_page_that_allows_fewer_tiles_at_once_caps_its_workers_through_a_widen()
+    {
+        CappedModel? capped = null;
+        using var upscaler = NewUpscaler(UpscaleModelId.Maki2x, Plan.Cpu, "identity-2x-crop12.onnx");
+        upscaler.ChooseEngine = _ => EngineChoice.OnnxRuntime;
+        upscaler.LoadEngine = (model, _, path) => capped = new CappedModel(OnnxTileModel.Load(path, model.InputName), concurrency: 3);
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var source = Page(900, 1300, 3);
+        var workers = 0;
+        upscaler.WorkerStarted = _ => Interlocked.Increment(ref workers);
+
+        var full = upscaler.Run(source, info, threads: 8, luma: false, CancellationToken.None);
+        Assert.Equal((8, 3, 0), (capped!.Requested, workers, capped.LiveAtDispose));
+
+        workers = 0;
+        var beforeWiden = -1;
+        using var widen = new CancellationTokenSource();
+        upscaler.TileCompleted = _ =>
+        {
+            if (!widen.IsCancellationRequested)
+            {
+                beforeWiden = Volatile.Read(ref workers);
+                widen.Cancel();
+            }
+        };
+        var widened = upscaler.Run(source, info, threads: 4, luma: false, CancellationToken.None,
+            new UpscaleRun { Narrow = true, Widen = widen.Token });
+
+        Assert.InRange(beforeWiden, 1, 2);
+        Assert.Equal((4, 3, 0), (capped.Requested, workers, capped.LiveAtDispose));
+        Assert.Equal(full.Pixels, widened.Pixels);
+        Assert.Equal(Reference(info, Plan.Cpu, source, ModelPath(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx")), full.Pixels);
+    }
+
+    [Fact]
+    public void A_model_on_two_engines_is_released_on_both_and_reloaded_when_its_choice_changes()
+    {
+        var id = UpscaleModelId.Maki2x;
+        var info = _catalog.Get(id);
+        var source = Page(300, 513, 3);
+        var choice = EngineChoice.OnnxRuntime;
+        var loaded = new List<TrackedModel>();
+        using var upscaler = NewUpscaler(id, Plan.Cpu, "identity-2x-crop12.onnx");
+        upscaler.ChooseEngine = _ => choice;
+        upscaler.LoadEngine = (model, picked, path) =>
+        {
+            var inner = OnnxTileModel.Load(path, model.InputName);
+            var tracked = new TrackedModel(
+                picked.Kind == UpscaleEngineKind.OpenVinoGpu ? new GpuLikeModel(inner, picked.InFlight, new GpuProbe()) : inner);
+            lock (loaded)
+            {
+                loaded.Add(tracked);
+            }
+
+            return tracked;
+        };
+
+        upscaler.Run(source, info, threads: 3, luma: false, CancellationToken.None);
+        choice = GpuChoice;
+        upscaler.Run(source, info, threads: 3, luma: false, CancellationToken.None);
+        Assert.Equal([false, false], loaded.Select(m => m.Disposed));
+
+        choice = GpuChoice with { InFlight = 1 };
+        upscaler.Run(source, info, threads: 3, luma: false, CancellationToken.None);
+        Assert.Equal([false, true, false], loaded.Select(m => m.Disposed));
+
+        var disposedDuringRun = true;
+        upscaler.TileCompleted = _ =>
+        {
+            if (upscaler.IsLoaded(id))
+            {
+                upscaler.ReleaseModel(id);
+                disposedDuringRun = loaded[2].Disposed;
+            }
+        };
+        upscaler.Run(source, info, threads: 3, luma: false, CancellationToken.None);
+
+        Assert.False(disposedDuringRun);
+        Assert.False(upscaler.IsLoaded(id));
+        Assert.All(loaded, m => Assert.True(m.Disposed));
     }
 
     [Fact]
@@ -201,6 +297,11 @@ public class TileConformanceTests : IDisposable
         return upscaler;
     }
 
+    private static UpscaleModelId FixtureModel(string fixture) =>
+        fixture.Contains("crop12", StringComparison.Ordinal) ? UpscaleModelId.Maki2x
+        : fixture.Contains("4x", StringComparison.Ordinal) ? UpscaleModelId.RealEsrganAv3
+        : UpscaleModelId.SpanS;
+
     private string ModelPath(UpscaleModelId id, string? fixture) =>
         fixture is null
             ? Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, _catalog.Get(id).FileName)
@@ -234,7 +335,7 @@ public class TileConformanceTests : IDisposable
         var bands = source.Bands == 1 ? 1 : 3;
         var width = source.Width * scale;
         var page = new OnnxPageUpscaler.StitchedPage(new byte[width * source.Height * scale * bands], width, source.Height * scale, bands);
-        var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: 4,
+        var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
             tile: plan == Plan.Gpu ? UpscaleTiling.GpuTileSize : UpscaleTiling.TileSize, square: plan == Plan.Square);
         using var runOptions = new RunOptions();
         foreach (var tile in tiles)
@@ -258,10 +359,21 @@ public class TileConformanceTests : IDisposable
                 : OrtValue.CreateTensorValueFromMemory(input, [1, 3, h, w]);
             using var results = session.Run(runOptions, [info.InputName], [tensor], [output]);
             var resultWidth = (w - 2 * crop) * info.ModelScale;
-            var plane = resultWidth * (h - 2 * crop) * info.ModelScale;
+            var resultHeight = (h - 2 * crop) * info.ModelScale;
+            var plane = resultWidth * resultHeight;
             var values = results[0].GetTensorTypeAndShape().ElementDataType == TensorElementType.Float16
                 ? MemoryMarshal.Cast<Float16, Half>(results[0].GetTensorDataAsSpan<Float16>()).ToArray().Select(v => (float)v).ToArray()
                 : results[0].GetTensorDataAsSpan<float>().ToArray();
+            var rgb = new byte[plane * 3];
+            for (var i = 0; i < plane; i++)
+            {
+                (rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) = (ToByte(values[i]), ToByte(values[plane + i]), ToByte(values[2 * plane + i]));
+            }
+
+            if (info.ModelScale != scale)
+            {
+                (rgb, resultWidth, _) = ImageCodec.ResizeRgb(rgb, resultWidth, resultHeight, (double)scale / info.ModelScale);
+            }
 
             var offset = (tile.Pad - crop) * scale;
             for (var y = 0; y < tile.Height * scale; y++)
@@ -269,8 +381,8 @@ public class TileConformanceTests : IDisposable
                 var row = page.Row(tile.Y * scale + y);
                 for (var x = 0; x < tile.Width * scale; x++)
                 {
-                    var s = (offset + y) * resultWidth + offset + x;
-                    var (r, g, b) = (ToByte(values[s]), ToByte(values[plane + s]), ToByte(values[2 * plane + s]));
+                    var s = ((offset + y) * resultWidth + offset + x) * 3;
+                    var (r, g, b) = (rgb[s], rgb[s + 1], rgb[s + 2]);
                     var o = (tile.X * scale + x) * bands;
                     if (bands == 1)
                     {
@@ -350,6 +462,7 @@ public class TileConformanceTests : IDisposable
 
     private sealed class GpuProbe
     {
+        private readonly ManualResetEventSlim _paired = new();
         private int _inFlight;
         private int _most;
 
@@ -357,12 +470,24 @@ public class TileConformanceTests : IDisposable
 
         public int MostInFlight => _most;
 
-        public void Enter()
+        /// <summary>The first tile on the device waits for a second, so two in flight never depends on timing.</summary>
+        public bool HoldForPair { get; init; }
+
+        public void Enter(CancellationToken ct)
         {
             var now = Interlocked.Increment(ref _inFlight);
             int seen;
             while (now > (seen = _most) && Interlocked.CompareExchange(ref _most, now, seen) != seen)
             {
+            }
+
+            if (now >= 2)
+            {
+                _paired.Set();
+            }
+            else if (HoldForPair)
+            {
+                _paired.Wait(TimeSpan.FromSeconds(10), ct);
             }
         }
 
@@ -411,10 +536,9 @@ public class TileConformanceTests : IDisposable
         public override void Run(CancellationToken ct)
         {
             gate.Wait(ct);
-            probe.Enter();
             try
             {
-                Thread.Sleep(1);
+                probe.Enter(ct);
                 inner.Run(ct);
             }
             finally
@@ -425,5 +549,75 @@ public class TileConformanceTests : IDisposable
         }
 
         public override void Dispose() => inner.Dispose();
+    }
+
+    /// <summary>ONNX Runtime on a page that allows fewer tiles at once than it was asked for, counting live runners.</summary>
+    private sealed class CappedModel(OnnxTileModel inner, int concurrency) : TileModel
+    {
+        private int _live;
+
+        public int Requested { get; private set; }
+
+        public int LiveAtDispose { get; private set; } = -1;
+
+        public override UpscaleEngineKind Kind => UpscaleEngineKind.OnnxCpu;
+        public override int ContextCrop => inner.ContextCrop;
+        public override bool HalfInput => inner.HalfInput;
+        public override bool HalfOutput => inner.HalfOutput;
+
+        public override TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers)
+        {
+            Requested = workers;
+            return new Page(this, inner.Prepare(contextWidth, contextHeight, modelScale, workers), Math.Min(workers, concurrency));
+        }
+
+        public override void Dispose() => inner.Dispose();
+
+        private sealed class Page(CappedModel owner, TilePage page, int concurrency) : TilePage
+        {
+            public override int Concurrency => concurrency;
+
+            public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop)
+            {
+                Interlocked.Increment(ref owner._live);
+                return new Runner(owner, page.CreateRunner(buffers, stop));
+            }
+
+            public override void Dispose()
+            {
+                owner.LiveAtDispose = Volatile.Read(ref owner._live);
+                page.Dispose();
+            }
+        }
+
+        private sealed class Runner(CappedModel owner, TileRunner runner) : TileRunner
+        {
+            public override void Run(CancellationToken ct) => runner.Run(ct);
+
+            public override void Dispose()
+            {
+                runner.Dispose();
+                Interlocked.Decrement(ref owner._live);
+            }
+        }
+    }
+
+    private sealed class TrackedModel(TileModel inner) : TileModel
+    {
+        public bool Disposed { get; private set; }
+
+        public override UpscaleEngineKind Kind => inner.Kind;
+        public override int ContextCrop => inner.ContextCrop;
+        public override bool HalfInput => inner.HalfInput;
+        public override bool HalfOutput => inner.HalfOutput;
+
+        public override TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers) =>
+            inner.Prepare(contextWidth, contextHeight, modelScale, workers);
+
+        public override void Dispose()
+        {
+            Disposed = true;
+            inner.Dispose();
+        }
     }
 }

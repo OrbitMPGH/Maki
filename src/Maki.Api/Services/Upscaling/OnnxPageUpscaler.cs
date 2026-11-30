@@ -439,6 +439,7 @@ public sealed class OnnxPageUpscaler(
         var inferred = 0;
         for (var i = 0; i < tiles.Count; i++)
         {
+            ct.ThrowIfCancellationRequested();
             if (FlatValue(source, tiles[i]) is { } flat && KeepsFlat(info, flat))
             {
                 flats[i] = flat;
@@ -487,12 +488,13 @@ public sealed class OnnxPageUpscaler(
             return;
         }
 
+        ct.ThrowIfCancellationRequested();
         var contextWidth = tiles[0].ContextWidth;
         var contextHeight = tiles[0].ContextHeight;
         using var page = model.Prepare(contextWidth, contextHeight, info.ModelScale, full);
         if (!gpu)
         {
-            full = Math.Min(full, page.Concurrency);
+            full = Math.Max(1, Math.Min(full, page.Concurrency));
         }
 
         var workers = run.NarrowNow ? Math.Min(full, UpscaleRun.NarrowWorkers(threads)) : full;
@@ -582,7 +584,8 @@ public sealed class OnnxPageUpscaler(
 
     /// <summary>
     /// Host workers for a GPU page: each fills, reads and stitches its own tile while the device runs
-    /// another, so 2 to 4 of them keep it fed, bounded by their buffers inside <see cref="GpuHostBudgetBytes"/>.
+    /// another, so up to 4 of them keep it fed, no more than <paramref name="threads"/> and bounded by their
+    /// buffers inside <see cref="GpuHostBudgetBytes"/>.
     /// </summary>
     internal static int GpuHostWorkers(int threads, UpscaleTile tile, UpscaleModelInfo info, int crop)
     {
@@ -590,7 +593,7 @@ public sealed class OnnxPageUpscaler(
         var result = (long)(tile.ContextWidth - 2 * crop) * (tile.ContextHeight - 2 * crop) * 3 * info.ModelScale * info.ModelScale;
         var resized = info.ModelScale == info.OutputScale ? 0 : input * info.OutputScale * info.OutputScale;
         var perWorker = input * sizeof(float) + result * (sizeof(float) + 1) + resized;
-        return (int)Math.Min(Math.Clamp(threads, 2, 4), Math.Max(1, GpuHostBudgetBytes / perWorker));
+        return (int)Math.Min(Math.Clamp(threads, 1, 4), Math.Max(1, GpuHostBudgetBytes / perWorker));
     }
 
     private static void RunTile(
@@ -811,7 +814,14 @@ public sealed class OnnxPageUpscaler(
         var choice = ChooseEngine?.Invoke(info) ?? EngineChoice.OnnxRuntime;
         lock (_gate)
         {
-            if (!_sessions.TryGetValue((info.Id, choice.Kind), out var loaded))
+            if (_sessions.TryGetValue((info.Id, choice.Kind), out var loaded) && loaded.Choice != choice)
+            {
+                _sessions.Remove((info.Id, choice.Kind));
+                Retire(loaded);
+                loaded = null;
+            }
+
+            if (loaded is null)
             {
                 loaded = new LoadedModel(Load(info, choice), choice);
                 _sessions[(info.Id, choice.Kind)] = loaded;
@@ -852,7 +862,8 @@ public sealed class OnnxPageUpscaler(
             var model = choice.Kind == UpscaleEngineKind.OnnxCpu && LoadEngine is null
                 ? OnnxTileModel.Load(path, info.InputName)
                 : (LoadEngine ?? throw new InvalidOperationException($"No loader for the {choice.Kind} engine."))(info, choice, path);
-            logger.LogInformation("Loaded upscale model {Model} ({Type})", info.Id, model.HalfInput ? "Float16" : "Float");
+            logger.LogInformation("Loaded upscale model {Model} ({Type}) on {Engine} ({Device})",
+                info.Id, model.HalfInput ? "Float16" : "Float", choice.Kind, choice.DeviceName);
             return model;
         }
         catch (Exception ex)
