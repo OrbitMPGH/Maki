@@ -163,7 +163,7 @@ public class HostStartupTests : IDisposable
         string[] notSources =
         [
             "anilist-reviews", "coread-graph", "custom-source-repositories", "ease-table", "embedding-model", "feel-vectors", "flaresolverr",
-            "github-release-page", "github-releases", "headless-browser", "indexer-download", "jackett", "kavita",
+            "github-release-page", "github-releases", "headless-browser", "indexer-download", "intel-gpu-runtime", "jackett", "kavita",
             "kitsu-reactions", "mal-web", "mangabaka-dump", "notifications", "page-share", "prebuilt-index", "prowlarr",
             "reader-cohorts", "reco-graph", "scrobble", "suwayomi", "suwayomi-pages", "taste-vectors", "upscale-models", "webpush",
         ];

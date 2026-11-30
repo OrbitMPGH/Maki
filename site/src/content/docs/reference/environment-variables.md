@@ -43,6 +43,17 @@ In the timer and cache variables below, a value that is not a whole number or is
 | Variable | Default | What it does |
 |---|---|---|
 | `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO. `openvino` runs Maki 2x and Maki 2x HQ on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
+| `MAKI_UPSCALE_GPU` | Unset | `0` never looks for or uses an Intel GPU and never downloads Intel's GPU runtime. The GPU engine is not in this version yet, so Maki does not use a GPU either way for now. |
+| `MAKI_GPU_RUNTIME_DIR` | Unset | A folder that already holds Intel's GPU runtime: `lib/libigdrcl.so` and the libraries beside it. Maki uses it as it is, never writes to it, and downloads nothing. For servers without internet access and for config volumes mounted `noexec`, which cannot load libraries. |
+
+The GPU engine needs Intel's OpenCL runtime, which is not in the image. Maki downloads the latest release from Intel's GitHub releases, about 112 MB: `intel/compute-runtime` and the `intel/intel-graphics-compiler` release it names. It checks every file against the SHA-256 Intel publishes with the release and unpacks it into `gpu-runtime/intel/<version>/` in the config folder, about 430 MB. A host or derived image with Intel's `intel-opencl-icd` installed needs no download.
+
+For a server without internet access, put these four packages in `gpu-runtime/offline/` in the config folder:
+
+- `intel-opencl-icd_<version>_amd64.deb` and `libigdgmm12_<version>_amd64.deb` from the compute-runtime release
+- `intel-igc-core-2_<version>_amd64.deb` and `intel-igc-opencl-2_<version>_amd64.deb` from the graphics compiler release
+
+Beside them, add a `SHA256SUMS` file with one line per package in `sha256sum` format. The compute-runtime release's `ww*.sum` file and the checksum list on the graphics compiler release page have these lines. When Maki can reach GitHub, it checks the packages against Intel's lists instead, and uses them only when they are the latest release. When it cannot, it checks them against `SHA256SUMS` and uses them unless the last release it saw on GitHub is newer.
 
 ## Embeddings
 
