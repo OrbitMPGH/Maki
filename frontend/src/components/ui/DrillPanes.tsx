@@ -1,4 +1,5 @@
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { useReduceMotion } from '../../lib/a11yPrefs'
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { DUR, EASE, paced } from '../../lib/motion'
 
@@ -67,7 +68,7 @@ export function DrillPanes({
   easeHeight?: boolean
   children: ReactNode
 }) {
-  const reduce = useReducedMotion() ?? false
+  const reduce = useReduceMotion()
   const [last, setLast] = useState({ page, depth, dir: 1 })
   if (last.page !== page) setLast({ page, depth, dir: depth >= last.depth ? 1 : -1 })
 

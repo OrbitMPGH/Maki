@@ -17,7 +17,8 @@ import {
 } from '../../api/hooks'
 import { AppearancePicker } from '../../components/AppearancePicker'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
-import { prefersReducedMotion, useMotionPref } from '../../lib/motionPrefs'
+import { useMotionPref } from '../../lib/motionPrefs'
+import { setA11yPref, useA11yPref, useReduceMotion } from '../../lib/a11yPrefs'
 import { useFullWidthSeriesPage } from '../../lib/seriesPageWidth'
 import { useNewControlMark } from './newSettings'
 
@@ -341,13 +342,16 @@ export function AppearanceSection() {
 }
 
 /** The cover only flies inside a page transition, so it greys out when transitions are off. Fast mode
- * paces every animation (the `--dur-*` tokens, overlays, page motion), so it stands on its own. */
+ * paces every animation (the `--dur-*` tokens, overlays, page motion), so it stands on its own.
+ * Reduce motion, from the OS or chosen here, turns the other three off. */
 function MotionSwitches() {
   const { t } = useLingui()
   const [transitions, setTransitions] = useMotionPref('pageTransitions')
   const [covers, setCovers] = useMotionPref('coverMorph')
   const [fast, setFast] = useMotionPref('fastMotion')
-  const reduced = prefersReducedMotion()
+  const [reduceChoice] = useA11yPref('reduceMotion')
+  const reduced = useReduceMotion()
+  const reduceMark = useNewControlMark('reduce-motion')
 
   return (
     <div>
@@ -355,6 +359,27 @@ function MotionSwitches() {
         <Trans>Motion</Trans>
       </span>
       <Stack gap="sm">
+        <div id="setting-reduce-motion" {...reduceMark}>
+          <Input.Wrapper
+            label={
+              <>
+                {t`Reduce motion`}
+                <NewSettingPill id="reduce-motion" />
+              </>
+            }
+          >
+            <SegmentedControl
+              mt={4}
+              aria-label={t`Reduce motion`}
+              data={[
+                { value: 'system', label: t`Match system` },
+                { value: 'always', label: t`Always` },
+              ]}
+              value={reduceChoice}
+              onChange={(value) => setA11yPref('reduceMotion', value as 'system' | 'always')}
+            />
+          </Input.Wrapper>
+        </div>
         <Switch
           checked={transitions && !reduced}
           disabled={reduced}
@@ -373,7 +398,7 @@ function MotionSwitches() {
           onChange={(e) => setFast(e.currentTarget.checked)}
           label={t`Faster animations`}
         />
-        {reduced && (
+        {reduced && reduceChoice === 'system' && (
           <Text size="sm" c="dimmed">
             <Trans>Your device asks for reduced motion, so these stay off.</Trans>
           </Text>

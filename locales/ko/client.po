@@ -4768,6 +4768,16 @@ msgstr "모든 루트 폴더에 접근"
 msgid "Access token"
 msgstr "액세스 토큰"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Accessibility"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "accessibility, a11y, vision, low vision, colour blind, color blind, contrast, text size, font size, larger buttons, dyslexia"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -5592,6 +5602,8 @@ msgid "Alternative titles"
 msgstr "대체 제목 목록"
 
 #: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Always"
 msgstr "항상"
@@ -6766,6 +6778,10 @@ msgstr "이 시리즈 다운로드가 진행 중이면 차단됩니다. Maki가 
 #, fuzzy
 msgid "Blocks sign-in. Keeps the account and its history."
 msgstr "로그인을 막습니다. 계정과 기록은 유지됩니다."
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Blue-yellow"
+msgstr ""
 
 #: src/theme-context.tsx
 #, fuzzy
@@ -8287,6 +8303,11 @@ msgstr "컬러"
 msgid "Colour {c}"
 msgstr "색상 {c}"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "colour blind, color blind, colour blindness, deuteranopia, protanopia, tritanopia, red green, blue yellow, palette, cvd"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -8312,6 +8333,11 @@ msgstr "이 행에서 컬러 페이지는 흑백 페이지와 같은 방식으�
 #, fuzzy
 msgid "Colour pages, {rowLabel}"
 msgstr "컬러 페이지, {rowLabel}"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Colour-blind palette"
+msgstr ""
 
 #: src/components/series/ChapterViewMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -13116,6 +13142,16 @@ msgstr "높음"
 msgid "High confidence"
 msgstr "높은 신뢰도"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "High contrast"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "high contrast, contrast, increase contrast, low vision, borders"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "High quality"
@@ -14446,6 +14482,16 @@ msgstr "다운로드할 언어"
 msgid "Languages to read markers in"
 msgstr "마커를 읽을 언어"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Larger controls"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "larger controls, bigger buttons, touch targets, tap targets, hit area, motor"
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Larger releases become proposals you approve by hand."
@@ -15214,6 +15260,10 @@ msgstr "긴 읽기 기간은 칸 하나에 며칠씩 담깁니다."
 msgid "Long strip"
 msgstr "긴 스트립"
 
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Longer"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "longest {longestSitting}"
@@ -15851,6 +15901,8 @@ msgstr "{label}의 일치 방식"
 msgid "Match Suwayomi's own auth mode setting."
 msgstr "Suwayomi의 인증 방식 설정과 같은 값을 고르세요."
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Match system"
@@ -18919,6 +18971,11 @@ msgstr "알림 이벤트"
 msgid "Notification settings"
 msgstr "알림 설정"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Notification timing"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Notification URLs"
@@ -19071,6 +19128,7 @@ msgstr "독서 시간 중"
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -19179,6 +19237,7 @@ msgstr "OLED 블랙"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "On"
@@ -21510,6 +21569,16 @@ msgstr "오늘 읽어서 기록을 이어 가세요"
 msgid "Read within (days)"
 msgstr "읽은 기간 (일)"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Readable font"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "readable font, dyslexia, legible, atkinson hyperlegible, typeface, font"
+msgstr ""
+
 #: src/lib/documentTitle.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/StatsPage.tsx
@@ -21966,6 +22035,25 @@ msgstr "휴지통"
 #, fuzzy
 msgid "recycle bin, trash, deleted files, restore, undelete, empty bin, retention"
 msgstr "휴지통, 삭제된 파일, 복원, 삭제 취소, 휴지통 비우기, 보관 기간"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Red-green"
+msgstr ""
+
+#: src/pages/settings/PreferenceCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Reduce motion"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "reduce motion, reduced motion, animation, vestibular, motion sickness, still"
+msgstr ""
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Reduce transparency"
+msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
@@ -24020,6 +24108,7 @@ msgid "Saved on this device for offline reading"
 msgstr "오프라인 읽기용으로 이 기기에 저장됨"
 
 #: src/components/SetupWizard.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Saved on this device only."
@@ -26377,6 +26466,10 @@ msgstr "멈춘 토렌트"
 msgid "stalled, stuck, no peers, no seeds, dead torrent, timeout"
 msgstr "멈춤, 정체, 피어 없음, 시드 없음, 죽은 토렌트, 시간 초과"
 
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Standard"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Standardize ComicInfo.xml inside the imported files (recommended)"
@@ -27075,6 +27168,21 @@ msgstr "텍스트"
 #, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
 msgstr "{openMarker}와 {closeMarker} 사이의 텍스트는 그 안의 토큰에 모두 값이 있을 때만 남깁니다. 예: <0>{optionalExample}</0>은 챕터에 그룹이 없으면 괄호까지 함께 뺍니다."
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Text size"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "text size, font size, zoom, bigger text, larger text, magnify"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "text spacing, letter spacing, word spacing, line height, dyslexia"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -28652,6 +28760,11 @@ msgstr "에서"
 msgid "To"
 msgstr "까지"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "toast, notification timing, how long, stay, dismiss, timeout"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
@@ -28880,6 +28993,11 @@ msgstr "번역은 기계 번역이며 일부가 빠져 있을 수 있습니다."
 #, fuzzy
 msgid "Translations other than English are machine-made and being corrected over time; anything still untranslated falls back to English."
 msgstr "영어 이외의 번역은 기계 번역이며 시간이 지나며 고쳐지고 있습니다. 번역되지 않은 항목은 영어로 표시됩니다."
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "transparency, translucent, opaque, solid, see-through"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -29160,6 +29278,16 @@ msgstr "히어로 아래"
 #, fuzzy
 msgid "Under the radar"
 msgstr "덜 알려진"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Underline links"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "underline links, links, underline"
+msgstr ""
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
@@ -29446,6 +29574,10 @@ msgstr "{until}까지, 이제 추천에 다시 표시됨"
 #, fuzzy
 msgid "Until a time I choose"
 msgstr "내가 고른 시각까지"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Until dismissed"
+msgstr ""
 
 #: src/components/QueuePause.tsx
 #, fuzzy
@@ -30770,6 +30902,11 @@ msgstr "시리즈 전체 묶음, 직접 결정해야 합니다"
 #, fuzzy
 msgid "Wide pages"
 msgstr "넓은 페이지"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Wider text spacing"
+msgstr ""
 
 #. The Windows logo key on a Windows keyboard
 #: src/lib/shortcutLabels.ts

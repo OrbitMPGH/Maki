@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { useReducedMotion } from 'motion/react'
+import { useReduceMotion } from '../../lib/a11yPrefs'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -202,7 +202,7 @@ export function LayoutEditSurface({
 }: LayoutEditSurfaceProps) {
   const { t } = useLingui()
   const renderLabel = useLabel()
-  const reduceMotion = useReducedMotion() ?? false
+  const reduceMotion = useReduceMotion()
   const sheet = useMediaQuery('(max-width: 47.9375em)', false, {
     getInitialValueInEffect: false,
   })

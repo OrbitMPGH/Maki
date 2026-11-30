@@ -4768,6 +4768,16 @@ msgstr "访问所有根文件夹"
 msgid "Access token"
 msgstr "访问令牌"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Accessibility"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "accessibility, a11y, vision, low vision, colour blind, color blind, contrast, text size, font size, larger buttons, dyslexia"
+msgstr ""
+
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -5592,6 +5602,8 @@ msgid "Alternative titles"
 msgstr "其他标题"
 
 #: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Always"
 msgstr "始终"
@@ -6766,6 +6778,10 @@ msgstr "此系列有下载正在进行时会被阻止，除非 Maki 本身不会
 #, fuzzy
 msgid "Blocks sign-in. Keeps the account and its history."
 msgstr "阻止登录。保留账户及其历史记录。"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Blue-yellow"
+msgstr ""
 
 #: src/theme-context.tsx
 #, fuzzy
@@ -8287,6 +8303,11 @@ msgstr "彩色"
 msgid "Colour {c}"
 msgstr "颜色 {c}"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "colour blind, color blind, colour blindness, deuteranopia, protanopia, tritanopia, red green, blue yellow, palette, cvd"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -8312,6 +8333,11 @@ msgstr "此行中彩色页的存储方式与黑白页相同：{fallbackLabel}。
 #, fuzzy
 msgid "Colour pages, {rowLabel}"
 msgstr "彩色页，{rowLabel}"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Colour-blind palette"
+msgstr ""
 
 #: src/components/series/ChapterViewMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -13115,6 +13141,16 @@ msgstr "高"
 msgid "High confidence"
 msgstr "高置信度"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "High contrast"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "high contrast, contrast, increase contrast, low vision, borders"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "High quality"
@@ -14445,6 +14481,16 @@ msgstr "下载语言"
 msgid "Languages to read markers in"
 msgstr "读取标记的语言"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Larger controls"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "larger controls, bigger buttons, touch targets, tap targets, hit area, motor"
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Larger releases become proposals you approve by hand."
@@ -15213,6 +15259,10 @@ msgstr "长时间的阅读会在每个方块中放入几天。"
 msgid "Long strip"
 msgstr "长条"
 
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Longer"
+msgstr ""
+
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
 msgid "longest {longestSitting}"
@@ -15850,6 +15900,8 @@ msgstr "{label} 的匹配模式"
 msgid "Match Suwayomi's own auth mode setting."
 msgstr "与 Suwayomi 自身的认证模式设置保持一致。"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Match system"
@@ -18918,6 +18970,11 @@ msgstr "通知事件"
 msgid "Notification settings"
 msgstr "通知设置"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Notification timing"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Notification URLs"
@@ -19070,6 +19127,7 @@ msgstr "阅读时间的"
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -19178,6 +19236,7 @@ msgstr "OLED 黑色"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "On"
@@ -21509,6 +21568,16 @@ msgstr "今天读一章，让记录继续下去"
 msgid "Read within (days)"
 msgstr "阅读于（天内）"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Readable font"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "readable font, dyslexia, legible, atkinson hyperlegible, typeface, font"
+msgstr ""
+
 #: src/lib/documentTitle.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
 #: src/pages/StatsPage.tsx
@@ -21965,6 +22034,25 @@ msgstr "回收站"
 #, fuzzy
 msgid "recycle bin, trash, deleted files, restore, undelete, empty bin, retention"
 msgstr "回收站, 垃圾桶, 已删除文件, 恢复, 撤销删除, 清空回收站, 保留"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Red-green"
+msgstr ""
+
+#: src/pages/settings/PreferenceCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Reduce motion"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "reduce motion, reduced motion, animation, vestibular, motion sickness, still"
+msgstr ""
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Reduce transparency"
+msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
@@ -24019,6 +24107,7 @@ msgid "Saved on this device for offline reading"
 msgstr "已保存到此设备以供离线阅读"
 
 #: src/components/SetupWizard.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Saved on this device only."
@@ -26376,6 +26465,10 @@ msgstr "停滞的种子"
 msgid "stalled, stuck, no peers, no seeds, dead torrent, timeout"
 msgstr "停滞、卡住、无节点、无种子、死种、超时"
 
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Standard"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Standardize ComicInfo.xml inside the imported files (recommended)"
@@ -27074,6 +27167,21 @@ msgstr "文本"
 #, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
 msgstr "{openMarker} 与 {closeMarker} 之间的文本只有在其中每个标记都有值时才会保留：章节没有组时，<0>{optionalExample}</0> 也会连同括号一起省略。"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Text size"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "text size, font size, zoom, bigger text, larger text, magnify"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "text spacing, letter spacing, word spacing, line height, dyslexia"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -28651,6 +28759,11 @@ msgstr "改为"
 msgid "To"
 msgstr "至"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "toast, notification timing, how long, stay, dismiss, timeout"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
@@ -28879,6 +28992,11 @@ msgstr "译文由机器生成，可能不完整。"
 #, fuzzy
 msgid "Translations other than English are machine-made and being corrected over time; anything still untranslated falls back to English."
 msgstr "英语以外的译文由机器生成，正在逐步修正；仍未翻译的内容会回退为英语。"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "transparency, translucent, opaque, solid, see-through"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -29159,6 +29277,16 @@ msgstr "位于主图下方"
 #, fuzzy
 msgid "Under the radar"
 msgstr "小众佳作"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Underline links"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "underline links, links, underline"
+msgstr ""
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
@@ -29445,6 +29573,10 @@ msgstr "至 {until}，现已重新出现在推荐中"
 #, fuzzy
 msgid "Until a time I choose"
 msgstr "直到我选择的时间"
+
+#: src/pages/settings/AccessibilitySection.tsx
+msgid "Until dismissed"
+msgstr ""
 
 #: src/components/QueuePause.tsx
 #, fuzzy
@@ -30769,6 +30901,11 @@ msgstr "整系列合集包，需要你来决定"
 #, fuzzy
 msgid "Wide pages"
 msgstr "宽页"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+msgid "Wider text spacing"
+msgstr ""
 
 #. The Windows logo key on a Windows keyboard
 #: src/lib/shortcutLabels.ts
