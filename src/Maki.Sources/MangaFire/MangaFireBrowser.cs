@@ -126,10 +126,14 @@ public sealed partial class MangaFireBrowser(
         }
     }
 
-    /// <summary>Search-results JSON for a keyword (the <c>/api/v2/titles?keyword=…</c> payload).</summary>
+    /// <summary>
+    /// Search-results JSON for a keyword (the <c>/api/v2/titles?keyword=…</c> payload), best match
+    /// first. The browse page otherwise sorts by latest update and matches any one word, so an exact
+    /// title can fall far below the first page.
+    /// </summary>
     public Task<string> SearchAsync(string keyword, CancellationToken ct) =>
         CaptureAsync(
-            $"{BaseUrl}/browse?keyword={Uri.EscapeDataString(keyword)}",
+            $"{BaseUrl}/browse?keyword={Uri.EscapeDataString(keyword)}&sort=relevance:desc",
             IsSearchUrl,
             ct);
 
@@ -955,8 +959,8 @@ public sealed partial class MangaFireBrowser(
     /// a download moves to the next source as it does for any 404.
     /// </summary>
     private static HttpRequestException NotFound(string navUrl) =>
-        new($"MangaFire no longer has '{navUrl}' (the site answers 404, title or chapter not found). " +
-            "It was probably removed from MangaFire; match the series to another source.",
+        new($"MangaFire has nothing at '{navUrl}' (the site answers 404, title or chapter not found). " +
+            "MangaFire gave some titles new ids when it moved to its new API; match the series again to pick up the new one.",
             null, HttpStatusCode.NotFound);
 
     private static readonly string[] BlockedTitleContains = ["Access denied", "Attention Required"];
