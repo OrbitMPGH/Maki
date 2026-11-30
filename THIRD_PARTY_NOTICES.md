@@ -41,6 +41,30 @@ the release carries a `LICENSES.txt` with the full licence texts. The same texts
 - Converted from the original `.pth` file to ONNX (opset 17, fp32, dynamic height and width) by
   `distribution/upscale-models/prepare.py`. The weights are unchanged.
 
+## Server upscaling runtime
+
+### OpenVINO 2026.4.1 and oneTBB
+
+- Files: the `openvino/` folder beside the server in the x64 Docker image and the Windows and Linux x64
+  builds. Linux: the OpenVINO core, C API, CPU plugin, GPU plugin with its `cache.json`, ONNX frontend
+  and oneTBB (`libtbb.so.12`). Windows: the same without the GPU plugin and `cache.json`. The arm64
+  builds do not include it.
+- Authors: Intel Corporation and the OpenVINO and oneTBB contributors
+- Licence: Apache License 2.0. The licence text and the third-party notices of OpenVINO, oneTBB and
+  oneDNN ship beside the libraries in `openvino/licenses/`.
+- Source: https://github.com/openvinotoolkit/openvino and https://github.com/uxlfoundation/oneTBB.
+  The files are unmodified copies from the `openvino` 2026.4.1 wheels on PyPI, pinned by SHA-256 in
+  `distribution/openvino/pins.env`.
+
+### OpenCL ICD loader (ocl-icd)
+
+- File: `libOpenCL.so.1` in the Docker image, installed from Ubuntu's `ocl-icd-libopencl1` package.
+  OpenVINO's GPU plugin links it. The image carries no GPU driver for it to load.
+- Authors: Brice Videau, Vincent Danjean and the ocl-icd contributors
+- Licence: BSD 2-Clause. The package's copyright file is at
+  `/usr/share/doc/ocl-icd-libopencl1/copyright` in the image.
+- Source: https://github.com/OCL-dev/ocl-icd
+
 ## Text recognition for credit pages
 
 The reader reads the text on repeated pages at a chapter's edges to tell scanlator credit pages from

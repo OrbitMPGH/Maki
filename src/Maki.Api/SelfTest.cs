@@ -1,4 +1,5 @@
 using System.Text;
+using Maki.Api.Services.Upscaling;
 using Maki.Core.Images;
 using Maki.Core.Reading;
 using Microsoft.Data.Sqlite;
@@ -72,6 +73,8 @@ public static class SelfTest
             return string.Join(", ", providers);
         });
 
+        Check("openvino", OpenVino);
+
         // The browser itself is downloaded on first use, so all a package has to carry is the
         // DevTools client and a build to fetch for this platform.
         Check("headless browser", () =>
@@ -95,6 +98,37 @@ public static class SelfTest
 
         output.WriteLine(failures == 0 ? "selftest passed" : $"selftest failed: {failures} check(s)");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// x64 packages ship OpenVINO, and one without it would quietly run ONNX Runtime only. Runs half the sample page
+    /// through Maki 2x on OpenVINO's CPU plugin in a child process, as the server's probe does, so a native crash
+    /// fails this check instead of the self-test. Never touches a GPU.
+    /// </summary>
+    private static string OpenVino()
+    {
+        if (!OpenVinoRuntime.Shipped)
+        {
+            return "not shipped for this architecture; upscaling uses ONNX Runtime";
+        }
+
+        var folder = Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName);
+        if (!File.Exists(Path.Combine(folder, OpenVinoNative.FileName)))
+        {
+            throw new FileNotFoundException($"{OpenVinoRuntime.FolderName}/{OpenVinoNative.FileName} is missing");
+        }
+
+        var info = new UpscaleModelCatalog().Get(UpscaleModelId.Maki2x);
+        var model = Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, info.FileName);
+        var threads = Math.Clamp(Environment.ProcessorCount, 1, 4);
+        var choice = UpscaleEngines.OpenVinoCpu(info, threads, CpuTopology.PhysicalCoresAvailable, pinned: false);
+        using var probe = new UpscaleProbe(Microsoft.Extensions.Logging.Abstractions.NullLogger<UpscaleProbe>.Instance);
+        var result = probe.RunAsync(new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, info.Id.Value, model, threads,
+            choice.TileSize, Square: true, Streams: choice.Streams, Half: true, OpenVinoFolder: folder), CancellationToken.None)
+            .GetAwaiter().GetResult();
+        return result.Passed
+            ? $"version {result.Output?.OpenVino}, ran Maki 2x on the CPU ({choice.Streams} streams, {result.Output?.MaxDifference} levels from ONNX Runtime)"
+            : throw new InvalidOperationException($"the probe child {result.Reason}: {result.Detail}");
     }
 
     private static async Task<string> LaunchBrowserAsync()

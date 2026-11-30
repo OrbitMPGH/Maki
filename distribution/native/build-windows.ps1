@@ -80,10 +80,18 @@ if (-not $FrontendDist) {
 
 $versionArgs = @("-p:Version=$version", "-p:InformationalVersion=$version+$SourceCommit")
 
+# OpenVINO's CPU plugin for the upscaler; the publish copies it from .artifacts/openvino/win-x64. No GPU
+# plugin on Windows: nobody can test an Intel GPU there yet.
+Write-Host "== Fetching OpenVINO ==" -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot "../openvino/fetch.ps1") -Rid win-x64
+
 Write-Host "== Publishing Maki.Api (win-x64, self-contained) ==" -ForegroundColor Cyan
 dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r win-x64 --self-contained true `
   -p:SkipFrontendBuild=true -o $server @versionArgs
 if ($LASTEXITCODE -ne 0) { throw "Publishing Maki.Api failed" }
+if (-not (Test-Path (Join-Path $server "openvino/openvino_c.dll"))) {
+  throw "The publish did not pick up OpenVINO from .artifacts/openvino/win-x64"
+}
 # A Debug build leaves an older SPA in src/Maki.Api/wwwroot, which publish copies here. Copying onto
 # an existing folder would nest the fresh build in wwwroot\dist and ship the old one.
 $wwwroot = Join-Path $server "wwwroot"

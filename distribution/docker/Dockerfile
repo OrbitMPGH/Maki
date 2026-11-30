@@ -118,6 +118,19 @@ RUN if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
         -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=x86_64-linux-gnu-g++; \
     fi
 
+# ---- OpenVINO (amd64 only) ----
+# The upscaler runs Maki 2x and HQ on OpenVINO's CPU plugin where a child process proved it works
+# (UpscaleProbe). Only linux/amd64 gets the libraries; arm64's /out stays empty, so the COPY below
+# adds nothing there. fetch.sh checks the wheel's pinned SHA-256 (pins.env) before unpacking it.
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS openvino
+ARG TARGETARCH
+COPY distribution/openvino/pins.env distribution/openvino/fetch.sh /src/
+RUN mkdir /out \
+    && if [ "$TARGETARCH" = "amd64" ]; then \
+         apk add --no-cache curl unzip \
+         && sh /src/fetch.sh linux-x64 /out/openvino; \
+       fi
+
 # ---- Headless browser ----
 # MangaFire's vrf request signature and TopManhua's image CDN only answer a real browser. Maki drives
 # Chrome Headless Shell over the DevTools protocol from its own process, so all the image needs is the
@@ -161,8 +174,10 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # itself left no zombies with dotnet as PID 1, but one started by a `docker exec` command (a
 # --selftest, a troubleshooting tool) left two per launch (measured 2026-11-19): its helpers
 # outlive their parent and fall to PID 1, which did not reap them.
+# ocl-icd-libopencl1 is the OpenCL loader (libOpenCL.so.1). OpenVINO's GPU plugin links it, so it has
+# to be in the image. The Intel driver it loads is not: Maki downloads that on first GPU use.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gosu curl tini \
+    && apt-get install -y --no-install-recommends gosu curl tini ocl-icd-libopencl1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -179,6 +194,12 @@ COPY --from=browser /ms-playwright /ms-playwright
 # Every shared library the shell links has to resolve, or the image builds and the browser never starts.
 RUN exe=$(find /ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \)) \
     && if ldd "$exe" | grep "not found"; then exit 1; fi
+
+# Before the app, so a code change keeps this layer. Nothing on arm64, where /out is empty.
+COPY --from=openvino /out/ ./
+# Every library the GPU plugin links has to resolve, libOpenCL.so.1 included.
+RUN if [ -e openvino/libopenvino_intel_gpu_plugin.so ] \
+       && ldd openvino/libopenvino_intel_gpu_plugin.so | grep "not found"; then exit 1; fi
 
 COPY distribution/docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

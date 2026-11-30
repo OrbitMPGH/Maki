@@ -36,9 +36,9 @@
   <!--
     OpenVINO for the upscaler on x64 (OpenVinoRuntime). distribution/openvino/fetch.ps1 or fetch.sh
     puts the pinned libraries in .artifacts/openvino/<rid>, and from there they go to openvino/ in the
-    build output (and so beside the tests). Without them the upscaler runs on ONNX Runtime only.
-    Never into publish output until they ship with a THIRD_PARTY_NOTICES.md entry, so a local native
-    installer build does not pick them up.
+    build and publish output (and so beside the tests). Without them the upscaler runs on ONNX Runtime
+    only. The x64 native build scripts fetch first and fail without the folder; the Docker image gets it
+    from its own openvino stage, since .artifacts is not in its build context.
   -->
   <PropertyGroup>
     <OpenVinoHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</OpenVinoHostArch>
@@ -50,7 +50,7 @@
 
   <ItemGroup Condition="'$(OpenVinoRid)' != '' And Exists('$(OpenVinoDir)')">
     <None Include="$(OpenVinoDir)**" Link="openvino\%(RecursiveDir)%(Filename)%(Extension)" Visible="false"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

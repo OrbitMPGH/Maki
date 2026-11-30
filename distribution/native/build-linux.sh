@@ -36,9 +36,19 @@ if [ -z "$dist" ]; then
   dist="frontend/dist"
 fi
 
+# OpenVINO for the upscaler ships on x64 only; the publish copies it from .artifacts/openvino/linux-x64.
+if [ "$rid" = "linux-x64" ]; then
+  echo "== Fetching OpenVINO =="
+  sh distribution/openvino/fetch.sh linux-x64
+fi
+
 echo "== Publishing Maki.Api ($rid, self-contained) =="
 dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r "$rid" --self-contained true \
   -p:SkipFrontendBuild=true -p:Version="$version" -p:InformationalVersion="$version+$commit" -o "$app"
+if [ "$rid" = "linux-x64" ] && [ ! -f "$app/openvino/libopenvino_c.so.2641" ]; then
+  echo "The publish did not pick up OpenVINO from .artifacts/openvino/linux-x64" >&2
+  exit 1
+fi
 echo "== libjxl =="
 # Beside Maki.Api, where the upscaler looks for it. Built on this machine, so it needs a glibc and
 # libstdc++ at least this new (README-linux.txt says which); an older system loads none of it and
