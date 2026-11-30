@@ -387,6 +387,11 @@ msgstr "{0, plural, one {# pozostaje na swoim miejscu} few {# pozostają na swoi
 msgid "{0, plural, one {# kept} other {# kept}}"
 msgstr "{0, plural, one {Zachowano #} few {Zachowano #} many {Zachowano #} other {Zachowano #}}"
 
+#. placeholder {0}: entries.length
+#: src/components/settings/LogViewerModal.tsx
+msgid "{0, plural, one {# line} other {# lines}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -3766,6 +3771,10 @@ msgstr "{total, plural, one {Zaimportowano {ok}/# folder} few {Zaimportowano {ok
 msgid "{total, plural, one {Measured {measured} of # source} other {Measured {measured} of # sources}}"
 msgstr "{total, plural, one {Zmierzono {measured} z # źródła} few {Zmierzono {measured} z # źródeł} many {Zmierzono {measured} z # źródeł} other {Zmierzono {measured} z # źródła}}"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "{total, plural, one {Newest {shown} of # line} other {Newest {shown} of # lines}}"
+msgstr ""
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "{total, plural, one {None of the # chapter wanted} other {None of the # chapters wanted}}"
@@ -4130,6 +4139,10 @@ msgstr "{word} {score}"
 #, fuzzy
 msgid "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
 msgstr "{workCount, plural, one {Pokazano {shownCount} z # tytułu. Zarówno filtry, jak i zasięg katalogu go zawężają: przeszukiwane są tylko oceniane pozycje, które nie są powieściami.} few {Pokazano {shownCount} z # tytułów. Zarówno filtry, jak i zasięg katalogu go zawężają: przeszukiwane są tylko oceniane pozycje, które nie są powieściami.} many {Pokazano {shownCount} z # tytułów. Zarówno filtry, jak i zasięg katalogu go zawężają: przeszukiwane są tylko oceniane pozycje, które nie są powieściami.} other {Pokazano {shownCount} z # tytułu. Zarówno filtry, jak i zasięg katalogu go zawężają: przeszukiwane są tylko oceniane pozycje, które nie są powieściami.}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{written} ({size})"
+msgstr ""
 
 #: src/components/discover/DiscoverGlance.tsx
 #, fuzzy
@@ -4510,6 +4523,10 @@ msgstr "Wpis brakującego pliku najpewniej należy do tego pliku. Filtr Brakują
 msgid "A new copy is downloaded from the series' sources and shown to you before it replaces this one."
 msgstr "Nowa kopia zostanie pobrana ze źródeł serii i pokazana Ci przed zastąpieniem tej."
 
+#: src/pages/settings/LogsSection.tsx
+msgid "A new file starts each day, or sooner when one reaches this size."
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "A new URL clears the saved password, so enter it again."
@@ -4762,6 +4779,10 @@ msgstr "Akcent"
 #, fuzzy
 msgid "Access all root folders"
 msgstr "Dostęp do wszystkich folderów głównych"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Access log"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -5272,6 +5293,11 @@ msgstr "Agregator"
 #, fuzzy
 msgid "All"
 msgstr "Wszystkie"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log levels"
+msgid "All"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -7459,6 +7485,10 @@ msgstr "Zmiany dotyczą profilu <0>{inForceName}</0> i każdej serii, która z n
 msgid "Changes take effect after Maki restarts."
 msgstr "Zmiany zaczną działać po ponownym uruchomieniu Maki."
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Changes, failures and slow requests"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
 msgid "Changing it signs out your other devices."
@@ -8463,6 +8493,10 @@ msgstr "Ukończone od zapisania"
 msgid "Completeness"
 msgstr "Kompletność"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Component"
+msgstr ""
+
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "Composition"
@@ -8803,6 +8837,7 @@ msgid "Converts scanlator chapters at Lossless, so no pixel changes."
 msgstr "Konwertuje rozdziały od skanlatorów na poziomie Bezstratny, więc piksele się nie zmieniają."
 
 #: src/components/settings/AccountSection.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 #, fuzzy
@@ -8823,6 +8858,18 @@ msgstr "Kopiuj {whole}"
 #, fuzzy
 msgid "Copy codes"
 msgstr "Kopiuj kody"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy line"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy or download"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy shown lines"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -8868,6 +8915,10 @@ msgstr "nie można odczytać, archiwum jest uszkodzone lub obcięte"
 #, fuzzy
 msgid "Could not build a plan for this series."
 msgstr "Nie udało się utworzyć planu dla tej serii."
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Could not copy"
+msgstr ""
 
 #: src/components/ui/useCopyText.ts
 #, fuzzy
@@ -9554,6 +9605,12 @@ msgstr "Dni bez czytania, zanim seria zostanie porzucona"
 #, fuzzy
 msgid "Days without reading before a series is put on hold"
 msgstr "Dni bez czytania, zanim seria zostanie wstrzymana"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Debug"
+msgstr ""
 
 #: src/lib/ratingWords.ts
 #, fuzzy
@@ -10309,6 +10366,10 @@ msgstr "Pobierz {name}"
 msgid "Download again"
 msgstr "Pobierz ponownie"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Download all"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Download all wanted"
@@ -10341,6 +10402,10 @@ msgstr "Klient pobierania"
 #, fuzzy
 msgid "download client, torrent client, qBittorrent, Transmission, Deluge, label, category, path mapping, seeding, seed ratio, stalled, declined releases"
 msgstr "klient pobierania, klient torrentów, qBittorrent, Transmission, Deluge, etykieta, kategoria, mapowanie ścieżek, seedowanie, stosunek seedów, zastój, odrzucone wydania"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download every log file (zip)"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -10422,6 +10487,10 @@ msgstr "Pobrać ponownie usunięte rozdziały?"
 #, fuzzy
 msgid "Download this chapter"
 msgstr "Pobierz ten rozdział"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download this file"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -11090,6 +11159,17 @@ msgstr "Erotyka"
 msgid "Error"
 msgstr "Błąd"
 
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Error"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Errors"
+msgstr ""
+
 #: src/lib/shortcutLabels.ts
 #, fuzzy
 msgid "Esc"
@@ -11150,6 +11230,10 @@ msgstr "Każdy rozdział wydany od teraz jest chciany."
 #, fuzzy
 msgid "Every check passed"
 msgstr "Wszystkie sprawdzenia zaliczone"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Every component"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11233,6 +11317,10 @@ msgstr "Wszystkie powiadomienia, przeczytane i nieprzeczytane, zostaną usunięt
 #, fuzzy
 msgid "Every quality is enhanced"
 msgstr "Każda jakość jest poprawiana"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Every request"
+msgstr ""
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -11561,6 +11649,10 @@ msgstr "Nie udało się zaktualizować tagów: {detail}"
 msgid "Failing"
 msgstr "Z błędami"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Failures and slow requests"
+msgstr ""
+
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Fair"
@@ -11605,6 +11697,11 @@ msgstr "Szybsze animacje"
 #, fuzzy
 msgid "Fastest"
 msgstr "Najszybsza"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Fatal"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -11835,6 +11932,10 @@ msgstr "Przeskanowane pliki"
 #, fuzzy
 msgid "Files that hold chapters marked missing"
 msgstr "Pliki zawierające rozdziały oznaczone jako brakujące"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Files to keep"
+msgstr ""
 
 #: src/pages/discover/taste/TasteDrift.tsx
 #, fuzzy
@@ -13078,6 +13179,7 @@ msgstr "Ukryj serie, których dotyczy problem"
 msgid "Hide credit pages"
 msgstr "Ukrywaj strony z creditami"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -13941,6 +14043,17 @@ msgstr "Indygo"
 #, fuzzy
 msgid "Indonesian"
 msgstr "Indonezyjski"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Info"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Information"
+msgstr ""
 
 #: src/lib/shortcutLabels.ts
 #, fuzzy
@@ -15169,6 +15282,10 @@ msgstr "Widok listy"
 msgid "Listed"
 msgstr "Na liście"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Live"
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
@@ -15238,11 +15355,34 @@ msgstr "Blokada jest wyłączona"
 msgid "lockout, failed attempts, session lifetime"
 msgstr "blokada, nieudane próby, czas trwania sesji"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Log level"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log lines"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Log source"
+msgstr ""
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "strona logowania, tło, okładki, mozaika, tapeta"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#: src/pages/settings/registry.ts
+msgid "Logs"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs"
+msgstr ""
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #, fuzzy
@@ -16228,6 +16368,10 @@ msgstr "Minimalna liczba bajtów na stronę"
 msgid "Minimum chapters"
 msgstr "Minimalna liczba rozdziałów"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Minimum level"
+msgstr ""
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Minimum pages"
@@ -17158,6 +17302,7 @@ msgstr "nowa wersja, sprawdź aktualizacje, wydanie, github"
 
 #: src/api/customRails.ts
 #: src/api/hooks.ts
+#: src/components/settings/LogViewerModal.tsx
 #, fuzzy
 msgid "Newest"
 msgstr "Najnowsze"
@@ -17586,6 +17731,10 @@ msgstr "Bez limitu"
 msgid "No linked source can supply a cover."
 msgstr "Żadne połączone źródło nie może dostarczyć okładki."
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "No log lines match"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "no longer in Suwayomi"
@@ -17616,6 +17765,7 @@ msgstr "Żadne konto Maki nie jest powiązane z tym logowaniem"
 msgid "No manga match"
 msgstr "Brak pasującej mangi"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "No match"
@@ -19200,6 +19350,10 @@ msgstr "oidc, openid connect, sso, authelia, authentik, keycloak, wystawca, iden
 msgid "OK"
 msgstr "OK"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Older files are deleted."
+msgstr ""
+
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "Older ones may match. Load more to look further back."
@@ -19594,6 +19748,10 @@ msgstr "Otwórz Kondycję"
 #, fuzzy
 msgid "Open library"
 msgstr "Otwórz bibliotekę"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Open log viewer"
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -20232,6 +20390,7 @@ msgid "Path mapping, Maki side"
 msgstr "Mapowanie ścieżek, strona Maki"
 
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -22918,6 +23077,10 @@ msgstr "Poproś o rozdziały"
 msgid "Request chapters of {seriesTitle}"
 msgstr "Poproś o rozdziały {seriesTitle}"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Request logging"
+msgstr ""
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Request rejected"
@@ -23153,6 +23316,10 @@ msgstr "Rozpoznano przez ID. Wysoka dokładność"
 msgid "Restart"
 msgstr "Uruchom ponownie"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Restart Maki to apply the access log change."
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Restart now"
@@ -23328,6 +23495,7 @@ msgstr "Wynik"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -24040,6 +24208,7 @@ msgstr "Zapisz kody odzyskiwania"
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/settings/IntegrationCards.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/LogsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
@@ -24086,6 +24255,10 @@ msgstr "Zapisane rozdziały, kopie stron do przeglądania offline i ustawienia c
 #, fuzzy
 msgid "Saved filters"
 msgstr "Zapisane filtry"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Saved in <0>{logDir}</0>"
+msgstr ""
 
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
@@ -24468,6 +24641,7 @@ msgstr "Przewijaj rozdziały webtoonów"
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -24559,6 +24733,10 @@ msgstr "Szukaj gatunków, tagów lub grup, np. Cechy charakteru"
 #, fuzzy
 msgid "Search limits"
 msgstr "Limity wyszukiwania"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Search logs"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25541,6 +25719,10 @@ msgstr "Pokaż wszystkie niepowiązane pliki"
 msgid "Show covers from the library"
 msgstr "Pokaż okładki z biblioteki"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show details"
+msgstr ""
+
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
 msgid "Show everything you own"
@@ -25955,6 +26137,10 @@ msgstr "Niezgodny rozmiar"
 msgid "Size on disk"
 msgstr "Rozmiar na dysku"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Size per file (MB)"
+msgstr ""
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes appear here once Maki has sampled your files."
@@ -26068,10 +26254,18 @@ msgstr "Kroczący: aktywność go przedłuża."
 msgid "Slow"
 msgstr "Wolna"
 
+#: src/pages/settings/LogsSection.tsx
+msgid "Slow request (ms)"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "Wolniej"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Slower requests are logged as warnings."
+msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -30147,6 +30341,11 @@ msgstr "Różnorodność: najbliższe dopasowania"
 msgid "Variety: spread out ({diversityDisplay})"
 msgstr "Różnorodność: rozproszone ({diversityDisplay})"
 
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level"
+msgid "Verbose"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
@@ -30538,6 +30737,17 @@ msgstr "Ostrzeżenie przy {warnPercent} lub {warnGiB} GiB, błąd przy {errorPer
 #, fuzzy
 msgid "Warning"
 msgstr "Ostrzeżenie"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+msgctxt "log level"
+msgid "Warning"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log level and above"
+msgid "Warnings"
+msgstr ""
 
 #. Caption under a value shown large above it on a Rewind slide; it finishes the sentence the value starts
 #: src/pages/rewind/slides.tsx
@@ -30993,6 +31203,10 @@ msgstr "Napisz odpowiedź"
 #, fuzzy
 msgid "Write ComicInfo.xml into imported files"
 msgstr "Zapisuj ComicInfo.xml w zaimportowanych plikach"
+
+#: src/pages/settings/LogsSection.tsx
+msgid "Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart."
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy

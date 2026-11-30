@@ -1093,6 +1093,17 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'logs',
+    tab: 'system',
+    title: msg`Logs`,
+    admin: true,
+    since: 'next',
+    keywords: msg({
+      message: `logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'updates',
     tab: 'system',
     title: msg`Updates`,

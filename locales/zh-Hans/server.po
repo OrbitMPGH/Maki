@@ -2222,6 +2222,16 @@ msgstr "{count, plural, other {# 个已归档系列仍在使用}}此文件夹。
 msgid "error.rootFolder.notReadable"
 msgstr "Maki 无法读取此文件夹：{path}"
 
+#. English: That log file no longer exists
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.fileNotFound"
+msgstr ""
+
+#. English: Unknown log level or request logging mode
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.invalidSetting"
+msgstr ""
+
 #. English: Path is required
 #: src/Maki.Api/Controllers/RootFolderController.cs
 #, fuzzy

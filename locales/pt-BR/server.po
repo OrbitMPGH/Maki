@@ -2222,6 +2222,16 @@ msgstr "{count, plural, one {# série arquivada ainda usa esta pasta. Exclua-a o
 msgid "error.rootFolder.notReadable"
 msgstr "O Maki não consegue ler esta pasta: {path}"
 
+#. English: That log file no longer exists
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.fileNotFound"
+msgstr ""
+
+#. English: Unknown log level or request logging mode
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.invalidSetting"
+msgstr ""
+
 #. English: Path is required
 #: src/Maki.Api/Controllers/RootFolderController.cs
 #, fuzzy

@@ -2222,6 +2222,16 @@ msgstr "{count, plural, other {보관된 시리즈 #개}}가 이 폴더를 아�
 msgid "error.rootFolder.notReadable"
 msgstr "Maki가 이 폴더를 읽을 수 없습니다: {path}"
 
+#. English: That log file no longer exists
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.fileNotFound"
+msgstr ""
+
+#. English: Unknown log level or request logging mode
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.invalidSetting"
+msgstr ""
+
 #. English: Path is required
 #: src/Maki.Api/Controllers/RootFolderController.cs
 #, fuzzy

@@ -6,12 +6,48 @@ import { creditGroupsHandlers } from './settings/creditGroups'
 import { browseFoldersHandler } from './settings/folders'
 import { healthOptions } from './operations/health'
 import type { DropFolderSettings, DropFolderStatus } from '../../src/api/dropFolder'
+import type { LogFileInfo, LogPage, LogSettings } from '../../src/api/logs'
 
 /** A PUT whose reply is the body it was sent, which is how most settings records answer. */
 const putEcho = (path: string) =>
   http.put(api(path), async ({ request }) => HttpResponse.json(await request.json()))
 const ok = () => new HttpResponse(null, { status: 204 })
 const success = () => HttpResponse.json({ success: true })
+
+const logSettings = {
+  level: 'Information',
+  httpRequests: 'Minimal',
+  slowRequestMs: 1000,
+  fileSizeMb: 20,
+  retainedFiles: 7,
+  accessLog: false,
+  accessLogRunning: false,
+  logDir: '/config/logs',
+} satisfies LogSettings
+
+const logFiles = [
+  { name: 'maki-20261130.log', size: 482_113, modified: '2026-11-30T09:12:00Z', main: true },
+  { name: 'maki-20261129.log', size: 1_904_220, modified: '2026-11-29T23:59:00Z', main: true },
+] satisfies LogFileInfo[]
+
+const logPage = {
+  latestId: 4,
+  total: 4,
+  components: ['ChapterDownloadProcessor', 'Http', 'Startup'],
+  entries: [
+    { id: 1, time: '2026-11-30T09:10:01Z', level: 'INF', component: 'Startup', message: 'Maki 0.40.0 started' },
+    { id: 2, time: '2026-11-30T09:10:05Z', level: 'DBG', component: 'Http', message: 'GET /api/v1/queue responded 200 in 4 ms' },
+    { id: 3, time: '2026-11-30T09:11:12Z', level: 'WRN', component: 'Http', message: 'GET /api/v1/recommendations/discover responded 200 in 1147 ms' },
+    {
+      id: 4,
+      time: '2026-11-30T09:12:00Z',
+      level: 'ERR',
+      component: 'ChapterDownloadProcessor',
+      message: 'Chapter 112 failed after 3 attempts',
+      exception: 'System.IO.IOException: There is not enough space on the disk.\n   at Maki.Core.Cbz.CbzWriter.AddPageAsync()',
+    },
+  ],
+} satisfies LogPage
 
 export const settingsHandlers: HttpHandler[] = [
   // System: the Library health card reads the Health page's own options endpoint.
@@ -334,6 +370,16 @@ export const settingsHandlers: HttpHandler[] = [
   http.post(api('/system/restart'), () => new HttpResponse(null, { status: 202 })),
   http.post(api('/system/update/apply'), () => new HttpResponse(null, { status: 202 })),
   http.get(api('/settings/updates'), () => HttpResponse.json(d.updateSettings)),
+  http.get(api('/logs/settings'), () => HttpResponse.json(logSettings)),
+  putEcho('/logs/settings'),
+  http.get(api('/logs/files'), () => HttpResponse.json(logFiles)),
+  // Honours the cursor, or every two-second poll would append the same lines again.
+  http.get(api('/logs/live'), ({ request }) => {
+    const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
+    const entries = logPage.entries.filter((e) => e.id > after)
+    return HttpResponse.json({ ...logPage, entries, total: entries.length, runId: 'story' })
+  }),
+  http.get(api('/logs/files/:name'), () => HttpResponse.json(logPage)),
   putEcho('/settings/updates'),
   http.post(api('/settings/updates/check'), () => HttpResponse.json(d.updateStatusCurrent)),
   http.get(api('/system/backups'), () => HttpResponse.json(d.backups)),
