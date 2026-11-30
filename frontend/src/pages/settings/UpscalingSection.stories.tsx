@@ -130,8 +130,8 @@ export const SwitchingOnMarksUnsaved: Story = {
   },
 }
 
-/** Ticking a model in the modal is part of the card's draft: Save is on the card. */
-export const TickingAModelMarksUnsaved: Story = {
+/** Unticking a model in the modal is part of the card's draft: Save is on the card. */
+export const UntickingAModelMarksUnsaved: Story = {
   play: async ({ canvas, userEvent }) => {
     const models = await openModels(canvas, userEvent)
     const span = await models.findByRole('checkbox', { name: 'SPAN-S' })

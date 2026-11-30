@@ -467,6 +467,29 @@ public sealed class EnhanceEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task The_retired_maki_2x_hq_saves_and_queues_as_maki_2x()
+    {
+        var bundle = Path.Combine(_configDir, "app", UpscaleModelStore.BundledFolder);
+        Directory.CreateDirectory(bundle);
+        File.Copy(UpscaleFixture.IdentityModelPath, Path.Combine(bundle, "maki-2x.onnx"));
+        var store = new UpscaleModelStore(new UpscaleTestKit.NoHttp(), _paths, _settings, _catalog,
+            NullLogger<UpscaleModelStore>.Instance, bundle);
+        var admin = new UpscalingController(_settings, _catalog, store,
+            new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance), _cache, _queue, new TestLocalizer());
+
+        var saved = Json(await admin.Save(new UpscalingController.SaveSettingsRequest(true, ["maki-2x-hq", "maki-2x", "span-s"], 1, 512), default));
+        Assert.Equal("""["maki-2x","span-s"]""", saved.GetProperty("settings").GetProperty("models").GetRawText());
+
+        using var db = _db.NewContext(1);
+        var posted = Json(await Reader(db, 1).Enhance(_chapterId, new EnhancePagesRequest("maki-2x-hq", [1]), store, _queue, _cache, default));
+
+        Assert.Equal("""[{"page":1,"state":"queued"}]""", posted.GetProperty("pages").GetRawText());
+        var job = _queue.TryDequeue();
+        Assert.Equal("maki-2x", job!.Key.Model);
+        Assert.Null(_queue.TryDequeue());
+    }
+
+    [Fact]
     public async Task Deleting_a_model_removes_its_file_and_its_pages()
     {
         await _cache.WriteAsync(new UpscaleWorkKey(1, "1-1", 0, "span-s"), [1], "webp", default);

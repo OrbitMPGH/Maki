@@ -280,6 +280,20 @@ public class OnnxPageUpscalerTests : IDisposable
     }
 
     [Fact]
+    public void Maki_2x_leaves_a_mid_grey_flat_area_to_the_model()
+    {
+        var source = new Raster(40, 40, new Rgba(200, 200, 200), bands: 3);
+        var tile = UpscaleTiling.Plan(40, 40, multiple: 4).Single();
+        var output = new byte[80 * 80 * 3];
+        Array.Fill(output, (byte)203);
+
+        OnnxPageUpscaler.SnapFlat(source, _catalog.Get(UpscaleModelId.Maki2x), tile, 2,
+            new OnnxPageUpscaler.StitchedPage(output, 80, output.Length / 240, 3), 3);
+
+        Assert.All(output, v => Assert.Equal(203, v));
+    }
+
+    [Fact]
     public void A_4x_model_is_halved_per_tile_like_halving_the_whole_page()
     {
         using var upscaler = NewUpscaler("identity-4x.onnx", UpscaleModelId.RealEsrganAv3);
