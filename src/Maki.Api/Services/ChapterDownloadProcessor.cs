@@ -244,6 +244,7 @@ public class ChapterDownloadProcessor(
 
                 item.PagesTotal = pageCount;
                 await SetStatusAsync(item, QueueStatus.Downloading, ct);
+                var soleSource = !await ListedElsewhereAsync(chapter.Id, mapping.Id, disabledSources, ct);
 
                 if (PageCacheManifest.Prepare(workingDir, PageCacheManifest.Key(mapping.Id,
                         parts.Count > 0 ? string.Join("+", parts.Select(p => p.SourceChapterId)) : sourceChapterId, pageCount)))
@@ -280,7 +281,7 @@ public class ChapterDownloadProcessor(
                     {
                         await BroadcastAsync(item, chapter, series, mapping.SourceName);
                     }
-                }, ct, source as IPageClientSource);
+                }, ct, source as IPageClientSource, new GhostChapterCheck(soleSource));
             }
             finally
             {
@@ -527,6 +528,29 @@ public class ChapterDownloadProcessor(
             await LockedAsync(item, chapter, series, hold, ct);
             return DownloadOutcome.Settled;
         }
+        catch (GhostChapterException ghost)
+        {
+            // Retrying the same placeholder only repeats it, so it moves on at once like a 404 does.
+            BlameSource(item, usedMapping, DownloadFailureReason.GhostChapter);
+            if (item.PreferredMappingId == null && item.HealthOperationId == null && item.UpgradeInfoJson == null &&
+                await FailOverAsync(item, chapter, usedMapping, triedMappingIds, workingDir, ct) is { } next)
+            {
+                logger.LogWarning("Queue item {Id}: {Source} serves an error page for every page ({Detail}), trying {Next} instead",
+                    item.Id, usedMapping?.SourceName ?? "?", ghost.Message, next.SourceName);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+            }
+
+            logger.LogWarning("Queue item {Id}: {Source} serves an error page for every page ({Detail})",
+                item.Id, usedMapping?.SourceName ?? "?", ghost.Message);
+            if (hold is not null)
+            {
+                await LockedAsync(item, chapter, series, hold, ct);
+                return DownloadOutcome.Settled;
+            }
+
+            await FailAsync(item, DownloadFailureReason.GhostChapter, ct, detail: ghost.Message);
+            return DownloadOutcome.Settled;
+        }
         catch (HttpRequestException hre) when (hre.StatusCode is HttpStatusCode.NotFound)
         {
             BlameSource(item, usedMapping, DownloadFailureReason.SourceError);
@@ -622,6 +646,14 @@ public class ChapterDownloadProcessor(
     /// </summary>
     private async Task<bool> ConversionOnAsync(CancellationToken ct) =>
         (await PageConversionOptions.ReadAsync(db, ct)).Active is not null;
+
+    /// <summary>
+    /// Whether another enabled source lists the chapter. A placeholder only that source lists is told
+    /// apart on fewer pages (<see cref="GhostChapter.MinPagesSoleSource"/>).
+    /// </summary>
+    private Task<bool> ListedElsewhereAsync(int chapterId, int mappingId, List<string> disabledSources, CancellationToken ct) =>
+        db.ChapterSourceLinks.AnyAsync(l => l.ChapterId == chapterId && l.SourceMappingId != mappingId &&
+                                            l.SourceMapping!.Enabled && !disabledSources.Contains(l.SourceMapping.SourceName), ct);
 
     /// <summary>
     /// Logs the failure against the mapping that caused it, before a failover moves the row off it.

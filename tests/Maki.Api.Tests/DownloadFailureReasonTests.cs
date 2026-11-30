@@ -18,6 +18,14 @@ public class DownloadFailureReasonTests
             (DownloadFailureReason.SourceError, "Invalid user: Invalid user access(11302)"),
             DownloadFailureReason.Classify(new SourceErrorException("Invalid user: Invalid user access(11302)")));
 
+    [Fact]
+    public void A_placeholder_chapter_is_its_own_reason_and_names_the_error_page() =>
+        Assert.Equal(
+            (DownloadFailureReason.GhostChapter, "HTTP 403, 5051 bytes, on 10 of 20 pages"),
+            DownloadFailureReason.Classify(new Maki.Core.Download.GhostChapterException(
+                new Maki.Core.Download.PageFailure(403, 5051), 10, 20,
+                new HttpRequestException("boom", null, HttpStatusCode.Forbidden))));
+
     [Theory]
     [InlineData(HttpStatusCode.Forbidden, DownloadFailureReason.SourceRejected, "HTTP 403")]
     [InlineData(HttpStatusCode.Unauthorized, DownloadFailureReason.SourceRejected, "HTTP 401")]
