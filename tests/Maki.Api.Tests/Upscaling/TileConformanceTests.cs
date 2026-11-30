@@ -322,7 +322,7 @@ public class TileConformanceTests : IDisposable
     }
 
     /// <summary>Plan, infer each tile alone, stitch, then snap: what every engine path must produce.</summary>
-    private static byte[] Reference(UpscaleModelInfo info, Plan plan, Raster source, string modelPath)
+    internal static byte[] Reference(UpscaleModelInfo info, Plan plan, Raster source, string modelPath)
     {
         using var options = OnnxMemoryOptions.Create(intraOpThreads: 1, fixedShapes: true);
         using var session = new InferenceSession(modelPath, options);
@@ -405,7 +405,7 @@ public class TileConformanceTests : IDisposable
         value > 0f ? value < 1f ? (byte)(value * 255f + 0.5f) : (byte)255 : (byte)0;
 
     /// <summary>A white page edge, flat runs, a black block and a dense patch, so plans meet flat, snapped and inferred tiles.</summary>
-    private static Raster Page(int width, int height, int bands)
+    internal static Raster Page(int width, int height, int bands)
     {
         var page = NewRaster(width, height, bands);
         for (var y = 0; y < height; y++)

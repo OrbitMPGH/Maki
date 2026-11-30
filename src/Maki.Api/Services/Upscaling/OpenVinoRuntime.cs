@@ -1,0 +1,94 @@
+using System.Runtime.InteropServices;
+using static Maki.Api.Services.Upscaling.OpenVinoNative;
+
+namespace Maki.Api.Services.Upscaling;
+
+/// <summary>
+/// The OpenVINO libraries in <c>openvino/</c> beside the app and the one <c>ov_core_t</c> the server's
+/// models share. Nothing loads until the first model asks for the core, so startup stays silent with
+/// or without the folder. The core is freed by <see cref="ReleaseCoreIfUnused"/> once no model holds
+/// it; the library itself stays loaded and is used again (never <c>ov_shutdown</c>).
+/// </summary>
+public sealed class OpenVinoRuntime : IDisposable
+{
+    public const string FolderName = "openvino";
+
+    private readonly ILogger<OpenVinoRuntime> _logger;
+    private readonly Lock _gate = new();
+    private IntPtr _core;
+    private int _users;
+
+    public OpenVinoRuntime(ILogger<OpenVinoRuntime> logger)
+        : this(logger, Path.Combine(AppContext.BaseDirectory, FolderName))
+    {
+    }
+
+    internal OpenVinoRuntime(ILogger<OpenVinoRuntime> logger, string folder)
+    {
+        _logger = logger;
+        Folder = folder;
+    }
+
+    internal string Folder { get; }
+
+    /// <summary>Whether OpenVINO ships for this process: x64 Windows or Linux.</summary>
+    internal static bool Shipped =>
+        RuntimeInformation.ProcessArchitecture == Architecture.X64 && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux());
+
+    /// <summary>Shipped and its C library is in <see cref="Folder"/>. Loads nothing.</summary>
+    internal bool Available => Shipped && File.Exists(Path.Combine(Folder, FileName));
+
+    /// <summary>Whether a core exists now. Tests only.</summary>
+    internal bool HasCore
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _core != IntPtr.Zero;
+            }
+        }
+    }
+
+    /// <summary>The shared core, loading the library and creating the core first if need be. Pair with <see cref="ReleaseCore"/>.</summary>
+    internal IntPtr AcquireCore()
+    {
+        lock (_gate)
+        {
+            if (_core == IntPtr.Zero)
+            {
+                OpenVinoNative.Load(Folder);
+                Check(ov_core_create(out var core), "creating its core");
+                _core = core;
+                _logger.LogDebug("OpenVINO {Version} loaded from {Folder}", OpenVinoNative.Version(), Folder);
+            }
+
+            _users++;
+            return _core;
+        }
+    }
+
+    /// <summary>A model is done with the core. It stays until <see cref="ReleaseCoreIfUnused"/>.</summary>
+    internal void ReleaseCore()
+    {
+        lock (_gate)
+        {
+            _users = Math.Max(0, _users - 1);
+        }
+    }
+
+    /// <summary>Frees the core when no model holds it. Called after the upscaler unloads models.</summary>
+    public void ReleaseCoreIfUnused()
+    {
+        lock (_gate)
+        {
+            if (_users == 0 && _core != IntPtr.Zero)
+            {
+                ov_core_free(_core);
+                _core = IntPtr.Zero;
+            }
+        }
+    }
+
+    public void Dispose() => ReleaseCoreIfUnused();
+}

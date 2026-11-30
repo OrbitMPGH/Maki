@@ -11,18 +11,23 @@ namespace Maki.Api.Services.Upscaling;
 internal enum UpscaleEngineKind
 {
     OnnxCpu,
+    OpenVinoCpu,
     OpenVinoGpu,
 }
 
 /// <summary>What a page needs to know to plan and run its tiles on one engine.</summary>
 /// <param name="SquareContext">Every page uses the full <c>TileSize + 2 * pad</c> square context.</param>
 /// <param name="InFlight">GPU: tiles on the device at once; else 0, one per worker.</param>
+/// <param name="Streams">OpenVINO CPU: the <c>NUM_STREAMS</c> asked for; else 0.</param>
+/// <param name="Pinned">OpenVINO CPU: <c>ENABLE_CPU_PINNING</c>.</param>
 internal sealed record EngineChoice(
     UpscaleEngineKind Kind,
     string DeviceName,
     int TileSize,
     bool SquareContext,
-    int InFlight)
+    int InFlight,
+    int Streams = 0,
+    bool Pinned = false)
 {
     public static readonly EngineChoice OnnxRuntime = new(UpscaleEngineKind.OnnxCpu, "CPU", UpscaleTiling.TileSize, false, 0);
 }
@@ -44,6 +49,12 @@ internal abstract class TileModel : IDisposable
     /// An engine that compiles per shape compiles here.
     /// </summary>
     public abstract TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers);
+
+    /// <summary>
+    /// Frees what a burst left behind and the next page can rebuild cheaply, when no page uses it.
+    /// True when something was freed. Nothing for ONNX Runtime.
+    /// </summary>
+    public virtual bool ReleaseWorkingMemory() => false;
 
     public abstract void Dispose();
 }

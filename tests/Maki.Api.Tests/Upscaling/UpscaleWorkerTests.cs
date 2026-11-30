@@ -88,6 +88,39 @@ public sealed class UpscaleWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Working_memory_is_released_once_the_queue_stays_empty_and_not_while_work_keeps_coming()
+    {
+        var upscaler = new ReleasingUpscaler();
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromSeconds(1);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            await WaitForSentAsync(2);
+            await Task.Delay(200);
+            _queue.Replace(1, 7, "span-s", [Item(1)]);
+            await WaitForSentAsync(4);
+            Assert.Equal([0, 0], upscaler.ReleasesAtCall);
+
+            var deadline = DateTime.UtcNow + Wait;
+            while (upscaler.Releases == 0 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(1, upscaler.Releases);
+            await Task.Delay(1500);
+            Assert.Equal(1, upscaler.Releases);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
+    }
+
+    [Fact]
     public async Task A_throwing_upscaler_fails_that_page_and_the_loop_keeps_going()
     {
         var upscaler = new FakeUpscaler();
@@ -589,6 +622,43 @@ public sealed class UpscaleWorkerTests : IDisposable
             while ((seen = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, seen) != seen)
             {
             }
+        }
+    }
+
+    private sealed class ReleasingUpscaler : IPageUpscaler, IReleasesWorkingMemory
+    {
+        private readonly Lock _gate = new();
+        private readonly List<int> _atCall = [];
+        private int _releases;
+
+        public int Releases => Volatile.Read(ref _releases);
+
+        /// <summary><see cref="Releases"/> as each page started.</summary>
+        public IReadOnlyList<int> ReleasesAtCall
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _atCall];
+                }
+            }
+        }
+
+        public Task<UpscaleResult> UpscaleAsync(byte[] page, string modelId, CancellationToken ct)
+        {
+            lock (_gate)
+            {
+                _atCall.Add(Releases);
+            }
+
+            return Task.FromResult(UpscaleResult.Ready(new UpscaledImage([1, 2, 3, 4], "webp", 2, 2, 1)));
+        }
+
+        public bool ReleaseWorkingMemory()
+        {
+            Interlocked.Increment(ref _releases);
+            return true;
         }
     }
 }

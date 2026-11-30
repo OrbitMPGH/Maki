@@ -33,6 +33,25 @@
 
   <Import Project="..\..\distribution\libjxl\LibJxl.targets" />
 
+  <!--
+    OpenVINO for the upscaler on x64 (OpenVinoRuntime). distribution/openvino/fetch.ps1 or fetch.sh
+    puts the pinned libraries in .artifacts/openvino/<rid>, and from there they ship in openvino/
+    beside the app. Without them the upscaler runs on ONNX Runtime only. The Docker build context
+    has no .artifacts/, so the image gets its copy from its own stage.
+  -->
+  <PropertyGroup>
+    <OpenVinoHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</OpenVinoHostArch>
+    <OpenVinoRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</OpenVinoRid>
+    <OpenVinoRid Condition="'$(OpenVinoRid)' == '' And '$(OpenVinoHostArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</OpenVinoRid>
+    <OpenVinoRid Condition="'$(OpenVinoRid)' == '' And '$(OpenVinoHostArch)' == 'X64' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</OpenVinoRid>
+    <OpenVinoDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '.artifacts', 'openvino', '$(OpenVinoRid)'))</OpenVinoDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(OpenVinoRid)' != '' And Exists('$(OpenVinoDir)')">
+    <None Include="$(OpenVinoDir)**" Link="openvino\%(RecursiveDir)%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Maki.Core\Maki.Core.csproj" />
     <ProjectReference Include="..\Maki.Data\Maki.Data.csproj" />
