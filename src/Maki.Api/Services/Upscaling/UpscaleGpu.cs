@@ -525,7 +525,7 @@ public sealed class UpscaleGpu : IDisposable
 
     /// <summary>A probe that opens a device, under a lease on <paramref name="identity"/>; nothing when another runtime is in use now.</summary>
     private void ScheduleOnDevice(string key, string identity, Func<GpuRuntimeLease, CancellationToken, Task> work) =>
-        Schedule(key, async ct =>
+        Schedule(key + "@" + identity, async ct =>
         {
             using var lease = _runtime.ResolveAndUse();
             if (lease?.Runtime.Identity == identity)
