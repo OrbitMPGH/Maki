@@ -17,7 +17,8 @@ internal sealed record GpuWorkerLaunch(
     (string Executable, IReadOnlyList<string> Prefix)? Command = null,
     int TestDelayMs = 0,
     int TestHangAt = 0,
-    string? Device = null);
+    string? Device = null,
+    int TestSkew = 0);
 
 /// <summary>What a page needs its worker's child to be: on this OpenVINO device, from this runtime (empty takes any).</summary>
 internal readonly record struct GpuTarget(string Device, string Runtime);
@@ -591,7 +592,7 @@ internal sealed class GpuWorker : IDisposable
             map = CreateMap();
             var device = _launch.Device ?? target.Device;
             var options = new GpuWorkerOptions(_launch.Backend, device, map.Path, EngineChoice.GpuInFlight, _launch.OpenVinoFolder,
-                _launch.TestDelayMs, _launch.TestHangAt, Environment.ProcessId);
+                _launch.TestDelayMs, _launch.TestHangAt, Environment.ProcessId, TestSkew: _launch.TestSkew);
             var start = new ProcessStartInfo(command.Executable)
             {
                 RedirectStandardInput = true,

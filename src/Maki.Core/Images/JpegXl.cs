@@ -170,22 +170,46 @@ public static unsafe class JpegXl
     {
         foreach (var path in ThreadsFileNames.Select(file => Path.Combine(AppContext.BaseDirectory, file)).Where(File.Exists))
         {
-            if (NativeLibrary.TryLoad(path, out var library)
-                && NativeLibrary.TryGetExport(library, "JxlThreadParallelRunnerCreate", out var create)
+            if (!NativeLibrary.TryLoad(path, out var library))
+            {
+                continue;
+            }
+
+            if (NativeLibrary.TryGetExport(library, "JxlThreadParallelRunnerCreate", out var create)
                 && NativeLibrary.TryGetExport(library, "JxlThreadParallelRunnerDestroy", out var destroy)
                 && NativeLibrary.TryGetExport(library, "JxlThreadParallelRunner", out var runner))
             {
                 return new ThreadsLibrary(create, destroy, runner);
             }
+
+            NativeLibrary.Free(library);
         }
 
         return null;
     }
 
+    [ThreadStatic] private static int t_runnersAttached;
+    [ThreadStatic] private static bool t_withoutThreadsLibrary;
+
+    /// <summary>How many encodes on this thread ran on a thread pool. Tests only, so a silent fallback to one thread shows.</summary>
+    internal static int RunnersAttachedOnThisThread => t_runnersAttached;
+
+    /// <summary>Encodes on this thread act as if the thread pool library were missing until disposed. Tests only.</summary>
+    internal static IDisposable WithoutThreadsLibraryOnThisThread()
+    {
+        t_withoutThreadsLibrary = true;
+        return new ThreadsLibraryRestore();
+    }
+
+    private sealed class ThreadsLibraryRestore : IDisposable
+    {
+        public void Dispose() => t_withoutThreadsLibrary = false;
+    }
+
     /// <summary>A pool of <paramref name="threads"/> set on the encoder, or zero when the encode stays on one thread.</summary>
     private static IntPtr AttachRunner(IntPtr encoder, int threads)
     {
-        if (threads <= 1 || Threads.Value is not { } library)
+        if (threads <= 1 || t_withoutThreadsLibrary || Threads.Value is not { } library)
         {
             return IntPtr.Zero;
         }
@@ -202,6 +226,7 @@ public static unsafe class JpegXl
             return IntPtr.Zero;
         }
 
+        t_runnersAttached++;
         return runner;
     }
 

@@ -3,6 +3,7 @@ using Maki.Api.Configuration;
 using Maki.Api.Hubs;
 using Maki.Api.Jobs;
 using Maki.Core.Configuration;
+using Maki.Core.Images;
 using Maki.Core.Images.Upscaling;
 using Maki.Core.Io;
 using Maki.Sources.Common;
@@ -56,13 +57,17 @@ public sealed class UpscaleWorker(
     private UpscaleWorkKey? _finishingKey;
 
     /// <summary>
-    /// A page past this many source pixels gets no prefetch behind it: a tall webtoon slice decodes to four copies of a
-    /// large raster, and the next slice is probably as tall.
+    /// A next page whose header says more than this many pixels is not decoded ahead: a tall webtoon slice decodes to
+    /// four copies of a large raster, on top of the page whose tiles are running.
     /// </summary>
     internal const long PrefetchMaxSourcePixels = 6_000_000;
 
     private readonly Lock _prefetchGate = new();
     private Prefetch? _prefetch;
+
+    /// <summary>Dropped decodes that have not ended yet. No new one starts until they have, so one runs at most.</summary>
+    private Task _prefetchSettling = Task.CompletedTask;
+
     private CancellationToken _stopping;
 
     /// <summary>The next page, read and decoded while the GPU runs this one's tiles.</summary>
@@ -76,6 +81,30 @@ public sealed class UpscaleWorker(
             lock (_prefetchGate)
             {
                 return _prefetch?.Key;
+            }
+        }
+    }
+
+    /// <summary>The decode ahead held now, or a completed task. Tests only.</summary>
+    internal Task PrefetchWork
+    {
+        get
+        {
+            lock (_prefetchGate)
+            {
+                return _prefetch?.Work ?? Task.CompletedTask;
+            }
+        }
+    }
+
+    /// <summary>Completes once every dropped decode has ended. Tests only.</summary>
+    internal Task PrefetchSettled
+    {
+        get
+        {
+            lock (_prefetchGate)
+            {
+                return _prefetchSettling;
             }
         }
     }
@@ -120,6 +149,7 @@ public sealed class UpscaleWorker(
                     if (busy)
                     {
                         busy = false;
+                        await SettlePrefetchAsync();
                         ReleaseMemory();
                         _releaseAt = upscaler is IReleasesWorkingMemory { HoldsWorkingMemory: true }
                             ? Stopwatch.GetTimestamp() + (long)(WorkingMemoryReleaseAfter.TotalSeconds * Stopwatch.Frequency)
@@ -223,6 +253,8 @@ public sealed class UpscaleWorker(
         var job = queue.TryDequeue(allowBackground: !ShouldYieldBackground());
         if (job is null)
         {
+            // Drained, or yielding to something else: the page decoded ahead is not coming next, so it is not held.
+            DropPrefetch();
             return false;
         }
 
@@ -259,7 +291,7 @@ public sealed class UpscaleWorker(
             JpegXl = () => queue.DecodesJpegXl(job),
             Started = start =>
             {
-                if (start.Gpu && start.SourcePixels <= PrefetchMaxSourcePixels)
+                if (start.Gpu)
                 {
                     StartPrefetch(job.Key);
                 }
@@ -350,7 +382,8 @@ public sealed class UpscaleWorker(
 
     /// <summary>
     /// Once the page just started runs on the GPU, which leaves the CPU idle for its tiles: reads and decodes the page the
-    /// queue would hand out next, holding at most one. Never for a page in the cache already.
+    /// queue would hand out next, holding at most one and starting none while a dropped one is still decoding. Never for
+    /// a page in the cache already, nor one whose header says it is over <see cref="PrefetchMaxSourcePixels"/>.
     /// </summary>
     private void StartPrefetch(UpscaleWorkKey current)
     {
@@ -358,7 +391,7 @@ public sealed class UpscaleWorker(
         {
             lock (_prefetchGate)
             {
-                if (_prefetch is not null || _stopping.IsCancellationRequested)
+                if (_prefetch is not null || !_prefetchSettling.IsCompleted || _stopping.IsCancellationRequested)
                 {
                     return;
                 }
@@ -374,7 +407,7 @@ public sealed class UpscaleWorker(
                 _prefetch = new Prefetch(next.Key, Task.Run(async () =>
                 {
                     var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, next.Slice, next.Key.AbsIndex, token);
-                    return page is not null && await upscaler.DecodeAsync(page, token) is { } decoded
+                    return page is not null && SmallEnoughToDecodeAhead(page) && await upscaler.DecodeAsync(page, token) is { } decoded
                         ? (page, decoded)
                         : ((byte[] Page, DecodedPage Decoded)?)null;
                 }, token), stop);
@@ -383,6 +416,19 @@ public sealed class UpscaleWorker(
         catch (Exception ex)
         {
             logger.LogDebug(ex, "Could not decode the next page ahead");
+        }
+    }
+
+    /// <summary>Whether the page's header says it is at most <see cref="PrefetchMaxSourcePixels"/>; false when it cannot be read.</summary>
+    private static bool SmallEnoughToDecodeAhead(byte[] page)
+    {
+        try
+        {
+            return ImageCodec.TryShape(page) is { } shape && (long)shape.Width * shape.Height <= PrefetchMaxSourcePixels;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
@@ -420,7 +466,7 @@ public sealed class UpscaleWorker(
         }
     }
 
-    private static void Drop(Prefetch? prefetch)
+    private void Drop(Prefetch? prefetch)
     {
         if (prefetch is null)
         {
@@ -428,7 +474,39 @@ public sealed class UpscaleWorker(
         }
 
         prefetch.Stop.Cancel();
-        _ = prefetch.Work.ContinueWith(_ => prefetch.Stop.Dispose(), TaskScheduler.Default);
+        Settle(prefetch);
+    }
+
+    /// <summary>
+    /// Keeps the prefetch slot taken until <paramref name="prefetch"/>'s decode has ended: a cancelled decode can still be
+    /// inside libvips. Its pixels are not kept.
+    /// </summary>
+    private void Settle(Prefetch prefetch)
+    {
+        var settled = prefetch.Work.ContinueWith(static (_, stop) => ((CancellationTokenSource)stop!).Dispose(), prefetch.Stop,
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        lock (_prefetchGate)
+        {
+            _prefetchSettling = _prefetchSettling.IsCompleted ? settled : Task.WhenAll(_prefetchSettling, settled);
+        }
+    }
+
+    /// <summary>Waits for every dropped decode to end, so the collect after a burst finds their pixels already garbage.</summary>
+    private async Task SettlePrefetchAsync()
+    {
+        Task settling;
+        lock (_prefetchGate)
+        {
+            settling = _prefetchSettling;
+        }
+
+        try
+        {
+            await settling.WaitAsync(TimeSpan.FromSeconds(30), _stopping);
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>The prefetched page and its pixels; null when the prefetch failed, and the page is read again.</summary>
@@ -450,7 +528,7 @@ public sealed class UpscaleWorker(
                 prefetch.Stop.Cancel();
             }
 
-            _ = prefetch.Work.ContinueWith(_ => prefetch.Stop.Dispose(), TaskScheduler.Default);
+            Settle(prefetch);
         }
     }
 

@@ -98,28 +98,54 @@ public class JpegXlTests
         return rgb;
     }
 
-    [JpegXlThreadsFact]
-    public void Four_threads_decode_to_the_same_pixels_as_one()
+    [JpegXlThreadsTheory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_pool_decodes_to_the_same_pixels_as_one_thread(int threads)
     {
         Assert.True(JpegXl.ThreadsAvailable, "libjxl's thread pool library is missing");
         var rgb = Busy(2300, 2600);
 
         var one = JpegXl.Decode(JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads: 1), 10_000_000);
-        var four = JpegXl.Decode(JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads: 4), 10_000_000);
+        var attached = JpegXl.RunnersAttachedOnThisThread;
+        var pooled = JpegXl.Decode(JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads), 10_000_000);
 
-        Assert.Equal((one.Width, one.Height, one.Bands), (four.Width, four.Height, four.Bands));
-        Assert.True(one.Pixels.AsSpan().SequenceEqual(four.Pixels), "the pixels differ");
+        Assert.Equal(attached + 1, JpegXl.RunnersAttachedOnThisThread);
+        Assert.Equal((one.Width, one.Height, one.Bands), (pooled.Width, pooled.Height, pooled.Bands));
+        Assert.True(one.Pixels.AsSpan().SequenceEqual(pooled.Pixels), "the pixels differ");
     }
 
-    [JpegXlThreadsFact]
-    public void Four_threads_write_the_same_bytes_as_one()
+    [JpegXlThreadsTheory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void A_pool_writes_the_same_bytes_as_one_thread(int threads)
     {
         Assert.True(JpegXl.ThreadsAvailable, "libjxl's thread pool library is missing");
         var rgb = Busy(2300, 2600);
 
-        Assert.Equal(JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads: 1), JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads: 4));
+        var before = JpegXl.RunnersAttachedOnThisThread;
+        var single = JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads: 1);
+        Assert.Equal(before, JpegXl.RunnersAttachedOnThisThread);
+        Assert.Equal(single, JpegXl.Encode(rgb, 2300, 2600, 3, 1.5f, 3, threads));
         Assert.Equal(ImageCodec.EncodeUpscaled(rgb, 2300, 2600, grey: false, jpegXl: true).Bytes,
-            ImageCodec.EncodeUpscaled(rgb, 2300, 2600, grey: false, jpegXl: true, threads: 4).Bytes);
+            ImageCodec.EncodeUpscaled(rgb, 2300, 2600, grey: false, jpegXl: true, threads: threads).Bytes);
+        Assert.Equal(before + 2, JpegXl.RunnersAttachedOnThisThread);
+    }
+
+    [JpegXlFact]
+    public void Without_the_thread_pool_library_an_encode_runs_on_one_thread()
+    {
+        var rgb = Busy(1200, 900);
+        var single = JpegXl.Encode(rgb, 1200, 900, 3, 1.5f, 3, threads: 1);
+
+        using (JpegXl.WithoutThreadsLibraryOnThisThread())
+        {
+            var before = JpegXl.RunnersAttachedOnThisThread;
+            var asked = JpegXl.Encode(rgb, 1200, 900, 3, 1.5f, 3, threads: 6);
+
+            Assert.Equal(before, JpegXl.RunnersAttachedOnThisThread);
+            Assert.Equal(single, asked);
+        }
     }
 
     [JpegXlFact]

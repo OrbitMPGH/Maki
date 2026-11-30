@@ -40,7 +40,23 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
     internal static readonly string[] EngineNames = [Ort, OvCpu, OvCpuPinned, Gpu];
 
-    private static readonly TimeSpan ChildTimeout = TimeSpan.FromMinutes(20);
+    /// <summary>The longest one engine's child may run, when the deadline leaves that much.</summary>
+    private static readonly TimeSpan MaxChildTimeout = TimeSpan.FromMinutes(20);
+
+    /// <summary>Kept back from the deadline for the parent's own summary.</summary>
+    private static readonly TimeSpan ParentReserve = TimeSpan.FromSeconds(20);
+
+    /// <summary>A child stops itself this long before the parent would kill it, so its summary is still printed.</summary>
+    private static readonly TimeSpan ChildReserve = TimeSpan.FromSeconds(15);
+
+    /// <summary>A child is not started with less than this left.</summary>
+    private static readonly TimeSpan MinChildTime = TimeSpan.FromSeconds(30);
+
+    /// <summary>The most bytes one page file or archive entry may have; a larger one is skipped unread.</summary>
+    internal const long MaxPageBytes = 48L * 1024 * 1024;
+
+    /// <summary>The most bytes the pages of one run may hold together.</summary>
+    internal const long MaxPagesBytes = 256L * 1024 * 1024;
 
     private readonly CheckArgs _args;
     private readonly TextWriter _output;
@@ -57,6 +73,8 @@ internal sealed class UpscaleCheckEngines : IDisposable
     private readonly UpscaleModelStore _store;
     private readonly OpenVinoRuntime _openVino;
     private readonly List<IDisposable> _owned = [];
+    private readonly CancellationToken _stop;
+    private readonly DateTimeOffset _deadline;
     private GpuRuntime? _gpuRuntime;
     private UpscaleProbe? _probe;
     private GpuSide? _gpu;
@@ -79,9 +97,13 @@ internal sealed class UpscaleCheckEngines : IDisposable
         }
     }
 
-    public UpscaleCheckEngines(CheckArgs args, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http, CheckHooks? hooks)
+    /// <param name="stop">Fires at the run's deadline; each mode stops and prints what it has.</param>
+    public UpscaleCheckEngines(CheckArgs args, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http, CheckHooks? hooks,
+        CancellationToken stop = default)
     {
         _args = args;
+        _stop = stop;
+        _deadline = DateTimeOffset.UtcNow + UpscaleCheck.Budget(args.Deadline);
         _output = output;
         _environment = environment;
         _hooks = hooks ?? new CheckHooks();
@@ -561,10 +583,10 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
     private static bool IsArchive(string name) => Path.GetExtension(name).ToLowerInvariant() is ".cbz" or ".zip";
 
-    /// <summary>Up to <see cref="CheckArgs.MaxPages"/> pages from <c>--pages</c> (an image, a .cbz, or a folder of either, read only), else the sample page.</summary>
+    /// <summary>Up to <see cref="CheckArgs.MaxPages"/> pages from <c>--pages</c>, else the sample page.</summary>
     private List<(string Name, byte[] Bytes)> Pages()
     {
-        var pages = _args.Pages is { } path ? ReadPages(path).Take(_args.MaxPages).ToList() : [];
+        var pages = ReadPages();
         if (pages.Count == 0)
         {
             pages.Add(("sample", UpscaleSamplePage.Create()));
@@ -573,7 +595,84 @@ internal sealed class UpscaleCheckEngines : IDisposable
         return pages;
     }
 
-    private static IEnumerable<(string Name, byte[] Bytes)> ReadPages(string path)
+    /// <summary>
+    /// Up to <see cref="CheckArgs.MaxPages"/> pages from <c>--pages</c> (an image, a .cbz, or a folder of either, read only).
+    /// A file or entry over <see cref="MaxPageBytes"/> is skipped unread, reading stops at <see cref="MaxPagesBytes"/> in
+    /// all, and a page whose header says it is over <see cref="ImageCodec.MaxUpscalePixels"/> (or that has no header a
+    /// loader reads) is skipped before anything decodes it.
+    /// </summary>
+    private List<(string Name, byte[] Bytes)> ReadPages()
+    {
+        var pages = new List<(string Name, byte[] Bytes)>();
+        if (_args.Pages is not { } path)
+        {
+            return pages;
+        }
+
+        long total = 0;
+        foreach (var (name, length, open) in PageSources(path))
+        {
+            if (pages.Count >= _args.MaxPages)
+            {
+                break;
+            }
+
+            if (length > MaxPageBytes)
+            {
+                Emit(new { mode = Mode, step = "page-skipped", page = name, bytes = length, detail = $"Over {MaxPageBytes / 1048576} MB." });
+                continue;
+            }
+
+            if (total + length > MaxPagesBytes)
+            {
+                Emit(new { mode = Mode, step = "page-skipped", page = name, detail = $"The pages read so far reach {MaxPagesBytes / 1048576} MB, so no more are read." });
+                break;
+            }
+
+            byte[]? bytes;
+            using (var stream = open())
+            {
+                bytes = ReadAtMost(stream, Math.Min(MaxPageBytes, MaxPagesBytes - total));
+            }
+
+            if (bytes is null)
+            {
+                Emit(new { mode = Mode, step = "page-skipped", page = name, detail = "Longer than its size says, past the byte budget." });
+                continue;
+            }
+
+            (int Width, int Height, int Bands)? shape;
+            try
+            {
+                shape = ImageCodec.TryShape(bytes);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                shape = null;
+            }
+
+            if (shape is not { } size)
+            {
+                Emit(new { mode = Mode, step = "page-skipped", page = name, detail = "No image header a loader reads." });
+                continue;
+            }
+
+            if ((long)size.Width * size.Height > ImageCodec.MaxUpscalePixels)
+            {
+                Emit(new { mode = Mode, step = "page-skipped", page = name, width = size.Width, height = size.Height,
+                    detail = $"Over {ImageCodec.MaxUpscalePixels / 1_000_000} MP, which the server does not upscale." });
+                continue;
+            }
+
+            total += bytes.Length;
+            pages.Add((name, bytes));
+        }
+
+        return pages;
+    }
+
+    /// <summary>Each image under <paramref name="path"/>, with the size it says it has and a way to open it.</summary>
+    private static IEnumerable<(string Name, long Length, Func<Stream> Open)> PageSources(string path)
     {
         IEnumerable<string> files = File.Exists(path)
             ? [path]
@@ -584,20 +683,36 @@ internal sealed class UpscaleCheckEngines : IDisposable
         {
             if (IsImage(file))
             {
-                yield return (Path.GetFileName(file), File.ReadAllBytes(file));
+                yield return (Path.GetFileName(file), new FileInfo(file).Length, () => File.OpenRead(file));
             }
             else if (IsArchive(file))
             {
                 using var zip = ZipFile.OpenRead(file);
                 foreach (var entry in zip.Entries.Where(e => IsImage(e.FullName)).OrderBy(e => e.FullName, StringComparer.Ordinal))
                 {
-                    using var stream = entry.Open();
-                    using var copy = new MemoryStream();
-                    stream.CopyTo(copy);
-                    yield return ($"{Path.GetFileName(file)}/{entry.FullName}", copy.ToArray());
+                    yield return ($"{Path.GetFileName(file)}/{entry.FullName}", entry.Length, entry.Open);
                 }
             }
         }
+    }
+
+    /// <summary>The stream's bytes, or null once it passes <paramref name="limit"/>.</summary>
+    private static byte[]? ReadAtMost(Stream stream, long limit)
+    {
+        using var copy = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (copy.Length + read > limit)
+            {
+                return null;
+            }
+
+            copy.Write(buffer, 0, read);
+        }
+
+        return copy.ToArray();
     }
 
     // ---- compare ----
@@ -610,22 +725,44 @@ internal sealed class UpscaleCheckEngines : IDisposable
             return state == GpuState.None ? 0 : 1;
         }
 
-        var pages = new List<(string Name, Raster Source)>();
-        foreach (var (name, bytes) in _args.Pages is null ? new List<(string, byte[])>() : Pages())
+        // Real pages stay encoded and are decoded one at a time, so only one source raster is held.
+        var real = ReadPages();
+        var synthetic = SyntheticPages().ToList();
+        IEnumerable<(string Name, Raster? Source)> Sources()
         {
-            if (ImageCodec.DecodeForUpscale(bytes, preserveGrey: true) is ({ } raster, _))
+            foreach (var (name, bytes) in real)
             {
-                pages.Add((name, raster));
+                var (raster, skip) = ImageCodec.DecodeForUpscale(bytes, preserveGrey: true);
+                if (raster is null)
+                {
+                    Emit(new { mode = Mode, step = "page-skipped", page = name, detail = skip });
+                }
+
+                yield return (name, raster);
+            }
+
+            foreach (var (name, source) in synthetic)
+            {
+                yield return (name, source);
             }
         }
 
-        pages.AddRange(SyntheticPages());
         var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.Maki2xHq, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3);
+        var ran = new List<string>();
+        var notLoaded = new List<string>();
         var worst = 0;
+        var stopped = false;
         foreach (var id in models)
         {
+            if (_stop.IsCancellationRequested)
+            {
+                stopped = true;
+                break;
+            }
+
             if (await ModelPathAsync(id) is not { } path)
             {
+                notLoaded.Add(id.Value);
                 continue;
             }
 
@@ -637,8 +774,19 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
             using var onGpu = Upscaler(Gpu);
             using var onCpu = Upscaler(Ort, gpuPlan: true);
-            foreach (var (name, source) in pages)
+            foreach (var (name, source) in Sources())
             {
+                if (source is null)
+                {
+                    continue;
+                }
+
+                if (_stop.IsCancellationRequested)
+                {
+                    stopped = true;
+                    break;
+                }
+
                 var gpuPage = onGpu.Run(source, info, Threads, luma: false, CancellationToken.None);
                 var cpuPage = onCpu.Run(source, info, Threads, luma: false, CancellationToken.None);
                 var tiles = UpscaleTiling.Plan(source.Width, source.Height, multiple: info.Adapter == UpscaleAdapter.Plain4xThenHalve ? 1 : 4,
@@ -665,10 +813,23 @@ internal sealed class UpscaleCheckEngines : IDisposable
                     return 1;
                 }
             }
+
+            if (stopped)
+            {
+                break;
+            }
+
+            ran.Add(id.Value);
         }
 
-        Emit(new { mode = Mode, step = "result", ok = true, maxDifference = worst, pages = pages.Count, models = models.Select(m => m.Value) });
-        return 0;
+        var ok = notLoaded.Count == 0 && !stopped;
+        Emit(new
+        {
+            mode = Mode, step = "result", ok, maxDifference = worst, pages = real.Count + synthetic.Count, modelsRun = ran, modelsNotLoaded = notLoaded,
+            stoppedEarly = stopped,
+            detail = stopped ? "The deadline came before every model and page was compared." : notLoaded.Count > 0 ? "A model could not be loaded, so it was not compared." : null,
+        });
+        return ok ? 0 : 1;
     }
 
     /// <summary>The largest difference over one tile's interior of two stitched pages.</summary>
@@ -803,12 +964,29 @@ internal sealed class UpscaleCheckEngines : IDisposable
                         tilesSpeedup = baseline is null ? (double?)null : Math.Round(Mean(baseline, "tilesSeconds") / tiles, 2),
                         pageSpeedup = baseline is null ? (double?)null : Math.Round(Mean(baseline, "pageSeconds") / page, 2),
                         peakRssMb = runs.Max(r => r["memory"]?["peakRssMb"]?.GetValue<double>() ?? 0),
+                        workerPeakRssMb = runs.Max(r => r["worker"]?["peakRssBytes"]?.GetValue<long>() / 1048576.0) is { } worker
+                            ? Math.Round(worker, 1)
+                            : (double?)null,
                     });
                 }
             }
         }
 
+        EmitContainerPeak();
         return failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// The cgroup's <c>memory.peak</c>, once per mode: every process in the container since it started, so it is not any
+    /// one engine's figure (each child reports its own <c>VmHWM</c> as <c>peakRssMb</c>).
+    /// </summary>
+    private void EmitContainerPeak()
+    {
+        if (CheckMemory.ContainerPeakMb() is { } peak)
+        {
+            Emit(new { mode = Mode, step = "container", memoryPeakMb = peak,
+                detail = "memory.peak: the container's high-water mark since it started, every process in it." });
+        }
     }
 
     /// <summary>One engine and model in a child of this process, its lines passed through.</summary>
@@ -816,11 +994,25 @@ internal sealed class UpscaleCheckEngines : IDisposable
     {
         var command = _hooks.ChildCommand ?? UpscaleProbe.DefaultCommand(Environment.ProcessPath, Assembly.GetEntryAssembly()?.Location)
             ?? throw new InvalidOperationException("This process cannot start a child.");
+
+        // The child gets what is left before the deadline less the parent's reserve, and stops itself a little before
+        // that, so one slow engine can neither run past the deadline nor lose its summary to the kill.
+        var left = _deadline - DateTimeOffset.UtcNow - ParentReserve;
+        if (left < MinChildTime)
+        {
+            Emit(new { mode = Mode, step = "child", engine, model = model.Value, ok = false,
+                detail = $"Not started: {Math.Max(0, (int)left.TotalSeconds)} s left before the deadline." });
+            return (124, []);
+        }
+
+        var timeout = left < MaxChildTimeout ? left : MaxChildTimeout;
+        var childDeadline = DateTimeOffset.UtcNow + timeout - ChildReserve;
         var start = new ProcessStartInfo(command.Executable) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         var arguments = new List<string>(command.Prefix)
         {
             UpscaleCheck.Argument, Mode, "--engine", engine, "--config-dir", _configDir, "--models", model.Value,
             "--threads", Threads.ToString(CultureInfo.InvariantCulture), "--max-pages", _args.MaxPages.ToString(CultureInfo.InvariantCulture),
+            "--deadline", childDeadline.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
         };
         if (_args.Pages is { } pages)
         {
@@ -841,10 +1033,10 @@ internal sealed class UpscaleCheckEngines : IDisposable
         UpscaleProbe.PreferForOom(child);
         var errors = child.StandardError.ReadToEndAsync();
         var lines = new List<JsonObject>();
-        using var timeout = new CancellationTokenSource(ChildTimeout);
+        using var kill = new CancellationTokenSource(timeout);
         try
         {
-            while (await child.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+            while (await child.StandardOutput.ReadLineAsync(kill.Token) is { } line)
             {
                 _output.WriteLine(line);
                 _output.Flush();
@@ -860,13 +1052,13 @@ internal sealed class UpscaleCheckEngines : IDisposable
                 }
             }
 
-            await child.WaitForExitAsync(timeout.Token);
+            await child.WaitForExitAsync(kill.Token);
         }
         catch (OperationCanceledException)
         {
             child.Kill(entireProcessTree: true);
             await child.WaitForExitAsync();
-            Emit(new { mode = Mode, step = "child", engine, model = model.Value, ok = false, detail = $"Killed after {ChildTimeout.TotalMinutes} minutes." });
+            Emit(new { mode = Mode, step = "child", engine, model = model.Value, ok = false, detail = $"Killed after {(int)timeout.TotalSeconds} s." });
         }
 
         var stderr = await errors;
@@ -923,41 +1115,59 @@ internal sealed class UpscaleCheckEngines : IDisposable
             upscaler.TileCompleted = _ => counts[0]++;
             upscaler.TileSkipped = _ => counts[1]++;
             var clock = Stopwatch.StartNew();
-            var first = await upscaler.UpscaleAsync(pages[0].Bytes, id, CancellationToken.None);
-            Emit(new { mode = Mode, step = "warmup", engine, model = id.Value, seconds = Math.Round(clock.Elapsed.TotalSeconds, 3), outcome = first.Outcome.ToString() });
-
             var runs = new List<(double Decode, double Tiles, double Finish)>();
-            foreach (var (name, bytes) in pages)
+            var stopped = false;
+            try
             {
-                counts[0] = counts[1] = 0;
-                clock.Restart();
-                var decoded = await upscaler.DecodeAsync(bytes, CancellationToken.None);
-                var decode = clock.Elapsed.TotalSeconds;
-                clock.Restart();
-                var pending = await upscaler.StartAsync(bytes, id, new UpscaleRun { Decoded = decoded }, CancellationToken.None);
-                var tiles = clock.Elapsed.TotalSeconds;
-                clock.Restart();
-                var result = await pending.FinishAsync(CancellationToken.None);
-                var finish = clock.Elapsed.TotalSeconds;
-                if (result.Outcome != UpscaleOutcome.Ready)
-                {
-                    failed = true;
-                }
+                var first = await upscaler.UpscaleAsync(pages[0].Bytes, id, _stop);
+                Emit(new { mode = Mode, step = "warmup", engine, model = id.Value, seconds = Math.Round(clock.Elapsed.TotalSeconds, 3), outcome = first.Outcome.ToString() });
 
-                runs.Add((decode, tiles, finish));
-                Emit(new
+                foreach (var (name, bytes) in pages)
                 {
-                    mode = Mode, step = "page", engine, model = id.Value, page = name, width = decoded?.Source?.Width, height = decoded?.Source?.Height,
-                    outcome = result.Outcome.ToString(), reason = result.Reason, format = result.Extension, decodeSeconds = Math.Round(decode, 4),
-                    tilesSeconds = Math.Round(tiles, 4), finishSeconds = Math.Round(finish, 4), pageSeconds = Math.Round(decode + tiles + finish, 4),
-                    tiles = counts[0], skipped = counts[1],
-                });
+                    _stop.ThrowIfCancellationRequested();
+                    counts[0] = counts[1] = 0;
+                    clock.Restart();
+                    var decoded = await upscaler.DecodeAsync(bytes, _stop);
+                    var decode = clock.Elapsed.TotalSeconds;
+                    clock.Restart();
+                    var pending = await upscaler.StartAsync(bytes, id, new UpscaleRun { Decoded = decoded }, _stop);
+                    var tiles = clock.Elapsed.TotalSeconds;
+                    clock.Restart();
+                    var result = await pending.FinishAsync(_stop);
+                    var finish = clock.Elapsed.TotalSeconds;
+                    _stop.ThrowIfCancellationRequested();
+                    if (result.Outcome != UpscaleOutcome.Ready)
+                    {
+                        failed = true;
+                    }
+
+                    runs.Add((decode, tiles, finish));
+                    Emit(new
+                    {
+                        mode = Mode, step = "page", engine, model = id.Value, page = name, width = decoded?.Source?.Width, height = decoded?.Source?.Height,
+                        outcome = result.Outcome.ToString(), reason = result.Reason, format = result.Extension, decodeSeconds = Math.Round(decode, 4),
+                        tilesSeconds = Math.Round(tiles, 4), finishSeconds = Math.Round(finish, 4), pageSeconds = Math.Round(decode + tiles + finish, 4),
+                        tiles = counts[0], skipped = counts[1],
+                    });
+                }
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+            {
+                stopped = true;
+                failed = true;
             }
 
             var loaded = upscaler.LoadedModelOf(id, EngineKind(engine));
+            if (runs.Count == 0)
+            {
+                Emit(new { mode = Mode, step = "summary-skipped", engine, model = id.Value, stoppedEarly = stopped, memory = CheckMemory.Read(),
+                    detail = "The deadline came before a page was timed." });
+                continue;
+            }
+
             Emit(new
             {
-                mode = Mode, step = "summary", engine, model = id.Value, pages = runs.Count, threads = Threads,
+                mode = Mode, step = "summary", engine, model = id.Value, pages = runs.Count, threads = Threads, stoppedEarly = stopped,
                 decodeSeconds = runs.Average(r => r.Decode), tilesSeconds = runs.Average(r => r.Tiles), finishSeconds = runs.Average(r => r.Finish),
                 pageSeconds = runs.Average(r => r.Decode + r.Tiles + r.Finish), compiles = loaded?.Compiles, compiledShape = Shape(loaded),
                 memory = CheckMemory.Read(), worker = engine == Gpu ? _gpu?.Worker?.Stats() : null,
@@ -997,8 +1207,10 @@ internal sealed class UpscaleCheckEngines : IDisposable
             {
                 async Task<double> PageAsync(int i)
                 {
+                    _stop.ThrowIfCancellationRequested();
                     var clock = Stopwatch.StartNew();
-                    var result = await upscaler.UpscaleAsync(pages[i % pages.Count].Bytes, id, CancellationToken.None);
+                    var result = await upscaler.UpscaleAsync(pages[i % pages.Count].Bytes, id, _stop);
+                    _stop.ThrowIfCancellationRequested();
                     failed |= result.Outcome != UpscaleOutcome.Ready;
                     return clock.Elapsed.TotalSeconds;
                 }
@@ -1035,6 +1247,12 @@ internal sealed class UpscaleCheckEngines : IDisposable
                     rssAfterUnloadOverIdleMb = Math.Round(afterUnload.RssMb - idle.RssMb, 1),
                     firstPageAfterUnloadSeconds = Math.Round(firstAfterUnload, 4),
                 });
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+            {
+                failed = true;
+                Emit(new { mode = Mode, step = "summary", engine, model = id.Value, burst, threads = Threads, stoppedEarly = true, idle,
+                    now = CheckMemory.Read(), detail = "The deadline came before the lifecycle finished." });
             }
             finally
             {
@@ -1095,11 +1313,22 @@ internal sealed class UpscaleCheckEngines : IDisposable
         var times = new List<(int Size, double Seconds, bool Compiled)>();
         var compiles = 0;
         var readings = new List<object>();
+        var stopped = false;
         for (var i = 0; i < count; i++)
         {
             var size = MixedSize(i, count);
             var clock = Stopwatch.StartNew();
-            upscaler.Run(sources[size], info, Threads, luma: false, CancellationToken.None);
+            try
+            {
+                _stop.ThrowIfCancellationRequested();
+                upscaler.Run(sources[size], info, Threads, luma: false, _stop);
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested)
+            {
+                stopped = true;
+                break;
+            }
+
             var seconds = clock.Elapsed.TotalSeconds;
             var now = upscaler.LoadedModelOf(id, kind)?.Compiles ?? 0;
             times.Add((size, seconds, now > compiles));
@@ -1120,11 +1349,12 @@ internal sealed class UpscaleCheckEngines : IDisposable
         var lost = times.Where(t => t.Compiled && steady.ContainsKey(t.Size)).Sum(t => Math.Max(0, t.Seconds - steady[t.Size]));
         Emit(new
         {
-            mode = Mode, step = "summary", engine, model = id.Value, pages = count, compiles, pagesWithACompile = times.Count(t => t.Compiled),
+            mode = Mode, step = "summary", engine, model = id.Value, pages = times.Count, compiles, pagesWithACompile = times.Count(t => t.Compiled),
             secondsLostToCompiles = Math.Round(lost, 3), totalSeconds = Math.Round(times.Sum(t => t.Seconds), 3),
-            first = readings.FirstOrDefault(), last = readings.LastOrDefault(),
+            first = readings.FirstOrDefault(), last = readings.LastOrDefault(), stoppedEarly = stopped,
         });
-        return 0;
+        EmitContainerPeak();
+        return stopped ? 1 : 0;
     }
 
     private static double Median(IEnumerable<double> values)
@@ -1151,7 +1381,8 @@ internal sealed class UpscaleCheckEngines : IDisposable
 
         var winners = new Dictionary<string, HashSet<string>>();
         var rounds = Math.Max(2, _args.Rounds);
-        for (var round = 1; round <= rounds; round++)
+        var stopped = false;
+        for (var round = 1; round <= rounds && !stopped; round++)
         {
             var folder = Path.Combine(_configDir, $"calibrate-{round}");
             DeleteFolder(folder);
@@ -1168,6 +1399,12 @@ internal sealed class UpscaleCheckEngines : IDisposable
             var deadline = DateTime.UtcNow.AddMinutes(15);
             while ((calibration.Due.Count > 0 || !calibration.Loop.IsCompleted) && DateTime.UtcNow < deadline)
             {
+                if (_stop.IsCancellationRequested)
+                {
+                    stopped = true;
+                    break;
+                }
+
                 await Task.Delay(250);
             }
 
@@ -1188,14 +1425,19 @@ internal sealed class UpscaleCheckEngines : IDisposable
         }
 
         var same = models.All(id => winners.TryGetValue(id.Value, out var set) && set.Count == 1);
-        Emit(new { mode = Mode, step = "result", ok = same, sameWinner = same, winners = winners.ToDictionary(w => w.Key, w => w.Value.ToArray()) });
-        return same ? 0 : 1;
+        Emit(new { mode = Mode, step = "result", ok = same && !stopped, sameWinner = same, stoppedEarly = stopped,
+            winners = winners.ToDictionary(w => w.Key, w => w.Value.ToArray()) });
+        return same && !stopped ? 0 : 1;
     }
 }
 
-/// <summary>This process's memory, for the checks: Linux reads <c>/proc</c> and the container's cgroup.</summary>
+/// <summary>
+/// This process's memory, for the checks: Linux reads <c>/proc</c>. <see cref="PeakRssMb"/> is this process's own
+/// high-water mark (<c>VmHWM</c>); <see cref="CgroupCurrentMb"/> is the whole container's now. The container's peak is
+/// read once a mode (<see cref="ContainerPeakMb"/>), since it spans every child.
+/// </summary>
 internal sealed record CheckMemory(
-    double RssMb, double PeakRssMb, double? PssAnonMb, double? PssFileMb, double ManagedMb, double? CgroupCurrentMb, double? CgroupPeakMb,
+    double RssMb, double PeakRssMb, double? PssAnonMb, double? PssFileMb, double ManagedMb, double? CgroupCurrentMb,
     double? PrivateMb = null)
 {
     public static CheckMemory Read()
@@ -1204,15 +1446,18 @@ internal sealed record CheckMemory(
         if (!OperatingSystem.IsLinux())
         {
             using var self = Process.GetCurrentProcess();
-            return new CheckMemory(Mb(self.WorkingSet64), Mb(self.PeakWorkingSet64), null, null, managed, null, null, Mb(self.PrivateMemorySize64));
+            return new CheckMemory(Mb(self.WorkingSet64), Mb(self.PeakWorkingSet64), null, null, managed, null, Mb(self.PrivateMemorySize64));
         }
 
         var status = Fields("/proc/self/status");
         var rollup = Fields("/proc/self/smaps_rollup");
         return new CheckMemory(
             Kb(status, "VmRSS") ?? 0, Kb(status, "VmHWM") ?? 0, Kb(rollup, "Pss_Anon"), Kb(rollup, "Pss_File"), managed,
-            Cgroup("memory.current"), Cgroup("memory.peak"));
+            Cgroup("memory.current"));
     }
+
+    /// <summary>The cgroup's <c>memory.peak</c>: the container's high-water mark since it started; null outside one.</summary>
+    public static double? ContainerPeakMb() => OperatingSystem.IsLinux() ? Cgroup("memory.peak") : null;
 
     private static double Mb(long bytes) => Math.Round(bytes / 1048576.0, 1);
 

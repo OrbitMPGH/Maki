@@ -311,7 +311,16 @@ internal static class UpscaleGpuWorker
 
                 buffers[slot].FillInterleaved(_map.Input(slot, buffers[slot].InputLength));
                 Infer(runners[slot]);
-                buffers[slot].ReadInto(_map.Output(slot, buffers[slot].OutputLength));
+                var output = _map.Output(slot, buffers[slot].OutputLength);
+                buffers[slot].ReadInto(output);
+                if (_options.TestSkew > 0)
+                {
+                    foreach (ref var value in output)
+                    {
+                        value = (byte)(value < 128 ? value + _options.TestSkew : value - _options.TestSkew);
+                    }
+                }
+
                 reply = new GpuWorkerReply(request.Id, true);
             }
             catch (Exception ex)
@@ -364,10 +373,11 @@ internal static class UpscaleGpuWorker
         private GpuWorkerStats Stats()
         {
             long rss;
-            long? anon = null, file = null;
+            long? anon = null, file = null, peak;
             if (OperatingSystem.IsLinux())
             {
                 rss = Kilobytes("/proc/self/status", "VmRSS:") ?? 0;
+                peak = Kilobytes("/proc/self/status", "VmHWM:");
                 anon = Kilobytes("/proc/self/smaps_rollup", "Pss_Anon:");
                 file = Kilobytes("/proc/self/smaps_rollup", "Pss_File:");
             }
@@ -375,6 +385,7 @@ internal static class UpscaleGpuWorker
             {
                 using var self = Process.GetCurrentProcess();
                 rss = self.WorkingSet64;
+                peak = self.PeakWorkingSet64;
             }
 
             string? gpu = null;
@@ -391,7 +402,7 @@ internal static class UpscaleGpuWorker
                 }
             }
 
-            return new GpuWorkerStats(Environment.ProcessId, rss, anon, file, gpu, Volatile.Read(ref _most), Interlocked.Read(ref _runs));
+            return new GpuWorkerStats(Environment.ProcessId, rss, anon, file, gpu, Volatile.Read(ref _most), Interlocked.Read(ref _runs), peak);
         }
 
         private static long? Kilobytes(string path, string key)

@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Maki.Api.Configuration;
 using Maki.Core.Configuration;
 
 namespace Maki.Api.Services.Upscaling;
@@ -14,10 +13,12 @@ namespace Maki.Api.Services.Upscaling;
 /// <summary>
 /// <c>Maki.Api --upscale-check &lt;mode&gt; [options]</c>: the checks the owner runs on the NAS before the GPU engine
 /// ships (<c>distribution/upscale-check/nas-check.sh</c>), dispatched in <c>Program.cs</c> before logging and config,
-/// like <see cref="UpscaleProbe.Argument"/>. Every mode works in the config dir it is given (a temporary one when none
-/// is, deleted afterwards; <c>runtime</c> alone falls back to the server's), never in a running server's, and prints
-/// one JSON line per step. GPU work only ever uses the server's own plan: <see cref="UpscaleTiling.GpuTileSize"/> tiles
-/// and <see cref="EngineChoice.GpuInFlight"/> in flight, with no option to raise either.
+/// like <see cref="UpscaleProbe.Argument"/>. Every mode works in the config dir it is given, or in a temporary one
+/// deleted afterwards, and prints one JSON line per step. A given config dir must be new, empty or one a check made
+/// (it holds <see cref="MarkerFile"/>), so a real install's config dir is never used. Each run stops itself at
+/// <c>--deadline</c> (Unix seconds), or after <see cref="DefaultBudget"/>. GPU work only ever uses the server's own
+/// plan: <see cref="UpscaleTiling.GpuTileSize"/> tiles and <see cref="EngineChoice.GpuInFlight"/> in flight, with no
+/// option to raise either.
 /// <para>
 /// <c>runtime</c> installs Intel's GPU runtime (skipping the back-off) and prints how the install went, the snapshot and
 /// the resolved runtime as one JSON object; with an Intel GPU present it then opens each library in a child started
@@ -48,7 +49,13 @@ public static partial class UpscaleCheck
     private const string Usage =
         "Usage: --upscale-check runtime|runtime-offline|runtime-update|devices|compare|bench|lifecycle|mixed|calibrate " +
         "[--config-dir <path>] [--pages <folder, image or .cbz>] [--models <id,id>] [--threads <n>] [--max-pages <n>] " +
-        "[--rounds <n>] [--count <n>] [--engine <ort|ovcpu|ovcpu-pin|gpu>] [--prepare]";
+        "[--rounds <n>] [--count <n>] [--engine <ort|ovcpu|ovcpu-pin|gpu>] [--deadline <unix seconds>] [--prepare]";
+
+    /// <summary>The file that marks a config dir as one a check made, so a later check may use it again.</summary>
+    internal const string MarkerFile = ".maki-upscale-check";
+
+    /// <summary>How long a run may take when no <c>--deadline</c> is given.</summary>
+    internal static readonly TimeSpan DefaultBudget = TimeSpan.FromMinutes(60);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -71,14 +78,14 @@ public static partial class UpscaleCheck
             return 2;
         }
 
-        if (parsed.Mode == Runtime)
-        {
-            return RunRuntime(parsed.ConfigDir, output, environment, http);
-        }
-
         if (parsed.Mode == RuntimeLibraries)
         {
             return OpenLibraries(parsed.ConfigDir!, output);
+        }
+
+        if (parsed.Mode == Runtime)
+        {
+            return RunRuntime(parsed.ConfigDir, output, environment, http);
         }
 
         if (environment(GpuRuntime.GpuVariable)?.Trim() == "0" && parsed.Mode is RuntimeOffline or RuntimeUpdate or Devices or Compare or Mixed)
@@ -87,12 +94,18 @@ public static partial class UpscaleCheck
             return 1;
         }
 
+        using var stop = new CancellationTokenSource(Budget(parsed.Deadline));
         var temporary = parsed.ConfigDir is null;
-        var configDir = temporary ? Directory.CreateTempSubdirectory("maki-upscale-check-").FullName : Path.GetFullPath(parsed.ConfigDir!);
-        Directory.CreateDirectory(configDir);
+        if (!temporary && ClaimConfigDir(parsed.ConfigDir!) is { } refused)
+        {
+            Emit(output, new { mode = parsed.Mode, step = "refused", detail = refused });
+            return 2;
+        }
+
+        var configDir = temporary ? TemporaryConfigDir() : Path.GetFullPath(parsed.ConfigDir!);
         try
         {
-            using var check = new UpscaleCheckEngines(parsed with { ConfigDir = configDir }, output, environment, http, hooks);
+            using var check = new UpscaleCheckEngines(parsed with { ConfigDir = configDir }, output, environment, http, hooks, stop.Token);
             return parsed.Mode switch
             {
                 RuntimeOffline => check.RuntimeOfflineAsync().GetAwaiter().GetResult(),
@@ -115,14 +128,62 @@ public static partial class UpscaleCheck
         {
             if (temporary)
             {
-                try
-                {
-                    Directory.Delete(configDir, recursive: true);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                }
+                DeleteTemporary(configDir);
             }
+        }
+    }
+
+    /// <summary>How long until <paramref name="deadline"/> (Unix seconds), at least zero; <see cref="DefaultBudget"/> without one.</summary>
+    internal static TimeSpan Budget(long? deadline)
+    {
+        if (deadline is not { } at)
+        {
+            return DefaultBudget;
+        }
+
+        var left = DateTimeOffset.FromUnixTimeSeconds(at) - DateTimeOffset.UtcNow;
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
+
+    /// <summary>
+    /// Takes <paramref name="path"/> as a check's config dir: a new or empty folder is marked with <see cref="MarkerFile"/>,
+    /// a marked one is used again. Anything else (a real install's config dir, a folder of other data) is refused, and the
+    /// reason returned.
+    /// </summary>
+    internal static string? ClaimConfigDir(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var marker = Path.Combine(full, MarkerFile);
+        if (File.Exists(marker))
+        {
+            return null;
+        }
+
+        if (File.Exists(full) || Directory.Exists(full) && Directory.EnumerateFileSystemEntries(full).Any())
+        {
+            return $"{full} is not empty and was not made by {Argument} (it has no {MarkerFile}). Give a new or empty folder: a check never works in a Maki config dir.";
+        }
+
+        Directory.CreateDirectory(full);
+        File.WriteAllText(marker, "Made by Maki.Api --upscale-check. Safe to delete.\n");
+        return null;
+    }
+
+    private static string TemporaryConfigDir()
+    {
+        var dir = Directory.CreateTempSubdirectory("maki-upscale-check-").FullName;
+        File.WriteAllText(Path.Combine(dir, MarkerFile), "Made by Maki.Api --upscale-check. Safe to delete.\n");
+        return dir;
+    }
+
+    private static void DeleteTemporary(string dir)
+    {
+        try
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
@@ -144,7 +205,28 @@ public static partial class UpscaleCheck
             return 1;
         }
 
-        var configDir = dir is not null ? Path.GetFullPath(dir) : AppPaths.ResolveConfigDir();
+        if (dir is not null && ClaimConfigDir(dir) is { } refused)
+        {
+            output.WriteLine(refused);
+            return 2;
+        }
+
+        var configDir = dir is not null ? Path.GetFullPath(dir) : TemporaryConfigDir();
+        try
+        {
+            return RunRuntimeIn(configDir, output, environment, http);
+        }
+        finally
+        {
+            if (dir is null)
+            {
+                DeleteTemporary(configDir);
+            }
+        }
+    }
+
+    private static int RunRuntimeIn(string configDir, TextWriter output, Func<string, string?> environment, IHttpClientFactory? http)
+    {
         var root = Path.Combine(configDir, GpuRuntime.FolderName);
         using var loggers = Loggers();
         var logger = loggers.CreateLogger<GpuRuntime>();
@@ -238,6 +320,7 @@ public static partial class UpscaleCheck
         if (!child.WaitForExit(60_000))
         {
             child.Kill(entireProcessTree: true);
+            child.WaitForExit();
         }
 
         output.Write(text.GetAwaiter().GetResult());
@@ -411,7 +494,8 @@ internal sealed record CheckArgs(
     int Rounds = 1,
     int Count = 0,
     string? Engine = null,
-    bool Prepare = false)
+    bool Prepare = false,
+    long? Deadline = null)
 {
     public static CheckArgs? Parse(string[] args)
     {
@@ -439,6 +523,17 @@ internal sealed record CheckArgs(
             if (name == "--config-dir")
             {
                 parsed = parsed with { ConfigDir = value };
+                continue;
+            }
+
+            if (name == "--deadline" && parsed.Mode != UpscaleCheck.RuntimeLibraries)
+            {
+                if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var deadline) || deadline < 1 || deadline > 99_999_999_999)
+                {
+                    return null;
+                }
+
+                parsed = parsed with { Deadline = deadline };
                 continue;
             }
 

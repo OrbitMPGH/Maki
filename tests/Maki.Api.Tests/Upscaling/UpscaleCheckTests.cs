@@ -8,14 +8,20 @@ public sealed class UpscaleCheckTests : IDisposable
 {
     private readonly string _temp = Directory.CreateTempSubdirectory("maki-upscale-check-").FullName;
 
+    /// <summary>Pages live outside <see cref="_temp"/>, which a check takes as its config dir only while it is empty.</summary>
+    private readonly string _pages = Directory.CreateTempSubdirectory("maki-upscale-check-pages-").FullName;
+
     public void Dispose()
     {
-        try
+        foreach (var dir in new[] { _temp, _pages })
         {
-            Directory.Delete(_temp, recursive: true);
-        }
-        catch (IOException)
-        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
         }
     }
 
@@ -36,7 +42,7 @@ public sealed class UpscaleCheckTests : IDisposable
 
     private string Pages()
     {
-        var cbz = Path.Combine(_temp, "pages", "c1.cbz");
+        var cbz = Path.Combine(_pages, "c1.cbz");
         UpscaleTestKit.WriteCbz(cbz, pages: 2, width: 120, height: 160);
         return cbz;
     }
@@ -99,11 +105,49 @@ public sealed class UpscaleCheckTests : IDisposable
         using var server = new GpuRuntime(root, null, new OpenVinoTests.ListLogger<GpuRuntime>(), null);
         using var hold = server.TryTakeOwnership();
         Assert.NotNull(hold);
+        File.WriteAllText(Path.Combine(_temp, UpscaleCheck.MarkerFile), "");
 
         var (code, output) = Run(["runtime", "--config-dir", _temp]);
         Assert.Equal(1, code);
         Assert.Contains("Another Maki process", output, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(root, "intel")));
+    }
+
+    [Theory]
+    [InlineData("runtime")]
+    [InlineData("devices")]
+    [InlineData("bench")]
+    public void A_folder_the_check_did_not_make_is_refused_and_left_alone(string mode)
+    {
+        File.WriteAllText(Path.Combine(_temp, "maki.db"), "real");
+
+        var (code, output) = Run([mode, "--config-dir", _temp]);
+
+        Assert.Equal(2, code);
+        Assert.Contains(UpscaleCheck.MarkerFile, output, StringComparison.Ordinal);
+        Assert.Equal([Path.Combine(_temp, "maki.db")], Directory.GetFileSystemEntries(_temp));
+    }
+
+    [Fact]
+    public void A_marked_folder_is_used_again()
+    {
+        Assert.Null(UpscaleCheck.ClaimConfigDir(Path.Combine(_temp, "new")));
+        File.WriteAllText(Path.Combine(_temp, "new", "upscale-engines.json"), "{}");
+
+        Assert.Null(UpscaleCheck.ClaimConfigDir(Path.Combine(_temp, "new")));
+        Assert.NotNull(UpscaleCheck.ClaimConfigDir(Path.Combine(_temp, "new", "upscale-engines.json")));
+    }
+
+    [Fact]
+    public void Runtime_without_a_config_dir_works_in_a_temporary_one_and_deletes_it()
+    {
+        var (code, output) = Run(["runtime"]);
+
+        Assert.Equal(1, code);
+        var json = JsonNode.Parse(output[output.IndexOf('{', StringComparison.Ordinal)..])!;
+        var dir = json["configDir"]!.GetValue<string>();
+        Assert.StartsWith(Path.GetTempPath(), dir, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(dir));
     }
 
     [Fact]
@@ -169,6 +213,71 @@ public sealed class UpscaleCheckTests : IDisposable
         Assert.All(pages, page => Assert.Equal(0, page["maxDifference"]!.GetValue<int>()));
         Assert.Contains(pages, page => page["shape"]!.GetValue<string>() == "280x280");
         Assert.True(Lines(output).Single(l => Step(l) == "result")["ok"]!.GetValue<bool>());
+    }
+
+    [ProbeChildFact]
+    public void Compare_stops_at_a_tile_past_four_levels_and_says_where()
+    {
+        var hooks = CpuWorker() with { GpuLaunch = GpuTestKit.Launch(skew: 9) };
+
+        var (code, output) = Run(["compare", "--config-dir", _temp, "--models", "maki-2x", "--threads", "2"], hooks: hooks);
+
+        Assert.Equal(1, code);
+        var lines = Lines(output);
+        var stop = lines.Single(l => Step(l) == "stop");
+        Assert.Equal("maki-2x", stop["model"]!.GetValue<string>());
+        Assert.Equal(9, stop["difference"]!.GetValue<int>());
+        Assert.NotNull(stop["shape"]);
+        Assert.NotNull(stop["tile"]);
+        Assert.DoesNotContain(lines, l => Step(l) == "result");
+    }
+
+    [ProbeChildFact]
+    public void Compare_fails_when_a_model_cannot_be_loaded_and_names_it()
+    {
+        var (code, output) = Run(["compare", "--config-dir", _temp, "--models", "maki-2x,span-s", "--threads", "2"], hooks: CpuWorker());
+
+        Assert.Equal(1, code);
+        var result = Lines(output).Single(l => Step(l) == "result");
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.Equal(["maki-2x"], result["modelsRun"]!.AsArray().Select(m => m!.GetValue<string>()));
+        Assert.Equal(["span-s"], result["modelsNotLoaded"]!.AsArray().Select(m => m!.GetValue<string>()));
+    }
+
+    [ProbeChildFact]
+    public void Mixed_stops_at_the_deadline_and_still_prints_its_summary()
+    {
+        var (code, output) = Run(["mixed", "--config-dir", _temp, "--models", "maki-2x", "--count", "50", "--threads", "2", "--deadline", "1"],
+            hooks: CpuWorker());
+
+        Assert.Equal(1, code);
+        var summary = Lines(output).Single(l => Step(l) == "summary");
+        Assert.True(summary["stoppedEarly"]!.GetValue<bool>());
+        Assert.Equal(0, summary["pages"]!.GetValue<int>());
+    }
+
+    [ProbeChildFact]
+    public void Pages_over_the_pixel_cap_are_skipped_before_they_are_decoded()
+    {
+        var cbz = Path.Combine(_pages, "big.cbz");
+        Directory.CreateDirectory(Path.GetDirectoryName(cbz)!);
+        using (var zip = System.IO.Compression.ZipFile.Open(cbz, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            foreach (var (name, width, height) in new[] { ("001.png", 4100, 4000), ("002.png", 120, 160) })
+            {
+                using var entry = zip.CreateEntry(name).Open();
+                entry.Write(new Maki.Core.Images.Raster(width, height, new Maki.Core.Images.Rgba(30, 60, 90), bands: 3).EncodePng());
+            }
+        }
+
+        var (code, output) = Run(["bench", "--engine", "ort", "--config-dir", _temp, "--models", "maki-2x", "--pages", cbz, "--threads", "2"]);
+
+        Assert.Equal(0, code);
+        var lines = Lines(output);
+        var skipped = lines.Single(l => Step(l) == "page-skipped");
+        Assert.Equal("big.cbz/001.png", skipped["page"]!.GetValue<string>());
+        Assert.Equal(4100, skipped["width"]!.GetValue<int>());
+        Assert.Equal(["big.cbz/002.png"], lines.Where(l => Step(l) == "page").Select(l => l["page"]!.GetValue<string>()));
     }
 
     [Fact]

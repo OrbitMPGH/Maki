@@ -90,11 +90,11 @@ internal static class GpuTestKit
     /// <summary>The built Maki.Api as the GPU worker, with ONNX Runtime (or OpenVINO on the CPU) standing in for a GPU.</summary>
     /// <param name="lease">The runtime each child leases; none (and no runtime check) when null.</param>
     public static GpuWorkerLaunch Launch(string backend = UpscaleOptions.OnnxRuntimeEngine, int delayMs = 0, int hangAt = 0,
-        Func<GpuRuntimeLease?>? lease = null)
+        Func<GpuRuntimeLease?>? lease = null, int skew = 0)
     {
         var (executable, prefix) = ProbeChild.Command() ?? throw new InvalidOperationException("Maki.Api is not in the test output.");
         return new GpuWorkerLaunch(backend, Path.Combine(AppContext.BaseDirectory, OpenVinoRuntime.FolderName), lease,
-            (executable, prefix), delayMs, hangAt, Device: "CPU");
+            (executable, prefix), delayMs, hangAt, Device: "CPU", TestSkew: skew);
     }
 
     public static GpuWorker Worker(string backend = UpscaleOptions.OnnxRuntimeEngine, int delayMs = 0, int hangAt = 0) =>
