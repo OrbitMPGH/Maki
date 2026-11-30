@@ -747,7 +747,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
             }
         }
 
-        var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.Maki2xHq, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3);
+        var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.SpanS, UpscaleModelId.RealEsrganAv3);
         var ran = new List<string>();
         var notLoaded = new List<string>();
         var worst = 0;
@@ -914,7 +914,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
     private async Task<int> ParentAsync(int rounds, bool reverse)
     {
         var engines = Engines();
-        var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.Maki2xHq);
+        var models = Models(UpscaleModelId.Maki2x);
         var order = new List<string>();
         for (var round = 0; round < rounds; round++)
         {
@@ -1373,7 +1373,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
             return 0;
         }
 
-        var models = Models(UpscaleModelId.Maki2x, UpscaleModelId.Maki2xHq).Where(UpscaleEngines.SuitsOpenVino).ToList();
+        var models = Models(UpscaleModelId.Maki2x).Where(UpscaleEngines.SuitsOpenVino).ToList();
         foreach (var id in models)
         {
             await ModelPathAsync(id);
