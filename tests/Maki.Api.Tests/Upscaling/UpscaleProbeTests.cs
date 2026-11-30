@@ -296,7 +296,7 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
     {
         using var probe = Probe();
 
-        var result = await probe.RunAsync(OpenVino(pinned: true, model: "maki-2x-hq", seconds: 0), CancellationToken.None);
+        var result = await probe.RunAsync(OpenVino(pinned: true, model: "maki-2x", seconds: 0), CancellationToken.None);
 
         output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
         Assert.True(result.Passed, result.Detail);

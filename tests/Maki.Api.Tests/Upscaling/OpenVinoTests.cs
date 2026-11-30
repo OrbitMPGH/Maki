@@ -167,7 +167,6 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
 
     [Theory]
     [InlineData("maki-2x")]
-    [InlineData("maki-2x-hq")]
     public void The_bundled_models_crop_reads_without_onnx_runtime(string model)
     {
         var read = OnnxModelMetadata.Read(Bundled(_catalog.Get(UpscaleModelId.Parse(model))));
@@ -180,18 +179,15 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     {
         var tile = UpscaleTiling.Plan(96, 96, multiple: 4, square: true).Single();
         var maki = _catalog.Get(UpscaleModelId.Maki2x);
-        var hq = _catalog.Get(UpscaleModelId.Maki2xHq);
 
-        Assert.Equal((18, 21), (OnnxPageUpscaler.MaxWorkers(tile, maki), OnnxPageUpscaler.MaxWorkers(tile, hq)));
-        Assert.Equal((16, 19), (OnnxPageUpscaler.MaxWorkers(tile, maki, openVino: true), OnnxPageUpscaler.MaxWorkers(tile, hq, openVino: true)));
+        Assert.Equal((20, 18), (OnnxPageUpscaler.MaxWorkers(tile, maki), OnnxPageUpscaler.MaxWorkers(tile, maki, openVino: true)));
     }
 
     [Theory]
     [InlineData("maki-2x", 32, 14, 14)]
     [InlineData("maki-2x", 4, 14, 4)]
     [InlineData("maki-2x", 32, 2, 2)]
-    [InlineData("maki-2x", 32, 32, 16)]
-    [InlineData("maki-2x-hq", 32, 32, 19)]
+    [InlineData("maki-2x", 32, 32, 18)]
     public void Streams_are_the_least_of_threads_cores_and_the_worker_budget(string model, int threads, int cores, int streams)
     {
         var choice = UpscaleEngines.OpenVinoCpu(_catalog.Get(UpscaleModelId.Parse(model)), threads, cores, pinned: true);
@@ -205,7 +201,6 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     [InlineData("onnxruntime", true, "maki-2x", false)]
     [InlineData("openvino", false, "maki-2x", false)]
     [InlineData(" OpenVINO ", true, "maki-2x", true)]
-    [InlineData("openvino", true, "maki-2x-hq", true)]
     [InlineData("openvino", true, "span-s", false)]
     [InlineData("openvino", true, "realesrgan-av3", false)]
     public void Only_the_variable_and_the_shipped_libraries_put_maki_models_on_openvino(
@@ -302,7 +297,7 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     public static TheoryData<string, int, int, int> ConformancePages()
     {
         var data = new TheoryData<string, int, int, int>();
-        foreach (var model in new[] { "maki-2x", "maki-2x-hq" })
+        foreach (var model in new[] { "maki-2x" })
         {
             foreach (var (width, height) in new[] { (1, 1), (3, 300), (255, 257), (256, 256), (257, 255), (300, 513), (784, 1145) })
             {

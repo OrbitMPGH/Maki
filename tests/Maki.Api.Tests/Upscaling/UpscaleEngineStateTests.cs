@@ -37,7 +37,7 @@ public sealed class UpscaleEngineStateTests : IDisposable
         var calibration = again.Calibration(UpscaleModelId.Maki2x)!;
         Assert.Equal((4, "abc123", "ovcpu|s4|pin", 140d), (calibration.Threads, calibration.Model, calibration.Winner,
             calibration.TilesPerSecond["ovcpu|s4|pin"]));
-        Assert.Null(again.Calibration(UpscaleModelId.Maki2xHq));
+        Assert.Null(again.Calibration(UpscaleModelId.SpanS));
         Assert.Equal("2026.4.1-22982", again.OpenVinoBuild);
         Assert.False(File.Exists(FilePath + ".tmp"));
         Assert.Empty(_log.Entries);

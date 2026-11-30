@@ -49,12 +49,11 @@ export const ReadyAndDownloading: Story = {
     await expect(await models.findByRole('checkbox', { name: 'Maki 2x' })).toBeChecked()
     await expect(models.getByRole('checkbox', { name: 'SPAN-S' })).toBeChecked()
     await expect(models.getByRole('checkbox', { name: 'Real-ESRGAN' })).toBeChecked()
-    await expect(models.getByRole('checkbox', { name: 'Maki 2x HQ' })).not.toBeChecked()
     await expect(models.getByText('Recommended')).toBeVisible()
     await expect(models.getByRole('img', { name: 'Speed: Very fast' })).toBeVisible()
-    await waitFor(() => expect(models.getAllByRole('img', { name: 'Quality: Best' })).toHaveLength(2))
+    await waitFor(() => expect(models.getAllByRole('img', { name: 'Quality: Best' })).toHaveLength(1))
     await waitFor(() => expect(models.getAllByText('Ready')).toHaveLength(1))
-    await waitFor(() => expect(models.getAllByText('Included')).toHaveLength(2))
+    await waitFor(() => expect(models.getAllByText('Included')).toHaveLength(1))
     await expect(models.getAllByRole('button', { name: /^Delete / })).toHaveLength(1)
     await expect(models.getByText('Downloading')).toBeVisible()
     await waitFor(() => expect(models.getByRole('button', { name: 'Delete SPAN-S' })).toBeEnabled())
@@ -135,13 +134,13 @@ export const SwitchingOnMarksUnsaved: Story = {
 export const TickingAModelMarksUnsaved: Story = {
   play: async ({ canvas, userEvent }) => {
     const models = await openModels(canvas, userEvent)
-    const hq = await models.findByRole('checkbox', { name: 'Maki 2x HQ' })
-    await waitFor(() => expect(hq).not.toBeChecked())
-    await userEvent.click(hq)
+    const span = await models.findByRole('checkbox', { name: 'SPAN-S' })
+    await waitFor(() => expect(span).toBeChecked())
+    await userEvent.click(span)
     await expect(await models.findByText('Save the card to apply your picks.')).toBeVisible()
     await userEvent.click(models.getByRole('button', { name: 'Done' }))
     await expect(await canvas.findByText('Unsaved')).toBeVisible()
-    await expect(await canvas.findByText(/Maki 2x HQ/)).toBeVisible()
+    await expect(await canvas.findByText(/^Maki 2x and Real-ESRGAN$/)).toBeVisible()
   },
 }
 

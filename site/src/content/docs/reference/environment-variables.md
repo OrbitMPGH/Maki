@@ -42,7 +42,7 @@ In the timer and cache variables below, a value that is not a whole number or is
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO, on the CPU or the GPU, so it also keeps server upscaling off an Intel GPU. `openvino` runs Maki 2x and Maki 2x HQ on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
+| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO, on the CPU or the GPU, so it also keeps server upscaling off an Intel GPU. `openvino` runs Maki 2x on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
 | `MAKI_UPSCALE_GPU` | Unset | `0` never looks for or uses an Intel GPU and never downloads Intel's GPU runtime. |
 | `MAKI_GPU_RUNTIME_DIR` | Unset | A folder that already holds Intel's GPU runtime: `lib/libigdrcl.so` and the libraries beside it. Maki uses it as it is, never writes to it, and downloads nothing. For servers without internet access and for config volumes mounted `noexec`, which cannot load libraries. |
 

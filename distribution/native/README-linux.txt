@@ -32,8 +32,7 @@ JPEG XL for upscaled pages
   same in the reader. Settings > Server upscaling shows which one you have.
 
 OpenVINO for server upscaling (x64 only)
-  The openvino folder beside Maki.Api lets server upscaling run Maki 2x and Maki 2x HQ on
-  OpenVINO. With upscaling on, Maki measures it against ONNX Runtime once in the background and
+  The openvino folder beside Maki.Api lets server upscaling run Maki 2x on OpenVINO. With upscaling on, Maki measures it against ONNX Runtime once in the background and
   switches to it only when it is at least 5% faster on your CPU. The arm64 build does not include it and always uses ONNX
   Runtime.
 

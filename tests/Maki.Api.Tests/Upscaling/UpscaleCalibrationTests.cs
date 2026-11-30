@@ -138,7 +138,7 @@ public sealed class UpscaleCalibrationTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "maki-calibration-" + Guid.NewGuid().ToString("N"));
     private readonly FakeAppSettings _settings = new FakeAppSettings()
         .Set(SettingKeys.UpscalingEnabled, "true")
-        .Set(SettingKeys.UpscalingModels, "maki-2x,maki-2x-hq")
+        .Set(SettingKeys.UpscalingModels, "maki-2x,span-s")
         .Set(SettingKeys.UpscalingThreads, "4");
     private readonly UpscaleModelCatalog _catalog = new();
     private readonly FakeProbe _probe = new();
@@ -380,7 +380,7 @@ public sealed class UpscaleCalibrationTests : IDisposable
     }
 
     [Fact]
-    public async Task A_threads_change_makes_the_entry_stale_for_both_models()
+    public async Task A_threads_change_makes_the_entry_stale()
     {
         if (!OpenVinoRuntime.Shipped)
         {
@@ -389,7 +389,6 @@ public sealed class UpscaleCalibrationTests : IDisposable
 
         var calibration = New();
         calibration.Request(UpscaleModelId.Maki2x);
-        calibration.Request(UpscaleModelId.Maki2xHq);
         await Settled(calibration);
         var before = _probe.Requests.Count;
 
@@ -402,9 +401,7 @@ public sealed class UpscaleCalibrationTests : IDisposable
         await Settled(calibration);
 
         Assert.Equal(2, _state.Calibration(UpscaleModelId.Maki2x)!.Threads);
-        Assert.Equal(2, _state.Calibration(UpscaleModelId.Maki2xHq)!.Threads);
         Assert.Contains(_probe.Requests.Skip(before), r => r.Model == "maki-2x");
-        Assert.Contains(_probe.Requests.Skip(before), r => r.Model == "maki-2x-hq");
     }
 
     [Fact]
@@ -419,7 +416,6 @@ public sealed class UpscaleCalibrationTests : IDisposable
         _probe.HoldNext = held;
         var calibration = New();
         calibration.Request(UpscaleModelId.Maki2x);
-        calibration.Request(UpscaleModelId.Maki2xHq);
         await held.Task.WaitAsync(Wait);
         var before = await Options();
 
@@ -655,11 +651,12 @@ public sealed class UpscaleCalibrationTests : IDisposable
         await Settled(calibration);
         var first = calibration.Loop;
 
-        calibration.Request(UpscaleModelId.Maki2xHq);
+        _settings.Set(SettingKeys.UpscalingThreads, "2");
+        calibration.Request(UpscaleModelId.Maki2x);
         await Settled(calibration);
 
         Assert.True(first.IsCompleted);
-        Assert.NotNull(_state.Calibration(UpscaleModelId.Maki2xHq));
+        Assert.Equal(2, _state.Calibration(UpscaleModelId.Maki2x)!.Threads);
     }
 
     [Fact]

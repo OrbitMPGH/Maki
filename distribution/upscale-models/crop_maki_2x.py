@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """
-Builds the bundled src/Maki.Api/UpscaleModels/maki-2x.onnx from the uncropped export (the
-upscale-models-v1 release file, sha256 68be9942...).
+Builds the bundled src/Maki.Api/UpscaleModels/maki-2x.onnx from the uncropped export (the file the distill
+branch's fr4 round exported for run fr4-w5-c, sha256 c48b6b67...).
 
-Maki runs each tile with a 12 px context pad and keeps only the interior. The first four convs and the
-half-resolution branch need the whole context, but the last six convs each feed pixels one step further
-in, so they run unpadded on a window that shrinks to the interior. Slices on the trunk, the branch and
-the skip input make the model return only the interior, 2 * (H - 2 * pad) per side. The sums that reach
-the kept pixels are unchanged, so ONNX Runtime gives bit-identical values. It is about 15% fewer
-multiply-adds.
+Maki 2x is a plain chain of eighteen padded 3x3 convs with PReLU between them (32, 48 and 32 channels), a
+DepthToSpace and a nearest 2x Resize of the input added at the end. Maki runs each tile with a 12 px
+context pad and keeps only the interior. A kept pixel sits 12 px in, so the zero padding of the last
+twelve convs never reaches it: those convs run unpadded and the window shrinks by one px per side at
+each, ending on the interior. A Slice on the residual input crops the Resize branch to the same window.
+The sums that reach the kept pixels are unchanged, so ONNX Runtime gives bit-identical values.
 
-The file records the crop as the metadata prop maki.context_crop. OnnxPageUpscaler reads it and stitches
-the output as already cropped by that many source px per side, so the pad is now baked into the file:
-changing UpscaleTiling.ContextPad means rebuilding this file with the new --pad.
+The file records the crop as the metadata prop maki.context_crop, read by OnnxPageUpscaler, so the pad
+is baked into the file: changing UpscaleTiling.ContextPad means rebuilding this file with the new --pad.
 
-The upscale-models-v1 release keeps the uncropped file: versions before this one cannot run this file.
+The upscale-models-v1 release keeps the first Maki 2x, uncropped, for versions that download it.
 
 Needs onnx, onnxruntime and numpy.
     python distribution/upscale-models/crop_maki_2x.py <uncropped maki-2x.onnx> src/Maki.Api/UpscaleModels/maki-2x.onnx
@@ -31,8 +30,8 @@ import onnxruntime as ort
 from onnx import helper, numpy_helper
 
 CROP_KEY = "maki.context_crop"
-SOURCE_SHA256 = "68be994232d22192baaff67a1d52391a88390da6b5bfdfdabe89863d3d635dc8"
-TAIL = ["/body.8/Conv", "/body.10/Conv", "/body.12/Conv", "/body.14/Conv", "/body.16/Conv", "/body.18/Conv"]
+SOURCE_SHA256 = "c48b6b6754df3391fad277b02ea57183f9cbf219c99fd98fbeacf222f0472841"
+CONVS = [f"/body.{2 * i}/Conv" for i in range(18)]
 
 
 def fail(message: str) -> None:
@@ -47,39 +46,39 @@ def node(graph, name):
     return found[0]
 
 
-def slice_before(graph, name, tensor, consumer, crop):
-    for suffix, values in (("starts", [crop, crop]), ("ends", [-crop, -crop]), ("axes", [2, 3])):
-        graph.initializer.append(numpy_helper.from_array(np.asarray(values, dtype=np.int64), f"{name}_{suffix}"))
-    target = node(graph, consumer)
-    if tensor not in target.input:
-        fail(f"{consumer} does not read {tensor}")
-    out = f"{name}_out"
-    for i, value in enumerate(target.input):
-        if value == tensor:
-            target.input[i] = out
-    index = list(graph.node).index(target)
-    graph.node.insert(index, helper.make_node(
-        "Slice", [tensor, f"{name}_starts", f"{name}_ends", f"{name}_axes"], [out], name=name))
+def check_graph(graph):
+    convs = [n.name for n in graph.node if n.op_type == "Conv"]
+    if convs != CONVS:
+        fail(f"convs {convs} are not the maki-2x chain")
+    for name in CONVS:
+        attrs = {a.name: helper.get_attribute_value(a) for a in node(graph, name).attribute}
+        if attrs.get("kernel_shape") != [3, 3] or attrs.get("strides") != [1, 1] or attrs.get("pads") != [1, 1, 1, 1]:
+            fail(f"{name} is not a padded 3x3 stride 1 conv")
+    resize = node(graph, "/Resize")
+    attrs = {a.name: helper.get_attribute_value(a) for a in resize.attribute}
+    if resize.input[0] != "input" or attrs.get("mode") != b"nearest":
+        fail("/Resize is not a nearest resize of the input")
 
 
 def crop(model, pad):
     graph = model.graph
-    for name in TAIL:
-        conv = node(graph, name)
-        pads = next(a for a in conv.attribute if a.name == "pads")
-        if list(pads.ints) != [1, 1, 1, 1]:
-            fail(f"{name} has pads {list(pads.ints)}, expected 1")
+    check_graph(graph)
+    for name in CONVS[-pad:]:
+        pads = next(a for a in node(graph, name).attribute if a.name == "pads")
         del pads.ints[:]
         pads.ints.extend([0, 0, 0, 0])
 
-    slice_before(graph, "crop_trunk", "/body.7/LeakyRelu_output_0", "/body.8/Conv", pad - len(TAIL))
-    slice_before(graph, "crop_branch", "/branch/branch.10/Resize_output_0", "/Add", pad - len(TAIL) + 1)
-    slice_before(graph, "crop_skip", "input", "/Resize", pad)
+    resize = node(graph, "/Resize")
+    for suffix, values in (("starts", [pad, pad]), ("ends", [-pad, -pad]), ("axes", [2, 3])):
+        graph.initializer.append(numpy_helper.from_array(np.asarray(values, dtype=np.int64), f"crop_skip_{suffix}"))
+    resize.input[0] = "crop_skip_out"
+    graph.node.insert(list(graph.node).index(resize), helper.make_node(
+        "Slice", ["input", "crop_skip_starts", "crop_skip_ends", "crop_skip_axes"], ["crop_skip_out"], name="crop_skip"))
 
     del graph.value_info[:]
-    dims = graph.output[0].type.tensor_type.shape.dim
-    dims[2].dim_param, dims[3].dim_param = "out_height", "out_width"
-    helper.set_model_props(model, {CROP_KEY: str(pad)})
+    props = {p.key: p.value for p in model.metadata_props}
+    props[CROP_KEY] = str(pad)
+    helper.set_model_props(model, props)
     onnx.checker.check_model(model)
 
 
@@ -101,7 +100,7 @@ def verify(source, target, pad):
         got = cropped.run(None, {"input": x})[0]
         if got.shape != want.shape or not np.array_equal(got, want):
             fail(f"{height}x{width}: cropped output {got.shape} is not the full model's interior {want.shape}")
-    print(f"checked: the cropped output equals the full model's interior bit for bit on 3 tiles")
+    print("checked: the cropped output equals the full model's interior bit for bit on 3 tiles")
 
 
 def sha256_of(path: Path) -> str:
@@ -116,11 +115,11 @@ def main():
     parser.add_argument("--any-source", action="store_true", help="skip the source sha256 check")
     args = parser.parse_args()
 
-    if args.pad < len(TAIL):
-        fail(f"--pad must be at least {len(TAIL)}, one per unpadded conv")
+    if not 1 <= args.pad <= len(CONVS):
+        fail(f"--pad must be 1 to {len(CONVS)}, one unpadded conv per px")
     digest = sha256_of(args.source)
     if digest != SOURCE_SHA256 and not args.any_source:
-        fail(f"{args.source} has sha256 {digest}, not the released maki-2x; pass --any-source for new weights")
+        fail(f"{args.source} has sha256 {digest}, not the uncropped maki-2x; pass --any-source for new weights")
     model = onnx.load(str(args.source))
     if any(p.key == CROP_KEY for p in model.metadata_props):
         fail(f"{args.source} is already cropped")
