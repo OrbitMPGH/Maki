@@ -387,6 +387,11 @@ msgstr "{0, plural, one {# conservé à sa place} many {# conservés à leur pla
 msgid "{0, plural, one {# kept} other {# kept}}"
 msgstr "{0, plural, one {# conservé} many {# conservés} other {# conservés}}"
 
+#. placeholder {0}: entries.length
+#: src/components/settings/LogViewerModal.tsx
+msgid "{0, plural, one {# line} other {# lines}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -1708,10 +1713,6 @@ msgstr "{cycles, plural, one {réajouté #×} many {réajouté #×} other {réaj
 #, fuzzy
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Obtenir une nouvelle copie} many {Obtenir # nouvelles copies} other {Obtenir # nouvelles copies}}"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "{date} ({size})"
-msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -3443,10 +3444,6 @@ msgstr "{shown, plural, one {Affichage du premier résultat (#). Recherchez pour
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} de plus"
 
-#: src/components/settings/LogViewerModal.tsx
-msgid "{shown} lines"
-msgstr ""
-
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -3773,6 +3770,10 @@ msgstr "{total, plural, one {Importé : {ok}/# dossier} many {Importé : {ok}/# 
 #, fuzzy
 msgid "{total, plural, one {Measured {measured} of # source} other {Measured {measured} of # sources}}"
 msgstr "{total, plural, one {{measured} mesurée sur # source} many {{measured} mesurées sur # sources} other {{measured} mesurées sur # sources}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{total, plural, one {Newest {shown} of # line} other {Newest {shown} of # lines}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4138,6 +4139,10 @@ msgstr "{word} {score}"
 #, fuzzy
 msgid "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
 msgstr "{workCount, plural, one {Affichage de {shownCount} sur # titre. Les filtres et la couverture du catalogue réduisent ce résultat : seules les entrées notées et non romanesques sont recherchables.} many {Affichage de {shownCount} sur # titres. Les filtres et la couverture du catalogue réduisent ce résultat : seules les entrées notées et non romanesques sont recherchables.} other {Affichage de {shownCount} sur # titres. Les filtres et la couverture du catalogue réduisent ce résultat : seules les entrées notées et non romanesques sont recherchables.}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{written} ({size})"
+msgstr ""
 
 #: src/components/discover/DiscoverGlance.tsx
 #, fuzzy
@@ -8832,6 +8837,14 @@ msgstr "Copier les codes"
 msgid "Copy line"
 msgstr ""
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy or download"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy shown lines"
+msgstr ""
+
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "Copy this now. It can't be shown again; if you lose it, regenerate."
@@ -10297,7 +10310,6 @@ msgstr "Doujinshi"
 msgid "Down"
 msgstr "En bas"
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Download"
@@ -10365,15 +10377,14 @@ msgstr "Client de téléchargement"
 msgid "download client, torrent client, qBittorrent, Transmission, Deluge, label, category, path mapping, seeding, seed ratio, stalled, declined releases"
 msgstr "client de téléchargement, client torrent, qBittorrent, Transmission, Deluge, libellé, catégorie, correspondance de chemins, partage, ratio de partage, bloqué, versions refusées"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download every log file (zip)"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Download failed"
 msgstr "Échec du téléchargement"
-
-#. placeholder {0}: res.status
-#: src/api/logs.ts
-msgid "Download failed ({0})"
-msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -10450,6 +10461,10 @@ msgstr "Télécharger de nouveau les chapitres retirés ?"
 #, fuzzy
 msgid "Download this chapter"
 msgstr "Télécharger ce chapitre"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download this file"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -11255,10 +11270,6 @@ msgstr "Tous les genres"
 #, fuzzy
 msgid "Every key is the default"
 msgstr "Toutes les touches ont leur valeur par défaut"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Every log file (zip)"
-msgstr ""
 
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
@@ -13143,6 +13154,7 @@ msgstr "Masquer les séries concernées"
 msgid "Hide credit pages"
 msgstr "Masquer les pages de crédits"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -13153,10 +13165,6 @@ msgstr "Masquer les détails"
 #, fuzzy
 msgid "Hide everywhere on Discover"
 msgstr "Masquer partout dans Découvrir"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Hide exception"
-msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -17247,10 +17255,6 @@ msgstr "nouvelle version, rechercher des mises à jour, version, github"
 #, fuzzy
 msgid "Newest"
 msgstr "Les plus récentes"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Newest {shown} of {totalCount} lines"
-msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25627,14 +25631,14 @@ msgstr "Afficher tous les fichiers à réassocier"
 msgid "Show covers from the library"
 msgstr "Afficher les couvertures de la bibliothèque"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show details"
+msgstr ""
+
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
 msgid "Show everything you own"
 msgstr "Afficher tout ce que vous possédez"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Show exception"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -28326,7 +28330,6 @@ msgstr "Cet appareil"
 msgid "This device could not subscribe to push notifications."
 msgstr "Cet appareil n'a pas pu s'abonner aux notifications push."
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "This file"

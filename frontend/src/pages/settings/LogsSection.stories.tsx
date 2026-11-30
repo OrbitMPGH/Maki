@@ -34,7 +34,7 @@ export const Viewer: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Open log viewer' }))
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Logs' }))
     await expect(await dialog.findByText('Maki 0.40.0 started')).toBeVisible()
-    await userEvent.click(await dialog.findByRole('button', { name: 'Show exception' }))
+    await userEvent.click(await dialog.findByRole('button', { name: 'Show details' }))
     await expect(await dialog.findByText(/not enough space on the disk/)).toBeVisible()
     await expect(await dialog.findByText('4 lines')).toBeVisible()
   },

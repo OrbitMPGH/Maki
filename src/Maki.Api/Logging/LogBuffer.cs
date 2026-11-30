@@ -66,8 +66,11 @@ public sealed class LogBuffer : ILogEventSink
         }
     }
 
-    /// <summary>Entries with an id above <paramref name="afterId"/>, oldest first.</summary>
-    public IReadOnlyList<LogEntry> After(long afterId)
+    /// <summary>
+    /// Entries with an id above <paramref name="afterId"/>, oldest first, and the newest id at the
+    /// same moment, so a poll never moves its cursor past an event it was not sent.
+    /// </summary>
+    public (List<LogEntry> Entries, long LatestId) After(long afterId)
     {
         lock (gate)
         {
@@ -81,20 +84,15 @@ public sealed class LogBuffer : ILogEventSink
                 }
             }
 
-            return result;
+            return (result, nextId - 1);
         }
     }
 
-    public long LatestId
-    {
-        get
-        {
-            lock (gate)
-            {
-                return nextId - 1;
-            }
-        }
-    }
+    /// <summary>
+    /// Ids start at 1 in every process, so a viewer polling across a restart compares this to know
+    /// its cursor belongs to the previous run.
+    /// </summary>
+    public string RunId { get; } = Guid.NewGuid().ToString("N");
 
     /// <summary>The three-letter level the file template writes (<c>{Level:u3}</c>).</summary>
     public static string LevelCode(LogEventLevel level) => level switch

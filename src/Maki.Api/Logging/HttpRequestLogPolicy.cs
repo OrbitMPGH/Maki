@@ -23,9 +23,10 @@ public static class HttpRequestLogPolicy
 {
     /// <summary>
     /// The OPDS catalogue carries its authentication token in the <em>path</em>, and request
-    /// logging writes paths. Dropping these below every configured level is what keeps the log
-    /// directory from becoming credential material; <c>OpdsController</c> logs its own redacted
-    /// line for the case worth debugging. Do not fold this into the tiers below.
+    /// logging writes paths. This tier puts them at Verbose, and <c>MakiLogging.IsDroppedRequest</c>
+    /// drops them outright, since the level itself can be set to Verbose. Together they keep the log
+    /// directory from becoming credential material; <c>OpdsController</c> logs its own redacted line
+    /// for the case worth debugging. Do not fold this into the tiers below.
     /// </summary>
     internal const string OpdsPrefix = "/api/v1/opds";
 

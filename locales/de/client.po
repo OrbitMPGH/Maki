@@ -387,6 +387,11 @@ msgstr "{0, plural, one {# bleibt am bisherigen Ort} other {# bleiben am bisheri
 msgid "{0, plural, one {# kept} other {# kept}}"
 msgstr "{0, plural, one {# behalten} other {# behalten}}"
 
+#. placeholder {0}: entries.length
+#: src/components/settings/LogViewerModal.tsx
+msgid "{0, plural, one {# line} other {# lines}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -1708,10 +1713,6 @@ msgstr "{cycles, plural, one {#× erneut hinzugefügt} other {#× erneut hinzuge
 #, fuzzy
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Neue Kopie holen} other {# neue Kopien holen}}"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "{date} ({size})"
-msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -3443,10 +3444,6 @@ msgstr "{shown, plural, one {Die ersten # Ergebnisse werden angezeigt. Verfeiner
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} weitere"
 
-#: src/components/settings/LogViewerModal.tsx
-msgid "{shown} lines"
-msgstr ""
-
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -3773,6 +3770,10 @@ msgstr "{total, plural, one {Importiert: {ok}/# Ordner} other {Importiert: {ok}/
 #, fuzzy
 msgid "{total, plural, one {Measured {measured} of # source} other {Measured {measured} of # sources}}"
 msgstr "{total, plural, one {{measured} von # Quelle gemessen} other {{measured} von # Quellen gemessen}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{total, plural, one {Newest {shown} of # line} other {Newest {shown} of # lines}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4138,6 +4139,10 @@ msgstr "{word} {score}"
 #, fuzzy
 msgid "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
 msgstr "{workCount, plural, one {{shownCount} von # Titel wird angezeigt. Filter und die eigene Abdeckung des Katalogs grenzen das ein: Durchsuchbar sind nur bewertete Einträge, keine Romane.} other {{shownCount} von # Titeln werden angezeigt. Filter und die eigene Abdeckung des Katalogs grenzen das ein: Durchsuchbar sind nur bewertete Einträge, keine Romane.}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{written} ({size})"
+msgstr ""
 
 #: src/components/discover/DiscoverGlance.tsx
 #, fuzzy
@@ -8832,6 +8837,14 @@ msgstr "Codes kopieren"
 msgid "Copy line"
 msgstr ""
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy or download"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy shown lines"
+msgstr ""
+
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "Copy this now. It can't be shown again; if you lose it, regenerate."
@@ -10297,7 +10310,6 @@ msgstr "Doujinshi"
 msgid "Down"
 msgstr "Nach unten"
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Download"
@@ -10365,15 +10377,14 @@ msgstr "Download-Client"
 msgid "download client, torrent client, qBittorrent, Transmission, Deluge, label, category, path mapping, seeding, seed ratio, stalled, declined releases"
 msgstr "Download-Client, Torrent-Client, qBittorrent, Transmission, Deluge, Label, Kategorie, Pfadzuordnung, Seeden, Seed-Verhältnis, stockend, abgelehnte Releases"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download every log file (zip)"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Download failed"
 msgstr "Download fehlgeschlagen"
-
-#. placeholder {0}: res.status
-#: src/api/logs.ts
-msgid "Download failed ({0})"
-msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -10450,6 +10461,10 @@ msgstr "Die entfernten Kapitel noch einmal herunterladen?"
 #, fuzzy
 msgid "Download this chapter"
 msgstr "Dieses Kapitel herunterladen"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download this file"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -11255,10 +11270,6 @@ msgstr "Jedes Genre"
 #, fuzzy
 msgid "Every key is the default"
 msgstr "Alle Tasten sind auf dem Standard"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Every log file (zip)"
-msgstr ""
 
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
@@ -13143,6 +13154,7 @@ msgstr "Betroffene Serien ausblenden"
 msgid "Hide credit pages"
 msgstr "Credit-Seiten ausblenden"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -13153,10 +13165,6 @@ msgstr "Details ausblenden"
 #, fuzzy
 msgid "Hide everywhere on Discover"
 msgstr "Auf Entdecken überall ausblenden"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Hide exception"
-msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -17247,10 +17255,6 @@ msgstr "neue Version, auf Updates prüfen, Release, GitHub"
 #, fuzzy
 msgid "Newest"
 msgstr "Neueste"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Newest {shown} of {totalCount} lines"
-msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25627,14 +25631,14 @@ msgstr "Alle nicht verknüpften Dateien anzeigen"
 msgid "Show covers from the library"
 msgstr "Cover aus der Bibliothek anzeigen"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show details"
+msgstr ""
+
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
 msgid "Show everything you own"
 msgstr "Alles zeigen, was du besitzt"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Show exception"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -28326,7 +28330,6 @@ msgstr "Dieses Gerät"
 msgid "This device could not subscribe to push notifications."
 msgstr "Dieses Gerät konnte Push-Benachrichtigungen nicht abonnieren."
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "This file"

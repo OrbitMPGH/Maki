@@ -373,7 +373,12 @@ export const settingsHandlers: HttpHandler[] = [
   http.get(api('/logs/settings'), () => HttpResponse.json(logSettings)),
   putEcho('/logs/settings'),
   http.get(api('/logs/files'), () => HttpResponse.json(logFiles)),
-  http.get(api('/logs/live'), () => HttpResponse.json(logPage)),
+  // Honours the cursor, or every two-second poll would append the same lines again.
+  http.get(api('/logs/live'), ({ request }) => {
+    const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
+    const entries = logPage.entries.filter((e) => e.id > after)
+    return HttpResponse.json({ ...logPage, entries, total: entries.length, runId: 'story' })
+  }),
   http.get(api('/logs/files/:name'), () => HttpResponse.json(logPage)),
   putEcho('/settings/updates'),
   http.post(api('/settings/updates/check'), () => HttpResponse.json(d.updateStatusCurrent)),

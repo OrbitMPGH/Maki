@@ -1,5 +1,7 @@
 using Maki.Api.Configuration;
+using Maki.Api.Controllers;
 using Maki.Api.Logging;
+using Microsoft.AspNetCore.Mvc;
 using Serilog.Events;
 using Serilog.Parsing;
 
@@ -16,30 +18,38 @@ public class LogViewerTests : IDisposable
         try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
     }
 
-    private static LogEvent Event(string text, LogEventLevel level = LogEventLevel.Information, Exception? exception = null)
+    private static readonly LogFilter Everything = new(null, null, null);
+
+    private static LogEvent Event(string text, LogEventLevel level = LogEventLevel.Information, params LogEventProperty[] properties)
     {
         var template = new MessageTemplateParser().Parse(text);
-        return new LogEvent(DateTimeOffset.Now, level, exception, template,
-            [new LogEventProperty("Component", new ScalarValue("Test"))]);
+        return new LogEvent(DateTimeOffset.Now, level, null, template,
+            [new LogEventProperty("Component", new ScalarValue("Test")), .. properties]);
+    }
+
+    private string WriteLog(string name, params string[] lines)
+    {
+        var path = Path.Combine(dir, "logs", name);
+        File.WriteAllLines(path, lines);
+        return path;
     }
 
     [Fact]
     public void File_lines_parse_back_into_entries_with_their_stack_traces()
     {
-        var path = Path.Combine(dir, "logs", "maki-20261130.log");
-        File.WriteAllLines(path,
-        [
+        var path = WriteLog("maki-20261130.log",
             "2026-11-30 10:00:00.123 +01:00 [INF] Startup: Maki started: listening",
             "2026-11-30 10:00:01.000 +01:00 [ERR] DownloadWorker: Chapter failed",
             "System.IO.IOException: disk full",
             "   at Maki.Something()",
-            "2026-11-30 10:00:02.000 +01:00 [WRN] Http: GET /api/v1/x responded 400 in 3 ms",
-        ]);
+            "2026-11-30 10:00:02.000 +01:00 [WRN] Http: GET /api/v1/x responded 400 in 3 ms");
 
-        var entries = LogFiles.Read(path);
+        var slice = LogFiles.Read(path, Everything, 100);
+        var entries = slice.Entries;
 
         Assert.Equal(3, entries.Count);
-        Assert.Equal("Startup", entries[0].Component);
+        Assert.Equal(3, slice.Total);
+        Assert.Equal(["DownloadWorker", "Http", "Startup"], slice.Components);
         Assert.Equal("Maki started: listening", entries[0].Message);
         Assert.Null(entries[0].Exception);
         Assert.Equal("ERR", entries[1].Level);
@@ -48,9 +58,24 @@ public class LogViewerTests : IDisposable
     }
 
     [Fact]
+    public void A_file_read_keeps_only_the_newest_matches()
+    {
+        var path = WriteLog("maki-20261130.log",
+        [
+            .. Enumerable.Range(0, 50).Select(i =>
+                $"2026-11-30 10:00:{i:00}.000 +01:00 [{(i % 2 == 0 ? "WRN" : "INF")}] Http: line {i}"),
+        ]);
+
+        var slice = LogFiles.Read(path, new LogFilter("WRN", null, null), 5);
+
+        Assert.Equal(25, slice.Total);
+        Assert.Equal(["line 40", "line 42", "line 44", "line 46", "line 48"], slice.Entries.Select(e => e.Message));
+    }
+
+    [Fact]
     public void A_name_outside_the_listing_is_never_resolved()
     {
-        File.WriteAllText(Path.Combine(dir, "logs", "maki-1.log"), "x");
+        WriteLog("maki-1.log", "x");
         File.WriteAllText(Path.Combine(dir, "config.json"), "{}");
         var files = new LogFiles(new AppPaths(dir));
 
@@ -80,29 +105,83 @@ public class LogViewerTests : IDisposable
             buffer.Emit(Event($"line {i}"));
         }
 
-        var all = buffer.After(0);
+        var (all, latest) = buffer.After(0);
         Assert.Equal(LogBuffer.Capacity, all.Count);
         Assert.Equal("line 10", all[0].Message);
-        Assert.Equal(buffer.LatestId, all[^1].Id);
-        Assert.Equal(2, buffer.After(buffer.LatestId - 2).Count);
+        Assert.Equal(latest, all[^1].Id);
+        Assert.Equal(2, buffer.After(latest - 2).Entries.Count);
     }
 
-    [Theory]
-    [InlineData("/api/v1/logs/live", 200, true)]
-    [InlineData("/api/v1/logs/files/maki-1.log", 200, true)]
-    [InlineData("/api/v1/logs/live", 500, false)]
-    [InlineData("/api/v1/queue", 200, false)]
-    public void The_viewer_polling_never_reaches_the_log(string path, int status, bool dropped)
+    private LogsController Controller(LogBuffer buffer)
     {
-        var template = new MessageTemplateParser().Parse("{RequestMethod} {RequestPath} responded {StatusCode}");
-        var e = new LogEvent(DateTimeOffset.Now, LogEventLevel.Debug, null, template,
-        [
-            new LogEventProperty("RequestMethod", new ScalarValue("GET")),
-            new LogEventProperty("RequestPath", new ScalarValue(path)),
-            new LogEventProperty("StatusCode", new ScalarValue(status)),
-        ]);
+        var paths = new AppPaths(dir);
+        return new LogsController(paths, buffer, new LogRuntime(paths, LoggingOptions.Defaults), new ConfigFileProvider(paths), null!, null!);
+    }
 
-        Assert.Equal(dropped, MakiLogging.IsLogViewerRead(e));
+    private static LogsController.LogPage Page(IActionResult result) =>
+        Assert.IsType<LogsController.LogPage>(Assert.IsType<OkObjectResult>(result).Value);
+
+    [Fact]
+    public void A_poll_over_the_limit_continues_where_it_stopped()
+    {
+        var buffer = new LogBuffer();
+        var controller = Controller(buffer);
+        buffer.Emit(Event("first"));
+        var start = Page(controller.Live());
+
+        for (var i = 0; i < 5; i++)
+        {
+            buffer.Emit(Event($"burst {i}"));
+        }
+
+        var page = Page(controller.Live(after: start.LatestId, runId: start.RunId, take: 3));
+        Assert.True(page.Truncated);
+        Assert.Equal(["burst 0", "burst 1", "burst 2"], page.Entries.Select(e => e.Message));
+
+        var rest = Page(controller.Live(after: page.LatestId, runId: page.RunId, take: 3));
+        Assert.False(rest.Truncated);
+        Assert.Equal(["burst 3", "burst 4"], rest.Entries.Select(e => e.Message));
+    }
+
+    [Fact]
+    public void A_cursor_from_another_run_starts_over()
+    {
+        var buffer = new LogBuffer();
+        buffer.Emit(Event("only line"));
+
+        var page = Page(Controller(buffer).Live(after: 2500, runId: "previous-run"));
+
+        Assert.Equal(buffer.RunId, page.RunId);
+        Assert.Equal("only line", Assert.Single(page.Entries).Message);
+    }
+
+    private static LogEvent RequestLine(string method, string path, int status, string source = "Serilog.AspNetCore.RequestLoggingMiddleware") =>
+        Event("{RequestMethod} {RequestPath} responded {StatusCode}", LogEventLevel.Debug,
+            new LogEventProperty("SourceContext", new ScalarValue(source)),
+            new LogEventProperty("RequestMethod", new ScalarValue(method)),
+            new LogEventProperty("RequestPath", new ScalarValue(path)),
+            new LogEventProperty("StatusCode", new ScalarValue(status)));
+
+    [Theory]
+    [InlineData("GET", "/api/v1/logs/live", 200, true)]
+    [InlineData("GET", "/api/v1/logs/files/maki-1.log", 200, true)]
+    [InlineData("GET", "/api/v1/logs/live", 500, false)]
+    [InlineData("PUT", "/api/v1/logs/settings", 200, false)]
+    [InlineData("GET", "/api/v1/logsomething", 200, false)]
+    [InlineData("GET", "/api/v1/queue", 200, false)]
+    [InlineData("GET", "/api/v1/opds/token123/root.xml", 200, true)]
+    [InlineData("GET", "/api/v1/opds/token123/series/4", 500, true)]
+    public void Request_lines_for_the_viewer_and_opds_never_reach_a_sink(string method, string path, int status, bool dropped)
+    {
+        Assert.Equal(dropped, MakiLogging.IsDroppedRequest(RequestLine(method, path, status)));
+    }
+
+    [Fact]
+    public void Only_the_request_line_itself_is_dropped()
+    {
+        // Every event logged during a request carries RequestPath from the hosting scope.
+        var duringOpds = RequestLine("GET", "/api/v1/opds/token123/root.xml", 200, source: "Maki.Api.Controllers.OpdsController");
+        Assert.False(MakiLogging.IsDroppedRequest(duringOpds));
     }
 
     [Fact]
@@ -131,7 +210,45 @@ public class LogViewerTests : IDisposable
         runtime.File.Dispose();
 
         var file = Assert.Single(Directory.GetFiles(Path.Combine(dir, "logs"), "maki-*.log"));
-        var messages = LogFiles.Read(file).Select(e => e.Message).ToList();
+        var messages = LogFiles.Read(file, Everything, 100).Entries.Select(e => e.Message).ToList();
         Assert.Equal(["before", "after"], messages);
+    }
+
+    [Fact]
+    public void A_file_written_under_any_culture_reads_back()
+    {
+        // fi-FI separates hours, minutes and seconds with dots.
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("fi-FI");
+        try
+        {
+            var runtime = new LogRuntime(new AppPaths(dir), LoggingOptions.Defaults);
+            runtime.File.Emit(Event("hei"));
+            runtime.File.Dispose();
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(dir, "logs"), "maki-*.log"));
+        Assert.Equal("hei", Assert.Single(LogFiles.Read(file, Everything, 10).Entries).Message);
+    }
+
+    [Fact]
+    public void Lowering_the_files_kept_deletes_the_oldest_at_once()
+    {
+        for (var day = 1; day <= 5; day++)
+        {
+            var path = WriteLog($"maki-2026110{day}.log", "x");
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 11, day, 12, 0, 0, DateTimeKind.Utc));
+        }
+
+        var runtime = new LogRuntime(new AppPaths(dir), LoggingOptions.Defaults);
+        runtime.Apply(LoggingOptions.Defaults with { RetainedFiles = 2 });
+        runtime.File.Dispose();
+
+        var left = Directory.GetFiles(Path.Combine(dir, "logs"), "maki-*.log").Select(Path.GetFileName).Order();
+        Assert.Equal(["maki-20261104.log", "maki-20261105.log"], left);
     }
 }

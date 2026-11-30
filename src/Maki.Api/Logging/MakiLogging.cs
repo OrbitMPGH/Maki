@@ -74,6 +74,39 @@ public static class MakiLogging
         new SerilogLoggerFactory(Log.Logger).CreateLogger(category);
 
     /// <summary>
+    /// Request lines no level should keep. OPDS carries its token in the path, so its request line
+    /// never reaches a sink, whatever the level (the policy alone only demotes it to Verbose, which
+    /// the level can be set to). The settings log viewer polls every two seconds, so its successful
+    /// reads are dropped too, or each poll would add a line to the log it is showing; its writes and
+    /// failures still log. Only the request logging middleware's own event is matched: every event
+    /// logged during a request carries <c>RequestPath</c> from the hosting scope.
+    /// </summary>
+    internal static bool IsDroppedRequest(LogEvent e)
+    {
+        if (!e.Properties.TryGetValue("SourceContext", out var source)
+            || source is not ScalarValue { Value: ComponentEnricher.RequestLoggingContext }
+            || !e.Properties.TryGetValue("RequestPath", out var pathValue)
+            || pathValue is not ScalarValue { Value: string requestPath })
+        {
+            return false;
+        }
+
+        var path = new PathString(requestPath);
+        if (path.StartsWithSegments(HttpRequestLogPolicy.OpdsPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return path.StartsWithSegments("/api/v1/logs", StringComparison.OrdinalIgnoreCase)
+            && e.Properties.TryGetValue("RequestMethod", out var method)
+            && method is ScalarValue { Value: string verb }
+            && (HttpMethods.IsGet(verb) || HttpMethods.IsHead(verb))
+            && e.Properties.TryGetValue("StatusCode", out var status)
+            && status is ScalarValue { Value: int code }
+            && code < 400;
+    }
+
+    /// <summary>
     /// EF's migration warnings say how a migration was written (a PRAGMA outside a transaction, SQL
     /// after a SQLite table rebuild), which an operator can do nothing about, and a fresh install
     /// replays every migration and printed dozens. XmlKeyManager warns "no XML encryptor" on every
@@ -81,18 +114,6 @@ public static class MakiLogging
     /// AuthServiceCollectionExtensions). Matched on the message so other warnings from the same
     /// categories still surface.
     /// </summary>
-    /// <summary>
-    /// The settings log viewer polls every two seconds. A successful read of it is dropped at every
-    /// level, or each poll would add a line to the log it is showing. Failures still get through.
-    /// </summary>
-    internal static bool IsLogViewerRead(LogEvent e) =>
-        e.Properties.TryGetValue("RequestPath", out var path)
-        && path is ScalarValue { Value: string requestPath }
-        && requestPath.StartsWith("/api/v1/logs", StringComparison.OrdinalIgnoreCase)
-        && e.Properties.TryGetValue("StatusCode", out var status)
-        && status is ScalarValue { Value: int code }
-        && code < 400;
-
     private static bool IsKnownBenign(LogEvent e)
     {
         if (e.Level != LogEventLevel.Warning ||
@@ -157,10 +178,10 @@ public static class MakiLogging
             .MinimumLevel.Override("System.Net.Http.HttpClient", runtime.FrameworkFloor)
             .MinimumLevel.Override("Quartz", runtime.FrameworkFloor)
             .Filter.ByExcluding(IsKnownBenign)
-            .Filter.ByExcluding(IsLogViewerRead)
+            .Filter.ByExcluding(IsDroppedRequest)
             .Enrich.With<ComponentEnricher>()
             .Enrich.With<ControlCharacterEnricher>()
-            .WriteTo.Console(outputTemplate: ConsoleTemplate)
+            .WriteTo.Console(outputTemplate: ConsoleTemplate, formatProvider: System.Globalization.CultureInfo.InvariantCulture)
             .WriteTo.Sink(runtime.File)
             .WriteTo.Sink(LogBuffer.Shared)
             .CreateLogger();
@@ -184,7 +205,7 @@ internal sealed class ComponentEnricher : ILogEventEnricher
     /// volume thing in the file and naming it after the middleware class that happens to emit it
     /// tells the reader nothing.
     /// </summary>
-    private const string RequestLoggingContext = "Serilog.AspNetCore.RequestLoggingMiddleware";
+    internal const string RequestLoggingContext = "Serilog.AspNetCore.RequestLoggingMiddleware";
 
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory factory)
     {

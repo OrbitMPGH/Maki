@@ -7,6 +7,8 @@ namespace Maki.Api.Logging;
 
 public sealed record LogFileInfo(string Name, long Size, DateTimeOffset Modified, bool Main);
 
+public sealed record LogSlice(List<LogEntry> Entries, int Total, List<string> Components);
+
 /// <summary>What the log viewer asks for, shared by the live buffer and file reads.</summary>
 public sealed record LogFilter(string? MinLevel, string? Component, string? Search)
 {
@@ -44,20 +46,29 @@ public sealed partial class LogFiles(AppPaths paths)
             return [];
         }
 
-        return new DirectoryInfo(paths.LogDir)
+        // A link could point anywhere on the host, and Download all follows what it is given.
+        var files = new DirectoryInfo(paths.LogDir)
             .EnumerateFiles("*.log")
-            .Select(f => new LogFileInfo(
-                f.Name,
-                CurrentLength(f),
-                new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero),
-                f.Name.StartsWith(MakiLogging.MainLogPrefix, StringComparison.OrdinalIgnoreCase)))
-            .OrderByDescending(f => f.Modified)
+            .Where(f => (f.Attributes & FileAttributes.ReparsePoint) == 0 && f.LinkTarget is null)
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .ToList();
+
+        var seenPrefix = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return files
+            .Select(f =>
+            {
+                var main = f.Name.StartsWith(MakiLogging.MainLogPrefix, StringComparison.OrdinalIgnoreCase);
+                var prefix = main ? MakiLogging.MainLogPrefix : f.Name.Split('-')[0];
+                var size = seenPrefix.Add(prefix) ? CurrentLength(f) : f.Length;
+                return new LogFileInfo(f.Name, size, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero), main);
+            })
             .ToList();
     }
 
     /// <summary>
     /// Windows updates a file's listed size only when its writer flushes metadata, so the file Serilog
-    /// holds open lists as 0 B all day. The open handle's length is current.
+    /// holds open lists as 0 B all day. The open handle's length is current. Only the newest file of
+    /// each log is still being written, so only that one is opened.
     /// </summary>
     private static long CurrentLength(FileInfo file)
     {
@@ -78,8 +89,16 @@ public sealed partial class LogFiles(AppPaths paths)
 
     public string? Resolve(string name)
     {
-        var match = List().FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.Ordinal));
-        return match is null ? null : Path.Combine(paths.LogDir, match.Name);
+        if (!Directory.Exists(paths.LogDir))
+        {
+            return null;
+        }
+
+        var match = new DirectoryInfo(paths.LogDir)
+            .EnumerateFiles("*.log")
+            .FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.Ordinal)
+                && (f.Attributes & FileAttributes.ReparsePoint) == 0 && f.LinkTarget is null);
+        return match?.FullName;
     }
 
     /// <summary>Opened for reading while Serilog still writes to it, and so a roll can delete it.</summary>
@@ -87,10 +106,12 @@ public sealed partial class LogFiles(AppPaths paths)
         new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>
-    /// Every entry in the file, oldest first. A line that does not start with a timestamp belongs to
-    /// the entry above it (an exception's stack trace).
+    /// The newest <paramref name="take"/> entries of the file that match, oldest first, with how
+    /// many matched and every component seen. Parsed line by line, so only the kept entries are
+    /// held. A line that does not start with a timestamp belongs to the entry above it (an
+    /// exception's stack trace).
     /// </summary>
-    public static List<LogEntry> Read(string path)
+    public static LogSlice Read(string path, LogFilter filter, int take)
     {
         using var stream = OpenShared(path);
         var skipped = false;
@@ -106,7 +127,9 @@ public sealed partial class LogFiles(AppPaths paths)
             reader.ReadLine();
         }
 
-        var entries = new List<LogEntry>();
+        var kept = new Queue<LogEntry>(Math.Min(take, 1024));
+        var components = new HashSet<string>(StringComparer.Ordinal);
+        var total = 0;
         string? time = null, level = null, component = null, message = null;
         StringBuilder? exception = null;
         long id = 0;
@@ -120,7 +143,19 @@ public sealed partial class LogFiles(AppPaths paths)
 
             DateTimeOffset.TryParseExact(time, "yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed);
             var text = exception?.ToString().TrimEnd();
-            entries.Add(new LogEntry(++id, parsed, level!, component!, message!, string.IsNullOrEmpty(text) ? null : text));
+            var entry = new LogEntry(++id, parsed, level!, component!, message!, string.IsNullOrEmpty(text) ? null : text);
+            components.Add(entry.Component);
+            if (filter.Matches(entry))
+            {
+                total++;
+                if (kept.Count == take)
+                {
+                    kept.Dequeue();
+                }
+
+                kept.Enqueue(entry);
+            }
+
             time = null;
             exception = null;
         }
@@ -143,6 +178,6 @@ public sealed partial class LogFiles(AppPaths paths)
         }
 
         Flush();
-        return entries;
+        return new LogSlice([.. kept], total, components.Order(StringComparer.OrdinalIgnoreCase).ToList());
     }
 }

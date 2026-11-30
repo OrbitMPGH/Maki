@@ -90,10 +90,16 @@ public class ConfigFileProvider
     /// </summary>
     public ConfigFile UpdateOnDisk(Action<ConfigFile> change)
     {
-        var onDisk = ReadOnDisk();
-        change(onDisk);
-        Write(onDisk);
-        return onDisk;
+        // Two settings cards write here (Network and Logs). Each reads, changes and writes the whole
+        // file through one temp name, so without this one save can lose the other's keys or race it
+        // on the temp file.
+        lock (writeGate)
+        {
+            var onDisk = ReadOnDisk();
+            change(onDisk);
+            Write(onDisk);
+            return onDisk;
+        }
     }
 
     public ConfigFile ReadOnDisk() =>
@@ -152,4 +158,5 @@ public class ConfigFileProvider
     public ConfigFile Config { get; }
 
     private readonly AppPaths paths;
+    private readonly Lock writeGate = new();
 }

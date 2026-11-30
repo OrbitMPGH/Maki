@@ -326,6 +326,11 @@ msgstr "{0, plural, one {# kept where it is} other {# kept where they are}}"
 msgid "{0, plural, one {# kept} other {# kept}}"
 msgstr "{0, plural, one {# kept} other {# kept}}"
 
+#. placeholder {0}: entries.length
+#: src/components/settings/LogViewerModal.tsx
+msgid "{0, plural, one {# line} other {# lines}}"
+msgstr "{0, plural, one {# line} other {# lines}}"
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 msgid "{0, plural, one {# loose file in the root, moved into this folder on import} other {# loose files in the root, moved into this folder on import}}"
@@ -1409,10 +1414,6 @@ msgstr "{cycles, plural, one {re-added #×} other {re-added #×}}"
 #: src/pages/HealthPage.tsx
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "{date} ({size})"
-msgstr "{date} ({size})"
 
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{days, plural, one {Deleted files wait here for # day, then they're gone for good.} other {Deleted files wait here for # days, then they're gone for good.}}"
@@ -2805,10 +2806,6 @@ msgstr "{shown, plural, one {Showing the first # result. Search to narrow it dow
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} more"
 
-#: src/components/settings/LogViewerModal.tsx
-msgid "{shown} lines"
-msgstr "{shown} lines"
-
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "{shownCount, plural, one {# series} other {# series}}"
 msgstr "{shownCount, plural, one {# series} other {# series}}"
@@ -3071,6 +3068,10 @@ msgstr "{total, plural, one {Imported {ok}/# folder} other {Imported {ok}/# fold
 #: src/components/SourceMeasurePanel.tsx
 msgid "{total, plural, one {Measured {measured} of # source} other {Measured {measured} of # sources}}"
 msgstr "{total, plural, one {Measured {measured} of # source} other {Measured {measured} of # sources}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{total, plural, one {Newest {shown} of # line} other {Newest {shown} of # lines}}"
+msgstr "{total, plural, one {Newest {shown} of # line} other {Newest {shown} of # lines}}"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "{total, plural, one {None of the # chapter wanted} other {None of the # chapters wanted}}"
@@ -3364,6 +3365,10 @@ msgstr "{word} {score}"
 #: src/pages/CreatorPage.tsx
 msgid "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
 msgstr "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{written} ({size})"
+msgstr "{written} ({size})"
 
 #: src/components/discover/DiscoverGlance.tsx
 msgid "{year} – present"
@@ -7197,6 +7202,14 @@ msgstr "Copy codes"
 msgid "Copy line"
 msgstr "Copy line"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy or download"
+msgstr "Copy or download"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy shown lines"
+msgstr "Copy shown lines"
+
 #: src/pages/settings/ReadingCards.tsx
 msgid "Copy this now. It can't be shown again; if you lose it, regenerate."
 msgstr "Copy this now. It can't be shown again; if you lose it, regenerate."
@@ -8399,7 +8412,6 @@ msgstr "Doujinshi"
 msgid "Down"
 msgstr "Down"
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Download"
 msgstr "Download"
@@ -8455,14 +8467,13 @@ msgstr "Download client"
 msgid "download client, torrent client, qBittorrent, Transmission, Deluge, label, category, path mapping, seeding, seed ratio, stalled, declined releases"
 msgstr "download client, torrent client, qBittorrent, Transmission, Deluge, label, category, path mapping, seeding, seed ratio, stalled, declined releases"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download every log file (zip)"
+msgstr "Download every log file (zip)"
+
 #: src/components/NotificationsSection.tsx
 msgid "Download failed"
 msgstr "Download failed"
-
-#. placeholder {0}: res.status
-#: src/api/logs.ts
-msgid "Download failed ({0})"
-msgstr "Download failed ({0})"
 
 #: src/components/CatalogueBrowser.tsx
 msgid "Download failed: {detail}"
@@ -8525,6 +8536,10 @@ msgstr "Download the removed chapters again?"
 #: src/components/series/ChapterTableRows.tsx
 msgid "Download this chapter"
 msgstr "Download this chapter"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download this file"
+msgstr "Download this file"
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -9182,10 +9197,6 @@ msgstr "Every genre"
 #: src/components/settings/KeyboardShortcutsSection.tsx
 msgid "Every key is the default"
 msgstr "Every key is the default"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Every log file (zip)"
-msgstr "Every log file (zip)"
 
 #: src/components/settings/ProgressSection.tsx
 msgid "Every month"
@@ -10718,6 +10729,7 @@ msgstr "Hide affected series"
 msgid "Hide credit pages"
 msgstr "Hide credit pages"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/ScrobblePage.tsx
 msgid "Hide details"
@@ -10726,10 +10738,6 @@ msgstr "Hide details"
 #: src/components/CatalogueRules.tsx
 msgid "Hide everywhere on Discover"
 msgstr "Hide everywhere on Discover"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Hide exception"
-msgstr "Hide exception"
 
 #: src/pages/ActivityPage.tsx
 msgid "Hide replaced files"
@@ -14072,10 +14080,6 @@ msgstr "new version, check for updates, release, github"
 #: src/components/settings/LogViewerModal.tsx
 msgid "Newest"
 msgstr "Newest"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Newest {shown} of {totalCount} lines"
-msgstr "Newest {shown} of {totalCount} lines"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Newest first"
@@ -20905,13 +20909,13 @@ msgstr "Show all unlinked files"
 msgid "Show covers from the library"
 msgstr "Show covers from the library"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show details"
+msgstr "Show details"
+
 #: src/pages/discover/TasteTab.tsx
 msgid "Show everything you own"
 msgstr "Show everything you own"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Show exception"
-msgstr "Show exception"
 
 #: src/pages/HealthPage.tsx
 msgid "Show fewer"
@@ -23097,7 +23101,6 @@ msgstr "This device"
 msgid "This device could not subscribe to push notifications."
 msgstr "This device could not subscribe to push notifications."
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 msgid "This file"
 msgstr "This file"

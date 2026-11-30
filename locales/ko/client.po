@@ -387,6 +387,11 @@ msgstr "{0, plural, other {#개 그대로 유지됨}}"
 msgid "{0, plural, one {# kept} other {# kept}}"
 msgstr "{0, plural, other {#개 유지됨}}"
 
+#. placeholder {0}: entries.length
+#: src/components/settings/LogViewerModal.tsx
+msgid "{0, plural, one {# line} other {# lines}}"
+msgstr ""
+
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -1708,10 +1713,6 @@ msgstr "{cycles, plural, other {#× 다시 추가됨}}"
 #, fuzzy
 msgid "{damagedCount, plural, one {Get a new copy} other {Get # new copies}}"
 msgstr "{damagedCount, plural, other {새 사본 #개 받기}}"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "{date} ({size})"
-msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -3443,10 +3444,6 @@ msgstr "{shown, plural, other {첫 결과 #개를 표시합니다. 검색으로 
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more}개 더"
 
-#: src/components/settings/LogViewerModal.tsx
-msgid "{shown} lines"
-msgstr ""
-
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{shownCount, plural, one {# series} other {# series}}"
@@ -3773,6 +3770,10 @@ msgstr "{total, plural, other {{ok}/#개 폴더 가져옴}}"
 #, fuzzy
 msgid "{total, plural, one {Measured {measured} of # source} other {Measured {measured} of # sources}}"
 msgstr "{total, plural, other {소스 #개 중 {measured}개 측정됨}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{total, plural, one {Newest {shown} of # line} other {Newest {shown} of # lines}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -4138,6 +4139,10 @@ msgstr "{word} {score}"
 #, fuzzy
 msgid "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
 msgstr "{workCount, plural, other {작품 #개 중 {shownCount}개를 표시합니다. 필터와 카탈로그 자체의 범위가 함께 결과를 좁힙니다. 평점이 있고 소설이 아닌 항목만 검색할 수 있습니다.}}"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "{written} ({size})"
+msgstr ""
 
 #: src/components/discover/DiscoverGlance.tsx
 #, fuzzy
@@ -8832,6 +8837,14 @@ msgstr "코드 복사"
 msgid "Copy line"
 msgstr ""
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy or download"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Copy shown lines"
+msgstr ""
+
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
 msgid "Copy this now. It can't be shown again; if you lose it, regenerate."
@@ -10297,7 +10310,6 @@ msgstr "동인지"
 msgid "Down"
 msgstr "아래로"
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Download"
@@ -10365,15 +10377,14 @@ msgstr "다운로드 클라이언트"
 msgid "download client, torrent client, qBittorrent, Transmission, Deluge, label, category, path mapping, seeding, seed ratio, stalled, declined releases"
 msgstr "다운로드 클라이언트, 토렌트 클라이언트, qBittorrent, Transmission, Deluge, 라벨, 카테고리, 경로 매핑, 시딩, 시드 비율, 멈춤, 거부된 릴리스"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download every log file (zip)"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Download failed"
 msgstr "다운로드 실패"
-
-#. placeholder {0}: res.status
-#: src/api/logs.ts
-msgid "Download failed ({0})"
-msgstr ""
 
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
@@ -10450,6 +10461,10 @@ msgstr "삭제했던 챕터를 다시 다운로드할까요?"
 #, fuzzy
 msgid "Download this chapter"
 msgstr "이 챕터 다운로드"
+
+#: src/components/settings/LogViewerModal.tsx
+msgid "Download this file"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
@@ -11255,10 +11270,6 @@ msgstr "모든 장르"
 #, fuzzy
 msgid "Every key is the default"
 msgstr "모든 키가 기본값입니다."
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Every log file (zip)"
-msgstr ""
 
 #: src/components/settings/ProgressSection.tsx
 #, fuzzy
@@ -13143,6 +13154,7 @@ msgstr "영향을 받는 시리즈 숨기기"
 msgid "Hide credit pages"
 msgstr "크레딧 페이지 숨기기"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -13153,10 +13165,6 @@ msgstr "세부 정보 숨기기"
 #, fuzzy
 msgid "Hide everywhere on Discover"
 msgstr "탐색의 모든 곳에서 숨기기"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Hide exception"
-msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -17247,10 +17255,6 @@ msgstr "새 버전, 업데이트 확인, 릴리스, GitHub"
 #, fuzzy
 msgid "Newest"
 msgstr "최신순"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Newest {shown} of {totalCount} lines"
-msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -25627,14 +25631,14 @@ msgstr "연결되지 않은 파일 모두 보기"
 msgid "Show covers from the library"
 msgstr "라이브러리의 표지 보기"
 
+#: src/components/settings/LogViewerModal.tsx
+msgid "Show details"
+msgstr ""
+
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
 msgid "Show everything you own"
 msgstr "보유한 작품 모두 보기"
-
-#: src/components/settings/LogViewerModal.tsx
-msgid "Show exception"
-msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -28326,7 +28330,6 @@ msgstr "이 기기"
 msgid "This device could not subscribe to push notifications."
 msgstr "이 기기는 푸시 알림을 구독할 수 없었습니다."
 
-#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "This file"

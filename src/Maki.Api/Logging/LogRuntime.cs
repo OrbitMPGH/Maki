@@ -1,3 +1,4 @@
+using System.Globalization;
 using Maki.Api.Configuration;
 using Serilog;
 using Serilog.Core;
@@ -37,19 +38,58 @@ public sealed class LogRuntime
 
     internal SwappableSink File { get; }
 
+    /// <summary>
+    /// Applies <paramref name="next"/>. A file sink that cannot be rebuilt throws after the previous
+    /// one has been restored, and nothing else changes.
+    /// </summary>
     public void Apply(LoggingOptions next)
     {
         lock (gate)
         {
             var previous = options;
-            Level.MinimumLevel = next.Level;
-            FrameworkFloor.MinimumLevel = FloorFor(next.Level);
             if (previous.FileSizeMb != next.FileSizeMb || previous.RetainedFiles != next.RetainedFiles)
             {
-                File.Swap(() => BuildFileLogger(paths, next));
+                File.Swap(() => BuildFileLogger(paths, next), () => BuildFileLogger(paths, previous));
+                if (next.RetainedFiles < previous.RetainedFiles)
+                {
+                    TrimRetained(next.RetainedFiles);
+                }
             }
 
+            Level.MinimumLevel = next.Level;
+            FrameworkFloor.MinimumLevel = FloorFor(next.Level);
             Volatile.Write(ref options, next);
+        }
+    }
+
+    /// <summary>
+    /// Serilog applies retention when it opens a file, which it does on the next event. On a quiet
+    /// instance that can be hours away, so a lowered limit is applied here as well.
+    /// </summary>
+    private void TrimRetained(int retained)
+    {
+        if (!Directory.Exists(paths.LogDir))
+        {
+            return;
+        }
+
+        var surplus = new DirectoryInfo(paths.LogDir)
+            .EnumerateFiles(MakiLogging.MainLogPrefix + "*.log")
+            .Where(f => (f.Attributes & FileAttributes.ReparsePoint) == 0)
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .Skip(retained);
+        foreach (var file in surplus)
+        {
+            try
+            {
+                file.Delete();
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 
@@ -62,6 +102,10 @@ public sealed class LogRuntime
             .WriteTo.File(
                 Path.Combine(paths.LogDir, MakiLogging.MainLogPrefix + ".log"),
                 outputTemplate: MakiLogging.FileTemplate,
+
+                // The time separator in HH:mm:ss is the culture's: a Finnish host writes 01.00.05,
+                // and LogFiles parses the invariant shape back.
+                formatProvider: CultureInfo.InvariantCulture,
                 rollingInterval: RollingInterval.Day,
 
                 // Rolling by day alone caps nothing. A source that starts failing, or Debug left on
@@ -81,25 +125,44 @@ internal sealed class SwappableSink(Logger inner) : ILogEventSink, IDisposable
 {
     private readonly Lock gate = new();
     private Logger current = inner;
+    private bool disposed;
 
     public void Emit(LogEvent logEvent)
     {
         lock (gate)
         {
-            current.Write(logEvent);
+            if (!disposed)
+            {
+                current.Write(logEvent);
+            }
         }
     }
 
     /// <summary>
     /// Closes the current file before the replacement opens it: two writers on one path would make
-    /// the second roll to a new segment.
+    /// the second roll to a new segment. If the replacement cannot be built, the fallback is opened
+    /// instead and the failure rethrown.
     /// </summary>
-    public void Swap(Func<Logger> next)
+    public void Swap(Func<Logger> next, Func<Logger> fallback)
     {
         lock (gate)
         {
+            // Disposed with the pipeline at shutdown: a late save must not open a file nobody closes.
+            if (disposed)
+            {
+                return;
+            }
+
             current.Dispose();
-            current = next();
+            try
+            {
+                current = next();
+            }
+            catch
+            {
+                current = fallback();
+                throw;
+            }
         }
     }
 
@@ -107,6 +170,7 @@ internal sealed class SwappableSink(Logger inner) : ILogEventSink, IDisposable
     {
         lock (gate)
         {
+            disposed = true;
             current.Dispose();
         }
     }

@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { t as now } from '@lingui/core/macro'
 import { api, getInitialize } from './client'
 
 export type LogLevelCode = 'VRB' | 'DBG' | 'INF' | 'WRN' | 'ERR' | 'FTL'
@@ -18,6 +17,9 @@ export interface LogPage {
   latestId: number
   total: number
   components: string[]
+  /** Changes when the server restarts, since live ids restart with it. */
+  runId?: string | null
+  truncated?: boolean
 }
 
 export interface LogFileInfo {
@@ -56,8 +58,8 @@ function queryString(params: Record<string, string | number | undefined>) {
   return text ? `?${text}` : ''
 }
 
-export function fetchLiveLogs(after: number, query: LogQuery) {
-  return api<LogPage>(`/logs/live${queryString({ after, ...query })}`)
+export function fetchLiveLogs(after: number, runId: string | undefined, query: LogQuery) {
+  return api<LogPage>(`/logs/live${queryString({ after, runId, ...query })}`)
 }
 
 export function fetchLogFile(name: string, query: LogQuery) {
@@ -88,21 +90,18 @@ export function useSaveLogSettings() {
   })
 }
 
-/** Downloads one log file, or every file as a zip when `name` is omitted. */
+/**
+ * Downloads one log file, or every file as a zip when `name` is omitted. A plain link, so the
+ * browser streams it to disk rather than holding the whole zip in memory first; the session cookie
+ * authenticates it.
+ */
 export async function downloadLogs(name?: string): Promise<void> {
   const init = await getInitialize()
   const path = name ? `/logs/files/${encodeURIComponent(name)}/download` : '/logs/download'
-  const res = await fetch(`${init.apiRoot}${path}`, { credentials: 'same-origin' })
-  if (!res.ok) throw new Error(now`Download failed (${res.status})`)
-  const disposition = res.headers.get('Content-Disposition') ?? ''
-  const fileName = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ?? name ?? 'maki-logs.zip'
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
-  a.href = url
-  a.download = decodeURIComponent(fileName)
+  a.href = `${init.apiRoot}${path}`
+  a.download = ''
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
 }
