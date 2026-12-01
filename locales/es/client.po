@@ -166,10 +166,21 @@ msgstr "{0, plural, one {# capítulo eliminado} many {# capítulos eliminados} o
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, one {# capítulo seleccionado} many {# capítulos seleccionados} other {# capítulos seleccionados}}"
 
+#. placeholder {0}: taken.machine
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+msgstr ""
+
+#. placeholder {0}: taken.incomplete
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+msgstr ""
+
 #. placeholder {0}: Math.round(row.value)
 #. placeholder {0}: chapters.length
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -201,6 +212,11 @@ msgstr "{0, plural, one {# día} many {# días} other {# días}}"
 #, fuzzy
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
 msgstr "{0, plural, one {# capítulo descargado ya no está listado} many {# capítulos descargados ya no están listados} other {# capítulos descargados ya no están listados}}"
+
+#. placeholder {0}: taken.kept
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
+msgstr ""
 
 #. placeholder {0}: pushedTypes.length
 #: src/components/settings/NotificationPrefsSection.tsx
@@ -4449,9 +4465,8 @@ msgid "A change reaches readers once Maki has searched its chapters again in the
 msgstr "Un cambio llega a los lectores cuando Maki vuelve a buscar sus capítulos en segundo plano."
 
 #: src/components/ScanlationGroupsModal.tsx
-#, fuzzy
-msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
-msgstr "Un capítulo se toma del primer grupo de esta lista que lo subió. Si ninguno lo subió, se toma la subida más antigua."
+msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -15535,6 +15550,10 @@ msgstr "Administrador con el número más bajo"
 msgid "LTR"
 msgstr "Izq. a der."
 
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Machine translation"
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Main"
@@ -15553,6 +15572,10 @@ msgstr "Principales ({visibleMainCount})"
 #, fuzzy
 msgid "main (no specials)"
 msgstr "main (sin especiales)"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Main group"
+msgstr ""
 
 #. Monitor mode that skips specials
 #: src/components/series/SeriesActionsMenu.tsx
@@ -17634,6 +17657,7 @@ msgstr "Aquí no hay carpetas."
 msgid "No goals set yet."
 msgstr "Aún no has definido ningún objetivo."
 
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "No group"
@@ -20779,6 +20803,10 @@ msgstr "Publica en un tema de un grupo de foro."
 #, fuzzy
 msgid "Preferences"
 msgstr "Preferencias"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Preferred"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -27215,6 +27243,10 @@ msgstr "Etiquetas para incluir"
 #, fuzzy
 msgid "Taken from chapters that already carry this group."
 msgstr "Tomado de los capítulos que ya llevan este grupo."
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Taken now"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy

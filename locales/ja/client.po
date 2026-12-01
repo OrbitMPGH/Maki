@@ -166,10 +166,21 @@ msgstr "{0, plural, other {#章を削除済み}}"
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, other {#章を選択中}}"
 
+#. placeholder {0}: taken.machine
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+msgstr ""
+
+#. placeholder {0}: taken.incomplete
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+msgstr ""
+
 #. placeholder {0}: Math.round(row.value)
 #. placeholder {0}: chapters.length
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -201,6 +212,11 @@ msgstr "{0, plural, other {#日}}"
 #, fuzzy
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
 msgstr "{0, plural, other {ダウンロード済みの#章が掲載されなくなりました}}"
+
+#. placeholder {0}: taken.kept
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
+msgstr ""
 
 #. placeholder {0}: pushedTypes.length
 #: src/components/settings/NotificationPrefsSection.tsx
@@ -4449,9 +4465,8 @@ msgid "A change reaches readers once Maki has searched its chapters again in the
 msgstr "変更は、Makiがバックグラウンドで章を再検索した後に読者に反映されます。"
 
 #: src/components/ScanlationGroupsModal.tsx
-#, fuzzy
-msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
-msgstr "章は、この一覧で上にあり、その章をアップロードした最初のグループから取ります。どのグループもアップロードしていない場合は、最も早いアップロードを使います。"
+msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -15534,6 +15549,10 @@ msgstr "番号が最も小さい管理者"
 msgid "LTR"
 msgstr "左から右"
 
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Machine translation"
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Main"
@@ -15552,6 +15571,10 @@ msgstr "本編（{visibleMainCount}）"
 #, fuzzy
 msgid "main (no specials)"
 msgstr "Main（特別編なし）"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Main group"
+msgstr ""
 
 #. Monitor mode that skips specials
 #: src/components/series/SeriesActionsMenu.tsx
@@ -17633,6 +17656,7 @@ msgstr "ここにはフォルダーがありません。"
 msgid "No goals set yet."
 msgstr "目標はまだ設定されていません。"
 
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "No group"
@@ -20778,6 +20802,10 @@ msgstr "フォーラムグループ内の1つのトピックに投稿します�
 #, fuzzy
 msgid "Preferences"
 msgstr "環境設定"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Preferred"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -27214,6 +27242,10 @@ msgstr "含めるタグ"
 #, fuzzy
 msgid "Taken from chapters that already carry this group."
 msgstr "このグループをすでに持つ章から取得されます。"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Taken now"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy

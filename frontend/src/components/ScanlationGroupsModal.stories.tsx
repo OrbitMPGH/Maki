@@ -27,6 +27,15 @@ const seriesGroups = {
   ],
   sources: ['MangaDex'],
   unreachable: [],
+  taken: {
+    groups: [
+      { name: 'Night Owl TL', chapters: 54, preferred: false, mainGroup: true, machineTranslation: false },
+      { name: 'Paper Lantern', chapters: 2, preferred: false, mainGroup: false, machineTranslation: false },
+    ],
+    kept: 0,
+    incomplete: 0,
+    machine: 0,
+  },
 } satisfies SeriesScanlationGroups
 
 const saved = fn()
@@ -95,13 +104,54 @@ export const Series: StoryObj<typeof SeriesScanlationGroupsModal> = {
   },
 }
 
+/** A long series where the pick had choices to make, with nothing typed in. */
+export const SeriesOverview: StoryObj<typeof SeriesScanlationGroupsModal> = {
+  render: (args) => <SeriesScanlationGroupsModal {...args} />,
+  args: { seriesId: 9, opened: true, onClose: fn() },
+  parameters: {
+    msw: [
+      http.get(api('/scanlationgroups/series/9'), () =>
+        HttpResponse.json({
+          preferred: [],
+          blocked: [],
+          global: { preferred: [], blocked: [] },
+          seen: [
+            { name: 'Night Owl TL', chapters: 186 },
+            { name: 'Quickdraw Scans', chapters: 41 },
+            { name: 'Neural Lens MTL', chapters: 12, machineTranslation: true },
+            { name: 'Paper Lantern', chapters: 4 },
+          ],
+          sources: ['MangaDex'],
+          unreachable: [],
+          taken: {
+            groups: [
+              { name: 'Night Owl TL', chapters: 186, preferred: false, mainGroup: true, machineTranslation: false },
+              { name: 'Quickdraw Scans', chapters: 9, preferred: false, mainGroup: false, machineTranslation: false },
+              { name: 'Neural Lens MTL', chapters: 2, preferred: false, mainGroup: false, machineTranslation: true },
+            ],
+            kept: 14,
+            incomplete: 3,
+            machine: 10,
+          },
+        } satisfies SeriesScanlationGroups)),
+    ],
+  },
+  play: async () => {
+    const dialog = within(document.body)
+    await expect(await dialog.findByText('Taken now')).toBeInTheDocument()
+    await expect(dialog.getByText('Main group')).toBeInTheDocument()
+  },
+}
+
 export const SeriesSourceUnreachable: StoryObj<typeof SeriesScanlationGroupsModal> = {
   render: (args) => <SeriesScanlationGroupsModal {...args} />,
   args: { seriesId: 8, opened: true, onClose: fn() },
   parameters: {
     msw: [
       http.get(api('/scanlationgroups/series/8'), () =>
-        HttpResponse.json({ ...seriesGroups, seen: [], unreachable: ['MangaDex'] } satisfies SeriesScanlationGroups)),
+        HttpResponse.json({
+          ...seriesGroups, seen: [], unreachable: ['MangaDex'], taken: { groups: [], kept: 0, incomplete: 0, machine: 0 },
+        } satisfies SeriesScanlationGroups)),
     ],
   },
   play: async () => {

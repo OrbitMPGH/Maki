@@ -140,10 +140,21 @@ msgstr "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, one {# chapter selected} other {# chapters selected}}"
 
+#. placeholder {0}: taken.machine
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+msgstr "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+
+#. placeholder {0}: taken.incomplete
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+msgstr "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+
 #. placeholder {0}: Math.round(row.value)
 #. placeholder {0}: chapters.length
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -170,6 +181,11 @@ msgstr "{0, plural, one {# day} other {# days}}"
 #: src/pages/SeriesDetailPage.tsx
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
 msgstr "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
+
+#. placeholder {0}: taken.kept
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
+msgstr "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
 
 #. placeholder {0}: pushedTypes.length
 #: src/components/settings/NotificationPrefsSection.tsx
@@ -3615,8 +3631,8 @@ msgid "A change reaches readers once Maki has searched its chapters again in the
 msgstr "A change reaches readers once Maki has searched its chapters again in the background."
 
 #: src/components/ScanlationGroupsModal.tsx
-msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
-msgstr "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
+msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
+msgstr "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 
 #: src/components/SetupWizard.tsx
 msgid "A connection has unsaved changes."
@@ -12680,6 +12696,10 @@ msgstr "Lowest-numbered admin"
 msgid "LTR"
 msgstr "LTR"
 
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Machine translation"
+msgstr "Machine translation"
+
 #: src/App.tsx
 msgid "Main"
 msgstr "Main"
@@ -12695,6 +12715,10 @@ msgstr "Main ({visibleMainCount})"
 #: src/pages/SeriesDetailPage.tsx
 msgid "main (no specials)"
 msgstr "main (no specials)"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Main group"
+msgstr "Main group"
 
 #. Monitor mode that skips specials
 #: src/components/series/SeriesActionsMenu.tsx
@@ -14395,6 +14419,7 @@ msgstr "No folders in here."
 msgid "No goals set yet."
 msgstr "No goals set yet."
 
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "No group"
 msgstr "No group"
@@ -16954,6 +16979,10 @@ msgstr "Posts into one topic of a forum group."
 #: src/pages/settings/registry.ts
 msgid "Preferences"
 msgstr "Preferences"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Preferred"
+msgstr "Preferred"
 
 #: src/components/ScanlationGroupsModal.tsx
 msgid "Preferred groups"
@@ -22222,6 +22251,10 @@ msgstr "Tags to include"
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Taken from chapters that already carry this group."
 msgstr "Taken from chapters that already carry this group."
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Taken now"
+msgstr "Taken now"
 
 #: src/components/ScanlationGroupsModal.tsx
 msgid "Takes effect at each series' next chapter refresh."
