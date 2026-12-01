@@ -239,7 +239,8 @@ export const AdaptiveScrolling: Story = {
     await at(secondStop)
     await warm(4, 5)
     await userEvent.keyboard('{PageDown}')
-    await at(secondStop + height * 0.85)
+    // The tall panel after the gutter extends beyond the warmed pages, so it opens at its top.
+    await at(start + 2430 + adaptivePageGap * 3 - 7)
 
     // Start inside the gutter behind the second panel so Up has to frame it independently.
     surface.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }))

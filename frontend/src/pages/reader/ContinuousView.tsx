@@ -16,6 +16,7 @@ import type { StripTracker } from './stripPosition'
 import { useStripGutters } from './useStripGutters'
 import { cutHeight } from './creditWindow'
 import { median } from './pageWidth'
+import { adaptiveDebug, isAdaptiveDebugEnabled } from './adaptiveDebug'
 
 const FIT_CLASS: Record<ReaderFit, string> = {
   width: 'reader-fit-width',
@@ -541,6 +542,15 @@ export default function ContinuousView({
     const element = pages.current[seekTarget.current]
     if (!element) return
     const scroller = container.current?.parentElement
+    if (isAdaptiveDebugEnabled()) {
+      adaptiveDebug.recordEvent('scrollToSeek', {
+        targetPage: seekTarget.current,
+        share: seekShare.current,
+        smooth,
+        settlingCount: settling.current.size,
+        scrollTopBefore: scroller ? Math.round(scroller.scrollTop * 10) / 10 : null,
+      })
+    }
     if (seekShare.current <= 0 || !scroller) {
       element.scrollIntoView(smooth ? { block: 'start', behavior: scrollBehavior() } : { block: 'start' })
       return
@@ -582,9 +592,18 @@ export default function ContinuousView({
       aspects.push(element.naturalHeight / element.naturalWidth)
       const next = { width: median(widths), aspect: median(aspects) }
       // Only a real change re-renders: each load of a same-sized page leaves the medians alone.
-      setShape((prev) =>
-        prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005 ? prev : next,
-      )
+      setShape((prev) => {
+        if (prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005) return prev
+        if (isAdaptiveDebugEnabled()) {
+          adaptiveDebug.recordEvent('shape-changed', {
+            page: index,
+            samples: widths.length,
+            prev: prev ? { width: prev.width, aspect: Math.round(prev.aspect * 1000) / 1000 } : null,
+            next: { width: next.width, aspect: Math.round(next.aspect * 1000) / 1000 },
+          })
+        }
+        return next
+      })
       pageWidthRef.current?.(next.width, widths.length)
     }
     reportEnd.current()

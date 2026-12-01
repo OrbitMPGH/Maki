@@ -72,6 +72,8 @@ import { useStripZoom } from './useStripZoom'
 import { CREDITS_MIN_PAGES, clampToCut, clampToWindow, creditWindow, tailCut, type PageWindow } from './creditWindow'
 import { stripTapActionAt, tapActionAt } from './tapZones'
 import TapZoneOverlay from './TapZoneOverlay'
+import AdaptiveDebugHud from './AdaptiveDebugHud'
+import { adaptiveDebug, anchorAtY, isAdaptiveDebugEnabled, type TurnTrigger } from './adaptiveDebug'
 
 const ZOOM_STEP = 0.25
 const ZOOM_MAX = 4
@@ -100,7 +102,11 @@ const FLUSH_WAIT_MS = 2000
 // screen at the top and the eye finds its place again.
 const STRIP_STEP_SHARE = 0.85
 // A step pressed while the last one is still gliding goes on from where that one is headed.
-const STRIP_STEP_CHAIN_MS = 500
+// Firefox smooth scrolls take ~750-850 ms, so the chain window covers that glide.
+const STRIP_STEP_CHAIN_MS = 900
+// Same-direction key/tap bounces within this window (e.g. mechanical switch chatter) are ignored
+// so a single press cannot chain into a double jump before the first scroll even starts.
+const STRIP_STEP_DEBOUNCE_MS = 90
 const STRIP_BOTTOM_EPSILON = 2
 
 /**
@@ -986,6 +992,8 @@ export default function ReaderPage() {
     max: number
     width: number
     height: number
+    direction: 1 | -1
+    eventTimeStamp?: number
   } | null>(null)
   const clearStripStep = useCallback(() => { stripStep.current = null }, [])
   useEffect(() => {
@@ -1002,18 +1010,42 @@ export default function ReaderPage() {
   }, [surface, clearStripStep])
 
   const stepStrip = useCallback(
-    (direction: 1 | -1) => {
+    (direction: 1 | -1, trigger: TurnTrigger = { source: 'other' }) => {
       if (!surface) return
       const { clientHeight: height, clientWidth: width, scrollTop } = surface
       const max = surface.scrollHeight - height
       const now = performance.now()
       const last = stripStep.current
-      const sameLayout = last && last.height === height && last.width === width && last.max === max
-      const arrived = sameLayout && Math.abs(scrollTop - last.top) <= STRIP_BOTTOM_EPSILON
-      const chained = sameLayout && now - last.at < STRIP_STEP_CHAIN_MS &&
-        scrollTop >= Math.min(last.from, last.top) - STRIP_BOTTOM_EPSILON &&
-        scrollTop <= Math.max(last.from, last.top) + STRIP_BOTTOM_EPSILON
-      const from = chained ? last.top : scrollTop
+      const sameLayout = Boolean(last && last.height === height && last.width === width && last.max === max)
+      const arrived = sameLayout && Math.abs(scrollTop - last!.top) <= STRIP_BOTTOM_EPSILON
+      const sameEvent =
+        last &&
+        last.direction === direction &&
+        trigger.timeStamp !== undefined &&
+        last.eventTimeStamp !== undefined &&
+        trigger.timeStamp === last.eventTimeStamp
+      const bounced =
+        last &&
+        last.direction === direction &&
+        !arrived &&
+        now - last.at < STRIP_STEP_DEBOUNCE_MS
+      if (sameEvent || bounced) {
+        if (isAdaptiveDebugEnabled()) {
+          adaptiveDebug.recordEvent('step-debounced', {
+            direction,
+            msSinceLast: Math.round((now - last!.at) * 10) / 10,
+            sameEvent: Boolean(sameEvent),
+            bounced: Boolean(bounced),
+            trigger,
+            lastEventTimeStamp: last!.eventTimeStamp ?? null,
+          })
+        }
+        return
+      }
+      const chained = sameLayout && now - last!.at < STRIP_STEP_CHAIN_MS &&
+        scrollTop >= Math.min(last!.from, last!.top) - STRIP_BOTTOM_EPSILON &&
+        scrollTop <= Math.max(last!.from, last!.top) + STRIP_BOTTOM_EPSILON
+      const from = chained ? last!.top : scrollTop
       if (direction > 0 && from >= max - STRIP_BOTTOM_EPSILON) {
         clearStripStep()
         continuousPastEnd()
@@ -1024,14 +1056,64 @@ export default function ReaderPage() {
         if (manifest?.previousChapterId != null && !settling()) void goToChapter(manifest.previousChapterId, false, true)
         return
       }
+      const debug = isAdaptiveDebugEnabled()
+      const beforeTopAnchor = debug ? anchorAtY(surface, scrollTop, first) : null
+      const beforeBottomAnchor = debug ? anchorAtY(surface, scrollTop + height, first) : null
       const fallback = Math.min(max, Math.max(0, from + direction * height * STRIP_STEP_SHARE))
-      const reversing = prefs.adaptiveScroll && (arrived || chained) && (last.top - last.from) * direction < 0
-      const top = reversing ? last.from
-        : (prefs.adaptiveScroll ? stripTracker.framedTarget?.(from, direction, max) : undefined) ?? fallback
-      stripStep.current = { from, top, at: now, max, width, height }
-      surface.scrollTo({ top, behavior: scrollBehavior() })
+      const reversing = prefs.adaptiveScroll && (arrived || chained) && (last!.top - last!.from) * direction < 0
+      if (debug) adaptiveDebug.takeLastGutterPlan()
+      const framed = reversing ? undefined : (prefs.adaptiveScroll ? stripTracker.framedTarget?.(from, direction, max) : undefined)
+      const top = reversing ? last!.from : framed ?? fallback
+      const behavior = scrollBehavior()
+      stripStep.current = { from, top, at: now, max, width, height, direction, eventTimeStamp: trigger.timeStamp }
+      surface.scrollTo({ top, behavior })
+      if (debug) {
+        const gutters = adaptiveDebug.takeLastGutterPlan()
+        const plannedSkipPx = direction > 0 ? top - (from + height) : from - (top + height)
+        adaptiveDebug.recordTurn(surface, first, {
+          at: Math.round(now * 10) / 10,
+          chapterId: manifest?.chapterId ?? null,
+          seriesTitle: manifest?.seriesTitle ?? null,
+          chapterLabel: manifest?.label ?? null,
+          trigger,
+          direction,
+          prefs: {
+            fit,
+            scale: prefs.scale,
+            pageGap: prefs.pageGap,
+            adaptiveScroll: prefs.adaptiveScroll,
+            enhance,
+            zoom,
+            chrome,
+            scrollBehavior: behavior,
+          },
+          before: {
+            scrollTop: Math.round(scrollTop * 10) / 10,
+            clientHeight: height,
+            clientWidth: width,
+            scrollHeight: surface.scrollHeight,
+            max,
+            topAnchor: beforeTopAnchor,
+            bottomAnchor: beforeBottomAnchor,
+          },
+          step: {
+            last: last ? { ...last } : null,
+            sameLayout,
+            arrived,
+            chained,
+            reversing,
+            from: Math.round(from * 10) / 10,
+            fallback: Math.round(fallback * 10) / 10,
+            target: Math.round(top * 10) / 10,
+            usedFallback: !reversing && framed === undefined,
+            plannedDelta: Math.round((top - from) * 10) / 10,
+            plannedSkipPx: Math.round(plannedSkipPx * 10) / 10,
+          },
+          gutters,
+        })
+      }
     },
-    [surface, continuousPastEnd, manifest, goToChapter, settling, clearStripStep, prefs.adaptiveScroll, stripTracker],
+    [surface, continuousPastEnd, manifest, goToChapter, settling, clearStripStep, prefs.adaptiveScroll, prefs.scale, prefs.pageGap, stripTracker, first, fit, enhance, zoom, chrome],
   )
 
   const toggleAutoScroll = useCallback(() => {
@@ -1063,7 +1145,24 @@ export default function ReaderPage() {
 
   const onKey = useRef<(event: KeyboardEvent) => void>(() => {})
   onKey.current = (event: KeyboardEvent) => {
-    if (event.defaultPrevented) return
+    const isScrollKey =
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowUp' ||
+      event.key === ' ' ||
+      event.key === 'PageDown' ||
+      event.key === 'PageUp'
+    if (event.defaultPrevented) {
+      if (isScrollKey && isAdaptiveDebugEnabled()) {
+        adaptiveDebug.recordEvent('keydown-defaultPrevented', {
+          key: event.key,
+          code: event.code,
+          repeat: event.repeat,
+          timeStamp: Math.round(event.timeStamp * 10) / 10,
+          targetTag: event.target instanceof HTMLElement ? event.target.tagName : null,
+        })
+      }
+      return
+    }
     const target = event.target instanceof HTMLElement ? event.target : null
     if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
     // Keys inside the notes belong to them, not to the page behind.
@@ -1094,7 +1193,18 @@ export default function ReaderPage() {
       if (!document.fullscreenElement && manifest) back.go()
       return
     }
-    if (!action) return
+    if (!action) {
+      if (isScrollKey && isAdaptiveDebugEnabled()) {
+        adaptiveDebug.recordEvent('keydown-unbound', {
+          key: event.key,
+          code: event.code,
+          combo,
+          repeat: event.repeat,
+          timeStamp: Math.round(event.timeStamp * 10) / 10,
+        })
+      }
+      return
+    }
 
     switch (action) {
       case 'reader.next':
@@ -1109,8 +1219,17 @@ export default function ReaderPage() {
       case 'reader.screenUp': {
         event.preventDefault()
         const up = action === 'reader.screenUp'
-        if (mode === 'vertical' && !atEnd) stepStrip(up ? -1 : 1)
-        else if (up) previous()
+        if (mode === 'vertical' && !atEnd) {
+          stepStrip(up ? -1 : 1, {
+            source: 'key',
+            key: event.key,
+            code: event.code,
+            combo,
+            repeat: event.repeat,
+            timeStamp: Math.round(event.timeStamp * 10) / 10,
+            targetTag: target?.tagName,
+          })
+        } else if (up) previous()
         else next()
         break
       }
@@ -1227,9 +1346,17 @@ export default function ReaderPage() {
   /** Tap zones: the paged layouts follow the chosen zone layout. Continuous mode splits top to bottom in thirds. */
   const handleTap = (clientX: number, clientY: number, bounds: DOMRect) => {
     if (prefs.tapZones && mode === 'vertical') {
-      const action = stripTapActionAt(prefs.tapWidth, prefs.tapInvert, (clientY - bounds.top) / bounds.height)
-      if (action === 'previous' && surface && surface.scrollTop > 0) stepStrip(-1)
-      else if (action === 'next') stepStrip(1)
+      const yShare = (clientY - bounds.top) / bounds.height
+      const action = stripTapActionAt(prefs.tapWidth, prefs.tapInvert, yShare)
+      const tapTrigger: TurnTrigger = {
+        source: 'tap',
+        pointerType: pointerKind.current,
+        clientX: Math.round(clientX),
+        clientY: Math.round(clientY),
+        yShare: Math.round(yShare * 1000) / 1000,
+      }
+      if (action === 'previous' && surface && surface.scrollTop > 0) stepStrip(-1, tapTrigger)
+      else if (action === 'next') stepStrip(1, tapTrigger)
       else setChrome((visible) => !visible)
       return
     }
@@ -1690,6 +1817,7 @@ export default function ReaderPage() {
       )}
 
       {!atEnd && <PageStatus pageNumber={pageNumber} pageCount={shownCount} />}
+      {mode === 'vertical' && !atEnd && <AdaptiveDebugHud />}
     </div>
   )
 }
