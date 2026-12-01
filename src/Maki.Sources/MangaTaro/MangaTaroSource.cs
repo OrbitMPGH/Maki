@@ -29,7 +29,9 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
     private static readonly string DashText = Dash.ToString();
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private TimeSpan _serverOffset;
+
+    /// <summary>How far the server's clock runs ahead of ours, in ticks; shared by concurrent listings.</summary>
+    private long _serverOffsetTicks;
 
     public string Name => "mangataro";
     public string DisplayName => "MangaTaro";
@@ -44,16 +46,24 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
 
     public async ValueTask<string?> ResolveSeriesIdFromUrlAsync(Uri url, CancellationToken ct = default)
     {
-        var slug = SourceUrl.PathTail(url, BaseUrl, "/manga/", firstSegmentOnly: true)
-                   ?? SourceUrl.PathTail(url, BaseUrl, "/read/", firstSegmentOnly: true);
-        if (slug is null)
+        var marker = url.AbsolutePath.StartsWith("/manga/", StringComparison.OrdinalIgnoreCase) ? "/manga/"
+            : url.AbsolutePath.StartsWith("/read/", StringComparison.OrdinalIgnoreCase) ? "/read/"
+            : null;
+        if (marker is null || SourceUrl.PathTail(url, BaseUrl, marker, firstSegmentOnly: true) is not { } slug)
         {
             return null;
         }
 
-        var html = await Client.GetStringAsync($"manga/{Uri.EscapeDataString(slug)}", ct);
-        var match = MangaIdAttribute().Match(html);
-        return match.Success ? match.Groups[1].Value : null;
+        try
+        {
+            var html = await Client.GetStringAsync($"manga/{Uri.EscapeDataString(slug)}", ct);
+            var match = MangaIdAttribute().Match(html);
+            return match.Success ? match.Groups[1].Value : null;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     public async Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default)
@@ -94,7 +104,8 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
 
     public async Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default)
     {
-        var root = await JsonRead.GetAsync(Client, $"wp-json/wp/v2/manga/{Uri.EscapeDataString(sourceSeriesId)}?_embed", ct);
+        RequireNumeric(sourceSeriesId, "series");
+        var root = await JsonRead.GetAsync(Client, $"wp-json/wp/v2/manga/{sourceSeriesId}?_embed", ct);
         var slug = JsonRead.Property(root, "slug") ?? sourceSeriesId;
         var title = root.TryGetProperty("title", out var t) ? Decode(JsonRead.Property(t, "rendered")) : null;
         var content = root.TryGetProperty("content", out var c) ? JsonRead.Property(c, "rendered") : null;
@@ -111,13 +122,27 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
     {
+        RequireNumeric(sourceSeriesId, "series");
         var chapters = new List<SourceChapter>();
-        for (var page = 0; page < MaxChapterPages; page++)
+        var rowCount = 0;
+        for (var page = 0; ; page++)
         {
+            if (page >= MaxChapterPages)
+            {
+                // A listing is taken as complete, so stopping early would drop every later chapter's link.
+                throw new InvalidOperationException(
+                    $"MangaTaro manga-chapters for {sourceSeriesId} still had more after {MaxChapterPages * ChapterPageSize} chapters");
+            }
+
             var root = await ChapterPageAsync(sourceSeriesId, page * ChapterPageSize, ct);
             if (!root.TryGetProperty("chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
             {
                 throw new InvalidOperationException($"MangaTaro manga-chapters for {sourceSeriesId} has no chapter array");
+            }
+
+            if (!root.TryGetProperty("has_more", out var more) || more.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new InvalidOperationException($"MangaTaro manga-chapters for {sourceSeriesId} has no has_more flag");
             }
 
             var count = 0;
@@ -130,10 +155,18 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
                 }
             }
 
-            if (count == 0 || !(root.TryGetProperty("has_more", out var more) && more.ValueKind == JsonValueKind.True))
+            rowCount += count;
+
+            // An empty page that still claims more has nothing further to give; the extension stops there too.
+            if (more.ValueKind == JsonValueKind.False || count == 0)
             {
                 break;
             }
+        }
+
+        if (rowCount > 0 && chapters.Count == 0)
+        {
+            throw new InvalidOperationException($"MangaTaro manga-chapters for {sourceSeriesId} listed no usable chapter (id, number and language)");
         }
 
         return SourceChapterList.Normalize(chapters);
@@ -141,7 +174,8 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
 
     public async Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default)
     {
-        var path = $"auth/chapter-content?chapter_id={Uri.EscapeDataString(chapter.SourceChapterId)}";
+        RequireNumeric(chapter.SourceChapterId, "chapter");
+        var path = $"auth/chapter-content?chapter_id={chapter.SourceChapterId}";
         var root = await JsonRead.GetAsync(Client, path, ct);
         if (!root.TryGetProperty("images", out var images) || images.ValueKind != JsonValueKind.Array)
         {
@@ -161,7 +195,10 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
     {
         var id = JsonRead.Property(row, "id");
         var raw = JsonRead.Property(row, "chapter")?.Trim();
-        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(raw))
+        var language = JsonRead.Property(row, "language")?.Trim();
+
+        // A row that does not say its language is left out rather than guessed as English.
+        if (id is null || !IsNumeric(id) || string.IsNullOrEmpty(raw) || string.IsNullOrEmpty(language))
         {
             return null;
         }
@@ -177,7 +214,7 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
             parsed.Number,
             parsed.Volume,
             IsPlaceholder(title) ? null : title,
-            JsonRead.Property(row, "language") is { Length: > 0 } language ? language : "en",
+            language,
             RelativeDate.Parse(JsonRead.Property(row, "date")),
             JsonRead.Property(row, "url"),
             IsPlaceholder(group) ? null : group);
@@ -191,10 +228,11 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
     {
         for (var attempt = 0; ; attempt++)
         {
-            using var response = await Client.GetAsync(ChapterListPath(mangaId, offset, _clock.GetUtcNow() + _serverOffset), ct);
+            var offsetNow = _clock.GetUtcNow() + TimeSpan.FromTicks(Interlocked.Read(ref _serverOffsetTicks));
+            using var response = await Client.GetAsync(ChapterListPath(mangaId, offset, offsetNow), ct);
             if (response.StatusCode == HttpStatusCode.Forbidden && attempt == 0 && response.Headers.Date is { } serverNow)
             {
-                _serverOffset = serverNow - _clock.GetUtcNow();
+                Interlocked.Exchange(ref _serverOffsetTicks, (serverNow - _clock.GetUtcNow()).Ticks);
                 continue;
             }
 
@@ -219,6 +257,16 @@ public partial class MangaTaroSource(IHttpClientFactory httpClientFactory, TimeP
         url.Contains("tarop.png", StringComparison.OrdinalIgnoreCase);
 
     private string SeriesUrl(string slug) => $"{BaseUrl}/manga/{slug}";
+
+    private static bool IsNumeric(string value) => value.Length is > 0 and <= 18 && value.All(char.IsAsciiDigit);
+
+    private static void RequireNumeric(string id, string what)
+    {
+        if (!IsNumeric(id))
+        {
+            throw new ArgumentException($"MangaTaro {what} id must be numeric, got '{id}'");
+        }
+    }
 
     private static bool IsPlaceholder(string? value) => string.IsNullOrEmpty(value) || value is "N/A" or "-" || value == DashText;
 

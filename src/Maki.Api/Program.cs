@@ -674,7 +674,8 @@ try
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 
     // Tapas: HTML pages plus a JSON episodes endpoint. The birth date cookies pass the age gate
-    // on mature episodes, as Webtoons' ageGatePass does.
+    // on mature episodes, as Webtoons' ageGatePass does. Redirects are followed by the guard hop by
+    // hop and only within tapas.io, so the cookie never leaves the site or reaches a private address.
     var tapasLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
     builder.Services.AddHttpClient(TapasSource.HttpClientName, client =>
         {
@@ -685,7 +686,9 @@ try
             client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "birthDate=1990-01-01; adjustedBirthDate=1990-01-01");
             client.Timeout = TimeSpan.FromSeconds(30);
         })
-        .ForSource("tapas")
+        .ForSource("tapas", PublicAddressGuard.CreateManualRedirectHandler)
+        .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
+        .AddHttpMessageHandler(() => new SameSiteRedirectHandler())
         .AddHttpMessageHandler(() => new RateLimitingHandler(tapasLimiter))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 

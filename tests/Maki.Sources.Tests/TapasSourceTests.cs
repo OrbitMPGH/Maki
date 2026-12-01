@@ -143,6 +143,112 @@ public class TapasSourceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetPagesAsync(ChapterOf("1")));
     }
 
+    private static string Episodes(IEnumerable<(int Id, string Title)> episodes, bool hasNext = false) =>
+        "{\"data\":{\"pagination\":{\"has_next\":" + (hasNext ? "true" : "false") + "},\"episodes\":[" +
+        string.Join(",", episodes.Select(e => $"{{\"id\":{e.Id},\"title\":\"{e.Title}\",\"scene\":{e.Id},\"free\":true}}")) +
+        "]}}";
+
+    [Fact]
+    public async Task New_untitled_episodes_never_renumber_the_ones_already_listed()
+    {
+        // 16 of the first 20 titles carry a number: titles win. Ten more untitled episodes would drop the
+        // whole list below the share, but the decision only reads the oldest 20.
+        var first = Enumerable.Range(1, 20)
+            .Select(i => (i, i <= 16 ? $"Episode {i}" : $"Interlude {(char)('A' + i)}"))
+            .ToList();
+        var later = first.Concat(Enumerable.Range(21, 10).Select(i => (i, $"A Quiet Day {(char)('A' + i % 26)}"))).ToList();
+
+        var before = await SourceFor(new() { ["episodes"] = Episodes(first) }).ListChaptersAsync("1");
+        var after = await SourceFor(new() { ["episodes"] = Episodes(later) }).ListChaptersAsync("1");
+
+        foreach (var chapter in before)
+        {
+            var same = after.Single(c => c.SourceChapterId == chapter.SourceChapterId);
+            Assert.Equal((chapter.Number, chapter.Title), (same.Number, same.Title));
+        }
+
+        Assert.Equal(5m, before.Single(c => c.SourceChapterId == "5").Number);
+        Assert.Equal(30, after.Count);
+    }
+
+    [Fact]
+    public async Task A_season_that_restarts_its_numbers_uses_the_sequence()
+    {
+        var episodes = Enumerable.Range(1, 12).Select(i => (i, $"Episode {(i - 1) % 6 + 1}")).ToList();
+
+        var chapters = await SourceFor(new() { ["episodes"] = Episodes(episodes) }).ListChaptersAsync("1");
+
+        Assert.Equal(Enumerable.Range(1, 12).Select(i => (decimal)i), chapters.Select(c => c.Number!.Value));
+    }
+
+    [Fact]
+    public async Task Episodes_with_the_same_unnumbered_title_stay_apart()
+    {
+        var episodes = Enumerable.Range(1, 10)
+            .Select(i => (i, i is 4 or 8 ? "Special" : $"Episode {i}"))
+            .ToList();
+
+        var chapters = await SourceFor(new() { ["episodes"] = Episodes(episodes) }).ListChaptersAsync("1");
+
+        Assert.Equal(10, chapters.Count);
+        Assert.Equal(["Special", "Special (2)"], chapters.Where(c => c.Number is null).Select(c => c.Title).Order());
+    }
+
+    [Fact]
+    public async Task ListChapters_without_pagination_throws_instead_of_reading_as_complete()
+    {
+        var source = SourceFor(new() { ["episodes"] = """{"data":{"episodes":[{"id":1,"title":"Episode 1","scene":1,"free":true}]}}""" });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("1"));
+    }
+
+    [Fact]
+    public async Task ListChapters_that_still_has_pages_at_the_cap_throws()
+    {
+        var source = SourceFor(new() { ["episodes"] = Episodes([(1, "Episode 1")], hasNext: true) });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => source.ListChaptersAsync("1"));
+    }
+
+    [Fact]
+    public async Task GetPages_of_a_paywall_with_preview_panels_throws_locked()
+    {
+        var source = SourceFor(new()
+        {
+            ["episode/2099909"] = """
+                <html><body><div class="viewer viewer--filtered">
+                  <div class="js-viewer-filter"><div class="viewer__filter">Unlock episode</div></div>
+                  <article class="viewer__body js-episode-article main__body">
+                    <img class="content__img js-lazy" data-src="https://us-a.tapas.io/pc/aa/preview.jpg?__token__=exp=1">
+                  </article>
+                </div></body></html>
+                """
+        });
+
+        await Assert.ThrowsAsync<ChapterLockedException>(() => source.GetPagesAsync(ChapterOf("2099909")));
+    }
+
+    [Fact]
+    public async Task A_non_numeric_id_is_refused_before_any_request()
+    {
+        var factory = new FakeHttpClientFactory([]);
+        var source = new TapasSource(factory);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => source.ListChaptersAsync("1/../../x"));
+        await Assert.ThrowsAsync<ArgumentException>(() => source.GetSeriesAsync("abc"));
+        await Assert.ThrowsAsync<ArgumentException>(() => source.GetPagesAsync(ChapterOf("1?x=2")));
+        Assert.Empty(factory.Requests);
+    }
+
+    [Fact]
+    public async Task Resolving_a_dead_slug_url_answers_null()
+    {
+        var source = SourceFor(new());
+
+        Assert.Null(await source.ResolveSeriesIdFromUrlAsync(new Uri("https://tapas.io/series/gone/info")));
+        Assert.Null(await source.ResolveSeriesIdFromUrlAsync(new Uri("https://tapas.io/episode/123")));
+    }
+
     [Fact]
     public async Task Resolves_numeric_and_slug_series_urls()
     {

@@ -214,9 +214,9 @@ public class ChapterDownloadProcessor(
 
             // A site that marks locked chapters in its list may still serve the chapter page, just
             // without the images, so the listing is asked first.
-            if (await sourceResolver.ListedAsLockedAsync(db, source, mapping, sourceChapterId, ct))
+            if (await sourceResolver.ListedAsLockedAsync(db, source, mapping, sourceChapterId, ct) is { } listedLock)
             {
-                throw new ChapterLockedException($"{source.DisplayName} lists this chapter as locked");
+                throw new ChapterLockedException($"{source.DisplayName} lists this chapter as locked", listedLock.UnlockAt);
             }
 
             var sourceChapter = new SourceChapter(

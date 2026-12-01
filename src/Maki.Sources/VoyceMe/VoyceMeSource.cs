@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -22,6 +21,8 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
 
     private const string SeriesFilter = "publish: { _eq: 1 }, type: { id: { _in: [2, 4] } }";
 
+    private const string ChapterFields = "id title publish publish_date created_at is_deleted locks { is_active start_date end_date }";
+
     private const string SearchQuery =
         "query($search: String!) { voyce_series(where: { " + SeriesFilter + ", title: { _ilike: $search } }, " +
         "order_by: [{ views_counts: { count: desc_nulls_last } }], limit: 25) " +
@@ -33,12 +34,10 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
 
     private const string ChaptersQuery =
         "query($slug: String!) { voyce_series(where: { " + SeriesFilter + ", slug: { _eq: $slug } }, limit: 1) " +
-        "{ slug chapters(order_by: [{ order: asc }]) { id title publish publish_date created_at is_deleted " +
-        "locks { is_active start_date end_date } } } }";
+        "{ slug chapters(order_by: [{ order: asc }]) { " + ChapterFields + " } } }";
 
     private const string PagesQuery =
-        "query($chapterId: Int!) { voyce_chapters(where: { id: { _eq: $chapterId } }) " +
-        "{ id locks { is_active start_date end_date } } " +
+        "query($chapterId: Int!) { voyce_chapters(where: { id: { _eq: $chapterId } }) { " + ChapterFields + " } " +
         "voyce_chapter_images(where: { chapter_id: { _eq: $chapterId } }, order_by: { sort_order: asc }) { image } }";
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
@@ -106,35 +105,38 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
         }
 
         var now = _clock.GetUtcNow();
-        var chapters = new List<SourceChapter>();
+        var listed = new List<(string Id, string Title, DateTimeOffset? Released, LockWindow? Lock)>();
         foreach (var row in rows.EnumerateArray())
         {
             var id = JsonRead.Property(row, "id");
             var title = JsonRead.Property(row, "title")?.Trim();
-            var released = Date(JsonRead.Property(row, "publish_date")) ?? Date(JsonRead.Property(row, "created_at"));
-            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(title) ||
-                JsonRead.Property(row, "publish") != "1" ||
-                (row.TryGetProperty("is_deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True) ||
-                released > now)
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(title) || Unavailable(row, now) is not null)
             {
                 continue;
             }
 
-            var parsed = ChapterNumberParser.Parse(title);
-            chapters.Add(new SourceChapter(
-                Name,
-                sourceSeriesId,
-                id,
-                title,
-                parsed.Number,
-                parsed.Volume,
-                title,
-                "en",
-                released?.UtcDateTime,
-                $"{SeriesUrl(sourceSeriesId)}/{id}",
-                Locked: ActiveLock(row, now) is not null));
+            listed.Add((id, title, Released(row), ActiveLock(row, now)));
         }
 
+        // Numbers come from the titles in the site's own order; a repeat is listed unnumbered under its
+        // title, and "S2 Episode 1" keeps its season as the volume.
+        var numbers = EpisodeTitles.Numbers(listed.Select(c => c.Title).ToList());
+        var titles = EpisodeTitles.DistinctUnnumbered(
+            listed.Select((c, i) => (numbers[i].Number, Volume: numbers[i].Season, c.Title)).ToList());
+
+        var chapters = listed.Select((c, i) => new SourceChapter(
+            Name,
+            sourceSeriesId,
+            c.Id,
+            c.Title,
+            numbers[i].Number,
+            numbers[i].Season,
+            titles[i],
+            "en",
+            c.Released?.UtcDateTime,
+            $"{SeriesUrl(sourceSeriesId)}/{c.Id}",
+            Locked: c.Lock is not null,
+            UnlockAt: c.Lock?.EndsAt));
         return SourceChapterList.Normalize(chapters);
     }
 
@@ -142,12 +144,38 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
     {
         if (!int.TryParse(chapter.SourceChapterId, NumberStyles.None, CultureInfo.InvariantCulture, out var chapterId))
         {
-            throw new InvalidOperationException($"Voyce.me chapter id {chapter.SourceChapterId} is not numeric");
+            throw new ArgumentException($"Voyce.me chapter id must be numeric, got '{chapter.SourceChapterId}'");
         }
 
         var data = await QueryAsync(PagesQuery, new { chapterId }, ct);
-        if (data.TryGetProperty("voyce_chapters", out var rows) && rows.ValueKind == JsonValueKind.Array &&
-            rows.EnumerateArray().Select(r => ActiveLock(r, _clock.GetUtcNow())).FirstOrDefault(l => l is not null) is { } lockInfo)
+        if (!data.TryGetProperty("voyce_chapters", out var rows) || rows.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException($"Voyce.me chapter {chapterId} answered without voyce_chapters");
+        }
+
+        var row = rows.EnumerateArray().FirstOrDefault(r => JsonRead.Property(r, "id") == chapterId.ToString(CultureInfo.InvariantCulture));
+        if (row.ValueKind != JsonValueKind.Object)
+        {
+            throw new HttpRequestException($"Voyce.me has no chapter {chapterId}", null, HttpStatusCode.NotFound);
+        }
+
+        // The pages are only handed out once the chapter is known to be published and free: the API
+        // serves a locked chapter's images too, so missing lock data is a failure, not a pass.
+        if (!row.TryGetProperty("locks", out var locks) || locks.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException($"Voyce.me chapter {chapterId} answered without its locks");
+        }
+
+        var now = _clock.GetUtcNow();
+        switch (Unavailable(row, now))
+        {
+            case Availability.Gone:
+                throw new HttpRequestException($"Voyce.me chapter {chapterId} is unpublished or deleted", null, HttpStatusCode.NotFound);
+            case Availability.Scheduled:
+                throw new ChapterLockedException($"Voyce.me chapter {chapterId} is not out yet", Released(row));
+        }
+
+        if (ActiveLock(row, now) is { } lockInfo)
         {
             throw new ChapterLockedException($"Voyce.me chapter {chapterId} is locked", lockInfo.EndsAt);
         }
@@ -166,9 +194,33 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
         return new ChapterPages(pages);
     }
 
+    private enum Availability
+    {
+        Gone,
+        Scheduled
+    }
+
+    /// <summary>Why a chapter row cannot be read now, or null when it is published and out.</summary>
+    private static Availability? Unavailable(JsonElement row, DateTimeOffset now)
+    {
+        if (JsonRead.Property(row, "publish") != "1" ||
+            (row.TryGetProperty("is_deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True))
+        {
+            return Availability.Gone;
+        }
+
+        return Released(row) > now ? Availability.Scheduled : null;
+    }
+
+    private static DateTimeOffset? Released(JsonElement row) =>
+        Date(JsonRead.Property(row, "publish_date")) ?? Date(JsonRead.Property(row, "created_at"));
+
     private sealed record LockWindow(DateTimeOffset? EndsAt);
 
-    /// <summary>A lock that is switched on and whose window covers now; a lock with no end is a paywall.</summary>
+    /// <summary>
+    /// A lock that is switched on and whose window covers now. One with no end is a paywall that a
+    /// logged-out client never gets past, so its chapter stays locked.
+    /// </summary>
     private static LockWindow? ActiveLock(JsonElement chapter, DateTimeOffset now)
     {
         if (!chapter.TryGetProperty("locks", out var locks) || locks.ValueKind != JsonValueKind.Array)
@@ -222,7 +274,8 @@ public partial class VoyceMeSource(IHttpClientFactory httpClientFactory, TimePro
 
     private static string? Asset(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null
-        : path.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? path
+        : path.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+          path.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? path
         : StaticUrl + string.Join('/', path.TrimStart('/').Split('/').Select(Uri.EscapeDataString));
 
     /// <summary>Hasura sends timestamptz with an offset and timestamp without one, which is UTC.</summary>

@@ -264,6 +264,9 @@ public record SourceSeriesDetail(
 /// Pages the listing itself reports for the chapter (MangaDex, Atsumaru), so nothing is fetched to
 /// learn it. Null for a source whose listing does not say.
 /// </param>
+/// <param name="UnlockAt">
+/// When a <see cref="Locked"/> chapter opens, when the listing says. Null for unknown or never.
+/// </param>
 public record SourceChapter(
     string SourceName,
     string SourceSeriesId,
@@ -277,7 +280,8 @@ public record SourceChapter(
     string? Url = null,
     string? Group = null,
     bool Locked = false,
-    int? PageCount = null);
+    int? PageCount = null,
+    DateTimeOffset? UnlockAt = null);
 
 /// <summary>
 /// Resolved page list for a chapter. Dispose once the pages have been downloaded so any source that

@@ -3,6 +3,11 @@
   "voyce_chapters": [
    {
     "id": 32165,
+    "title": "Episode 125 - Undoing",
+    "publish": 1,
+    "publish_date": "2025-11-02T12:56:42.159478+00:00",
+    "created_at": "2025-11-02T12:56:42.159478",
+    "is_deleted": false,
     "locks": []
    }
   ],
