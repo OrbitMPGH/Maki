@@ -12608,12 +12608,8 @@ msgstr "Flecha adelante"
 msgid "Found"
 msgstr "Encontrado"
 
-#. placeholder {0}: formatNumber(data.files)
-#. placeholder {1}: data.files
-#. placeholder {2}: formatNumber(data.series)
-#. placeholder {3}: data.series
 #: src/pages/settings/LibraryCards.tsx
-msgid "Found in {0} {1, plural, one {chapter file} other {chapter files}} of {2} {3, plural, one {series} other {series}} so far."
+msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
 msgstr ""
 
 #: src/pages/settings/registry.ts

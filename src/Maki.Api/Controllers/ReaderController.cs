@@ -438,10 +438,12 @@ public class ReaderController(
         }
 
         var absIndex = slice.StartPage + page;
-        var cleaned = !jpegXl && !ComicFile.IsPdf(slice.ArchivePath)
-            && watermarks?.Applies(slice.ChapterFileId, slice.ArchiveSize, absIndex) == true;
+        // Read once, so the version, the ETag and what is served agree if a scan lands mid-request.
+        var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
+        var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
+        var cleaned = !jpegXl && !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
         var etag = new EntityTagHeaderValue(cleaned
-            ? $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{watermarks!.Suffix(slice.ChapterFileId, slice.ArchiveSize)}\""
+            ? $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\""
             : $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
@@ -456,7 +458,7 @@ public class ReaderController(
                 return NotFound();
             }
 
-            SetPageCacheControl(slice);
+            SetPageCacheControl(version);
             return PhysicalFile(cached, CbzReader.ContentType(entry), lastModified: null, entityTag: etag, enableRangeProcessing: false);
         }
 
@@ -466,7 +468,7 @@ public class ReaderController(
             return NotFound();
         }
 
-        SetPageCacheControl(slice);
+        SetPageCacheControl(version);
         if (cleaned)
         {
             byte[] original;
@@ -475,9 +477,9 @@ public class ReaderController(
                 original = await PooledStreams.ReadAllBytesAsync(stream, "reader-page", ct);
             }
 
-            if (await watermarks!.CleanAsync(slice.ChapterFileId, slice.ArchiveSize, absIndex, original, ct) is { } clean)
+            if (await watermarks!.CleanAsync(marks!, slice.ChapterFileId, absIndex, original, ct) is { } clean)
             {
-                return File(clean, "image/webp", lastModified: null, entityTag: etag);
+                return File(clean.Bytes, clean.ContentType, lastModified: null, entityTag: etag);
             }
 
             // Not cleaned after all, so this is not the page the ETag names; never let it be kept.
@@ -517,7 +519,10 @@ public class ReaderController(
     /// file on disk. Anything else revalidates against the ETag.
     /// </summary>
     private void SetPageCacheControl(ReaderService.PageSlice slice) =>
-        Response.Headers.CacheControl = Request.Query["v"] == PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize)
+        SetPageCacheControl(PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize));
+
+    private void SetPageCacheControl(string version) =>
+        Response.Headers.CacheControl = Request.Query["v"] == version
             ? "private, max-age=31536000, immutable"
             : "private, no-cache";
 
@@ -686,9 +691,10 @@ public class ReaderController(
 
         var convert = UpscaleCache.IsJpegXl(cached) && jxl != "1";
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
+        var suffix = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
         var etag = new EntityTagHeaderValue(
-            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize)}{representation}\"");
-        SetPageCacheControl(slice);
+            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{suffix}{representation}\"");
+        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{suffix}");
         // A pipeline change raises the generation; a URL without the current one must not be kept for a year.
         if (Request.Query["g"] != UpscaleCache.Generation)
         {

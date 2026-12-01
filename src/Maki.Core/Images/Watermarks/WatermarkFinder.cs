@@ -121,34 +121,34 @@ public sealed class WatermarkFinder
             return hits;
         }
 
+        // The search strip may run off the page at a side: those columns stay flat, as the rows past the
+        // top and bottom do, so a stamp flush with a side edge is matched at its own column.
         var x0 = _markX - Pad - Tolerance;
         var sw = _tw + 2 * Tolerance;
-        if (x0 < 0 || x0 + sw > width)
+        var lo = Math.Max(0, x0);
+        var hi = Math.Min(width, x0 + sw);
+        if (hi - lo < MarkSize.Width / 2 + Pad)
         {
-            var lo = Math.Max(0, x0);
-            var hi = Math.Min(width, x0 + sw);
-            if (hi - lo < _tw)
-            {
-                return hits;
-            }
-
-            sw = hi - lo;
-            x0 = lo;
+            return hits;
         }
 
-        var luma = Luma(rgb, width, height, x0 - 1, sw + 2);
-        var g = Gradient(luma, sw + 2, height);
-        g = Crop(g, sw + 2, height, 1, sw);
-        for (var p = 0; p < g.Length; p++)
+        var lw = hi - lo;
+        var luma = Luma(rgb, width, height, lo - 1, lw + 2);
+        var onPage = Gradient(luma, lw + 2, height);
+        onPage = Crop(onPage, lw + 2, height, 1, lw);
+        for (var p = 0; p < onPage.Length; p++)
         {
-            g[p] = MathF.Min(g[p], _cap);
+            onPage[p] = MathF.Min(onPage[p], _cap);
         }
 
         // A few flat rows past each edge, so a stamp touching the top or bottom is matched at its own row.
         var gh0 = height + 2 * Edge;
-        var padded = new float[sw * gh0];
-        Array.Copy(g, 0, padded, Edge * sw, g.Length);
-        g = padded;
+        var g = new float[sw * gh0];
+        for (var y = 0; y < height; y++)
+        {
+            Array.Copy(onPage, y * lw, g, (Edge + y) * sw + (lo - x0), lw);
+        }
+
         var hsw = sw / 2;
         var hgh = gh0 / 2;
         var gh = Halve(g, sw, gh0);
@@ -204,7 +204,8 @@ public sealed class WatermarkFinder
 
             var mx = x0 + best.X + Pad;
             var my = best.Y - Edge + Pad;
-            if (my < -Pad || my + MarkSize.Height > height + Pad || hits.Any(h => Math.Abs(h.Y - my) < _th * 3 / 4))
+            if (my < -Pad || my + MarkSize.Height > height + Pad || mx < -Pad || mx + MarkSize.Width > width + Pad
+                || hits.Any(h => Math.Abs(h.Y - my) < _th * 3 / 4))
             {
                 continue;
             }

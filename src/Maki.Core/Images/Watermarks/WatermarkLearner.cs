@@ -368,7 +368,7 @@ public static class WatermarkLearner
         foreach (var (_, bb) in boxes)
         {
             int bw = bb.X1 - bb.X0 + 1, bh = bb.Y1 - bb.Y0 + 1;
-            if (bw < 12 || bw > Math.Min(600, w * 3 / 4) || bh < 6 || bh > 200 || bb.Count < 40
+            if (bw < 12 || bw > Math.Min(600, w * 3 / 4) || bh < 8 || bh > 200 || bb.Count < 40
                 || bb.Y0 <= 0 || bb.Y1 >= h - 1)
             {
                 continue;

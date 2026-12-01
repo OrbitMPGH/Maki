@@ -911,8 +911,8 @@ public class SettingsController(
     }
 
     /// <summary>
-    /// Aggregator watermark removal: off unless an admin turns it on. With it, how many series have a
-    /// learned stamp and how many chapter files one was found in.
+    /// Aggregator watermark removal: off unless an admin turns it on. With it, how many series and
+    /// chapter files a stamp was found in.
     /// </summary>
     public record WatermarkSettings(bool Enabled, int Series = 0, int Files = 0);
 
@@ -923,13 +923,9 @@ public class SettingsController(
     public async Task<IActionResult> GetWatermarks(CancellationToken ct)
     {
         var enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, ct) == "true";
-        var series = await db.WatermarkStamps.IgnoreQueryFilters()
-            .Where(s => s.Version == WatermarkScanWorker.Version)
-            .Select(s => s.SeriesId)
-            .Distinct()
-            .CountAsync(ct);
-        var files = await db.WatermarkScans.IgnoreQueryFilters()
-            .CountAsync(r => r.Version == WatermarkScanWorker.Version && r.Hits != "", ct);
+        var marked = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "");
+        var series = await marked.Select(r => r.SeriesId).Distinct().CountAsync(ct);
+        var files = await marked.CountAsync(ct);
         return Ok(new WatermarkSettings(enabled, series, files));
     }
 
@@ -938,7 +934,6 @@ public class SettingsController(
     public async Task<IActionResult> SetWatermarks([FromBody] WatermarkSwitch request,
         [FromServices] WatermarkScanWorker worker, CancellationToken ct)
     {
-        await settings.SetAsync(SettingKeys.WatermarkRemoval, request.Enabled ? "true" : "false", ct);
         await worker.SetEnabledAsync(request.Enabled, ct);
         return Ok(request);
     }

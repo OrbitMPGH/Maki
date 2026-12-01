@@ -23,6 +23,16 @@ Admin switch `library.watermarks.remove` (Settings > Library > Watermarks). `Wat
 ## Serving
 
 - Every page URL version goes through `ReaderController.PageVersion`, which appends `WatermarkPages.Suffix` (empty unless the switch is on and the file has a current scan with hits). Manifest, page cache control, credits, chapter versions and the enhanced ETag must all use it, or browsers keep a marked page for a year and offline copies never look stale.
-- A cleaned page is WebP q92 whatever the source format; JPEG XL and PDF pages are served as they are.
-- The upscale cache key does not carry the watermark state. Flipping the switch, and rescanning a file whose hits changed, delete that file's upscaled pages (`UpscaleCache.RemoveFilesAsync`).
+- A cleaned page is WebP q92 whatever the source format (JPEG q92 past `ImageCodec.MaxWebpEdge`); JPEG XL and PDF pages, and pages with transparency, are served as they are (the scan never marks a page with alpha).
+- The page action reads `WatermarkPages.Current` once and takes the version, the ETag, the cache header and the cleaning from that one read; a scan landing mid-request must not pair old bytes with a new version.
+- The upscale cache key does not carry the watermark state. Flipping the switch, and rescanning a file whose hits changed, delete that file's upscaled pages (`UpscaleCache.RemoveFilesAsync`). A page already running then would put the old look back, so `UpscaleWorker` notes the state (`WatermarkPages.Suffix`) it read the page under (a decode ahead carries its own) and checks it before and after the cache write, dropping the page as `Abandoned` when it moved. The state changes before the delete runs, so one of the two always catches it.
 - Bump `WatermarkScanWorker.Version` when learning or detection changes what they find; every series is searched again.
+
+## Scan worker
+
+- `Dirty` counts only files a chapter of their own series reads from, the same set `PassAsync` scans; a series still dirty after a pass is kept out of the pick for an hour, so nothing spins (an unlinked file once did).
+- Pages are read with `ReaderArchiveCache.OpenPageUnmarkedAsync`, as the credit scan does, or every file scanned holds its page conversion for `ReadingQuiet`. A read failure while finding throws, so the file is not stored as searched; learning skips the page instead.
+- Turning the switch off ends a running pass at its next page (`QuietAsync`). The switch is stored and applied in `SetEnabledAsync` under one lock, and its upscale purge never takes the request's token.
+- A learning sample holds at most `MaxSampleBytes`, and each decode in it takes `ImageWorkGate`.
+- A scan is keyed by the file's size, as the credit scan's is: a replacement of exactly the same size keeps the old hits.
+- Stamps are learned only while a series has none. A series that later changes aggregator or page width does not learn the new stamp until `Version` is bumped.

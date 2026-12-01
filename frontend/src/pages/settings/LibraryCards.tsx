@@ -490,6 +490,10 @@ export function WatermarkSection() {
   const { t } = useLingui()
   const { data } = useWatermarkSettings()
   const save = useSaveWatermarkSettings()
+  const files = data?.files ?? 0
+  const series = data?.series ?? 0
+  const fileCount = formatNumber(files)
+  const seriesCount = formatNumber(series)
 
   return (
     <SettingsSection id="watermarks" title={<Trans>Watermarks</Trans>}>
@@ -502,10 +506,10 @@ export function WatermarkSection() {
       />
       {data?.enabled && (
         <Text size="sm" c="dimmed" mt="md">
-          {data.files > 0 ? (
+          {files > 0 ? (
             <Trans>
-              Found in {formatNumber(data.files)} <Plural value={data.files} one="chapter file" other="chapter files" /> of{' '}
-              {formatNumber(data.series)} <Plural value={data.series} one="series" other="series" /> so far.
+              Found in {fileCount} <Plural value={files} one="chapter file" other="chapter files" /> of {seriesCount}{' '}
+              <Plural value={series} one="series" other="series" /> so far.
             </Trans>
           ) : (
             <Trans>No watermark found yet. Series are searched in the background, newest files first.</Trans>

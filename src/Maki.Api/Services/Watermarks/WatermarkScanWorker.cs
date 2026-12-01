@@ -3,6 +3,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
 using Maki.Core.Images.Watermarks;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ namespace Maki.Api.Services.Watermarks;
 /// </para>
 /// </summary>
 public sealed class WatermarkScanWorker(
-    IServiceScopeFactory scopes, IAppSettings settings, WatermarkPages pages, ReaderArchiveCache archives, AppPaths paths,
+    IServiceScopeFactory scopes, IAppSettings settings, WatermarkPages pages, ReaderArchiveCache archives,
     ILogger<WatermarkScanWorker> logger, Upscaling.UpscaleCache? upscaleCache = null,
     Upscaling.UpscaleQueue? upscaleQueue = null) : BackgroundService
 {
@@ -37,6 +38,9 @@ public sealed class WatermarkScanWorker(
     /// <summary>A stamp more opaque than this hides what is under it; there is nothing to recover.</summary>
     internal const float MaxOpacity = 0.85f;
 
+    /// <summary>Most encoded bytes a learning sample holds: webtoon strips are large.</summary>
+    internal const long MaxSampleBytes = 192L * 1024 * 1024;
+
     /// <summary>New files a series without a stamp needs before it is searched again.</summary>
     internal const int RetryFiles = 3;
 
@@ -46,6 +50,7 @@ public sealed class WatermarkScanWorker(
     private static readonly TimeSpan RetryAge = TimeSpan.FromDays(60);
     private static readonly TimeSpan Backoff = TimeSpan.FromHours(1);
     private static readonly SemaphoreSlim Wake = new(0, 1);
+    private readonly SemaphoreSlim _switch = new(1, 1);
 
     private readonly Lock _sync = new();
     private readonly Dictionary<int, DateTime> _backoff = [];
@@ -67,21 +72,34 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    /// <summary>Applies the admin's switch; the caller stores it. Upscaled pages of marked files are made again.</summary>
+    /// <summary>
+    /// Stores and applies the admin's switch, one save at a time so the stored and applied values agree.
+    /// Upscaled pages of marked files are made again; once the switch is stored that runs to the end
+    /// whatever happens to the request.
+    /// </summary>
     public async Task SetEnabledAsync(bool enabled, CancellationToken ct)
     {
-        var was = _enabled;
-        _enabled = enabled;
-        pages.SetEnabled(enabled);
-        if (was != enabled && upscaleCache is not null)
+        await _switch.WaitAsync(ct);
+        try
         {
-            using var scope = scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-            var marked = await db.WatermarkScans.IgnoreQueryFilters()
-                .Where(r => r.Hits != "")
-                .Select(r => r.ChapterFileId)
-                .ToListAsync(ct);
-            await upscaleCache.RemoveFilesAsync(marked, ct);
+            await settings.SetAsync(SettingKeys.WatermarkRemoval, enabled ? "true" : "false", ct);
+            var was = pages.Enabled;
+            _enabled = enabled;
+            pages.SetEnabled(enabled);
+            if (was != enabled && upscaleCache is not null)
+            {
+                using var scope = scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+                var marked = await db.WatermarkScans.IgnoreQueryFilters()
+                    .Where(r => r.Hits != "")
+                    .Select(r => r.ChapterFileId)
+                    .ToListAsync(CancellationToken.None);
+                await upscaleCache.RemoveFilesAsync(marked, CancellationToken.None);
+            }
+        }
+        finally
+        {
+            _switch.Release();
         }
 
         if (enabled)
@@ -126,10 +144,11 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    /// <summary>Chapter files with no current answer.</summary>
+    /// <summary>Chapter files a chapter of their series reads from, with no current answer.</summary>
     internal static IQueryable<ChapterFile> Dirty(MakiDbContext db) =>
         db.ChapterFiles.IgnoreQueryFilters()
             .Where(f => db.Series.IgnoreQueryFilters().Any(s => s.Id == f.SeriesId && s.ArchivedAt == null))
+            .Where(f => db.Chapters.IgnoreQueryFilters().Any(c => c.ChapterFileId == f.Id && c.SeriesId == f.SeriesId))
             .Where(f => !db.WatermarkScans.IgnoreQueryFilters()
                 .Any(r => r.ChapterFileId == f.Id && r.FileSize == f.Size && r.Version == Version));
 
@@ -162,12 +181,23 @@ public sealed class WatermarkScanWorker(
             .FirstOrDefaultAsync(ct);
     }
 
-    /// <summary>One pass over a series. A series the pass could not settle is left out of the pick for an hour.</summary>
+    /// <summary>One pass over a series. A series the pass could not settle is left out of the pick for an hour, so nothing spins.</summary>
     internal async Task ScanSeriesAsync(int seriesId, CancellationToken ct)
     {
         try
         {
             await PassAsync(seriesId, ct);
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            if (!await Dirty(db).AnyAsync(f => f.SeriesId == seriesId && f.ConversionQueuedAtUtc == null, ct))
+            {
+                return;
+            }
+
+            logger.LogDebug("Watermark scan left files of series {SeriesId} unsettled; trying it again in an hour", seriesId);
+        }
+        catch (ScanStoppedException)
+        {
             return;
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -190,6 +220,7 @@ public sealed class WatermarkScanWorker(
         var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
         var rows = await db.Chapters.IgnoreQueryFilters()
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
+            .Where(c => c.ChapterFile!.ConversionQueuedAtUtc == null)
             .Select(c => new { c.Id, FileId = c.ChapterFileId!.Value, c.ChapterFile!.Size, c.ChapterFile.DateAdded })
             .ToListAsync(ct);
         var firsts = rows.GroupBy(r => r.FileId).Select(g => g.OrderBy(r => r.Id).First()).ToList();
@@ -286,25 +317,44 @@ public sealed class WatermarkScanWorker(
     private async Task<List<WatermarkStamp>> LearnAsync(MakiDbContext db, int seriesId, List<FileSlice> files, CancellationToken ct)
     {
         var sample = new List<(int Chapter, byte[] Bytes)>();
+        long held = 0;
         foreach (var file in files.Where(f => !ComicFile.IsPdf(f.Slice.ArchivePath)).Take(SampleFiles))
         {
             var count = file.Slice.Pages.Count;
             var step = Math.Max(1, count / SamplePages);
-            for (var i = 0; i < count && sample.Count(s => s.Chapter == file.FileId) < SamplePages; i += step)
+            for (var i = 0; i < count && sample.Count(s => s.Chapter == file.FileId) < SamplePages && held < MaxSampleBytes; i += step)
             {
                 await QuietAsync(ct);
-                if (await ReadAsync(file.Slice, i, ct) is { } bytes)
+                byte[]? bytes;
+                try
+                {
+                    bytes = await ReadAsync(file.Slice, i, ct);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                if (bytes is not null)
                 {
                     sample.Add((file.FileId, bytes));
+                    held += bytes.Length;
                 }
             }
         }
 
+        // Enumerated on a pool thread inside the learner; each decode still takes the image gate.
         IEnumerable<WatermarkPage> Decoded()
         {
             foreach (var (chapter, bytes) in sample)
             {
-                if (Decode(bytes) is { } r)
+                Raster? r;
+                using (ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(bytes), ct).GetAwaiter().GetResult())
+                {
+                    r = Decode(bytes);
+                }
+
+                if (r is not null)
                 {
                     yield return new WatermarkPage(chapter, r.Pixels, r.Width, r.Height);
                 }
@@ -361,8 +411,9 @@ public sealed class WatermarkScanWorker(
         for (var i = 0; i < slice.Pages.Count; i++)
         {
             await QuietAsync(ct);
+            // A read failure throws, so the file is not saved as searched; the series is tried again later.
             if (await ReadAsync(slice, i, ct) is not { } bytes
-                || ImageCodec.TryShape(bytes) is not { } shape
+                || ImageCodec.TryShape(bytes) is not { Bands: 1 or 3 } shape
                 || !widths.Contains(shape.Width))
             {
                 continue;
@@ -412,28 +463,44 @@ public sealed class WatermarkScanWorker(
         }
     }
 
+    /// <summary>
+    /// A page's bytes, null for a corrupt entry. Read unmarked, or every file the scan touches would hold
+    /// its page conversion for the reading quiet.
+    /// </summary>
     private async Task<byte[]?> ReadAsync(ReaderService.ChapterSlice slice, int index, CancellationToken ct)
     {
-        var pageSlice = new ReaderService.PageSlice(
-            slice.Chapter.Id, slice.ChapterFileId, slice.ArchivePath, slice.ArchiveSize, slice.Pages, slice.StartPage,
-            slice.PageCount, slice.ArchiveStamp);
         try
         {
-            return await ReaderPageCache.ReadPageBytesAsync(paths, archives, pageSlice, index, ct);
+            await using var source = await archives.OpenPageUnmarkedAsync(slice.ArchivePath, slice.Pages[index], ct);
+            return source is null ? null : await PooledStreams.ReadAllBytesAsync(source, "watermark-page", ct);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (InvalidDataException)
         {
             return null;
         }
     }
 
-    /// <summary>Waits while a reader is being served pages or the upscaler works, so decodes never stack on them.</summary>
+    /// <summary>
+    /// Waits while a reader is being served pages or the upscaler works, so decodes never stack on them.
+    /// Turning the switch off ends the pass here.
+    /// </summary>
     private async Task QuietAsync(CancellationToken ct)
     {
-        while (archives.SinceLastServed < ReadingQuiet
-               || upscaleQueue is { HasForegroundWork: true } or { IsWorking: true })
+        while (true)
         {
+            if (!_enabled)
+            {
+                throw new ScanStoppedException();
+            }
+
+            if (archives.SinceLastServed >= ReadingQuiet && upscaleQueue is not ({ HasForegroundWork: true } or { IsWorking: true }))
+            {
+                return;
+            }
+
             await Task.Delay(QuietPoll, ct);
         }
     }
+
+    private sealed class ScanStoppedException : Exception;
 }

@@ -27,11 +27,17 @@ public sealed class WatermarkPages(
 
     public readonly record struct Hit(int StampId, int X, int Y);
 
-    private sealed record FileHits(long FileSize, long Scanned, IReadOnlyDictionary<int, Hit[]> Pages);
+    /// <summary>One file's current hits; read once per request, so its version and its cleaning agree.</summary>
+    public sealed record FileHits(long FileSize, long Scanned, IReadOnlyDictionary<int, Hit[]> Pages)
+    {
+        public string Suffix => string.Create(CultureInfo.InvariantCulture, $"-w{Scanned:x}");
+    }
+
+    /// <summary>A cleaned page and its media type.</summary>
+    public readonly record struct Cleaned(byte[] Bytes, string ContentType);
 
     private volatile bool _enabled;
-    private volatile Dictionary<int, FileHits> _files = [];
-    private readonly Lock _sync = new();
+    private volatile ConcurrentDictionary<int, FileHits> _files = new();
     private readonly ConcurrentDictionary<int, WatermarkTemplate?> _templates = new();
 
     public bool Enabled => _enabled;
@@ -64,7 +70,7 @@ public sealed class WatermarkPages(
         var rows = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
             .Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "")
             .ToListAsync(ct);
-        var files = new Dictionary<int, FileHits>();
+        var files = new ConcurrentDictionary<int, FileHits>();
         foreach (var row in rows)
         {
             if (Parse(row) is { } hits)
@@ -73,28 +79,19 @@ public sealed class WatermarkPages(
             }
         }
 
-        lock (_sync)
-        {
-            _files = files;
-        }
+        _files = files;
     }
 
     /// <summary>Takes in a row the scan just wrote.</summary>
     public void Update(WatermarkScan row)
     {
-        lock (_sync)
+        if (row.Version == WatermarkScanWorker.Version && Parse(row) is { } hits)
         {
-            var files = new Dictionary<int, FileHits>(_files);
-            if (row.Version == WatermarkScanWorker.Version && Parse(row) is { } hits)
-            {
-                files[row.ChapterFileId] = hits;
-            }
-            else
-            {
-                files.Remove(row.ChapterFileId);
-            }
-
-            _files = files;
+            _files[row.ChapterFileId] = hits;
+        }
+        else
+        {
+            _files.TryRemove(row.ChapterFileId, out _);
         }
     }
 
@@ -133,7 +130,8 @@ public sealed class WatermarkPages(
     public static string Format(IEnumerable<(int Page, Hit Hit)> hits) =>
         string.Join(';', hits.Select(h => string.Create(CultureInfo.InvariantCulture, $"{h.Page}:{h.Hit.StampId}:{h.Hit.X}:{h.Hit.Y}")));
 
-    private FileHits? Current(int chapterFileId, long fileSize) =>
+    /// <summary>This file's hits while its pages are served cleaned, or null.</summary>
+    public FileHits? Current(int chapterFileId, long fileSize) =>
         _enabled && _files.TryGetValue(chapterFileId, out var f) && f.FileSize == fileSize ? f : null;
 
     /// <summary>
@@ -141,19 +139,23 @@ public sealed class WatermarkPages(
     /// every other file keeps its URLs (and offline copies) as they were.
     /// </summary>
     public string Suffix(int chapterFileId, long fileSize) =>
-        Current(chapterFileId, fileSize) is { } f ? string.Create(CultureInfo.InvariantCulture, $"-w{f.Scanned:x}") : string.Empty;
+        Current(chapterFileId, fileSize)?.Suffix ?? string.Empty;
 
     /// <summary>Whether a page of this file has a stamp to take out right now.</summary>
     public bool Applies(int chapterFileId, long fileSize, int absIndex) =>
         Current(chapterFileId, fileSize)?.Pages.ContainsKey(absIndex) == true;
 
     /// <summary>
-    /// The page with its stamps taken out, as WebP, or null when it has none, the switch is off, or it
-    /// could not be cleaned (the caller then serves it as it is).
+    /// The page with its stamps taken out, or null when it has none, the switch is off, or it could not
+    /// be cleaned (the caller then serves it as it is).
     /// </summary>
-    public async Task<byte[]?> CleanAsync(int chapterFileId, long fileSize, int absIndex, byte[] page, CancellationToken ct)
+    public Task<Cleaned?> CleanAsync(int chapterFileId, long fileSize, int absIndex, byte[] page, CancellationToken ct) =>
+        Current(chapterFileId, fileSize) is { } file ? CleanAsync(file, chapterFileId, absIndex, page, ct) : Task.FromResult<Cleaned?>(null);
+
+    /// <summary>As above, against hits read earlier in the same request.</summary>
+    public async Task<Cleaned?> CleanAsync(FileHits file, int chapterFileId, int absIndex, byte[] page, CancellationToken ct)
     {
-        if (Current(chapterFileId, fileSize) is not { } file || !file.Pages.TryGetValue(absIndex, out var hits))
+        if (!file.Pages.TryGetValue(absIndex, out var hits))
         {
             return null;
         }
@@ -183,9 +185,10 @@ public sealed class WatermarkPages(
         }
     }
 
-    private static byte[]? Clean(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits)
+    private static Cleaned? Clean(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits)
     {
-        if (ImageCodec.DetectFormat(page) is null or ImageFormat.Jxl)
+        // A page with transparency would lose it; the scan never marks one.
+        if (ImageCodec.DetectFormat(page) is null or ImageFormat.Jxl || ImageCodec.TryShape(page) is not { Bands: 1 or 3 })
         {
             return null;
         }
@@ -200,7 +203,14 @@ public sealed class WatermarkPages(
             }
         }
 
-        return changed ? raster.EncodeWebp(Quality) : null;
+        if (!changed)
+        {
+            return null;
+        }
+
+        return Math.Max(raster.Width, raster.Height) > ImageCodec.MaxWebpEdge
+            ? new Cleaned(raster.EncodeJpeg(Quality), "image/jpeg")
+            : new Cleaned(raster.EncodeWebp(Quality), "image/webp");
     }
 
     private async Task<WatermarkTemplate?> TemplateAsync(int stampId, CancellationToken ct)

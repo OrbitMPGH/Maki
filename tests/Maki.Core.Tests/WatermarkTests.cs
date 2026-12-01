@@ -45,7 +45,7 @@ public class WatermarkTests
 
     private enum Ground { White, Black, Flat, Gradient, Noise }
 
-    private static byte[] Background(Random random, Ground ground)
+    private static byte[] Background(Random random, Ground ground, int left = StampX)
     {
         var rgb = new byte[PageWidth * PageHeight * 3];
         var (r, g, b) = ((byte)random.Next(40, 220), (byte)random.Next(40, 220), (byte)random.Next(40, 220));
@@ -70,7 +70,7 @@ public class WatermarkTests
         for (var k = 0; k < 4; k++)
         {
             var y0 = random.Next(0, PageHeight - 4);
-            var x0 = random.Next(0, 400);
+            var x0 = left == StampX ? random.Next(0, 400) : random.Next(left + StampW + 20, left + StampW + 420);
             for (var y = y0; y < y0 + 3; y++)
             {
                 for (var x = x0; x < Math.Min(PageWidth, x0 + 120); x++)
@@ -84,7 +84,7 @@ public class WatermarkTests
         return rgb;
     }
 
-    private static void Stamp(byte[] rgb, int top)
+    private static void Stamp(byte[] rgb, int top, int left = StampX)
     {
         for (var y = 0; y < StampH; y++)
         {
@@ -96,7 +96,7 @@ public class WatermarkTests
                 }
 
                 var (cr, cg, cb) = StampColour(x);
-                var i = ((top + y) * PageWidth + StampX + x) * 3;
+                var i = ((top + y) * PageWidth + left + x) * 3;
                 rgb[i] = (byte)MathF.Round((1 - Alpha) * rgb[i] + Alpha * cr);
                 rgb[i + 1] = (byte)MathF.Round((1 - Alpha) * rgb[i + 1] + Alpha * cg);
                 rgb[i + 2] = (byte)MathF.Round((1 - Alpha) * rgb[i + 2] + Alpha * cb);
@@ -113,7 +113,7 @@ public class WatermarkTests
 
     private sealed record Made(WatermarkPage Page, byte[] Clean, int Top);
 
-    private static List<Made> Pages(int seed, int count, bool stamped = true, bool nearTop = false)
+    private static List<Made> Pages(int seed, int count, bool stamped = true, bool nearTop = false, int left = StampX)
     {
         var random = new Random(seed);
         var grounds = new[] { Ground.White, Ground.White, Ground.White, Ground.Black, Ground.Flat, Ground.Gradient, Ground.Noise };
@@ -121,13 +121,13 @@ public class WatermarkTests
         for (var n = 0; n < count; n++)
         {
             var ground = grounds[n % grounds.Length];
-            var bg = Background(random, ground);
+            var bg = Background(random, ground, left);
             var clean = Lossy(bg);
             var top = nearTop && n % 2 == 0 ? random.Next(1, 5) : random.Next(20, PageHeight - StampH - 20);
             var marked = (byte[])bg.Clone();
             if (stamped)
             {
-                Stamp(marked, top);
+                Stamp(marked, top, left);
             }
 
             o.Add(new Made(new WatermarkPage(n / 10, Lossy(marked), PageWidth, PageHeight), clean, top));
@@ -248,6 +248,47 @@ public class WatermarkTests
                     Assert.True(Math.Abs(rgb[i] - m.Clean[i]) < 40, $"pixel {x},{y}: {rgb[i]} against {m.Clean[i]}");
                 }
             }
+        }
+    }
+
+    [Fact]
+    public void A_stamp_flush_with_the_side_of_the_page_is_found_at_its_own_column()
+    {
+        var train = Pages(31, 42, left: 0);
+        var seeds = WatermarkLearner.Discover(train.Select(m => m.Page));
+        var t = WatermarkLearner.Fit(train.Select(m => m.Page), Assert.Single(seeds)).Template;
+        Assert.NotNull(t);
+
+        var finder = new WatermarkFinder(t!);
+        foreach (var m in Pages(33, 14, left: 0))
+        {
+            var rgb = (byte[])m.Page.Rgb.Clone();
+            var hit = Assert.Single(finder.Find(rgb, PageWidth, PageHeight));
+            Assert.InRange(hit.X, 0, 1);
+            WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t!, hit.X - t!.Mark.X, hit.Y - t.Mark.Y);
+            double before = 0, after = 0;
+            var n = 0;
+            for (var y = m.Top; y < m.Top + StampH; y++)
+            {
+                for (var x = 0; x < StampW; x++)
+                {
+                    if (!Shape[(y - m.Top) * StampW + x])
+                    {
+                        continue;
+                    }
+
+                    for (var c = 0; c < 3; c++)
+                    {
+                        var i = (y * PageWidth + x) * 3 + c;
+                        before += Math.Abs(m.Page.Rgb[i] - m.Clean[i]);
+                        after += Math.Abs(rgb[i] - m.Clean[i]);
+                        n++;
+                    }
+                }
+            }
+
+            // Less page around it to work from than the main test's stamp, so a little more is left.
+            Assert.True(after / n < 8 && after < before / 5, $"top {m.Top} hit {hit.Y} error {before / n:F1} -> {after / n:F1}");
         }
     }
 

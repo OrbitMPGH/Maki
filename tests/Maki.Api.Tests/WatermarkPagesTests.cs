@@ -123,12 +123,28 @@ public class WatermarkPagesTests : IDisposable
         var served = await pages.CleanAsync(file, FileSize, 0, marked.EncodePng(), default);
 
         Assert.NotNull(served);
-        Assert.Equal(ImageFormat.Webp, ImageCodec.DetectFormat(served));
-        var back = Raster.Decode(served!, 3);
+        Assert.Equal("image/webp", served.Value.ContentType);
+        Assert.Equal(ImageFormat.Webp, ImageCodec.DetectFormat(served.Value.Bytes));
+        var back = Raster.Decode(served.Value.Bytes, 3);
         var centre = ((40 + 10) * Width + 300 + 30) * 3;
         Assert.InRange(back.Pixels[centre], 80, 100);
         Assert.InRange(back.Pixels[centre + 2], 190, 210);
         Assert.Null(await pages.CleanAsync(file, FileSize, 1, marked.EncodePng(), default));
+    }
+
+    [Fact]
+    public void A_file_no_chapter_reads_from_is_never_due()
+    {
+        var seriesId = _db.SeedSeries();
+        using var db = _db.NewContext();
+        var linked = new ChapterFile { SeriesId = seriesId, RelativePath = "S/c1.cbz", SourceName = "test", DateAdded = DateTime.UtcNow, Size = FileSize };
+        var unlinked = new ChapterFile { SeriesId = seriesId, RelativePath = "S/c2.cbz", SourceName = "test", DateAdded = DateTime.UtcNow, Size = FileSize };
+        db.ChapterFiles.AddRange(linked, unlinked);
+        db.SaveChanges();
+        db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1, Language = "en", ChapterFileId = linked.Id });
+        db.SaveChanges();
+
+        Assert.Equal([linked.Id], WatermarkScanWorker.Dirty(db).Select(f => f.Id).ToList());
     }
 
     [Fact]
