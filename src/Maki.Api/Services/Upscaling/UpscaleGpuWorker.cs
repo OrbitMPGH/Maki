@@ -265,6 +265,7 @@ internal static class UpscaleGpuWorker
                 {
                     if ((held.Width, held.Height) == (request.Width, request.Height))
                     {
+                        (held.Compiled, held.CompileMs) = (false, 0);
                         return held.Reply(request.Id);
                     }
 
@@ -274,8 +275,11 @@ internal static class UpscaleGpuWorker
                 held ??= new Loaded(LoadModel(info, path));
                 _models[info.Id.Value] = held;
                 var clock = Stopwatch.StartNew();
+                var compiles = held.Model.Compiles;
                 held.Prepare(request.Width, request.Height, info.ModelScale);
-                held.CompileMs = held.Model is OpenVinoTileModel ov ? ov.LastCompileMs : clock.ElapsedMilliseconds;
+                // A shape the model kept compiled only gets new requests; ONNX Runtime has no compile to keep.
+                held.Compiled = held.Model is not OpenVinoTileModel ov || ov.Compiles != compiles;
+                held.CompileMs = !held.Compiled ? 0 : held.Model is OpenVinoTileModel done ? done.LastCompileMs : clock.ElapsedMilliseconds;
                 return held.Reply(request.Id);
             }
         }
@@ -289,7 +293,9 @@ internal static class UpscaleGpuWorker
 
             // The CPU device stands in for the GPU in tests: one stream per tile in flight.
             var choice = EngineChoice.Gpu(_options.Device, _options.Device) with { InFlight = 0, Streams = _options.InFlight };
-            return OpenVinoTileModel.Load(_runtime, path, info, choice, NullLogger.Instance);
+            var model = OpenVinoTileModel.Load(_runtime, path, info, choice, NullLogger.Instance);
+            model.KeepShapes = OpenVinoTileModel.GpuKeptShapes;
+            return model;
         }
 
         private void Run(GpuWorkerRequest request)
@@ -452,6 +458,9 @@ internal static class UpscaleGpuWorker
         public int Height { get; private set; }
         public long CompileMs { get; set; }
 
+        /// <summary>Whether the last <c>load</c> compiled, rather than taking a shape the model kept.</summary>
+        public bool Compiled { get; set; }
+
         public void Prepare(int width, int height, int modelScale)
         {
             var buffers = new PinnedTileBuffers[GpuTileMap.Slots];
@@ -492,7 +501,7 @@ internal static class UpscaleGpuWorker
         {
             var effective = Model is OpenVinoTileModel ov ? ov.EffectiveProperties : null;
             var buffers = Buffers![0];
-            return new GpuWorkerReply(id, true, CompileMs: CompileMs, Streams: effective?.GetValueOrDefault("NUM_STREAMS"),
+            return new GpuWorkerReply(id, true, CompileMs: CompileMs, Compiled: Compiled, Streams: effective?.GetValueOrDefault("NUM_STREAMS"),
                 Precision: effective?.GetValueOrDefault("INFERENCE_PRECISION_HINT"), OutputWidth: buffers.ResultWidth,
                 OutputHeight: buffers.ResultHeight);
         }

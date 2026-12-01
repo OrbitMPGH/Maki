@@ -1,28 +1,49 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { median } from './pageWidth'
 
 /**
  * Page aspect ratios, measured in the browser as images load.
  *
  * Deliberately client-side: the manifest carries no dimensions, because probing every page
  * server-side means decoding the whole archive just to open a chapter. The reader needs the
- * ratio only to decide whether a page is a two-page spread, and by then the image is loading
- * anyway.
+ * ratio to decide whether a page is a two-page spread, and the widths to size 1:1 against the
+ * series' page width, and by then the image is loading anyway.
  */
 export function usePageAspects(urls: string[]) {
-  const [wide, setWide] = useState<Record<number, boolean>>({})
+  const [measured, setMeasured] = useState<{ urls: string[]; wide: Record<number, boolean>; widths: Record<number, number> }>(
+    () => ({ urls, wide: {}, widths: {} }),
+  )
+  const current = measured.urls === urls ? measured : null
 
-  useEffect(() => {
-    setWide({})
-  }, [urls])
+  const measure = useCallback(
+    (index: number, image: HTMLImageElement) => {
+      if (!image.naturalWidth || !image.naturalHeight) return
+      const isWide = image.naturalWidth > image.naturalHeight
+      setMeasured((state) => {
+        const base = state.urls === urls ? state : { urls, wide: {}, widths: {} }
+        if (base.wide[index] === isWide && base.widths[index] === image.naturalWidth) return base
+        return {
+          urls,
+          wide: { ...base.wide, [index]: isWide },
+          // A printed spread is two pages wide, so only single pages say how wide the chapter's pages are.
+          widths: isWide ? base.widths : { ...base.widths, [index]: image.naturalWidth },
+        }
+      })
+    },
+    [urls],
+  )
 
-  const measure = useCallback((index: number, image: HTMLImageElement) => {
-    if (!image.naturalWidth || !image.naturalHeight) return
-    const isWide = image.naturalWidth > image.naturalHeight
-    setWide((current) => (current[index] === isWide ? current : { ...current, [index]: isWide }))
-  }, [])
+  const wide = current?.wide ?? NONE
+  const widths = current?.widths
+  const { pageWidth, pageWidthSamples } = useMemo(() => {
+    const values = widths ? Object.values(widths) : []
+    return { pageWidth: values.length > 0 ? median(values) : null, pageWidthSamples: values.length }
+  }, [widths])
 
-  return { wide, measure }
+  return { wide, measure, pageWidth, pageWidthSamples }
 }
+
+const NONE: Record<number, boolean> = {}
 
 export type Spread = number[]
 

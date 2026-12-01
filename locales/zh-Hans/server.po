@@ -1733,6 +1733,12 @@ msgstr "导入已在运行"
 msgid "error.reader.invalidOpId"
 msgstr "操作 ID 须为 1 到 64 个字符，且不能包含空格"
 
+#. The reader asked to remember a page width outside what any page could have.
+#. English: Page width must be between {min} and {max} pixels
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.invalidPageWidth"
+msgstr ""
+
 #. English: State must be one of read, watched, unread
 #: src/Maki.Api/Controllers/ReaderController.cs
 #, fuzzy

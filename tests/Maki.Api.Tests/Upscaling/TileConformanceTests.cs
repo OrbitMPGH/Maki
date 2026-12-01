@@ -110,7 +110,7 @@ public class TileConformanceTests : IDisposable
             shapes.Add(upscaler.LoadedModelOf(UpscaleModelId.Maki2x, UpscaleEngineKind.OpenVinoGpu)!.CompiledShape);
         }
 
-        Assert.Equal([(176, 196), (220, 256), (220, 256), (176, 196)], shapes);
+        Assert.Equal([(192, 224), (224, 256), (224, 256), (192, 224)], shapes);
         Assert.Equal(3, upscaler.LoadedModelOf(UpscaleModelId.Maki2x, UpscaleEngineKind.OpenVinoGpu)!.Compiles);
         Assert.Equal(1, _worker!.Starts);
     }

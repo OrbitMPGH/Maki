@@ -153,7 +153,7 @@ export const SourceWithAffectedSeries: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Show 3 affected series' }))
     await expect(await canvas.findByText('HTTP 403 while loading the chapter list')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Refresh all' })).toBeEnabled())
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Refresh' })).toBeEnabled())
   },
 }
 

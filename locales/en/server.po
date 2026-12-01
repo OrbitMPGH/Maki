@@ -1203,6 +1203,11 @@ msgstr "An import is already running"
 msgid "error.reader.invalidOpId"
 msgstr "The operation id must be 1 to 64 characters with no spaces"
 
+#. The reader asked to remember a page width outside what any page could have.
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.invalidPageWidth"
+msgstr "Page width must be between {min} and {max} pixels"
+
 #: src/Maki.Api/Controllers/ReaderController.cs
 msgid "error.reader.invalidState"
 msgstr "State must be one of read, watched, unread"

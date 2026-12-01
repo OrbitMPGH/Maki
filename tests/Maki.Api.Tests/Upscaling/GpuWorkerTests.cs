@@ -393,7 +393,7 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
 
         using (worker.EnterPage())
         {
-            Assert.Throws<IOException>(() => worker.Load("maki-2x", Fixture, 120, 120, 12, 2, target));
+            Assert.Throws<IOException>(() => worker.Load("maki-2x", Fixture, 120, 120, 12, 2, target, out _));
         }
 
         Assert.Equal((1, 1, 0), (runtime.Leases, runtime.Released, worker.Starts));
@@ -403,7 +403,7 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
         worker.CreateMap = () => GpuTileMap.Create(folder);
         using (worker.EnterPage())
         {
-            Assert.False(Assert.Throws<GpuWorkerException>(() => worker.Load("maki-2x", Fixture, 120, 120, 12, 2, target)).Crash);
+            Assert.False(Assert.Throws<GpuWorkerException>(() => worker.Load("maki-2x", Fixture, 120, 120, 12, 2, target, out _)).Crash);
         }
 
         Assert.Equal((2, 2, 0), (runtime.Leases, runtime.Released, worker.Starts));
@@ -438,6 +438,78 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
         page.Dispose();
         (await waiting.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
         worker.EnterPage().Dispose();
+    }
+
+    [Fact]
+    public void A_background_probe_starts_only_on_a_quiet_device_and_a_page_stops_it()
+    {
+        var gate = new GpuDeviceGate();
+        Assert.True(gate.QuietFor(TimeSpan.Zero));
+
+        Assert.True(gate.TryEnterPage());
+        Assert.Null(gate.TryBackground());
+        Assert.False(gate.QuietFor(TimeSpan.Zero));
+        gate.ExitPage();
+        Assert.False(gate.QuietFor(TimeSpan.FromMinutes(1)));
+        Assert.Null(gate.TryBackground(TimeSpan.FromMinutes(1)));
+
+        var hold = gate.TryBackground()!;
+        Assert.NotNull(hold);
+        Assert.False(gate.Probing);
+        Assert.False(gate.QuietFor(TimeSpan.Zero));
+        Assert.Null(gate.TryBackground());
+        using var stopped = hold.Stop.Register(hold.Dispose);
+
+        Assert.True(gate.TryEnterPage());
+        Assert.True(hold.Stop.IsCancellationRequested);
+        gate.ExitPage();
+
+        var cancelled = gate.TryBackground()!;
+        gate.CancelBackground();
+        Assert.True(cancelled.Stop.IsCancellationRequested);
+        Assert.False(gate.Probing);
+        cancelled.Dispose();
+
+        gate.BackgroundYield = TimeSpan.FromMilliseconds(100);
+        var stuck = gate.TryBackground()!;
+        Assert.False(gate.TryEnterPage());
+        stuck.Dispose();
+        Assert.True(gate.TryEnterPage());
+        gate.ExitPage();
+    }
+
+    [Fact]
+    public void A_second_background_probe_cannot_take_the_device_from_a_page_that_stopped_the_first()
+    {
+        var gate = new GpuDeviceGate();
+        var first = gate.TryBackground()!;
+        GpuDeviceGate.BackgroundHold? second = null;
+        using var stopped = first.Stop.Register(() =>
+        {
+            first.Dispose();
+            second = gate.TryBackground();
+        });
+
+        Assert.True(gate.TryEnterPage());
+        Assert.Null(second);
+        gate.ExitPage();
+    }
+
+    [Fact]
+    public async Task A_probe_stops_a_background_probe_before_it_takes_the_device()
+    {
+        var gate = new GpuDeviceGate();
+        var hold = gate.TryBackground()!;
+        using var stopped = hold.Stop.Register(hold.Dispose);
+
+        using (await gate.ProbeAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)))
+        {
+            Assert.True(hold.Stop.IsCancellationRequested);
+            Assert.True(gate.Probing);
+            Assert.Null(gate.TryBackground());
+        }
+
+        Assert.False(gate.Probing);
     }
 
     [ProbeChildFact]

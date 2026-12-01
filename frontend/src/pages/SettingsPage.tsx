@@ -50,6 +50,7 @@ import { KavitaSyncSection, KoreaderSyncSection, OpdsSection } from './settings/
 import {
   LibraryFilesSection,
   CreditScanSection,
+  WatermarkSection,
   MetadataSection,
   NameParsingSection,
   NamingSection,
@@ -129,6 +130,7 @@ function useSectionNodes(): Record<string, ReactNode> {
       'page-conversion': <PageConversionSection />,
       upscaling: <UpscalingSection />,
       'credit-scan': <CreditScanSection />,
+      watermarks: <WatermarkSection />,
       'recycle-bin': <RecycleBinSection />,
       'auto-tag-rules': <AutoTagRulesSection />,
       monitoring: <NewSeriesDefaultsSection />,

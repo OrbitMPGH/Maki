@@ -288,4 +288,51 @@ public sealed class ReaderEndingTests : IDisposable
 
         Assert.IsNotType<OkObjectResult>(result);
     }
+
+    private async Task<IActionResult> SetPageWidthAsync(int seriesId, int? width, int userId = UserId)
+    {
+        using var db = _db.NewContext(userId);
+        return await Controller(db).SetSeriesPageWidth(seriesId, new SeriesPageWidthRequest(width), default);
+    }
+
+    [Fact]
+    public async Task The_series_page_width_rides_on_every_chapters_manifest_until_cleared()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        var first = AddChapter(series, 1);
+        var second = AddChapter(series, 2);
+
+        Assert.Equal(JsonValueKind.Null, (await ManifestAsync(first)).GetProperty("pageWidth").ValueKind);
+
+        Assert.IsType<NoContentResult>(await SetPageWidthAsync(series, 720));
+        Assert.Equal(720, (await ManifestAsync(first)).GetProperty("pageWidth").GetInt32());
+        Assert.Equal(720, (await ManifestAsync(second)).GetProperty("pageWidth").GetInt32());
+
+        Assert.IsType<NoContentResult>(await SetPageWidthAsync(series, null));
+        Assert.Equal(JsonValueKind.Null, (await ManifestAsync(second)).GetProperty("pageWidth").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(20001)]
+    public async Task A_page_width_no_page_could_have_is_refused(int width)
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        var chapter = AddChapter(series, 1);
+
+        Assert.IsNotType<NoContentResult>(await SetPageWidthAsync(series, width));
+        Assert.Equal(JsonValueKind.Null, (await ManifestAsync(chapter)).GetProperty("pageWidth").ValueKind);
+    }
+
+    [Fact]
+    public async Task The_page_width_belongs_to_the_reader_who_set_it()
+    {
+        var series = SeedSeries(SeriesStatus.Ongoing);
+        var chapter = AddChapter(series, 1);
+
+        var other = _db.SeedUser("other");
+        Assert.IsType<NoContentResult>(await SetPageWidthAsync(series, 800, userId: other));
+        Assert.Equal(JsonValueKind.Null, (await ManifestAsync(chapter)).GetProperty("pageWidth").ValueKind);
+    }
 }

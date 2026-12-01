@@ -57,6 +57,8 @@ import {
   type LibrarySettings,
   useCreditScanSettings,
   useSaveCreditScanSettings,
+  useSaveWatermarkSettings,
+  useWatermarkSettings,
 } from '../../api/hooks'
 import { SettingsRow, SettingsRows, SettingsRowsBlock } from '../../components/settings/SettingsRow'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
@@ -479,6 +481,41 @@ export function CreditScanSection() {
         />
       </Box>
       <CreditGroupsModal opened={groupsOpen} onClose={() => setGroupsOpen(false)} />
+    </SettingsSection>
+  )
+}
+
+/** Aggregator watermark removal: an admin's on or off for the whole instance. */
+export function WatermarkSection() {
+  const { t } = useLingui()
+  const { data } = useWatermarkSettings()
+  const save = useSaveWatermarkSettings()
+  const files = data?.files ?? 0
+  const series = data?.series ?? 0
+  const fileCount = formatNumber(files)
+  const seriesCount = formatNumber(series)
+
+  return (
+    <SettingsSection id="watermarks" title={<Trans>Watermarks</Trans>}>
+      <Switch
+        label={t`Remove aggregator watermarks`}
+        description={t`Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are.`}
+        checked={data?.enabled ?? false}
+        disabled={data == null}
+        onChange={(e) => save.mutate({ enabled: e.currentTarget.checked })}
+      />
+      {data?.enabled && (
+        <Text size="sm" c="dimmed" mt="md">
+          {files > 0 ? (
+            <Trans>
+              Found in {fileCount} <Plural value={files} one="chapter file" other="chapter files" /> of {seriesCount}{' '}
+              <Plural value={series} one="series" other="series" /> so far.
+            </Trans>
+          ) : (
+            <Trans>No watermark found yet. Series are searched in the background, newest files first.</Trans>
+          )}
+        </Text>
+      )}
     </SettingsSection>
   )
 }
