@@ -565,7 +565,8 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
 
     /// <summary>
     /// Compiles one GPU shape and compares four tiles with ONNX Runtime at that shape: the sample page, a dark ramp
-    /// (levels 0 to 32), a black and white 2 px checker and seeded noise, at most <see cref="GpuLevels"/> apart.
+    /// (levels 0 to 32), a black and white 2 px checker and seeded noise, at most <see cref="GpuLevels"/> apart. The
+    /// ONNX Runtime tiles run on up to <see cref="UpscaleProbeRequest.Threads"/> workers, one tile each.
     /// </summary>
     private static UpscaleProbeOutput Verify(UpscaleProbeRequest request)
     {
@@ -585,7 +586,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         var expected = new List<byte[]>();
         using (var ort = OnnxTileModel.Load(request.Path, info.InputName))
         {
-            expected.AddRange(RunTiles(ort, inputs, width, height, info.ModelScale));
+            expected.AddRange(RunTiles(ort, inputs, width, height, info.ModelScale, workers: request.Threads));
         }
 
         using var runtime = Runtime(request);
@@ -607,22 +608,54 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             : new UpscaleProbeOutput(true, MaxDifference: max, Tiles: inputs.Count, OpenVino: version, Effective: effective);
     }
 
-    private static List<byte[]> RunTiles(TileModel model, IReadOnlyList<byte[]> inputs, int width, int height, int scale)
+    /// <param name="workers">Tiles run at once, each on its own buffers and runner; one for a device with one request.</param>
+    private static List<byte[]> RunTiles(TileModel model, IReadOnlyList<byte[]> inputs, int width, int height, int scale, int workers = 1)
     {
-        using var page = model.Prepare(width, height, scale, 1);
-        var buffers = new PinnedTileBuffers(model, width, height, scale, scale);
-        using var runner = page.CreateRunner(buffers, CancellationToken.None);
-        var outputs = new List<byte[]>();
-        foreach (var input in inputs)
+        workers = Math.Clamp(workers, 1, inputs.Count);
+        using var page = model.Prepare(width, height, scale, workers);
+        var outputs = new byte[inputs.Count][];
+        var next = -1;
+
+        void Work()
         {
-            buffers.FillInterleaved(input);
-            runner.Run(CancellationToken.None);
-            var output = new byte[buffers.OutputLength];
-            buffers.ReadInto(output);
-            outputs.Add(output);
+            var buffers = new PinnedTileBuffers(model, width, height, scale, scale);
+            using var runner = page.CreateRunner(buffers, CancellationToken.None);
+            for (var i = Interlocked.Increment(ref next); i < inputs.Count; i = Interlocked.Increment(ref next))
+            {
+                buffers.FillInterleaved(inputs[i]);
+                runner.Run(CancellationToken.None);
+                outputs[i] = new byte[buffers.OutputLength];
+                buffers.ReadInto(outputs[i]);
+            }
         }
 
-        return outputs;
+        var helpers = Enumerable.Range(1, workers - 1)
+            .Select(_ => Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
+            .ToList();
+        Exception? failure = null;
+        try
+        {
+            Work();
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        try
+        {
+            Task.WaitAll([.. helpers]);
+        }
+        catch (AggregateException) when (failure is not null)
+        {
+        }
+
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
+
+        return [.. outputs];
     }
 
     internal static IReadOnlyList<byte[]> VerifyInputs(int width, int height)

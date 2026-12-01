@@ -7,11 +7,11 @@ using static Maki.Api.Services.Upscaling.OpenVinoNative;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// A model on an OpenVINO device: the parsed model, reshaped to a static input, and one compiled
-/// slot keyed by context shape. On the CPU (in the server) the square plan never changes the shape,
+/// A model on an OpenVINO device: the parsed model, reshaped to a static input, and compiled slots keyed
+/// by context shape (<see cref="KeepShapes"/>). On the CPU (in the server) the square plan never changes the shape,
 /// so a load compiles once and <see cref="UpscaleOptions.Threads"/> changing reloads it. On a GPU
 /// (only in the GPU worker and the probe children, never in the server) each page shape compiles once
-/// with f16, and at most <see cref="EngineChoice.InFlight"/> tiles are on the device at once. The compile
+/// with f16, the last few stay compiled, and at most <see cref="EngineChoice.InFlight"/> tiles are on the device at once. The compile
 /// holds its streams' working memory between pages; <see cref="ReleaseWorkingMemory"/> frees it and the
 /// next page compiles again. A compile still in use when it is replaced is freed by its last page, and
 /// the core is given back only once the model and every compile of it are freed.
@@ -40,6 +40,7 @@ internal sealed class OpenVinoTileModel : TileModel
     private IntPtr _model;
     private (int Width, int Height)? _reshaped;
     private Compiled? _current;
+    private readonly List<Compiled> _kept = [];
     private int _liveCompiles;
     private int _compiles;
     private bool _holdsCore = true;
@@ -69,6 +70,15 @@ internal sealed class OpenVinoTileModel : TileModel
     public override int ContextCrop { get; }
     public override bool HalfInput { get; }
     public override bool HalfOutput { get; }
+
+    /// <summary>
+    /// Compiled shapes held, the current one included, so a page of a shape compiled a moment ago does not compile
+    /// again. 1 keeps only the current one; the GPU worker keeps <see cref="GpuKeptShapes"/>.
+    /// </summary>
+    internal int KeepShapes { get; set; } = 1;
+
+    /// <summary>What the GPU worker keeps: a chapter of slices alternates between a few context shapes.</summary>
+    internal const int GpuKeptShapes = 3;
 
     /// <summary>Compiles since load.</summary>
     internal override int Compiles => Volatile.Read(ref _compiles);
@@ -205,11 +215,20 @@ internal sealed class OpenVinoTileModel : TileModel
             var current = _current;
             if (current is null || (current.Width, current.Height) != (contextWidth, contextHeight))
             {
-                Reshape(contextWidth, contextHeight);
-                var compiled = Compile(contextWidth, contextHeight);
+                var compiled = _kept.Find(c => (c.Width, c.Height) == (contextWidth, contextHeight));
+                if (compiled is not null)
+                {
+                    _kept.Remove(compiled);
+                }
+                else
+                {
+                    Reshape(contextWidth, contextHeight);
+                    compiled = Compile(contextWidth, contextHeight);
+                }
+
                 if (current is not null)
                 {
-                    Retire(current);
+                    Keep(current);
                 }
 
                 _current = current = compiled;
@@ -349,19 +368,21 @@ internal sealed class OpenVinoTileModel : TileModel
         }
     }
 
-    /// <summary>Frees the compiled model when no page uses it. The parsed model and the core stay.</summary>
+    /// <summary>Frees the kept compiles, and the current one when no page uses it. The parsed model and the core stay.</summary>
     public override bool ReleaseWorkingMemory()
     {
         lock (_gate)
         {
-            if (_current is not { Users: 0 } idle)
+            var released = _kept.Any(c => c.Users == 0);
+            RetireKept();
+            if (_current is { Users: 0 } idle)
             {
-                return false;
+                Retire(idle);
+                _current = null;
+                released = true;
             }
 
-            Retire(idle);
-            _current = null;
-            return true;
+            return released;
         }
     }
 
@@ -372,7 +393,7 @@ internal sealed class OpenVinoTileModel : TileModel
         {
             lock (_gate)
             {
-                return _current is not null;
+                return _current is not null || _kept.Count > 0;
             }
         }
     }
@@ -386,6 +407,7 @@ internal sealed class OpenVinoTileModel : TileModel
                 return;
             }
 
+            RetireKept();
             if (_current is not null)
             {
                 Retire(_current);
@@ -406,6 +428,27 @@ internal sealed class OpenVinoTileModel : TileModel
             FreeIfDone(compiled);
             ReleaseCoreIfDone();
         }
+    }
+
+    /// <summary>Holds a compile that is no longer current for a later page of its shape, retiring the oldest past <see cref="KeepShapes"/>.</summary>
+    private void Keep(Compiled compiled)
+    {
+        _kept.Add(compiled);
+        while (_kept.Count > Math.Max(1, KeepShapes) - 1)
+        {
+            Retire(_kept[0]);
+            _kept.RemoveAt(0);
+        }
+    }
+
+    private void RetireKept()
+    {
+        foreach (var compiled in _kept)
+        {
+            Retire(compiled);
+        }
+
+        _kept.Clear();
     }
 
     private void Retire(Compiled compiled)

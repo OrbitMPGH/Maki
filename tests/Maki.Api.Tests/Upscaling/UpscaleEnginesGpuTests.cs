@@ -407,6 +407,147 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
     }
 
+    [Fact]
+    public async Task Once_the_engine_probe_passed_every_gpu_shape_is_checked_ahead_while_the_device_is_quiet()
+    {
+        Ready();
+        var (engines, gpu) = New();
+        gpu.PrewarmQuiet = TimeSpan.Zero;
+        gpu.PrewarmPoll = TimeSpan.FromMilliseconds(10);
+
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+
+        var expected = UpscaleGpu.PrewarmShapes().Select(s => UpscaleGpu.ShapeKey(Key, UpscaleModelId.Maki2x, s.Width, s.Height)).ToList();
+        await WaitFor(() => expected.All(_state.Gpu(Identity).Shapes.ContainsKey));
+        Assert.All(expected, key => Assert.True(_state.Gpu(Identity).Shapes[key].Ok));
+        var verifies = _probe.Requests.Where(r => r.Kind == UpscaleProbeRequest.VerifyKind).ToList();
+        Assert.Equal(expected.Count - 1, verifies.Count);
+        Assert.Equal(verifies.Count, verifies.Select(FakeProbe.KeyOf).Distinct().Count());
+        Assert.All(verifies, r => Assert.Equal(2, r.Threads));
+
+        // A page of any size now takes the GPU at once.
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 720, height: 52).Kind);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 720, height: 4111).Kind);
+    }
+
+    [Fact]
+    public async Task A_shape_checked_ahead_never_sends_a_page_to_the_cpu()
+    {
+        Ready();
+        var (engines, gpu) = New();
+        gpu.PrewarmQuiet = TimeSpan.FromDays(1);
+        gpu.PrewarmPoll = TimeSpan.FromMilliseconds(10);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe.HoldNext = held;
+
+        gpu.PrewarmQuiet = TimeSpan.Zero;
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(gpu.DeviceProbing(Key));
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+    }
+
+    [Fact]
+    public async Task A_page_waiting_on_a_shape_stops_a_check_ahead_of_another_and_goes_first()
+    {
+        Ready();
+        var (engines, gpu) = New();
+        gpu.PrewarmQuiet = TimeSpan.FromDays(1);
+        gpu.PrewarmPoll = TimeSpan.FromMilliseconds(10);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe.HoldNext = held;
+        gpu.PrewarmQuiet = TimeSpan.Zero;
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var aheadOf = FakeProbe.KeyOf(_probe.Requests[^1]);
+
+        var (w, h) = UpscaleGpu.Shape(Maki, 720, 52);
+        Assert.NotEqual($"verify|maki-2x|{w}x{h}", aheadOf);
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, Choose(engines, width: 720, height: 52).Kind);
+
+        await WaitFor(() => _state.Gpu(Identity).Shapes.ContainsKey(UpscaleGpu.ShapeKey(Key, UpscaleModelId.Maki2x, w, h)));
+        var keys = _probe.Requests.Select(FakeProbe.KeyOf).ToList();
+        Assert.Equal($"verify|maki-2x|{w}x{h}", keys[keys.IndexOf(aheadOf) + 1]);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 720, height: 52).Kind);
+    }
+
+    [Fact]
+    public async Task A_page_on_the_device_stops_a_check_ahead_which_stores_nothing_and_runs_again_once_quiet()
+    {
+        Ready();
+        var (engines, gpu) = New();
+        gpu.PrewarmQuiet = TimeSpan.FromDays(1);
+        gpu.PrewarmPoll = TimeSpan.FromMilliseconds(10);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe.HoldNext = held;
+        gpu.PrewarmQuiet = TimeSpan.Zero;
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var stopped = _probe.Requests[^1];
+        var key = UpscaleGpu.ShapeKey(Key, UpscaleModelId.Maki2x, stopped.ContextWidth, stopped.ContextHeight);
+        gpu.PrewarmQuiet = TimeSpan.FromDays(1);
+
+        var gate = gpu.DeviceGate(Key);
+        Assert.True(gate.TryEnterPage());
+        Assert.False(_state.Gpu(Identity).Shapes.ContainsKey(key));
+        gate.ExitPage();
+
+        gpu.PrewarmQuiet = TimeSpan.Zero;
+        await WaitFor(() => _state.Gpu(Identity).Shapes.ContainsKey(key));
+        Assert.True(_state.Gpu(Identity).Shapes[key].Ok);
+        Assert.Equal(2, _probe.Requests.Count(r => FakeProbe.KeyOf(r) == FakeProbe.KeyOf(stopped)));
+    }
+
+    [Fact]
+    public async Task Turning_the_gpu_off_stops_a_check_ahead_that_is_running()
+    {
+        Ready();
+        var (engines, gpu) = New();
+        gpu.PrewarmQuiet = TimeSpan.FromDays(1);
+        gpu.PrewarmPoll = TimeSpan.FromMilliseconds(10);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe.HoldNext = held;
+        gpu.PrewarmQuiet = TimeSpan.Zero;
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var before = _probe.Requests.Count;
+
+        gpu.SettingsSaved(Options("cpu"));
+
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(200);
+        Assert.Equal(before, _probe.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Nothing_is_checked_ahead_before_the_device_has_been_quiet()
+    {
+        Ready();
+        var (engines, gpu) = New();
+        gpu.PrewarmPoll = TimeSpan.FromMilliseconds(10);
+
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(200);
+
+        Assert.DoesNotContain(_probe.Requests, r => r.Kind == UpscaleProbeRequest.VerifyKind);
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), "Timed out waiting.");
+            await Task.Delay(20);
+        }
+    }
+
     [Theory]
     [InlineData("devices")]
     [InlineData("ovgpu|maki-2x")]
