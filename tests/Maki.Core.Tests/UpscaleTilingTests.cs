@@ -258,10 +258,12 @@ public class UpscaleTilingTests
     }
 
     [Fact]
-    public void Every_gpu_side_suits_every_model_multiple()
+    public void Every_gpu_side_is_a_multiple_of_four_and_other_multiples_fall_back()
     {
         Assert.All(UpscaleTiling.GpuContextSides, side => Assert.Equal(0, side % 4));
         Assert.Equal(UpscaleTiling.GpuTileSize + 2 * UpscaleTiling.ContextPad, UpscaleTiling.GpuContextSides[^1]);
-        Assert.Throws<ArgumentOutOfRangeException>(() => UpscaleTiling.GpuSide(UpscaleTiling.GpuContextSides[^1] + 1));
+        Assert.Equal(281, UpscaleTiling.GpuSide(281));
+        Assert.Equal(282, UpscaleTiling.Plan(256, 256, multiple: 3, tile: UpscaleTiling.GpuTileSize)[0].ContextWidth);
+        Assert.Equal(96, UpscaleTiling.GpuSide(70, multiple: 3));
     }
 }

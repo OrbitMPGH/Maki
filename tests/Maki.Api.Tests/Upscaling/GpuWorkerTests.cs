@@ -451,6 +451,7 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
         Assert.False(gate.QuietFor(TimeSpan.Zero));
         gate.ExitPage();
         Assert.False(gate.QuietFor(TimeSpan.FromMinutes(1)));
+        Assert.Null(gate.TryBackground(TimeSpan.FromMinutes(1)));
 
         var hold = gate.TryBackground()!;
         Assert.NotNull(hold);
@@ -463,11 +464,34 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
         Assert.True(hold.Stop.IsCancellationRequested);
         gate.ExitPage();
 
+        var cancelled = gate.TryBackground()!;
+        gate.CancelBackground();
+        Assert.True(cancelled.Stop.IsCancellationRequested);
+        Assert.False(gate.Probing);
+        cancelled.Dispose();
+
         gate.BackgroundYield = TimeSpan.FromMilliseconds(100);
         var stuck = gate.TryBackground()!;
         Assert.False(gate.TryEnterPage());
         stuck.Dispose();
         Assert.True(gate.TryEnterPage());
+        gate.ExitPage();
+    }
+
+    [Fact]
+    public void A_second_background_probe_cannot_take_the_device_from_a_page_that_stopped_the_first()
+    {
+        var gate = new GpuDeviceGate();
+        var first = gate.TryBackground()!;
+        GpuDeviceGate.BackgroundHold? second = null;
+        using var stopped = first.Stop.Register(() =>
+        {
+            first.Dispose();
+            second = gate.TryBackground();
+        });
+
+        Assert.True(gate.TryEnterPage());
+        Assert.Null(second);
         gate.ExitPage();
     }
 

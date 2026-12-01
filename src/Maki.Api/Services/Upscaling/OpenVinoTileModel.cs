@@ -373,7 +373,7 @@ internal sealed class OpenVinoTileModel : TileModel
     {
         lock (_gate)
         {
-            var released = _kept.Count > 0;
+            var released = _kept.Any(c => c.Users == 0);
             RetireKept();
             if (_current is { Users: 0 } idle)
             {
@@ -434,7 +434,7 @@ internal sealed class OpenVinoTileModel : TileModel
     private void Keep(Compiled compiled)
     {
         _kept.Add(compiled);
-        while (_kept.Count > KeepShapes - 1)
+        while (_kept.Count > Math.Max(1, KeepShapes) - 1)
         {
             Retire(_kept[0]);
             _kept.RemoveAt(0);

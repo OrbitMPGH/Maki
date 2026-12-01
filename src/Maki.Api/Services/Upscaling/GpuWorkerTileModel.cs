@@ -38,6 +38,7 @@ internal sealed class GpuDeviceGate
     private CancellationTokenSource? _background;
     private TaskCompletionSource? _released;
     private long _lastPage = Stopwatch.GetTimestamp();
+    private int _waiting;
 
     /// <summary>How long a page or probe waits for a stopped background probe to let go before it gives up.</summary>
     internal TimeSpan BackgroundYield { get; set; } = TimeSpan.FromSeconds(15);
@@ -63,24 +64,51 @@ internal sealed class GpuDeviceGate
         }
     }
 
+    /// <summary>A page or the GPU step's choice for a page on this device, CPU ones included: the device is not quiet.</summary>
+    public void Touch()
+    {
+        lock (_lock)
+        {
+            _lastPage = Stopwatch.GetTimestamp();
+        }
+    }
+
     /// <summary>A page enters, stopping a background probe first; false while any other probe has the device.</summary>
     public bool TryEnterPage(CancellationToken ct = default)
     {
-        if (!StopBackground(ct))
+        Wait(+1);
+        try
         {
-            return false;
-        }
-
-        lock (_lock)
-        {
-            if (_probe)
+            if (!StopBackground(ct))
             {
                 return false;
             }
 
-            _pages++;
+            lock (_lock)
+            {
+                if (_probe)
+                {
+                    return false;
+                }
+
+                _pages++;
+                _lastPage = Stopwatch.GetTimestamp();
+                return true;
+            }
+        }
+        finally
+        {
+            Wait(-1);
+        }
+    }
+
+    /// <summary>A page or probe that wants the device: no background probe may take it meanwhile.</summary>
+    private void Wait(int delta)
+    {
+        lock (_lock)
+        {
+            _waiting += delta;
             _lastPage = Stopwatch.GetTimestamp();
-            return true;
         }
     }
 
@@ -99,27 +127,35 @@ internal sealed class GpuDeviceGate
     /// <summary>The device for one probe, once no page uses it. One probe at a time; a background one is stopped first.</summary>
     public async Task<IDisposable> ProbeAsync(CancellationToken ct)
     {
-        if (!StopBackground(ct))
-        {
-            throw new InvalidOperationException("A background GPU probe did not let go of the device.");
-        }
-
         Task idle;
-        lock (_lock)
+        Wait(+1);
+        try
         {
-            if (_probe)
+            if (!await StopBackgroundAsync(ct))
             {
-                throw new InvalidOperationException("A GPU probe already holds the device.");
+                throw new InvalidOperationException("A background GPU probe did not let go of the device.");
             }
 
-            _probe = true;
-            _idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (_pages == 0)
+            lock (_lock)
             {
-                _idle.TrySetResult();
-            }
+                if (_probe)
+                {
+                    throw new InvalidOperationException("A GPU probe already holds the device.");
+                }
 
-            idle = _idle.Task;
+                _probe = true;
+                _idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (_pages == 0)
+                {
+                    _idle.TrySetResult();
+                }
+
+                idle = _idle.Task;
+            }
+        }
+        finally
+        {
+            Wait(-1);
         }
 
         var hold = new Hold(this, null);
@@ -137,14 +173,15 @@ internal sealed class GpuDeviceGate
     }
 
     /// <summary>
-    /// The device for a background probe, or null while a page or another probe uses it. Its <see cref="BackgroundHold.Stop"/>
-    /// is cancelled when a page or a probe wants the device; the probe then ends and disposes the hold.
+    /// The device for a background probe, or null unless it has been quiet for <paramref name="quiet"/> (no page and no
+    /// probe), checked under the lock that takes it. Its <see cref="BackgroundHold.Stop"/> is cancelled when a page or a
+    /// probe wants the device; the probe then ends and disposes the hold.
     /// </summary>
-    public BackgroundHold? TryBackground()
+    public BackgroundHold? TryBackground(TimeSpan quiet = default)
     {
         lock (_lock)
         {
-            if (_probe || _pages > 0)
+            if (_probe || _pages > 0 || _waiting > 0 || Stopwatch.GetElapsedTime(_lastPage) < quiet)
             {
                 return null;
             }
@@ -156,8 +193,47 @@ internal sealed class GpuDeviceGate
         }
     }
 
+    /// <summary>Asks a background probe to stop, without waiting for it.</summary>
+    public void CancelBackground()
+    {
+        CancellationTokenSource? stop;
+        lock (_lock)
+        {
+            stop = _background;
+        }
+
+        try
+        {
+            stop?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
     /// <summary>Stops a background probe and waits for it to let go. False when it did not in time.</summary>
-    private bool StopBackground(CancellationToken ct)
+    private bool StopBackground(CancellationToken ct) => Stopping() is not { } released || released.Wait(BackgroundYield, ct);
+
+    private async Task<bool> StopBackgroundAsync(CancellationToken ct)
+    {
+        if (Stopping() is not { } released)
+        {
+            return true;
+        }
+
+        try
+        {
+            await released.WaitAsync(BackgroundYield, ct);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Cancels a background probe; the task that completes when it lets go, or null when none holds the device.</summary>
+    private Task? Stopping()
     {
         CancellationTokenSource? stop;
         Task released;
@@ -165,7 +241,7 @@ internal sealed class GpuDeviceGate
         {
             if (_background is null || _released is null)
             {
-                return true;
+                return null;
             }
 
             stop = _background;
@@ -180,7 +256,7 @@ internal sealed class GpuDeviceGate
         {
         }
 
-        return released.Wait(BackgroundYield, ct);
+        return released;
     }
 
     internal sealed class BackgroundHold(IDisposable hold, CancellationToken stop) : IDisposable

@@ -265,6 +265,7 @@ internal static class UpscaleGpuWorker
                 {
                     if ((held.Width, held.Height) == (request.Width, request.Height))
                     {
+                        (held.Compiled, held.CompileMs) = (false, 0);
                         return held.Reply(request.Id);
                     }
 

@@ -632,13 +632,27 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         var helpers = Enumerable.Range(1, workers - 1)
             .Select(_ => Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
             .ToList();
+        Exception? failure = null;
         try
         {
             Work();
         }
-        finally
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        try
         {
             Task.WaitAll([.. helpers]);
+        }
+        catch (AggregateException) when (failure is not null)
+        {
+        }
+
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
         }
 
         return [.. outputs];

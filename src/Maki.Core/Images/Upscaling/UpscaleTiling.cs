@@ -98,8 +98,8 @@ public static class UpscaleTiling
         var contextHeight = RoundUp((square ? tile : rows[0].Length) + 2 * pad, multiple);
         if (!square && tile == GpuTileSize && pad == ContextPad)
         {
-            contextWidth = GpuSide(contextWidth);
-            contextHeight = GpuSide(contextHeight);
+            contextWidth = GpuSide(contextWidth, multiple);
+            contextHeight = GpuSide(contextHeight, multiple);
         }
 
         var tiles = new List<UpscaleTile>(columns.Count * rows.Count);
@@ -112,18 +112,21 @@ public static class UpscaleTiling
         return tiles;
     }
 
-    /// <summary>The smallest of <see cref="GpuContextSides"/> that holds <paramref name="side"/>.</summary>
-    public static int GpuSide(int side)
+    /// <summary>
+    /// The smallest of <see cref="GpuContextSides"/> that holds <paramref name="side"/> and is a multiple of
+    /// <paramref name="multiple"/>; <paramref name="side"/> itself when none is.
+    /// </summary>
+    public static int GpuSide(int side, int multiple = 1)
     {
         foreach (var bucket in GpuContextSides)
         {
-            if (side <= bucket)
+            if (side <= bucket && bucket % Math.Max(1, multiple) == 0)
             {
                 return bucket;
             }
         }
 
-        throw new ArgumentOutOfRangeException(nameof(side), side, "Past the largest GPU context.");
+        return side;
     }
 
     /// <summary><c>ceil(length / tile)</c> spans whose lengths differ by at most one, longest first.</summary>

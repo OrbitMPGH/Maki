@@ -663,10 +663,11 @@ public sealed class OnnxPageUpscaler(
     {
         // Set when OpenVINO may not be entered for this page at all; nothing was loaded or stitched yet then.
         EngineChoice? instead = null;
+        string? gpuFailed = null;
         while (true)
         {
             var choice = instead ?? ChooseEngine?.Invoke(info) ?? engines?.Choose(info, threads, cpuEngine, gpu) ?? EngineChoice.OnnxRuntime;
-            var declined = choice.Kind == UpscaleEngineKind.OpenVinoGpu ? null : gpu?.Declined;
+            var declined = choice.Kind == UpscaleEngineKind.OpenVinoGpu ? null : gpu?.Declined ?? gpuFailed;
             if (choice.Kind == UpscaleEngineKind.OpenVinoGpu)
             {
                 // A GPU failure reruns the page on the next engine, never on the GPU again.
@@ -711,6 +712,11 @@ public sealed class OnnxPageUpscaler(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && EngineFailed(info, choice, ex, loaded))
                 {
+                    if (choice.Kind == UpscaleEngineKind.OpenVinoGpu)
+                    {
+                        gpuFailed = $"failed: {ex.Message}";
+                    }
+
                     if (!rerun)
                     {
                         throw new EngineFailedException(ex, choice);
