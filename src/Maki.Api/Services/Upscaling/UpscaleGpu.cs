@@ -113,8 +113,8 @@ public sealed partial class UpscaleGpu : IDisposable
     internal const int CrashLimit = 2;
     internal const int FailedShapeLimit = 3;
 
-    /// <summary>Shapes per model a candidate runtime is verified on before it is promoted: the ones passed most recently.</summary>
-    internal const int CandidateShapes = 4;
+    /// <summary>Shapes a check ahead takes per child: one process loads both engines once for all of them.</summary>
+    internal const int PrewarmBatch = 8;
     internal static readonly TimeSpan CrashWindow = TimeSpan.FromHours(24);
 
     private readonly IGpuRuntime _runtime;
@@ -139,9 +139,6 @@ public sealed partial class UpscaleGpu : IDisposable
     private readonly Dictionary<string, GpuWorker> _workers = [];
     private readonly Dictionary<string, GpuDeviceGate> _devices = [];
     private readonly HashSet<string> _prewarming = [];
-
-    /// <summary>When a page last took each shape on the GPU in this process, so a candidate runtime checks the ones in use.</summary>
-    private readonly Dictionary<string, DateTimeOffset> _shapeUsed = [];
     private CancellationTokenSource _prewarmStop = new();
     private Task? _loop;
     private (DateTimeOffset At, IReadOnlyList<IntelGpu> Gpus)? _gpus;
@@ -378,14 +375,6 @@ public sealed partial class UpscaleGpu : IDisposable
             return No("probing");
         }
 
-        if (schedule)
-        {
-            lock (_gate)
-            {
-                _shapeUsed[ShapeKey(key, info.Id, width, height)] = now;
-            }
-        }
-
         return EngineChoice.Gpu(device.Id, device.Name, key, identity);
     }
 
@@ -594,21 +583,21 @@ public sealed partial class UpscaleGpu : IDisposable
             return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(run.Reason), device.Name, key);
         }
 
+        // The sample page's shape first, then every shape a page could take, so no page meets an unchecked one later.
         step(GpuSetupStage.Verify);
         var (width, height) = Shape(info, page.Width, page.Height);
         var shapeKey = ShapeKey(key, info.Id, width, height);
-        UpscaleProbeResult verify;
-        using (await Device(key).ProbeAsync(ct))
+        List<(int Width, int Height)> shapes = [(width, height), .. MissingShapes(identity, key, info, model).Where(s => s != (width, height))];
+        var wrong = await VerifyShapesAsync(device, identity, info, path, threads, shapes, lease, background: false, ct);
+        if (_state.GpuIfCurrent(identity).Shapes.GetValueOrDefault(shapeKey) is not { Ok: true })
         {
-            verify = await _probe.RunAsync(VerifyRequest(device, info, path, threads, width, height), environment, ct);
+            return GpuSetupStage.Failed(GpuSetupStage.Verify,
+                Reason(_state.GpuIfCurrent(identity).Shapes.GetValueOrDefault(shapeKey)?.Reason), device.Name, key);
         }
 
-        _state.SetGpuShape(identity, shapeKey, Entry(verify, model, _state.GpuIfCurrent(identity).Shapes.GetValueOrDefault(shapeKey)));
-        _logger.LogInformation("Setup verified the GPU's output for {Key}: {Outcome}", shapeKey,
-            verify.Passed ? $"{verify.Output?.MaxDifference} levels from the CPU" : $"{verify.Reason} ({verify.Detail})");
-        if (!verify.Passed)
+        if (wrong >= FailedShapeLimit)
         {
-            return GpuSetupStage.Failed(GpuSetupStage.Verify, Reason(verify.Reason), device.Name, key);
+            return GpuSetupStage.Failed(GpuSetupStage.Verify, Reason(UpscaleProbe.WrongOutput), device.Name, key);
         }
 
         _state.ClearGpuMarks(identity, key);
@@ -1021,9 +1010,13 @@ public sealed partial class UpscaleGpu : IDisposable
             InFlight: EngineChoice.GpuInFlight, Device: device.Id, OpenVinoFolder: _openVino.Folder);
 
     /// <param name="threads">Workers for the ONNX Runtime reference tiles, at most four (one a tile).</param>
-    private UpscaleProbeRequest VerifyRequest(UpscaleGpuDevice device, UpscaleModelInfo info, string path, int threads, int width, int height) =>
+    /// <param name="shapes">One shape, or several for one child to check in turn (about 2 s each counted for its timeout).</param>
+    private UpscaleProbeRequest VerifyRequest(
+        UpscaleGpuDevice device, UpscaleModelInfo info, string path, int threads, IReadOnlyList<(int Width, int Height)> shapes) =>
         new(UpscaleOptions.OpenVinoEngine, info.Id.Value, path, Math.Clamp(threads, 1, 4), Device: device.Id, Kind: UpscaleProbeRequest.VerifyKind,
-            OpenVinoFolder: _openVino.Folder, ContextWidth: width, ContextHeight: height);
+            OpenVinoFolder: _openVino.Folder, ContextWidth: shapes[0].Width, ContextHeight: shapes[0].Height,
+            ExpectedSeconds: shapes.Count > 1 ? 2.0 * shapes.Count : 0,
+            Shapes: shapes.Count > 1 ? [.. shapes.Select(shape => new[] { shape.Width, shape.Height })] : null);
 
     /// <summary>A probe that opens a device, under a lease on <paramref name="identity"/>; nothing when another runtime is in use now.</summary>
     /// <param name="skipped">Completed with false when the work does not run for want of that runtime.</param>
@@ -1100,7 +1093,21 @@ public sealed partial class UpscaleGpu : IDisposable
             var previous = _state.GpuIfCurrent(identity).Probes.GetValueOrDefault(key);
             _state.SetGpuProbe(identity, key, Entry(result, model, previous));
             _logger.LogInformation("Tested upscale engine {Key}: {Outcome}", key, result.Passed ? "passed" : $"{result.Reason} ({result.Detail})");
+            if (result.Passed && MissingShapes(identity, DeviceKey(device), info, model) is { Count: > 0 } missing)
+            {
+                // Every shape at once while pages still run on the CPU anyway, so none of them meets an unchecked shape later.
+                await VerifyShapesAsync(device, identity, info, path, threads, missing, lease, background: false, ct);
+            }
         });
+    }
+
+    /// <summary>The <see cref="PrewarmShapes"/> with no answer stored for this model file, in order.</summary>
+    private List<(int Width, int Height)> MissingShapes(string identity, string deviceKey, UpscaleModelInfo info, string model)
+    {
+        var view = _state.GpuIfCurrent(identity);
+        var now = Now();
+        return [.. PrewarmShapes().Where(shape =>
+            UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(deviceKey, info.Id, shape.Width, shape.Height)), model, now) is null)];
     }
 
     /// <remarks>
@@ -1110,36 +1117,35 @@ public sealed partial class UpscaleGpu : IDisposable
     private void ScheduleVerify(UpscaleGpuDevice device, string identity, UpscaleModelInfo info, string path, int threads, int width, int height)
     {
         if (ScheduleOnDevice(ShapeKey(DeviceKey(device), info.Id, width, height), identity,
-                (lease, ct) => VerifyShapeAsync(device, identity, info, path, threads, width, height, lease, background: false, ct)))
+                (lease, ct) => VerifyShapesAsync(device, identity, info, path, threads, [(width, height)], lease, background: false, ct)))
         {
             Device(DeviceKey(device)).CancelBackground();
         }
     }
 
     /// <summary>
-    /// Compares one context shape on the GPU with ONNX Runtime and stores the result. A background check runs only while
-    /// no page uses the device and ends, storing nothing, when a page or probe wants it.
+    /// Compares context shapes on the GPU with ONNX Runtime, all in one child, and stores each one's result. A background
+    /// check runs only while no page uses the device and ends, storing nothing, when a page or probe wants it.
     /// </summary>
-    /// <returns>False when a background check could not start or was stopped.</returns>
-    private async Task<bool> VerifyShapeAsync(
-        UpscaleGpuDevice device, string identity, UpscaleModelInfo info, string path, int threads, int width, int height,
+    /// <returns>How many shapes came out wrong; null when a background check could not start or was stopped.</returns>
+    private async Task<int?> VerifyShapesAsync(
+        UpscaleGpuDevice device, string identity, UpscaleModelInfo info, string path, int threads, IReadOnlyList<(int Width, int Height)> shapes,
         GpuRuntimeLease lease, bool background, CancellationToken ct)
     {
         var deviceKey = DeviceKey(device);
-        var key = ShapeKey(deviceKey, info.Id, width, height);
         if (ModelFingerprint.Of(path) is not { } model)
         {
-            return true;
+            return 0;
         }
 
-        var request = VerifyRequest(device, info, path, threads, width, height);
+        var request = VerifyRequest(device, info, path, threads, shapes);
         UpscaleProbeResult result;
         if (background)
         {
             using var hold = Device(deviceKey).TryBackground(PrewarmQuiet);
             if (hold is null)
             {
-                return false;
+                return null;
             }
 
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, hold.Stop);
@@ -1149,7 +1155,7 @@ public sealed partial class UpscaleGpu : IDisposable
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                return false;
+                return null;
             }
         }
         else
@@ -1160,13 +1166,49 @@ public sealed partial class UpscaleGpu : IDisposable
             }
         }
 
-        var previous = _state.GpuIfCurrent(identity).Shapes.GetValueOrDefault(key);
-        _state.SetGpuShape(identity, key, Entry(result, model, previous));
-        _logger.Log(background && result.Passed ? LogLevel.Debug : LogLevel.Information, "Verified the GPU's output for {Key}: {Outcome}", key,
-            result.Passed ? $"{result.Output?.MaxDifference} levels from the CPU" : $"{result.Reason} ({result.Detail})");
-        if (result.Passed || result.Reason == UpscaleProbe.TimedOut)
+        var wrong = 0;
+        var checks = result.Output?.ShapeChecks;
+        for (var i = 0; i < shapes.Count; i++)
         {
-            return true;
+            var (width, height) = shapes[i];
+            UpscaleProbeResult outcome;
+            if (checks?.FirstOrDefault(c => (c.Width, c.Height) == (width, height)) is { } check)
+            {
+                outcome = check.MaxDifference <= UpscaleProbe.GpuLevels
+                    ? new UpscaleProbeResult(true, null, new UpscaleProbeOutput(true, MaxDifference: check.MaxDifference), null)
+                    : UpscaleProbeResult.Fail(UpscaleProbe.WrongOutput, $"{check.MaxDifference} levels from ONNX Runtime");
+            }
+            else if (i == 0 || result.Reason == UpscaleProbe.TimedOut)
+            {
+                // A child that gave no answer per shape: a timeout backs every shape off, any other failure counts once.
+                outcome = result;
+            }
+            else
+            {
+                continue;
+            }
+
+            var key = ShapeKey(deviceKey, info.Id, width, height);
+            _state.SetGpuShape(identity, key, Entry(outcome, model, _state.GpuIfCurrent(identity).Shapes.GetValueOrDefault(key)));
+            wrong += outcome.Passed || outcome.Reason == UpscaleProbe.TimedOut ? 0 : 1;
+        }
+
+        var level = background && result.Passed ? LogLevel.Debug : LogLevel.Information;
+        var outcomeText = result.Passed ? $"{result.Output?.MaxDifference} levels from the CPU at most" : $"{result.Reason} ({result.Detail})";
+        if (shapes.Count == 1)
+        {
+            _logger.Log(level, "Verified the GPU's output for {Key}: {Outcome}", ShapeKey(deviceKey, info.Id, shapes[0].Width, shapes[0].Height),
+                outcomeText);
+        }
+        else
+        {
+            _logger.Log(level, "Verified the GPU's output for {Count} tile shapes of {Model} on {Device}: {Outcome}", shapes.Count, info.Id,
+                device.Name, outcomeText);
+        }
+
+        if (wrong == 0)
+        {
+            return 0;
         }
 
         // Only failures on model files still in use count: a retired model or older weights says nothing about this GPU now.
@@ -1182,7 +1224,7 @@ public sealed partial class UpscaleGpu : IDisposable
             _logger.LogInformation("{Count} page shapes failed verification on {Device}; the GPU is no longer used", failed, device.Name);
         }
 
-        return true;
+        return wrong;
     }
 
     /// <summary>
@@ -1197,10 +1239,11 @@ public sealed partial class UpscaleGpu : IDisposable
     }
 
     /// <summary>
-    /// Once the engine probe passed for a model on a device: checks <see cref="PrewarmShapes"/> one at a time while the
-    /// device is quiet (<see cref="PrewarmQuiet"/>), through the probe loop, each stopped by the first page or probe that
-    /// wants the device and tried again later, so a page of a new size later takes the GPU at once. Once per model,
-    /// device and runtime in this process; a settings save that turns the GPU off stops it.
+    /// The engine probe checks every <see cref="PrewarmShapes"/> as soon as it passes. This picks up what that left: a
+    /// device whose engine probe passed before those checks existed, or a shape that timed out. It checks up to
+    /// <see cref="PrewarmBatch"/> shapes per child while the device is quiet (<see cref="PrewarmQuiet"/>), through the probe
+    /// loop, each batch stopped by the first page or probe that wants the device and tried again later. Once per model,
+    /// device and runtime in this process; a settings save stops it.
     /// </summary>
     private void SchedulePrewarm(UpscaleGpuDevice device, string identity, UpscaleModelInfo info, string path, int threads)
     {
@@ -1241,9 +1284,7 @@ public sealed partial class UpscaleGpu : IDisposable
                     return;
                 }
 
-                var missing = PrewarmShapes().Where(shape =>
-                    UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(deviceKey, info.Id, shape.Width, shape.Height)), model, now)
-                        is null).Take(1).ToList();
+                var missing = MissingShapes(identity, deviceKey, info, model).Take(PrewarmBatch).ToList();
                 if (missing.Count == 0)
                 {
                     // A timed-out shape is not done: it is tried again after its back-off, by the loop the next page starts.
@@ -1270,8 +1311,8 @@ public sealed partial class UpscaleGpu : IDisposable
                     using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, stop);
                     try
                     {
-                        done.TrySetResult(!stop.IsCancellationRequested && await VerifyShapeAsync(device, identity, info, path, threads, width,
-                            height, lease, background: true, linked.Token));
+                        done.TrySetResult(!stop.IsCancellationRequested && await VerifyShapesAsync(device, identity, info, path, threads, missing,
+                            lease, background: true, linked.Token) is not null);
                     }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested && !ct.IsCancellationRequested)
                     {
@@ -1289,7 +1330,7 @@ public sealed partial class UpscaleGpu : IDisposable
                     continue;
                 }
 
-                checkedAhead++;
+                checkedAhead += missing.Count;
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
@@ -1368,8 +1409,8 @@ public sealed partial class UpscaleGpu : IDisposable
     }
 
     /// <summary>
-    /// The candidate on the device, every model the current runtime has passed (and this page's model) and up to
-    /// <see cref="CandidateShapes"/> of each model's passed shapes, the ones pages took last first:
+    /// The candidate on the device, every model the current runtime has passed (and this page's model) and every shape it
+    /// passed for each, one child a model:
     /// promoted when all pass, rejected at the first failure, tried again later after a timeout. The current runtime
     /// stays in use until then.
     /// </summary>
@@ -1434,33 +1475,32 @@ public sealed partial class UpscaleGpu : IDisposable
 
             probes[ProbeKey(key, model.Id)] = new UpscaleProbeEntry(true, Now(), Model: file);
             var prefix = $"{key}|{model.Id.Value}|";
-            // The shapes pages took last in this process, then the ones verified last; the rest are checked ahead again on the
-            // promoted runtime.
-            Dictionary<string, DateTimeOffset> used;
-            lock (_gate)
+            var passed = (current?.Shapes.Where(s => s.Value.Ok && s.Key.StartsWith(prefix, StringComparison.Ordinal)) ?? [])
+                .Select(s => (Key: s.Key, Size: s.Key[prefix.Length..].Split('x')))
+                .Where(s => s.Size.Length == 2)
+                .Select(s => (s.Key, Width: int.Parse(s.Size[0], CultureInfo.InvariantCulture), Height: int.Parse(s.Size[1], CultureInfo.InvariantCulture)))
+                .ToList();
+            if (passed.Count == 0)
             {
-                used = new Dictionary<string, DateTimeOffset>(_shapeUsed);
+                continue;
             }
 
-            foreach (var (shape, entry) in current?.Shapes.Where(s => s.Value.Ok && s.Key.StartsWith(prefix, StringComparison.Ordinal))
-                         .OrderByDescending(s => used.GetValueOrDefault(s.Key)).ThenByDescending(s => s.Value.At).Take(CandidateShapes) ?? [])
+            // Every shape the current runtime passed, in one child.
+            UpscaleProbeResult verify;
+            using (await Device(key).ProbeAsync(ct))
             {
-                var size = shape[prefix.Length..].Split('x');
-                var width = int.Parse(size[0], CultureInfo.InvariantCulture);
-                var height = int.Parse(size[1], CultureInfo.InvariantCulture);
-                UpscaleProbeResult verify;
-                using (await Device(key).ProbeAsync(ct))
-                {
-                    verify = await _probe.RunAsync(VerifyRequest(device, model, path, threads, width, height), environment, ct);
-                }
+                verify = await _probe.RunAsync(VerifyRequest(device, model, path, threads, [.. passed.Select(s => (s.Width, s.Height))]), environment, ct);
+            }
 
-                if (!verify.Passed)
-                {
-                    Fail(version, verify.Reason, $"{model.Id} at {width}x{height} failed verification: {verify.Reason} ({verify.Detail})");
-                    return;
-                }
+            if (!verify.Passed)
+            {
+                Fail(version, verify.Reason, $"{model.Id} failed verification: {verify.Reason} ({verify.Detail})");
+                return;
+            }
 
-                shapes[shape] = entry with { At = Now(), Model = file };
+            foreach (var shape in passed)
+            {
+                shapes[shape.Key] = new UpscaleProbeEntry(true, Now(), Model: file);
             }
         }
 

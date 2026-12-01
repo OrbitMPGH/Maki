@@ -267,6 +267,23 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
     }
 
     [ProbeChildOpenVinoFact]
+    public async Task One_verify_child_checks_every_shape_it_is_given_and_answers_for_each()
+    {
+        using var probe = Probe();
+        int[][] shapes = [[280, 280], [224, 96], [160, 64]];
+        var request = new UpscaleProbeRequest(UpscaleOptions.OpenVinoEngine, "maki-2x", Bundled(UpscaleModelId.Maki2x), 3,
+            Device: "CPU", Kind: UpscaleProbeRequest.VerifyKind, ContextWidth: 280, ContextHeight: 280, Shapes: shapes);
+
+        var result = await probe.RunAsync(request, new Dictionary<string, string> { ["MAKI_PROBE_TEST"] = "1" }, CancellationToken.None);
+
+        output.WriteLine(JsonSerializer.Serialize(result, UpscaleProbe.Json));
+        Assert.True(result.Passed, result.Detail);
+        Assert.Equal(12, result.Output!.Tiles);
+        Assert.Equal(shapes.Select(s => (s[0], s[1])), result.Output.ShapeChecks!.Select(c => (c.Width, c.Height)));
+        Assert.All(result.Output.ShapeChecks!, c => Assert.InRange(c.MaxDifference, 0, UpscaleProbe.GpuLevels));
+    }
+
+    [ProbeChildOpenVinoFact]
     public async Task The_gpu_plan_runs_in_the_probe_on_the_cpu_device_with_two_in_flight()
     {
         using var probe = Probe();

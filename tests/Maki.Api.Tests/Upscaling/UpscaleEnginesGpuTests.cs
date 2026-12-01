@@ -393,12 +393,14 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
 
         Assert.Equal(["27.1.1-igc2.44.1"], _gpuRuntime.Promoted);
         Assert.Equal("intel:27.1.1-igc2.44.1", _gpuRuntime.Current!.Identity);
-        var candidateRuns = _probe.Requests.Where((r, i) => _probe.Environments[i]?["OCL_ICD_VENDORS"].Contains("next", StringComparison.Ordinal) == true)
-            .Select(FakeProbe.KeyOf).ToList();
+        var candidate = _probe.Requests.Where((r, i) => _probe.Environments[i]?["OCL_ICD_VENDORS"].Contains("next", StringComparison.Ordinal) == true)
+            .ToList();
         var (w1, h1) = UpscaleGpu.Shape(Maki, 300, 513);
         var (w2, h2) = UpscaleGpu.Shape(Maki, 784, 1145);
-        Assert.Equal(new[] { "devices", "ovgpu|maki-2x", $"verify|maki-2x|{w1}x{h1}", $"verify|maki-2x|{w2}x{h2}" }.Order(),
-            candidateRuns.Distinct().Order());
+        Assert.Equal(new[] { "devices", "ovgpu|maki-2x", "verify" }.Order(),
+            candidate.Select(r => FakeProbe.KeyOf(r).Split('|')[0] == "verify" ? "verify" : FakeProbe.KeyOf(r)).Order());
+        var verify = Assert.Single(candidate, r => r.Kind == UpscaleProbeRequest.VerifyKind);
+        Assert.Equal(new[] { $"{w1}x{h1}", $"{w2}x{h2}" }.Order(), verify.Shapes!.Select(s => $"{s[0]}x{s[1]}").Order());
 
         // The new runtime keeps what it was probed with, so its first page needs nothing more.
         var view = _state.Gpu("intel:27.1.1-igc2.44.1");
@@ -421,13 +423,50 @@ public sealed class UpscaleEnginesGpuTests : IDisposable
         await WaitFor(() => expected.All(_state.Gpu(Identity).Shapes.ContainsKey));
         Assert.All(expected, key => Assert.True(_state.Gpu(Identity).Shapes[key].Ok));
         var verifies = _probe.Requests.Where(r => r.Kind == UpscaleProbeRequest.VerifyKind).ToList();
-        Assert.Equal(expected.Count - 1, verifies.Count);
-        Assert.Equal(verifies.Count, verifies.Select(FakeProbe.KeyOf).Distinct().Count());
+        var checkedShapes = verifies.SelectMany(r => r.Shapes ?? [[r.ContextWidth, r.ContextHeight]]).Select(s => $"{s[0]}x{s[1]}").ToList();
+        Assert.Equal(expected.Count - 1, checkedShapes.Count);
+        Assert.Equal(checkedShapes.Count, checkedShapes.Distinct().Count());
+        Assert.All(verifies, r => Assert.True(r.Shapes is null || r.Shapes.Count <= UpscaleGpu.PrewarmBatch));
         Assert.All(verifies, r => Assert.Equal(2, r.Threads));
 
         // A page of any size now takes the GPU at once.
         Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 720, height: 52).Kind);
         Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 720, height: 4111).Kind);
+    }
+
+    [Fact]
+    public async Task The_engine_probe_that_passes_checks_every_shape_at_once_in_one_child()
+    {
+        Listed();
+        var (engines, gpu) = New();
+
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, Choose(engines).Kind);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var verify = Assert.Single(_probe.Requests, r => r.Kind == UpscaleProbeRequest.VerifyKind);
+        Assert.Equal(UpscaleGpu.PrewarmShapes().Select(s => $"{s.Width}x{s.Height}"), verify.Shapes!.Select(s => $"{s[0]}x{s[1]}"));
+        Assert.Equal(80, verify.ExpectedSeconds);
+        Assert.All(UpscaleGpu.PrewarmShapes(),
+            s => Assert.True(_state.Gpu(Identity).Shapes[UpscaleGpu.ShapeKey(Key, UpscaleModelId.Maki2x, s.Width, s.Height)].Ok));
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 720, height: 52).Kind);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 1080, height: 1500).Kind);
+    }
+
+    [Fact]
+    public async Task A_shape_the_batch_finds_wrong_runs_on_the_cpu_and_the_rest_on_the_gpu()
+    {
+        Listed();
+        _probe.WrongShapes.Add("280x96");
+        var (engines, gpu) = New();
+
+        Choose(engines);
+        await gpu.Probing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var view = _state.Gpu(Identity);
+        Assert.Equal(UpscaleProbe.WrongOutput, view.Shapes[UpscaleGpu.ShapeKey(Key, UpscaleModelId.Maki2x, 280, 96)].Reason);
+        Assert.False(view.Unusable.ContainsKey(Key));
+        Assert.Equal(UpscaleEngineKind.OnnxCpu, Choose(engines, width: 720, height: 52).Kind);
+        Assert.Equal(UpscaleEngineKind.OpenVinoGpu, Choose(engines, width: 720, height: 1500).Kind);
     }
 
     [Fact]

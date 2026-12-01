@@ -502,6 +502,12 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
         var view = _state.GpuIfCurrent(Identity);
         Assert.False(view.Unusable.ContainsKey(key));
         Assert.True(view.Probes[UpscaleGpu.ProbeKey(key, UpscaleModelId.SpanS)].Ok);
+        // Setup checks the sample page's shape first and every other shape a page could take in the same child.
+        var verify = Assert.Single(_probe.Requests, r => r.Kind == UpscaleProbeRequest.VerifyKind);
+        var sample = UpscaleGpu.Shape(_catalog.Get(UpscaleModelId.SpanS), 300, 513);
+        Assert.Equal($"{sample.Width}x{sample.Height}", $"{verify.Shapes![0][0]}x{verify.Shapes[0][1]}");
+        Assert.All(UpscaleGpu.PrewarmShapes(),
+            s => Assert.True(view.Shapes[UpscaleGpu.ShapeKey(key, UpscaleModelId.SpanS, s.Width, s.Height)].Ok));
     }
 
     [Fact]
