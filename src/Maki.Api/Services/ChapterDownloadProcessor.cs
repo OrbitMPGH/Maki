@@ -63,7 +63,7 @@ public class ChapterDownloadProcessor(
     public const string EarlyAccessKey = "error.download.earlyAccess";
 
     public Task<DownloadOutcome> ProcessAsync(int queueItemId, CancellationToken ct) =>
-        ProcessAsync(queueItemId, [], ct, null);
+        ProcessAsync(queueItemId, [], ct, null, null);
 
     /// <param name="triedMappingIds">
     /// Mappings this item has already 404'd on during this dispatch. The fallback below re-enters
@@ -79,8 +79,12 @@ public class ChapterDownloadProcessor(
     /// Where the item waits if it has to: the first mapping that said the chapter is early access in this
     /// dispatch, and the soonest unlock any of them gave. Set once a lock moved the item to another source.
     /// </param>
+    /// <param name="ghostDetail">
+    /// Set once a placeholder moved the item to another source: its detail, so a fallback that turns out
+    /// not to list the chapter fails with the placeholder's reason rather than hiding it.
+    /// </param>
     private async Task<DownloadOutcome> ProcessAsync(
-        int queueItemId, List<int> triedMappingIds, CancellationToken ct, EarlyAccessHold? hold)
+        int queueItemId, List<int> triedMappingIds, CancellationToken ct, EarlyAccessHold? hold, string? ghostDetail)
     {
         var item = await db.DownloadQueue
             .Include(q => q.SourceMapping)
@@ -244,7 +248,7 @@ public class ChapterDownloadProcessor(
 
                 item.PagesTotal = pageCount;
                 await SetStatusAsync(item, QueueStatus.Downloading, ct);
-                var soleSource = !await ListedElsewhereAsync(chapter.Id, mapping.Id, disabledSources, ct);
+                var soleSource = !await ListedElsewhereAsync(chapter.Id, [.. triedMappingIds, mapping.Id], disabledSources, ct);
 
                 if (PageCacheManifest.Prepare(workingDir, PageCacheManifest.Key(mapping.Id,
                         parts.Count > 0 ? string.Join("+", parts.Select(p => p.SourceChapterId)) : sourceChapterId, pageCount)))
@@ -522,7 +526,7 @@ public class ChapterDownloadProcessor(
             {
                 logger.LogInformation("Queue item {Id} is early access on {Locked}, trying {Source} instead",
                     item.Id, usedMapping?.SourceName ?? "?", other.SourceName);
-                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
             }
 
             await LockedAsync(item, chapter, series, hold, ct);
@@ -537,7 +541,7 @@ public class ChapterDownloadProcessor(
             {
                 logger.LogWarning("Queue item {Id}: {Source} serves an error page for every page ({Detail}), trying {Next} instead",
                     item.Id, usedMapping?.SourceName ?? "?", ghost.Message, next.SourceName);
-                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghost.Message);
             }
 
             logger.LogWarning("Queue item {Id}: {Source} serves an error page for every page ({Detail})",
@@ -578,7 +582,7 @@ public class ChapterDownloadProcessor(
                 return DownloadOutcome.Settled;
             }
 
-            return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+            return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
         }
         catch (ChapterRequiresPurchaseException ex)
         {
@@ -588,7 +592,7 @@ public class ChapterDownloadProcessor(
             if (item.HealthOperationId == null && item.PreferredMappingId == null && item.UpgradeInfoJson == null &&
                 await FailOverAsync(item, chapter, usedMapping, triedMappingIds, workingDir, ct) is not null)
             {
-                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
             }
 
             if (hold is not null)
@@ -604,6 +608,11 @@ public class ChapterDownloadProcessor(
         {
             logger.LogError(ex, "Download failed for queue item {Id}", item.Id);
             var (key, detail) = DownloadFailureReason.Classify(ex);
+            if (ex is ChapterUnavailableException && ghostDetail is not null)
+            {
+                (key, detail) = (DownloadFailureReason.GhostChapter, ghostDetail);
+            }
+
             if (SourceFailover.CountsAgainstSource(key))
             {
                 BlameSource(item, usedMapping, key);
@@ -617,7 +626,7 @@ public class ChapterDownloadProcessor(
                     item.Id, item.RetryCount + 1, failedOverTo.SourceName);
                 item.RetryCount++;
                 await db.SaveChangesAsync(ct);
-                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
             }
 
             // The row only came here because its own source said early access, so it goes back to wait
@@ -648,11 +657,11 @@ public class ChapterDownloadProcessor(
         (await PageConversionOptions.ReadAsync(db, ct)).Active is not null;
 
     /// <summary>
-    /// Whether another enabled source lists the chapter. A placeholder only that source lists is told
-    /// apart on fewer pages (<see cref="GhostChapter.MinPagesSoleSource"/>).
+    /// Whether an enabled source this dispatch has not tried lists the chapter. A placeholder only the
+    /// current source lists is told apart on fewer pages (<see cref="GhostChapter.MinPagesSoleSource"/>).
     /// </summary>
-    private Task<bool> ListedElsewhereAsync(int chapterId, int mappingId, List<string> disabledSources, CancellationToken ct) =>
-        db.ChapterSourceLinks.AnyAsync(l => l.ChapterId == chapterId && l.SourceMappingId != mappingId &&
+    private Task<bool> ListedElsewhereAsync(int chapterId, List<int> excludedMappingIds, List<string> disabledSources, CancellationToken ct) =>
+        db.ChapterSourceLinks.AnyAsync(l => l.ChapterId == chapterId && !excludedMappingIds.Contains(l.SourceMappingId) &&
                                             l.SourceMapping!.Enabled && !disabledSources.Contains(l.SourceMapping.SourceName), ct);
 
     /// <summary>

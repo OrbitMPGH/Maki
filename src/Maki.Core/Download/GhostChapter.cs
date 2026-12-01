@@ -16,15 +16,26 @@ public static class GhostChapter
 
     public const int MinFailures = 3;
 
-    /// <summary>Failed pages needed: half the chapter, and never fewer than <see cref="MinFailures"/>.</summary>
-    public static int FailuresNeeded(int pageCount) => Math.Max(MinFailures, pageCount / 2);
+    /// <summary>
+    /// AIO asks for half the chapter, but it fetches every page anyway. Here each failure past the first
+    /// pass is a request made only to tell, so the count stops growing at this many identical answers.
+    /// </summary>
+    public const int MaxFailures = 8;
+
+    /// <summary>Failed pages needed: half the chapter, at least <see cref="MinFailures"/> and at most <see cref="MaxFailures"/>.</summary>
+    public static int FailuresNeeded(int pageCount) => Math.Clamp(pageCount / 2, MinFailures, MaxFailures);
 
     public static int MinPagesFor(bool soleSource) => soleSource ? MinPagesSoleSource : MinPages;
 
     /// <summary>
-    /// True when no page arrived, enough pages failed, and every failure is one 4xx status with one body
-    /// size. A 5xx, a timeout or an unknown body size never matches, so a host that is down is not
-    /// mistaken for a chapter that is missing.
+    /// A status a placeholder can answer with. A 404 has its own failover, 408 is a timeout and 429 a
+    /// rate limit, and a 5xx is a host that is down; none of them say the chapter is missing.
+    /// </summary>
+    public static bool IsEligibleStatus(int status) => status is >= 400 and < 500 and not 404 and not 408 and not 429;
+
+    /// <summary>
+    /// True when no page arrived, enough pages failed, and every failure is one eligible status with one
+    /// known body size.
     /// </summary>
     public static bool Matches(int pagesOk, int pageCount, IReadOnlyCollection<PageFailure> failures, bool soleSource)
     {
@@ -37,20 +48,59 @@ public static class GhostChapter
         return IsCandidate(first) && failures.All(f => f == first);
     }
 
-    internal static bool IsCandidate(PageFailure failure) =>
-        failure.Status is >= 400 and < 500 && failure.BodySize is not null;
+    internal static bool IsCandidate(PageFailure failure) => IsEligibleStatus(failure.Status) && failure.BodySize is not null;
 }
 
-/// <summary>An error answer to one page request: its status and the length of its body (null when unknown).</summary>
+/// <summary>An error answer to one page request: its status and the length of its body (null when unknown or not read).</summary>
 public readonly record struct PageFailure(int Status, long? BodySize);
 
 /// <summary>Asks <see cref="PageDownloader"/> to check a failing chapter for the <see cref="GhostChapter"/> shape.</summary>
-/// <param name="SoleSource">No other enabled source lists the chapter.</param>
+/// <param name="SoleSource">No other enabled source, apart from ones this download already left, lists the chapter.</param>
 public sealed record GhostChapterCheck(bool SoleSource);
 
 /// <summary>Every page tried answered with the same 4xx error page (<see cref="GhostChapter"/>).</summary>
 public sealed class GhostChapterException(PageFailure signature, int failedPages, int pageCount, Exception inner)
-    : Exception($"HTTP {signature.Status}, {signature.BodySize} bytes, on {failedPages} of {pageCount} pages", inner)
+    : Exception($"HTTP {signature.Status}, {signature.BodySize} B, {failedPages}/{pageCount}", inner)
 {
     public PageFailure Signature { get; } = signature;
+}
+
+/// <summary>
+/// How many extra page requests the ghost check may make per source. A source that blocks every image
+/// (a Cloudflare 1020 page, a hotlink block) answers every page of every chapter with the same 4xx, so
+/// each failing chapter would be probed in turn. Once a source has spent its budget, its chapters fail
+/// the old way until the window passes.
+/// </summary>
+public sealed class GhostProbeBudget(TimeProvider time, int requestsPerWindow = GhostProbeBudget.RequestsPerWindow, TimeSpan? window = null)
+{
+    /// <summary>Five chapters' worth of full probes.</summary>
+    public const int RequestsPerWindow = 5 * GhostChapter.MaxFailures;
+
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
+
+    private readonly TimeSpan _window = window ?? Window;
+    private readonly Dictionary<string, (DateTimeOffset Start, int Used)> _spent = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _lock = new();
+
+    /// <summary>Takes one request from the source's budget, or false when it is spent for this window.</summary>
+    public bool TryTake(string sourceName)
+    {
+        var now = time.GetUtcNow();
+        lock (_lock)
+        {
+            if (!_spent.TryGetValue(sourceName, out var entry) || now - entry.Start >= _window)
+            {
+                entry = (now, 0);
+            }
+
+            if (entry.Used >= requestsPerWindow)
+            {
+                _spent[sourceName] = entry;
+                return false;
+            }
+
+            _spent[sourceName] = (entry.Start, entry.Used + 1);
+            return true;
+        }
+    }
 }

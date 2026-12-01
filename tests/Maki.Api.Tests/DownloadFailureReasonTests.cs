@@ -21,7 +21,7 @@ public class DownloadFailureReasonTests
     [Fact]
     public void A_placeholder_chapter_is_its_own_reason_and_names_the_error_page() =>
         Assert.Equal(
-            (DownloadFailureReason.GhostChapter, "HTTP 403, 5051 bytes, on 10 of 20 pages"),
+            (DownloadFailureReason.GhostChapter, "HTTP 403, 5051 B, 10/20"),
             DownloadFailureReason.Classify(new Maki.Core.Download.GhostChapterException(
                 new Maki.Core.Download.PageFailure(403, 5051), 10, 20,
                 new HttpRequestException("boom", null, HttpStatusCode.Forbidden))));

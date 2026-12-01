@@ -17,7 +17,8 @@ public class PageDownloader(
     IDownloadCooldown cooldown,
     TimeProvider time,
     ILogger<PageDownloader> logger,
-    ISourceProxyResolver? proxies = null)
+    ISourceProxyResolver? proxies = null,
+    GhostProbeBudget? probeBudget = null)
 {
     public const string HttpClientName = "pages";
     private const int MaxParallelPerChapter = 4;
@@ -28,7 +29,9 @@ public class PageDownloader(
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
 
     private const int MaxErrorBodyBytes = 256 * 1024;
-    private static readonly TimeSpan ErrorBodyTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan ErrorBodyTimeout = TimeSpan.FromSeconds(5);
+
+    private readonly GhostProbeBudget _probeBudget = probeBudget ?? new GhostProbeBudget(time);
 
     /// <param name="sourceName">The cooldown key.</param>
     /// <param name="pageClient">
@@ -52,7 +55,10 @@ public class PageDownloader(
 
         var results = new string[pages.Pages.Count];
         var done = 0;
-        var failures = ghostCheck is null ? null : new ConcurrentDictionary<int, PageFailure>();
+        // Only a chapter big enough to qualify records its failures, so no other error body is ever read.
+        var failures = ghostCheck is not null && pages.Pages.Count >= GhostChapter.MinPagesFor(ghostCheck.SoleSource)
+            ? new ConcurrentDictionary<int, PageFailure>()
+            : null;
 
         try
         {
@@ -77,11 +83,19 @@ public class PageDownloader(
                 });
         }
         catch (HttpRequestException first) when (ghostCheck is not null && failures is not null &&
-                                                 MayBeGhost(first, Volatile.Read(ref done), pages.Pages.Count, failures, ghostCheck))
+                                                 MayBeGhost(first, Volatile.Read(ref done), failures))
         {
+            // The parallel pass stops before the later pages, so a page an earlier attempt saved is only
+            // seen here. Any page that arrived means the chapter is real, and failing over would delete it.
+            if (AnyPageOnDisk(pages, workingDir))
+            {
+                throw;
+            }
+
             await GatherGhostEvidenceAsync(client, pageClient, pages, sourceName, route, workingDir, failures, ct);
             var signature = failures.Values.First();
-            if (GhostChapter.Matches(Volatile.Read(ref done), pages.Pages.Count, [.. failures.Values], ghostCheck.SoleSource))
+            if (!AnyPageOnDisk(pages, workingDir) &&
+                GhostChapter.Matches(Volatile.Read(ref done), pages.Pages.Count, [.. failures.Values], ghostCheck.SoleSource))
             {
                 logger.LogInformation(
                     "Every page of a {Source} chapter tried answered HTTP {Status} with {Size} bytes: a placeholder",
@@ -99,14 +113,12 @@ public class PageDownloader(
         failures is null ? null : failure => failures[index] = failure;
 
     /// <summary>
-    /// Whether a chapter that just failed could be a ghost: nothing arrived, the chapter is big enough, and
-    /// every error so far is the same 4xx page. A 404 already fails over at once, so it is left to that path.
+    /// Whether a chapter that just failed could be a ghost: nothing arrived in this pass, and every error so
+    /// far is the same page with a status a placeholder answers with (<see cref="GhostChapter.IsEligibleStatus"/>).
     /// </summary>
-    private static bool MayBeGhost(
-        HttpRequestException first, int done, int pageCount, ConcurrentDictionary<int, PageFailure> failures, GhostChapterCheck check)
+    private static bool MayBeGhost(HttpRequestException first, int done, ConcurrentDictionary<int, PageFailure> failures)
     {
-        if (first.StatusCode is not { } status || status == HttpStatusCode.NotFound || (int)status is < 400 or >= 500 ||
-            done != 0 || pageCount < GhostChapter.MinPagesFor(check.SoleSource) || failures.IsEmpty)
+        if (first.StatusCode is not { } status || !GhostChapter.IsEligibleStatus((int)status) || done != 0 || failures.IsEmpty)
         {
             return false;
         }
@@ -115,11 +127,16 @@ public class PageDownloader(
         return GhostChapter.IsCandidate(signature) && failures.Values.All(f => f == signature);
     }
 
+    private static bool AnyPageOnDisk(ChapterPages pages, string workingDir) =>
+        Enumerable.Range(0, pages.Pages.Count)
+            .Any(i => File.Exists(Path.Combine(workingDir, $"{i:000}{ExtensionFor(pages.Pages[i].Url)}")));
+
     /// <summary>
     /// The parallel pass stops at the first failed page, so it seldom sees enough of them to tell. Further
     /// pages are asked for one at a time, from the end of the chapter and through the source's cooldown,
     /// until there are enough identical failures or a page breaks the pattern. A real chapter with one bad
-    /// page costs one extra request; a placeholder costs at most half its pages in small error answers.
+    /// page costs one extra request; a placeholder at most <see cref="GhostChapter.MaxFailures"/>, and each
+    /// request comes out of the source's <see cref="GhostProbeBudget"/>.
     /// </summary>
     private async Task GatherGhostEvidenceAsync(
         HttpClient client, IPageClientSource? pageClient, ChapterPages pages, string sourceName, ProxyRoute route,
@@ -127,7 +144,8 @@ public class PageDownloader(
     {
         var signature = failures.Values.First();
         var needed = GhostChapter.FailuresNeeded(pages.Pages.Count);
-        for (var i = pages.Pages.Count - 1; i >= 0 && failures.Count < needed; i--)
+        var probes = 0;
+        for (var i = pages.Pages.Count - 1; i >= 0 && failures.Count < needed && probes < GhostChapter.MaxFailures; i--)
         {
             if (failures.ContainsKey(i))
             {
@@ -141,6 +159,13 @@ public class PageDownloader(
                 return;
             }
 
+            if (!_probeBudget.TryTake(sourceName))
+            {
+                logger.LogDebug("Ghost chapter check for {Source} skipped: its probe budget is spent for now", sourceName);
+                return;
+            }
+
+            probes++;
             try
             {
                 await DownloadPageAsync(client, pageClient, page, sourceName, route, target, ct, Recorder(failures, i));
@@ -149,7 +174,9 @@ public class PageDownloader(
             catch (HttpRequestException) when (failures.TryGetValue(i, out var failure) && failure == signature)
             {
             }
-            catch (Exception ex) when (ex is not OperationCanceledException and not RateLimitException)
+            // HttpClient.Timeout surfaces as a TaskCanceledException with ct untouched: that ends the probe
+            // like any other page that breaks the pattern, and the first error stands.
+            catch (Exception ex) when ((ex is not OperationCanceledException || !ct.IsCancellationRequested) && ex is not RateLimitException)
             {
                 return;
             }
@@ -210,7 +237,15 @@ public class PageDownloader(
 
             if (!response.IsSuccessStatusCode && onFailure is not null)
             {
-                onFailure(new PageFailure((int)response.StatusCode, await ErrorBodySizeAsync(response.Content, ct)));
+                // Only a status that can make a ghost is worth waiting on its body; any other is recorded
+                // without one, which is enough to break the pattern.
+                var status = (int)response.StatusCode;
+                var size = GhostChapter.IsEligibleStatus(status) ? await ErrorBodySizeAsync(response.Content, ct) : null;
+                // A read the chapter's own cancellation cut short says nothing about the page.
+                if (!ct.IsCancellationRequested)
+                {
+                    onFailure(new PageFailure(status, size));
+                }
             }
 
             response.EnsureSuccessStatusCode();
@@ -253,8 +288,7 @@ public class PageDownloader(
 
             return total;
         }
-        catch (Exception ex) when (ex is IOException or HttpRequestException ||
-                                   (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is IOException or HttpRequestException or OperationCanceledException)
         {
             return null;
         }

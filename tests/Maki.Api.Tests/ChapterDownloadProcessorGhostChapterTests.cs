@@ -76,11 +76,45 @@ public class ChapterDownloadProcessorGhostChapterTests : IDisposable
         Assert.Equal(_world.AggMappingId, row.SourceMappingId);
         Assert.Equal(0, row.RetryCount);
         Assert.Equal(1, _aggregatorCalls);
-        Assert.InRange(_official.Requests, 10, 14);
+        Assert.InRange(_official.Requests, Maki.Core.Download.GhostChapter.MaxFailures, Maki.Core.Download.GhostChapter.MaxFailures + 4);
 
         var failure = Assert.Single(check.SourceFailures);
         Assert.Equal(_world.OfficialMappingId, failure.SourceMappingId);
         Assert.Equal(DownloadFailureReason.GhostChapter, failure.ErrorKey);
+    }
+
+    [Fact]
+    public async Task A_source_this_download_already_left_does_not_count_as_listing_the_chapter()
+    {
+        // The fallback has only three pages: enough for a placeholder only when no other source lists the
+        // chapter, and the placeholder it just left must not count as one that does.
+        _world.AggPages = UpgradeWorld.UrlPages(3);
+        var id = Enqueue();
+
+        await _world.ProcessAsync(id);
+
+        using var check = _world.Db.NewContext();
+        var row = check.DownloadQueue.Single(q => q.Id == id);
+        Assert.Equal(QueueStatus.Failed, row.Status);
+        Assert.Equal(DownloadFailureReason.GhostChapter, row.ErrorKey);
+        Assert.Equal(_world.AggMappingId, row.SourceMappingId);
+        Assert.Equal(2, check.SourceFailures.Count(f => f.ErrorKey == DownloadFailureReason.GhostChapter));
+    }
+
+    [Fact]
+    public async Task A_fallback_that_does_not_list_the_chapter_keeps_the_placeholder_reason()
+    {
+        _world.AggListing = _ => [];
+        var id = Enqueue();
+
+        await _world.ProcessAsync(id);
+
+        using var check = _world.Db.NewContext();
+        var row = check.DownloadQueue.Single(q => q.Id == id);
+        Assert.Equal(QueueStatus.Failed, row.Status);
+        Assert.Equal(DownloadFailureReason.GhostChapter, row.ErrorKey);
+        Assert.StartsWith("HTTP 403, 5051 B, ", row.ErrorMessage);
+        Assert.Equal(0, _aggregatorCalls);
     }
 
     [Fact]
