@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Maki.Data.Migrations
 {
     [DbContext(typeof(MakiDbContext))]
-    [Migration("20261201002039_UpscaleFactor")]
+    [Migration("20261201024338_UpscaleFactor")]
     partial class UpscaleFactor
     {
         /// <inheritdoc />
@@ -407,6 +407,9 @@ namespace Maki.Data.Migrations
 
                     b.Property<bool>("Trusted")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpscaleCheckedAtUtc")
+                        .HasColumnType("TEXT");
 
                     b.Property<double?>("UpscaleFactor")
                         .HasColumnType("REAL");

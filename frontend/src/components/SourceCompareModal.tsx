@@ -165,7 +165,14 @@ export function SourceCompareModal({
   }, [snapshot, order.length])
 
   const signed = (n: number) => (n > 0 ? `+${i18n.number(n)}` : i18n.number(n))
-  const upscaledNote = (from: number) => t`The pages look upscaled from about ${from}px, so resolution is scored at that width.`
+  const upscaledNote = (width: number) => {
+    const from = i18n.number(width)
+    return t`The pages look enlarged from pages about ${from}px wide.`
+  }
+  const upscaledScoring = (width: number) => {
+    const from = i18n.number(width)
+    return t`Resolution is scored at about ${from}px, the width the pages were enlarged from.`
+  }
   const breakdown = (
     score: number,
     resolutionPoints: number,
@@ -181,7 +188,7 @@ export function SourceCompareModal({
       const bpp = i18n.number(bitsPerPixel, { maximumFractionDigits: 2 })
       parts.push(t`${bpp} bits per pixel, JPG equivalent.`)
     }
-    if (upscaledFrom != null) parts.push(upscaledNote(upscaledFrom))
+    if (upscaledFrom != null) parts.push(upscaledScoring(upscaledFrom))
     return parts.join(' ')
   }
   const scoreBreakdown = (q: ComparePanelQualityDto) =>

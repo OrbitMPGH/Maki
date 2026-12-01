@@ -64,9 +64,7 @@ public static class SourceCompareQuality
         var fileName = file is null ? string.Empty : Path.GetFileName(file.RelativePath);
         var currentCandidate = file is null || evaluator is null ? null : evaluator.CandidateFor(file, language);
         var currentBitsPerPixel = currentCandidate is null ? null : MeasuredQuality.BitsPerPixel(currentCandidate);
-        var currentUpscaledFrom = currentCandidate is not null && MeasuredQuality.IsUpscaled(currentCandidate)
-            ? MeasuredQuality.EffectiveWidth(currentCandidate)
-            : null;
+        var currentUpscaledFrom = UpscaledFrom(file?.MedianWidth, file?.UpscaleFactor);
         var currentTier = file is null ? null : QualityNames.Tier(file.Tier);
 
         return snapshot with { Panels = [.. snapshot.Panels.Select(p => p with { Quality = Panel(p) })] };
@@ -83,12 +81,14 @@ public static class SourceCompareQuality
             var (height, format, size) = Sample(panel);
             var upscaleFactor = UpscaleDetector.Combine(
                 [.. panel.Pages.Select(p => p?.Falloff).OfType<double>()], width);
+            var upscaledFrom = UpscaledFrom(width, upscaleFactor);
             var source = registry.Find(panel.SourceName);
             if (evaluator is null)
             {
                 var tier = QualityTierResolver.Resolve(source?.Kind, null, fileName, isVolume: false);
                 return new ComparePanelQuality(QualityNames.Tier(tier), 0, [], false, NoProfile, width, panel.PageCount,
-                    currentTier, null, file?.MedianWidth);
+                    currentTier, null, file?.MedianWidth,
+                    UpscaledFromWidth: upscaledFrom, CurrentUpscaledFromWidth: currentUpscaledFrom);
             }
 
             var group = chapter?.SourceLinks.FirstOrDefault(l => l.SourceMappingId == panel.MappingId)?.Group
@@ -118,7 +118,7 @@ public static class SourceCompareQuality
                 isUpgrade, reason, width, panel.PageCount, currentTier, current?.Score.Score, file?.MedianWidth,
                 score.ResolutionPoints, score.CompressionPoints, Round(MeasuredQuality.BitsPerPixel(candidate)),
                 current?.Score.ResolutionPoints, current?.Score.CompressionPoints, Round(currentBitsPerPixel),
-                MeasuredQuality.IsUpscaled(candidate) ? MeasuredQuality.EffectiveWidth(candidate) : null,
+                upscaledFrom,
                 currentUpscaledFrom);
         }
     }
@@ -140,6 +140,10 @@ public static class SourceCompareQuality
         return (ChapterFileMeasurer.Median([.. measured.Select(p => p.Height!.Value)]), format,
             measured.Sum(p => p.Bytes) / measured.Count * pages);
     }
+
+    /// <summary>The width an upscaled copy was made from; null for a copy with no upscaled verdict. Needs no profile.</summary>
+    private static int? UpscaledFrom(int? width, double? upscaleFactor) =>
+        upscaleFactor is > UpscaleDetector.Native ? MeasuredQuality.EffectiveWidth(width, upscaleFactor) : null;
 
     private static double? Round(double? value) => value is { } v ? Math.Round(v, 2) : null;
 

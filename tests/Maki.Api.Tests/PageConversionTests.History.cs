@@ -391,6 +391,12 @@ public sealed partial class PageConversionTests
         var converted = Row(fileId);
         await _world.Archives.GetAsync(fileId, converted.Size, path);
         var loads = _world.Archives.Loads;
+        using (var seed = _world.Db.NewContext())
+        {
+            // The upscale check skipped the converted copy without a verdict.
+            seed.ChapterFiles.Single(f => f.Id == fileId).UpscaleCheckedAtUtc = DateTime.UtcNow;
+            seed.SaveChanges();
+        }
 
         using var db = _world.Db.NewContext();
         var (undo, kavita, _) = Undo(db);
@@ -404,6 +410,8 @@ public sealed partial class PageConversionTests
         Assert.Equal(PlanAction.UndoneName, row.CheckedWith);
         Assert.NotNull(row.ConversionCheckedAtUtc);
         Assert.Equal(before.MeasuredAtUtc, row.MeasuredAtUtc);
+        // The original bytes are back and were never checked as such.
+        Assert.Null(row.UpscaleCheckedAtUtc);
         var history = History(fileId);
         Assert.NotNull(history.UndoneAtUtc);
         Assert.Equal((null, null), (history.TrashPath, history.TrashBytes));

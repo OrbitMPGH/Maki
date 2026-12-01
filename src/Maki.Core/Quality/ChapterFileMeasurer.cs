@@ -29,8 +29,7 @@ public static class ChapterFileMeasurer
     private static readonly ChapterFileMeasurement Unreadable = new(0, null, null, "unknown");
 
     /// <summary>Measures pages already read into memory, e.g. by a probe.</summary>
-    /// <param name="checkUpscale">Also decode a few pages for <see cref="UpscaleDetector"/>.</param>
-    public static ChapterFileMeasurement Measure(IReadOnlyList<(string Name, byte[] Bytes)> pages, bool checkUpscale = false)
+    public static ChapterFileMeasurement Measure(IReadOnlyList<(string Name, byte[] Bytes)> pages)
     {
         var tally = new Tally();
         foreach (var (name, bytes) in pages)
@@ -38,15 +37,16 @@ public static class ChapterFileMeasurer
             tally.Add(name, bytes, bytes.Length);
         }
 
-        var result = tally.Result(pages.Count);
-        return checkUpscale
-            ? result with
-            {
-                UpscaleFactor = UpscaleDetector.FactorOf(
-                    UpscaleSample(pages.Count).Select(i => pages[i].Bytes), result.MedianWidth)
-            }
-            : result;
+        return tally.Result(pages.Count);
     }
+
+    /// <summary>
+    /// <see cref="UpscaleDetector"/>'s verdict on pages already in memory, from the same
+    /// <see cref="UpscaleSample"/> an archive check reads. Null for a narrow copy, before anything decodes.
+    /// </summary>
+    public static Task<double?> UpscaleFactorOfPagesAsync(IReadOnlyList<(string Name, byte[] Bytes)> pages,
+        int? medianWidth, CancellationToken ct) =>
+        UpscaleDetector.FactorOfAsync(UpscaleSample(pages.Count).Select(i => pages[i].Bytes), medianWidth, ct);
 
     /// <summary>
     /// Which pages <see cref="UpscaleDetector"/> decodes: spread over the middle of the chapter, away
@@ -159,9 +159,7 @@ public static class ChapterFileMeasurer
     /// measurement rather than throwing. Only the first <see cref="HeaderBytes"/> of each page are
     /// read, so measuring every page of a large archive stays cheap.
     /// </summary>
-    /// <param name="checkUpscale">Also read a few whole pages for <see cref="UpscaleDetector"/>.</param>
-    public static ChapterFileMeasurement MeasureArchive(string path, int sampleSize, CancellationToken ct,
-        bool checkUpscale = false)
+    public static ChapterFileMeasurement MeasureArchive(string path, int sampleSize, CancellationToken ct)
     {
         if (ComicFile.IsPdf(path))
         {
@@ -216,10 +214,7 @@ public static class ChapterFileMeasurer
                 tally.Add(name, buffer, length);
             }
 
-            var result = tally.Result(pageNames.Count);
-            return checkUpscale
-                ? result with { UpscaleFactor = UpscaleFactorOf(archive, pageNames, result.MedianWidth, ct) }
-                : result;
+            return tally.Result(pageNames.Count);
         }
         finally
         {
@@ -228,15 +223,18 @@ public static class ChapterFileMeasurer
     }
 
     /// <summary>
-    /// Only the <see cref="UpscaleDetector"/> check, for a file measured before it existed. Null when
-    /// no page could be read; a PDF or an unknown extension is never checked and reads as native.
-    /// The same IO exceptions as <see cref="MeasureArchive"/> propagate.
+    /// <see cref="UpscaleDetector"/>'s verdict on an archive whose median page width is
+    /// <paramref name="medianWidth"/>. Null, without opening the file, for a copy narrower than
+    /// <see cref="UpscaleDetector.MinWidth"/> or one that is not a zip (a PDF); null too when no sampled
+    /// page could be read. Pages are read one at a time and dropped once analysed, and an entry over
+    /// <see cref="UpscaleDetector.MaxPageBytes"/> is skipped unread. The same IO exceptions as
+    /// <see cref="MeasureArchive"/> propagate.
     /// </summary>
-    public static double? UpscaleFactorOfArchive(string path, int? medianWidth, CancellationToken ct)
+    public static async Task<double?> UpscaleFactorOfArchiveAsync(string path, int? medianWidth, CancellationToken ct)
     {
-        if (!ArchiveExtensions.Contains(Path.GetExtension(path)))
+        if (!UpscaleDetector.Judges(medianWidth) || !ArchiveExtensions.Contains(Path.GetExtension(path)))
         {
-            return UpscaleDetector.Native;
+            return null;
         }
 
         ZipArchive archive;
@@ -251,21 +249,32 @@ public static class ChapterFileMeasurer
 
         using (archive)
         {
-            return UpscaleFactorOf(archive, CbzReader.PageNames(archive), medianWidth, ct);
+            var pageNames = CbzReader.PageNames(archive);
+            return await UpscaleDetector.FactorOfAsync(SampledPages(archive, pageNames, ct), medianWidth, ct);
         }
     }
 
-    private static double? UpscaleFactorOf(ZipArchive archive, List<string> pageNames, int? medianWidth, CancellationToken ct)
+    private static IEnumerable<byte[]> SampledPages(ZipArchive archive, List<string> pageNames, CancellationToken ct)
     {
-        var pages = new List<byte[]>();
         foreach (var index in UpscaleSample(pageNames.Count))
         {
             ct.ThrowIfCancellationRequested();
-            using var entry = CbzReader.ReadEntry(archive, pageNames[index]);
-            if (entry is not null) pages.Add(entry.ToArray());
-        }
+            if (archive.GetEntry(pageNames[index]) is not { } entry || entry.Length > UpscaleDetector.MaxPageBytes)
+            {
+                continue;
+            }
 
-        return UpscaleDetector.FactorOf(pages, medianWidth, ct);
+            byte[]? bytes;
+            using (var stream = CbzReader.ReadEntry(archive, pageNames[index]))
+            {
+                bytes = stream?.ToArray();
+            }
+
+            if (bytes is not null)
+            {
+                yield return bytes;
+            }
+        }
     }
 
     /// <summary>Every page name when there are fewer than <paramref name="sampleSize"/> or it is not positive.</summary>

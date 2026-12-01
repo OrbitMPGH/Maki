@@ -83,6 +83,31 @@ public class SourceCompareQualityTests : IDisposable
     }
 
     [Fact]
+    public async Task Upscaled_pages_are_reported_without_a_profile_too()
+    {
+        _world.Seed(series: s => s.UpgradeProfileId = null);
+        _world.Chapter(1);
+        var soft = UpscaleDetector.FalloffThreshold / 2;
+        var snapshot = Snapshot();
+        snapshot = snapshot with
+        {
+            Panels =
+            [
+                snapshot.Panels[0] with
+                {
+                    Pages = [new ComparePage("a", 1600, 2400, 10, "jpg", soft), null, new ComparePage("b", 1600, 2400, 10, "jpg", soft)]
+                },
+                snapshot.Panels[1]
+            ]
+        };
+
+        var official = (await FillAsync(snapshot)).Panels[0].Quality!;
+
+        Assert.Equal(SourceCompareQuality.NoProfile, official.Reason);
+        Assert.Equal(800, official.UpscaledFromWidth);
+    }
+
+    [Fact]
     public async Task A_panel_that_would_not_win_carries_the_reason()
     {
         _world.Seed();
@@ -173,5 +198,18 @@ public class SourceCompareQualityTests : IDisposable
 
         Assert.False(official.IsUpgrade);
         Assert.Equal(UpgradeReasons.SameCopy, official.Reason);
+    }
+
+    [Fact]
+    public void An_upscaled_probe_loses_a_tie_on_tier_and_score_to_a_native_one()
+    {
+        var profile = new Maki.Core.Entities.UpgradeProfile { Cutoff = QualityTier.Official };
+        UpgradeProfileDefaults.Normalise(profile);
+        var score = new QualityScore(QualityTier.Aggregator, 5, []);
+        var upscaled = new ProbeResult(20, 1600, 2400, "jpg", 1000, 3, UpscaleDetector.Upscaled);
+        var native = new ProbeResult(20, 1000, 1500, "jpg", 1000, 3, UpscaleDetector.Native);
+
+        Assert.True(UpgradeScanService.Beats(profile, score, native, score, upscaled));
+        Assert.False(UpgradeScanService.Beats(profile, score, upscaled, score, native));
     }
 }

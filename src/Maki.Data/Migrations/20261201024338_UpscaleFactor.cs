@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -16,6 +17,12 @@ namespace Maki.Data.Migrations
                 type: "REAL",
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateTime>(
+                name: "UpscaleCheckedAtUtc",
+                table: "ChapterFiles",
+                type: "TEXT",
+                nullable: true);
+
             migrationBuilder.AddColumn<double>(
                 name: "UpscaleFactor",
                 table: "ChapterFiles",
@@ -29,6 +36,10 @@ namespace Maki.Data.Migrations
             migrationBuilder.DropColumn(
                 name: "UpscaleFactor",
                 table: "SourceQualitySamples");
+
+            migrationBuilder.DropColumn(
+                name: "UpscaleCheckedAtUtc",
+                table: "ChapterFiles");
 
             migrationBuilder.DropColumn(
                 name: "UpscaleFactor",

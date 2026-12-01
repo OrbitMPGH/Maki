@@ -154,6 +154,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
         file.MedianWidth = before.MedianWidth;
         file.MedianHeight = before.MedianHeight;
         file.UpscaleFactor = before.UpscaleFactor;
+        file.UpscaleCheckedAtUtc = before.UpscaleFactor is null ? null : now;
         before.RestoreFormatOnto(file, now);
         file.Size = new FileInfo(currentPath).Length;
         file.SourceName = before.SourceName ?? file.SourceName;
@@ -327,6 +328,7 @@ public class UpgradeRevertService(MakiDbContext db, ReaderArchiveCache archives,
                 MedianWidth = before.MedianWidth,
                 MedianHeight = before.MedianHeight,
                 UpscaleFactor = before.UpscaleFactor,
+                UpscaleCheckedAtUtc = before.UpscaleFactor is null ? null : now,
                 MeasuredAtUtc = before.PageCount is null && before.MedianWidth is null ? null : now,
                 Trusted = plan.Detail.Trusted
             };

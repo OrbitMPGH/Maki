@@ -447,6 +447,7 @@ public class ChapterDownloadProcessor(
                 chapterFile.Group = null;
                 chapterFile.MeasuredAtUtc = null;
                 chapterFile.ResetConversion();
+                chapterFile.ForgetUpscaleCheck();
 
                 // Same row id, different archive behind it. The reader caches its page list per
                 // ChapterFile, so without this the reader serves the old rip's page names.
@@ -458,6 +459,10 @@ public class ChapterDownloadProcessor(
             // pages were validated moments ago and a full second read would only repeat that work.
             quality.Stamp(chapterFile, finalPath, source.Kind, group,
                 ChapterFileMeasureService.SampleSize, CancellationToken.None);
+            if (chapterFile.MeasuredAtUtc is not null)
+            {
+                await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
+            }
             chapterFile.ConversionQueuedAtUtc = queueConversion ? DateTime.UtcNow : null;
 
             await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
@@ -766,8 +771,8 @@ public class ChapterDownloadProcessor(
 
         // Reading every page of the packaged archive is the slow part and touches nothing the lock
         // protects, so it happens before the lock is taken. The target is judged again under it.
-        var measurement = ChapterFileMeasurer.MeasureArchive(tmpCbz, 0, ct, checkUpscale: true);
-        var upscaleFactor = measurement.UpscaleFactor ?? UpscaleDetector.Native;
+        var measurement = ChapterFileMeasurer.MeasureArchive(tmpCbz, 0, ct);
+        var upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(tmpCbz, measurement.MedianWidth, ct);
         var size = new FileInfo(tmpCbz).Length;
         var queueConversion = await ConversionOnAsync(ct);
 
@@ -943,6 +948,7 @@ public class ChapterDownloadProcessor(
         current.MedianHeight = measurement.MedianHeight;
         current.ImageFormat = measurement.ImageFormat;
         current.UpscaleFactor = upscaleFactor;
+        current.UpscaleCheckedAtUtc = now;
         current.ResetConversion();
         current.ConversionQueuedAtUtc = queueConversion ? now : null;
         current.MeasuredAtUtc = now;

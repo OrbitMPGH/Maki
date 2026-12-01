@@ -174,6 +174,11 @@ public class MeasuredQualityTests
         Assert.Equal(MeasuredQuality.Points(profile, Candidate(width: 800)).Resolution,
             MeasuredQuality.Points(profile, upscaled).Resolution);
         Assert.Equal(MeasuredQuality.BitsPerPixel(Candidate(width: 1600)), MeasuredQuality.BitsPerPixel(upscaled));
+        // Compression stays over the stored pixels: see MeasuredQuality.CompressionUnits.
+        Assert.Equal(MeasuredQuality.Points(profile, Candidate(width: 1600)).Compression,
+            MeasuredQuality.Points(profile, upscaled).Compression);
+        Assert.Equal(800, MeasuredQuality.EffectiveWidth(1600, UpscaleDetector.Upscaled));
+        Assert.Equal(1600, MeasuredQuality.EffectiveWidth(1600, null));
 
         var native = Candidate(width: 1600) with { UpscaleFactor = UpscaleDetector.Native };
         Assert.Equal(MeasuredQuality.Points(profile, Candidate(width: 1600)), MeasuredQuality.Points(profile, native));

@@ -66,21 +66,29 @@ public class SourceQualityEstimateTests
         Assert.Equal(MeasuredQuality.Points(profile, measured), MeasuredQuality.Points(profile, applied));
     }
 
-    [Fact]
-    public void The_estimate_takes_the_upscale_factor_most_checked_samples_had()
+    private static SourceQualitySample Flagged(double? factor)
     {
-        var upscaled = Sample(1600, 1.5);
-        upscaled.UpscaleFactor = UpscaleDetector.Upscaled;
-        var native = Sample(1600, 1.5);
-        native.UpscaleFactor = UpscaleDetector.Native;
-        var unchecked_ = Sample(1600, 1.5);
+        var sample = Sample(1600, 1.5);
+        sample.UpscaleFactor = factor;
+        return sample;
+    }
 
-        var mostlyUpscaled = SourceQualityEstimate.From([upscaled, upscaled, native, unchecked_])!;
-        Assert.Equal(UpscaleDetector.Upscaled, mostlyUpscaled.UpscaleFactor);
-        Assert.Equal(UpscaleDetector.Upscaled, mostlyUpscaled.Apply(new QualityCandidate(
+    [Fact]
+    public void A_source_reads_as_upscaled_only_when_most_of_all_its_samples_were_flagged()
+    {
+        var up = UpscaleDetector.Upscaled;
+
+        var mostly = SourceQualityEstimate.From([Flagged(up), Flagged(up), Flagged(up), Flagged(UpscaleDetector.Native), Flagged(null)])!;
+        Assert.Equal(up, mostly.UpscaleFactor);
+        Assert.Equal(up, mostly.Apply(new QualityCandidate(
             QualityTier.Aggregator, "s", null, null, null, 20, null, null, null, "en")).UpscaleFactor);
 
-        Assert.Equal(UpscaleDetector.Native, SourceQualityEstimate.From([upscaled, native])!.UpscaleFactor);
-        Assert.Null(SourceQualityEstimate.From([unchecked_])!.UpscaleFactor);
+        // Half is not more than half, and unchecked samples count against it.
+        Assert.Null(SourceQualityEstimate.From([Flagged(up), Flagged(up), Flagged(UpscaleDetector.Native), Flagged(null)])!.UpscaleFactor);
+        // One flagged probe among old unchecked ones does not mark the source.
+        Assert.Null(SourceQualityEstimate.From([Flagged(up), .. Enumerable.Range(0, 8).Select(_ => Flagged(null))])!.UpscaleFactor);
+        // A lone flagged sample is under MinSamples.
+        Assert.Null(SourceQualityEstimate.From([Flagged(up)])!.UpscaleFactor);
+        Assert.Null(SourceQualityEstimate.From([Flagged(null)])!.UpscaleFactor);
     }
 }

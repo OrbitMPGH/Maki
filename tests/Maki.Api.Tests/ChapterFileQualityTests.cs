@@ -322,40 +322,73 @@ public class ChapterFileMeasureServiceTests : IDisposable
         Assert.Equal("Night Scans", file.Group);
     }
 
+    private (int FileId, int ChapterId, int MappingId) SeedCheckable(int seriesId, string name, string sourceName = "scan",
+        Action<ChapterFile>? file = null)
+    {
+        using var db = _db.NewContext();
+        var row = db.ChapterFiles.Single(f => f.Id == SeedFile(seriesId, Path.Combine("Series", name), sourceName: sourceName));
+        row.MeasuredAtUtc = MeasuredAt;
+        row.PageCount = 5;
+        row.MedianWidth = 1600;
+        row.MedianHeight = 2200;
+        row.ImageFormat = "jpg";
+        row.Size = 1_000_000;
+        file?.Invoke(row);
+        var mapping = db.SourceMappings.FirstOrDefault(m => m.SeriesId == seriesId && m.SourceName == "SCAN")
+                      ?? db.SourceMappings.Add(new SourceMapping { SeriesId = seriesId, SourceName = "SCAN", SourceSeriesId = "s" }).Entity;
+        var chapter = new Chapter { SeriesId = seriesId, Number = db.Chapters.Count() + 1, ChapterFileId = row.Id };
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        return (row.Id, chapter.Id, mapping.Id);
+    }
+
+    private static readonly DateTime MeasuredAt = new(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private int SeedSample(int mappingId, int seriesId, int chapterId, SourceQualityOrigin origin = SourceQualityOrigin.Library,
+        long size = 1_000_000)
+    {
+        using var db = _db.NewContext();
+        var sample = new SourceQualitySample
+        {
+            SourceMappingId = mappingId, SeriesId = seriesId, ChapterId = chapterId, Origin = origin, PageCount = 5,
+            MedianWidth = 1600, MedianHeight = 2200, SizeBytes = size, MeasuredAtUtc = MeasuredAt
+        };
+        db.SourceQualitySamples.Add(sample);
+        db.SaveChanges();
+        return sample.Id;
+    }
+
+    private SourceQualitySample Sample(int id)
+    {
+        using var db = _db.NewContext();
+        return db.SourceQualitySamples.Single(s => s.Id == id);
+    }
+
     [Fact]
-    public async Task Files_measured_before_the_upscale_check_get_it_once_and_their_samples_learn_it()
+    public async Task The_upscale_check_stamps_its_verdict_and_hands_it_only_to_the_files_own_samples()
     {
         var seriesId = SeedSeries();
         TestQuality.WriteUpscaledCbz(Path.Combine(_root, "Series", "Series 001.cbz"), 5);
-        var fileId = SeedFile(seriesId, Path.Combine("Series", "Series 001.cbz"), sourceName: "scan");
-        var convertedId = SeedFile(seriesId, Path.Combine("Series", "Series 002.cbz"), sourceName: "scan");
-        var measuredAt = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
-        int sampleId;
+        var (fileId, chapterId, mappingId) = SeedCheckable(seriesId, "Series 001.cbz");
+        var own = SeedSample(mappingId, seriesId, chapterId);
+        int Mapping(string name)
+        {
+            using var db = _db.NewContext();
+            var mapping = new SourceMapping { SeriesId = seriesId, SourceName = name, SourceSeriesId = name };
+            db.SourceMappings.Add(mapping);
+            db.SaveChanges();
+            return mapping.Id;
+        }
+
+        // A probe of the same chapter, and another upload of the same source at the same width.
+        var probe = SeedSample(Mapping("scan"), seriesId, chapterId, SourceQualityOrigin.Probe);
+        var otherUpload = SeedSample(Mapping("Scan"), seriesId, chapterId, size: 2_000_000);
         using (var db = _db.NewContext())
         {
-            foreach (var file in db.ChapterFiles)
-            {
-                file.MeasuredAtUtc = measuredAt;
-                file.PageCount = 5;
-                file.MedianWidth = 1600;
-                file.MedianHeight = 2200;
-                file.ImageFormat = "jpg";
-            }
-
-            db.ChapterFiles.Single(f => f.Id == convertedId).OriginalImageFormat = "png";
-            var mapping = new SourceMapping { SeriesId = seriesId, SourceName = "scan", SourceSeriesId = "s" };
-            db.SourceMappings.Add(mapping);
-            var chapter = new Chapter { SeriesId = seriesId, Number = 1, ChapterFileId = fileId };
-            db.Chapters.Add(chapter);
+            db.UpgradeAttempts.AddRange(
+                new UpgradeAttempt { ChapterId = chapterId, SeriesId = seriesId, SourceMappingId = mappingId, SourceChapterId = "a", Reason = UpgradeReasons.ScoreNotHigher },
+                new UpgradeAttempt { ChapterId = chapterId, SeriesId = seriesId, SourceMappingId = mappingId, SourceChapterId = "b", Reason = UpgradeReasons.RevertedByUser });
             db.SaveChanges();
-            var sample = new SourceQualitySample
-            {
-                SourceMappingId = mapping.Id, SeriesId = seriesId, ChapterId = chapter.Id, PageCount = 5,
-                MedianWidth = 1600, MedianHeight = 2200, SizeBytes = 1_000_000, MeasuredAtUtc = measuredAt
-            };
-            db.SourceQualitySamples.Add(sample);
-            db.SaveChanges();
-            sampleId = sample.Id;
         }
 
         using (var db = _db.NewContext())
@@ -363,14 +396,67 @@ public class ChapterFileMeasureServiceTests : IDisposable
             Assert.True(await Service(db).RunAsync(CancellationToken.None));
         }
 
-        Assert.Equal(UpscaleDetector.Upscaled, Load(fileId).UpscaleFactor);
-        Assert.Equal(measuredAt, Load(fileId).MeasuredAtUtc);
-        // Maki re-encoded those pages itself, which proves nothing about the copy it downloaded.
-        Assert.Equal(UpscaleDetector.Native, Load(convertedId).UpscaleFactor);
+        var file = Load(fileId);
+        Assert.Equal(UpscaleDetector.Upscaled, file.UpscaleFactor);
+        Assert.NotNull(file.UpscaleCheckedAtUtc);
+        Assert.Equal(MeasuredAt, file.MeasuredAtUtc);
+        // Mapping names differ only in case, as the measure pass allows.
+        Assert.Equal(UpscaleDetector.Upscaled, Sample(own).UpscaleFactor);
+        Assert.Null(Sample(probe).UpscaleFactor);
+        Assert.Null(Sample(otherUpload).UpscaleFactor);
         using (var db = _db.NewContext())
         {
-            Assert.Equal(UpscaleDetector.Upscaled, db.SourceQualitySamples.Single(s => s.Id == sampleId).UpscaleFactor);
+            // The score rejection was made against the file's old width; the user's revert stands.
+            Assert.Equal([UpgradeReasons.RevertedByUser], db.UpgradeAttempts.Select(a => a.Reason).ToList());
         }
+    }
+
+    [Fact]
+    public async Task Converted_narrow_and_unreadable_files_are_checked_without_a_verdict()
+    {
+        var seriesId = SeedSeries();
+        TestQuality.WriteCbz(Path.Combine(_root, "Series", "Series 003.cbz"), 3, 10, 10);
+        var (converted, convertedChapter, mappingId) = SeedCheckable(seriesId, "Series 001.cbz", file: f => f.OriginalImageFormat = "png");
+        var (narrow, _, _) = SeedCheckable(seriesId, "Series 002.cbz", file: f => f.MedianWidth = 1000);
+        var (unreadable, _, _) = SeedCheckable(seriesId, "Series 003.cbz");
+        var sample = SeedSample(mappingId, seriesId, convertedChapter);
+
+        using (var db = _db.NewContext())
+        {
+            Assert.True(await Service(db).RunAsync(CancellationToken.None));
+        }
+
+        foreach (var id in new[] { converted, narrow, unreadable })
+        {
+            Assert.Null(Load(id).UpscaleFactor);
+            Assert.NotNull(Load(id).UpscaleCheckedAtUtc);
+        }
+
+        // No verdict is never copied to samples as a native one.
+        Assert.Null(Sample(sample).UpscaleFactor);
+    }
+
+    [Fact]
+    public async Task The_upscale_check_stops_at_its_budget_and_the_next_run_carries_on()
+    {
+        var seriesId = SeedSeries();
+        TestQuality.WriteUpscaledCbz(Path.Combine(_root, "Series", "Series 001.cbz"), 3);
+        var (fileId, _, _) = SeedCheckable(seriesId, "Series 001.cbz");
+
+        using (var db = _db.NewContext())
+        {
+            var service = Service(db);
+            service.UpscaleCheckBudget = TimeSpan.Zero;
+            Assert.True(await service.RunAsync(CancellationToken.None));
+        }
+
+        Assert.Null(Load(fileId).UpscaleCheckedAtUtc);
+        using (var db = _db.NewContext())
+        {
+            Assert.True(await Service(db).RunAsync(CancellationToken.None));
+        }
+
+        Assert.Equal(UpscaleDetector.Upscaled, Load(fileId).UpscaleFactor);
     }
 
     [Fact]

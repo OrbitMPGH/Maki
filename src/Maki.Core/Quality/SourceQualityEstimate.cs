@@ -8,7 +8,7 @@ namespace Maki.Core.Quality;
 /// handful of samples predicts the next copy well enough to decide whether probing it is worth it.
 /// </summary>
 /// <param name="BitsPerPixel">JPG-equivalent, each sample adjusted for its own format before the median, so a source mixing PNG and JPG chapters is not judged by whichever format is commoner.</param>
-/// <param name="UpscaleFactor">The factor most of the checked samples had; null when none was checked.</param>
+/// <param name="UpscaleFactor"><see cref="UpscaleDetector.Upscaled"/> when the source's copies read as upscaled, else null.</param>
 public sealed record SourceQualityEstimate(
     int Samples, int MedianWidth, int MedianHeight, double BitsPerPixel, string? ImageFormat, DateTime LatestUtc,
     double? UpscaleFactor = null)
@@ -40,17 +40,19 @@ public sealed record SourceQualityEstimate(
                                       * MeasuredQuality.FormatEfficiency(s.ImageFormat))),
             format.Length == 0 ? null : format,
             usable.Max(s => s.MeasuredAtUtc),
-            MostCommonFactor(usable));
+            UpscaledFactor(usable));
     }
 
-    /// <summary>Ties go to the smaller factor, so a source is only read as upscaling when most of its copies were.</summary>
-    private static double? MostCommonFactor(List<SourceQualitySample> samples) =>
-        samples.Where(s => s.UpscaleFactor is not null)
-            .GroupBy(s => s.UpscaleFactor!.Value)
-            .OrderByDescending(g => g.Count())
-            .ThenBy(g => g.Key)
-            .Select(g => (double?)g.Key)
-            .FirstOrDefault();
+    /// <summary>
+    /// A source reads as upscaling only when flagged samples are at least <see cref="MinSamples"/> and
+    /// more than half of all its usable samples, unchecked ones counted, so one flagged probe among
+    /// old unchecked ones does not mark it.
+    /// </summary>
+    private static double? UpscaledFactor(List<SourceQualitySample> samples)
+    {
+        var flagged = samples.Count(s => s.UpscaleFactor is > UpscaleDetector.Native);
+        return flagged >= MinSamples && flagged * 2 > samples.Count ? UpscaleDetector.Upscaled : null;
+    }
 
     /// <summary><paramref name="listing"/> with this estimate's measurements; page count stays the listing's own.</summary>
     public QualityCandidate Apply(QualityCandidate listing) => listing with

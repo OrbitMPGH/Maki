@@ -23724,6 +23724,10 @@ msgstr "Rozdzielczość {resolution}, kompresja {compression} w profilu tej seri
 msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "Rozdzielczość {resolution}, kompresja {compression}, formaty {formats}."
 
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr ""
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Resolution weight"
@@ -28498,7 +28502,7 @@ msgid "The pages for this row could not be found. Pick a page from your library 
 msgstr "Nie udało się znaleźć stron dla tego wiersza. Wybierz zamiast tego stronę z biblioteki."
 
 #: src/components/SourceCompareModal.tsx
-msgid "The pages look upscaled from about {from}px, so resolution is scored at that width."
+msgid "The pages look enlarged from pages about {from}px wide."
 msgstr ""
 
 #: src/components/discover/PreviewChapterButton.tsx

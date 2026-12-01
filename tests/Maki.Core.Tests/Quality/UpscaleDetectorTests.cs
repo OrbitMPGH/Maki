@@ -56,37 +56,47 @@ public class UpscaleDetectorTests
     }
 
     [Fact]
-    public void A_native_page_falls_off_above_the_threshold_and_an_enlarged_one_below_it()
+    public async Task A_native_page_falls_off_above_the_threshold_and_an_enlarged_one_below_it()
     {
-        var native = UpscaleDetector.Analyse(NativePage());
-        var upscaled = UpscaleDetector.Analyse(UpscaledPage());
+        var native = await UpscaleDetector.AnalyseAsync(NativePage());
+        var upscaled = await UpscaleDetector.AnalyseAsync(UpscaledPage());
         Assert.True(native > UpscaleDetector.FalloffThreshold, $"native {native}");
         Assert.True(upscaled < UpscaleDetector.FalloffThreshold, $"upscaled {upscaled}");
     }
 
     [Fact]
-    public void A_copy_is_called_upscaled_from_the_median_of_its_pages()
+    public async Task A_copy_is_called_upscaled_from_the_median_of_its_pages()
     {
         byte[][] pages = [UpscaledPage(seed: 1), UpscaledPage(seed: 2), NativePage(seed: 3)];
 
-        Assert.Equal(UpscaleDetector.Upscaled, UpscaleDetector.FactorOf(pages, 1600));
-        Assert.Equal(UpscaleDetector.Native, UpscaleDetector.FactorOf([NativePage(seed: 1), NativePage(seed: 2)], 1600));
-    }
-
-    [Fact]
-    public void A_narrow_copy_is_never_called_upscaled()
-    {
+        Assert.Equal(UpscaleDetector.Upscaled, await UpscaleDetector.FactorOfAsync(pages, 1600));
         Assert.Equal(UpscaleDetector.Native,
-            UpscaleDetector.FactorOf([UpscaledPage(1000, 1400)], 1000));
+            await UpscaleDetector.FactorOfAsync([NativePage(seed: 1), NativePage(seed: 2)], 1600));
     }
 
     [Fact]
-    public void Flat_unreadable_and_tiny_pages_say_nothing()
+    public async Task A_narrow_copy_gets_no_verdict_and_no_page_is_read()
     {
-        Assert.Null(UpscaleDetector.Analyse(FlatPage()));
-        Assert.Null(UpscaleDetector.Analyse("not an image"u8.ToArray()));
-        Assert.Null(UpscaleDetector.Analyse(NativePage(200, 200)));
-        Assert.Null(UpscaleDetector.FactorOf([FlatPage()], 1600));
+        static IEnumerable<byte[]> NeverRead()
+        {
+            throw new InvalidOperationException("A narrow copy must not read its pages.");
+#pragma warning disable CS0162
+            yield break;
+#pragma warning restore CS0162
+        }
+
+        Assert.Null(await UpscaleDetector.FactorOfAsync(NeverRead(), UpscaleDetector.MinWidth - 1));
+        Assert.Null(await UpscaleDetector.FactorOfAsync(NeverRead(), null));
+        Assert.Null(UpscaleDetector.Combine([0.01], 1000));
+    }
+
+    [Fact]
+    public async Task Flat_unreadable_and_tiny_pages_say_nothing()
+    {
+        Assert.Null(await UpscaleDetector.AnalyseAsync(FlatPage()));
+        Assert.Null(await UpscaleDetector.AnalyseAsync("not an image"u8.ToArray()));
+        Assert.Null(await UpscaleDetector.AnalyseAsync(NativePage(200, 200)));
+        Assert.Null(await UpscaleDetector.FactorOfAsync([FlatPage()], 1600));
     }
 
     [Fact]
@@ -117,14 +127,26 @@ public class UpscaleDetectorTests
         }
     }
 
+}
+
+/// <summary>
+/// Holds the process-wide image gate's whole budget, so it runs alone: in parallel it would stall every
+/// other test that decodes an image.
+/// </summary>
+[CollectionDefinition(nameof(ImageGateHolders), DisableParallelization = true)]
+public class ImageGateHolders;
+
+[Collection(nameof(ImageGateHolders))]
+public class UpscaleDetectorGateTests
+{
     [Fact]
     public async Task The_decode_waits_for_room_in_the_image_gate()
     {
-        var page = NativePage();
+        var page = UpscaleDetectorTests.NativePage();
         Task<double?> analysis;
         using (await Maki.Core.Images.ImageWorkGate.HoldAsync(Maki.Core.Images.ImageWorkGate.BudgetMegapixels))
         {
-            analysis = Task.Run(() => UpscaleDetector.Analyse(page));
+            analysis = Task.Run(() => UpscaleDetector.AnalyseAsync(page));
             await Task.Delay(300);
             Assert.False(analysis.IsCompleted);
         }

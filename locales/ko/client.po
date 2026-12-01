@@ -23725,6 +23725,10 @@ msgstr "이 시리즈의 프로필 기준으로 해상도 {resolution}, 압축 {
 msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "해상도 {resolution}, 압축 {compression}, 형식 {formats}."
 
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr ""
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Resolution weight"
@@ -28499,7 +28503,7 @@ msgid "The pages for this row could not be found. Pick a page from your library 
 msgstr "이 행의 페이지를 찾지 못했습니다. 대신 라이브러리에서 페이지를 고르세요."
 
 #: src/components/SourceCompareModal.tsx
-msgid "The pages look upscaled from about {from}px, so resolution is scored at that width."
+msgid "The pages look enlarged from pages about {from}px wide."
 msgstr ""
 
 #: src/components/discover/PreviewChapterButton.tsx

@@ -405,6 +405,9 @@ namespace Maki.Data.Migrations
                     b.Property<bool>("Trusted")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("UpscaleCheckedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<double?>("UpscaleFactor")
                         .HasColumnType("REAL");
 

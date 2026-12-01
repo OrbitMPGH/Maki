@@ -1,3 +1,4 @@
+using System.Buffers;
 using Maki.Core.Images;
 using NetVips;
 using VipsImage = NetVips.Image;
@@ -46,7 +47,7 @@ public static class UpscaleDetector
     /// </summary>
     public const int MinWidth = 1200;
 
-    /// <summary>A checked copy with no sign of upscaling; null means never checked.</summary>
+    /// <summary>A copy the check read as not enlarged. No verdict (narrow, unreadable, converted) is null, never this.</summary>
     public const double Native = 1.0;
 
     /// <summary>
@@ -55,16 +56,28 @@ public static class UpscaleDetector
     /// </summary>
     public const double Upscaled = 2.0;
 
+    /// <summary>A page file larger than this is skipped rather than read.</summary>
+    public const long MaxPageBytes = 48L * 1024 * 1024;
+
+    /// <summary>Whether a copy this wide can get a verdict at all; narrower ones are never read.</summary>
+    public static bool Judges(int? medianWidth) => medianWidth is >= MinWidth;
+
     /// <summary>
-    /// The copy's upscale factor: <see cref="Upscaled"/> or <see cref="Native"/>, null when no page
-    /// could be read.
+    /// The copy's verdict: <see cref="Upscaled"/> or <see cref="Native"/>, null when it is narrower
+    /// than <see cref="MinWidth"/> (nothing is read then) or no page could be read. Pages are
+    /// enumerated one at a time, so a lazy sequence holds only the page being analysed.
     /// </summary>
-    public static double? FactorOf(IEnumerable<byte[]> pages, int? medianWidth, CancellationToken ct = default)
+    public static async Task<double?> FactorOfAsync(IEnumerable<byte[]> pages, int? medianWidth, CancellationToken ct = default)
     {
+        if (!Judges(medianWidth))
+        {
+            return null;
+        }
+
         var falloffs = new List<double>();
         foreach (var page in pages)
         {
-            if (Analyse(page, ct) is { } falloff)
+            if (await AnalyseAsync(page, ct) is { } falloff)
             {
                 falloffs.Add(falloff);
             }
@@ -73,97 +86,133 @@ public static class UpscaleDetector
         return Combine(falloffs, medianWidth);
     }
 
-    /// <summary>The median of the pages' falloffs against <see cref="FalloffThreshold"/>; null for no pages.</summary>
+    /// <summary>The median of the pages' falloffs against <see cref="FalloffThreshold"/>; null for no pages or a narrow copy.</summary>
     public static double? Combine(IReadOnlyCollection<double> falloffs, int? medianWidth)
     {
-        if (falloffs.Count == 0)
+        if (falloffs.Count == 0 || !Judges(medianWidth))
         {
             return null;
         }
 
-        return medianWidth is >= MinWidth && Median(falloffs) < FalloffThreshold ? Upscaled : Native;
+        return Median(falloffs) < FalloffThreshold ? Upscaled : Native;
     }
 
     /// <summary>
     /// The page's falloff at a quarter of the sampling rate, or null when it does not decode, is too
     /// small or too large, or is flat throughout (a blank or solid page). The decode holds
-    /// <see cref="ImageWorkGate"/> at the page's weight, blocking the calling thread while it waits, so a
-    /// backfill over a large library never decodes more pages at once than the reader's budget allows.
+    /// <see cref="ImageWorkGate"/> at the page's weight, so a backfill over a large library never
+    /// decodes more pages at once than the reader's budget allows; the FFT runs after it is released.
     /// Never call it from inside gated work: the gate is not reentrant.
     /// </summary>
-    public static double? Analyse(byte[] page, CancellationToken ct = default)
+    public static async Task<double?> AnalyseAsync(byte[] page, CancellationToken ct = default)
     {
-        float[] tile;
-        int size;
-        try
-        {
-            if (ImageCodec.TryShape(page) is not { } shape ||
-                (long)shape.Width * shape.Height > MaxPixels ||
-                Math.Min(shape.Width, shape.Height) < MinTileSize)
-            {
-                return null;
-            }
-
-            using var held = ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(shape.Width, shape.Height), ct)
-                .GetAwaiter().GetResult();
-            using var loaded = ImageCodec.Load(page, failOn: Enums.FailOn.None);
-            (tile, size) = BusiestTile(loaded);
-        }
-        catch (VipsException)
+        if (ImageCodec.TryShape(page) is not { } shape ||
+            (long)shape.Width * shape.Height > MaxPixels ||
+            Math.Min(shape.Width, shape.Height) < MinTileSize)
         {
             return null;
         }
 
-        return size == 0 ? null : Falloff(RadialSpectrum(tile, size), size, Upscaled);
+        float[]? tile = null;
+        try
+        {
+            int size;
+            using (await ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(shape.Width, shape.Height), ct))
+            {
+                try
+                {
+                    using var loaded = ImageCodec.Load(page, failOn: Enums.FailOn.None);
+                    (tile, size) = BusiestTile(loaded);
+                }
+                catch (VipsException)
+                {
+                    return null;
+                }
+            }
+
+            return tile is null ? null : Falloff(RadialSpectrum(tile, size), size, Upscaled);
+        }
+        finally
+        {
+            if (tile is not null) ArrayPool<float>.Shared.Return(tile);
+        }
     }
 
     /// <summary>
-    /// The square tile with the most luma variance among a 3 x 3 grid over the page, as floats with
-    /// the mean removed. Size 0 when every tile is flat.
+    /// The square tile with the most luma variance among a 3 x 3 grid over the page, in a pooled buffer
+    /// (return it to <see cref="ArrayPool{T}.Shared"/>) as floats with the mean removed. Null when every
+    /// tile is flat. Each tile's spread is measured by libvips, so only the chosen one is copied out.
     /// </summary>
-    private static (float[] Tile, int Size) BusiestTile(VipsImage loaded)
+    private static (float[]? Tile, int Size) BusiestTile(VipsImage loaded)
     {
         var size = TileSize;
         while (size > Math.Min(loaded.Width, loaded.Height)) size /= 2;
-        if (size < MinTileSize) return ([], 0);
+        if (size < MinTileSize) return (null, 0);
 
         using var flat = loaded.HasAlpha() ? loaded.Flatten(background: [255, 255, 255]) : loaded.Copy();
         using var grey = flat.Bands >= 3 ? flat.Colourspace(Enums.Interpretation.Bw) : flat.Copy();
         using var band = grey.Bands > 1 ? grey.ExtractBand(0) : grey.Copy();
-        using var luma = band.Format == Enums.BandFormat.Uchar ? band.Copy() : band.Cast(Enums.BandFormat.Uchar);
+        using var cast = band.Format == Enums.BandFormat.Uchar ? band.Copy() : band.Cast(Enums.BandFormat.Uchar);
+        using var luma = cast.CopyMemory();
 
-        float[]? best = null;
-        var bestVariance = MinTileDeviation * MinTileDeviation;
+        (int Left, int Top)? best = null;
+        var bestDeviation = MinTileDeviation;
         for (var gy = 0; gy < 3; gy++)
         for (var gx = 0; gx < 3; gx++)
         {
             var left = (luma.Width - size) * (gx + 1) / 4;
             var top = (luma.Height - size) * (gy + 1) / 4;
             using var crop = luma.Crop(left, top, size, size);
-            var bytes = crop.WriteToMemory<byte>();
-            double sum = 0, squares = 0;
-            foreach (var b in bytes)
-            {
-                sum += b;
-                squares += b * b;
-            }
-
-            var mean = sum / bytes.Length;
-            var variance = squares / bytes.Length - mean * mean;
-            if (variance <= bestVariance) continue;
-            bestVariance = variance;
-            best = new float[bytes.Length];
-            for (var i = 0; i < bytes.Length; i++) best[i] = (float)(bytes[i] - mean);
+            var deviation = crop.Deviate();
+            if (deviation <= bestDeviation) continue;
+            bestDeviation = deviation;
+            best = (left, top);
         }
 
-        return best is null ? ([], 0) : (best, size);
+        if (best is not { } at)
+        {
+            return (null, 0);
+        }
+
+        using var chosen = luma.Crop(at.Left, at.Top, size, size);
+        var mean = chosen.Avg();
+        var count = size * size;
+        var bytes = ArrayPool<byte>.Shared.Rent(count);
+        var tile = ArrayPool<float>.Shared.Rent(count);
+        var pixels = chosen.WriteToMemory(out var length);
+        try
+        {
+            System.Runtime.InteropServices.Marshal.Copy(pixels, bytes, 0, (int)Math.Min((ulong)count, length));
+            for (var i = 0; i < count; i++) tile[i] = (float)(bytes[i] - mean);
+        }
+        finally
+        {
+            global::NetVips.NetVips.Free(pixels);
+            ArrayPool<byte>.Shared.Return(bytes);
+        }
+
+        return (tile, size);
     }
 
-    /// <summary>Mean FFT magnitude per integer radius, of the Hann-windowed tile.</summary>
+    /// <summary>Mean FFT magnitude per integer radius, of the Hann-windowed tile. The two grids are pooled.</summary>
     internal static double[] RadialSpectrum(float[] tile, int n)
     {
-        var re = new double[n * n];
-        var im = new double[n * n];
+        var re = ArrayPool<double>.Shared.Rent(n * n);
+        var im = ArrayPool<double>.Shared.Rent(n * n);
+        try
+        {
+            return RadialSpectrum(tile, n, re, im);
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(re);
+            ArrayPool<double>.Shared.Return(im);
+        }
+    }
+
+    private static double[] RadialSpectrum(float[] tile, int n, double[] re, double[] im)
+    {
+        Array.Clear(im, 0, n * n);
         var window = new double[n];
         for (var i = 0; i < n; i++) window[i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (n - 1));
         for (var y = 0; y < n; y++)

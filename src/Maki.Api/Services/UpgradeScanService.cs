@@ -546,7 +546,7 @@ public class UpgradeScanService(
             {
                 winners[chapter.Id] = winner;
             }
-            else if (Beats(profile, winner, best))
+            else if (Beats(profile, winner.Score, winner.Probe, best.Score, best.Probe))
             {
                 outranked.Add(best);
                 winners[chapter.Id] = winner;
@@ -651,12 +651,17 @@ public class UpgradeScanService(
                 .SetProperty(x => x.LastUpgradeScanSkipsJson, skipsJson), ct);
     }
 
-    private static bool Beats(UpgradeProfile profile, Winner a, Winner b)
+    /// <summary>
+    /// Whether probe <paramref name="a"/> wins over <paramref name="b"/>: tier, then score, then the width
+    /// each was made from, so an upscaled probe does not win a tie on pixels it never had.
+    /// </summary>
+    internal static bool Beats(UpgradeProfile profile, QualityScore a, ProbeResult aProbe, QualityScore b, ProbeResult bProbe)
     {
-        var rank = QualityScorer.Rank(profile, a.Score.Tier).CompareTo(QualityScorer.Rank(profile, b.Score.Tier));
+        var rank = QualityScorer.Rank(profile, a.Tier).CompareTo(QualityScorer.Rank(profile, b.Tier));
         if (rank != 0) return rank > 0;
-        if (a.Score.Score != b.Score.Score) return a.Score.Score > b.Score.Score;
-        return (a.Probe.MedianWidth ?? 0) > (b.Probe.MedianWidth ?? 0);
+        if (a.Score != b.Score) return a.Score > b.Score;
+        return (MeasuredQuality.EffectiveWidth(aProbe.MedianWidth, aProbe.UpscaleFactor) ?? 0) >
+               (MeasuredQuality.EffectiveWidth(bProbe.MedianWidth, bProbe.UpscaleFactor) ?? 0);
     }
 
     private void Record(Dictionary<(int ChapterId, int MappingId, string SourceChapterId), UpgradeAttempt> memo,

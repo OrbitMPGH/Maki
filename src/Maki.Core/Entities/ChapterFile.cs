@@ -60,12 +60,16 @@ public class ChapterFile
     public string? ImageFormat { get; set; }
 
     /// <summary>
-    /// How much the pages were enlarged before they reached Maki, from <c>UpscaleDetector</c>: 1 for
-    /// a native copy, 2 for an upscaled one. Null means never checked. Quality scoring takes resolution
-    /// points from <see cref="MedianWidth"/> divided by this, so an upscaled copy is scored at the width
-    /// it was made from.
+    /// How much the pages were enlarged before they reached Maki, from <c>UpscaleDetector</c>: 1 when
+    /// the check read the copy as native, 2 when it read it as upscaled. Null means no verdict: never
+    /// checked, or checked without one (narrow, unreadable, or converted by Maki). Quality scoring takes
+    /// resolution points from <see cref="MedianWidth"/> divided by this, so an upscaled copy is
+    /// scored at the width it was made from.
     /// </summary>
     public double? UpscaleFactor { get; set; }
+
+    /// <summary>When the upscale check last ran on these bytes, verdict or not. Null means it still has to.</summary>
+    public DateTime? UpscaleCheckedAtUtc { get; set; }
 
     /// <summary>When this file was last measured. Null means never measured.</summary>
     public DateTime? MeasuredAtUtc { get; set; }
@@ -116,6 +120,16 @@ public class ChapterFile
 
     /// <inheritdoc cref="QualitySize"/>
     public string? QualityImageFormat => OriginalImageFormat ?? ImageFormat;
+
+    /// <summary>
+    /// For new or restored bytes at this row: the upscale verdict described the old ones, so the check
+    /// runs again. Page conversion does not call it: the verdict belongs to the copy as acquired.
+    /// </summary>
+    public void ForgetUpscaleCheck()
+    {
+        UpscaleFactor = null;
+        UpscaleCheckedAtUtc = null;
+    }
 
     /// <summary>For new bytes at this row: whatever conversion said about the old ones no longer holds.</summary>
     public void ResetConversion()
