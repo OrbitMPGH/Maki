@@ -237,11 +237,11 @@ public sealed class UpscaleEngineState : IDisposable
         GpuChange(runtime, file => file.GpuShapes[key] = entry);
 
     /// <summary>
-    /// Forgets the GPU failures of runtime <paramref name="runtime"/> for the device keys in <paramref name="devices"/> (all
-    /// when null): a failed device list, failed engine probes and shapes, crashes and the unusable mark, back-offs
-    /// included, so they are probed again. Passed results stay. For an admin's explicit retry only.
+    /// Forgets the back-offs of runtime <paramref name="runtime"/>: a failed device list, and engine probes and shapes that
+    /// failed for a reason that is not lasting (a timeout), so they are tried again at once. Crashes, the unusable mark and
+    /// lasting failures stay, since pages rely on them. For an admin's Check again.
     /// </summary>
-    internal bool ClearGpuFailures(string runtime, IReadOnlySet<string>? devices) =>
+    internal bool ClearGpuBackoffs(string runtime) =>
         GpuChange(runtime, file =>
         {
             if (file.GpuDevices is { Ok: false })
@@ -249,26 +249,26 @@ public sealed class UpscaleEngineState : IDisposable
                 file.GpuDevices = null;
             }
 
-            bool Ours(string device) => devices is null || devices.Contains(device);
-            foreach (var key in file.GpuProbes.Where(p => !p.Value.Ok && Ours(p.Key.Split('|')[1])).Select(p => p.Key).ToList())
+            foreach (var key in file.GpuProbes.Where(p => p.Value is { Ok: false, RetryAfter: not null }).Select(p => p.Key).ToList())
             {
                 file.GpuProbes.Remove(key);
             }
 
-            foreach (var key in file.GpuShapes.Where(s => !s.Value.Ok && Ours(s.Key.Split('|')[0])).Select(s => s.Key).ToList())
+            foreach (var key in file.GpuShapes.Where(p => p.Value is { Ok: false, RetryAfter: not null }).Select(p => p.Key).ToList())
             {
                 file.GpuShapes.Remove(key);
             }
+        });
 
-            foreach (var device in file.GpuUnusable.Keys.Where(Ours).ToList())
-            {
-                file.GpuUnusable.Remove(device);
-            }
-
-            foreach (var device in file.GpuCrashes.Keys.Where(Ours).ToList())
-            {
-                file.GpuCrashes.Remove(device);
-            }
+    /// <summary>
+    /// Clears <paramref name="device"/>'s crashes and unusable mark once setup's own probes passed on it: the admin asked for
+    /// the test and the device passed it now.
+    /// </summary>
+    internal bool ClearGpuMarks(string runtime, string device) =>
+        GpuChange(runtime, file =>
+        {
+            file.GpuUnusable.Remove(device);
+            file.GpuCrashes.Remove(device);
         });
 
     /// <param name="device">The device's key (<see cref="UpscaleGpu.DeviceKey"/>).</param>

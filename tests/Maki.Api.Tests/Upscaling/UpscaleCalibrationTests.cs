@@ -698,7 +698,7 @@ public sealed class UpscaleCalibrationTests : IDisposable
         var steps = new List<CalibrationProgress>();
         var paused = new List<bool>();
 
-        var (entry, tiles) = await calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), p =>
+        var (entry, tiles, _) = await calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), p =>
         {
             lock (steps)
             {
@@ -752,7 +752,7 @@ public sealed class UpscaleCalibrationTests : IDisposable
         }
 
         lease.Dispose();
-        var (entry, _) = await measuring.WaitAsync(Wait);
+        var (entry, _, _) = await measuring.WaitAsync(Wait);
 
         Assert.NotNull(entry);
         Assert.Equal([true, false], paused);
@@ -782,5 +782,55 @@ public sealed class UpscaleCalibrationTests : IDisposable
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => measuring.WaitAsync(Wait));
         await Settled(calibration);
+    }
+
+    [Fact]
+    public async Task A_settings_save_while_setup_measures_ends_the_run()
+    {
+        if (!OpenVinoRuntime.Shipped)
+        {
+            return;
+        }
+
+        var calibration = New();
+        var held = new TaskCompletionSource();
+        _probe.HoldNext = held;
+        var measuring = calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), _ => { }, _ => { }, default);
+        await held.Task.WaitAsync(Wait);
+
+        calibration.SettingsSaved(await Options(), (await Options()) with { Threads = 2 });
+        var run = await measuring.WaitAsync(Wait);
+
+        Assert.True(run.Superseded);
+        Assert.Null(_state.Calibration(UpscaleModelId.Maki2x));
+    }
+
+    [Fact]
+    public async Task A_cancelled_measure_keeps_the_stored_calibration_and_a_crashed_configuration_stays_out()
+    {
+        if (!OpenVinoRuntime.Shipped)
+        {
+            return;
+        }
+
+        var stored = new UpscaleCalibrationEntry(4, Model, "ovcpu|s4|nopin", new Dictionary<string, double> { ["ort"] = 100, ["ovcpu|s4|nopin"] = 130 },
+            DateTimeOffset.UtcNow);
+        _state.SetCalibration(UpscaleModelId.Maki2x, stored);
+        _state.SetProbe("ovcpu|maki-2x|s4|pin", new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleEngineState.CrashedServer, Model: Model));
+        var calibration = New();
+        var held = new TaskCompletionSource();
+        _probe.HoldNext = held;
+        using var stop = new CancellationTokenSource();
+        var measuring = calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), _ => { }, _ => { }, stop.Token);
+        await held.Task.WaitAsync(Wait);
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => measuring.WaitAsync(Wait));
+        Assert.Equal(stored.Winner, _state.Calibration(UpscaleModelId.Maki2x)!.Winner);
+
+        var run = await calibration.MeasureNowAsync(UpscaleModelId.Maki2x, await Options(), _ => { }, _ => { }, default).WaitAsync(Wait);
+        Assert.DoesNotContain(_probe.Requests, r => FakeProbe.KeyOf(r) == "ovcpu|s4|pin");
+        Assert.False(run.Entry!.TilesPerSecond.ContainsKey("ovcpu|s4|pin"));
+        Assert.Equal(UpscaleEngineState.CrashedServer, _state.Probe("ovcpu|maki-2x|s4|pin")!.Reason);
     }
 }

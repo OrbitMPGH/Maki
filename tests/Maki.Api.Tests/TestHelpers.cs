@@ -110,6 +110,28 @@ internal sealed class RecordingInbox() : InboxService(
         Raised.Add((type, message, audience));
         return Task.CompletedTask;
     }
+
+    /// <summary>Where <see cref="RaiseAlongsideAsync"/> saves the change it carries; nowhere when null.</summary>
+    public IServiceScopeFactory? Scopes { get; set; }
+
+    public override async Task RaiseAlongsideAsync(
+        InboxEventType type, InboxMessage message, InboxAudience audience, Action<Maki.Data.MakiDbContext> alongside,
+        CancellationToken ct = default)
+    {
+        if (DurableRaiseFailures-- > 0) throw new InvalidOperationException("inbox write failed");
+        if (Scopes is not null)
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<Maki.Data.MakiDbContext>();
+            alongside(db);
+            await db.SaveChangesAsync(ct);
+        }
+
+        lock (Raised)
+        {
+            Raised.Add((type, message, audience));
+        }
+    }
 }
 
 /// <summary>

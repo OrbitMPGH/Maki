@@ -122,9 +122,10 @@ public record ReaderPrefsSpec(
     int MaxWidth = 0,
     /// <summary>
     /// Whether the reader chose <see cref="EnhanceMethod"/> themselves. While they have not, they get the instance's
-    /// default model (<see cref="EffectiveEnhanceMethod"/>).
+    /// default model (<see cref="EffectiveEnhanceMethod"/>). Null in a request means the client did not send it
+    /// (<see cref="KeepingPick"/>).
     /// </summary>
-    bool EnhanceMethodPicked = false)
+    bool? EnhanceMethodPicked = null)
 {
     public const string ModePaged = "paged";
     public const string ModeDouble = "double";
@@ -212,10 +213,25 @@ public record ReaderPrefsSpec(
     /// was chosen.
     /// </summary>
     public string EffectiveEnhanceMethod(string? instanceDefault) =>
-        EnhanceMethodPicked || EnhanceMethod != EnhanceMethodDefault || instanceDefault is null
+        EnhanceMethodPicked == true || EnhanceMethod != EnhanceMethodDefault || instanceDefault is null
             || !EnhanceMethods.Contains("server:" + instanceDefault)
             ? EnhanceMethod
             : "server:" + instanceDefault;
+
+    /// <summary>
+    /// A write from a client that predates <see cref="EnhanceMethodPicked"/> keeps the stored flag while the method is
+    /// unchanged, so saving any other setting does not turn a pick back into "not picked".
+    /// </summary>
+    public ReaderPrefsSpec KeepingPick(string? storedJson)
+    {
+        if (EnhanceMethodPicked is not null)
+        {
+            return this;
+        }
+
+        var stored = string.IsNullOrWhiteSpace(storedJson) ? null : Parse(storedJson);
+        return this with { EnhanceMethodPicked = stored is { EnhanceMethodPicked: true } && stored.EnhanceMethod == EnhanceMethod ? true : null };
+    }
 
     /// <summary>Fills an unset <see cref="AutoWebtoon"/> with the layer's default: on for the global defaults only.</summary>
     public ReaderPrefsSpec WithAutoWebtoon(bool globalLayer) => this with { AutoWebtoon = AutoWebtoon ?? globalLayer };

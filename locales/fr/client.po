@@ -16518,6 +16518,10 @@ msgstr ""
 msgid "Measuring this server"
 msgstr ""
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring took too long. You can try again or continue with ONNX Runtime."
+msgstr ""
+
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Measuring which engine is faster on this server."
 msgstr ""
@@ -28833,6 +28837,10 @@ msgstr "L'analyse des mises à niveau n'a pas pu s'exécuter. Le journal du serv
 #, fuzzy
 msgid "The upgrade scan was stopped."
 msgstr "La recherche de mises à niveau a été arrêtée."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The upscaling settings were saved while measuring. Try again to measure with them."
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy

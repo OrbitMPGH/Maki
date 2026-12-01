@@ -402,7 +402,7 @@ public sealed class EnhanceEndpointTests : IDisposable
             $$"""{"openVino":false,"forced":null,"gpus":[],"gpuRuntime":null,"models":[],"calibration":"idle","platform":"{{UpscaleEngines.Platform}}"}""",
             status.GetProperty("engine").GetRawText());
         Assert.Equal(
-            """{"state":"notRun","device":null,"engine":null,"seconds":null,"ratio":null,"openVinoFailed":false,"pending":false,"gpuName":null,"defaultModel":"span-s","measure":null}""",
+            """{"state":"notRun","device":null,"engine":null,"seconds":null,"ratio":null,"openVinoFailed":false,"pending":false,"gpuName":null,"defaultModel":null,"measure":null}""",
             status.GetProperty("setup").GetRawText());
         var settings = status.GetProperty("settings");
         Assert.Equal(("auto", "auto"), (settings.GetProperty("device").GetString(), settings.GetProperty("cpuEngine").GetString()));

@@ -67,6 +67,12 @@ public sealed record UpscaleRun
     /// </summary>
     public string? Device { get; init; }
 
+    /// <summary>
+    /// Takes no foreground lease, so the CPU calibration and readers' priority are left as they are: setup's own timed
+    /// sample page on a GPU.
+    /// </summary>
+    public bool Quiet { get; init; }
+
     /// <summary>This page, decoded already by <see cref="IPageUpscaler.DecodeAsync"/>; null decodes it from the bytes.</summary>
     public DecodedPage? Decoded { get; init; }
 

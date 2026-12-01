@@ -104,8 +104,13 @@ public sealed class UpscalePrepareService(
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         var prepare = options.PrepareAhead;
         var models = options.Models.Where(store.IsReady).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
-        var defaultModel = UpscaleSetup.DefaultModel(await settings.GetAsync(SettingKeys.UpscalingDefaultModel, ct), options.Models,
-            store.IsReady)?.Value;
+        string? defaultModel;
+        using (var services = scopes.CreateScope())
+        {
+            defaultModel = (await UpscaleSetup.DefaultModelAsync(settings, store,
+                services.ServiceProvider.GetService<UpscaleModelCatalog>(), services.ServiceProvider.GetService<UpscaleEngines>(), ct))?.Value;
+        }
+
         if (!options.Enabled || !prepare.Enabled || models.Count == 0)
         {
             if (_planned)

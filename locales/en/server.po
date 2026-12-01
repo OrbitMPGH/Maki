@@ -3488,15 +3488,17 @@ msgstr "New sequels and spin-offs"
 msgid "inbox.relatedWorks.body"
 msgstr "{count, plural, one {# new work} other {# new works}} related to series you read."
 
-#. Sent once to admins when an Intel GPU turns up that server upscaling's setup did not use, such as one passed
-#. into the container after setup ran on the CPU. Settings > Server upscaling is where setup runs.
+#. Sent once to admins when an Intel GPU turns up that server upscaling's setup did not offer, such as one passed
+#. into the container after setup ran on the CPU. {kind} is "discrete" or "integrated". Settings > Server upscaling is
+#. where setup runs.
 #: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
 msgid "inbox.upscaling.gpuFound.title"
-msgstr "Intel GPU found"
+msgstr "{kind, select, integrated {Intel integrated graphics found} other {Intel graphics card found}}"
 
+#. {pci} is the GPU's PCI address, such as 0000:03:00.0, and is not translated.
 #: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
 msgid "inbox.upscaling.gpuFound.body"
-msgstr "Server upscaling can use it. Run setup again under Settings > Server upscaling to try it."
+msgstr "{kind, select, integrated {The integrated graphics at {pci} can be tested in Settings > Server upscaling. Maki uses integrated graphics only when setup picks it.} other {The graphics card at {pci} can be tested in Settings > Server upscaling. Run setup again to try it.}}"
 
 #: src/Maki.Api/Services/UpdateCheckService.cs
 msgid "inbox.update.available.title"

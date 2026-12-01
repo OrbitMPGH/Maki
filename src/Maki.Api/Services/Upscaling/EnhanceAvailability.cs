@@ -11,7 +11,8 @@ public record EnhanceServerModelDto(string Id, bool Ready);
 public record EnhanceServerDto(bool Enabled, IReadOnlyList<EnhanceServerModelDto> Models, string? Default = null);
 
 /// <summary>What the reader manifest tells the client about server-side page enhancement.</summary>
-public class EnhanceAvailability(IAppSettings settings, UpscaleModelStore store)
+public class EnhanceAvailability(
+    IAppSettings settings, UpscaleModelStore store, UpscaleModelCatalog? catalog = null, UpscaleEngines? engines = null)
 {
     public async Task<EnhanceServerDto> GetAsync(CancellationToken ct = default)
     {
@@ -21,7 +22,7 @@ public class EnhanceAvailability(IAppSettings settings, UpscaleModelStore store)
             return new EnhanceServerDto(false, []);
         }
 
-        var fallback = UpscaleSetup.DefaultModel(await settings.GetAsync(SettingKeys.UpscalingDefaultModel, ct), options.Models, store.IsReady);
+        var fallback = await UpscaleSetup.DefaultModelAsync(settings, store, catalog, engines, ct);
         return new EnhanceServerDto(true, options.Models.Select(id => new EnhanceServerModelDto(id.Value, store.IsReady(id))).ToList(),
             fallback?.Value);
     }

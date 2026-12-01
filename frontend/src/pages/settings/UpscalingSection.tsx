@@ -89,12 +89,12 @@ const PARENTS: Record<Page, Page> = { main: 'main', cache: 'main', prepare: 'mai
 export function UpscalingSection() {
   const { t } = useLingui()
   const label = useLabel()
-  const { data: state } = useUpscaling()
+  const [wizard, setWizard] = useState<{ opened: boolean; rerun: boolean }>({ opened: false, rerun: false })
+  const { data: state } = useUpscaling(wizard.opened)
   const save = useSaveUpscaling()
   const [draft, setDraft] = useState<UpscalingSettings | null>(null)
   const [modelsOpen, setModelsOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [wizard, setWizard] = useState<{ opened: boolean; rerun: boolean }>({ opened: false, rerun: false })
   const pages = useDrillPages<Page>('main', PARENTS)
   const openAdvanced = useRef(() => setAdvancedOpen(true))
   useEffect(() => {
@@ -387,8 +387,11 @@ export function UpscalingSection() {
           rerun={wizard.rerun}
           state={state}
           onClose={() => setWizard((w) => ({ ...w, opened: false }))}
-          onFinished={() => {
-            setDraft(null)
+          onFinished={(saved) => {
+            // Setup saved these; anything else edited on the card stays a draft.
+            setDraft((d) =>
+              d ? { ...d, enabled: saved.enabled, device: saved.device, cpuEngine: saved.cpuEngine, models: saved.models } : null,
+            )
             setWizard((w) => ({ ...w, opened: false }))
           }}
         />

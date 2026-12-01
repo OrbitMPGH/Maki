@@ -7,6 +7,18 @@ public interface IAppSettings
 {
     Task<string?> GetAsync(string key, CancellationToken ct = default);
     Task SetAsync(string key, string? value, CancellationToken ct = default);
+
+    /// <summary>
+    /// Writes several keys. The database store writes them in one transaction; this fallback writes them in order, so a
+    /// caller lists the key that makes the others take effect last.
+    /// </summary>
+    async Task SetManyAsync(IReadOnlyList<KeyValuePair<string, string?>> values, CancellationToken ct = default)
+    {
+        foreach (var (key, value) in values)
+        {
+            await SetAsync(key, value, ct);
+        }
+    }
 }
 
 public static class SettingKeys

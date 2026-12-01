@@ -16518,6 +16518,10 @@ msgstr ""
 msgid "Measuring this server"
 msgstr ""
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring took too long. You can try again or continue with ONNX Runtime."
+msgstr ""
+
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Measuring which engine is faster on this server."
 msgstr ""
@@ -28833,6 +28837,10 @@ msgstr "업그레이드 스캔을 실행하지 못했습니다. 자세한 내용
 #, fuzzy
 msgid "The upgrade scan was stopped."
 msgstr "업그레이드 검사가 중단되었습니다."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The upscaling settings were saved while measuring. Try again to measure with them."
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy

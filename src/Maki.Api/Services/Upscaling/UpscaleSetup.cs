@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Maki.Core.Configuration;
+using Maki.Core.Entities;
 using Maki.Core.Images.Upscaling;
 using Maki.Core.Inbox;
 
@@ -14,16 +16,16 @@ namespace Maki.Api.Services.Upscaling;
 /// <param name="OpenVinoFailed">OpenVINO failed its test, so ONNX Runtime was kept.</param>
 /// <param name="Pending">Setup finished before measuring did; Maki measures in the background.</param>
 /// <param name="GpuName">OpenVINO's name for the GPU setup chose.</param>
-/// <param name="Gpus">The PCI addresses of the Intel GPUs sysfs listed at setup.</param>
-/// <param name="Usable">Of those, the ones this process could open: setup offered them.</param>
+/// <param name="Offered">The PCI addresses of the GPUs the device step offered, as the wizard showed them.</param>
 /// <param name="Notified">GPUs an admin was told about since: never again for these.</param>
 public sealed record UpscaleSetupRecord(
     DateTimeOffset At, string Device, string? Engine, double? Seconds, double? Ratio, bool OpenVinoFailed, bool Pending, string? GpuName,
-    IReadOnlyList<string> Gpus, IReadOnlyList<string> Usable, IReadOnlyList<string> Notified)
+    IReadOnlyList<string> Offered, IReadOnlyList<string> Notified)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly DateTimeOffset Earliest = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    /// <summary>A stored record, or null when there is none or it does not parse.</summary>
+    /// <summary>A stored record, or null when there is none, it does not parse, or its device or time is not one setup writes.</summary>
     public static UpscaleSetupRecord? Parse(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -34,7 +36,9 @@ public sealed record UpscaleSetupRecord(
         try
         {
             return JsonSerializer.Deserialize<UpscaleSetupRecord>(json, Json) is { } record
-                ? record with { Gpus = record.Gpus ?? [], Usable = record.Usable ?? [], Notified = record.Notified ?? [] }
+                && UpscaleSetup.IsDevice(record.Device)
+                && record.At >= Earliest && record.At <= DateTimeOffset.UtcNow.AddDays(1)
+                ? record with { Offered = record.Offered ?? [], Notified = record.Notified ?? [] }
                 : null;
         }
         catch (JsonException)
@@ -47,7 +51,8 @@ public sealed record UpscaleSetupRecord(
 }
 
 /// <summary>One row of the measure step.</summary>
-/// <param name="Id">"runtime", "test", "compare" and "time" on a GPU; "ort", "openvino" and "pinned" on a CPU with OpenVINO; "time" without.</param>
+/// <param name="Id">"runtime", "test", "compare" and "time" on a GPU; "ort", "openvino" and "pinned" on a CPU with OpenVINO
+/// ("openvino" and "time" when <c>MAKI_UPSCALE_ENGINE=openvino</c> forces it); "time" without.</param>
 /// <param name="State">"wait", "run", "pause", "done" or "fail".</param>
 /// <param name="Percent">0 to 100 while it runs, when known.</param>
 /// <param name="Seconds">A page's time, for a timing row.</param>
@@ -65,18 +70,20 @@ public sealed record UpscaleMeasureResult(
     string Device, string? Engine, double? Seconds, double? Ratio, bool OpenVinoFailed, bool Pending, string? GpuName);
 
 /// <summary>The measure step as the wizard polls it.</summary>
+/// <param name="Id">The run's id, chosen by the wizard that started it.</param>
 /// <param name="State">"running", "paused" (a reader's page went first), "done" or "failed".</param>
 /// <param name="FailedStep">The row that failed.</param>
-/// <param name="Problem">Why: a GPU problem code, a runtime failure code, or "failed".</param>
+/// <param name="Problem">Why: a GPU problem code, a runtime failure code, "timedOut", "superseded" or "failed".</param>
 public sealed record UpscaleMeasureSnapshot(
-    string Device, string State, IReadOnlyList<UpscaleMeasureStep> Steps, string? FailedStep, string? Problem, UpscaleMeasureResult? Result);
+    string Id, string Device, string State, IReadOnlyList<UpscaleMeasureStep> Steps, string? FailedStep, string? Problem,
+    UpscaleMeasureResult? Result);
 
 /// <summary>
 /// The upscaling setup wizard's server side: the stored setup record and its state, the measure step (one run at a time,
-/// polled by the client), applying what setup chose, the readers' default model, and the one-time notice when an Intel
-/// GPU turns up that the finished setup did not use.
+/// polled by the client and cancelled when nobody polls it), applying what setup chose, the readers' default model, and
+/// the one-time notice when an Intel GPU turns up that the finished setup did not offer.
 /// </summary>
-public sealed class UpscaleSetup : IDisposable
+public sealed partial class UpscaleSetup : IDisposable
 {
     /// <summary>Setup never ran and the tier is off: turning it on opens the wizard.</summary>
     public const string StateNone = "none";
@@ -86,13 +93,23 @@ public sealed class UpscaleSetup : IDisposable
 
     public const string StateDone = "done";
 
-    /// <summary>How long the GPU checks may take before the test counts as timed out.</summary>
-    internal TimeSpan GpuChecksFor { get; set; } = TimeSpan.FromMinutes(10);
+    /// <summary>A settings save landed while the CPU was measured, so the run ended.</summary>
+    public const string Superseded = "superseded";
 
-    /// <summary>How often the measure run looks at the runtime's install and the GPU's probes.</summary>
+    /// <summary>How long a run lives without the wizard polling it.</summary>
+    internal TimeSpan Lease { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a CPU measurement may take in all, pauses for readers included.</summary>
+    internal TimeSpan CpuDeadline { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>How long a GPU setup may take in all, the runtime's download included.</summary>
+    internal TimeSpan GpuDeadline { get; set; } = TimeSpan.FromMinutes(40);
+
+    /// <summary>How often the measure run looks at the runtime's install, a probing device and the lease.</summary>
     internal TimeSpan Poll { get; set; } = TimeSpan.FromMilliseconds(500);
 
     private static readonly string[] Devices = ["cpu", "gpu:discrete", "gpu:integrated"];
+    private const int MaxForgotten = 32;
 
     private readonly IAppSettings _settings;
     private readonly UpscaleModelCatalog _catalog;
@@ -104,7 +121,8 @@ public sealed class UpscaleSetup : IDisposable
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _record = new(1, 1);
-    private CancellationTokenSource? _run;
+    private readonly Queue<string> _cancelled = new();
+    private Run? _run;
     private UpscaleMeasureSnapshot? _measure;
 
     public UpscaleSetup(
@@ -141,10 +159,6 @@ public sealed class UpscaleSetup : IDisposable
         }
     }
 
-    /// <summary>The setup record, null when setup never finished.</summary>
-    public async Task<UpscaleSetupRecord?> RecordAsync(CancellationToken ct) =>
-        UpscaleSetupRecord.Parse(await _settings.GetAsync(SettingKeys.UpscalingSetup, ct));
-
     /// <summary><see cref="StateDone"/> with a record; else <see cref="StateNotRun"/> when the tier is on, <see cref="StateNone"/> when off.</summary>
     public static string StateOf(bool enabled, UpscaleSetupRecord? record) =>
         record is not null ? StateDone : enabled ? StateNotRun : StateNone;
@@ -153,79 +167,96 @@ public sealed class UpscaleSetup : IDisposable
     public static UpscaleModelId Recommended(string device) =>
         device == "gpu:discrete" ? UpscaleModelId.RealEsrganAv3 : UpscaleModelId.Maki2x;
 
+    public static bool IsDevice(string? device) => device is not null && Devices.Contains(device);
+
+    // ---- The readers' default model ----
+
     /// <summary>
-    /// The model readers get while they have not picked a method: the stored default (setup's recommendation) when it is
-    /// enabled and ready, else Maki 2x when it is, else the first enabled model that is ready. Null when none is.
+    /// The model readers get while they have not picked a method. Setup's recommendation counts only once setup finished
+    /// with a result, while that model is enabled and ready, and, for any model but Maki 2x, while it runs on the GPU now:
+    /// a reader is never left on a slow model. Otherwise Maki 2x when it is enabled and ready, else none, so a server whose
+    /// Maki 2x is off shows readers the browser fallback, as before setup existed.
     /// </summary>
-    public static UpscaleModelId? DefaultModel(string? stored, IReadOnlyList<UpscaleModelId> enabled, Func<UpscaleModelId, bool> ready)
+    public static UpscaleModelId? DefaultModel(
+        UpscaleSetupRecord? record, string? stored, IReadOnlyList<UpscaleModelId> enabled, Func<UpscaleModelId, bool> ready,
+        Func<UpscaleModelId, bool> onGpu)
     {
-        var order = new List<UpscaleModelId>();
-        if (UpscaleModelId.TryParse(stored, out var picked))
+        if (record is { Pending: false } && UpscaleModelId.TryParse(stored, out var picked) && enabled.Contains(picked) && ready(picked)
+            && (picked == UpscaleModelId.Maki2x || onGpu(picked)))
         {
-            order.Add(picked);
+            return picked;
         }
 
-        order.Add(UpscaleModelId.Maki2x);
-        order.AddRange(enabled);
-        foreach (var id in order)
-        {
-            if (enabled.Contains(id) && ready(id))
-            {
-                return id;
-            }
-        }
-
-        return null;
+        return enabled.Contains(UpscaleModelId.Maki2x) && ready(UpscaleModelId.Maki2x) ? UpscaleModelId.Maki2x : null;
     }
 
-    /// <summary><see cref="DefaultModel(string?, IReadOnlyList{UpscaleModelId}, Func{UpscaleModelId, bool})"/> from the settings.</summary>
-    public static async Task<UpscaleModelId?> DefaultModelAsync(IAppSettings settings, UpscaleModelStore store, CancellationToken ct)
+    /// <summary><see cref="DefaultModel(UpscaleSetupRecord?, string?, IReadOnlyList{UpscaleModelId}, Func{UpscaleModelId, bool}, Func{UpscaleModelId, bool})"/> from the settings; null while the tier is off.</summary>
+    public static async Task<UpscaleModelId?> DefaultModelAsync(
+        IAppSettings settings, UpscaleModelStore store, UpscaleModelCatalog? catalog, UpscaleEngines? engines, CancellationToken ct)
     {
         var options = await UpscaleOptions.LoadAsync(settings, ct);
-        return options.Enabled ? DefaultModel(await settings.GetAsync(SettingKeys.UpscalingDefaultModel, ct), options.Models, store.IsReady) : null;
+        if (!options.Enabled)
+        {
+            return null;
+        }
+
+        var record = UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup, ct));
+        return DefaultModel(record, await settings.GetAsync(SettingKeys.UpscalingDefaultModel, ct), options.Models, store.IsReady,
+            id => engines is not null && catalog is not null && catalog.TryGet(id, out var info) && engines.RunsOnGpu(info, options));
     }
 
-    public static bool IsDevice(string? device) => device is not null && Devices.Contains(device);
+    public Task<UpscaleModelId?> DefaultModelAsync(CancellationToken ct) => DefaultModelAsync(_settings, _store, _catalog, _engines, ct);
 
     // ---- Applying ----
 
     /// <summary>
-    /// Writes what setup chose: the tier on, the device, the CPU engine back to Automatic (setup measured it), the models
-    /// and the readers' default model, and the record. Threads, JPEG XL, the cache and prepare-ahead are the admin's
-    /// limits and stay as they are. A GPU notified before stays notified.
+    /// Writes what setup chose in one go: the device, the CPU engine back to Automatic (setup measured it), the models,
+    /// the readers' default model, the record and, last, the tier on. Threads, JPEG XL, the cache and prepare-ahead are
+    /// the admin's limits and stay as they are. A GPU notified before stays notified. The caller holds
+    /// <see cref="UpscaleOptions.WriteGate"/>.
     /// </summary>
+    /// <param name="offered">The PCI addresses of the GPUs the wizard's device step offered.</param>
     internal static async Task<(UpscaleOptions Before, UpscaleOptions After)> ApplyAsync(
         IAppSettings settings, string device, IReadOnlyList<UpscaleModelId> models, UpscaleMeasureResult? measured,
-        IReadOnlyList<IntelGpu> gpus, DateTimeOffset now, CancellationToken ct)
+        IReadOnlyList<string> offered, DateTimeOffset now, CancellationToken ct)
     {
         var before = await UpscaleOptions.LoadAsync(settings, ct);
         var previous = UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup, ct));
         var result = measured is not null && measured.Device == device ? measured : null;
         var record = new UpscaleSetupRecord(
             now, device, result?.Engine, result?.Seconds, result?.Ratio, result?.OpenVinoFailed ?? false, result?.Pending ?? true,
-            result?.GpuName,
-            [.. gpus.Select(g => g.PciAddress)],
-            [.. gpus.Where(g => !g.NoAccess).Select(g => g.PciAddress)],
-            previous?.Notified ?? []);
+            result?.GpuName, [.. offered.Distinct(StringComparer.OrdinalIgnoreCase)], previous?.Notified ?? []);
 
-        await settings.SetAsync(SettingKeys.UpscalingEnabled, "true", ct);
-        await settings.SetAsync(SettingKeys.UpscalingDevice, device, ct);
-        await settings.SetAsync(SettingKeys.UpscalingCpuEngine, UpscaleOptions.Auto, ct);
-        await settings.SetAsync(SettingKeys.UpscalingModels, string.Join(',', models.Select(m => m.Value)), ct);
-        await settings.SetAsync(SettingKeys.UpscalingDefaultModel, Recommended(device).Value, ct);
-        await settings.SetAsync(SettingKeys.UpscalingSetup, record.Serialize(), ct);
+        await settings.SetManyAsync(
+        [
+            new(SettingKeys.UpscalingDevice, device),
+            new(SettingKeys.UpscalingCpuEngine, UpscaleOptions.Auto),
+            new(SettingKeys.UpscalingModels, string.Join(',', models.Select(m => m.Value))),
+            new(SettingKeys.UpscalingDefaultModel, Recommended(device).Value),
+            new(SettingKeys.UpscalingSetup, record.Serialize()),
+            new(SettingKeys.UpscalingEnabled, "true"),
+        ], ct);
         return (before, await UpscaleOptions.LoadAsync(settings, ct));
     }
 
-    /// <summary><see cref="ApplyAsync(IAppSettings, string, IReadOnlyList{UpscaleModelId}, UpscaleMeasureResult?, IReadOnlyList{IntelGpu}, DateTimeOffset, CancellationToken)"/> with this run's result, then the run is let go.</summary>
-    public async Task<(UpscaleOptions Before, UpscaleOptions After)> ApplyAsync(string device, IReadOnlyList<UpscaleModelId> models, CancellationToken ct)
+    /// <summary>A PCI address as sysfs writes it, such as <c>0000:03:00.0</c>.</summary>
+    [GeneratedRegex(@"^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$")]
+    internal static partial Regex PciAddress();
+
+    /// <summary>
+    /// <see cref="ApplyAsync(IAppSettings, string, IReadOnlyList{UpscaleModelId}, UpscaleMeasureResult?, IReadOnlyList{string}, DateTimeOffset, CancellationToken)"/>
+    /// with the result of run <paramref name="runId"/>, then the run is let go.
+    /// </summary>
+    public async Task<(UpscaleOptions Before, UpscaleOptions After)> ApplyAsync(
+        string device, IReadOnlyList<UpscaleModelId> models, IReadOnlyList<string> offered, string? runId, CancellationToken ct)
     {
-        var measured = Measure?.Result;
+        var measure = Measure;
+        var measured = measure is not null && (runId is null || measure.Id == runId) ? measure.Result : null;
         await _record.WaitAsync(ct);
         try
         {
-            var applied = await ApplyAsync(_settings, device, models, measured, _findGpus(), DateTimeOffset.UtcNow, ct);
-            Cancel();
+            var applied = await ApplyAsync(_settings, device, models, measured, offered, DateTimeOffset.UtcNow, ct);
+            Cancel(null);
             return applied;
         }
         finally
@@ -237,52 +268,48 @@ public sealed class UpscaleSetup : IDisposable
     // ---- The GPU notice ----
 
     /// <summary>
-    /// The GPUs to tell admins about: ones this process can open now that setup did not offer (not listed, or listed but
-    /// not openable then), and that nobody was told about yet.
+    /// The GPUs to tell admins about: ones this process can open now that setup's device step did not offer, and that
+    /// nobody was told about yet.
     /// </summary>
     internal static IReadOnlyList<IntelGpu> ToNotify(UpscaleSetupRecord record, IReadOnlyList<IntelGpu> gpus) =>
         gpus.Where(g => !g.NoAccess
-                && !record.Usable.Contains(g.PciAddress, StringComparer.OrdinalIgnoreCase)
+                && !record.Offered.Contains(g.PciAddress, StringComparer.OrdinalIgnoreCase)
                 && !record.Notified.Contains(g.PciAddress, StringComparer.OrdinalIgnoreCase))
             .ToList();
 
     /// <summary>
-    /// Once setup has finished: marks each GPU <see cref="ToNotify"/> names as notified, then raises one notice for each.
-    /// The mark is saved first, so a notice is never raised twice for one GPU, even when raising fails.
+    /// Once setup has finished: raises one notice for each GPU <see cref="ToNotify"/> names. <paramref name="raise"/> gets
+    /// the record with that GPU marked notified and must save it together with the notice, so a notice is neither lost
+    /// (marked but never written) nor raised twice (written but not marked).
     /// </summary>
     /// <returns>The GPUs raised for.</returns>
     internal static async Task<IReadOnlyList<IntelGpu>> NotifyNewGpusAsync(
-        IAppSettings settings, IReadOnlyList<IntelGpu> gpus, Func<IntelGpu, Task> raise, CancellationToken ct)
+        IAppSettings settings, IReadOnlyList<IntelGpu> gpus, Func<IntelGpu, string, Task> raise, CancellationToken ct)
     {
         if (UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup, ct)) is not { } record)
         {
             return [];
         }
 
-        var fresh = ToNotify(record, gpus);
-        if (fresh.Count == 0)
+        var raised = new List<IntelGpu>();
+        foreach (var gpu in ToNotify(record, gpus))
         {
-            return [];
+            record = record with { Notified = [.. record.Notified, gpu.PciAddress] };
+            await raise(gpu, record.Serialize());
+            raised.Add(gpu);
         }
 
-        var notified = record.Notified.Concat(fresh.Select(g => g.PciAddress)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        await settings.SetAsync(SettingKeys.UpscalingSetup, (record with { Notified = notified }).Serialize(), ct);
-        foreach (var gpu in fresh)
-        {
-            await raise(gpu);
-        }
-
-        return fresh;
+        return raised;
     }
 
     /// <summary>
     /// For the health check's tick: with the tier on, setup finished and the GPU usable on this build, tells admins once
-    /// about each Intel GPU the finished setup did not use. Reading sysfs starts nothing.
+    /// about each Intel GPU the finished setup did not offer. Reading sysfs starts nothing (and finds none off Linux).
     /// </summary>
     public async Task CheckNewGpusAsync(CancellationToken ct)
     {
-        if (_engines?.Gpu is not { TurnedOff: false } || !_engines.OpenVinoUsable || UpscaleEngines.Platform != "linux"
-            || !(await UpscaleOptions.LoadAsync(_settings, ct)).Enabled)
+        if (_engines?.Gpu is not { TurnedOff: false } || !_engines.OpenVinoUsable
+            || !(await UpscaleOptions.LoadAsync(_settings, ct)).Enabled || _inbox is null)
         {
             return;
         }
@@ -290,12 +317,27 @@ public sealed class UpscaleSetup : IDisposable
         await _record.WaitAsync(ct);
         try
         {
-            var raised = await NotifyNewGpusAsync(_settings, _findGpus(), gpu => _inbox?.RaiseAsync(InboxEventType.UpscalingGpuFound,
-                new InboxMessage("inbox.upscaling.gpuFound", Url: "/settings?tab=library&s=upscaling"), InboxAudience.Admins, ct)
-                ?? Task.CompletedTask, ct);
+            var raised = await NotifyNewGpusAsync(_settings, _findGpus(), async (gpu, record) =>
+            {
+                var message = new InboxMessage("inbox.upscaling.gpuFound",
+                    InboxMessage.Args(new { kind = gpu.Integrated ? "integrated" : "discrete", pci = gpu.PciAddress }),
+                    Url: "/settings?tab=library&s=upscaling");
+                await _inbox.RaiseAlongsideAsync(InboxEventType.UpscalingGpuFound, message, InboxAudience.Admins, db =>
+                {
+                    if (db.AppConfig.Find(SettingKeys.UpscalingSetup) is { } row)
+                    {
+                        row.Value = record;
+                    }
+                    else
+                    {
+                        db.AppConfig.Add(new AppConfigEntry { Key = SettingKeys.UpscalingSetup, Value = record });
+                    }
+                }, ct);
+                (_settings as SettingsService)?.Invalidate();
+            }, ct);
             foreach (var gpu in raised)
             {
-                _logger.LogInformation("Found an Intel GPU at {Pci} that upscaling setup did not use; admins were told", gpu.PciAddress);
+                _logger.LogInformation("Found an Intel GPU at {Pci} that upscaling setup did not offer; admins were told", gpu.PciAddress);
             }
         }
         finally
@@ -306,62 +348,152 @@ public sealed class UpscaleSetup : IDisposable
 
     // ---- Measuring ----
 
-    /// <summary>Starts measuring <paramref name="device"/>, stopping a run already going. Returns at once; poll <see cref="Measure"/>.</summary>
-    public void Start(string device)
+    private sealed class Run(string id, string device)
     {
-        CancellationTokenSource run;
-        lock (_gate)
-        {
-            _run?.Cancel();
-            _run?.Dispose();
-            run = _run = new CancellationTokenSource();
-            _measure = new UpscaleMeasureSnapshot(device, "running", Plan(device), null, null, null);
-        }
-
-        _ = Task.Run(() => RunAsync(device, run.Token));
+        public string Id { get; } = id;
+        public string Device { get; } = device;
+        public CancellationTokenSource Cancel { get; } = new();
+        public long LastSeen = Stopwatch.GetTimestamp();
     }
 
     /// <summary>
-    /// The admin continues without waiting for a paused or running measurement: the result is pending, and Maki finishes
-    /// measuring in the background once setup has saved. False when there is nothing to skip.
+    /// Starts run <paramref name="id"/> on <paramref name="device"/>, stopping a run already going. Returns at once; poll
+    /// <see cref="Measure"/>. False when the wizard already cancelled that id, as a close that overtook its start.
     /// </summary>
-    public bool Skip()
+    public bool Start(string device, string id)
     {
+        Run run;
+        CancellationToken token;
         lock (_gate)
         {
-            if (_measure is not { State: "running" or "paused" } measure)
+            if (_cancelled.Contains(id))
             {
                 return false;
             }
 
-            _run?.Cancel();
-            var gpu = measure.Device != "cpu";
+            StopUnlocked();
+            run = _run = new Run(id, device);
+            token = run.Cancel.Token;
+            _measure = new UpscaleMeasureSnapshot(id, device, "running", Plan(device), null, null, null);
+        }
+
+        _ = Task.Run(() => RunAsync(run, token));
+        _ = Task.Run(() => WatchLeaseAsync(run, token));
+        return true;
+    }
+
+    /// <summary>The wizard is still looking at the run: <see cref="Lease"/> starts again.</summary>
+    public void Touch()
+    {
+        lock (_gate)
+        {
+            if (_run is { } run)
+            {
+                run.LastSeen = Stopwatch.GetTimestamp();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The admin continues without waiting: a running or paused measurement, or a CPU one that failed. Paused or running,
+    /// the result is pending and Maki finishes measuring in the background once setup has saved; after a CPU failure the
+    /// result is ONNX Runtime. False when there is nothing to skip.
+    /// </summary>
+    public bool Skip(string? id)
+    {
+        lock (_gate)
+        {
+            if (_measure is not { } measure || (id is not null && measure.Id != id))
+            {
+                return false;
+            }
+
+            var cpu = measure.Device == "cpu";
+            var failedCpu = cpu && measure.State == "failed";
+            if (measure.State is not ("running" or "paused") && !failedCpu)
+            {
+                return false;
+            }
+
+            _run?.Cancel.Cancel();
             _measure = measure with
             {
                 State = "done",
+                FailedStep = null,
+                Problem = null,
                 Steps = [.. measure.Steps.Select(s => s.State is "run" or "pause" ? s with { State = "wait", Percent = null } : s)],
-                Result = new UpscaleMeasureResult(measure.Device, gpu ? null : UpscaleOptions.OnnxRuntimeEngine, null, null, false, true, null),
+                Result = new UpscaleMeasureResult(measure.Device, cpu ? UpscaleOptions.OnnxRuntimeEngine : null, null, null, false,
+                    Pending: !failedCpu, null),
             };
             return true;
         }
     }
 
-    /// <summary>Stops a run and forgets it, when the wizard closes.</summary>
-    public void Cancel()
+    /// <summary>
+    /// Stops run <paramref name="id"/> (any run when null) and forgets it. An id that is not running yet is remembered, so
+    /// its start, if it arrives after, is refused.
+    /// </summary>
+    public void Cancel(string? id)
     {
         lock (_gate)
         {
-            _run?.Cancel();
-            _run?.Dispose();
-            _run = null;
-            _measure = null;
+            if (id is null || _run?.Id == id || _measure?.Id == id)
+            {
+                StopUnlocked();
+                _measure = null;
+            }
+
+            if (id is not null && !_cancelled.Contains(id))
+            {
+                _cancelled.Enqueue(id);
+                while (_cancelled.Count > MaxForgotten)
+                {
+                    _cancelled.Dequeue();
+                }
+            }
         }
     }
 
     public void Dispose()
     {
-        Cancel();
+        Cancel(null);
         _record.Dispose();
+    }
+
+    private void StopUnlocked()
+    {
+        if (_run is { } run)
+        {
+            run.Cancel.Cancel();
+            run.Cancel.Dispose();
+            _run = null;
+        }
+    }
+
+    private async Task WatchLeaseAsync(Run run, CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(Poll, ct);
+                bool expired;
+                lock (_gate)
+                {
+                    expired = _run == run && Stopwatch.GetElapsedTime(run.LastSeen) > Lease;
+                }
+
+                if (expired)
+                {
+                    _logger.LogDebug("Upscaling setup's measurement {Id} stopped: the wizard stopped asking for it", run.Id);
+                    Cancel(run.Id);
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private IReadOnlyList<UpscaleMeasureStep> Plan(string device)
@@ -376,28 +508,33 @@ public sealed class UpscaleSetup : IDisposable
             return [new("time", "run")];
         }
 
-        return CpuTopology.Current.MayPin
+        if (_engines.Forced == UpscaleOptions.OpenVinoEngine)
+        {
+            return [new("openvino", "run"), new("time", "wait")];
+        }
+
+        return _engines.MayPin
             ? [new("ort", "run"), new("openvino", "wait"), new("pinned", "wait")]
             : [new("ort", "run"), new("openvino", "wait")];
     }
 
-    /// <summary>Changes the run's snapshot, unless a newer run replaced it.</summary>
-    private void Update(CancellationToken token, Func<UpscaleMeasureSnapshot, UpscaleMeasureSnapshot> change)
+    /// <summary>Changes the run's snapshot, unless the run was stopped or replaced.</summary>
+    private void Update(Run run, Func<UpscaleMeasureSnapshot, UpscaleMeasureSnapshot> change)
     {
         lock (_gate)
         {
-            if (_run is { } run && run.Token == token && !token.IsCancellationRequested && _measure is { } measure)
+            if (_run == run && !run.Cancel.IsCancellationRequested && _measure is { } measure && measure.Id == run.Id)
             {
                 _measure = change(measure);
             }
         }
     }
 
-    private void Step(CancellationToken token, string id, Func<UpscaleMeasureStep, UpscaleMeasureStep> change) =>
-        Update(token, m => m with { Steps = [.. m.Steps.Select(s => s.Id == id ? change(s) : s)] });
+    private void Step(Run run, string id, Func<UpscaleMeasureStep, UpscaleMeasureStep> change) =>
+        Update(run, m => m with { Steps = [.. m.Steps.Select(s => s.Id == id ? change(s) : s)] });
 
-    private void Fail(CancellationToken token, string step, string problem) =>
-        Update(token, m => m with
+    private void Fail(Run run, string step, string problem) =>
+        Update(run, m => m with
         {
             State = "failed",
             FailedStep = step,
@@ -405,104 +542,152 @@ public sealed class UpscaleSetup : IDisposable
             Steps = [.. m.Steps.Select(s => s.Id == step ? s with { State = "fail", Percent = null } : s)],
         });
 
-    private void Finish(CancellationToken token, UpscaleMeasureResult result) =>
-        Update(token, m => m with { State = "done", Result = result });
+    private void Finish(Run run, UpscaleMeasureResult result) =>
+        Update(run, m => m with { State = "done", Result = result });
 
-    private async Task RunAsync(string device, CancellationToken ct)
+    private string RunningStep(Run run) =>
+        Measure is { } m && m.Id == run.Id ? m.Steps.FirstOrDefault(s => s.State is "run" or "pause")?.Id ?? m.Steps[0].Id : "time";
+
+    private async Task RunAsync(Run run, CancellationToken token)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(run.Device == "cpu" ? CpuDeadline : GpuDeadline);
+        var ct = deadline.Token;
         try
         {
             if (!_catalog.TryGet(UpscaleModelId.Maki2x, out var info) || !_store.IsReady(UpscaleModelId.Maki2x))
             {
-                Fail(ct, Plan(device)[0].Id, UpscaleProbe.Failed);
+                Fail(run, Plan(run.Device)[0].Id, UpscaleProbe.Failed);
                 return;
             }
 
-            if (device != "cpu")
+            if (run.Device != "cpu")
             {
-                await GpuAsync(device, info, ct);
+                await GpuAsync(run, info, ct);
             }
             else if (_engines is { OpenVinoUsable: true, Calibration: not null })
             {
-                await CpuAsync(info, ct);
+                await CpuAsync(run, info, ct);
             }
             else
             {
-                var seconds = await TimeAsync(info, "cpu", ct);
-                if (seconds is null)
+                var timed = await TimeAsync(info, "cpu", ct);
+                if (timed is null)
                 {
-                    Fail(ct, "time", UpscaleProbe.Failed);
+                    Fail(run, "time", UpscaleProbe.Failed);
                     return;
                 }
 
-                Step(ct, "time", s => s with { State = "done", Seconds = seconds.Value.Seconds });
-                Finish(ct, new UpscaleMeasureResult(device, UpscaleOptions.OnnxRuntimeEngine, seconds.Value.Seconds, null, false, false, null));
+                Step(run, "time", s => s with { State = "done", Seconds = timed.Value.Seconds });
+                Finish(run, new UpscaleMeasureResult("cpu", UpscaleOptions.OnnxRuntimeEngine, timed.Value.Seconds, null, false, false, null));
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            _logger.LogInformation("Upscaling setup's measurement of {Device} took too long and stopped", run.Device);
+            Fail(run, RunningStep(run), UpscaleProbe.TimedOut);
         }
         catch (Exception ex)
         {
-            _logger.LogInformation(ex, "Upscaling setup could not measure {Device}", device);
-            var running = Measure?.Steps.FirstOrDefault(s => s.State is "run" or "pause")?.Id ?? Plan(device)[0].Id;
-            Fail(ct, running, UpscaleProbe.Failed);
+            _logger.LogInformation(ex, "Upscaling setup could not measure {Device}", run.Device);
+            Fail(run, RunningStep(run), UpscaleProbe.Failed);
         }
     }
 
-    /// <summary>ONNX Runtime against OpenVINO, unpinned and pinned, measured afresh by the calibration.</summary>
-    private async Task CpuAsync(UpscaleModelInfo info, CancellationToken ct)
+    /// <summary>
+    /// ONNX Runtime against OpenVINO, unpinned and pinned, measured afresh by the calibration, which keeps what it stored
+    /// before until the new measurement lands. With <c>MAKI_UPSCALE_ENGINE=openvino</c> OpenVINO's probes run, then a page
+    /// is timed on whatever engine the forced setting gives.
+    /// </summary>
+    private async Task CpuAsync(Run run, UpscaleModelInfo info, CancellationToken ct)
     {
         var options = (await UpscaleOptions.LoadAsync(_settings, ct)) with { Enabled = true, Device = "cpu", CpuEngine = UpscaleOptions.Auto };
-        _engines!.ClearCpu();
+        var forced = _engines!.Forced == UpscaleOptions.OpenVinoEngine;
         var rows = Plan("cpu").Count;
-        var planned = 1 + 2 * rows + (rows - 1);
+        var planned = forced ? 4 : 1 + 2 * rows + (rows - 1);
         var started = 0;
         var pageTiles = 0;
 
-        static string RowOf(string candidate) =>
-            candidate == UpscaleEngines.OrtKey ? "ort" : candidate.EndsWith("|pin", StringComparison.Ordinal) ? "pinned" : "openvino";
+        string? RowOf(string candidate) =>
+            forced ? candidate == UpscaleEngines.OrtKey ? null : "openvino"
+            : candidate == UpscaleEngines.OrtKey ? "ort" : candidate.EndsWith("|pin", StringComparison.Ordinal) ? "pinned" : "openvino";
 
         double? SecondsOf(double? tilesPerSecond) =>
             tilesPerSecond is > 0 && pageTiles > 0 ? Math.Round(pageTiles / tilesPerSecond.Value, 2) : null;
 
-        var (entry, tiles) = await _engines.Calibration!.MeasureNowAsync(info.Id, options, progress =>
+        var measured = await _engines.Calibration!.MeasureNowAsync(info.Id, options, progress =>
         {
             if (progress.PageTiles > 0)
             {
                 pageTiles = progress.PageTiles;
             }
 
-            var row = RowOf(progress.Candidate);
+            if (RowOf(progress.Candidate) is not { } row)
+            {
+                return;
+            }
+
             switch (progress.State)
             {
                 case CalibrationProgress.Run:
                     var percent = (int)Math.Round(100.0 * Math.Min(started++, planned - 1) / planned);
-                    Update(ct, m => m with
+                    Update(run, m => m with
                     {
                         State = "running",
                         Steps = [.. m.Steps.Select(s => s.Id == row ? s with { State = "run", Percent = percent }
                             : s.State == "run" ? s with { State = s.Seconds is null ? "wait" : "done", Percent = null } : s)],
                     });
                     break;
-                case CalibrationProgress.Score:
-                    Step(ct, row, s => s with { State = "done", Seconds = SecondsOf(progress.TilesPerSecond), Percent = null });
+                case CalibrationProgress.Score when !forced:
+                    Step(run, row, s => s with { State = "done", Seconds = SecondsOf(progress.TilesPerSecond), Percent = null });
                     break;
                 case CalibrationProgress.Fail:
-                    Step(ct, row, s => s with { State = "fail", Percent = null, Seconds = null });
+                    Step(run, row, s => s with { State = "fail", Percent = null, Seconds = null });
                     break;
             }
-        }, paused => Update(ct, m => m with
+        }, paused => Update(run, m => m with
         {
             State = paused ? "paused" : "running",
             Steps = [.. m.Steps.Select(s => paused && s.State == "run" ? s with { State = "pause" }
                 : !paused && s.State == "pause" ? s with { State = "run" } : s)],
         }), ct);
 
-        pageTiles = tiles > 0 ? tiles : pageTiles;
-        if (entry is null || entry.RetryAfter is not null)
+        if (measured.Superseded)
         {
-            Fail(ct, "ort", UpscaleProbe.Failed);
+            Fail(run, RunningStep(run), Superseded);
+            return;
+        }
+
+        if (forced)
+        {
+            Step(run, "openvino", s => s.State == "fail" ? s : s with { State = "done", Percent = null });
+            Step(run, "time", s => s with { State = "run" });
+            var timed = await TimeAsync(info, "cpu", ct);
+            if (timed is null)
+            {
+                Fail(run, "time", UpscaleProbe.Failed);
+                return;
+            }
+
+            var onOpenVino = timed.Value.Engine == nameof(UpscaleEngineKind.OpenVinoCpu);
+            if (!onOpenVino)
+            {
+                Step(run, "openvino", s => s with { State = "fail" });
+            }
+
+            Step(run, "time", s => s with { State = "done", Seconds = timed.Value.Seconds });
+            Finish(run, new UpscaleMeasureResult("cpu", onOpenVino ? UpscaleOptions.OpenVinoEngine : UpscaleOptions.OnnxRuntimeEngine,
+                timed.Value.Seconds, null, !onOpenVino, false, null));
+            return;
+        }
+
+        pageTiles = measured.PageTiles > 0 ? measured.PageTiles : pageTiles;
+        if (measured.Entry is not { RetryAfter: null } entry)
+        {
+            Fail(run, "ort", UpscaleProbe.Failed);
             return;
         }
 
@@ -510,7 +695,7 @@ public sealed class UpscaleSetup : IDisposable
         var ort = scores.GetValueOrDefault(UpscaleEngines.OrtKey);
         var openVino = scores.Where(s => s.Key != UpscaleEngines.OrtKey).ToList();
         var won = entry.Winner != UpscaleEngines.OrtKey && scores.ContainsKey(entry.Winner);
-        Update(ct, m => m with
+        Update(run, m => m with
         {
             Steps = [.. m.Steps.Select(s =>
             {
@@ -529,110 +714,105 @@ public sealed class UpscaleSetup : IDisposable
         var final = Measure?.Steps ?? [];
         var winnerRow = won ? RowOf(entry.Winner) : "ort";
         var seconds = final.FirstOrDefault(s => s.Id == winnerRow)?.Seconds;
-        Finish(ct, new UpscaleMeasureResult("cpu", won ? UpscaleOptions.OpenVinoEngine : UpscaleOptions.OnnxRuntimeEngine, seconds,
+        Finish(run, new UpscaleMeasureResult("cpu", won ? UpscaleOptions.OpenVinoEngine : UpscaleOptions.OnnxRuntimeEngine, seconds,
             won && ort > 0 ? Math.Round(scores[entry.Winner] / ort, 1) : null, openVino.Count == 0, false, null));
     }
 
-    /// <summary>Intel's runtime, the device and engine probes, the sample page's shape, then a timed page, all on the GPU.</summary>
-    private async Task GpuAsync(string device, UpscaleModelInfo info, CancellationToken ct)
+    /// <summary>
+    /// Intel's runtime, then setup's own device, engine and shape probes on the run's token, then a timed page on the GPU,
+    /// taken once no probe holds the device and tried again once if it still landed on the CPU.
+    /// </summary>
+    private async Task GpuAsync(Run run, UpscaleModelInfo info, CancellationToken ct)
     {
         var gpu = _engines?.Gpu;
         if (gpu is null || _engines is not { OpenVinoUsable: true })
         {
-            Fail(ct, "test", UpscaleProbe.Failed);
+            Fail(run, "test", UpscaleProbe.Failed);
             return;
         }
 
-        var options = (await UpscaleOptions.LoadAsync(_settings, ct)) with { Enabled = true, Device = device };
+        var options = (await UpscaleOptions.LoadAsync(_settings, ct)) with { Enabled = true, Device = run.Device };
         var page = new GpuPage(options, UpscaleSamplePage.Width, UpscaleSamplePage.Height);
         var gpus = gpu.FreshGpus();
-
-        // The admin asked for this run, so a failure stored earlier and its back-off do not stand in for it.
-        gpu.ForgetFailures(device);
-        var stage = gpu.SetupStage(info, page);
-        if (stage.Problem is not null && stage.Step == GpuSetupStage.Devices && gpu.FreshRuntime() is null)
+        var early = gpu.SetupStage(info, page);
+        if (early is { Problem: not null, Step: GpuSetupStage.Devices } && gpu.FreshRuntime() is null)
         {
-            Fail(ct, "test", stage.Problem);
+            Fail(run, "test", early.Problem);
             return;
         }
 
-        if (!await RuntimeAsync(gpu, options, gpus, ct))
+        if (!await RuntimeAsync(run, gpu, options, gpus, ct))
         {
             return;
         }
 
-        Step(ct, "test", s => s with { State = "run" });
-        var clock = Stopwatch.StartNew();
-        while (true)
+        var stage = await gpu.SetupProbeAsync(info, options.Threads, page, step =>
         {
-            ct.ThrowIfCancellationRequested();
-            gpu.Choose(info, options.Threads, page, schedule: true);
-            stage = gpu.SetupStage(info, page);
-            var row = stage.Step == GpuSetupStage.Verify ? "compare" : "test";
-            if (stage.Problem is not null)
+            if (step == GpuSetupStage.Verify)
             {
-                if (row == "compare")
-                {
-                    Step(ct, "test", s => s with { State = "done" });
-                }
-
-                Fail(ct, row, stage.Problem);
-                return;
-            }
-
-            if (stage.Step == GpuSetupStage.Ready)
-            {
-                break;
-            }
-
-            if (row == "compare")
-            {
-                Update(ct, m => m with
+                Update(run, m => m with
                 {
                     Steps = [.. m.Steps.Select(s => s.Id == "test" ? s with { State = "done" } : s.Id == "compare" ? s with { State = "run" } : s)],
                 });
             }
-
-            if (clock.Elapsed > GpuChecksFor)
+            else
             {
-                Fail(ct, row, UpscaleProbe.TimedOut);
-                return;
+                Step(run, "test", s => s with { State = "run" });
             }
+        }, ct);
 
-            try
-            {
-                await gpu.Probing.WaitAsync(Poll, ct);
-            }
-            catch (TimeoutException)
-            {
-            }
-
-            await Task.Delay(Poll, ct);
-        }
-
-        Update(ct, m => m with
+        if (stage.Step == GpuSetupStage.Runtime)
         {
-            Steps = [.. m.Steps.Select(s => s.Id is "test" or "compare" ? s with { State = "done" } : s.Id == "time" ? s with { State = "run" } : s)],
-        });
-        var timed = await TimeAsync(info, device, ct);
-        if (timed is not { Gpu: true } onGpu)
-        {
-            Fail(ct, "time", UpscaleProbe.Failed);
+            Fail(run, "runtime", GpuRuntime.DownloadFailed);
             return;
         }
 
-        Step(ct, "time", s => s with { State = "done", Seconds = onGpu.Seconds });
-        Finish(ct, new UpscaleMeasureResult(device, null, onGpu.Seconds, null, false, false, stage.DeviceName));
+        if (stage.Problem is not null)
+        {
+            Fail(run, stage.Step == GpuSetupStage.Verify ? "compare" : "test", stage.Problem);
+            return;
+        }
+
+        Update(run, m => m with
+        {
+            Steps = [.. m.Steps.Select(s => s.Id is "test" or "compare" ? s with { State = "done" } : s.Id == "time" ? s with { State = "run" } : s)],
+        });
+
+        (double Seconds, string Engine)? timed = null;
+        for (var attempt = 0; attempt < 2 && timed?.Engine != nameof(UpscaleEngineKind.OpenVinoGpu); attempt++)
+        {
+            await WhileProbingAsync(gpu, stage.DeviceKey, ct);
+            timed = await TimeAsync(info, run.Device, ct);
+        }
+
+        if (timed is not { Engine: nameof(UpscaleEngineKind.OpenVinoGpu) } onGpu)
+        {
+            Fail(run, "time", UpscaleProbe.Failed);
+            return;
+        }
+
+        Step(run, "time", s => s with { State = "done", Seconds = onGpu.Seconds });
+        Finish(run, new UpscaleMeasureResult(run.Device, null, onGpu.Seconds, null, false, false, stage.DeviceName));
+    }
+
+    /// <summary>Waits, a minute at most, while a background probe holds the device, which would send the timed page to the CPU.</summary>
+    private async Task WhileProbingAsync(UpscaleGpu gpu, string? deviceKey, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        while (deviceKey is not null && gpu.DeviceProbing(deviceKey) && clock.Elapsed < TimeSpan.FromMinutes(1))
+        {
+            await Task.Delay(Poll, ct);
+        }
     }
 
     /// <summary>The runtime row: a driver or runtime already there, or Intel's runtime downloaded now.</summary>
-    private async Task<bool> RuntimeAsync(UpscaleGpu gpu, UpscaleOptions options, IReadOnlyList<IntelGpu> gpus, CancellationToken ct)
+    private async Task<bool> RuntimeAsync(Run run, UpscaleGpu gpu, UpscaleOptions options, IReadOnlyList<IntelGpu> gpus, CancellationToken ct)
     {
         var runtime = gpu.Runtime;
         if (gpu.FreshRuntime() is { } found)
         {
             var bytes = runtime.Snapshot().Bytes;
-            Step(ct, "runtime", s => s with
+            Step(run, "runtime", s => s with
             {
                 State = "done",
                 Detail = found.Source == GpuRuntime.SourceDownload ? "installed" : "found",
@@ -641,7 +821,7 @@ public sealed class UpscaleSetup : IDisposable
             return true;
         }
 
-        Step(ct, "runtime", s => s with { State = "run", Detail = "download", Percent = 0 });
+        Step(run, "runtime", s => s with { State = "run", Detail = "download", Percent = 0 });
         if (!runtime.RequestInstall(options, gpus) && runtime.Snapshot().State != "installing")
         {
             _ = runtime.TryAgain();
@@ -656,20 +836,20 @@ public sealed class UpscaleSetup : IDisposable
             {
                 case "installing":
                     idle = 0;
-                    Step(ct, "runtime", s => s with { Percent = snapshot.Percent ?? 0 });
+                    Step(run, "runtime", s => s with { Percent = snapshot.Percent ?? 0 });
                     continue;
                 case "installed":
                     gpu.FreshRuntime();
-                    Step(ct, "runtime", s => s with { State = "done", Percent = null, Detail = "installed", Bytes = snapshot.Bytes });
+                    Step(run, "runtime", s => s with { State = "done", Percent = null, Detail = "installed", Bytes = snapshot.Bytes });
                     return true;
                 case "failed":
-                    Fail(ct, "runtime", snapshot.Problem ?? GpuRuntime.DownloadFailed);
+                    Fail(run, "runtime", snapshot.Problem ?? GpuRuntime.DownloadFailed);
                     return false;
                 default:
                     // Nothing started the install: a run that never began counts as a failed download.
                     if (++idle > 20)
                     {
-                        Fail(ct, "runtime", GpuRuntime.DownloadFailed);
+                        Fail(run, "runtime", GpuRuntime.DownloadFailed);
                         return false;
                     }
 
@@ -678,21 +858,24 @@ public sealed class UpscaleSetup : IDisposable
         }
     }
 
-    /// <summary>Times the sample page with Maki 2x under <paramref name="device"/>, loaded and compiled first as the speed test does.</summary>
-    private async Task<(double Seconds, bool Gpu)?> TimeAsync(UpscaleModelInfo info, string device, CancellationToken ct)
+    /// <summary>
+    /// Times the sample page with Maki 2x under <paramref name="device"/>, loaded and compiled first as the speed test does,
+    /// without a foreground lease, so readers keep their priority. The engine is the one the page's tiles started on.
+    /// </summary>
+    private async Task<(double Seconds, string Engine)?> TimeAsync(UpscaleModelInfo info, string device, CancellationToken ct)
     {
         if (_upscaler is null)
         {
             return null;
         }
 
-        await _upscaler.PrepareAsync(info.Id, UpscaleSamplePage.Width, UpscaleSamplePage.Height, ct, device);
+        await _upscaler.PrepareAsync(info.Id, UpscaleSamplePage.Width, UpscaleSamplePage.Height, ct, device, quiet: true);
         var sample = UpscaleSamplePage.Create();
-        var gpu = false;
-        var run = new UpscaleRun { Device = device, Started = s => gpu = s.Gpu };
+        var engine = nameof(UpscaleEngineKind.OnnxCpu);
+        var run = new UpscaleRun { Device = device, Quiet = true, Started = s => engine = s.Engine };
         var watch = Stopwatch.StartNew();
         var result = await _upscaler.UpscaleAsync(sample, info.Id, run, ct);
         watch.Stop();
-        return result.Outcome == UpscaleOutcome.Ready ? (Math.Round(watch.Elapsed.TotalSeconds, 2), gpu) : null;
+        return result.Outcome == UpscaleOutcome.Ready ? (Math.Round(watch.Elapsed.TotalSeconds, 2), engine) : null;
     }
 }

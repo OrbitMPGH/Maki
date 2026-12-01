@@ -75,11 +75,14 @@ public class UpscalingController(
         string? DefaultModel, UpscaleMeasureSnapshot? Measure);
 
     /// <param name="Device">"cpu", "gpu:discrete" or "gpu:integrated".</param>
-    public record SetupMeasureRequest(string Device);
+    /// <param name="RunId">The run's id, chosen by the wizard so it can cancel the run before this answers.</param>
+    public record SetupMeasureRequest(string Device, string RunId);
 
     /// <param name="Device">"cpu", "gpu:discrete" or "gpu:integrated".</param>
     /// <param name="Models">The models readers can pick; at least one.</param>
-    public record SetupApplyRequest(string Device, IReadOnlyList<string> Models);
+    /// <param name="Offered">The PCI addresses of the GPUs the wizard's device step offered.</param>
+    /// <param name="RunId">The measure run whose result to keep; null takes the current one.</param>
+    public record SetupApplyRequest(string Device, IReadOnlyList<string> Models, IReadOnlyList<string>? Offered = null, string? RunId = null);
 
     /// <param name="OpenVino">Whether this build can run OpenVINO at all: x64, and its libraries beside the app.</param>
     /// <param name="Forced">"onnxruntime" or "openvino" when MAKI_UPSCALE_ENGINE is set, else null.</param>
@@ -94,10 +97,11 @@ public class UpscalingController(
 
     /// <param name="Kind">"discrete" or "integrated".</param>
     /// <param name="Name">OpenVINO's name for it. Null until the runtime is installed and the device list has been read.</param>
+    /// <param name="Pci">Its PCI address, which setup records for the GPUs it offered.</param>
     /// <param name="Problem">
     /// Null when usable or not tried yet, else "noAccess", "noDriver", "crashed", "timedOut", "wrongOutput", "failed" or "disabled".
     /// </param>
-    public record GpuDto(string Kind, string? Name, string? Problem);
+    public record GpuDto(string Kind, string? Name, string? Problem, string? Pci = null);
 
     /// <param name="State">"notNeeded", "missing", "installing", "installed" or "failed".</param>
     /// <param name="Percent">0 to 100 while installing, else null.</param>
@@ -132,7 +136,12 @@ public class UpscalingController(
     private static readonly string[] CpuEngines = [UpscaleOptions.Auto, UpscaleOptions.OnnxRuntimeEngine, UpscaleOptions.OpenVinoEngine];
 
     [HttpGet]
-    public async Task<IActionResult> Status(CancellationToken ct) => Ok(await StatusAsync(ct));
+    public async Task<IActionResult> Status(CancellationToken ct)
+    {
+        // The wizard polls this while it measures; a run nobody polls is stopped (UpscaleSetup.Lease).
+        setup?.Touch();
+        return Ok(await StatusAsync(ct));
+    }
 
     [HttpPut("settings")]
     public async Task<IActionResult> Save([FromBody] SaveSettingsRequest request, CancellationToken ct)
@@ -175,34 +184,45 @@ public class UpscalingController(
             }
         }
 
-        var firstSave = await settings.GetAsync(SettingKeys.UpscalingModels, ct) is null;
-        var before = await UpscaleOptions.LoadAsync(settings, ct);
-        await settings.SetAsync(SettingKeys.UpscalingEnabled, request.Enabled ? "true" : "false", ct);
-        await settings.SetAsync(SettingKeys.UpscalingModels, string.Join(',', models.Select(m => m.Value)), ct);
-        await settings.SetAsync(SettingKeys.UpscalingThreads, request.Threads.ToString(CultureInfo.InvariantCulture), ct);
-        await settings.SetAsync(SettingKeys.UpscalingCacheMb, request.CacheMb.ToString(CultureInfo.InvariantCulture), ct);
-        if (request.JpegXl is { } jpegXl)
+        bool firstSave;
+        UpscaleOptions before;
+        await UpscaleOptions.WriteGate.WaitAsync(ct);
+        try
         {
-            await settings.SetAsync(SettingKeys.UpscalingJpegXl, jpegXl ? "true" : "false", ct);
-        }
+            firstSave = await settings.GetAsync(SettingKeys.UpscalingModels, ct) is null;
+            before = await UpscaleOptions.LoadAsync(settings, ct);
+            await settings.SetAsync(SettingKeys.UpscalingEnabled, request.Enabled ? "true" : "false", ct);
+            await settings.SetAsync(SettingKeys.UpscalingModels, string.Join(',', models.Select(m => m.Value)), ct);
+            await settings.SetAsync(SettingKeys.UpscalingThreads, request.Threads.ToString(CultureInfo.InvariantCulture), ct);
+            await settings.SetAsync(SettingKeys.UpscalingCacheMb, request.CacheMb.ToString(CultureInfo.InvariantCulture), ct);
+            if (request.JpegXl is { } jpegXl)
+            {
+                await settings.SetAsync(SettingKeys.UpscalingJpegXl, jpegXl ? "true" : "false", ct);
+            }
 
-        if (request.Device is { } newDevice)
-        {
-            await settings.SetAsync(SettingKeys.UpscalingDevice, newDevice, ct);
-        }
+            if (request.Device is { } newDevice)
+            {
+                await settings.SetAsync(SettingKeys.UpscalingDevice, newDevice, ct);
+            }
 
-        if (request.CpuEngine is { } newCpuEngine)
-        {
-            await settings.SetAsync(SettingKeys.UpscalingCpuEngine, newCpuEngine, ct);
-        }
+            if (request.CpuEngine is { } newCpuEngine)
+            {
+                await settings.SetAsync(SettingKeys.UpscalingCpuEngine, newCpuEngine, ct);
+            }
 
-        if (request.Prepare is { } p)
+            if (request.Prepare is { } p)
+            {
+                await settings.SetAsync(SettingKeys.UpscalingPrepare, p.Enabled ? "true" : "false", ct);
+                await settings.SetAsync(SettingKeys.UpscalingPrepareDays, p.Days.ToString(CultureInfo.InvariantCulture), ct);
+                await settings.SetAsync(SettingKeys.UpscalingPrepareSeries, p.Series.ToString(CultureInfo.InvariantCulture), ct);
+                await settings.SetAsync(SettingKeys.UpscalingPrepareChapters, p.Chapters.ToString(CultureInfo.InvariantCulture), ct);
+                await settings.SetAsync(SettingKeys.UpscalingPrepareMb, p.Mb.ToString(CultureInfo.InvariantCulture), ct);
+            }
+
+        }
+        finally
         {
-            await settings.SetAsync(SettingKeys.UpscalingPrepare, p.Enabled ? "true" : "false", ct);
-            await settings.SetAsync(SettingKeys.UpscalingPrepareDays, p.Days.ToString(CultureInfo.InvariantCulture), ct);
-            await settings.SetAsync(SettingKeys.UpscalingPrepareSeries, p.Series.ToString(CultureInfo.InvariantCulture), ct);
-            await settings.SetAsync(SettingKeys.UpscalingPrepareChapters, p.Chapters.ToString(CultureInfo.InvariantCulture), ct);
-            await settings.SetAsync(SettingKeys.UpscalingPrepareMb, p.Mb.ToString(CultureInfo.InvariantCulture), ct);
+            UpscaleOptions.WriteGate.Release();
         }
 
         await AfterSaveAsync(before, await UpscaleOptions.LoadAsync(settings, ct), firstSave, ct);
@@ -247,30 +267,41 @@ public class UpscalingController(
     [HttpPost("setup/measure")]
     public async Task<IActionResult> StartMeasure([FromBody] SetupMeasureRequest request, CancellationToken ct)
     {
-        if (!UpscaleSetup.IsDevice(request.Device))
+        if (!UpscaleSetup.IsDevice(request.Device) || !ValidRunId(request.RunId))
         {
             return this.Fail(localizer, "error.upscaling.invalidDevice");
         }
 
-        setup?.Start(request.Device);
+        setup?.Start(request.Device, request.RunId);
         return Ok(await StatusAsync(ct));
     }
 
     /// <summary>Continues without waiting for the measurement, which finishes in the background once setup saves.</summary>
     [HttpPost("setup/measure/skip")]
-    public async Task<IActionResult> SkipMeasure(CancellationToken ct)
+    public async Task<IActionResult> SkipMeasure([FromQuery] string? runId, CancellationToken ct)
     {
-        setup?.Skip();
+        setup?.Skip(runId);
         return Ok(await StatusAsync(ct));
     }
 
-    /// <summary>Stops setup's measure step when the wizard closes.</summary>
+    /// <summary>
+    /// Stops run <paramref name="runId"/> when the wizard closes, unmounts or the page goes away; one that has not started
+    /// yet is refused when its start arrives.
+    /// </summary>
     [HttpDelete("setup/measure")]
-    public async Task<IActionResult> CancelMeasure(CancellationToken ct)
+    public async Task<IActionResult> CancelMeasure([FromQuery] string? runId, CancellationToken ct)
     {
-        setup?.Cancel();
+        if (runId is not null && !ValidRunId(runId))
+        {
+            return this.Fail(localizer, "error.upscaling.invalidDevice");
+        }
+
+        setup?.Cancel(runId);
         return Ok(await StatusAsync(ct));
     }
+
+    private static bool ValidRunId(string? id) =>
+        id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 
     /// <summary>
     /// Saves what setup chose and turns upscaling on: the device, the CPU engine back to Automatic, the models and the
@@ -303,10 +334,27 @@ public class UpscalingController(
             return this.Fail(localizer, "error.upscaling.unknownModel");
         }
 
-        var firstSave = await settings.GetAsync(SettingKeys.UpscalingModels, ct) is null;
-        var (before, after) = setup is not null
-            ? await setup.ApplyAsync(request.Device, models, ct)
-            : await UpscaleSetup.ApplyAsync(settings, request.Device, models, null, engines?.Gpu?.FreshGpus() ?? [], DateTimeOffset.UtcNow, ct);
+        var offered = request.Offered ?? [];
+        if (offered.Count > 16 || offered.Any(p => !UpscaleSetup.PciAddress().IsMatch(p ?? "")))
+        {
+            return this.Fail(localizer, "error.upscaling.invalidDevice");
+        }
+
+        bool firstSave;
+        UpscaleOptions before, after;
+        await UpscaleOptions.WriteGate.WaitAsync(ct);
+        try
+        {
+            firstSave = await settings.GetAsync(SettingKeys.UpscalingModels, ct) is null;
+            (before, after) = setup is not null
+                ? await setup.ApplyAsync(request.Device, models, offered, request.RunId, ct)
+                : await UpscaleSetup.ApplyAsync(settings, request.Device, models, null, offered, DateTimeOffset.UtcNow, ct);
+        }
+        finally
+        {
+            UpscaleOptions.WriteGate.Release();
+        }
+
         await AfterSaveAsync(before, after, firstSave, ct);
         return Ok(await StatusAsync(ct));
     }
@@ -438,7 +486,7 @@ public class UpscalingController(
         return new EngineDto(
             status.OpenVino,
             status.Forced,
-            status.Gpus.Select(g => new GpuDto(g.Kind, g.Name, g.Problem)).ToList(),
+            status.Gpus.Select(g => new GpuDto(g.Kind, g.Name, g.Problem, g.Pci)).ToList(),
             status.GpuRuntime is { } r ? new GpuRuntimeDto(r.State, r.Percent, r.Version, r.Source, r.Bytes, r.Problem) : null,
             status.Models.Select(m => new ModelEngineDto(
                 m.Model.Value,
@@ -501,7 +549,7 @@ public class UpscalingController(
     private async Task<SetupDto> SetupAsync(UpscaleOptions options, CancellationToken ct)
     {
         var record = UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup, ct));
-        var defaultModel = UpscaleSetup.DefaultModel(await settings.GetAsync(SettingKeys.UpscalingDefaultModel, ct), options.Models, store.IsReady);
+        var defaultModel = await UpscaleSetup.DefaultModelAsync(settings, store, catalog, engines, ct);
         return new SetupDto(
             UpscaleSetup.StateOf(options.Enabled, record), record?.Device, record?.Engine, record?.Seconds, record?.Ratio,
             record?.OpenVinoFailed ?? false, record?.Pending ?? false, record?.GpuName, defaultModel?.Value, setup?.Measure);

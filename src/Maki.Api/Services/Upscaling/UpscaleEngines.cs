@@ -484,6 +484,17 @@ public sealed class UpscaleEngines
     /// <summary>OpenVINO's CPU engine may run here: its libraries are beside the app and <c>MAKI_UPSCALE_ENGINE</c> allows it.</summary>
     internal bool OpenVinoUsable => OpenVinoAvailable(_runtime, _variable);
 
+    /// <summary>Whether OpenVINO's pinned candidate exists on this machine now (<see cref="CpuTopology.Snapshot.MayPin"/>).</summary>
+    internal bool MayPin => _topology().MayPin;
+
+    /// <summary><c>onnxruntime</c> or <c>openvino</c> when <see cref="EngineVariable"/> sets the CPU engine, else null.</summary>
+    internal string? Forced => _variable;
+
+    /// <summary>Whether <paramref name="info"/> runs on a GPU now for the sample page under <paramref name="options"/>. Schedules nothing.</summary>
+    internal bool RunsOnGpu(UpscaleModelInfo info, UpscaleOptions options) =>
+        Choose(info, options.Threads, options.CpuEngine, new GpuPage(options, UpscaleSamplePage.Width, UpscaleSamplePage.Height),
+            schedule: false).Kind == UpscaleEngineKind.OpenVinoGpu;
+
     /// <summary>The GPU step, when there is one.</summary>
     internal UpscaleGpu? Gpu => _gpu;
 

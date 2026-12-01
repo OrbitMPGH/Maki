@@ -462,8 +462,8 @@ public sealed class UpscaleCalibration : IDisposable
     }
 
     /// <summary>
-    /// Under the lock, for <see cref="MeasureNowAsync"/>: no foreground lease, no reader work queued or running, and
-    /// <paramref name="quiet"/> since the last.
+    /// Under the lock, for <see cref="MeasureNowAsync"/>: no foreground lease, no reader work queued or running, no child
+    /// left from the background loop, and <paramref name="quiet"/> since the last reader's page.
     /// </summary>
     private bool QuietFor(TimeSpan quiet)
     {
@@ -473,22 +473,25 @@ public sealed class UpscaleCalibration : IDisposable
             _lastForeground = Stopwatch.GetTimestamp();
         }
 
-        return !waiting && _foreground == 0 && _queue is not { IsWorking: true } && Stopwatch.GetElapsedTime(_lastForeground) >= quiet;
+        return !waiting && _running is null && _foreground == 0 && _queue is not { IsWorking: true }
+            && Stopwatch.GetElapsedTime(_lastForeground) >= quiet;
     }
 
     /// <summary>
-    /// Measures <paramref name="model"/> now, for the setup wizard, instead of waiting for the background loop's quiet
-    /// spell: the background loop is stopped and starts nothing while this runs. It starts once no reader's page is
-    /// waiting or running. A reader's page still stops it (its child is killed), and it starts again once the queue has
-    /// been quiet for <see cref="QuietBefore"/>. <paramref name="paused"/> says when it waits and when it runs again.
+    /// Measures <paramref name="model"/> afresh now, for the setup wizard, instead of waiting for the background loop's
+    /// quiet spell: the background loop is stopped and starts nothing while this runs. It starts once no reader's page is
+    /// waiting or running and the loop's last child has ended. A reader's page still stops it (its child is killed), and
+    /// it starts again once the queue has been quiet for <see cref="QuietBefore"/>. The stored calibration and every probe
+    /// result stay in force until the new measurement is stored, so a run that is cancelled or fails changes nothing, and
+    /// a configuration that crashed is not tried again. A settings save while it runs ends it (<see cref="CalibrationRun.Superseded"/>).
     /// </summary>
-    /// <returns>The stored calibration, and the sample page's tiles on ONNX Runtime's plan (0 when not measured).</returns>
-    internal async Task<(UpscaleCalibrationEntry? Entry, int PageTiles)> MeasureNowAsync(
+    internal async Task<CalibrationRun> MeasureNowAsync(
         UpscaleModelId model, UpscaleOptions options, Action<CalibrationProgress> progress, Action<bool> paused, CancellationToken ct)
     {
+        long started;
         lock (_gate)
         {
-            _revision++;
+            started = ++_revision;
             _due.Clear();
             _ = _running?.CancelAsync();
             _measuring++;
@@ -501,12 +504,20 @@ public sealed class UpscaleCalibration : IDisposable
             while (true)
             {
                 var waited = false;
+                CancellationTokenSource running;
                 while (true)
                 {
                     lock (_gate)
                     {
+                        if (_revision != started)
+                        {
+                            return new CalibrationRun(null, pageTiles, Superseded: true);
+                        }
+
+                        // Checked and registered together, so a reader's page that starts now finds the child to stop.
                         if (QuietFor(quiet))
                         {
+                            running = _running = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopping.Token);
                             break;
                         }
                     }
@@ -525,17 +536,9 @@ public sealed class UpscaleCalibration : IDisposable
                     paused(false);
                 }
 
-                long revision;
-                CancellationTokenSource running;
-                lock (_gate)
-                {
-                    revision = _revision;
-                    running = _running = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopping.Token);
-                }
-
                 try
                 {
-                    var done = await CalibrateAsync(model, options, revision, running.Token, p =>
+                    var done = await CalibrateAsync(model, options, started, running.Token, p =>
                     {
                         if (p.PageTiles > 0)
                         {
@@ -543,10 +546,10 @@ public sealed class UpscaleCalibration : IDisposable
                         }
 
                         progress(p);
-                    });
+                    }, force: true);
                     if (done)
                     {
-                        return (_state.Calibration(model), pageTiles);
+                        return new CalibrationRun(_state.Calibration(model), pageTiles, Superseded: false);
                     }
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested && !_stopping.IsCancellationRequested)
@@ -587,8 +590,10 @@ public sealed class UpscaleCalibration : IDisposable
     }
 
     /// <returns>False when the model must run again: the CPUs changed under it, or a newer revision took over.</returns>
+    /// <param name="force">Measure again even when a valid calibration is stored (setup's own run).</param>
     private async Task<bool> CalibrateAsync(
-        UpscaleModelId model, UpscaleOptions options, long revision, CancellationToken ct, Action<CalibrationProgress>? progress = null)
+        UpscaleModelId model, UpscaleOptions options, long revision, CancellationToken ct, Action<CalibrationProgress>? progress = null,
+        bool force = false)
     {
         var mode = UpscaleEngines.Mode(_variable, options.CpuEngine);
         if (mode == UpscaleOptions.OnnxRuntimeEngine || !UpscaleEngines.SuitsOpenVino(model)
@@ -603,7 +608,7 @@ public sealed class UpscaleCalibration : IDisposable
         var cpu = topology.Signature;
         var candidates = UpscaleEngines.OpenVinoCandidates(info, threads, topology).Reverse().ToList();
         var known = candidates.All(c => UpscaleEngines.Applies(_state.Probe(UpscaleEngines.ProbeKey(model, c)), file, DateTimeOffset.UtcNow) is not null);
-        if (_state.Calibration(model) is { } existing && UpscaleEngines.IsValid(existing, threads, file, DateTimeOffset.UtcNow)
+        if (!force && _state.Calibration(model) is { } existing && UpscaleEngines.IsValid(existing, threads, file, DateTimeOffset.UtcNow)
             && (existing.RetryAfter is not null || (known && mode == UpscaleOptions.Auto)))
         {
             return true;
@@ -849,3 +854,9 @@ internal sealed record CalibrationProgress(string Candidate, string State, doubl
     public const string Score = "score";
     public const string Fail = "fail";
 }
+
+/// <summary>What setup's measurement found.</summary>
+/// <param name="Entry">The calibration stored now; null when nothing was stored (the <c>openvino</c> mode only probes).</param>
+/// <param name="PageTiles">The sample page's tiles on ONNX Runtime's plan, 0 when not measured.</param>
+/// <param name="Superseded">A settings save came while it ran, so it ended without storing anything.</param>
+internal sealed record CalibrationRun(UpscaleCalibrationEntry? Entry, int PageTiles, bool Superseded);

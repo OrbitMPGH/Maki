@@ -398,7 +398,9 @@ public class SettingsController(
             KavitaUserId: await kavitaUser.ResolveAsync(ct),
             PullFromKavita: stored.GetValueOrDefault(SettingKeys.ReaderPullFromKavita) == "true",
             KavitaLive: kavitaLive.Status,
-            EnhanceDefault: (await Maki.Api.Services.Upscaling.UpscaleSetup.DefaultModelAsync(settings, upscaleModels, ct))?.Value));
+            EnhanceDefault: (await Maki.Api.Services.Upscaling.UpscaleSetup.DefaultModelAsync(settings, upscaleModels,
+                HttpContext?.RequestServices.GetService<Maki.Api.Services.Upscaling.UpscaleModelCatalog>(),
+                HttpContext?.RequestServices.GetService<Maki.Api.Services.Upscaling.UpscaleEngines>(), ct))?.Value));
     }
 
     /// <summary>
@@ -414,7 +416,8 @@ public class SettingsController(
     public async Task<IActionResult> SetReader(
         [FromBody] ReaderSettings request, [FromServices] Maki.Api.Services.Upscaling.UpscaleModelStore upscaleModels, CancellationToken ct)
     {
-        var defaults = (request.Defaults ?? new Maki.Core.Reading.ReaderPrefsSpec()).Sanitized();
+        var defaults = (request.Defaults ?? new Maki.Core.Reading.ReaderPrefsSpec())
+            .KeepingPick(await userSettings.GetAsync(SettingKeys.ReaderPrefs, ct)).Sanitized();
         await userSettings.SetAsync(SettingKeys.ReaderPrefs,
             Maki.Core.Reading.ReaderPrefsSpec.Serialize(defaults), ct);
         await userSettings.SetAsync(SettingKeys.ReaderPushToKavita, request.PushToKavita ? "true" : "false", ct);

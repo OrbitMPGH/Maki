@@ -98,7 +98,7 @@ public sealed class OnnxPageUpscaler(
     public async Task<UpscaleResult> UpscaleAsync(byte[] page, UpscaleModelId model, UpscaleRun run, CancellationToken ct)
     {
         // The Settings speed test runs both stages back to back; no calibration may start beside either.
-        using var foreground = engines?.ForegroundPage();
+        using var foreground = run.Quiet ? null : engines?.ForegroundPage();
         return await (await StartAsync(page, model, run, ct)).FinishAsync(ct);
     }
 
@@ -112,14 +112,16 @@ public sealed class OnnxPageUpscaler(
     /// would take and compiles its context shape. Returns that engine. A failure here is left to the page that follows.
     /// </summary>
     /// <param name="device">The device setting to prepare under instead of the stored one; null keeps the stored one.</param>
-    internal async Task<EngineChoice> PrepareAsync(UpscaleModelId model, int width, int height, CancellationToken ct, string? device = null)
+    /// <param name="quiet">Takes no foreground lease (<see cref="UpscaleRun.Quiet"/>).</param>
+    internal async Task<EngineChoice> PrepareAsync(
+        UpscaleModelId model, int width, int height, CancellationToken ct, string? device = null, bool quiet = false)
     {
         if (!catalog.TryGet(model, out var info) || !store.IsReady(model))
         {
             return EngineChoice.OnnxRuntime;
         }
 
-        using var foreground = engines?.ForegroundPage();
+        using var foreground = quiet ? null : engines?.ForegroundPage();
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         if (device is not null)
         {
@@ -215,7 +217,7 @@ public sealed class OnnxPageUpscaler(
         }
 
         // A page someone waits for: a calibration running now stops, and none starts while this one runs.
-        using var foreground = run.Narrow ? null : engines?.ForegroundPage();
+        using var foreground = run.Narrow || run.Quiet ? null : engines?.ForegroundPage();
 
         var (source, skip) = run.Decoded ?? await Decode(page, ct);
         if (source is null)

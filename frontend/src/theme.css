@@ -12863,26 +12863,6 @@ button.upscale-device:focus-visible {
   font-weight: var(--fw-semibold);
   color: var(--ink-hi);
 }
-.upscale-device-radio {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--border-control);
-  border-radius: 50%;
-}
-.upscale-device[data-checked] .upscale-device-radio {
-  border-color: var(--brand);
-  background: var(--brand);
-}
-.upscale-device[data-checked] .upscale-device-radio::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mantine-primary-color-contrast);
-}
 .upscale-setup-tile {
   display: grid;
   place-items: center;

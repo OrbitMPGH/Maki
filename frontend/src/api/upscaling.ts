@@ -25,7 +25,15 @@ export type UpscaleDevice = 'auto' | 'cpu' | 'gpu:discrete' | 'gpu:integrated'
 export type UpscaleCpuEngine = 'auto' | 'onnxruntime' | 'openvino'
 export type UpscaleGpuKind = 'discrete' | 'integrated'
 /** Why a GPU cannot be used. */
-export type UpscaleGpuProblem = 'noAccess' | 'noDriver' | 'crashed' | 'timedOut' | 'wrongOutput' | 'failed' | 'disabled'
+export type UpscaleGpuProblem =
+  | 'noAccess'
+  | 'noDriver'
+  | 'notFound'
+  | 'crashed'
+  | 'timedOut'
+  | 'wrongOutput'
+  | 'failed'
+  | 'disabled'
 export type UpscaleEngineName = 'onnxruntime' | 'openvino-cpu' | 'openvino-gpu'
 
 export interface UpscaleGpu {
@@ -33,6 +41,8 @@ export interface UpscaleGpu {
   /** OpenVINO's name for it, null until Intel's runtime is in and the device list has been read. */
   name: string | null
   problem: UpscaleGpuProblem | null
+  /** Its PCI address, which setup records for the GPUs it offered. Unset on an older server. */
+  pci?: string | null
 }
 
 /** Intel's GPU runtime, which Maki downloads the first time a GPU would be used. */
@@ -104,11 +114,13 @@ export interface UpscaleMeasureResult {
 }
 
 export interface UpscaleMeasure {
+  /** The run's id, chosen by the wizard that started it. */
+  id: string
   device: UpscaleSetupDevice
   state: 'running' | 'paused' | 'done' | 'failed'
   steps: UpscaleMeasureStep[]
   failedStep: UpscaleMeasureStep['id'] | null
-  /** A GPU problem code, a runtime failure code, or "failed". */
+  /** A GPU problem code, a runtime failure code, "timedOut", "superseded" or "failed". */
   problem: string | null
   result: UpscaleMeasureResult | null
 }
@@ -182,7 +194,11 @@ export interface PreparedState {
 
 const key = ['upscaling']
 
-export function useUpscaling() {
+/**
+ * The upscaling settings and state. `wizardOpen` polls every second while setup measures, which is also what keeps the
+ * server's run alive: one nobody polls is stopped.
+ */
+export function useUpscaling(wizardOpen = false) {
   return useQuery({
     queryKey: key,
     queryFn: () => api<UpscalingState>('/upscaling'),
@@ -194,7 +210,7 @@ export function useUpscaling() {
         data?.engine?.calibration === 'due' ||
         data?.engine?.gpuRuntime?.state === 'installing'
       const measuring = data?.setup?.measure?.state === 'running' || data?.setup?.measure?.state === 'paused'
-      return measuring ? 1000 : busy ? 3000 : false
+      return wizardOpen && measuring ? 1000 : busy ? 3000 : false
     },
   })
 }
@@ -267,27 +283,33 @@ export function useRescanGpus() {
   return useStateMutation(() => api<UpscalingState>('/upscaling/setup/rescan', { method: 'POST' }))
 }
 
-/** Starts setup's measure step on a device; `GET upscaling` reports it while it runs. */
+/** Starts setup's measure run `runId` on a device; `GET upscaling` reports it while it runs. */
 export function useStartSetupMeasure() {
-  return useStateMutation((device: UpscaleSetupDevice) =>
-    api<UpscalingState>('/upscaling/setup/measure', { method: 'POST', body: JSON.stringify({ device }) }),
+  return useStateMutation((input: { device: UpscaleSetupDevice; runId: string }) =>
+    api<UpscalingState>('/upscaling/setup/measure', { method: 'POST', body: JSON.stringify(input) }),
   )
 }
 
-/** Continues without waiting for the measurement, which finishes in the background. */
+/** Continues without waiting for run `runId`'s measurement, which finishes in the background. */
 export function useSkipSetupMeasure() {
-  return useStateMutation(() => api<UpscalingState>('/upscaling/setup/measure/skip', { method: 'POST' }))
+  return useStateMutation((runId: string) =>
+    api<UpscalingState>(`/upscaling/setup/measure/skip?runId=${encodeURIComponent(runId)}`, { method: 'POST' }),
+  )
 }
 
-/** Stops setup's measure step, when the wizard closes. */
-export function useCancelSetupMeasure() {
-  return useStateMutation(() => api<UpscalingState>('/upscaling/setup/measure', { method: 'DELETE' }))
+/**
+ * Stops setup's run `runId`, even one whose start has not answered yet. `keepalive` lets it go out while the page is
+ * closing; nothing waits for the answer.
+ */
+export function cancelSetupMeasure(runId: string) {
+  return api<UpscalingState>(`/upscaling/setup/measure?runId=${encodeURIComponent(runId)}`, { method: 'DELETE', keepalive: true })
 }
 
 /** Saves what setup chose and turns upscaling on. */
 export function useApplySetup() {
-  return useStateMutation((input: { device: UpscaleSetupDevice; models: string[] }) =>
-    api<UpscalingState>('/upscaling/setup/apply', { method: 'POST', body: JSON.stringify(input) }),
+  return useStateMutation(
+    (input: { device: UpscaleSetupDevice; models: string[]; offered: string[]; runId: string | null }) =>
+      api<UpscalingState>('/upscaling/setup/apply', { method: 'POST', body: JSON.stringify(input) }),
   )
 }
 

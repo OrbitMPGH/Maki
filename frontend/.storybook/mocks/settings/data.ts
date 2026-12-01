@@ -1536,8 +1536,9 @@ export const setupArm = { ...upscalingOff, engine: offEngine([], { openVino: fal
 const step = (id: UpscaleMeasureStep['id'], state: UpscaleMeasureStep['state'], extra: Partial<UpscaleMeasureStep> = {}) =>
   ({ id, state, percent: null, seconds: null, bytes: null, detail: null, ...extra }) satisfies UpscaleMeasureStep
 
-const withMeasure = (base: UpscalingState, measure: UpscaleMeasure) =>
-  ({ ...base, setup: { ...base.setup!, measure } }) satisfies UpscalingState
+/** A measure run; stories answer with the id the wizard started it under. */
+const withMeasure = (base: UpscalingState, measure: Omit<UpscaleMeasure, 'id'>) =>
+  ({ ...base, setup: { ...base.setup!, measure: { ...measure, id: 'mock-run' } } }) satisfies UpscalingState
 
 export const setupCpuMeasuring = withMeasure(setupNoGpu, {
   device: 'cpu',

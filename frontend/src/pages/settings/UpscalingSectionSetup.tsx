@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Anchor, Badge, Button, Checkbox, Group, Loader, Modal, Progress, Stack, Text, UnstyledButton } from '@mantine/core'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Anchor, Badge, Button, Checkbox, Group, Loader, Modal, Progress, Radio, Stack, Text } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
   IconAdjustments,
@@ -17,6 +17,7 @@ import {
   type Icon,
 } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
+import { randomUUID } from '../../lib/uuid'
 import { Callout, type CalloutTone } from '../../components/ui/Callout'
 import { Note } from '../../components/ui/Note'
 import { StepStrip } from '../../components/ui/StepStrip'
@@ -29,9 +30,9 @@ import { useLabel } from '../../i18n-context'
 import { enhanceMethodInfo, type ModelRating } from '../reader/enhanceMethods'
 import { DEFAULT_MODEL, GPU_MODEL, NOTICES_URL, RUNTIME_FAILURES, useGpuLabel, useGpuProblem } from './UpscalingSectionGpu'
 import {
+  cancelSetupMeasure,
   gpuDisplayName,
   useApplySetup,
-  useCancelSetupMeasure,
   useRescanGpus,
   useSkipSetupMeasure,
   useStartSetupMeasure,
@@ -42,12 +43,19 @@ import {
   type UpscaleMeasureResult,
   type UpscaleMeasureStep,
   type UpscaleSetupDevice,
+  type UpscalingSettings,
   type UpscalingState,
 } from '../../api/upscaling'
 
 /** The GPU setup would offer: a usable discrete card first, else usable integrated graphics. */
 function offeredGpu(gpus: UpscaleGpu[]) {
   return gpus.find((g) => g.kind === 'discrete' && g.problem === null) ?? gpus.find((g) => g.kind === 'integrated' && g.problem === null)
+}
+
+/** The PCI addresses of the GPUs the device step offers: the card and, beside a discrete one, the integrated graphics it names. */
+function offeredAddresses(state: UpscalingState): string[] {
+  if (state.engine?.platform === 'arm') return []
+  return (state.engine?.gpus ?? []).filter((g) => g.problem === null && g.pci).map((g) => g.pci!)
 }
 
 function deviceOf(gpu: UpscaleGpu): UpscaleSetupDevice {
@@ -68,7 +76,9 @@ const STEPS = ['device', 'measure', 'models', 'finish'] as const
 
 /**
  * The upscaling setup: the device, then measuring it (the engine and its settings are picked there), then the models,
- * then a recap that saves and turns upscaling on. Closing it before the last step changes nothing.
+ * then a recap that saves and turns upscaling on. Closing it before the last step changes nothing. Each measurement is a
+ * run with an id the wizard picks, so closing, unmounting or leaving the page stops it even before its start answers,
+ * and a reopened wizard always starts afresh.
  */
 export function UpscalingSetupWizard({
   opened,
@@ -82,29 +92,52 @@ export function UpscalingSetupWizard({
   rerun: boolean
   state: UpscalingState
   onClose: () => void
-  onFinished: () => void
+  /** The settings setup saved. */
+  onFinished: (saved: UpscalingSettings) => void
 }) {
   const { t } = useLingui()
   const [step, setStep] = useState(0)
   const [device, setDevice] = useState<UpscaleSetupDevice>(() => initialDevice(state, rerun))
   const [models, setModels] = useState<string[] | null>(null)
+  const [runId, setRunId] = useState<string | null>(null)
+  const [offered, setOffered] = useState<string[]>([])
   const start = useStartSetupMeasure()
-  const cancel = useCancelSetupMeasure()
   const apply = useApplySetup()
-  const measure = state.setup?.measure?.device === device ? state.setup.measure : null
+  const measure = runId && state.setup?.measure?.id === runId ? state.setup.measure : null
   const wasOpened = useRef(false)
+  const live = useRef<string | null>(null)
+
+  const stopRun = () => {
+    const id = live.current
+    live.current = null
+    setRunId(null)
+    if (id) void cancelSetupMeasure(id).catch(() => {})
+  }
 
   useEffect(() => {
     if (opened && !wasOpened.current) {
       setStep(0)
       setDevice(initialDevice(state, rerun))
       setModels(null)
+      setRunId(null)
     }
     wasOpened.current = opened
   }, [opened, rerun, state])
 
+  // A run left behind by an unmount or a closing page is stopped; the server's lease ends any that slip through.
+  useEffect(() => {
+    const onHide = () => {
+      if (live.current) void cancelSetupMeasure(live.current).catch(() => {})
+    }
+    window.addEventListener('pagehide', onHide)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      onHide()
+    }
+  }, [])
+
   const close = () => {
-    if (state.setup?.measure) cancel.mutate(undefined)
+    stopRun()
     onClose()
   }
   const recommended = device === 'gpu:discrete' ? GPU_MODEL : DEFAULT_MODEL
@@ -114,14 +147,20 @@ export function UpscalingSetupWizard({
   const result = measure?.state === 'done' ? measure.result : null
 
   const goMeasure = (next: UpscaleSetupDevice) => {
+    const previous = live.current
+    const id = randomUUID()
+    live.current = id
+    setRunId(id)
     setDevice(next)
     setModels(null)
-    start.mutate(next)
+    if (previous) void cancelSetupMeasure(previous).catch(() => {})
+    start.mutate({ device: next, runId: id })
     setStep(1)
   }
   const next = () => {
     if (step === 0) {
-      if (!measure || measure.state === 'failed') goMeasure(device)
+      setOffered(offeredAddresses(state))
+      if (!measure || measure.state === 'failed' || measure.device !== device) goMeasure(device)
       else setStep(1)
       return
     }
@@ -130,17 +169,18 @@ export function UpscalingSetupWizard({
       return
     }
     apply.mutate(
-      { device, models: ticked },
+      { device, models: ticked, offered, runId },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
+          live.current = null
           notifications.show({ message: rerun ? t`Saved` : t`Server upscaling is on`, color: 'var(--ok)' })
-          onFinished()
+          onFinished(saved.settings)
         },
       },
     )
   }
   const back = () => {
-    if (step === 1 && measure && measure.state !== 'done') cancel.mutate(undefined)
+    if (step === 1 && measure?.state !== 'done') stopRun()
     setStep(Math.max(0, step - 1))
   }
 
@@ -214,24 +254,8 @@ function Facts({ items }: { items: [Icon, ReactNode][] }) {
   )
 }
 
-function DeviceCard({
-  icon: CardIcon,
-  name,
-  badge,
-  checked,
-  disabled,
-  onSelect,
-  children,
-}: {
-  icon: Icon
-  name: ReactNode
-  badge?: ReactNode
-  checked: boolean
-  disabled?: boolean
-  onSelect?: () => void
-  children: ReactNode
-}) {
-  const head = (
+function CardHead({ icon: CardIcon, name, badge, indicator }: { icon: Icon; name: ReactNode; badge?: ReactNode; indicator?: boolean }) {
+  return (
     <span className="upscale-device-head">
       <span className="upscale-setup-tile upscale-device-dim">
         <CardIcon size={18} />
@@ -240,28 +264,30 @@ function DeviceCard({
         <span className="upscale-device-dim">{name}</span>
         {badge}
       </span>
-      {!disabled && <span className="upscale-device-radio" aria-hidden />}
+      {indicator && <Radio.Indicator />}
     </span>
   )
-  if (disabled) {
-    return (
-      <div className="upscale-device" role="radio" aria-checked={false} aria-disabled data-disabled="">
-        {head}
-        {children}
-      </div>
-    )
-  }
+}
+
+/** One device the admin can pick, a radio of the device group. */
+function DeviceChoice({
+  value,
+  icon,
+  name,
+  badge,
+  children,
+}: {
+  value: UpscaleSetupDevice
+  icon: Icon
+  name: ReactNode
+  badge?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <UnstyledButton
-      className="upscale-device"
-      role="radio"
-      aria-checked={checked}
-      data-checked={checked || undefined}
-      onClick={onSelect}
-    >
-      {head}
+    <Radio.Card value={value} className="upscale-device">
+      <CardHead icon={icon} name={name} badge={badge} indicator />
       {children}
-    </UnstyledButton>
+    </Radio.Card>
   )
 }
 
@@ -338,91 +364,88 @@ function DeviceStep({
   const downloadFact = runtimeIn
     ? t`Intel's GPU runtime is already installed.`
     : t`Needs Intel's GPU runtime: about a 110 MB download from Intel's releases on GitHub, 430 MB on disk.`
+  const unavailableTitle = useId()
 
-  let gpuCard: ReactNode
-  if (offered) {
-    const discrete = offered.kind === 'discrete'
-    const name = gpuLabel(offered)
-    gpuCard = (
-      <DeviceCard
-        icon={IconGraphicsCard}
-        name={name}
-        badge={
-          discrete ? (
-            <Badge size="sm" variant="light" color="var(--brand)">
-              <Trans>Recommended</Trans>
-            </Badge>
-          ) : undefined
+  const gpuChoice = offered && (
+    <DeviceChoice
+      value={deviceOf(offered)}
+      icon={IconGraphicsCard}
+      name={gpuLabel(offered)}
+      badge={
+        offered.kind === 'discrete' ? (
+          <Badge size="sm" variant="light" color="var(--brand)">
+            <Trans>Recommended</Trans>
+          </Badge>
+        ) : undefined
+      }
+    >
+      <Facts
+        items={
+          offered.kind === 'discrete'
+            ? [
+                [IconLightning, t`A page takes a fraction of a second.`],
+                [IconCpu, t`The CPU stays almost idle, so the rest of the server is not slowed.`],
+                [IconDownload, downloadFact],
+              ]
+            : [
+                [IconCpu, t`Shares memory with the CPU. Maki never chooses integrated graphics on its own.`],
+                [IconDownload, downloadFact],
+              ]
         }
-        checked={value !== 'cpu'}
-        onSelect={() => onChange(deviceOf(offered))}
-      >
-        <Facts
-          items={
-            discrete
-              ? [
-                  [IconLightning, t`A page takes a fraction of a second.`],
-                  [IconCpu, t`The CPU stays almost idle, so the rest of the server is not slowed.`],
-                  [IconDownload, downloadFact],
-                ]
-              : [
-                  [IconCpu, t`Shares memory with the CPU. Maki never chooses integrated graphics on its own.`],
-                  [IconDownload, downloadFact],
-                ]
+      />
+    </DeviceChoice>
+  )
+
+  // Not a radio: it can't be picked, but its reason and Check again stay readable and reachable.
+  const gpuUnavailable = !offered && (
+    <section className="upscale-device" data-disabled="" aria-labelledby={unavailableTitle}>
+      <span id={unavailableTitle}>
+        <CardHead
+          icon={IconGraphicsCard}
+          name={<Trans>Intel GPU</Trans>}
+          badge={
+            <Badge size="sm" variant="light" color={BADGE_COLOURS[unavailable.tone]}>
+              {unavailable.badge}
+            </Badge>
           }
         />
-      </DeviceCard>
-    )
-  } else {
-    gpuCard = (
-      <DeviceCard
-        icon={IconGraphicsCard}
-        name={<Trans>Intel GPU</Trans>}
-        badge={
-          <Badge size="sm" variant="light" color={BADGE_COLOURS[unavailable.tone]}>
-            {unavailable.badge}
-          </Badge>
-        }
-        checked={false}
-        disabled
-      >
-        <div className="upscale-device-dim">
-          <Facts
-            items={[
-              [IconLightning, t`A page takes a fraction of a second.`],
-              [IconCpu, t`The CPU stays almost idle, so the rest of the server is not slowed.`],
-            ]}
-          />
-        </div>
-        <Stack gap={8} align="flex-start">
-          <Text size="xs" c="var(--ink-2)">
-            {unavailable.text}
-          </Text>
-          {unavailable.recheck && (
-            <Group gap="xs">
-              <Button
-                variant="default"
-                size="xs"
-                leftSection={<IconRefresh size={14} />}
-                loading={rescan.isPending}
-                onClick={() => rescan.mutate(undefined, { onSuccess: () => setChecked(true) })}
-              >
-                <Trans>Check again</Trans>
-              </Button>
-              {checked && !rescan.isPending && (
-                <Text size="xs" c="var(--ink-3)" role="status">
-                  <Trans>Checked just now. Nothing changed.</Trans>
-                </Text>
-              )}
-            </Group>
-          )}
-        </Stack>
-      </DeviceCard>
-    )
-  }
+      </span>
+      <div className="upscale-device-dim">
+        <Facts
+          items={[
+            [IconLightning, t`A page takes a fraction of a second.`],
+            [IconCpu, t`The CPU stays almost idle, so the rest of the server is not slowed.`],
+          ]}
+        />
+      </div>
+      <Stack gap={8} align="flex-start">
+        <Text size="xs" c="var(--ink-2)">
+          {unavailable.text}
+        </Text>
+        {unavailable.recheck && (
+          <Group gap="xs">
+            <Button
+              variant="default"
+              size="xs"
+              leftSection={<IconRefresh size={14} />}
+              loading={rescan.isPending}
+              onClick={() => rescan.mutate(undefined, { onSuccess: () => setChecked(true) })}
+            >
+              <Trans>Check again</Trans>
+            </Button>
+            {checked && !rescan.isPending && (
+              <Text size="xs" c="var(--ink-3)" role="status">
+                <Trans>Checked just now. Nothing changed.</Trans>
+              </Text>
+            )}
+          </Group>
+        )}
+      </Stack>
+    </section>
+  )
 
-  const cpuCard = (
-    <DeviceCard icon={IconCpu} name={<Trans>CPU</Trans>} checked={value === 'cpu'} onSelect={() => onChange('cpu')}>
+  const cpuChoice = (
+    <DeviceChoice value="cpu" icon={IconCpu} name={<Trans>CPU</Trans>}>
       <Facts
         items={[
           [IconLightning, t`A page takes one to several seconds.`],
@@ -435,19 +458,24 @@ function DeviceStep({
           ],
         ]}
       />
-    </DeviceCard>
+    </DeviceChoice>
   )
 
   const otherName = otherIntegrated ? gpuLabel(otherIntegrated) : ''
   return (
     <Stack gap="sm">
-      <Text fw={600} c="var(--ink-hi)">
-        <Trans>Where should pages be upscaled?</Trans>
-      </Text>
-      <div className="upscale-devices" role="radiogroup" aria-label={t`Device`}>
-        {gpuCard}
-        {cpuCard}
-      </div>
+      <Radio.Group
+        label={t`Where should pages be upscaled?`}
+        value={value}
+        onChange={(next) => onChange(next as UpscaleSetupDevice)}
+        styles={{ label: { marginBottom: 'var(--mantine-spacing-sm)', fontWeight: 600, color: 'var(--ink-hi)' } }}
+      >
+        <div className="upscale-devices">
+          {gpuUnavailable}
+          {gpuChoice}
+          {cpuChoice}
+        </div>
+      </Radio.Group>
       {otherIntegrated && (
         <Note tone="info">
           <Trans>
@@ -659,12 +687,18 @@ function MeasureStep({
       box = callout(
         'danger',
         <Trans>Measuring failed</Trans>,
-        <Trans>ONNX Runtime could not be timed on this server. You can try again or continue with ONNX Runtime.</Trans>,
+        measure.problem === 'timedOut' ? (
+          <Trans>Measuring took too long. You can try again or continue with ONNX Runtime.</Trans>
+        ) : measure.problem === 'superseded' ? (
+          <Trans>The upscaling settings were saved while measuring. Try again to measure with them.</Trans>
+        ) : (
+          <Trans>ONNX Runtime could not be timed on this server. You can try again or continue with ONNX Runtime.</Trans>
+        ),
         <>
           <Button size="xs" onClick={onRetry}>
             <Trans>Try again</Trans>
           </Button>
-          <Button size="xs" variant="default" loading={skip.isPending} onClick={() => skip.mutate(undefined)}>
+          <Button size="xs" variant="default" loading={skip.isPending} onClick={() => skip.mutate(measure.id)}>
             <Trans>Continue with ONNX Runtime</Trans>
           </Button>
         </>,
@@ -678,7 +712,7 @@ function MeasureStep({
         Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX
         Runtime and finishes measuring later.
       </Trans>,
-      <Button size="xs" variant="default" loading={skip.isPending} onClick={() => skip.mutate(undefined)}>
+      <Button size="xs" variant="default" loading={skip.isPending} onClick={() => skip.mutate(measure.id)}>
         <Trans>Continue with ONNX Runtime</Trans>
       </Button>,
       IconPlayerPause,

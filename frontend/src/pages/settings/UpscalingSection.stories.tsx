@@ -91,15 +91,48 @@ async function next(wizard: Canvas, userEvent: User) {
 const withStatus = (state: object) => ({ msw: settingsMsw(http.get(api('/upscaling'), () => HttpResponse.json(state))) })
 
 /** Every setup call answers with one state, so a story can stand on any step of the wizard. */
-const wizardMsw = (state: UpscalingState) => ({
-  msw: settingsMsw(
-    http.get(api('/upscaling'), () => HttpResponse.json(state)),
-    http.post(api('/upscaling/setup/measure'), () => HttpResponse.json(state)),
-    http.post(api('/upscaling/setup/measure/skip'), () => HttpResponse.json(state)),
-    http.delete(api('/upscaling/setup/measure'), () => HttpResponse.json(state)),
-    http.post(api('/upscaling/setup/rescan'), () => HttpResponse.json(state)),
-  ),
-})
+/** What the setup endpoints were asked, for stories that check starts and cancels. */
+const setupCalls: { starts: string[]; cancels: string[] } = { starts: [], cancels: [] }
+
+/**
+ * Every setup call answers with one state, its measure under the id of the last run the wizard started, so a story can
+ * stand on any step of the wizard. A cancelled run is gone.
+ */
+const wizardMsw = (state: UpscalingState) => {
+  let runId: string | null = null
+  const answer = () =>
+    HttpResponse.json(
+      state.setup?.measure && runId ? { ...state, setup: { ...state.setup, measure: { ...state.setup.measure, id: runId } } } : state,
+    )
+  return {
+    msw: settingsMsw(
+      http.get(api('/upscaling'), answer),
+      http.post(api('/upscaling/setup/measure'), async ({ request }) => {
+        runId = ((await request.json()) as { runId: string }).runId
+        setupCalls.starts.push(runId)
+        return answer()
+      }),
+      http.post(api('/upscaling/setup/measure/skip'), answer),
+      http.delete(api('/upscaling/setup/measure'), ({ request }) => {
+        const id = new URL(request.url).searchParams.get('runId')
+        setupCalls.cancels.push(id ?? '')
+        if (id === runId) runId = null
+        return answer()
+      }),
+      http.post(api('/upscaling/setup/rescan'), answer),
+    ),
+    beforeEach: () => {
+      runId = null
+      setupCalls.starts = []
+      setupCalls.cancels = []
+    },
+  }
+}
+
+const wizardStory = (state: UpscalingState) => {
+  const { msw, beforeEach } = wizardMsw(state)
+  return { parameters: { msw }, beforeEach }
+}
 
 export const ReadyAndDownloading: Story = {
   play: async ({ canvas, userEvent }) => {
@@ -497,7 +530,7 @@ export const TestSpeedOnGpu: Story = {
 
 /** A usable Arc is recommended and picked; the integrated graphics beside it is pointed at Advanced. */
 export const SetupGpuAvailable: Story = {
-  parameters: wizardMsw(setupGpuAvailable),
+  ...wizardStory(setupGpuAvailable),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     const gpu = await wizard.findByRole('radio', { name: /Intel graphics card/ })
@@ -511,7 +544,7 @@ export const SetupGpuAvailable: Story = {
 
 /** Integrated graphics alone can be picked but is never picked for you. */
 export const SetupIntegratedOnly: Story = {
-  parameters: wizardMsw(setupIntegratedOnly),
+  ...wizardStory(setupIntegratedOnly),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     const gpu = await wizard.findByRole('radio', { name: /Intel integrated graphics/ })
@@ -524,7 +557,7 @@ export const SetupIntegratedOnly: Story = {
 
 /** A GPU the container cannot open: greyed, with the fix and Check again; the CPU is picked. */
 export const SetupGpuUnusable: Story = {
-  parameters: wizardMsw(setupGpuNoAccess),
+  ...wizardStory(setupGpuNoAccess),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await expect(await wizard.findByText('Not accessible')).toBeVisible()
@@ -536,7 +569,7 @@ export const SetupGpuUnusable: Story = {
 }
 
 export const SetupNoGpu: Story = {
-  parameters: wizardMsw(setupNoGpu),
+  ...wizardStory(setupNoGpu),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await expect(await wizard.findByText('Not found')).toBeVisible()
@@ -546,7 +579,7 @@ export const SetupNoGpu: Story = {
 }
 
 export const SetupArm: Story = {
-  parameters: wizardMsw(setupArm),
+  ...wizardStory(setupArm),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await expect(await wizard.findByText('GPU upscaling needs an Intel GPU in an x64 server. This server is Arm.')).toBeVisible()
@@ -557,7 +590,7 @@ export const SetupArm: Story = {
 
 /** Closing setup before the last step leaves upscaling off. */
 export const SetupClosedLeavesItOff: Story = {
-  parameters: wizardMsw(setupNoGpu),
+  ...wizardStory(setupNoGpu),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await userEvent.click(await wizard.findByRole('button', { name: 'Cancel' }))
@@ -568,7 +601,7 @@ export const SetupClosedLeavesItOff: Story = {
 }
 
 export const SetupMeasuringCpu: Story = {
-  parameters: wizardMsw(setupCpuMeasuring),
+  ...wizardStory(setupCpuMeasuring),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await next(wizard, userEvent)
@@ -581,7 +614,7 @@ export const SetupMeasuringCpu: Story = {
 }
 
 export const SetupPausedForAReader: Story = {
-  parameters: wizardMsw(setupCpuPaused),
+  ...wizardStory(setupCpuPaused),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await next(wizard, userEvent)
@@ -591,7 +624,7 @@ export const SetupPausedForAReader: Story = {
 }
 
 export const SetupMeasuringGpu: Story = {
-  parameters: wizardMsw(setupGpuMeasuring),
+  ...wizardStory(setupGpuMeasuring),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await next(wizard, userEvent)
@@ -603,7 +636,7 @@ export const SetupMeasuringGpu: Story = {
 
 /** A GPU test that failed offers Try again or the CPU. */
 export const SetupMeasureFailed: Story = {
-  parameters: wizardMsw(setupGpuFailed),
+  ...wizardStory(setupGpuFailed),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await next(wizard, userEvent)
@@ -615,7 +648,7 @@ export const SetupMeasureFailed: Story = {
 }
 
 export const SetupModelsOnCpu: Story = {
-  parameters: wizardMsw(setupCpuMeasured),
+  ...wizardStory(setupCpuMeasured),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await next(wizard, userEvent)
@@ -629,7 +662,7 @@ export const SetupModelsOnCpu: Story = {
 }
 
 export const SetupModelsOnGpu: Story = {
-  parameters: wizardMsw(setupGpuMeasured),
+  ...wizardStory(setupGpuMeasured),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await next(wizard, userEvent)
@@ -642,7 +675,7 @@ export const SetupModelsOnGpu: Story = {
 }
 
 export const SetupFinish: Story = {
-  parameters: wizardMsw(setupCpuMeasured),
+  ...wizardStory(setupCpuMeasured),
   play: async ({ canvas, userEvent }) => {
     const wizard = await openWizard(canvas, userEvent)
     await next(wizard, userEvent)
@@ -651,5 +684,38 @@ export const SetupFinish: Story = {
     await expect(await wizard.findByText('Ready to turn on')).toBeVisible()
     await expect(wizard.getByText('1.4 times as fast as ONNX Runtime on this server.')).toBeVisible()
     await expect(wizard.getByRole('button', { name: 'Turn on upscaling' })).toBeEnabled()
+  },
+}
+
+/** Closing during a measure stops that run by its id; reopening starts afresh instead of showing the old result. */
+export const SetupClosedWhileMeasuringThenReopened: Story = {
+  ...wizardStory(setupCpuMeasured),
+  play: async ({ canvas, userEvent }) => {
+    let wizard = await openWizard(canvas, userEvent)
+    await next(wizard, userEvent)
+    await expect(await wizard.findByText('Maki uses OpenVINO')).toBeVisible()
+    const first = setupCalls.starts[0]
+    await userEvent.click(wizard.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(setupCalls.cancels).toContain(first))
+
+    wizard = await openWizard(canvas, userEvent)
+    await expect(await wizard.findByText('Where should pages be upscaled?')).toBeVisible()
+    await next(wizard, userEvent)
+    await waitFor(() => expect(setupCalls.starts).toHaveLength(2))
+    await expect(setupCalls.starts[1]).not.toBe(first)
+  },
+}
+
+/** The device cards are one radio group; the unavailable GPU is not a radio, so its reason and Check again stay reachable. */
+export const SetupDeviceCardsAreARadioGroup: Story = {
+  ...wizardStory(setupGpuNoAccess),
+  play: async ({ canvas, userEvent }) => {
+    const wizard = await openWizard(canvas, userEvent)
+    const group = await wizard.findByRole('radiogroup', { name: 'Where should pages be upscaled?' })
+    await waitFor(() => expect(within(group).getAllByRole('radio')).toHaveLength(1))
+    await expect(wizard.getByRole('region', { name: /Intel GPU/ })).toBeVisible()
+    const check = wizard.getByRole('button', { name: 'Check again' })
+    await expect(check.closest('[role="radio"], [aria-disabled="true"]')).toBeNull()
+    await expect(check).toBeEnabled()
   },
 }

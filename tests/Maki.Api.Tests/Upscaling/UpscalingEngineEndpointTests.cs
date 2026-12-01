@@ -191,7 +191,8 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
 
         Assert.True(engine.OpenVino);
         Assert.Equal(
-            [new UpscalingController.GpuDto("discrete", ArcName, null), new UpscalingController.GpuDto("integrated", null, "noAccess")],
+            [new UpscalingController.GpuDto("discrete", ArcName, null, GpuTestKit.Discrete.PciAddress),
+                new UpscalingController.GpuDto("integrated", null, "noAccess", GpuTestKit.Integrated.PciAddress)],
             engine.Gpus);
         Assert.Equal("installed", engine.GpuRuntime!.State);
         var model = Assert.Single(engine.Models);
@@ -207,7 +208,7 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
 
         var engine = Status(await Admin(Engines()).Status(default)).Engine;
 
-        Assert.Equal([new UpscalingController.GpuDto("discrete", null, null)], engine.Gpus);
+        Assert.Equal([new UpscalingController.GpuDto("discrete", null, null, GpuTestKit.Discrete.PciAddress)], engine.Gpus);
         Assert.Equal("missing", engine.GpuRuntime!.State);
         Assert.Equal("onnxruntime", Assert.Single(engine.Models).Engine);
         Assert.Empty(_probe.Requests);
@@ -268,7 +269,7 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
     {
         var engine = Status(await Admin(Engines(gpuVariable: "0")).Status(default)).Engine;
 
-        Assert.Equal([new UpscalingController.GpuDto("discrete", null, "disabled")], engine.Gpus);
+        Assert.Equal([new UpscalingController.GpuDto("discrete", null, "disabled", GpuTestKit.Discrete.PciAddress)], engine.Gpus);
         Assert.Null(engine.GpuRuntime);
     }
 
@@ -375,7 +376,8 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
         Assert.Equal((UpscaleSetup.StateDone, "cpu"), (status.Setup.State, status.Setup.Device));
         Assert.True(status.Settings.Enabled);
         Assert.Equal(("cpu", "auto", 2), (status.Settings.Device, status.Settings.CpuEngine, status.Settings.Threads));
-        Assert.Equal("span-s", status.Setup.DefaultModel);
+        // Only SPAN-S is enabled: the default is Maki 2x or nothing, never the first ready model.
+        Assert.Null(status.Setup.DefaultModel);
     }
 
     [Theory]
@@ -402,8 +404,8 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
         Assert.Equal(new GpuSetupStage(GpuSetupStage.Devices), await Stage(engines));
 
         GpuReady();
-        Assert.Equal(new GpuSetupStage(GpuSetupStage.Ready, null, ArcName), await Stage(engines));
-        Assert.Equal(new GpuSetupStage(GpuSetupStage.Verify, null, ArcName), await Stage(engines, 1000, 1400));
+        Assert.Equal(new GpuSetupStage(GpuSetupStage.Ready, null, ArcName, GpuTestKit.Discrete.PciAddress), await Stage(engines));
+        Assert.Equal(new GpuSetupStage(GpuSetupStage.Verify, null, ArcName, GpuTestKit.Discrete.PciAddress), await Stage(engines, 1000, 1400));
         Assert.Empty(_probe.Requests);
     }
 
@@ -431,7 +433,7 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
         _state.SetGpuProbe(Identity, UpscaleGpu.ProbeKey(key, UpscaleModelId.SpanS),
             new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.Crashed, Model: ModelFingerprint.Of(_modelFile)));
 
-        Assert.Equal(GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleGpu.Crashed, ArcName), await Stage(Engines()));
+        Assert.Equal(GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleGpu.Crashed, ArcName, key), await Stage(Engines()));
     }
 
     [Fact]
@@ -472,31 +474,157 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task A_retry_from_setup_forgets_the_failure_and_its_back_off_and_probes_again()
-    {
-        var key = FailedEarlier();
-        var engines = Engines();
-
-        Assert.True(engines.Gpu!.ForgetFailures("gpu:discrete"));
-
-        Assert.Equal(new GpuSetupStage(GpuSetupStage.Engine, null, ArcName), await Stage(engines));
-        var view = _state.GpuIfCurrent(Identity);
-        Assert.False(view.Unusable.ContainsKey(key));
-        Assert.True(view.Devices!.Ok);
-        Assert.Single(view.Shapes, s => s.Value.Ok);
-        engines.Gpu.Choose(_catalog.Get(UpscaleModelId.SpanS), 2, await SamplePage());
-        await engines.Gpu.Probing;
-        Assert.Contains(_probe.Requests, r => FakeProbe.KeyOf(r) == "ovgpu|span-s");
-    }
-
-    [Fact]
-    public async Task Check_again_forgets_gpu_failures_too()
+    public async Task Check_again_clears_only_the_back_offs_and_keeps_the_crash_mark()
     {
         var key = FailedEarlier();
 
         Assert.IsType<OkObjectResult>(await Admin(Engines()).Rescan(default));
 
-        Assert.False(_state.GpuIfCurrent(Identity).Unusable.ContainsKey(key));
-        Assert.DoesNotContain(_state.GpuIfCurrent(Identity).Probes, p => !p.Value.Ok);
+        var view = _state.GpuIfCurrent(Identity);
+        Assert.Equal(UpscaleGpu.Crashed, view.Unusable[key].Reason);
+        Assert.DoesNotContain(view.Probes, p => p.Value.Reason == UpscaleProbe.TimedOut);
+        var stage = await Stage(Engines());
+        Assert.Equal((GpuSetupStage.Engine, UpscaleGpu.Crashed), (stage.Step, stage.Problem));
+    }
+
+    [Fact]
+    public async Task Setup_probes_run_through_a_back_off_and_clear_the_marks_once_they_pass()
+    {
+        var key = FailedEarlier();
+        var engines = Engines();
+        var steps = new List<string>();
+
+        var stage = await engines.Gpu!.SetupProbeAsync(_catalog.Get(UpscaleModelId.SpanS), 2, await SamplePage(), steps.Add, default);
+
+        Assert.Equal((GpuSetupStage.Ready, (string?)null, key), (stage.Step, stage.Problem, stage.DeviceKey));
+        Assert.Equal([GpuSetupStage.Devices, GpuSetupStage.Engine, GpuSetupStage.Verify], steps);
+        Assert.Contains(_probe.Requests, r => FakeProbe.KeyOf(r) == "ovgpu|span-s");
+        var view = _state.GpuIfCurrent(Identity);
+        Assert.False(view.Unusable.ContainsKey(key));
+        Assert.True(view.Probes[UpscaleGpu.ProbeKey(key, UpscaleModelId.SpanS)].Ok);
+    }
+
+    [Fact]
+    public async Task Setup_probes_that_fail_keep_the_crash_mark_for_pages()
+    {
+        var key = FailedEarlier();
+        _probe.Failures["ovgpu|span-s"] = UpscaleProbe.Crashed;
+        var engines = Engines();
+
+        var stage = await engines.Gpu!.SetupProbeAsync(_catalog.Get(UpscaleModelId.SpanS), 2, await SamplePage(), _ => { }, default);
+
+        Assert.Equal((GpuSetupStage.Engine, UpscaleGpu.Crashed), (stage.Step, stage.Problem));
+        Assert.Equal(UpscaleGpu.Crashed, _state.GpuIfCurrent(Identity).Unusable[key].Reason);
+    }
+
+    [Fact]
+    public async Task Closing_setup_stops_its_gpu_probe()
+    {
+        GpuReady();
+        var held = new TaskCompletionSource();
+        _probe.HoldNext = held;
+        var engines = Engines();
+        using var close = new CancellationTokenSource();
+
+        var probing = engines.Gpu!.SetupProbeAsync(_catalog.Get(UpscaleModelId.SpanS), 2, await SamplePage(), _ => { }, close.Token);
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await close.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probing.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.False(engines.Gpu.DeviceProbing(GpuTestKit.Discrete.PciAddress));
+    }
+
+    /// <summary>Setup for the GPU, with Maki 2x bundled so the run starts, and pages kept on the CPU (no GPU worker here).</summary>
+    private UpscaleSetup GpuSetup(UpscaleEngines engines)
+    {
+        var bundle = Path.Combine(_dir, "bundle");
+        Directory.CreateDirectory(bundle);
+        File.Copy(_modelFile, Path.Combine(bundle, _catalog.Get(UpscaleModelId.Maki2x).FileName), overwrite: true);
+        var store = new UpscaleModelStore(new UpscaleTestKit.NoHttp(), new AppPaths(Path.Combine(_dir, "config")), _settings, _catalog,
+            NullLogger<UpscaleModelStore>.Instance, bundle);
+        var upscaler = new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance, engines)
+        {
+            ChooseEngine = _ => EngineChoice.OnnxRuntime,
+        };
+        var setup = new UpscaleSetup(_settings, _catalog, store, engines, upscaler, null, () => _sysfs, NullLogger.Instance)
+        {
+            Poll = TimeSpan.FromMilliseconds(20),
+        };
+        _owned.Add(upscaler);
+        _owned.Add(setup);
+        return setup;
+    }
+
+    private static async Task<UpscaleMeasureSnapshot?> Until(UpscaleSetup setup, Func<UpscaleMeasureSnapshot?, bool> done)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            setup.Touch();
+            if (done(setup.Measure))
+            {
+                return setup.Measure;
+            }
+
+            await Task.Delay(20);
+        }
+
+        throw new TimeoutException($"Setup did not settle: {setup.Measure}");
+    }
+
+    [Fact]
+    public async Task A_gpu_setup_tests_the_device_and_fails_the_time_when_the_page_stays_on_the_cpu()
+    {
+        GpuReady();
+        var setup = GpuSetup(Engines());
+
+        setup.Start("gpu:discrete", "run-1");
+        var failed = await Until(setup, m => m?.State is "failed" or "done");
+
+        Assert.Equal(("failed", "time"), (failed!.State, failed.FailedStep));
+        Assert.Equal(["done", "done", "done", "fail"], failed.Steps.Select(s => s.State));
+        Assert.Equal("found", failed.Steps[0].Detail);
+    }
+
+    [Fact]
+    public async Task A_gpu_setup_can_be_skipped_or_cancelled_while_it_tests()
+    {
+        GpuReady();
+        var held = new TaskCompletionSource();
+        _probe.HoldNext = held;
+        var setup = GpuSetup(Engines());
+
+        setup.Start("gpu:discrete", "run-1");
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(setup.Skip("run-1"));
+        Assert.Equal(("done", true, (string?)null), (setup.Measure!.State, setup.Measure.Result!.Pending, setup.Measure.Result.Engine));
+
+        _probe.HoldNext = held = new TaskCompletionSource();
+        setup.Start("gpu:discrete", "run-2");
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        setup.Cancel("run-2");
+        Assert.Null(setup.Measure);
+    }
+
+    [Fact]
+    public async Task Check_new_gpus_tells_admins_once_under_concurrent_ticks()
+    {
+        using var db = new TestDb();
+        var scopes = db.ScopeFactory();
+        var settings = new Maki.Api.Services.SettingsService(scopes);
+        await settings.SetAsync(SettingKeys.UpscalingEnabled, "true");
+        await settings.SetAsync(SettingKeys.UpscalingSetup,
+            new UpscaleSetupRecord(DateTimeOffset.UtcNow, "cpu", null, null, null, false, false, null, [], []).Serialize());
+        var inbox = new RecordingInbox { Scopes = scopes };
+        var setup = new UpscaleSetup(settings, _catalog, _store, Engines(), null, inbox, () => [GpuTestKit.Discrete], NullLogger.Instance);
+        _owned.Add(setup);
+
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => setup.CheckNewGpusAsync(default)));
+        await setup.CheckNewGpusAsync(default);
+
+        var raised = Assert.Single(inbox.Raised);
+        Assert.Equal(Maki.Core.Inbox.InboxEventType.UpscalingGpuFound, raised.Type);
+        Assert.Equal(GpuTestKit.Discrete.PciAddress, raised.Message.Params!["pci"]);
+        Assert.Equal([GpuTestKit.Discrete.PciAddress], UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup))!.Notified);
     }
 }

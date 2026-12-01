@@ -37,13 +37,15 @@ internal sealed record GpuPage(UpscaleOptions Options, int Width, int Height);
 /// <param name="Kind"><see cref="UpscaleGpuDevice.Discrete"/> or <see cref="UpscaleGpuDevice.Integrated"/>.</param>
 /// <param name="Name">OpenVINO's name for it; null until a <c>devices</c> probe listed it.</param>
 /// <param name="Problem">Why it cannot be used, a reason code such as <see cref="UpscaleGpu.NoAccess"/>; null when usable or not tried yet.</param>
-internal sealed record GpuStatusEntry(string Kind, string? Name, string? Problem);
+/// <param name="Pci">Its PCI address as sysfs lists it.</param>
+internal sealed record GpuStatusEntry(string Kind, string? Name, string? Problem, string? Pci = null);
 
 /// <summary>Where the GPU checks have got for setup: the step they wait on, or the reason they stopped there.</summary>
 /// <param name="Step"><see cref="Runtime"/>, <see cref="Devices"/>, <see cref="Engine"/>, <see cref="Verify"/> or <see cref="Ready"/>.</param>
 /// <param name="Problem">A reason code when the checks stopped at <paramref name="Step"/>; null while they wait on it.</param>
 /// <param name="DeviceName">OpenVINO's name for the device, once a <c>devices</c> probe listed it.</param>
-internal sealed record GpuSetupStage(string Step, string? Problem = null, string? DeviceName = null)
+/// <param name="DeviceKey">The device's key (<see cref="UpscaleGpu.DeviceKey"/>), once one was picked.</param>
+internal sealed record GpuSetupStage(string Step, string? Problem = null, string? DeviceName = null, string? DeviceKey = null)
 {
     public const string Runtime = "runtime";
     public const string Devices = "devices";
@@ -51,7 +53,8 @@ internal sealed record GpuSetupStage(string Step, string? Problem = null, string
     public const string Verify = "verify";
     public const string Ready = "ready";
 
-    public static GpuSetupStage Failed(string step, string problem, string? deviceName = null) => new(step, problem, deviceName);
+    public static GpuSetupStage Failed(string step, string problem, string? deviceName = null, string? deviceKey = null) =>
+        new(step, problem, deviceName, deviceKey);
 }
 
 /// <summary>The GPUs and Intel's runtime, read without scheduling anything.</summary>
@@ -355,7 +358,7 @@ public sealed partial class UpscaleGpu : IDisposable
 
         if (_gpuVariable == "0")
         {
-            return new GpuStatus(gpus.Select(g => new GpuStatusEntry(KindOf(g), null, Disabled)).ToList(), null);
+            return new GpuStatus(gpus.Select(g => new GpuStatusEntry(KindOf(g), null, Disabled, g.PciAddress)).ToList(), null);
         }
 
         var runtime = Resolved();
@@ -386,7 +389,7 @@ public sealed partial class UpscaleGpu : IDisposable
                 problem = view.Unusable.TryGetValue(key, out var unusable) ? Reason(unusable.Reason) : ProbeProblem(view, key, models, now);
             }
 
-            entries.Add(new GpuStatusEntry(kind, device?.Name, problem));
+            entries.Add(new GpuStatusEntry(kind, device?.Name, problem, gpu.PciAddress));
         }
 
         var needed = options.Device != "cpu" && Usable(gpus, options.Device);
@@ -436,40 +439,126 @@ public sealed partial class UpscaleGpu : IDisposable
         return results.Count > 0 && results.TrueForAll(r => !r.Ok) ? Reason(results[0].Reason) : null;
     }
 
-    /// <summary>Reads sysfs and the runtime again, for setup's Check again, and forgets every GPU failure so it is tried again.</summary>
+    /// <summary>
+    /// Reads sysfs and the runtime again, for setup's Check again, and forgets the probes' back-offs so the next page or
+    /// setup tries them at once. Crashes and the unusable mark stay in force for pages.
+    /// </summary>
     internal void Rescan()
     {
         Gpus(fresh: true);
         Forget();
-        ForgetFailures(null);
+        if (Resolved() is { } runtime)
+        {
+            lock (_gate)
+            {
+                _devicesProbed.Remove(runtime.Identity);
+            }
+
+            _state.ClearGpuBackoffs(runtime.Identity);
+        }
     }
 
+    /// <summary>Whether a probe holds <paramref name="deviceKey"/>, which sends pages to the CPU meanwhile.</summary>
+    internal bool DeviceProbing(string deviceKey) => Device(deviceKey).Probing;
+
     /// <summary>
-    /// An admin's explicit retry: forgets the stored failures and back-offs of the devices <paramref name="setting"/> would
-    /// use (every device when null, or when the device list itself failed), so the next <see cref="Choose"/> probes them
-    /// again at once. Pages and background scheduling never call this, so they keep their back-off.
+    /// Setup's own test of the GPU <paramref name="page"/>'s device setting would use, run now on <paramref name="ct"/>
+    /// rather than on the background loop: the device list (unless one passed for this sysfs list), the engine probe for
+    /// the model and the sample page's shape, each stored as the background probes store theirs. It runs even where a
+    /// stored failure, a back-off or the unusable mark would stop pages, and only when all of it passes are the device's
+    /// crashes and unusable mark cleared. <paramref name="step"/> names each step as it starts.
     /// </summary>
-    internal bool ForgetFailures(string? setting)
+    internal async Task<GpuSetupStage> SetupProbeAsync(
+        UpscaleModelInfo info, int threads, GpuPage page, Action<string> step, CancellationToken ct)
     {
+        var setting = page.Options.Device;
+        if (_gpuVariable == "0")
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, Disabled);
+        }
+
+        if (!UpscaleEngines.OpenVinoAvailable(_openVino, _engineVariable))
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, UpscaleProbe.Failed);
+        }
+
+        var gpus = Gpus(fresh: true);
+        if (!Usable(gpus, setting))
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, gpus.Any(g => g.NoAccess) ? NoAccess : NotFound);
+        }
+
         Forget();
-        if (Resolved() is not { } runtime)
+        using var lease = _runtime.ResolveAndUse();
+        if (lease is null)
         {
-            return false;
+            return new GpuSetupStage(GpuSetupStage.Runtime);
         }
 
-        var view = _state.GpuIfCurrent(runtime.Identity);
-        IReadOnlySet<string>? devices = setting is null || view.Devices is not { Ok: true } listed
-            ? null
-            : listed.Devices
-                .Where(d => d.Type == (setting == "gpu:integrated" ? UpscaleGpuDevice.Integrated : UpscaleGpuDevice.Discrete))
-                .Select(DeviceKey)
-                .ToHashSet();
-        lock (_gate)
+        var identity = lease.Runtime.Identity;
+        var environment = GpuRuntime.Environment(lease.Runtime);
+        step(GpuSetupStage.Devices);
+        var listed = _state.Gpu(identity).Devices;
+        if (listed is not { Ok: true } || listed.Sysfs != SysfsSignature(gpus))
         {
-            _devicesProbed.Remove(runtime.Identity);
+            listed = await ProbeDevicesAsync(gpus, lease.Runtime, listed, ct);
+            lock (_gate)
+            {
+                _devicesProbed.Add(identity);
+            }
+
+            _state.SetGpuDevices(identity, listed);
+            if (!listed.Ok)
+            {
+                return GpuSetupStage.Failed(GpuSetupStage.Devices, Reason(listed.Reason));
+            }
         }
 
-        return _state.ClearGpuFailures(runtime.Identity, devices);
+        if (Pick(Openable(listed.Devices, gpus), setting) is not { } device)
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Devices, NoDriver);
+        }
+
+        var key = DeviceKey(device);
+        if (_modelPath(info) is not { } path || ModelFingerprint.Of(path) is not { } model)
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleProbe.Failed, device.Name, key);
+        }
+
+        step(GpuSetupStage.Engine);
+        var probeKey = ProbeKey(key, info.Id);
+        UpscaleProbeResult run;
+        using (await Device(key).ProbeAsync(ct))
+        {
+            run = await _probe.RunAsync(RunRequest(device, info, path, threads), environment, ct);
+        }
+
+        _state.SetGpuProbe(identity, probeKey, Entry(run, model, _state.GpuIfCurrent(identity).Probes.GetValueOrDefault(probeKey)));
+        _logger.LogInformation("Setup tested upscale engine {Key}: {Outcome}", probeKey, run.Passed ? "passed" : $"{run.Reason} ({run.Detail})");
+        if (!run.Passed)
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(run.Reason), device.Name, key);
+        }
+
+        step(GpuSetupStage.Verify);
+        var (width, height) = Shape(info, page.Width, page.Height);
+        var shapeKey = ShapeKey(key, info.Id, width, height);
+        UpscaleProbeResult verify;
+        using (await Device(key).ProbeAsync(ct))
+        {
+            verify = await _probe.RunAsync(VerifyRequest(device, info, path, width, height), environment, ct);
+        }
+
+        _state.SetGpuShape(identity, shapeKey, Entry(verify, model, _state.GpuIfCurrent(identity).Shapes.GetValueOrDefault(shapeKey)));
+        _logger.LogInformation("Setup verified the GPU's output for {Key}: {Outcome}", shapeKey,
+            verify.Passed ? $"{verify.Output?.MaxDifference} levels from the CPU" : $"{verify.Reason} ({verify.Detail})");
+        if (!verify.Passed)
+        {
+            return GpuSetupStage.Failed(GpuSetupStage.Verify, Reason(verify.Reason), device.Name, key);
+        }
+
+        _state.ClearGpuMarks(identity, key);
+        return new GpuSetupStage(GpuSetupStage.Ready, null, device.Name, key);
     }
 
     /// <summary>The Intel GPUs sysfs lists, read now.</summary>
@@ -539,28 +628,28 @@ public sealed partial class UpscaleGpu : IDisposable
         var key = DeviceKey(device);
         if (view.Unusable.TryGetValue(key, out var unusable))
         {
-            return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(unusable.Reason), device.Name);
+            return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(unusable.Reason), device.Name, key);
         }
 
         if (_modelPath(info) is not { } path || ModelFingerprint.Of(path) is not { } model)
         {
-            return GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleProbe.Failed, device.Name);
+            return GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleProbe.Failed, device.Name, key);
         }
 
         switch (UpscaleEngines.Applies(view.Probes.GetValueOrDefault(ProbeKey(key, info.Id)), model, now))
         {
             case null:
-                return new GpuSetupStage(GpuSetupStage.Engine, null, device.Name);
+                return new GpuSetupStage(GpuSetupStage.Engine, null, device.Name, key);
             case { Ok: false } failed:
-                return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(failed.Reason), device.Name);
+                return GpuSetupStage.Failed(GpuSetupStage.Engine, Reason(failed.Reason), device.Name, key);
         }
 
         var (width, height) = Shape(info, page.Width, page.Height);
         return UpscaleEngines.Applies(view.Shapes.GetValueOrDefault(ShapeKey(key, info.Id, width, height)), model, now) switch
         {
-            null => new GpuSetupStage(GpuSetupStage.Verify, null, device.Name),
-            { Ok: false } failed => GpuSetupStage.Failed(GpuSetupStage.Verify, Reason(failed.Reason), device.Name),
-            _ => new GpuSetupStage(GpuSetupStage.Ready, null, device.Name),
+            null => new GpuSetupStage(GpuSetupStage.Verify, null, device.Name, key),
+            { Ok: false } failed => GpuSetupStage.Failed(GpuSetupStage.Verify, Reason(failed.Reason), device.Name, key),
+            _ => new GpuSetupStage(GpuSetupStage.Ready, null, device.Name, key),
         };
     }
 

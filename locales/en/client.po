@@ -13550,6 +13550,10 @@ msgstr "Measuring starts again when the server has been quiet for 30 seconds. Yo
 msgid "Measuring this server"
 msgstr "Measuring this server"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring took too long. You can try again or continue with ONNX Runtime."
+msgstr "Measuring took too long. You can try again or continue with ONNX Runtime."
+
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Measuring which engine is faster on this server."
 msgstr "Measuring which engine is faster on this server."
@@ -23643,6 +23647,10 @@ msgstr "The upgrade scan could not run. The server log has the details."
 #: src/pages/SeriesDetailPage.tsx
 msgid "The upgrade scan was stopped."
 msgstr "The upgrade scan was stopped."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The upscaling settings were saved while measuring. Try again to measure with them."
+msgstr "The upscaling settings were saved while measuring. Try again to measure with them."
 
 #: src/pages/ImportPage.tsx
 msgid "Their folders have comics that are not linked yet. Importing links them into the existing series."
