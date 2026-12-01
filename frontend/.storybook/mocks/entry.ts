@@ -79,6 +79,7 @@ const readerHandlers: HttpHandler[] = [
       autoProfileId: 1,
     } satisfies ResolvedReaderPrefs)
   }),
+  http.put(api('/reader/series/:id/page-width'), () => new HttpResponse(null, { status: 204 })),
   http.put(api('/reader/series/:id/profile'), async ({ request }) => {
     const { profileId } = (await request.json()) as { profileId: number | null }
     const profile = readingProfiles.find((p) => p.id === profileId) ?? readingProfiles[0]

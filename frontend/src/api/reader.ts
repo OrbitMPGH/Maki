@@ -51,6 +51,8 @@ export interface ReaderManifest {
   pinnedProfileId: number | null
   /** What the series' type selects, whether or not it won. Labels the picker's "Auto" entry. */
   autoProfileId: number | null
+  /** The page width in source pixels that 1:1 and Continuous Fit height draw this series against. Null until a chapter sets it; absent on a manifest saved offline before it existed. */
+  pageWidth?: number | null
   /** Identifies the file behind the pages; page URLs carry it so they can be cached until a re-download. */
   pageVersion: string
   /**

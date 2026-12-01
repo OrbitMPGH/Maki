@@ -3807,6 +3807,9 @@ namespace Maki.Data.Migrations
                     b.Property<int>("RatingPromptDismissals")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ReaderPageWidth")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ReaderPrefsJson")
                         .HasColumnType("TEXT");
 

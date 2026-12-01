@@ -54,6 +54,7 @@ import { useIdleCursor } from './useIdleCursor'
 import { useReadingClock } from './useReadingClock'
 import { useWakeLock } from './useWakeLock'
 import { spreadIndexOf, usePageAspects, useSpreads } from './useSpreads'
+import { saveSeriesPageWidth, seriesPageWidth, sizedByPixels } from './pageWidth'
 import { serverChapterLabel } from '../../format'
 import { scrollBehavior } from '../../lib/scrollBehavior'
 import { useAutoScroll, useAutoScrollLevel } from './useAutoScroll'
@@ -87,6 +88,8 @@ const RECAP_SKIPPED_MS = 2400
 const CREDITS_WAIT_MS = 1200
 const PLAIN_SEEK = { offset: 0, smooth: false }
 const CHROME_HIDE_MS = 4000
+// Pages measured before a chapter's width is saved as the series' own.
+const WIDTH_SAMPLES = 3
 const NO_PAGES: ReadonlySet<number> = new Set()
 const NO_AUTO_PAGES: AutoPages = { wanted: NO_PAGES, plain: NO_PAGES }
 // A page turn this soon after moving to another chapter or the end screen is the tail of a double tap,
@@ -246,7 +249,7 @@ export default function ReaderPage() {
   const pageCount = manifest?.pageCount ?? 0
   const urls = usePageUrls(chapterId, pageCount, manifest?.pageVersion)
   const thumbs = usePageUrls(chapterId, pageCount, manifest?.pageVersion, true)
-  const { wide, measure } = usePageAspects(urls)
+  const { wide, measure, pageWidth: pagedWidth, pageWidthSamples: pagedSamples } = usePageAspects(urls)
   const offline = useConnectivity() === 'offline'
 
   // Credit pages are left out as a window over the chapter's own page indexes (see creditWindow.ts).
@@ -287,6 +290,35 @@ export default function ReaderPage() {
   // Fit height squeezes every slice of a strip to one screen; 1:1 is what the Webtoon profile uses.
   const fit = autoVertical && !picked?.fit && prefs.fit === 'height' ? 'original' : prefs.fit
   const view = useMemo<ReaderPrefs>(() => ({ ...prefs, mode, fit }), [prefs, mode, fit])
+
+  // Chapters from another group or site come at another resolution; the fits that size pages from
+  // their pixels draw every chapter against the width the series was first read at instead.
+  const [stripWidth, setStripWidth] = useState<{ urls: string[]; width: number; samples: number } | null>(null)
+  const onStripWidth = useCallback(
+    (width: number, samples: number) =>
+      setStripWidth((prev) =>
+        prev?.urls === shownUrls && prev.width === width && prev.samples >= WIDTH_SAMPLES
+          ? prev
+          : { urls: shownUrls, width, samples },
+      ),
+    [shownUrls],
+  )
+  const [, setWidthSaves] = useState(0)
+  const seriesWidth = manifest ? seriesPageWidth(manifest.seriesId, manifest.pageWidth) : null
+  const strip = stripWidth?.urls === shownUrls ? stripWidth : null
+  const chapterWidth = mode === 'vertical' ? (strip?.width ?? null) : pagedWidth
+  const chapterSamples = mode === 'vertical' ? (strip?.samples ?? 0) : pagedSamples
+  const widthSeries = manifest?.chapterId === chapterId ? manifest.seriesId : null
+  const widthApplies = sizedByPixels(mode, fit)
+  // A few pages first, so a credit or title page of its own size does not set the width.
+  const widthSettled = chapterSamples >= Math.min(WIDTH_SAMPLES, shownCount)
+  useEffect(() => {
+    if (widthSeries == null || !widthApplies || seriesWidth != null || chapterWidth == null || !widthSettled) return
+    saveSeriesPageWidth(widthSeries, chapterWidth)
+    setWidthSaves((n) => n + 1)
+  }, [widthSeries, widthApplies, seriesWidth, chapterWidth, widthSettled])
+  const pagedScale =
+    fit === 'original' && seriesWidth != null && pagedWidth != null ? (prefs.scale * seriesWidth) / pagedWidth : prefs.scale
   const edit = useCallback(
     (patch: Partial<ReaderPrefs>) => {
       const seriesId = manifest?.seriesId
@@ -1488,6 +1520,8 @@ export default function ReaderPage() {
               fit={fit}
               scale={prefs.scale}
               maxWidth={prefs.maxWidth}
+              pageWidth={seriesWidth}
+              onPageWidth={onStripWidth}
               tone={tone}
               gap={prefs.pageGap}
               label={serverChapterLabel(manifest.label)}
@@ -1511,7 +1545,7 @@ export default function ReaderPage() {
               direction={prefs.direction}
               zoom={zoom}
               zoomFocus={zoomFocus}
-              scale={prefs.scale}
+              scale={pagedScale}
               tone={tone}
               label={serverChapterLabel(manifest.label)}
               onMeasure={(index, image) => {
@@ -1603,7 +1637,7 @@ export default function ReaderPage() {
           pageCount={manifest.pageCount}
           finished={manifest.completed || finished}
           zoomed={zoom !== 1}
-          layoutKey={`${mode}:${fit}:${prefs.scale}:${spreadIndex}:${half}:${page}:${zoom}`}
+          layoutKey={`${mode}:${fit}:${prefs.scale}:${seriesWidth}:${chapterWidth}:${spreadIndex}:${half}:${page}:${zoom}`}
           lift={!chrome ? 'none' : stripOpen ? 'strip' : 'bar'}
           onGoToPage={seekToPage}
         />

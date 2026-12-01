@@ -46,6 +46,8 @@ public record SeriesReaderPrefsRequest(ReaderPrefsSpec? Prefs);
 /// <summary>A null id un-pins the series, handing it back to type-based auto-selection.</summary>
 public record SeriesReadingProfileRequest(int? ProfileId);
 
+public record SeriesPageWidthRequest(int? Width);
+
 /// <summary>
 /// Bulk read-state change over a set of chapters. <paramref name="State"/> is one of
 /// <c>read</c>, <c>watched</c> or <c>unread</c>.
@@ -192,6 +194,34 @@ public class ReaderController(
         return Ok(await profiles.ResolveAsync(seriesId, ct));
     }
 
+    /// <summary>
+    /// Sets the page width (source pixels) the reader sizes this series' chapters against, or clears
+    /// it with null. Not part of the prefs: it belongs to the series whichever profile it follows.
+    /// </summary>
+    [HttpPut("series/{seriesId:int}/page-width")]
+    public async Task<IActionResult> SetSeriesPageWidth(
+        int seriesId, [FromBody] SeriesPageWidthRequest request, CancellationToken ct)
+    {
+        if (request.Width is < MinPageWidth or > MaxPageWidth)
+        {
+            return this.Fail(localizer, "error.reader.invalidPageWidth", new { min = MinPageWidth, max = MaxPageWidth });
+        }
+
+        var state = await StateForAsync(seriesId, ct);
+        if (state is null)
+        {
+            return NotFound();
+        }
+
+        state.ReaderPageWidth = request.Width;
+        state.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private const int MinPageWidth = 16;
+    private const int MaxPageWidth = 20000;
+
     [HttpGet("chapter/{id:int}")]
     public async Task<IActionResult> Manifest(
         int id,
@@ -248,6 +278,10 @@ public class ReaderController(
             .Select(n => n.PageIndex)
             .ToListAsync(ct);
         // A stored answer rides along, so the first paint is already trimmed and nothing waits for it.
+        var pageWidth = await db.UserSeriesStates.AsNoTracking()
+            .Where(s => s.SeriesId == slice.Series.Id)
+            .Select(s => s.ReaderPageWidth)
+            .FirstOrDefaultAsync(ct);
         var credits = resolved.Prefs.HideCredits && ReaderCreditsCache.Applies(slice)
             ? await creditStore.GetAsync(slice, ct)
             : null;
@@ -281,6 +315,7 @@ public class ReaderController(
             profileId = resolved.ProfileId,
             pinnedProfileId = resolved.PinnedProfileId,
             autoProfileId = resolved.AutoProfileId,
+            pageWidth,
             pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion),
             credits = credits is null
                 ? null
