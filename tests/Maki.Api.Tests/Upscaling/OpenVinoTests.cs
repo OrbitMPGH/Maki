@@ -530,6 +530,40 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     [OpenVinoFact]
+    public void Kept_shapes_come_back_without_a_compile_and_the_oldest_goes_past_the_limit()
+    {
+        var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        upscaler.Run(Pattern(60, 60), info, threads: 2, luma: false, CancellationToken.None);
+        var model = Loaded(upscaler, UpscaleModelId.Maki2x);
+        model.KeepShapes = 2;
+
+        void Use(int width, int height)
+        {
+            using var page = model.Prepare(width, height, info.ModelScale, workers: 1);
+            var buffers = new PinnedTileBuffers(model, width, height, info.ModelScale, info.OutputScale);
+            using var runner = page.CreateRunner(buffers, CancellationToken.None);
+            runner.Run(CancellationToken.None);
+        }
+
+        Use(96, 128);
+        Assert.Equal((2, 2), (model.Compiles, model.LiveCompiles));
+        Use(120, 120);
+        Assert.Equal(2, model.Compiles);
+        Use(96, 128);
+        Assert.Equal((2, 2), (model.Compiles, model.LiveCompiles));
+
+        Use(64, 64);
+        Assert.Equal((3, 2), (model.Compiles, model.LiveCompiles));
+        Use(120, 120);
+        Assert.Equal(4, model.Compiles);
+
+        Assert.True(model.ReleaseWorkingMemory());
+        Assert.Equal((null, 0), (model.CurrentShape, model.LiveCompiles));
+        Assert.False(model.HoldsWorkingMemory);
+    }
+
+    [OpenVinoFact]
     public void Releasing_working_memory_waits_for_the_page_that_holds_the_compile()
     {
         var (upscaler, _) = New(UpscaleModelId.Maki2x, "identity-2x-crop12.onnx");

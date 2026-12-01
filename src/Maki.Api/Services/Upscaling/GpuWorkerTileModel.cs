@@ -26,6 +26,8 @@ internal readonly record struct GpuTarget(string Device, string Runtime);
 /// <summary>
 /// One GPU's reservation, shared by its worker and the GPU probes, so no more than one of them puts tiles on the device
 /// at once. A probe takes it once the page on the device ends, and from the moment it asks, pages go to the CPU at once.
+/// A background probe (a shape checked ahead in idle time) is the exception: it starts only while no page is on the
+/// device, and a page or a probe that wants the device stops it and waits for it to let go.
 /// </summary>
 internal sealed class GpuDeviceGate
 {
@@ -33,21 +35,42 @@ internal sealed class GpuDeviceGate
     private int _pages;
     private bool _probe;
     private TaskCompletionSource? _idle;
+    private CancellationTokenSource? _background;
+    private TaskCompletionSource? _released;
+    private long _lastPage = Stopwatch.GetTimestamp();
 
-    /// <summary>A probe holds the device or waits for it: pages run on the CPU.</summary>
+    /// <summary>How long a page or probe waits for a stopped background probe to let go before it gives up.</summary>
+    internal TimeSpan BackgroundYield { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>A probe holds the device or waits for it: pages run on the CPU. A background probe does not count.</summary>
     public bool Probing
     {
         get
         {
             lock (_lock)
             {
-                return _probe;
+                return _probe && _background is null;
             }
         }
     }
 
-    public bool TryEnterPage()
+    /// <summary>No page or probe is on the device, and no page has been for <paramref name="span"/>.</summary>
+    public bool QuietFor(TimeSpan span)
     {
+        lock (_lock)
+        {
+            return _pages == 0 && !_probe && Stopwatch.GetElapsedTime(_lastPage) >= span;
+        }
+    }
+
+    /// <summary>A page enters, stopping a background probe first; false while any other probe has the device.</summary>
+    public bool TryEnterPage(CancellationToken ct = default)
+    {
+        if (!StopBackground(ct))
+        {
+            return false;
+        }
+
         lock (_lock)
         {
             if (_probe)
@@ -56,6 +79,7 @@ internal sealed class GpuDeviceGate
             }
 
             _pages++;
+            _lastPage = Stopwatch.GetTimestamp();
             return true;
         }
     }
@@ -64,6 +88,7 @@ internal sealed class GpuDeviceGate
     {
         lock (_lock)
         {
+            _lastPage = Stopwatch.GetTimestamp();
             if (--_pages == 0)
             {
                 _idle?.TrySetResult();
@@ -71,9 +96,14 @@ internal sealed class GpuDeviceGate
         }
     }
 
-    /// <summary>The device for one probe, once no page uses it. One probe at a time.</summary>
+    /// <summary>The device for one probe, once no page uses it. One probe at a time; a background one is stopped first.</summary>
     public async Task<IDisposable> ProbeAsync(CancellationToken ct)
     {
+        if (!StopBackground(ct))
+        {
+            throw new InvalidOperationException("A background GPU probe did not let go of the device.");
+        }
+
         Task idle;
         lock (_lock)
         {
@@ -92,7 +122,7 @@ internal sealed class GpuDeviceGate
             idle = _idle.Task;
         }
 
-        var hold = new Hold(this);
+        var hold = new Hold(this, null);
         try
         {
             await idle.WaitAsync(ct);
@@ -106,20 +136,86 @@ internal sealed class GpuDeviceGate
         return hold;
     }
 
-    private sealed class Hold(GpuDeviceGate owner) : IDisposable
+    /// <summary>
+    /// The device for a background probe, or null while a page or another probe uses it. Its <see cref="BackgroundHold.Stop"/>
+    /// is cancelled when a page or a probe wants the device; the probe then ends and disposes the hold.
+    /// </summary>
+    public BackgroundHold? TryBackground()
+    {
+        lock (_lock)
+        {
+            if (_probe || _pages > 0)
+            {
+                return null;
+            }
+
+            _probe = true;
+            _background = new CancellationTokenSource();
+            _released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return new BackgroundHold(new Hold(this, _released), _background.Token);
+        }
+    }
+
+    /// <summary>Stops a background probe and waits for it to let go. False when it did not in time.</summary>
+    private bool StopBackground(CancellationToken ct)
+    {
+        CancellationTokenSource? stop;
+        Task released;
+        lock (_lock)
+        {
+            if (_background is null || _released is null)
+            {
+                return true;
+            }
+
+            stop = _background;
+            released = _released.Task;
+        }
+
+        try
+        {
+            stop.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        return released.Wait(BackgroundYield, ct);
+    }
+
+    internal sealed class BackgroundHold(IDisposable hold, CancellationToken stop) : IDisposable
+    {
+        public CancellationToken Stop { get; } = stop;
+
+        public void Dispose() => hold.Dispose();
+    }
+
+    private sealed class Hold(GpuDeviceGate owner, TaskCompletionSource? released) : IDisposable
     {
         private int _disposed;
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
-                lock (owner._lock)
+                return;
+            }
+
+            CancellationTokenSource? background;
+            lock (owner._lock)
+            {
+                owner._probe = false;
+                owner._idle = null;
+                background = released is not null ? owner._background : null;
+                if (released is not null)
                 {
-                    owner._probe = false;
-                    owner._idle = null;
+                    owner._background = null;
+                    owner._released = null;
                 }
             }
+
+            released?.TrySetResult();
+            background?.Dispose();
         }
     }
 }
@@ -218,12 +314,12 @@ internal sealed class GpuWorker : IDisposable
     }
 
     /// <summary>
-    /// One page at a time: the child holds one compiled shape per model. Fails at once, as no crash, while a probe has
+    /// One page at a time: the child runs one shape per model at a time. Fails at once, as no crash, while a probe has
     /// the device; waits for another page until <paramref name="ct"/> is cancelled.
     /// </summary>
     public IDisposable EnterPage(CancellationToken ct = default)
     {
-        if (!_device.TryEnterPage())
+        if (!_device.TryEnterPage(ct))
         {
             throw new GpuWorkerException("A GPU probe is using the device.", crash: false);
         }
@@ -245,8 +341,10 @@ internal sealed class GpuWorker : IDisposable
     /// The child, started or restarted for <paramref name="target"/> if need be, with <paramref name="model"/> compiled
     /// for this shape. Under the page lease. Returns the map the page's buffers write into.
     /// </summary>
-    public GpuTileMap Load(string model, string path, int width, int height, int crop, int modelScale, GpuTarget target)
+    /// <param name="compiled">Whether the child compiled; false when the shape was current or one it kept compiled.</param>
+    public GpuTileMap Load(string model, string path, int width, int height, int crop, int modelScale, GpuTarget target, out bool compiled)
     {
+        compiled = false;
         var child = Ensure(target);
         lock (child.Shapes)
         {
@@ -270,8 +368,13 @@ internal sealed class GpuWorker : IDisposable
             child.Shapes[model] = (width, height);
         }
 
-        _logger.LogDebug("GPU worker compiled {Model} for {Width}x{Height} in {Ms} ms ({Streams} streams, {Precision})", model, width,
-            height, reply.CompileMs, reply.Streams, reply.Precision);
+        compiled = reply.Compiled;
+        if (compiled)
+        {
+            _logger.LogDebug("GPU worker compiled {Model} for {Width}x{Height} in {Ms} ms ({Streams} streams, {Precision})", model, width,
+                height, reply.CompileMs, reply.Streams, reply.Precision);
+        }
+
         return child.Map;
     }
 
@@ -1014,9 +1117,8 @@ internal sealed class GpuWorkerTileModel : TileModel
         var lease = _worker.EnterPage(ct);
         try
         {
-            var before = _worker.ShapeOf(_model);
-            var map = _worker.Load(_model, _path, contextWidth, contextHeight, ContextCrop, modelScale, _target);
-            if (before != (contextWidth, contextHeight))
+            var map = _worker.Load(_model, _path, contextWidth, contextHeight, ContextCrop, modelScale, _target, out var compiled);
+            if (compiled)
             {
                 Interlocked.Increment(ref _loads);
             }

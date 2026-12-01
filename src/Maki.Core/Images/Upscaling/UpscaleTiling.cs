@@ -38,6 +38,14 @@ public static class UpscaleTiling
     public const int GpuTileSize = 256;
 
     /// <summary>
+    /// The context sides a <see cref="GpuTileSize"/> plan rounds up to. The GPU compiles and verifies each context shape
+    /// on its own, and an exact shape changed with almost every page height (webtoon slices), so each one sent a page
+    /// to the CPU and recompiled the model. Multiples of 4, so every model's multiple divides them, and the last is a
+    /// full tile plus its pads.
+    /// </summary>
+    public static readonly IReadOnlyList<int> GpuContextSides = [64, 96, 128, 160, 192, 224, 256, GpuTileSize + 2 * ContextPad];
+
+    /// <summary>
     /// The bundled Maki 2x file is cropped for this pad and returns only the interior, so change it
     /// together with it (<c>distribution/upscale-models/crop_maki_2x.py --pad</c>). A pad smaller than a
     /// model's crop fails that model at load.
@@ -74,6 +82,10 @@ public static class UpscaleTiling
     /// compiles per input shape compiles once. Interiors and positions do not change; the extra context
     /// runs off the right and bottom like any rounding.
     /// </param>
+    /// <remarks>
+    /// A <see cref="GpuTileSize"/> plan rounds each context side up to the next of <see cref="GpuContextSides"/>, with the
+    /// same interiors and positions: the extra context runs off the right and bottom as with <paramref name="square"/>.
+    /// </remarks>
     public static IReadOnlyList<UpscaleTile> Plan(
         int width, int height, int multiple = 1, int tile = TileSize, int pad = ContextPad, bool square = false)
     {
@@ -84,6 +96,12 @@ public static class UpscaleTiling
         var rows = Spans(height, tile);
         var contextWidth = RoundUp((square ? tile : columns[0].Length) + 2 * pad, multiple);
         var contextHeight = RoundUp((square ? tile : rows[0].Length) + 2 * pad, multiple);
+        if (!square && tile == GpuTileSize && pad == ContextPad)
+        {
+            contextWidth = GpuSide(contextWidth);
+            contextHeight = GpuSide(contextHeight);
+        }
+
         var tiles = new List<UpscaleTile>(columns.Count * rows.Count);
         foreach (var (y, th) in rows)
         foreach (var (x, tw) in columns)
@@ -92,6 +110,20 @@ public static class UpscaleTiling
         }
 
         return tiles;
+    }
+
+    /// <summary>The smallest of <see cref="GpuContextSides"/> that holds <paramref name="side"/>.</summary>
+    public static int GpuSide(int side)
+    {
+        foreach (var bucket in GpuContextSides)
+        {
+            if (side <= bucket)
+            {
+                return bucket;
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(side), side, "Past the largest GPU context.");
     }
 
     /// <summary><c>ceil(length / tile)</c> spans whose lengths differ by at most one, longest first.</summary>

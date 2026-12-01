@@ -218,14 +218,50 @@ public class UpscaleTilingTests
     }
 
     [Theory]
-    [InlineData(1080, 1899, 240, 264)]
-    [InlineData(784, 1145, 220, 256)]
+    [InlineData(1080, 1899, 256, 280)]
+    [InlineData(784, 1145, 224, 256)]
     [InlineData(800, 12284, 224, 280)]
-    public void A_gpu_plan_takes_the_exact_shape_of_the_page(int width, int height, int contextWidth, int contextHeight)
+    [InlineData(720, 52, 280, 96)]
+    [InlineData(1, 1, 64, 64)]
+    public void A_gpu_plan_rounds_its_context_up_to_a_gpu_side(int width, int height, int contextWidth, int contextHeight)
     {
-        var tiles = UpscaleTiling.Plan(width, height, multiple: 4, tile: UpscaleTiling.GpuTileSize);
+        var tiles = UpscaleTiling.Plan(width, height, multiple: 1, tile: UpscaleTiling.GpuTileSize);
 
         var shape = Assert.Single(tiles.Select(t => (t.ContextWidth, t.ContextHeight)).Distinct());
         Assert.Equal((contextWidth, contextHeight), shape);
+    }
+
+    [Fact]
+    public void A_gpu_plan_covers_the_page_and_every_tile_keeps_its_pads()
+    {
+        foreach (var (width, height) in new[] { (1, 1), (255, 257), (300, 513), (720, 4000), (1080, 1899) })
+        {
+            var gpu = UpscaleTiling.Plan(width, height, multiple: 4, tile: UpscaleTiling.GpuTileSize);
+
+            Assert.Equal((long)width * height, gpu.Sum(t => (long)t.Width * t.Height));
+            Assert.All(gpu, t => Assert.True(t.Width <= UpscaleTiling.GpuTileSize && t.Height <= UpscaleTiling.GpuTileSize));
+            Assert.All(gpu, t => Assert.True(t.ContextWidth >= t.Width + 2 * t.Pad && t.ContextHeight >= t.Height + 2 * t.Pad));
+        }
+    }
+
+    [Fact]
+    public void Webtoon_slices_of_every_height_take_a_handful_of_gpu_shapes()
+    {
+        var shapes = Enumerable.Range(1, 16000)
+            .Select(height => UpscaleTiling.Plan(720, height, multiple: 1, tile: UpscaleTiling.GpuTileSize)[0])
+            .Select(t => (t.ContextWidth, t.ContextHeight))
+            .Distinct()
+            .ToList();
+
+        Assert.Equal(UpscaleTiling.GpuContextSides.Count, shapes.Count);
+        Assert.All(shapes, s => Assert.Equal(280, s.ContextWidth));
+    }
+
+    [Fact]
+    public void Every_gpu_side_suits_every_model_multiple()
+    {
+        Assert.All(UpscaleTiling.GpuContextSides, side => Assert.Equal(0, side % 4));
+        Assert.Equal(UpscaleTiling.GpuTileSize + 2 * UpscaleTiling.ContextPad, UpscaleTiling.GpuContextSides[^1]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => UpscaleTiling.GpuSide(UpscaleTiling.GpuContextSides[^1] + 1));
     }
 }
