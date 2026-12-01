@@ -59,12 +59,12 @@ public static class UpscaleDetector
     /// The copy's upscale factor: <see cref="Upscaled"/> or <see cref="Native"/>, null when no page
     /// could be read.
     /// </summary>
-    public static double? FactorOf(IEnumerable<byte[]> pages, int? medianWidth)
+    public static double? FactorOf(IEnumerable<byte[]> pages, int? medianWidth, CancellationToken ct = default)
     {
         var falloffs = new List<double>();
         foreach (var page in pages)
         {
-            if (Analyse(page) is { } falloff)
+            if (Analyse(page, ct) is { } falloff)
             {
                 falloffs.Add(falloff);
             }
@@ -86,9 +86,12 @@ public static class UpscaleDetector
 
     /// <summary>
     /// The page's falloff at a quarter of the sampling rate, or null when it does not decode, is too
-    /// small or too large, or is flat throughout (a blank or solid page).
+    /// small or too large, or is flat throughout (a blank or solid page). The decode holds
+    /// <see cref="ImageWorkGate"/> at the page's weight, blocking the calling thread while it waits, so a
+    /// backfill over a large library never decodes more pages at once than the reader's budget allows.
+    /// Never call it from inside gated work: the gate is not reentrant.
     /// </summary>
-    public static double? Analyse(byte[] page)
+    public static double? Analyse(byte[] page, CancellationToken ct = default)
     {
         float[] tile;
         int size;
@@ -101,6 +104,8 @@ public static class UpscaleDetector
                 return null;
             }
 
+            using var held = ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(shape.Width, shape.Height), ct)
+                .GetAwaiter().GetResult();
             using var loaded = ImageCodec.Load(page, failOn: Enums.FailOn.None);
             (tile, size) = BusiestTile(loaded);
         }

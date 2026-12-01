@@ -116,4 +116,19 @@ public class UpscaleDetectorTests
             Assert.Equal(expected[k].sumIm, im[k], 9);
         }
     }
+
+    [Fact]
+    public async Task The_decode_waits_for_room_in_the_image_gate()
+    {
+        var page = NativePage();
+        Task<double?> analysis;
+        using (await Maki.Core.Images.ImageWorkGate.HoldAsync(Maki.Core.Images.ImageWorkGate.BudgetMegapixels))
+        {
+            analysis = Task.Run(() => UpscaleDetector.Analyse(page));
+            await Task.Delay(300);
+            Assert.False(analysis.IsCompleted);
+        }
+
+        Assert.NotNull(await analysis.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
 }

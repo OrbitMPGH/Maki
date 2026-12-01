@@ -265,7 +265,7 @@ public static class ChapterFileMeasurer
             if (entry is not null) pages.Add(entry.ToArray());
         }
 
-        return UpscaleDetector.FactorOf(pages, medianWidth);
+        return UpscaleDetector.FactorOf(pages, medianWidth, ct);
     }
 
     /// <summary>Every page name when there are fewer than <paramref name="sampleSize"/> or it is not positive.</summary>

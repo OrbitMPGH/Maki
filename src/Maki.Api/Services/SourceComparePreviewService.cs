@@ -437,7 +437,7 @@ public sealed class SourceComparePreviewService(
                     height = info.Height;
                     format = ChapterFileMeasurer.FormatName(info.Format);
                     hash = PerceptualHash.OfFile(files[i]);
-                    falloff = UpscaleDetector.Analyse(await File.ReadAllBytesAsync(files[i], ct));
+                    falloff = UpscaleDetector.Analyse(await File.ReadAllBytesAsync(files[i], ct), ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
