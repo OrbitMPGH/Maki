@@ -3,6 +3,7 @@ using Maki.Api.Dtos;
 using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Api.Services.Upscaling;
+using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
@@ -110,7 +111,8 @@ public class ReaderController(
     AppPaths paths,
     ICurrentUser currentUser,
     KavitaUserResolver kavitaUser,
-    IAppSettings appSettings) : ControllerBase
+    IAppSettings appSettings,
+    WatermarkPages? watermarks = null) : ControllerBase
 {
     /// <summary>
     /// Loads (creating on demand) this user's state row for a series, or null when the series is not
@@ -316,7 +318,7 @@ public class ReaderController(
             pinnedProfileId = resolved.PinnedProfileId,
             autoProfileId = resolved.AutoProfileId,
             pageWidth,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion),
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
             credits = credits is null
                 ? null
                 : new { headPages = credits.HeadPages, headOffset = credits.HeadOffset, tailPages = credits.TailPages, tailOffset = credits.TailOffset },
@@ -435,7 +437,12 @@ public class ReaderController(
             Response.Headers.Vary = "Accept";
         }
 
-        var etag = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{representation}\"");
+        var absIndex = slice.StartPage + page;
+        var cleaned = !jpegXl && !ComicFile.IsPdf(slice.ArchivePath)
+            && watermarks?.Applies(slice.ChapterFileId, slice.ArchiveSize, absIndex) == true;
+        var etag = new EntityTagHeaderValue(cleaned
+            ? $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{watermarks!.Suffix(slice.ChapterFileId, slice.ArchiveSize)}\""
+            : $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);
@@ -460,6 +467,24 @@ public class ReaderController(
         }
 
         SetPageCacheControl(slice);
+        if (cleaned)
+        {
+            byte[] original;
+            await using (stream)
+            {
+                original = await PooledStreams.ReadAllBytesAsync(stream, "reader-page", ct);
+            }
+
+            if (await watermarks!.CleanAsync(slice.ChapterFileId, slice.ArchiveSize, absIndex, original, ct) is { } clean)
+            {
+                return File(clean, "image/webp", lastModified: null, entityTag: etag);
+            }
+
+            // Not cleaned after all, so this is not the page the ETag names; never let it be kept.
+            Response.Headers.CacheControl = "no-store";
+            return File(original, CbzReader.ContentType(entry));
+        }
+
         if (jpegXl && contentType != JpegXlPages.MediaType)
         {
             var (bytes, type) = await JpegXlPages.TranscodeAsync(stream, ct);
@@ -476,7 +501,15 @@ public class ReaderController(
         return File(stream, contentType, lastModified: null, entityTag: etag);
     }
 
-    private static string PageVersion(int chapterFileId, string archiveVersion) => $"{chapterFileId}-{archiveVersion}";
+    private static long SizeOf(string archiveVersion) =>
+        long.TryParse(archiveVersion.AsSpan(0, Math.Max(0, archiveVersion.IndexOf('-'))), out var size) ? size : -1;
+
+    /// <summary>
+    /// A page URL's version: the file and its version, and while its pages are served with their
+    /// watermarks taken out, which scan that is (<see cref="WatermarkPages.Suffix"/>).
+    /// </summary>
+    private string PageVersion(int chapterFileId, string archiveVersion, long archiveSize) =>
+        $"{chapterFileId}-{archiveVersion}{watermarks?.Suffix(chapterFileId, archiveSize)}";
 
     /// <summary>
     /// Page URLs are the same before and after a re-download, so a year-long immutable response is
@@ -484,7 +517,7 @@ public class ReaderController(
     /// file on disk. Anything else revalidates against the ETag.
     /// </summary>
     private void SetPageCacheControl(ReaderService.PageSlice slice) =>
-        Response.Headers.CacheControl = Request.Query["v"] == PageVersion(slice.ChapterFileId, slice.ArchiveVersion)
+        Response.Headers.CacheControl = Request.Query["v"] == PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize)
             ? "private, max-age=31536000, immutable"
             : "private, no-cache";
 
@@ -654,7 +687,7 @@ public class ReaderController(
         var convert = UpscaleCache.IsJpegXl(cached) && jxl != "1";
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
         var etag = new EntityTagHeaderValue(
-            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{representation}\"");
+            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize)}{representation}\"");
         SetPageCacheControl(slice);
         // A pipeline change raises the generation; a URL without the current one must not be kept for a year.
         if (Request.Query["g"] != UpscaleCache.Generation)
@@ -790,7 +823,7 @@ public class ReaderController(
         return Ok(new
         {
             headPages = found.HeadPages, headOffset = found.HeadOffset, tailPages = found.TailPages, tailOffset = found.TailOffset,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion),
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
         });
     }
 
@@ -996,7 +1029,11 @@ public class ReaderController(
         }
 
         var versions = await reader.ArchiveVersionsAsync(ids, ct);
-        return Ok(versions.Select(v => new { id = v.ChapterId, pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion) }));
+        return Ok(versions.Select(v => new
+        {
+            id = v.ChapterId,
+            pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion, SizeOf(v.ArchiveVersion)),
+        }));
     }
 
     /// <summary>

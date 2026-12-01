@@ -1,0 +1,223 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using Maki.Core.Configuration;
+using Maki.Core.Entities;
+using Maki.Core.Images;
+using Maki.Core.Images.Watermarks;
+using Maki.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Maki.Api.Services.Watermarks;
+
+/// <summary>
+/// Serves pages with their aggregator stamps taken out, from what <see cref="WatermarkScanWorker"/>
+/// found. The archive is never touched: a page with a stamp on it is decoded, cleaned and encoded again
+/// as it is served, and the same cleaned bytes feed the upscaler.
+/// <para>
+/// Every chapter file with a stamp found is kept in memory (a few bytes a page), so the page URLs'
+/// version (<see cref="Suffix"/>) is answered without a query. It changes when the switch flips or a file
+/// is scanned again, so a browser never keeps a page from before.
+/// </para>
+/// </summary>
+public sealed class WatermarkPages(
+    IServiceScopeFactory scopes, IAppSettings settings, ILogger<WatermarkPages> logger) : IHostedService
+{
+    /// <summary>WebP quality a cleaned page is encoded at: one more lossy generation, kept close to invisible.</summary>
+    public const int Quality = 92;
+
+    public readonly record struct Hit(int StampId, int X, int Y);
+
+    private sealed record FileHits(long FileSize, long Scanned, IReadOnlyDictionary<int, Hit[]> Pages);
+
+    private volatile bool _enabled;
+    private volatile Dictionary<int, FileHits> _files = [];
+    private readonly Lock _sync = new();
+    private readonly ConcurrentDictionary<int, WatermarkTemplate?> _templates = new();
+
+    public bool Enabled => _enabled;
+
+    /// <summary>Chapter files with a stamp found, for the settings card.</summary>
+    public int MarkedFiles => _files.Count;
+
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            _enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, cancellationToken) == "true";
+            await ReloadAsync(cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not load the watermark positions; pages are served as they are");
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public void SetEnabled(bool enabled) => _enabled = enabled;
+
+    /// <summary>Reads every current row with a stamp found.</summary>
+    public async Task ReloadAsync(CancellationToken ct)
+    {
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var rows = await db.WatermarkScans.AsNoTracking().IgnoreQueryFilters()
+            .Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "")
+            .ToListAsync(ct);
+        var files = new Dictionary<int, FileHits>();
+        foreach (var row in rows)
+        {
+            if (Parse(row) is { } hits)
+            {
+                files[row.ChapterFileId] = hits;
+            }
+        }
+
+        lock (_sync)
+        {
+            _files = files;
+        }
+    }
+
+    /// <summary>Takes in a row the scan just wrote.</summary>
+    public void Update(WatermarkScan row)
+    {
+        lock (_sync)
+        {
+            var files = new Dictionary<int, FileHits>(_files);
+            if (row.Version == WatermarkScanWorker.Version && Parse(row) is { } hits)
+            {
+                files[row.ChapterFileId] = hits;
+            }
+            else
+            {
+                files.Remove(row.ChapterFileId);
+            }
+
+            _files = files;
+        }
+    }
+
+    /// <summary>Drops cached templates, after the scan learned or replaced a series' stamps.</summary>
+    public void ForgetTemplates() => _templates.Clear();
+
+    private static FileHits? Parse(WatermarkScan row)
+    {
+        var pages = new Dictionary<int, List<Hit>>();
+        foreach (var entry in row.Hits.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = entry.Split(':');
+            if (parts.Length != 4
+                || !int.TryParse(parts[0], CultureInfo.InvariantCulture, out var page)
+                || !int.TryParse(parts[1], CultureInfo.InvariantCulture, out var stamp)
+                || !int.TryParse(parts[2], CultureInfo.InvariantCulture, out var x)
+                || !int.TryParse(parts[3], CultureInfo.InvariantCulture, out var y))
+            {
+                continue;
+            }
+
+            if (!pages.TryGetValue(page, out var list))
+            {
+                pages[page] = list = [];
+            }
+
+            list.Add(new Hit(stamp, x, y));
+        }
+
+        return pages.Count == 0
+            ? null
+            : new FileHits(row.FileSize, new DateTimeOffset(DateTime.SpecifyKind(row.ScannedAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds(),
+                pages.ToDictionary(p => p.Key, p => p.Value.ToArray()));
+    }
+
+    public static string Format(IEnumerable<(int Page, Hit Hit)> hits) =>
+        string.Join(';', hits.Select(h => string.Create(CultureInfo.InvariantCulture, $"{h.Page}:{h.Hit.StampId}:{h.Hit.X}:{h.Hit.Y}")));
+
+    private FileHits? Current(int chapterFileId, long fileSize) =>
+        _enabled && _files.TryGetValue(chapterFileId, out var f) && f.FileSize == fileSize ? f : null;
+
+    /// <summary>
+    /// What a page URL's version gains while this file's pages are served cleaned: empty otherwise, so
+    /// every other file keeps its URLs (and offline copies) as they were.
+    /// </summary>
+    public string Suffix(int chapterFileId, long fileSize) =>
+        Current(chapterFileId, fileSize) is { } f ? string.Create(CultureInfo.InvariantCulture, $"-w{f.Scanned:x}") : string.Empty;
+
+    /// <summary>Whether a page of this file has a stamp to take out right now.</summary>
+    public bool Applies(int chapterFileId, long fileSize, int absIndex) =>
+        Current(chapterFileId, fileSize)?.Pages.ContainsKey(absIndex) == true;
+
+    /// <summary>
+    /// The page with its stamps taken out, as WebP, or null when it has none, the switch is off, or it
+    /// could not be cleaned (the caller then serves it as it is).
+    /// </summary>
+    public async Task<byte[]?> CleanAsync(int chapterFileId, long fileSize, int absIndex, byte[] page, CancellationToken ct)
+    {
+        if (Current(chapterFileId, fileSize) is not { } file || !file.Pages.TryGetValue(absIndex, out var hits))
+        {
+            return null;
+        }
+
+        var templates = new List<(WatermarkTemplate Template, Hit Hit)>();
+        foreach (var hit in hits)
+        {
+            if (await TemplateAsync(hit.StampId, ct) is { } t)
+            {
+                templates.Add((t, hit));
+            }
+        }
+
+        if (templates.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await ImageWorkGate.RunAsync(() => Task.FromResult(Clean(page, templates)), ImageWorkGate.Weigh(page), ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Could not clean page {Page} of chapter file {File}; serving it as it is", absIndex, chapterFileId);
+            return null;
+        }
+    }
+
+    private static byte[]? Clean(byte[] page, List<(WatermarkTemplate Template, Hit Hit)> hits)
+    {
+        if (ImageCodec.DetectFormat(page) is null or ImageFormat.Jxl)
+        {
+            return null;
+        }
+
+        var raster = Raster.Decode(page, 3);
+        var changed = false;
+        foreach (var (t, h) in hits)
+        {
+            if (raster.Width == t.PageWidth)
+            {
+                changed |= WatermarkRemover.Remove(raster.Pixels, raster.Width, raster.Height, t, h.X, h.Y);
+            }
+        }
+
+        return changed ? raster.EncodeWebp(Quality) : null;
+    }
+
+    private async Task<WatermarkTemplate?> TemplateAsync(int stampId, CancellationToken ct)
+    {
+        if (_templates.TryGetValue(stampId, out var known))
+        {
+            return known;
+        }
+
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var data = await db.WatermarkStamps.AsNoTracking().IgnoreQueryFilters()
+            .Where(s => s.Id == stampId)
+            .Select(s => s.Template)
+            .FirstOrDefaultAsync(ct);
+        var t = data is null ? null : WatermarkTemplate.Deserialize(data);
+        _templates[stampId] = t;
+        return t;
+    }
+}

@@ -7,6 +7,7 @@ using System.Globalization;
 using Maki.Api.Configuration;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
+using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Indexers;
@@ -906,6 +907,39 @@ public class SettingsController(
     {
         await settings.SetAsync(SettingKeys.CreditScanEnabled, request.Enabled ? "true" : "false", ct);
         creditScan.SetEnabled(request.Enabled);
+        return Ok(request);
+    }
+
+    /// <summary>
+    /// Aggregator watermark removal: off unless an admin turns it on. With it, how many series have a
+    /// learned stamp and how many chapter files one was found in.
+    /// </summary>
+    public record WatermarkSettings(bool Enabled, int Series = 0, int Files = 0);
+
+    public record WatermarkSwitch(bool Enabled);
+
+    [HttpGet("watermarks")]
+    [Authorize(Policy = Policies.Admin)]
+    public async Task<IActionResult> GetWatermarks(CancellationToken ct)
+    {
+        var enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, ct) == "true";
+        var series = await db.WatermarkStamps.IgnoreQueryFilters()
+            .Where(s => s.Version == WatermarkScanWorker.Version)
+            .Select(s => s.SeriesId)
+            .Distinct()
+            .CountAsync(ct);
+        var files = await db.WatermarkScans.IgnoreQueryFilters()
+            .CountAsync(r => r.Version == WatermarkScanWorker.Version && r.Hits != "", ct);
+        return Ok(new WatermarkSettings(enabled, series, files));
+    }
+
+    [HttpPut("watermarks")]
+    [Authorize(Policy = Policies.Admin)]
+    public async Task<IActionResult> SetWatermarks([FromBody] WatermarkSwitch request,
+        [FromServices] WatermarkScanWorker worker, CancellationToken ct)
+    {
+        await settings.SetAsync(SettingKeys.WatermarkRemoval, request.Enabled ? "true" : "false", ct);
+        await worker.SetEnabledAsync(request.Enabled, ct);
         return Ok(request);
     }
 

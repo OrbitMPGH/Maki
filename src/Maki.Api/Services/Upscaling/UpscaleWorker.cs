@@ -34,8 +34,21 @@ public sealed class UpscaleWorker(
     ILogger<UpscaleWorker> logger,
     ArtifactBuildGate? buildGate = null,
     HeadlessBrowserLauncher? browsers = null,
-    UpscaleCalibration? calibration = null) : BackgroundService
+    UpscaleCalibration? calibration = null,
+    Watermarks.WatermarkPages? watermarks = null) : BackgroundService
 {
+    /// <summary>A page as the reader is served it: with any aggregator stamp taken out, so the upscaler never sharpens one.</summary>
+    private async Task<byte[]?> ReadAsync(ReaderService.PageSlice slice, int absIndex, CancellationToken ct)
+    {
+        var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, slice, absIndex, ct);
+        if (page is null || watermarks is null)
+        {
+            return page;
+        }
+
+        return await watermarks.CleanAsync(slice.ChapterFileId, slice.ArchiveSize, absIndex, page, ct) ?? page;
+    }
+
     private static readonly TimeSpan IdleWait = TimeSpan.FromMinutes(1);
 
     internal TimeSpan BackgroundYieldWait { get; set; } = TimeSpan.FromSeconds(2);
@@ -353,7 +366,7 @@ public sealed class UpscaleWorker(
                 return await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token);
             }
 
-            var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, job.Slice, job.Key.AbsIndex, linked.Token);
+            var page = await ReadAsync(job.Slice, job.Key.AbsIndex, linked.Token);
             if (page is null)
             {
                 return PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.Unreadable));
@@ -406,7 +419,7 @@ public sealed class UpscaleWorker(
                 var token = stop.Token;
                 _prefetch = new Prefetch(next.Key, Task.Run(async () =>
                 {
-                    var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, next.Slice, next.Key.AbsIndex, token);
+                    var page = await ReadAsync(next.Slice, next.Key.AbsIndex, token);
                     return page is not null && SmallEnoughToDecodeAhead(page) && await upscaler.DecodeAsync(page, token) is { } decoded
                         ? (page, decoded)
                         : ((byte[] Page, DecodedPage Decoded)?)null;

@@ -1,0 +1,265 @@
+using Maki.Core.Images;
+using Maki.Core.Images.Watermarks;
+
+namespace Maki.Core.Tests;
+
+/// <summary>
+/// Pages here are flat panels, gradients and noisy texture with a made-up two-colour stamp blended in
+/// at opacity 0.45 at a fixed column and a random row, then saved as lossy WebP the way aggregator pages
+/// arrive. The learner has to find the stamp with no template, fit its opacity, and the finder and
+/// remover have to work on pages it never saw.
+/// </summary>
+public class WatermarkTests
+{
+    private const int PageWidth = 800;
+    private const int PageHeight = 520;
+    private const int StampX = 560;
+    private const int StampW = 168;
+    private const int StampH = 30;
+    private const float Alpha = 0.45f;
+
+    private static readonly bool[] Shape = MakeShape();
+
+    private static readonly int InkWidth = Enumerable.Range(0, StampW).Last(x => Enumerable.Range(0, StampH).Any(y => Shape[y * StampW + x])) + 1;
+
+    private static bool[] MakeShape()
+    {
+        var s = new bool[StampW * StampH];
+        for (var letter = 0; letter < 7; letter++)
+        {
+            var x0 = letter * 24;
+            for (var y = 0; y < StampH; y++)
+            {
+                for (var x = x0; x < x0 + 18; x++)
+                {
+                    var bar = x < x0 + 5 || x >= x0 + 13 || (letter % 2 == 0 ? y < 6 || (y >= 12 && y < 18) : y >= StampH - 6);
+                    s[y * StampW + x] = bar;
+                }
+            }
+        }
+
+        return s;
+    }
+
+    private static (byte R, byte G, byte B) StampColour(int x) => x < StampW / 2 ? ((byte)235, (byte)90, (byte)110) : ((byte)250, (byte)250, (byte)250);
+
+    private enum Ground { White, Black, Flat, Gradient, Noise }
+
+    private static byte[] Background(Random random, Ground ground)
+    {
+        var rgb = new byte[PageWidth * PageHeight * 3];
+        var (r, g, b) = ((byte)random.Next(40, 220), (byte)random.Next(40, 220), (byte)random.Next(40, 220));
+        for (var y = 0; y < PageHeight; y++)
+        {
+            for (var x = 0; x < PageWidth; x++)
+            {
+                var i = (y * PageWidth + x) * 3;
+                (byte, byte, byte) c = ground switch
+                {
+                    Ground.White => (255, 255, 255),
+                    Ground.Black => (0, 0, 0),
+                    Ground.Flat => (r, g, b),
+                    Ground.Gradient => ((byte)(r * y / PageHeight + 20), (byte)(g * (PageHeight - y) / PageHeight + 20), b),
+                    _ => ((byte)Math.Clamp(r + random.Next(-12, 13), 0, 255), (byte)Math.Clamp(g + random.Next(-12, 13), 0, 255), (byte)Math.Clamp(b + random.Next(-12, 13), 0, 255)),
+                };
+                (rgb[i], rgb[i + 1], rgb[i + 2]) = c;
+            }
+        }
+
+        // A few dark strokes away from the stamp's column, so pages are not empty.
+        for (var k = 0; k < 4; k++)
+        {
+            var y0 = random.Next(0, PageHeight - 4);
+            var x0 = random.Next(0, 400);
+            for (var y = y0; y < y0 + 3; y++)
+            {
+                for (var x = x0; x < Math.Min(PageWidth, x0 + 120); x++)
+                {
+                    var i = (y * PageWidth + x) * 3;
+                    rgb[i] = rgb[i + 1] = rgb[i + 2] = 20;
+                }
+            }
+        }
+
+        return rgb;
+    }
+
+    private static void Stamp(byte[] rgb, int top)
+    {
+        for (var y = 0; y < StampH; y++)
+        {
+            for (var x = 0; x < StampW; x++)
+            {
+                if (!Shape[y * StampW + x])
+                {
+                    continue;
+                }
+
+                var (cr, cg, cb) = StampColour(x);
+                var i = ((top + y) * PageWidth + StampX + x) * 3;
+                rgb[i] = (byte)MathF.Round((1 - Alpha) * rgb[i] + Alpha * cr);
+                rgb[i + 1] = (byte)MathF.Round((1 - Alpha) * rgb[i + 1] + Alpha * cg);
+                rgb[i + 2] = (byte)MathF.Round((1 - Alpha) * rgb[i + 2] + Alpha * cb);
+            }
+        }
+    }
+
+    private static byte[] Lossy(byte[] rgb)
+    {
+        var r = new Raster(PageWidth, PageHeight, 3);
+        rgb.CopyTo(r.Pixels, 0);
+        return Raster.Decode(r.EncodeWebp(85), 3).Pixels;
+    }
+
+    private sealed record Made(WatermarkPage Page, byte[] Clean, int Top);
+
+    private static List<Made> Pages(int seed, int count, bool stamped = true)
+    {
+        var random = new Random(seed);
+        var grounds = new[] { Ground.White, Ground.White, Ground.White, Ground.Black, Ground.Flat, Ground.Gradient, Ground.Noise };
+        var o = new List<Made>();
+        for (var n = 0; n < count; n++)
+        {
+            var ground = grounds[n % grounds.Length];
+            var bg = Background(random, ground);
+            var clean = Lossy(bg);
+            var top = random.Next(20, PageHeight - StampH - 20);
+            var marked = (byte[])bg.Clone();
+            if (stamped)
+            {
+                Stamp(marked, top);
+            }
+
+            o.Add(new Made(new WatermarkPage(n / 10, Lossy(marked), PageWidth, PageHeight), clean, top));
+        }
+
+        return o;
+    }
+
+    private static readonly Lazy<(List<Made> Train, WatermarkSeed Seed, WatermarkLearner.FitResult Fit)> Learned = new(() =>
+    {
+        var train = Pages(1, 42);
+        var seeds = WatermarkLearner.Discover(train.Select(m => m.Page));
+        Assert.NotEmpty(seeds);
+        var fit = WatermarkLearner.Fit(train.Select(m => m.Page), seeds[0]);
+        return (train, seeds[0], fit);
+    });
+
+    [Fact]
+    public void The_learner_finds_the_stamp_by_its_repetition_on_flat_backgrounds()
+    {
+        var seed = Learned.Value.Seed;
+        Assert.Equal(PageWidth, seed.PageWidth);
+        Assert.InRange(seed.MarkX, StampX - 2, StampX + 2);
+        Assert.InRange(seed.MarkWidth, InkWidth - 1, InkWidth + 3);
+        Assert.NotNull(seed.OverBlack);
+    }
+
+    [Fact]
+    public void The_fit_recovers_the_stamps_opacity()
+    {
+        var fit = Learned.Value.Fit;
+        Assert.NotNull(fit.Template);
+        var t = fit.Template!;
+        var inside = Enumerable.Range(0, t.AY.Length).Where(p => t.Support[p] && t.AY[p] > 0.1f).Select(p => t.AY[p]).Order().ToArray();
+        Assert.NotEmpty(inside);
+        Assert.InRange(inside[inside.Length / 2], Alpha - 0.04f, Alpha + 0.04f);
+        Assert.True(t.MaxOpacity < 0.7f, $"max opacity {t.MaxOpacity}");
+    }
+
+    [Fact]
+    public void The_finder_finds_the_stamp_on_new_pages_and_nothing_on_clean_ones()
+    {
+        var t = Learned.Value.Fit.Template!;
+        var finder = new WatermarkFinder(t);
+        var test = Pages(7, 21);
+        var found = 0;
+        foreach (var m in test)
+        {
+            var hits = finder.Find(m.Page.Rgb, m.Page.Width, m.Page.Height);
+            if (hits.Count == 1 && Math.Abs(hits[0].Y - m.Top) <= 2 && Math.Abs(hits[0].X - StampX) <= 2)
+            {
+                found++;
+            }
+        }
+
+        Assert.True(found >= 19, $"found {found} of {test.Count}");
+        foreach (var m in Pages(9, 14, stamped: false))
+        {
+            Assert.Empty(finder.Find(m.Page.Rgb, m.Page.Width, m.Page.Height));
+        }
+    }
+
+    [Fact]
+    public void Removal_brings_the_page_back_close_to_the_unmarked_one()
+    {
+        var t = Learned.Value.Fit.Template!;
+        var finder = new WatermarkFinder(t);
+        foreach (var m in Pages(11, 14))
+        {
+            var rgb = (byte[])m.Page.Rgb.Clone();
+            var hit = Assert.Single(finder.Find(rgb, PageWidth, PageHeight));
+            Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, hit.X - t.Mark.X, hit.Y - t.Mark.Y));
+            double before = 0, after = 0;
+            var n = 0;
+            for (var y = m.Top; y < m.Top + StampH; y++)
+            {
+                for (var x = StampX; x < StampX + StampW; x++)
+                {
+                    if (!Shape[(y - m.Top) * StampW + x - StampX])
+                    {
+                        continue;
+                    }
+
+                    for (var c = 0; c < 3; c++)
+                    {
+                        var i = (y * PageWidth + x) * 3 + c;
+                        before += Math.Abs(m.Page.Rgb[i] - m.Clean[i]);
+                        after += Math.Abs(rgb[i] - m.Clean[i]);
+                        n++;
+                    }
+                }
+            }
+
+            Assert.True(after / n < 6 && after < before / 5, $"error {before / n:F1} -> {after / n:F1}");
+        }
+    }
+
+    [Fact]
+    public void A_box_running_off_the_page_is_cut_to_it()
+    {
+        var t = Learned.Value.Fit.Template!;
+        var rgb = Pages(13, 1)[0].Page.Rgb;
+        Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, t.Left, -t.Mark.Y - 4));
+        Assert.True(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth - t.Width / 2, PageHeight - t.Height / 2));
+        Assert.False(WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, PageWidth + 10, 0));
+    }
+
+    [Fact]
+    public void A_template_survives_a_round_trip()
+    {
+        var t = Learned.Value.Fit.Template!;
+        var back = WatermarkTemplate.Deserialize(t.Serialize());
+        Assert.NotNull(back);
+        Assert.Equal((t.Width, t.Height, t.PageWidth, t.Left, t.Mark), (back!.Width, back.Height, back.PageWidth, back.Left, back.Mark));
+        Assert.Equal(t.Support, back.Support);
+        for (var p = 0; p < t.AY.Length; p++)
+        {
+            Assert.InRange(back.AY[p] - t.AY[p], -0.002f, 0.002f);
+            Assert.InRange(back.DY[p] - t.DY[p], -0.2f, 0.2f);
+        }
+
+        Assert.Null(WatermarkTemplate.Deserialize([1, 2, 3]));
+    }
+
+    [Fact]
+    public void Chroma_upsampling_inverts_its_own_downsampling()
+    {
+        const int w = 20, h = 14;
+        var low = Enumerable.Range(0, w / 2 * (h / 2)).Select(i => 40 * MathF.Sin(i % (w / 2) * 0.5f) * MathF.Cos(i / (w / 2) * 0.4f)).ToArray();
+        var full = WatermarkMath.Up2(low, w / 2, h / 2, w, h);
+        var back = WatermarkMath.LowresSamples(full, w, h, out var dw, out var dh);
+        Assert.Equal((w / 2, h / 2), (dw, dh));
+        Assert.True(low.Zip(back, (a, b) => Math.Abs(a - b)).Average() < 0.3);
+    }
+}
