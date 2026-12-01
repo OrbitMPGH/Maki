@@ -101,13 +101,35 @@ public class InboxService(
     /// <see cref="RaiseAsync"/> without the catch, for a caller that must know the rows were written
     /// before it records that the work is done.
     /// </summary>
-    public virtual async Task RaiseOrThrowAsync(
+    public virtual Task RaiseOrThrowAsync(
         InboxEventType type, InboxMessage message, InboxAudience audience, CancellationToken ct = default,
-        IReadOnlyList<PushDevice>? pushDevices = null)
+        IReadOnlyList<PushDevice>? pushDevices = null) =>
+        RaiseCoreAsync(type, message, audience, null, ct, pushDevices);
+
+    /// <summary>
+    /// <see cref="RaiseOrThrowAsync"/> that also saves what <paramref name="alongside"/> changes on the same context, in the
+    /// same save as the rows: both land or neither does. When nobody gets a row, it is saved on its own.
+    /// </summary>
+    public virtual async Task RaiseAlongsideAsync(
+        InboxEventType type, InboxMessage message, InboxAudience audience, Action<MakiDbContext> alongside, CancellationToken ct = default)
+    {
+        if (!await RaiseCoreAsync(type, message, audience, alongside, ct, null))
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            alongside(db);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <returns>Whether rows were written, with <paramref name="alongside"/>'s changes in the same save.</returns>
+    private async Task<bool> RaiseCoreAsync(
+        InboxEventType type, InboxMessage message, InboxAudience audience, Action<MakiDbContext>? alongside, CancellationToken ct,
+        IReadOnlyList<PushDevice>? pushDevices)
     {
         if (type == InboxEventType.Unknown)
         {
-            return;
+            return false;
         }
 
         // An admin-only event raised at a non-admin audience means a call site named the wrong rule.
@@ -117,13 +139,13 @@ public class InboxService(
         {
             logger.LogWarning(
                 "Inbox event {Event} is admin-only but was raised for {Audience}; dropped", type, audience.Kind);
-            return;
+            return false;
         }
 
         var recipients = await audiences.ResolveAsync(audience, ct);
         if (recipients.Count == 0)
         {
-            return;
+            return false;
         }
 
         using var scope = scopeFactory.CreateScope();
@@ -150,7 +172,7 @@ public class InboxService(
 
         if (wanted.Count == 0)
         {
-            return;
+            return false;
         }
 
         // The per-series layer runs second on purpose: it only ever removes recipients, so a
@@ -161,7 +183,7 @@ public class InboxService(
 
             if (wanted.Count == 0)
             {
-                return;
+                return false;
             }
         }
 
@@ -218,6 +240,7 @@ public class InboxService(
             }
 
             db.UserNotifications.AddRange(rows);
+            alongside?.Invoke(db);
             await db.SaveChangesAsync(ct);
             if (transaction is not null)
             {
@@ -286,6 +309,8 @@ public class InboxService(
         {
             logger.LogWarning(ex, "Saved inbox notification {Event} but could not push it", type);
         }
+
+        return true;
     }
 
     /// <summary>

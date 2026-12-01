@@ -53,7 +53,7 @@ public class SystemController(
             type = i.Category,
             severity = i.Status,
             message = i.MessageKey is { Length: > 0 } key
-                ? localizer.Get(key, JobLabels.Worded(HealthMonitor.HealthParams(i.ParamsJson), localizer))
+                ? localizer.Get(key, HealthMonitor.WordedKeys(JobLabels.Worded(HealthMonitor.HealthParams(i.ParamsJson), localizer), k => localizer.Get(k)))
                 : i.Message,
         }));
     }

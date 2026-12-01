@@ -239,9 +239,12 @@ public class SettingsController(
     /// stored value alone instead of switching it off.
     /// </param>
     /// <param name="KavitaLive">Read-only: the live connection's state, see <see cref="KavitaLiveStatus"/>.</param>
+    /// <param name="EnhanceDefault">
+    /// Read-only: the server model a reader who has not picked a method gets, or null when server upscaling offers none.
+    /// </param>
     public record ReaderSettings(
         Maki.Core.Reading.ReaderPrefsSpec Defaults, bool PushToKavita, int? KavitaUserId = null,
-        bool? PullFromKavita = null, KavitaLiveStatus? KavitaLive = null);
+        bool? PullFromKavita = null, KavitaLiveStatus? KavitaLive = null, string? EnhanceDefault = null);
     /// <param name="SeriesSections">
     /// Nullable, and coalesced to the default on write: a client built before this field existed PUTs
     /// a two-field body, and turning that into "both rails on" is the safe failure — the same
@@ -385,7 +388,7 @@ public class SettingsController(
     /// <c>PUT /series/{id}/readerprefs</c>; the reader's manifest serves the merged result.
     /// </summary>
     [HttpGet("reader")]
-    public async Task<IActionResult> GetReader(CancellationToken ct)
+    public async Task<IActionResult> GetReader([FromServices] Maki.Api.Services.Upscaling.UpscaleModelStore upscaleModels, CancellationToken ct)
     {
         var stored = await userSettings.GetManyAsync(
             [SettingKeys.ReaderPrefs, SettingKeys.ReaderPushToKavita, SettingKeys.ReaderPullFromKavita], ct);
@@ -394,7 +397,10 @@ public class SettingsController(
             stored.GetValueOrDefault(SettingKeys.ReaderPushToKavita) == "true",
             KavitaUserId: await kavitaUser.ResolveAsync(ct),
             PullFromKavita: stored.GetValueOrDefault(SettingKeys.ReaderPullFromKavita) == "true",
-            KavitaLive: kavitaLive.Status));
+            KavitaLive: kavitaLive.Status,
+            EnhanceDefault: (await Maki.Api.Services.Upscaling.UpscaleSetup.DefaultModelAsync(settings, upscaleModels,
+                HttpContext?.RequestServices.GetService<Maki.Api.Services.Upscaling.UpscaleModelCatalog>(),
+                HttpContext?.RequestServices.GetService<Maki.Api.Services.Upscaling.UpscaleEngines>(), ct))?.Value));
     }
 
     /// <summary>
@@ -407,9 +413,11 @@ public class SettingsController(
     /// </para>
     /// </summary>
     [HttpPut("reader")]
-    public async Task<IActionResult> SetReader([FromBody] ReaderSettings request, CancellationToken ct)
+    public async Task<IActionResult> SetReader(
+        [FromBody] ReaderSettings request, [FromServices] Maki.Api.Services.Upscaling.UpscaleModelStore upscaleModels, CancellationToken ct)
     {
-        var defaults = (request.Defaults ?? new Maki.Core.Reading.ReaderPrefsSpec()).Sanitized();
+        var defaults = (request.Defaults ?? new Maki.Core.Reading.ReaderPrefsSpec())
+            .KeepingPick(await userSettings.GetAsync(SettingKeys.ReaderPrefs, ct)).Sanitized();
         await userSettings.SetAsync(SettingKeys.ReaderPrefs,
             Maki.Core.Reading.ReaderPrefsSpec.Serialize(defaults), ct);
         await userSettings.SetAsync(SettingKeys.ReaderPushToKavita, request.PushToKavita ? "true" : "false", ct);
@@ -419,7 +427,7 @@ public class SettingsController(
             kavitaLive.Nudge();
         }
 
-        return await GetReader(ct);
+        return await GetReader(upscaleModels, ct);
     }
 
     /// <summary>

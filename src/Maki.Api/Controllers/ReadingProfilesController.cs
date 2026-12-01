@@ -100,7 +100,7 @@ public class ReadingProfilesController(
         }
 
         profile.Name = name;
-        profile.PrefsJson = ReaderPrefsSpec.Serialize(request.Prefs ?? new ReaderPrefsSpec());
+        profile.PrefsJson = ReaderPrefsSpec.Serialize((request.Prefs ?? new ReaderPrefsSpec()).KeepingPick(profile.PrefsJson));
         profile.SeriesTypes = string.Join(',', types);
         profile.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);

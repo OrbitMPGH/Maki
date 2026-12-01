@@ -55,7 +55,16 @@ import type { RecycleBin } from '../../../src/api/recycleBin'
 import type { AutoTagCondition, AutoTagRule } from '../../../src/api/autoTagRules'
 import type { RootFolderRule } from '../../../src/api/rootFolderRules'
 import type { PageConversionStatus } from '../../../src/api/pageConversion'
-import type { UpscaleCatalogEntry, UpscalingState } from '../../../src/api/upscaling'
+import type {
+  UpscaleCatalogEntry,
+  UpscaleEngineState,
+  UpscaleGpuRuntime,
+  UpscaleMeasure,
+  UpscaleMeasureStep,
+  UpscaleModelEngine,
+  UpscaleSetup,
+  UpscalingState,
+} from '../../../src/api/upscaling'
 import type { SuwayomiConnection } from '../../../src/api/suwayomi'
 import type {
   CustomRepository, CustomSourceEntry, CustomSourceTestReport, CustomSourceUpdatePreview, ProbeSearchResult, ProbeSiteResult,
@@ -1154,6 +1163,33 @@ const upscaleCatalog = {
   },
 } satisfies Record<string, UpscaleCatalogEntry>
 
+const setupNone = {
+  state: 'none',
+  device: null,
+  engine: null,
+  seconds: null,
+  ratio: null,
+  openVinoFailed: false,
+  pending: false,
+  gpuName: null,
+  defaultModel: null,
+  measure: null,
+} satisfies UpscaleSetup
+
+/** Setup ran on the CPU: OpenVINO measured 1.4 times as fast as ONNX Runtime. */
+export const setupDoneCpu = {
+  ...setupNone,
+  state: 'done',
+  device: 'cpu',
+  engine: 'openvino',
+  seconds: 1.2,
+  ratio: 1.4,
+  defaultModel: 'maki-2x',
+} satisfies UpscaleSetup
+
+/** On from before the wizard: setup never ran. */
+export const setupNotRun = { ...setupNone, state: 'notRun', defaultModel: 'maki-2x' } satisfies UpscaleSetup
+
 export const upscalingOff = {
   settings: { enabled: false, models: [], threads: 2, cacheMb: 1024, maxThreads: 8, jpegXl: true, jpegXlAvailable: true },
   catalog: [
@@ -1166,7 +1202,29 @@ export const upscalingOff = {
   })),
   cache: { bytes: 0, files: 0 },
   queue: { pending: 0, working: 0 },
+  setup: setupNone,
 } satisfies UpscalingState
+
+/** A CPU-only x64 server after calibration: OpenVINO won for Maki 2x, SPAN-S stays on ONNX Runtime. */
+const cpuEngine = {
+  openVino: true,
+  forced: null,
+  gpus: [],
+  gpuRuntime: null,
+  models: [
+    {
+      model: 'maki-2x',
+      engine: 'openvino-cpu',
+      device: 'CPU',
+      streams: 2,
+      pinned: false,
+      measured: { ort: 210.4, 'ovcpu|s2|nopin': 236.8 },
+    },
+    { model: 'span-s', engine: 'onnxruntime', device: 'CPU', streams: null, pinned: null, measured: null },
+  ],
+  calibration: 'idle',
+  platform: 'linux',
+} satisfies UpscaleEngineState
 
 export const upscalingOn = {
   settings: {
@@ -1177,6 +1235,8 @@ export const upscalingOn = {
     maxThreads: 8,
     jpegXl: true,
     jpegXlAvailable: true,
+    device: 'cpu',
+    cpuEngine: 'auto',
   },
   catalog: [
     upscaleCatalog.maki2x,
@@ -1185,6 +1245,117 @@ export const upscalingOn = {
   ],
   cache: { bytes: 312 * MB, files: 280 },
   queue: { pending: 3, working: 1 },
+  engine: cpuEngine,
+  setup: setupDoneCpu,
+} satisfies UpscalingState
+
+const ARC = 'Intel(R) Arc(TM) A310 LP Graphics (dGPU)'
+const UHD = 'Intel(R) UHD Graphics 770 (iGPU)'
+const onGpu = (model: string) =>
+  ({ model, engine: 'openvino-gpu', device: ARC, streams: null, pinned: null, measured: null }) satisfies UpscaleModelEngine
+const runtimeInstalled = {
+  state: 'installed',
+  percent: null,
+  version: '26.44.40734.8-igc2.43.9',
+  source: 'download',
+  bytes: 429_194_781,
+  problem: null,
+} satisfies UpscaleGpuRuntime
+
+/** An Arc A310 and the CPU's integrated graphics, on Automatic from before the wizard: every model runs on the Arc. */
+export const upscalingGpu = {
+  ...upscalingOn,
+  settings: { ...upscalingOn.settings, device: 'auto' },
+  setup: setupNotRun,
+  engine: {
+    ...cpuEngine,
+    gpus: [
+      { kind: 'discrete', name: ARC, problem: null },
+      { kind: 'integrated', name: UHD, problem: null },
+    ],
+    gpuRuntime: runtimeInstalled,
+    models: [onGpu('maki-2x'), onGpu('span-s')],
+  },
+} satisfies UpscalingState
+
+/** A card found but not named yet, while Intel's runtime downloads. */
+export const upscalingGpuInstalling = {
+  ...upscalingOn,
+  settings: { ...upscalingOn.settings, device: 'auto' },
+  setup: setupNotRun,
+  engine: {
+    ...cpuEngine,
+    gpus: [{ kind: 'discrete', name: null, problem: null }],
+    gpuRuntime: { state: 'installing', percent: 42, version: null, source: null, bytes: null, problem: null },
+  },
+} satisfies UpscalingState
+
+export const upscalingGpuRuntimeFailed = {
+  ...upscalingOn,
+  settings: { ...upscalingOn.settings, device: 'auto' },
+  setup: setupNotRun,
+  engine: {
+    ...cpuEngine,
+    gpus: [{ kind: 'discrete', name: null, problem: null }],
+    gpuRuntime: { state: 'failed', percent: null, version: null, source: null, bytes: null, problem: 'downloadFailed' },
+  },
+} satisfies UpscalingState
+
+/** The render node is there but the container's user cannot open it. */
+export const upscalingGpuNoAccess = {
+  ...upscalingOn,
+  settings: { ...upscalingOn.settings, device: 'auto' },
+  setup: setupNotRun,
+  engine: {
+    ...cpuEngine,
+    gpus: [{ kind: 'discrete', name: null, problem: 'noAccess' }],
+    gpuRuntime: { state: 'notNeeded', percent: null, version: null, source: null, bytes: null, problem: null },
+  },
+} satisfies UpscalingState
+
+/** Runs on is CPU and a downloaded runtime is still on disk. */
+export const upscalingGpuOnCpu = {
+  ...upscalingOn,
+  settings: { ...upscalingOn.settings, device: 'cpu' },
+  engine: {
+    ...cpuEngine,
+    gpus: [{ kind: 'discrete', name: ARC, problem: null }],
+    gpuRuntime: runtimeInstalled,
+  },
+} satisfies UpscalingState
+
+export const upscalingGpuRemoved = {
+  ...upscalingGpuOnCpu,
+  engine: {
+    ...upscalingGpuOnCpu.engine,
+    gpuRuntime: { state: 'notNeeded', percent: null, version: null, source: null, bytes: null, problem: null },
+  },
+} satisfies UpscalingState
+
+export const upscalingCalibrating = {
+  ...upscalingOn,
+  engine: {
+    ...cpuEngine,
+    calibration: 'running',
+    models: cpuEngine.models.map((m) => ({ ...m, engine: 'onnxruntime', streams: null, pinned: null, measured: null })),
+  },
+} satisfies UpscalingState
+
+/** MAKI_UPSCALE_ENGINE=openvino. */
+export const upscalingForced = {
+  ...upscalingOn,
+  engine: { ...cpuEngine, forced: 'openvino' },
+} satisfies UpscalingState
+
+/** An arm64 server: no OpenVINO, so neither engine control is drawn. */
+export const upscalingNoOpenVino = {
+  ...upscalingOn,
+  setup: { ...setupDoneCpu, engine: 'onnxruntime', ratio: null, seconds: 3.8 },
+  engine: {
+    ...cpuEngine,
+    openVino: false,
+    models: cpuEngine.models.map((m) => ({ ...m, engine: 'onnxruntime', streams: null, pinned: null, measured: null })),
+  },
 } satisfies UpscalingState
 
 export const upscalingFailed = {
@@ -1308,3 +1479,127 @@ export const declinedReleases: TorrentProposalDto[] = [
   declinedRelease(41, 1, 'Lanterns Over Kasumi', 'Lanterns Over Kasumi v01-10 (2023) (Digital) (Paperlamp)', '2026-11-10T08:12:00Z'),
   declinedRelease(42, 2, 'The Ninth Kitchen', 'The Ninth Kitchen v14 (2024) (Digital) (Saltcellar)', '2026-11-08T21:40:00Z'),
 ]
+
+// ---- Upscaling setup ----
+
+const runtimeNeeded = { state: 'notNeeded', percent: null, version: null, source: null, bytes: null, problem: null } satisfies UpscaleGpuRuntime
+
+/** Setup ran on the Arc: Maki 2x takes 0.31 s for the sample page. */
+export const setupDoneGpu = {
+  ...setupDoneCpu,
+  device: 'gpu:discrete',
+  engine: null,
+  seconds: 0.31,
+  ratio: null,
+  gpuName: ARC,
+  defaultModel: 'realesrgan-av3',
+} satisfies UpscaleSetup
+
+
+export const upscalingSetupGpu = {
+  ...upscalingGpu,
+  settings: { ...upscalingGpu.settings, device: 'gpu:discrete' },
+  setup: setupDoneGpu,
+} satisfies UpscalingState
+export const upscalingSetupNotRun = {
+  ...upscalingOn,
+  engine: { ...cpuEngine, models: cpuEngine.models.map((m) => ({ ...m, engine: 'onnxruntime', streams: null, pinned: null, measured: null })) },
+  setup: setupNotRun,
+} satisfies UpscalingState
+
+const offEngine = (gpus: UpscaleEngineState['gpus'], extra: Partial<UpscaleEngineState> = {}) =>
+  ({ ...cpuEngine, gpus, gpuRuntime: gpus.length > 0 ? runtimeNeeded : null, models: [], ...extra }) satisfies UpscaleEngineState
+
+/** Setup's device step with an Arc and integrated graphics, neither named yet. */
+export const setupGpuAvailable = {
+  ...upscalingOff,
+  engine: offEngine([
+    { kind: 'discrete', name: null, problem: null },
+    { kind: 'integrated', name: null, problem: null },
+  ]),
+} satisfies UpscalingState
+
+export const setupIntegratedOnly = {
+  ...upscalingOff,
+  engine: offEngine([{ kind: 'integrated', name: null, problem: null }]),
+} satisfies UpscalingState
+
+export const setupGpuNoAccess = {
+  ...upscalingOff,
+  engine: offEngine([{ kind: 'discrete', name: null, problem: 'noAccess' }]),
+} satisfies UpscalingState
+
+export const setupNoGpu = { ...upscalingOff, engine: offEngine([]) } satisfies UpscalingState
+
+export const setupArm = { ...upscalingOff, engine: offEngine([], { openVino: false, platform: 'arm' }) } satisfies UpscalingState
+
+const step = (id: UpscaleMeasureStep['id'], state: UpscaleMeasureStep['state'], extra: Partial<UpscaleMeasureStep> = {}) =>
+  ({ id, state, percent: null, seconds: null, bytes: null, detail: null, ...extra }) satisfies UpscaleMeasureStep
+
+/** A measure run; stories answer with the id the wizard started it under. */
+const withMeasure = (base: UpscalingState, measure: Omit<UpscaleMeasure, 'id'>) =>
+  ({ ...base, setup: { ...base.setup!, measure: { ...measure, id: 'mock-run' } } }) satisfies UpscalingState
+
+export const setupCpuMeasuring = withMeasure(setupNoGpu, {
+  device: 'cpu',
+  state: 'running',
+  steps: [step('ort', 'done', { seconds: 1.7 }), step('openvino', 'run', { percent: 46 }), step('pinned', 'wait')],
+  failedStep: null,
+  problem: null,
+  result: null,
+})
+
+export const setupCpuPaused = withMeasure(setupNoGpu, {
+  device: 'cpu',
+  state: 'paused',
+  steps: [step('ort', 'done', { seconds: 1.7 }), step('openvino', 'pause', { percent: 46 }), step('pinned', 'wait')],
+  failedStep: null,
+  problem: null,
+  result: null,
+})
+
+export const setupCpuMeasured = withMeasure(setupNoGpu, {
+  device: 'cpu',
+  state: 'done',
+  steps: [step('ort', 'done', { seconds: 1.7 }), step('openvino', 'done', { seconds: 1.2 }), step('pinned', 'done', { seconds: 1.3 })],
+  failedStep: null,
+  problem: null,
+  result: { device: 'cpu', engine: 'openvino', seconds: 1.2, ratio: 1.4, openVinoFailed: false, pending: false, gpuName: null },
+})
+
+export const setupGpuMeasuring = withMeasure(setupGpuAvailable, {
+  device: 'gpu:discrete',
+  state: 'running',
+  steps: [step('runtime', 'run', { percent: 62, detail: 'download' }), step('test', 'wait'), step('compare', 'wait'), step('time', 'wait')],
+  failedStep: null,
+  problem: null,
+  result: null,
+})
+
+export const setupGpuFailed = withMeasure(setupGpuAvailable, {
+  device: 'gpu:discrete',
+  state: 'failed',
+  steps: [
+    step('runtime', 'done', { detail: 'installed', bytes: 429_194_781 }),
+    step('test', 'fail'),
+    step('compare', 'wait'),
+    step('time', 'wait'),
+  ],
+  failedStep: 'test',
+  problem: 'crashed',
+  result: null,
+})
+
+export const setupGpuMeasured = withMeasure(setupGpuAvailable, {
+  device: 'gpu:discrete',
+  state: 'done',
+  steps: [
+    step('runtime', 'done', { detail: 'installed', bytes: 429_194_781 }),
+    step('test', 'done'),
+    step('compare', 'done'),
+    step('time', 'done', { seconds: 0.31 }),
+  ],
+  failedStep: null,
+  problem: null,
+  result: { device: 'gpu:discrete', engine: null, seconds: 0.31, ratio: null, openVinoFailed: false, pending: false, gpuName: ARC },
+})

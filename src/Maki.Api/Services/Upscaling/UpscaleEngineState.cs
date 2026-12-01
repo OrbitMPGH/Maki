@@ -172,6 +172,31 @@ public sealed class UpscaleEngineState : IDisposable
     }
 
     /// <summary>
+    /// Forgets every failed CPU probe (a crash or the tripwire included) and every calibration, so the CPU engines are
+    /// probed and measured again. Passed probes and the GPU's entries stay.
+    /// </summary>
+    public void ClearCpuResults()
+    {
+        lock (_gate)
+        {
+            var file = Current();
+            var failed = file.Probes.Where(p => !p.Value.Ok).Select(p => p.Key).ToList();
+            if (failed.Count == 0 && file.Calibration.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var key in failed)
+            {
+                file.Probes.Remove(key);
+            }
+
+            file.Calibration.Clear();
+            Write(file);
+        }
+    }
+
+    /// <summary>
     /// The GPU entries as they hold for the runtime <paramref name="runtime"/> (its <see cref="GpuRuntimeResolved.Identity"/>),
     /// the one in use now. Entries written for another runtime are dropped first, with one Information line, so a new
     /// driver is probed and its shapes verified afresh.
@@ -210,6 +235,41 @@ public sealed class UpscaleEngineState : IDisposable
     /// <summary>A verified (or failed) shape, keyed by <see cref="UpscaleGpu.ShapeKey"/>.</summary>
     internal bool SetGpuShape(string runtime, string key, UpscaleProbeEntry entry) =>
         GpuChange(runtime, file => file.GpuShapes[key] = entry);
+
+    /// <summary>
+    /// Forgets the back-offs of runtime <paramref name="runtime"/>: a failed device list, and engine probes and shapes that
+    /// failed for a reason that is not lasting (a timeout), so they are tried again at once. Crashes, the unusable mark and
+    /// lasting failures stay, since pages rely on them. For an admin's Check again.
+    /// </summary>
+    internal bool ClearGpuBackoffs(string runtime) =>
+        GpuChange(runtime, file =>
+        {
+            if (file.GpuDevices is { Ok: false })
+            {
+                file.GpuDevices = null;
+            }
+
+            foreach (var key in file.GpuProbes.Where(p => p.Value is { Ok: false, RetryAfter: not null }).Select(p => p.Key).ToList())
+            {
+                file.GpuProbes.Remove(key);
+            }
+
+            foreach (var key in file.GpuShapes.Where(p => p.Value is { Ok: false, RetryAfter: not null }).Select(p => p.Key).ToList())
+            {
+                file.GpuShapes.Remove(key);
+            }
+        });
+
+    /// <summary>
+    /// Clears <paramref name="device"/>'s crashes and unusable mark once setup's own probes passed on it: the admin asked for
+    /// the test and the device passed it now.
+    /// </summary>
+    internal bool ClearGpuMarks(string runtime, string device) =>
+        GpuChange(runtime, file =>
+        {
+            file.GpuUnusable.Remove(device);
+            file.GpuCrashes.Remove(device);
+        });
 
     /// <param name="device">The device's key (<see cref="UpscaleGpu.DeviceKey"/>).</param>
     internal bool SetGpuUnusable(string runtime, string device, UpscaleGpuUnusable entry) =>

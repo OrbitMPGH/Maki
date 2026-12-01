@@ -61,6 +61,18 @@ public sealed record UpscaleRun
     /// </summary>
     public Action<UpscaleStarted>? Started { get; init; }
 
+    /// <summary>
+    /// The device setting the page runs under instead of the stored one, such as <c>gpu:discrete</c> while setup times a
+    /// device it has not saved yet. Null keeps the stored setting.
+    /// </summary>
+    public string? Device { get; init; }
+
+    /// <summary>
+    /// Takes no foreground lease, so the CPU calibration and readers' priority are left as they are: setup's own timed
+    /// sample page on a GPU.
+    /// </summary>
+    public bool Quiet { get; init; }
+
     /// <summary>This page, decoded already by <see cref="IPageUpscaler.DecodeAsync"/>; null decodes it from the bytes.</summary>
     public DecodedPage? Decoded { get; init; }
 
