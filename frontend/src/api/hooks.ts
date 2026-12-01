@@ -4601,6 +4601,41 @@ export function useSaveLibrarySettings() {
   })
 }
 
+/** Aggregator watermark removal, off unless an admin turns it on, and what the scan found so far. */
+export interface WatermarkSettings {
+  enabled: boolean
+  series: number
+  files: number
+}
+
+export function useWatermarkSettings() {
+  return useQuery({
+    queryKey: ['settings', 'watermarks'],
+    queryFn: () => api<WatermarkSettings>('/settings/watermarks'),
+  })
+}
+
+export function useSaveWatermarkSettings() {
+  const queryClient = useQueryClient()
+  const key = ['settings', 'watermarks']
+  return useMutation({
+    mutationFn: (settings: { enabled: boolean }) =>
+      api<{ enabled: boolean }>('/settings/watermarks', { method: 'PUT', body: JSON.stringify(settings) }),
+    onMutate: async (settings) => {
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<WatermarkSettings>(key)
+      if (previous) queryClient.setQueryData<WatermarkSettings>(key, { ...previous, enabled: settings.enabled })
+      return { previous }
+    },
+    onError: (_err, _settings, context) => {
+      if (context) queryClient.setQueryData(key, context.previous)
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key })
+    },
+  })
+}
+
 /** The background credit page scan, off unless an admin turns it on. */
 export interface CreditScanSettings {
   enabled: boolean

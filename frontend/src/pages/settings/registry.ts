@@ -718,6 +718,17 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'watermarks',
+    tab: 'library',
+    since: 'next',
+    title: msg`Watermarks`,
+    admin: true,
+    keywords: msg({
+      message: `watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'recycle-bin',
     tab: 'library',
     title: msg`Recycle bin`,

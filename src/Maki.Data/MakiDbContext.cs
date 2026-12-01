@@ -110,6 +110,9 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<PageConversionHistory> PageConversionHistory => Set<PageConversionHistory>();
     public DbSet<RecycleBinEntry> RecycleBin => Set<RecycleBinEntry>();
     public DbSet<ChapterCredits> ChapterCredits => Set<ChapterCredits>();
+    public DbSet<WatermarkStamp> WatermarkStamps => Set<WatermarkStamp>();
+    public DbSet<WatermarkScan> WatermarkScans => Set<WatermarkScan>();
+    public DbSet<WatermarkLearning> WatermarkLearnings => Set<WatermarkLearning>();
     public DbSet<CreditBankEntry> CreditBank => Set<CreditBankEntry>();
     public DbSet<CreditNotice> CreditNotices => Set<CreditNotice>();
     public DbSet<CreditNoticeRead> CreditNoticeReads => Set<CreditNoticeRead>();
@@ -862,6 +865,29 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.Property(c => c.ReferencesKey).HasMaxLength(32);
             e.HasOne<Chapter>().WithOne().HasForeignKey<ChapterCredits>(c => c.ChapterId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Series>().WithMany().HasForeignKey(c => c.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WatermarkStamp>(e =>
+        {
+            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasIndex(w => w.SeriesId);
+            e.HasOne<Series>().WithMany().HasForeignKey(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WatermarkScan>(e =>
+        {
+            e.HasKey(w => w.ChapterFileId);
+            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasIndex(w => w.SeriesId);
+            e.HasOne<ChapterFile>().WithOne().HasForeignKey<WatermarkScan>(w => w.ChapterFileId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Series>().WithMany().HasForeignKey(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WatermarkLearning>(e =>
+        {
+            e.HasKey(w => w.SeriesId);
+            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasOne<Series>().WithOne().HasForeignKey<WatermarkLearning>(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CreditBankEntry>(e =>

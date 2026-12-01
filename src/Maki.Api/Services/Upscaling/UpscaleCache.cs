@@ -223,6 +223,48 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
         DeleteWhere(name => FileName().Match(name) is { Success: true } m && m.Groups[4].Value == model, ct);
     }
 
+    /// <summary>
+    /// Deletes every page of these chapter files, after what their pages are made from changed while the
+    /// file stayed the same (watermark removal turned on or off, or a file scanned again).
+    /// </summary>
+    public async Task RemoveFilesAsync(IReadOnlyCollection<int> chapterFileIds, CancellationToken ct)
+    {
+        await EnsureSeededAsync();
+        foreach (var id in chapterFileIds)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var dir = Path.Combine(Root, id.ToString(CultureInfo.InvariantCulture));
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            try
+            {
+                foreach (var file in Directory.GetFiles(dir))
+                {
+                    if (!IsFreshTmp(file))
+                    {
+                        DeleteAndForget(file);
+                    }
+                }
+
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not clear upscale cache dir {Dir}", dir);
+            }
+        }
+    }
+
     public (long Bytes, int Files) Stats()
     {
         lock (_gate)
