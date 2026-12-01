@@ -304,6 +304,61 @@ public class SourceChapterListCacheTests
     }
 
     [Fact]
+    public async Task Two_lists_that_would_once_have_shared_a_key_get_their_own_pick()
+    {
+        var source = new GroupSource();
+        var cache = NewCache();
+        cache.Store(source, "s", null,
+            [GroupSource.Upload("x", "A|B", 1), GroupSource.Upload("y", "A", 2), GroupSource.Upload("z", "C", 3)]);
+
+        var oneName = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["A|B"]));
+        var twoNames = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["A", "B"]));
+
+        Assert.Equal("y", Assert.Single(oneName).SourceChapterId);
+        Assert.Equal("x", Assert.Single(twoNames).SourceChapterId);
+    }
+
+    [Fact]
+    public async Task A_fetch_that_began_before_a_store_does_not_replace_it()
+    {
+        var source = new CountingSource { Held = true };
+        var cache = NewCache();
+        var fetching = cache.GetAsync(source, "series-1", "en");
+        await WaitUntilAsync(() => Volatile.Read(ref source.ListCalls) == 1);
+
+        cache.Store(source, "series-1", "en", [new(source.Name, "series-1", "99", "99", 99m, null, null, "en", null)]);
+        source.Hold.SetResult();
+
+        Assert.Equal("99", Assert.Single(await fetching).SourceChapterId);
+        Assert.Equal("99", Assert.Single(cache.TryGetFresh(source, "series-1", "en")!).SourceChapterId);
+    }
+
+    [Fact]
+    public async Task A_new_listing_drops_the_picks_made_from_the_old_one()
+    {
+        var source = new GroupSource();
+        var cache = NewCache();
+        var groups = ScanlationGroupPreference.Of(["Beta"], []);
+        var before = await cache.GetAsync(source, "s", null, groups);
+
+        cache.Store(source, "s", null, [GroupSource.Upload("n", "Alpha", 1), GroupSource.Upload("m", "Beta", 2)]);
+        var after = await cache.GetAsync(source, "s", null, groups);
+
+        Assert.Equal("b", Assert.Single(before).SourceChapterId);
+        Assert.Equal("m", Assert.Single(after).SourceChapterId);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(done());
+    }
+
+    [Fact]
     public async Task Stored_uploads_of_a_group_source_are_picked_on_read()
     {
         var source = new GroupSource();

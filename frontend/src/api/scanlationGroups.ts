@@ -31,7 +31,7 @@ export interface TakenScanlationGroup {
 /** Which uploads the series' sources list now, with a count per reason. */
 export interface TakenUploads {
   groups: TakenScanlationGroup[]
-  /** Chapters with a file that stay with their upload where the lists alone would pick another. */
+  /** Chapters with a file that stay with the upload the file came from where the lists alone would pick another. Folds are not counted. */
   kept: number
   /** Chapters where an incomplete upload was passed over. */
   incomplete: number

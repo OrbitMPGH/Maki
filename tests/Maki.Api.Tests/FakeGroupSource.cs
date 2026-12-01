@@ -13,10 +13,10 @@ internal sealed class FakeGroupSource : IScanlationGroupSource
 
     public int UploadCalls;
 
-    public FakeGroupSource Add(string id, decimal number, string? group, int day, int? pages = null)
+    public FakeGroupSource Add(string id, decimal number, string? group, int day, int? pages = null, int? volume = null)
     {
-        All.Add(new SourceChapter(Name, "series", id, number.ToString(), number, null, null, "en",
-            new DateTime(2025, 1, day, 0, 0, 0, DateTimeKind.Utc), Group: group, PageCount: pages));
+        All.Add(new SourceChapter(Name, "series", id, number.ToString(), number, volume, null, "en",
+            new DateTime(2025, 1, day, 0, 0, 0, DateTimeKind.Utc), $"https://multi.test/chapter/{id}", group, PageCount: pages));
         return this;
     }
 
@@ -31,5 +31,9 @@ internal sealed class FakeGroupSource : IScanlationGroupSource
 
     public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) => throw new NotSupportedException();
     public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) => throw new NotSupportedException();
-    public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) => throw new NotSupportedException();
+    /// <summary>Pages served for any upload; unset, a download throws.</summary>
+    public Func<SourceChapter, ChapterPages>? OnGetPages { get; set; }
+
+    public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) =>
+        OnGetPages is { } pages ? Task.FromResult(pages(chapter)) : throw new NotSupportedException();
 }

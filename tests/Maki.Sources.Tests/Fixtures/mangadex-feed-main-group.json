@@ -1,0 +1,124 @@
+{
+  "result": "ok",
+  "response": "collection",
+  "data": [
+    {
+      "id": "c1-owl",
+      "type": "chapter",
+      "attributes": {
+        "chapter": "1",
+        "volume": null,
+        "title": null,
+        "translatedLanguage": "en",
+        "externalUrl": null,
+        "isUnavailable": false,
+        "pages": 20,
+        "publishAt": "2024-02-02T00:00:00+00:00"
+      },
+      "relationships": [
+        {
+          "id": "g-Night Owl TL",
+          "type": "scanlation_group",
+          "attributes": {
+            "name": "Night Owl TL"
+          }
+        }
+      ]
+    },
+    {
+      "id": "c2-owl",
+      "type": "chapter",
+      "attributes": {
+        "chapter": "2",
+        "volume": null,
+        "title": null,
+        "translatedLanguage": "en",
+        "externalUrl": null,
+        "isUnavailable": false,
+        "pages": 20,
+        "publishAt": "2024-02-03T00:00:00+00:00"
+      },
+      "relationships": [
+        {
+          "id": "g-Night Owl TL",
+          "type": "scanlation_group",
+          "attributes": {
+            "name": "Night Owl TL"
+          }
+        }
+      ]
+    },
+    {
+      "id": "c2-quick",
+      "type": "chapter",
+      "attributes": {
+        "chapter": "2",
+        "volume": null,
+        "title": null,
+        "translatedLanguage": "en",
+        "externalUrl": null,
+        "isUnavailable": false,
+        "pages": 20,
+        "publishAt": "2024-01-01T00:00:00+00:00"
+      },
+      "relationships": [
+        {
+          "id": "g-Quickdraw Scans",
+          "type": "scanlation_group",
+          "attributes": {
+            "name": "Quickdraw Scans"
+          }
+        }
+      ]
+    },
+    {
+      "id": "c3-owl",
+      "type": "chapter",
+      "attributes": {
+        "chapter": "3",
+        "volume": null,
+        "title": null,
+        "translatedLanguage": "en",
+        "externalUrl": null,
+        "isUnavailable": false,
+        "pages": 20,
+        "publishAt": "2024-02-04T00:00:00+00:00"
+      },
+      "relationships": [
+        {
+          "id": "g-Night Owl TL",
+          "type": "scanlation_group",
+          "attributes": {
+            "name": "Night Owl TL"
+          }
+        }
+      ]
+    },
+    {
+      "id": "c4-owl",
+      "type": "chapter",
+      "attributes": {
+        "chapter": "4",
+        "volume": null,
+        "title": null,
+        "translatedLanguage": "en",
+        "externalUrl": null,
+        "isUnavailable": false,
+        "pages": 20,
+        "publishAt": "2024-02-05T00:00:00+00:00"
+      },
+      "relationships": [
+        {
+          "id": "g-Night Owl TL",
+          "type": "scanlation_group",
+          "attributes": {
+            "name": "Night Owl TL"
+          }
+        }
+      ]
+    }
+  ],
+  "limit": 500,
+  "offset": 0,
+  "total": 5
+}

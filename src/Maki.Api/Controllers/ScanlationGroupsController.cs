@@ -38,7 +38,7 @@ public class ScanlationGroupsController(
     public record TakenGroup(string? Name, int Chapters, bool Preferred, bool MainGroup, bool MachineTranslation);
 
     /// <summary>What the series' sources list now under its lists, counted per reason.</summary>
-    /// <param name="Kept">Chapters with a file that stay with the upload they are linked to, where the lists alone would pick another.</param>
+    /// <param name="Kept">Chapters with a file that stay with the upload the file came from, where the lists alone would pick another. Folds are not counted.</param>
     /// <param name="Incomplete">Chapters where an incomplete upload was passed over.</param>
     /// <param name="Machine">Chapters where a machine translation was passed over.</param>
     public record TakenNow(IReadOnlyList<TakenGroup> Groups, int Kept, int Incomplete, int Machine);
@@ -119,6 +119,7 @@ public class ScanlationGroupsController(
         var disabled = await sourceAvailability.DisabledAsync(ct);
         var uploads = new List<SourceChapter>();
         var picks = new List<UploadPick>();
+        var keptFiles = new HashSet<string>(StringComparer.Ordinal);
         var sources = new List<string>();
         var unreachable = new List<string>();
         foreach (var mapping in series.SourceMappings.Where(m => m.Enabled && !disabled.Contains(m.SourceName)))
@@ -129,12 +130,20 @@ public class ScanlationGroupsController(
             }
 
             sources.Add(source.DisplayName);
+            // Read before the listing: a database failure is not the source being unreachable.
+            var kept = await ScanlationGroupSettings.KeptAsync(db, mapping, null, ct);
+            var folds = await db.ChapterFolds.AsNoTracking().Where(f => f.SourceMappingId == mapping.Id).ToListAsync(ct);
             try
             {
                 var listed = await source.ListUploadsAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct);
                 uploads.AddRange(listed);
-                picks.AddRange(ScanlationGroupChoice.Decide(
-                    listed, groups, await ScanlationGroupSettings.KeptAsync(db, mapping.Id, null, ct)));
+                var decided = ScanlationGroupChoice.Decide(listed, groups, kept.Ids);
+                // One row per Maki chapter: a folded chapter's parts count once, as the sync lists them.
+                var chapters = ChapterFoldListing.Rewrite([.. decided.Select(p => p.Upload)], folds, complete: true)
+                    .Chapters.Select(c => c.SourceChapterId)
+                    .ToHashSet(StringComparer.Ordinal);
+                picks.AddRange(decided.Where(p => chapters.Contains(p.Upload.SourceChapterId)));
+                keptFiles.UnionWith(kept.Files);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
@@ -148,10 +157,10 @@ public class ScanlationGroupsController(
                 ScanlationGroupMachineTranslation.OfName(s.Name) != MachineTranslation.None))
             .ToList();
         return Ok(new SeriesGroups(own.Preferred, own.Blocked, new GroupLists(global.Preferred, global.Blocked),
-            seen, sources.Distinct().ToList(), unreachable.Distinct().ToList(), Taken(picks)));
+            seen, sources.Distinct().ToList(), unreachable.Distinct().ToList(), Taken(picks, keptFiles)));
     }
 
-    private static TakenNow Taken(IReadOnlyCollection<UploadPick> picks)
+    private static TakenNow Taken(IReadOnlyCollection<UploadPick> picks, IReadOnlySet<string> keptFiles)
     {
         var groups = picks
             .GroupBy(p => p.Upload.Group, StringComparer.OrdinalIgnoreCase)
@@ -164,7 +173,7 @@ public class ScanlationGroupsController(
             .Take(MaxTaken)
             .ToList();
         return new TakenNow(groups,
-            picks.Count(p => p.Reason == UploadPickReason.Kept),
+            picks.Count(p => p.Reason == UploadPickReason.Kept && keptFiles.Contains(p.Upload.SourceChapterId)),
             picks.Count(p => p.Reason == UploadPickReason.Complete),
             picks.Count(p => p.Reason == UploadPickReason.HumanTranslation));
     }

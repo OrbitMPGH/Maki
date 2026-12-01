@@ -52,7 +52,10 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
         public DateTime FetchedAt = DateTime.MinValue;
         public long LastUsedTicks;
 
-        /// <summary>Picks made from <see cref="Chapters"/>, by lists and kept uploads, so a bulk enqueue picks once.</summary>
+        /// <summary>Bumped whenever <see cref="Chapters"/> changes, so a fetch that began before a <see cref="Store"/> never replaces it.</summary>
+        public long Generation;
+
+        /// <summary>Picks made from <see cref="Chapters"/>, by lists and kept uploads, so a bulk enqueue picks once. Cleared with each new listing.</summary>
         public readonly ConcurrentDictionary<string, (IReadOnlyList<SourceChapter> From, IReadOnlyList<SourceChapter> Picked)> Picks = new();
     }
 
@@ -81,6 +84,21 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
         ISource source, string sourceSeriesId, string? languageFilter, ScanlationGroupPreference? groups,
         IReadOnlySet<string>? kept, CancellationToken ct = default)
     {
+        var (entry, listed) = await ListedAsync(source, sourceSeriesId, languageFilter, ct);
+        return Picked(source, entry, listed, groups, kept);
+    }
+
+    /// <summary>
+    /// The listing as the source gave it: for an <see cref="IScanlationGroupSource"/> every upload,
+    /// not a pick. Cached like <see cref="GetAsync(ISource, string, string?, CancellationToken)"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<SourceChapter>> GetUploadsAsync(
+        ISource source, string sourceSeriesId, string? languageFilter, CancellationToken ct = default) =>
+        (await ListedAsync(source, sourceSeriesId, languageFilter, ct)).Listed;
+
+    private async Task<(Entry Entry, IReadOnlyList<SourceChapter> Listed)> ListedAsync(
+        ISource source, string sourceSeriesId, string? languageFilter, CancellationToken ct)
+    {
         var entry = _entries.GetOrAdd(Key(source, sourceSeriesId, languageFilter), _ => new Entry(time));
         var now = time.GetUtcNow().UtcDateTime;
         Volatile.Write(ref entry.LastUsedTicks, now.Ticks);
@@ -91,14 +109,14 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
                 () => (IsFresh(entry, time.GetUtcNow().UtcDateTime), entry.Chapters!),
                 async token =>
                 {
+                    var started = Interlocked.Read(ref entry.Generation);
                     var chapters = source is IScanlationGroupSource multi
                         ? await multi.ListUploadsAsync(sourceSeriesId, languageFilter, token)
                         : await source.ListChaptersAsync(sourceSeriesId, languageFilter, token);
-                    Fill(entry, chapters);
-                    return chapters;
+                    return Publish(entry, chapters, started);
                 },
                 ct);
-        return Picked(source, entry, listed, groups, kept);
+        return (entry, listed);
     }
 
     /// <summary>The cached listing while it is fresh, without fetching one.</summary>
@@ -121,13 +139,18 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
             return listed;
         }
 
-        var key = $"{groups?.Key}#{string.Join('|', (kept ?? new HashSet<string>()).Order(StringComparer.Ordinal))}";
+        var key = $"{groups?.Key}#{ScanlationGroupPreference.KeyOf((kept ?? new HashSet<string>()).Order(StringComparer.Ordinal))}";
         if (entry.Picks.TryGetValue(key, out var memo) && ReferenceEquals(memo.From, listed))
         {
             return memo.Picked;
         }
 
         var picked = ScanlationGroupChoice.Pick(listed, groups ?? ScanlationGroupPreference.None, kept);
+        if (!ReferenceEquals(Volatile.Read(ref entry.Chapters), listed))
+        {
+            return picked;
+        }
+
         if (entry.Picks.Count >= MaxPicksPerEntry)
         {
             entry.Picks.Clear();
@@ -147,8 +170,16 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
     /// (<see cref="IScanlationGroupSource.ListUploadsAsync"/>), never a pick.
     /// </summary>
     public void Store(
-        ISource source, string sourceSeriesId, string? languageFilter, IReadOnlyList<SourceChapter> chapters) =>
-        Fill(_entries.GetOrAdd(Key(source, sourceSeriesId, languageFilter), _ => new Entry(time)), chapters);
+        ISource source, string sourceSeriesId, string? languageFilter, IReadOnlyList<SourceChapter> chapters)
+    {
+        var entry = _entries.GetOrAdd(Key(source, sourceSeriesId, languageFilter), _ => new Entry(time));
+        lock (entry)
+        {
+            Fill(entry, chapters);
+        }
+
+        Trim();
+    }
 
     /// <summary>
     /// Forgets every listing of one source, for a source whose definition just changed: a listing the
@@ -169,12 +200,34 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
     private static string Key(ISource source, string sourceSeriesId, string? languageFilter) =>
         $"{source.Name} {sourceSeriesId} {languageFilter ?? string.Empty}";
 
+    /// <summary>
+    /// Publishes a fetched listing unless a <see cref="Store"/> landed after the fetch began: that one is
+    /// newer (a sync's), so it stays and the fetch's callers get it instead.
+    /// </summary>
+    private IReadOnlyList<SourceChapter> Publish(Entry entry, IReadOnlyList<SourceChapter> chapters, long started)
+    {
+        lock (entry)
+        {
+            if (entry.Generation != started && entry.Chapters is { } newer)
+            {
+                return newer;
+            }
+
+            Fill(entry, chapters);
+        }
+
+        Trim();
+        return chapters;
+    }
+
+    /// <summary>Under the entry's lock.</summary>
     private void Fill(Entry entry, IReadOnlyList<SourceChapter> chapters)
     {
-        entry.Chapters = chapters;
+        entry.Picks.Clear();
         entry.FetchedAt = time.GetUtcNow().UtcDateTime;
+        Volatile.Write(ref entry.Chapters, chapters);
         Volatile.Write(ref entry.LastUsedTicks, entry.FetchedAt.Ticks);
-        Trim();
+        Interlocked.Increment(ref entry.Generation);
     }
 
     private bool IsFresh(Entry entry, DateTime now) =>

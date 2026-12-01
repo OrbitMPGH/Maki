@@ -272,9 +272,34 @@ public class ChapterSourceResolver(
             ? null
             : await ScanlationGroupSettings.ForSeriesAsync(appSettings, db, source, seriesId, ct);
         var kept = source is IScanlationGroupSource && chapterId is { } id
-            ? await ScanlationGroupSettings.KeptAsync(db, mapping.Id, id, ct)
+            ? (await ScanlationGroupSettings.KeptAsync(db, mapping, id, ct)).Ids
             : null;
         return await chapterLists.GetAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, groups, kept, ct);
+    }
+
+    /// <summary>
+    /// The upload <paramref name="sourceChapterId"/> as the mapping lists it now, among every upload of a
+    /// source listing several per chapter (<see cref="IScanlationGroupSource"/>), not only the pick.
+    /// Null for another source, an upload no longer listed, or a listing that fails: it only names a
+    /// downloaded file's group, which falls back to the site's.
+    /// </summary>
+    public async Task<SourceChapter?> ListedUploadAsync(
+        ISource source, SourceMapping mapping, string sourceChapterId, CancellationToken ct)
+    {
+        if (source is not IScanlationGroupSource)
+        {
+            return null;
+        }
+
+        try
+        {
+            var uploads = await chapterLists.GetUploadsAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, ct);
+            return uploads.FirstOrDefault(u => u.SourceChapterId == sourceChapterId);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>

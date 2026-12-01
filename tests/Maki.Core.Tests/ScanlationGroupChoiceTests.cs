@@ -8,8 +8,8 @@ public class ScanlationGroupChoiceTests
     private static readonly ScanlationGroupPreference None = ScanlationGroupPreference.None;
 
     private static SourceChapter Upload(
-        string id, decimal number, string? group, int day, int? pages = null, string language = "en") =>
-        new("multi", "series", id, number.ToString(System.Globalization.CultureInfo.InvariantCulture), number, null,
+        string id, decimal number, string? group, int day, int? pages = null, string language = "en", int? volume = null) =>
+        new("multi", "series", id, number.ToString(System.Globalization.CultureInfo.InvariantCulture), number, volume,
             null, language, new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(day), Group: group, PageCount: pages);
 
     /// <summary>"Main" translated chapters 1 to 10; "Quick" got 3 and 7 out first.</summary>
@@ -241,11 +241,74 @@ public class ScanlationGroupChoiceTests
     [Fact]
     public void A_joint_release_takes_the_band_of_its_main_member()
     {
-        var uploads = Enumerable.Range(1, 10).Select(n => Upload($"m{n}", n, "Main", 10 + n)).ToList();
+        // Main's only upload of chapter 2 is the joint one, later than Minor's: only Main's band lets it win.
+        var uploads = Enumerable.Range(1, 10).Where(n => n != 2).Select(n => Upload($"m{n}", n, "Main", 10 + n)).ToList();
         uploads.Add(Upload("j2", 2, "Helper, Main", 30));
         uploads.Add(Upload("x2", 2, "Minor", 1));
 
-        Assert.Equal("m2", Ids(ScanlationGroupChoice.Pick(uploads, None))[2]);
+        var pick = ScanlationGroupChoice.Decide(uploads, None).Single(p => p.Upload.Number == 2);
+
+        Assert.Equal("j2", pick.Upload.SourceChapterId);
+        Assert.Equal(UploadPickReason.MainGroup, pick.Reason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_upload_with_no_volume_and_one_that_tags_a_volume_are_one_chapter(bool reversed)
+    {
+        var uploads = new List<SourceChapter>
+        {
+            Upload("q10", 10, "Quick", 1), Upload("m10", 10, "Main", 5, volume: 3),
+            Upload("m11", 11, "Main", 6, volume: 3), Upload("m12", 12, "Main", 7, volume: 3),
+        };
+        if (reversed)
+        {
+            uploads.Reverse();
+        }
+
+        var tenth = ScanlationGroupChoice.Pick(uploads, None).Where(c => c.Number == 10).ToList();
+        var kept = ScanlationGroupChoice.Pick(uploads, None, new HashSet<string> { "q10" }).Single(c => c.Number == 10);
+
+        Assert.Equal(("m10", (int?)3), (Assert.Single(tenth).SourceChapterId, tenth[0].Volume));
+        Assert.Equal(("q10", (int?)3), (kept.SourceChapterId, kept.Volume));
+    }
+
+    [Fact]
+    public void Uploads_tagging_two_different_volumes_stay_two_chapters()
+    {
+        var uploads = new List<SourceChapter>
+        {
+            Upload("a", 1, "A", 1, volume: 1), Upload("b", 1, "B", 2, volume: 2),
+        };
+
+        Assert.Equal(["a", "b"], ScanlationGroupChoice.Pick(uploads, None).Select(c => c.SourceChapterId));
+    }
+
+    [Fact]
+    public void Volume_tags_do_not_split_a_groups_share()
+    {
+        // Alpha tags volumes, Beta does not; both have every chapter. Gamma has half and was first on each.
+        // Counted with the volume, Alpha and Beta would read as 50 % and tie Gamma's band.
+        var uploads = Enumerable.Range(1, 10).Select(n => Upload($"a{n}", n, "Alpha", 20 + n, volume: 1))
+            .Concat(Enumerable.Range(1, 10).Select(n => Upload($"b{n}", n, "Beta", 40 + n)))
+            .Concat(Enumerable.Range(1, 5).Select(n => Upload($"g{n}", n, "Gamma", n)))
+            .ToList();
+
+        Assert.Equal("a1", Ids(ScanlationGroupChoice.Pick(uploads, None))[1]);
+    }
+
+    [Fact]
+    public void Withheld_and_seen_count_a_chapter_once_whatever_its_volume_tags()
+    {
+        var uploads = new List<SourceChapter>
+        {
+            Upload("a1", 1, "Alpha", 1, volume: 1), Upload("b1", 1, "Beta", 2),
+            Upload("b2", 2, "Beta", 3), Upload("a2", 2, "Alpha", 4),
+        };
+
+        Assert.Empty(ScanlationGroupChoice.Withheld(uploads, ScanlationGroupPreference.Of([], ["Alpha"])));
+        Assert.Equal([("Alpha", 2), ("Beta", 2)], ScanlationGroupChoice.Seen(uploads));
     }
 
     [Theory]
@@ -269,5 +332,13 @@ public class ScanlationGroupChoiceTests
         Assert.Empty(ScanlationGroupChoice.Kept("a", null, hasFile: false));
         Assert.Equal(["a"], ScanlationGroupChoice.Kept("a", null, hasFile: true));
         Assert.Equal(["p1", "p2"], ScanlationGroupChoice.Kept("p1", parts, hasFile: false));
+    }
+
+    [Fact]
+    public void Kept_takes_the_upload_the_file_came_from_over_the_link()
+    {
+        Assert.Equal(["file"], ScanlationGroupChoice.Kept("link", null, hasFile: true, fileUpload: "file"));
+        Assert.Equal(["link"], ScanlationGroupChoice.Kept("link", null, hasFile: true, fileUpload: null));
+        Assert.Empty(ScanlationGroupChoice.Kept("link", null, hasFile: false, fileUpload: "file"));
     }
 }

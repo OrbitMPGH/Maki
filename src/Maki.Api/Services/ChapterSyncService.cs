@@ -602,9 +602,8 @@ public class ChapterSyncService(
         if (source is IScanlationGroupSource multi)
         {
             var uploads = await multi.ListUploadsAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct);
-            var kept = mapping.ChapterLinks
-                .SelectMany(l => ScanlationGroupChoice.Kept(l.SourceChapterId, l.Parts, l.Chapter?.ChapterFileId != null))
-                .ToHashSet(StringComparer.Ordinal);
+            // Read as the resolver reads it, so both keep the same uploads.
+            var kept = (await ScanlationGroupSettings.KeptAsync(db, mapping, null, ct)).Ids;
             return new ChapterListing(ScanlationGroupChoice.Pick(uploads, groups, kept), Complete: true,
                 ScanlationGroupChoice.Withheld(uploads, groups), uploads);
         }
