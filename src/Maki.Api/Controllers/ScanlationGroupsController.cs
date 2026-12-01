@@ -27,7 +27,21 @@ public class ScanlationGroupsController(
 {
     public record GroupLists(IReadOnlyList<string> Preferred, IReadOnlyList<string> Blocked);
 
-    public record SeenGroup(string Name, int Chapters);
+    /// <param name="MachineTranslation">The name reads as machine translation, so its uploads go after a human one.</param>
+    public record SeenGroup(string Name, int Chapters, bool MachineTranslation = false);
+
+    /// <summary>One credit whose uploads the series' sources list now, and why.</summary>
+    /// <param name="Name">The credit as the source gives it ("A, B" for a joint release); null for uploads with no group.</param>
+    /// <param name="Chapters">Chapters it is taken for.</param>
+    /// <param name="Preferred">Taken for at least one chapter because a preferred group uploaded it.</param>
+    /// <param name="MainGroup">Taken for at least one chapter because it translated more of the series.</param>
+    public record TakenGroup(string? Name, int Chapters, bool Preferred, bool MainGroup, bool MachineTranslation);
+
+    /// <summary>What the series' sources list now under its lists, counted per reason.</summary>
+    /// <param name="Kept">Chapters with a file that stay with the upload they are linked to, where the lists alone would pick another.</param>
+    /// <param name="Incomplete">Chapters where an incomplete upload was passed over.</param>
+    /// <param name="Machine">Chapters where a machine translation was passed over.</param>
+    public record TakenNow(IReadOnlyList<TakenGroup> Groups, int Kept, int Incomplete, int Machine);
 
     /// <param name="Seen">Groups the library's chapters are credited to, most chapters first.</param>
     public record GlobalGroups(IReadOnlyList<string> Preferred, IReadOnlyList<string> Blocked, IReadOnlyList<SeenGroup> Seen);
@@ -36,11 +50,15 @@ public class ScanlationGroupsController(
     /// <param name="Seen">Every group with an upload of this series on its sources, read live from them.</param>
     /// <param name="Sources">Display names of the series' sources that offer a choice of uploads.</param>
     /// <param name="Unreachable">Those of them whose listing failed just now, so their groups are missing from <paramref name="Seen"/>.</param>
+    /// <param name="Taken">Which uploads are taken now, and why.</param>
     public record SeriesGroups(
         IReadOnlyList<string> Preferred, IReadOnlyList<string> Blocked, GroupLists Global,
-        IReadOnlyList<SeenGroup> Seen, IReadOnlyList<string> Sources, IReadOnlyList<string> Unreachable);
+        IReadOnlyList<SeenGroup> Seen, IReadOnlyList<string> Sources, IReadOnlyList<string> Unreachable,
+        TakenNow Taken);
 
     private const int MaxSeen = 200;
+
+    private const int MaxTaken = 20;
 
     [Authorize(Policy = Policies.Admin)]
     [HttpGet]
@@ -95,8 +113,12 @@ public class ScanlationGroupsController(
             return this.Conflict(localizer, "error.series.archived");
         }
 
+        var global = await ScanlationGroupSettings.GlobalAsync(settings, ct);
+        var own = ScanlationGroupSettings.OfSeries(series);
+        var groups = ScanlationGroupPreference.Combine(global, own);
         var disabled = await sourceAvailability.DisabledAsync(ct);
         var uploads = new List<SourceChapter>();
+        var picks = new List<UploadPick>();
         var sources = new List<string>();
         var unreachable = new List<string>();
         foreach (var mapping in series.SourceMappings.Where(m => m.Enabled && !disabled.Contains(m.SourceName)))
@@ -109,7 +131,10 @@ public class ScanlationGroupsController(
             sources.Add(source.DisplayName);
             try
             {
-                uploads.AddRange(await source.ListUploadsAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct));
+                var listed = await source.ListUploadsAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct);
+                uploads.AddRange(listed);
+                picks.AddRange(ScanlationGroupChoice.Decide(
+                    listed, groups, await ScanlationGroupSettings.KeptAsync(db, mapping.Id, null, ct)));
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
@@ -118,11 +143,30 @@ public class ScanlationGroupsController(
             }
         }
 
-        var global = await ScanlationGroupSettings.GlobalAsync(settings, ct);
-        var own = ScanlationGroupSettings.OfSeries(series);
-        var seen = ScanlationGroupChoice.Seen(uploads).Take(MaxSeen).Select(s => new SeenGroup(s.Name, s.Chapters)).ToList();
+        var seen = ScanlationGroupChoice.Seen(uploads).Take(MaxSeen)
+            .Select(s => new SeenGroup(s.Name, s.Chapters,
+                ScanlationGroupMachineTranslation.OfName(s.Name) != MachineTranslation.None))
+            .ToList();
         return Ok(new SeriesGroups(own.Preferred, own.Blocked, new GroupLists(global.Preferred, global.Blocked),
-            seen, sources.Distinct().ToList(), unreachable.Distinct().ToList()));
+            seen, sources.Distinct().ToList(), unreachable.Distinct().ToList(), Taken(picks)));
+    }
+
+    private static TakenNow Taken(IReadOnlyCollection<UploadPick> picks)
+    {
+        var groups = picks
+            .GroupBy(p => p.Upload.Group, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new TakenGroup(g.Key, g.Count(),
+                g.Any(p => p.Reason == UploadPickReason.Preferred),
+                g.Any(p => p.Reason == UploadPickReason.MainGroup),
+                ScanlationGroupMachineTranslation.Of(g.Key) != MachineTranslation.None))
+            .OrderByDescending(g => g.Chapters)
+            .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxTaken)
+            .ToList();
+        return new TakenNow(groups,
+            picks.Count(p => p.Reason == UploadPickReason.Kept),
+            picks.Count(p => p.Reason == UploadPickReason.Complete),
+            picks.Count(p => p.Reason == UploadPickReason.HumanTranslation));
     }
 
     /// <summary>Saved for the next chapter refresh, which links the upload the lists now pick.</summary>
