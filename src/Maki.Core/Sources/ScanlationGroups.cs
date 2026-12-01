@@ -139,6 +139,13 @@ public static class ScanlationGroupChoice
     public const int StubFloor = 3;
 
     /// <summary>
+    /// A group short in at least half the chapters it can be judged in, and in this many at least,
+    /// uploads tall strips rather than stubs (MangaDex's Heaven Official's Blessing: 4 pages of 6,000
+    /// to 13,000 pixels against another group's 14 to 32).
+    /// </summary>
+    public const int StripMinChapters = 3;
+
+    /// <summary>
     /// One upload per chapter. A chapter whose every upload is blocked is left out, so another source
     /// can supply it. Among the rest, in order: the first preferred group; the upload in
     /// <paramref name="kept"/> (see <see cref="Kept"/>); a complete upload over a stub; a human
@@ -160,12 +167,14 @@ public static class ScanlationGroupChoice
     {
         var open = uploads.Where(u => !groups.IsBlocked(u.Group)).Select(Prepared).ToList();
         var bands = Bands(open);
+        var chapters = Chapters(open).ToList();
+        var stubs = Stubs(chapters);
         var verdicts = new Dictionary<string, MachineTranslation>(StringComparer.Ordinal);
         var picks = new Dictionary<string, UploadPick>(StringComparer.Ordinal);
 
-        foreach (var chapter in Chapters(open))
+        foreach (var chapter in chapters)
         {
-            var ranked = chapter.Select(u => Rank(u, chapter, groups, kept, bands, verdicts)).ToList();
+            var ranked = chapter.Select(u => Rank(u, groups, kept, bands, verdicts, stubs)).ToList();
             var order = Order(ranked, withKept: true);
             var plain = Order(ranked, withKept: false);
             var winner = order[0];
@@ -215,9 +224,9 @@ public static class ScanlationGroupChoice
         SourceChapter Upload, int Preferred, bool Kept, bool Stub, MachineTranslation Machine, int Band);
 
     private static Ranked Rank(
-        SourceChapter upload, IReadOnlyList<SourceChapter> chapter, ScanlationGroupPreference groups,
+        SourceChapter upload, ScanlationGroupPreference groups,
         IReadOnlySet<string>? kept, IReadOnlyDictionary<(string Language, string Member), int> bands,
-        Dictionary<string, MachineTranslation> verdicts)
+        Dictionary<string, MachineTranslation> verdicts, IReadOnlySet<SourceChapter> stubs)
     {
         var credit = upload.Group ?? string.Empty;
         if (!verdicts.TryGetValue(credit, out var machine))
@@ -231,7 +240,7 @@ public static class ScanlationGroupChoice
             .DefaultIfEmpty(0)
             .Max();
         return new Ranked(upload, groups.Rank(upload.Group) ?? int.MaxValue,
-            kept?.Contains(upload.SourceChapterId) == true, IsStub(upload, chapter), machine, band);
+            kept?.Contains(upload.SourceChapterId) == true, stubs.Contains(upload), machine, band);
     }
 
     private static List<Ranked> Order(List<Ranked> ranked, bool withKept) =>
@@ -254,12 +263,17 @@ public static class ScanlationGroupChoice
     /// <summary>
     /// Fewer pages than <see cref="StubRatio"/> of the median of the chapter's other uploads, when that
     /// median is at least <see cref="StubMinMedian"/>, and never under a floor of <see cref="StubFloor"/>.
+    /// Page counts alone: <see cref="Decide"/> also lets off a group that uploads tall strips (<see cref="Stubs"/>).
     /// </summary>
-    public static bool IsStub(SourceChapter upload, IReadOnlyList<SourceChapter> chapter)
+    public static bool IsStub(SourceChapter upload, IReadOnlyList<SourceChapter> chapter) =>
+        Judge(upload, chapter) == true;
+
+    /// <summary><see cref="IsStub"/>, or null when the chapter's other uploads give nothing to judge by.</summary>
+    private static bool? Judge(SourceChapter upload, IReadOnlyList<SourceChapter> chapter)
     {
         if (upload.PageCount is not { } pages || pages <= 0)
         {
-            return false;
+            return null;
         }
 
         var others = chapter
@@ -269,12 +283,45 @@ public static class ScanlationGroupChoice
             .ToList();
         if (others.Count == 0)
         {
-            return false;
+            return null;
         }
 
         var half = others.Count / 2;
         var median = others.Count % 2 == 1 ? others[half] : (others[half - 1] + others[half]) / 2;
-        return median >= StubMinMedian && pages < Math.Max(StubFloor, median * StubRatio);
+        return median >= StubMinMedian ? pages < Math.Max(StubFloor, median * StubRatio) : null;
+    }
+
+    /// <summary>
+    /// The series' stubs: every upload <see cref="IsStub"/> calls one, except those of a credit that is a
+    /// stub in at least half the chapters it can be judged in and in <see cref="StripMinChapters"/> at
+    /// least. Such a group cuts its chapters into a few tall strips, whole at a fraction of the others' pages.
+    /// </summary>
+    private static HashSet<SourceChapter> Stubs(IEnumerable<List<SourceChapter>> chapters)
+    {
+        var stubs = new HashSet<SourceChapter>(ReferenceEqualityComparer.Instance);
+        var tally = new Dictionary<string, (int Judged, int Stubs)>(StringComparer.Ordinal);
+        foreach (var chapter in chapters)
+        {
+            foreach (var upload in chapter)
+            {
+                if (Judge(upload, chapter) is not { } stub)
+                {
+                    continue;
+                }
+
+                var credit = Fold(upload.Group ?? string.Empty);
+                var (judged, stubbed) = tally.GetValueOrDefault(credit);
+                tally[credit] = (judged + 1, stubbed + (stub ? 1 : 0));
+                if (stub)
+                {
+                    stubs.Add(upload);
+                }
+            }
+        }
+
+        stubs.RemoveWhere(u => tally[Fold(u.Group ?? string.Empty)] is var (judged, stubbed) &&
+                               stubbed >= StripMinChapters && stubbed * 2 >= judged);
+        return stubs;
     }
 
     /// <summary>

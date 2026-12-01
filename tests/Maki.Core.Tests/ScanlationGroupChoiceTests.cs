@@ -156,6 +156,56 @@ public class ScanlationGroupChoiceTests
     }
 
     [Fact]
+    public void A_group_that_uploads_tall_strips_is_not_passed_over_as_stubs()
+    {
+        // Heaven Official's Blessing on MangaDex: one group uploads 4 tall strips per chapter, the
+        // other slices the same chapter into 14. Short in every chapter, so it is strips, not stubs.
+        var uploads = Enumerable.Range(1, 5).Select(n => Upload($"strip{n}", n, "Strips", n, pages: 4))
+            .Concat(Enumerable.Range(1, 5).Select(n => Upload($"sliced{n}", n, "Sliced", 20 + n, pages: 14)))
+            .Concat(Enumerable.Range(6, 3).Select(n => Upload($"strip{n}", n, "Strips", n, pages: 4)))
+            .ToList();
+
+        var picks = ScanlationGroupChoice.Decide(uploads, None);
+
+        Assert.All(picks, p => Assert.StartsWith("strip", p.Upload.SourceChapterId));
+        Assert.DoesNotContain(picks, p => p.Reason == UploadPickReason.Complete);
+    }
+
+    [Fact]
+    public void Two_short_chapters_are_too_few_to_call_a_group_strips()
+    {
+        var uploads = new List<SourceChapter>
+        {
+            Upload("a1", 1, "A", 1, pages: 4), Upload("b1", 1, "B", 5, pages: 20),
+            Upload("a2", 2, "A", 2, pages: 4), Upload("b2", 2, "B", 6, pages: 20),
+        };
+
+        var picks = ScanlationGroupChoice.Decide(uploads, None);
+
+        Assert.Equal(new[] { "b1", "b2" }, picks.Select(p => p.Upload.SourceChapterId));
+        Assert.All(picks, p => Assert.Equal(UploadPickReason.Complete, p.Reason));
+    }
+
+    [Fact]
+    public void A_group_short_in_under_half_its_chapters_keeps_its_stubs()
+    {
+        // Short in 3 of the 7 chapters it shares with B: stubs, not a page style.
+        var uploads = Enumerable.Range(1, 7)
+            .SelectMany(n => new[]
+            {
+                Upload($"a{n}", n, "A", n, pages: n <= 3 ? 4 : 20),
+                Upload($"b{n}", n, "B", 10 + n, pages: 20),
+            })
+            .ToList();
+
+        var picks = ScanlationGroupChoice.Decide(uploads, None).ToDictionary(p => p.Upload.Number!.Value);
+
+        Assert.Equal("b1", picks[1].Upload.SourceChapterId);
+        Assert.Equal(UploadPickReason.Complete, picks[3].Reason);
+        Assert.Equal("a4", picks[4].Upload.SourceChapterId);
+    }
+
+    [Fact]
     public void A_stub_or_machine_translation_is_still_taken_when_it_is_the_only_upload()
     {
         var uploads = new List<SourceChapter>
