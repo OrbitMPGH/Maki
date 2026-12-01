@@ -147,7 +147,7 @@ public class ReaderController(
             return NotFound();
         }
 
-        state.ReaderPrefsJson = request.Prefs is null ? null : ReaderPrefsSpec.Serialize(request.Prefs);
+        state.ReaderPrefsJson = request.Prefs is null ? null : ReaderPrefsSpec.Serialize(request.Prefs.KeepingPick(state.ReaderPrefsJson));
         if (state.ReaderPrefsJson is not null)
         {
             state.ReadingProfileId = null;

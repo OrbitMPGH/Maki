@@ -3335,11 +3335,23 @@ msgstr "ダウンロードしたモデルがチェックサムと一致しなか
 msgid "error.upscaling.downloadFailed"
 msgstr "モデルをダウンロードできませんでした。このサーバーからGitHubに接続できるか確認してから、もう一度お試しください。"
 
+#. Removing Intel's downloaded GPU driver while the upscaling device setting would still use the graphics card.
+#. English: Set Runs on to CPU and save before removing Intel's GPU runtime.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.gpuRuntimeInUse"
+msgstr ""
+
 #. English: The cache size must be between {min} and {max} MB.
 #: src/Maki.Api/Controllers/UpscalingController.cs
 #, fuzzy
 msgid "error.upscaling.invalidCache"
 msgstr "キャッシュのサイズは{min}MBから{max}MBの間で指定してください。"
+
+#. auto, cpu, gpu:discrete, gpu:integrated, onnxruntime and openvino are the only values; a client sent another.
+#. English: That device or CPU engine is not one Maki knows.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.invalidDevice"
+msgstr ""
 
 #. English: One of the Prepare chapters ahead values is out of range.
 #: src/Maki.Api/Controllers/UpscalingController.cs
@@ -4945,6 +4957,20 @@ msgstr "新しい続編とスピンオフ"
 msgid "inbox.relatedWorks.body"
 msgstr "{count, plural, other {読んだシリーズに関連する新しい作品が#件あります}}"
 
+#. Sent once to admins when an Intel GPU turns up that server upscaling's setup did not offer, such as one passed
+#. into the container after setup ran on the CPU. {kind} is "discrete" or "integrated". Settings > Server upscaling is
+#. where setup runs.
+#. English: {kind, select, integrated {Intel integrated graphics found} other {Intel graphics card found}}
+#: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+msgid "inbox.upscaling.gpuFound.title"
+msgstr ""
+
+#. {pci} is the GPU's PCI address, such as 0000:03:00.0, and is not translated.
+#. English: {kind, select, integrated {The integrated graphics at {pci} can be tested in Settings > Server upscaling. Maki uses integrated graphics only when setup picks it.} other {The graphics card at {pci} can be tested in Settings > Server upscaling. Run setup again to try it.}}
+#: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+msgid "inbox.upscaling.gpuFound.body"
+msgstr ""
+
 #. English: Update available
 #: src/Maki.Api/Services/UpdateCheckService.cs
 #, fuzzy
@@ -6423,6 +6449,128 @@ msgstr "ヘッドレスブラウザー：インストールに失敗しました
 #, fuzzy
 msgid "health.check.browserMissing"
 msgstr "ヘッドレスブラウザー：まだインストールされていません。{sources} で初めて必要になったときに、ダウンロードされます（約100 MB）。"
+
+#. Server upscaling uses an Intel graphics card through Intel's own driver, which Maki downloads the
+#. first time it is needed. {percent} is a number from 0 to 100.
+#. English: Server upscaling: downloading Intel's GPU runtime, {percent}%
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerRuntimeInstalling"
+msgstr ""
+
+#. {reason} is one of the health.check.upscalerReason.* phrases.
+#. English: Server upscaling: Intel's GPU runtime could not be installed ({reason}). Pages are upscaled on the CPU, and Maki tries again later.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerRuntimeFailed"
+msgstr ""
+
+#. {device} is a graphics card's name, such as "Intel Arc A310", never translated.
+#. English: Server upscaling: running on {device}
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerGpu"
+msgstr ""
+
+#. OpenVINO is a product name, never translated.
+#. English: Server upscaling: running on the CPU with OpenVINO
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerOpenVino"
+msgstr ""
+
+#. {device} is a graphics card's name, or one of the health.check.upscalerDevice.* phrases. {reason} is
+#. one of the health.check.upscalerReason.* phrases.
+#. English: Server upscaling: {device} can't be used ({reason}). Pages are upscaled on the CPU.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerGpuUnusable"
+msgstr ""
+
+#. OpenVINO and ONNX Runtime are product names, never translated.
+#. English: Server upscaling: OpenVINO crashed in a test run on this server, so pages are upscaled with ONNX Runtime.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerFallback"
+msgstr ""
+
+#. Fills {device} while the graphics card has no name yet.
+#. English: Intel graphics card
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerDevice.discrete"
+msgstr ""
+
+#. Fills {device} while the graphics card has no name yet.
+#. English: Intel integrated graphics
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerDevice.integrated"
+msgstr ""
+
+#. Fills {reason} in brackets after "can't be used". /dev/dri is a Linux path, never translated.
+#. English: Maki has no permission to open /dev/dri
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.noAccess"
+msgstr ""
+
+#. Fills {reason} in brackets after "can't be used".
+#. English: Intel's GPU runtime does not list it
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.noDriver"
+msgstr ""
+
+#. Fills {reason} in brackets after "can't be used".
+#. English: it crashed in a test run
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.crashed"
+msgstr ""
+
+#. Fills {reason} in brackets after "can't be used".
+#. English: a test run took too long
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.timedOut"
+msgstr ""
+
+#. Fills {reason} in brackets after "can't be used".
+#. English: its pages did not match the CPU's
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.wrongOutput"
+msgstr ""
+
+#. Fills {reason} in brackets after "can't be used".
+#. English: a test run failed
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.failed"
+msgstr ""
+
+#. Fills {reason} in brackets after "could not be installed".
+#. English: the config folder needs about 700 MB free
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.noSpace"
+msgstr ""
+
+#. Fills {reason} in brackets after "could not be installed".
+#. English: the download failed
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.downloadFailed"
+msgstr ""
+
+#. Fills {reason} in brackets after "could not be installed".
+#. English: a download did not match Intel's checksum
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.checksum"
+msgstr ""
+
+#. Fills {reason} in brackets after "could not be installed".
+#. English: the download could not be unpacked
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.unpackFailed"
+msgstr ""
+
+#. Fills {reason} in brackets after "could not be installed".
+#. English: its libraries could not be loaded
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.runtimeNotLoadable"
+msgstr ""
+
+#. Fills {reason} in brackets after "could not be installed". GitHub is a product name, never translated.
+#. English: Intel's release list on GitHub could not be read
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.releaseUnavailable"
+msgstr ""
 
 #. {service} is a product name (Prowlarr, Jackett, Kavita, qBittorrent, FlareSolverr), never translated.
 #. English: {service}: not configured

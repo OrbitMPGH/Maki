@@ -7,6 +7,18 @@ public interface IAppSettings
 {
     Task<string?> GetAsync(string key, CancellationToken ct = default);
     Task SetAsync(string key, string? value, CancellationToken ct = default);
+
+    /// <summary>
+    /// Writes several keys. The database store writes them in one transaction; this fallback writes them in order, so a
+    /// caller lists the key that makes the others take effect last.
+    /// </summary>
+    async Task SetManyAsync(IReadOnlyList<KeyValuePair<string, string?>> values, CancellationToken ct = default)
+    {
+        foreach (var (key, value) in values)
+        {
+            await SetAsync(key, value, ct);
+        }
+    }
 }
 
 public static class SettingKeys
@@ -611,6 +623,17 @@ public static class SettingKeys
     /// Unset or unknown is "auto". <c>MAKI_UPSCALE_ENGINE</c> wins over it.
     /// </summary>
     public const string UpscalingCpuEngine = "library.upscaling.cpuengine";
+
+    /// <summary>
+    /// JSON of what the upscaling setup chose when it last finished (<c>UpscaleSetupRecord</c>). Unset means setup never
+    /// ran: with the tier on, an install from before the setup existed.
+    /// </summary>
+    public const string UpscalingSetup = "library.upscaling.setup";
+
+    /// <summary>
+    /// The model readers get while they have not picked a method themselves, as setup recommended it. Unset is Maki 2x.
+    /// </summary>
+    public const string UpscalingDefaultModel = "library.upscaling.defaultmodel";
 
     /// <summary>Cap of the upscaled page cache in MB. Unset is 1024.</summary>
     public const string UpscalingCacheMb = "library.upscaling.cachemb";

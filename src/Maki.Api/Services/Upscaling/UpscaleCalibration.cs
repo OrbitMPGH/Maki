@@ -58,6 +58,7 @@ public sealed class UpscaleCalibration : IDisposable
     private long _lastForeground;
     private int _foreground;
     private bool _holding;
+    private int _measuring;
 
     public UpscaleCalibration(
         IUpscaleProbe probe, UpscaleEngineState state, UpscaleModelCatalog catalog, UpscaleModelStore store, IAppSettings settings,
@@ -131,7 +132,7 @@ public sealed class UpscaleCalibration : IDisposable
         {
             lock (_gate)
             {
-                return _holding;
+                return _holding || _measuring > 0;
             }
         }
     }
@@ -388,7 +389,11 @@ public sealed class UpscaleCalibration : IDisposable
                 {
                     lock (_gate)
                     {
-                        _running = null;
+                        if (_running == running)
+                        {
+                            _running = null;
+                        }
+
                         _holding = false;
                     }
 
@@ -452,8 +457,127 @@ public sealed class UpscaleCalibration : IDisposable
             _lastForeground = Stopwatch.GetTimestamp();
         }
 
-        _holding = _foreground == 0 && Stopwatch.GetElapsedTime(_lastForeground) >= QuietBefore;
+        _holding = _measuring == 0 && _foreground == 0 && Stopwatch.GetElapsedTime(_lastForeground) >= QuietBefore;
         return _holding && _queue is not { IsWorking: true };
+    }
+
+    /// <summary>
+    /// Under the lock, for <see cref="MeasureNowAsync"/>: no foreground lease, no reader work queued or running, no child
+    /// left from the background loop, and <paramref name="quiet"/> since the last reader's page.
+    /// </summary>
+    private bool QuietFor(TimeSpan quiet)
+    {
+        var waiting = _queue is { HasForegroundWork: true };
+        if (waiting)
+        {
+            _lastForeground = Stopwatch.GetTimestamp();
+        }
+
+        return !waiting && _running is null && _foreground == 0 && _queue is not { IsWorking: true }
+            && Stopwatch.GetElapsedTime(_lastForeground) >= quiet;
+    }
+
+    /// <summary>
+    /// Measures <paramref name="model"/> afresh now, for the setup wizard, instead of waiting for the background loop's
+    /// quiet spell: the background loop is stopped and starts nothing while this runs. It starts once no reader's page is
+    /// waiting or running and the loop's last child has ended. A reader's page still stops it (its child is killed), and
+    /// it starts again once the queue has been quiet for <see cref="QuietBefore"/>. The stored calibration and every probe
+    /// result stay in force until the new measurement is stored, so a run that is cancelled or fails changes nothing, and
+    /// a configuration that crashed is not tried again. A settings save while it runs ends it (<see cref="CalibrationRun.Superseded"/>).
+    /// </summary>
+    internal async Task<CalibrationRun> MeasureNowAsync(
+        UpscaleModelId model, UpscaleOptions options, Action<CalibrationProgress> progress, Action<bool> paused, CancellationToken ct)
+    {
+        long started;
+        lock (_gate)
+        {
+            started = ++_revision;
+            _due.Clear();
+            _ = _running?.CancelAsync();
+            _measuring++;
+        }
+
+        var pageTiles = 0;
+        try
+        {
+            var quiet = TimeSpan.Zero;
+            while (true)
+            {
+                var waited = false;
+                CancellationTokenSource running;
+                while (true)
+                {
+                    lock (_gate)
+                    {
+                        if (_revision != started)
+                        {
+                            return new CalibrationRun(null, pageTiles, Superseded: true);
+                        }
+
+                        // Checked and registered together, so a reader's page that starts now finds the child to stop.
+                        if (QuietFor(quiet))
+                        {
+                            running = _running = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopping.Token);
+                            break;
+                        }
+                    }
+
+                    if (!waited)
+                    {
+                        paused(true);
+                        waited = true;
+                    }
+
+                    await Task.Delay(Poll, ct);
+                }
+
+                if (waited)
+                {
+                    paused(false);
+                }
+
+                try
+                {
+                    var done = await CalibrateAsync(model, options, started, running.Token, p =>
+                    {
+                        if (p.PageTiles > 0)
+                        {
+                            pageTiles = p.PageTiles;
+                        }
+
+                        progress(p);
+                    }, force: true);
+                    if (done)
+                    {
+                        return new CalibrationRun(_state.Calibration(model), pageTiles, Superseded: false);
+                    }
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested && !_stopping.IsCancellationRequested)
+                {
+                    _logger.LogDebug("Measuring the upscale engines for setup paused for a reader's page");
+                    quiet = QuietBefore;
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        if (_running == running)
+                        {
+                            _running = null;
+                        }
+                    }
+
+                    running.Dispose();
+                }
+            }
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _measuring--;
+            }
+        }
     }
 
     /// <summary>Stores what the run under <paramref name="revision"/> found, unless a settings save came since. Under the lock.</summary>
@@ -466,7 +590,10 @@ public sealed class UpscaleCalibration : IDisposable
     }
 
     /// <returns>False when the model must run again: the CPUs changed under it, or a newer revision took over.</returns>
-    private async Task<bool> CalibrateAsync(UpscaleModelId model, UpscaleOptions options, long revision, CancellationToken ct)
+    /// <param name="force">Measure again even when a valid calibration is stored (setup's own run).</param>
+    private async Task<bool> CalibrateAsync(
+        UpscaleModelId model, UpscaleOptions options, long revision, CancellationToken ct, Action<CalibrationProgress>? progress = null,
+        bool force = false)
     {
         var mode = UpscaleEngines.Mode(_variable, options.CpuEngine);
         if (mode == UpscaleOptions.OnnxRuntimeEngine || !UpscaleEngines.SuitsOpenVino(model)
@@ -481,7 +608,7 @@ public sealed class UpscaleCalibration : IDisposable
         var cpu = topology.Signature;
         var candidates = UpscaleEngines.OpenVinoCandidates(info, threads, topology).Reverse().ToList();
         var known = candidates.All(c => UpscaleEngines.Applies(_state.Probe(UpscaleEngines.ProbeKey(model, c)), file, DateTimeOffset.UtcNow) is not null);
-        if (_state.Calibration(model) is { } existing && UpscaleEngines.IsValid(existing, threads, file, DateTimeOffset.UtcNow)
+        if (!force && _state.Calibration(model) is { } existing && UpscaleEngines.IsValid(existing, threads, file, DateTimeOffset.UtcNow)
             && (existing.RetryAfter is not null || (known && mode == UpscaleOptions.Auto)))
         {
             return true;
@@ -495,6 +622,7 @@ public sealed class UpscaleCalibration : IDisposable
         var clock = Stopwatch.StartNew();
 
         // A few tiles on ONNX Runtime say how long the page takes, which sizes every probe after them.
+        progress?.Invoke(new CalibrationProgress(UpscaleEngines.OrtKey, CalibrationProgress.Run));
         var sample = await RunAsync(info, path, EngineChoice.OnnxRuntime, threads, 0, half: false, expected: 0, ct,
             sampleTiles: SampleTiles(threads));
         if (!SameCpu(cpu))
@@ -508,6 +636,12 @@ public sealed class UpscaleCalibration : IDisposable
         }
 
         var pageSeconds = sample.Output!.SecondsPerTile * sample.Output.PageTiles;
+        if (sample.Output.SecondsPerTile > 0)
+        {
+            progress?.Invoke(new CalibrationProgress(UpscaleEngines.OrtKey, CalibrationProgress.Score, 1 / sample.Output.SecondsPerTile,
+                sample.Output.PageTiles));
+        }
+
         var half = pageSeconds > SlowFirstPass.TotalSeconds;
         var expected = half ? pageSeconds / 2 : pageSeconds;
 
@@ -517,6 +651,7 @@ public sealed class UpscaleCalibration : IDisposable
             var key = UpscaleEngines.ProbeKey(model, candidate);
             if (UpscaleEngines.Applies(_state.Probe(key), file, DateTimeOffset.UtcNow) is not { } entry)
             {
+                progress?.Invoke(new CalibrationProgress(UpscaleEngines.CandidateKey(candidate), CalibrationProgress.Run));
                 var result = await RunAsync(info, path, candidate, threads, 0, half, expected, ct);
                 if (Store(key, result, file, revision, cpu) is not { } stored)
                 {
@@ -532,6 +667,10 @@ public sealed class UpscaleCalibration : IDisposable
             if (entry.Ok)
             {
                 alive.Add(candidate);
+            }
+            else
+            {
+                progress?.Invoke(new CalibrationProgress(UpscaleEngines.CandidateKey(candidate), CalibrationProgress.Fail));
             }
         }
 
@@ -566,6 +705,7 @@ public sealed class UpscaleCalibration : IDisposable
                     continue;
                 }
 
+                progress?.Invoke(new CalibrationProgress(UpscaleEngines.CandidateKey(candidate), CalibrationProgress.Run));
                 var result = await RunAsync(info, path, candidate, threads, TimedSeconds, half, expected, ct);
                 if (!SameCpu(cpu))
                 {
@@ -587,6 +727,7 @@ public sealed class UpscaleCalibration : IDisposable
 
                     alive.Remove(candidate);
                     rounds.Remove(UpscaleEngines.CandidateKey(candidate));
+                    progress?.Invoke(new CalibrationProgress(UpscaleEngines.CandidateKey(candidate), CalibrationProgress.Fail));
                     _logger.LogInformation("Upscale engine {Key} failed while being measured: {Reason} ({Detail})",
                         UpscaleEngines.ProbeKey(model, candidate), result.Reason, result.Detail);
                     continue;
@@ -599,6 +740,7 @@ public sealed class UpscaleCalibration : IDisposable
                 }
 
                 scores.Add(result.Output!.TilesPerSecond);
+                progress?.Invoke(new CalibrationProgress(key, CalibrationProgress.Score, scores.Average()));
             }
         }
 
@@ -700,3 +842,21 @@ public sealed class UpscaleCalibration : IDisposable
         }
     }
 }
+
+/// <summary>One step of a calibration, for the setup wizard's rows.</summary>
+/// <param name="Candidate"><see cref="UpscaleEngines.OrtKey"/> or an OpenVINO candidate key such as <c>ovcpu|s8|pin</c>.</param>
+/// <param name="State"><see cref="Run"/>, <see cref="Score"/> or <see cref="Fail"/>.</param>
+/// <param name="TilesPerSecond">The candidate's score so far, with <see cref="Score"/>.</param>
+/// <param name="PageTiles">The sample page's tiles, with ONNX Runtime's first score.</param>
+internal sealed record CalibrationProgress(string Candidate, string State, double? TilesPerSecond = null, int PageTiles = 0)
+{
+    public const string Run = "run";
+    public const string Score = "score";
+    public const string Fail = "fail";
+}
+
+/// <summary>What setup's measurement found.</summary>
+/// <param name="Entry">The calibration stored now; null when nothing was stored (the <c>openvino</c> mode only probes).</param>
+/// <param name="PageTiles">The sample page's tiles on ONNX Runtime's plan, 0 when not measured.</param>
+/// <param name="Superseded">A settings save came while it ran, so it ended without storing anything.</param>
+internal sealed record CalibrationRun(UpscaleCalibrationEntry? Entry, int PageTiles, bool Superseded);

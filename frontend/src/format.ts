@@ -32,6 +32,7 @@ function cached<T>(build: (locale: string) => T): () => T {
 }
 
 const decimal = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 1 }))
+const twoDecimals = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 2 }))
 const integer = cached((l) => new Intl.NumberFormat(l))
 const dayAndMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short' }))
 const shortMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'short' }))
@@ -83,6 +84,11 @@ export function formatList(parts: string[]): string {
 /** Up to one decimal in the active language: "2.5" or "2,5", and "3" rather than "3.0". */
 export function formatDecimal(value: number): string {
   return decimal().format(value)
+}
+
+/** Seconds as a number: two decimals under a second ("0.31"), one from there ("1.2"), in the active language. */
+export function formatSeconds(value: number): string {
+  return value < 1 ? twoDecimals().format(value) : decimal().format(value)
 }
 
 /**
