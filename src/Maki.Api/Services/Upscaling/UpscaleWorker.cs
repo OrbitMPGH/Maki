@@ -34,8 +34,28 @@ public sealed class UpscaleWorker(
     ILogger<UpscaleWorker> logger,
     ArtifactBuildGate? buildGate = null,
     HeadlessBrowserLauncher? browsers = null,
-    UpscaleCalibration? calibration = null) : BackgroundService
+    UpscaleCalibration? calibration = null,
+    Watermarks.WatermarkPages? watermarks = null) : BackgroundService
 {
+    /// <summary>
+    /// A page as the reader is served it: with any aggregator stamp taken out, so the upscaler never sharpens one.
+    /// <c>Marks</c> names the watermark state it was read under; the result is cached only while that still holds.
+    /// </summary>
+    private async Task<(byte[]? Page, string Marks)> ReadAsync(ReaderService.PageSlice slice, int absIndex, CancellationToken ct)
+    {
+        var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
+        var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, slice, absIndex, ct);
+        if (page is null || marks is null)
+        {
+            return (page, marks?.Suffix ?? string.Empty);
+        }
+
+        var cleaned = await watermarks!.CleanAsync(marks, slice.ChapterFileId, absIndex, page, ct);
+        return (cleaned?.Bytes ?? page, marks.Suffix);
+    }
+
+    private string MarksOf(UpscaleJob job) => watermarks?.Suffix(job.Slice.ChapterFileId, job.Slice.ArchiveSize) ?? string.Empty;
+
     private static readonly TimeSpan IdleWait = TimeSpan.FromMinutes(1);
 
     internal TimeSpan BackgroundYieldWait { get; set; } = TimeSpan.FromSeconds(2);
@@ -71,7 +91,7 @@ public sealed class UpscaleWorker(
     private CancellationToken _stopping;
 
     /// <summary>The next page, read and decoded while the GPU runs this one's tiles.</summary>
-    private sealed record Prefetch(UpscaleWorkKey Key, Task<(byte[] Page, DecodedPage Decoded)?> Work, CancellationTokenSource Stop);
+    private sealed record Prefetch(UpscaleWorkKey Key, Task<(byte[] Page, DecodedPage Decoded, string Marks)?> Work, CancellationTokenSource Stop);
 
     /// <summary>The key of the page decoded ahead, or null. Tests only.</summary>
     internal UpscaleWorkKey? PrefetchedKey
@@ -297,7 +317,7 @@ public sealed class UpscaleWorker(
                 }
             },
         };
-        var started = await StartAsync(job, run, prefetched, ct);
+        var (started, marks) = await StartAsync(job, run, prefetched, ct);
         // Abandoned during its tiles: nothing to finish and nobody to tell, so the next page need not wait for
         // the previous one's encode. Read off the result, not job.Abandoned, which a page past its tiles can see too.
         if (started.Result is { Reason: UpscaleReasons.Abandoned })
@@ -308,7 +328,7 @@ public sealed class UpscaleWorker(
 
         await _finishing;
         _finishingKey = job.Key;
-        _finishing = Task.Run(() => FinishAsync(job, model, started, ct), CancellationToken.None);
+        _finishing = Task.Run(() => FinishAsync(job, model, started, marks, ct), CancellationToken.None);
         return true;
     }
 
@@ -342,24 +362,25 @@ public sealed class UpscaleWorker(
     /// Reads the page and runs its tiles, or takes the page <paramref name="prefetched"/> read and decoded already;
     /// abandoning the job cancels this stage.
     /// </summary>
-    private async Task<PendingUpscale> StartAsync(UpscaleJob job, UpscaleRun run, Prefetch? prefetched, CancellationToken ct)
+    private async Task<(PendingUpscale Started, string Marks)> StartAsync(UpscaleJob job, UpscaleRun run, Prefetch? prefetched, CancellationToken ct)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, job.Abandoned);
         try
         {
-            if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded))
+            if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks)
+                && marks == MarksOf(job))
             {
                 PrefetchUsed?.Invoke(job.Key);
-                return await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token);
+                return (await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token), marks);
             }
 
-            var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, job.Slice, job.Key.AbsIndex, linked.Token);
+            var (page, read) = await ReadAsync(job.Slice, job.Key.AbsIndex, linked.Token);
             if (page is null)
             {
-                return PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.Unreadable));
+                return (PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.Unreadable)), read);
             }
 
-            return await upscaler.StartAsync(page, job.Key.Model, run, linked.Token);
+            return (await upscaler.StartAsync(page, job.Key.Model, run, linked.Token), read);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -370,13 +391,13 @@ public sealed class UpscaleWorker(
         {
             logger.LogDebug("Stopped upscaling page {Page} of chapter file {FileId}: its reader moved on",
                 job.Key.AbsIndex, job.Key.ChapterFileId);
-            return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.Abandoned));
+            return (PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.Abandoned)), string.Empty);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Upscaling page {Page} of chapter file {FileId} with {Model} failed",
                 job.Key.AbsIndex, job.Key.ChapterFileId, job.Key.Model);
-            return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.InferenceFailed));
+            return (PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.InferenceFailed)), string.Empty);
         }
     }
 
@@ -406,10 +427,10 @@ public sealed class UpscaleWorker(
                 var token = stop.Token;
                 _prefetch = new Prefetch(next.Key, Task.Run(async () =>
                 {
-                    var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, next.Slice, next.Key.AbsIndex, token);
+                    var (page, marks) = await ReadAsync(next.Slice, next.Key.AbsIndex, token);
                     return page is not null && SmallEnoughToDecodeAhead(page) && await upscaler.DecodeAsync(page, token) is { } decoded
-                        ? (page, decoded)
-                        : ((byte[] Page, DecodedPage Decoded)?)null;
+                        ? (page, decoded, marks)
+                        : ((byte[] Page, DecodedPage Decoded, string Marks)?)null;
                 }, token), stop);
             }
         }
@@ -510,7 +531,7 @@ public sealed class UpscaleWorker(
     }
 
     /// <summary>The prefetched page and its pixels; null when the prefetch failed, and the page is read again.</summary>
-    private async Task<(byte[] Page, DecodedPage Decoded)?> UsePrefetchAsync(Prefetch prefetch, CancellationToken ct)
+    private async Task<(byte[] Page, DecodedPage Decoded, string Marks)?> UsePrefetchAsync(Prefetch prefetch, CancellationToken ct)
     {
         try
         {
@@ -536,11 +557,11 @@ public sealed class UpscaleWorker(
     /// Colour pass, encode, cache write and the outcome push. Only shutdown cancels it: a page that got
     /// past its tiles is cached even when its reader left. Never throws.
     /// </summary>
-    private async Task FinishAsync(UpscaleJob job, UpscaleModelId model, PendingUpscale started, CancellationToken ct)
+    private async Task FinishAsync(UpscaleJob job, UpscaleModelId model, PendingUpscale started, string marks, CancellationToken ct)
     {
         try
         {
-            var (outcome, reason) = await FinishPageAsync(job, model, started, ct);
+            var (outcome, reason) = await FinishPageAsync(job, model, started, marks, ct);
             await CompleteAsync(job, outcome, reason);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -555,7 +576,7 @@ public sealed class UpscaleWorker(
     }
 
     private async Task<(UpscaleOutcome Outcome, string? Reason)> FinishPageAsync(
-        UpscaleJob job, UpscaleModelId model, PendingUpscale started, CancellationToken ct)
+        UpscaleJob job, UpscaleModelId model, PendingUpscale started, string marks, CancellationToken ct)
     {
         UpscaleResult result;
         try
@@ -579,9 +600,22 @@ public sealed class UpscaleWorker(
             return (UpscaleOutcome.Failed, UpscaleReasons.ModelUnavailable);
         }
 
+        // The watermark state changed while this page ran (the switch, or a scan of its file): its source is
+        // no longer what the reader is served. Checked again after the write, since the change deletes the
+        // file's pages and could land between the check and the write.
+        if (marks != MarksOf(job))
+        {
+            return (UpscaleOutcome.Failed, UpscaleReasons.Abandoned);
+        }
+
         try
         {
-            await cache.WriteAsync(job.Key, bytes, extension, ct);
+            var written = await cache.WriteAsync(job.Key, bytes, extension, ct);
+            if (marks != MarksOf(job))
+            {
+                cache.Discard(written);
+                return (UpscaleOutcome.Failed, UpscaleReasons.Abandoned);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

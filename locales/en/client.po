@@ -10326,6 +10326,10 @@ msgstr "Forward arrow"
 msgid "Found"
 msgstr "Found"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+msgstr "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+
 #: src/pages/settings/registry.ts
 msgid "Free space to keep"
 msgstr "Free space to keep"
@@ -12374,6 +12378,10 @@ msgstr "Leaderboard"
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Lean"
 msgstr "Lean"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
 
 #: src/pages/discover/taste/TasteThemes.tsx
 msgid "Least like anything else you read"
@@ -15198,6 +15206,10 @@ msgstr "No volume"
 #: src/api/upgrades.ts
 msgid "No volume or chapter range in the title"
 msgstr "No volume or chapter range in the title"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgstr "No watermark found yet. Series are searched in the background, newest files first."
 
 #: src/pages/CreatorPage.tsx
 msgid "Nobody by that name is credited in the local MangaBaka database."
@@ -18860,6 +18872,10 @@ msgstr "Remove {text}"
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Remove {title} from your shortlist"
 msgstr "Remove {title} from your shortlist"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Remove aggregator watermarks"
+msgstr "Remove aggregator watermarks"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Remove and clean up"
@@ -25771,6 +25787,16 @@ msgstr "Watched in the anime"
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Watching"
 msgstr "Watching"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+msgstr "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Watermarks"
+msgstr "Watermarks"
 
 #: src/components/NotificationsSection.tsx
 msgid "Webhook"

@@ -12608,6 +12608,10 @@ msgstr "進む矢印"
 msgid "Found"
 msgstr "見つかりました"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+msgstr ""
+
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Free space to keep"
@@ -15102,6 +15106,10 @@ msgstr "ランキング"
 #, fuzzy
 msgid "Lean"
 msgstr "傾向"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -18538,6 +18546,10 @@ msgstr "巻なし"
 #, fuzzy
 msgid "No volume or chapter range in the title"
 msgstr "タイトルに巻または章の範囲がありません"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -23002,6 +23014,10 @@ msgstr "{text}を削除"
 #, fuzzy
 msgid "Remove {title} from your shortlist"
 msgstr "{title}をショートリストから削除"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Remove aggregator watermarks"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -31423,6 +31439,16 @@ msgstr "アニメで視聴済み"
 #, fuzzy
 msgid "Watching"
 msgstr "視聴中"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Watermarks"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
