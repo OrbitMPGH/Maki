@@ -12608,6 +12608,14 @@ msgstr "Seta para frente"
 msgid "Found"
 msgstr "Encontrado"
 
+#. placeholder {0}: formatNumber(data.files)
+#. placeholder {1}: data.files
+#. placeholder {2}: formatNumber(data.series)
+#. placeholder {3}: data.series
+#: src/pages/settings/LibraryCards.tsx
+msgid "Found in {0} {1, plural, one {chapter file} other {chapter files}} of {2} {3, plural, one {series} other {series}} so far."
+msgstr ""
+
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Free space to keep"
@@ -15102,6 +15110,10 @@ msgstr "Classificação"
 #, fuzzy
 msgid "Lean"
 msgstr "Tendência"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -18538,6 +18550,10 @@ msgstr "Sem volume"
 #, fuzzy
 msgid "No volume or chapter range in the title"
 msgstr "Sem intervalo de volume ou capítulo no título"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -23002,6 +23018,10 @@ msgstr "Remover {text}"
 #, fuzzy
 msgid "Remove {title} from your shortlist"
 msgstr "Remover {title} da sua lista de interesse"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Remove aggregator watermarks"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -31423,6 +31443,16 @@ msgstr "Assistido no anime"
 #, fuzzy
 msgid "Watching"
 msgstr "Assistindo"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Watermarks"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
