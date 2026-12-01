@@ -78,7 +78,7 @@ internal sealed class OpenVinoTileModel : TileModel
     internal int KeepShapes { get; set; } = 1;
 
     /// <summary>What the GPU worker keeps: a chapter of slices alternates between a few context shapes.</summary>
-    internal const int GpuKeptShapes = 3;
+    internal const int GpuKeptShapes = 5;
 
     /// <summary>Compiles since load.</summary>
     internal override int Compiles => Volatile.Read(ref _compiles);
