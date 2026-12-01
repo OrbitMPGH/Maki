@@ -124,6 +124,33 @@ public class RecapDetectorTests
     }
 
     [Fact]
+    public void New_art_with_stray_matches_before_the_repeated_panels_is_not_a_recap()
+    {
+        var previous = Art(15, 3000);
+        var chapter = Join(
+            Art(16, 200), Snippet(previous, 1300),
+            Art(17, 250), Snippet(previous, 1600),
+            Art(18, 250), Snippet(previous, 1900),
+            Art(19, 250), Rows(previous, 2400, 400), Art(20, 600));
+
+        Assert.Null(RecapDetector.Find(Slice(chapter, 130), Slice(previous, 125)[^20..]));
+    }
+
+    private static byte[] Snippet(byte[] strip, int near)
+    {
+        var rows = strip.Length / W;
+        var start = Enumerable.Range(near, rows - near).First(r => Enumerable.Range(r, 6).All(y => Spread(strip, y) > 20));
+        return Rows(strip, start, 6);
+    }
+
+    private static double Spread(byte[] strip, int row)
+    {
+        var values = strip.AsSpan(row * W, W).ToArray();
+        var mean = values.Average(v => (double)v);
+        return Math.Sqrt(values.Average(v => (v - mean) * (v - mean)));
+    }
+
+    [Fact]
     public void Blank_pages_match_everything_and_prove_nothing()
     {
         var white = new byte[2000 * W];
