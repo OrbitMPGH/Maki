@@ -514,18 +514,6 @@ msgstr "{0, plural, other {#件のネタバレタグ}}"
 msgid "{0, plural, one {# theme right now} other {# themes right now}}"
 msgstr "{0, plural, other {現在のテーマ#件}}"
 
-#. placeholder {0}: current.threads
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "{0, plural, one {# thread, JPEG XL on} other {# threads, JPEG XL on}}"
-msgstr "{0, plural, other {スレッド#、JPEG XL オン}}"
-
-#. placeholder {0}: current.threads
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "{0, plural, one {# thread} other {# threads}}"
-msgstr "{0, plural, other {スレッド#}}"
-
 #. placeholder {0}: f.timedChapters
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -1829,6 +1817,10 @@ msgstr "{downloadedCount}件ダウンロード済み"
 msgid "{downloadedCount} posters downloaded, {failedCount} failed, {thumbnailsClearedCount} cached images cleared"
 msgstr "ポスター{downloadedCount}件をダウンロード、{failedCount}件失敗、キャッシュ画像{thumbnailsClearedCount}件を削除"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{downloadList} downloads now. Nothing is upscaled until a reader turns Enhance on."
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{droppedCount, plural, one {# series dropped} other {# series dropped}}"
@@ -2036,6 +2028,14 @@ msgstr "{gone, plural, other {#件のファイルを削除しました}}"
 #, fuzzy
 msgid "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files to the recycle bin}}"
 msgstr "{gone, plural, other {#件のファイルをごみ箱に移動しました}}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{gpuName} is ready"
+msgstr ""
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -2674,6 +2674,42 @@ msgstr "{name} {year}"
 msgid "{name} already has the most keys it can take"
 msgstr "{name}にはこれ以上キーを追加できません"
 
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: a test run failed."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: a test run took too long. Maki tries again later."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: Intel's GPU runtime does not list it."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: it crashed in a test run."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: it is no longer found."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: its pages did not match the CPU's."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: Maki has no permission to open /dev/dri."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "{name} can't be used: MAKI_UPSCALE_GPU is set to 0."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{name} is available. Run setup again to use it."
+msgstr ""
+
 #: src/components/settings/useIndexerForm.ts
 #, fuzzy
 msgid "{name} is reachable"
@@ -2807,6 +2843,10 @@ msgstr "ディスク上 {onDisk}"
 #, fuzzy
 msgid "{other, plural, one {# completed} other {# completed}}"
 msgstr "{other, plural, other {#件完了}}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{otherName} was also found. Maki never chooses integrated graphics on its own. You can pick it under Advanced."
+msgstr ""
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 #, fuzzy
@@ -2992,6 +3032,10 @@ msgstr "{rating}/10、あなたの評価"
 #, fuzzy
 msgid "{rating}/10, your rating at ch. {chapter}"
 msgstr "{rating}/10、{chapter}章時点のあなたの評価"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{ratio} times as fast as ONNX Runtime on this server."
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -3242,9 +3286,18 @@ msgid "{seconds, plural, one {Every second} other {Every # seconds}}"
 msgstr "{seconds, plural, other {#秒ごと}}"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "{seconds} s"
 msgstr "{seconds} 秒"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{seconds} s a page"
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "{seconds} s per sample page on {device}. Test {name} again"
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -3459,6 +3512,10 @@ msgstr "{similarCount, plural, other {おすすめ#件をすべて表示}}"
 msgid "{siteName} languages"
 msgstr "{siteName}の言語"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{size} download"
+msgstr ""
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "{size}, {percent}"
@@ -3658,6 +3715,10 @@ msgstr "{tierLabel}、{medianWidth}px"
 #, fuzzy
 msgid "{tierLabel}, {width}px"
 msgstr "{tierLabel}、{width}px"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{time} s a page"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -3957,6 +4018,10 @@ msgstr "{unsavedCount, plural, other {このページには保存されていな
 #, fuzzy
 msgid "{unsent, plural, one {# reading position has not reached the server yet and will be lost.} other {# reading positions have not reached the server yet and will be lost.}}"
 msgstr "{unsent, plural, other {サーバーにまだ送信されていない読書位置が#件あり、失われます。}}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "{unusedName} is not used."
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -4468,6 +4533,10 @@ msgstr "クリエイターのページ"
 msgid "A download is writing into this folder."
 msgstr "このフォルダーにダウンロードが書き込み中です。"
 
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "A download of Intel's GPU runtime did not match Intel's checksum. Pages run on the CPU."
+msgstr ""
+
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
 msgid "A field you save is locked, so metadata refreshes leave it alone. It applies to everyone who can see this series."
@@ -4542,6 +4611,18 @@ msgstr "その後、より新しいアップグレードがこのファイルを
 msgid "A notice appears once Maki finds the same credit page or ad in several chapters, in the background search or when a chapter is opened."
 msgstr "同じクレジットページや広告が複数の章で見つかると注記が表示されます。バックグラウンドの検索時や章を開いたときに判定されます。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "A page takes a fraction of a second."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "A page takes about {seconds} s with Maki 2x."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "A page takes one to several seconds."
+msgstr ""
+
 #: src/api/queue.ts
 #, fuzzy
 msgid "A page the source sent is not a readable image"
@@ -4571,6 +4652,10 @@ msgstr "このシリーズの提案はすでに待機中です"
 #, fuzzy
 msgid "a RAR, 7z or tar archive"
 msgstr "RAR、7z、tarのアーカイブ"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "A reader's page always goes first. Measuring pauses while someone reads."
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -4720,6 +4805,10 @@ msgstr "残り約{hourPhrase} {restPhrase}"
 msgid "About {readingTime}"
 msgstr "読書時間：約{readingTime}"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "About {seconds} s a page with Maki 2x."
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "About {seriesLeft} left in the series"
@@ -4739,6 +4828,10 @@ msgstr "シリーズの残り約{timeLeftText}"
 #, fuzzy
 msgid "About {toFinish} to finish"
 msgstr "読み終えるまで約{toFinish}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "About 110 MB from Intel's releases on GitHub."
+msgstr ""
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -5234,6 +5327,8 @@ msgid "Advance to the next chapter at the end"
 msgstr "末尾で次の章へ進む"
 
 #: src/pages/settings/CustomSourceWizard.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Advanced"
 msgstr "詳細"
@@ -5688,6 +5783,14 @@ msgstr "インポートリスト"
 #, fuzzy
 msgid "An incoming webhook from Slack or Mattermost."
 msgstr "Slack または Mattermost からの受信Webhook。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "An Intel driver is already installed, so nothing is downloaded."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "An Intel GPU is in this server but Maki cannot open it. Pass /dev/dri into the container, then run setup again."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6333,6 +6436,7 @@ msgstr "自動タグルール"
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/pages/settings/SystemCards.tsx
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Automatic"
 msgstr "自動"
@@ -6427,6 +6531,7 @@ msgstr "回避"
 #: src/lib/navHistory.tsx
 #: src/pages/reader/TapZoneOverlay.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Back"
 msgstr "戻る"
@@ -6630,6 +6735,7 @@ msgid "Based on your recent activity"
 msgstr "最近のアクティビティに基づく"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Basic"
 msgstr "基本"
@@ -6711,6 +6817,7 @@ msgid "Beside the page"
 msgstr "ページの横"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Best"
 msgstr "最高"
@@ -7042,6 +7149,10 @@ msgstr "進捗をキャッシュ"
 msgid "Cache size (MB)"
 msgstr "キャッシュサイズ（MB）"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Can't be used"
+msgstr ""
+
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
 msgid "Can't import"
@@ -7117,6 +7228,7 @@ msgstr "保存された情報ではサインインできません。"
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Cancel"
 msgstr "キャンセル"
@@ -7870,6 +7982,10 @@ msgstr "確認"
 msgid "Check a series"
 msgstr "シリーズを確認"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Check again"
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -7937,6 +8053,10 @@ msgstr "章が2週間出なければ6時間ごとに確認します。"
 #, fuzzy
 msgid "Checked every 6 hours until it has some release history."
 msgstr "公開履歴が溜まるまでは6時間ごとに確認します。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Checked just now. Nothing changed."
+msgstr ""
 
 #: src/components/releases/outlookText.ts
 #, fuzzy
@@ -8232,6 +8352,8 @@ msgstr "クライアントシークレット"
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Close"
@@ -8423,6 +8545,10 @@ msgstr "コンパクト"
 #, fuzzy
 msgid "Compare"
 msgstr "比較"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Compare its pages with the CPU"
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -8743,6 +8869,10 @@ msgstr "解決した内容で確認に進む"
 #, fuzzy
 msgid "Continue with {displayName}"
 msgstr "{displayName}で続行"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Continue with ONNX Runtime"
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -9281,6 +9411,24 @@ msgstr "Makiが把握していない章を含みます"
 #, fuzzy
 msgid "covers, posters, artwork, thumbnails, rebuild image cache, missing covers, broken cover, clear cache, mediacover"
 msgstr "カバー、ポスター、アートワーク、サムネイル、画像キャッシュ再構築、カバー不足、壊れたカバー、キャッシュ消去、mediacover"
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "CPU"
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "CPU engine"
+msgstr ""
+
+#: src/pages/settings/registry.ts
+msgid "CPU engine for upscaling"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "CPU for now"
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -10063,6 +10211,7 @@ msgid "Details for {sourceName}"
 msgstr "{sourceName}の詳細"
 
 #: src/components/NotificationsSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Device"
 msgstr "デバイス"
@@ -10422,6 +10571,10 @@ msgstr "今すぐソースからダウンロード"
 msgid "Download index"
 msgstr "インデックスをダウンロード"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Download Intel's GPU runtime"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Download it again"
@@ -10490,6 +10643,7 @@ msgstr ""
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/MetadataGatePage.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "Downloaded"
@@ -10558,6 +10712,10 @@ msgstr "章をダウンロード中"
 #, fuzzy
 msgid "Downloading cover"
 msgstr "表紙をダウンロード中"
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Downloading Intel's GPU runtime, {percent}%. Pages run on the CPU until it is ready."
+msgstr ""
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -10648,6 +10806,14 @@ msgstr "ダウンロードは{time}まで一時停止中"
 #, fuzzy
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "ダウンロードはスコアの最も高いソースから試します。優先度は同点のときだけ使われます。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Downloads when you finish"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Downloads when you finish, {size}"
+msgstr ""
 
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
@@ -10750,10 +10916,9 @@ msgstr "選んだ言語ごとに、別々に検索します。"
 msgid "Each Mihon category becomes a tag on the series. Manga in Mihon's Default category get no tag."
 msgstr "Mihonのカテゴリーごとに、シリーズにタグが付きます。Mihonの「Default」カテゴリーの漫画にはタグは付きません。"
 
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "Each page takes several seconds of server CPU, and upscaled pages are kept in a disk cache. Nothing runs until a reader turns Enhance on."
-msgstr "1ページの処理にはサーバーのCPUで数秒かかり、拡大したページはディスクキャッシュに保存されます。リーダーが強化をオンにするまで、何も実行されません。"
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Each page size is checked once."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -11556,6 +11721,7 @@ msgstr "エクスポート"
 #: src/pages/ImportPage.tsx
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Failed"
 msgstr "失敗"
@@ -11649,6 +11815,7 @@ msgid "Failures and slow requests"
 msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Fair"
 msgstr "普通"
@@ -12099,6 +12266,7 @@ msgid "Fine-tune"
 msgstr "微調整"
 
 #: src/components/SetupWizard.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Finish"
 msgstr "終了"
@@ -12435,6 +12603,7 @@ msgstr "進む矢印"
 
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/HealthPage.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Found"
 msgstr "見つかりました"
@@ -12772,6 +12941,7 @@ msgid "Gone from disk"
 msgstr "ディスクからなくなりました"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Good"
 msgstr "良い"
@@ -12796,6 +12966,24 @@ msgstr "良好な品質"
 #, fuzzy
 msgid "Got it"
 msgstr "わかりました"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "GPU upscaling needs an Intel GPU in an x64 server. This server is Arm."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "GPU upscaling runs on Linux servers only."
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "gpu, graphics card, intel arc, openvino, hardware acceleration, device, upscaling speed"
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "gpu, graphics card, intel arc, upscaling, notification"
+msgstr ""
 
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/upgrades/TorrentProposalCard.tsx
@@ -13229,6 +13417,7 @@ msgstr "このインスタンスを共有するためのコントロールを非
 
 #: src/components/pageconversion/labels.ts
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "High"
 msgstr "高"
@@ -13934,6 +14123,10 @@ msgstr "Suwayomiがサブパスで動作している場合は、サブパスも�
 msgid "Included"
 msgstr "同梱"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Included with Maki"
+msgstr ""
+
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Includes subtags"
@@ -14065,11 +14258,19 @@ msgstr "挿入内容"
 msgid "Install"
 msgstr "インストール"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Installed"
+msgstr ""
+
 #. placeholder {0}: origin.version
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Installed from {repositoryName}, version {0}. Saving changes here detaches it, and its updates stop applying."
 msgstr "{repositoryName}からバージョン{0}をインストールしました。ここで変更を保存すると切り離され、その更新は適用されなくなります。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Installed, {size}"
+msgstr ""
 
 #. placeholder {0}: entry.installedVersion
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -14104,6 +14305,59 @@ msgstr "インスタンスの既定に戻すと、各シリーズ個別の選択
 #, fuzzy
 msgid "Integrations"
 msgstr "連携"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Intel GPU"
+msgstr ""
+
+#: src/api/inbox.ts
+#: src/pages/settings/registry.ts
+msgid "Intel GPU found for upscaling"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "Intel graphics card"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "Intel integrated graphics"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Intel's engine. It must be at least 5% faster to be chosen."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Intel's GPU runtime"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "Intel's GPU runtime could not be downloaded. Pages run on the CPU."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Intel's GPU runtime could not be installed"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "Intel's GPU runtime could not be installed: the config folder needs about 700 MB free. Pages run on the CPU."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "Intel's GPU runtime could not be loaded. Pages run on the CPU."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+msgid "Intel's GPU runtime could not be unpacked. Pages run on the CPU."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Intel's GPU runtime is already installed."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Intel's GPU runtime is installed ({size})."
+msgstr ""
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -14150,6 +14404,10 @@ msgstr "発行者URL"
 #, fuzzy
 msgid "It also left your shortlist."
 msgstr "ショートリストからも外れました。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "It is {ratio} times as fast as ONNX Runtime on this server."
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -15610,6 +15868,22 @@ msgstr "Maki {version}"
 msgid "Maki 2x"
 msgstr "Maki 2x"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki 2x on the sample page."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki 2x takes about {seconds} s a page."
+msgstr ""
+
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
 msgid "Maki can only preview pages from CBZ and ZIP files, and could not open this one."
@@ -15681,6 +15955,26 @@ msgstr "Makiは、公開されているアドレスからのみ画像を直接�
 #, fuzzy
 msgid "Maki downloads updates in the background and installs them when you restart it."
 msgstr "Makiはアップデートをバックグラウンドでダウンロードし、再起動時にインストールします。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki finishes measuring when the server is idle and switches engines if OpenVINO is faster."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki finishes measuring when the server is idle."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki finishes testing {gpuName} in the background and switches to it then."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki finishes testing it in the background and switches to it then."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki found an Intel GPU but cannot open it. Pass /dev/dri into the container."
+msgstr ""
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -15754,10 +16048,30 @@ msgstr "Makiは新しい章のソースの確認を止め、このシリーズ�
 msgid "Maki stops reading {name}. Export it first if you may want it back."
 msgstr "Makiは{name}の読み取りを止めます。後で戻したい場合は、先にエクスポートしてください。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki uses ONNX Runtime"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki uses ONNX Runtime for now"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Maki uses OpenVINO"
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page."
 msgstr "Makiはこのサイトでシリーズを自動では見つけられません。各シリーズは、シリーズページにアドレスを貼り付けてリンクします。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "MAKI_UPSCALE_ENGINE is set to onnxruntime, which keeps pages off the GPU."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "MAKI_UPSCALE_GPU is set to 0."
+msgstr ""
 
 #: src/pages/reader/enhanceMethods.ts
 #, fuzzy
@@ -16004,6 +16318,7 @@ msgstr "傑作"
 #: src/components/import/MihonReview.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/ImportPage.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Match"
 msgstr "照合"
@@ -16147,14 +16462,24 @@ msgid "Maximum score loss for a higher tier"
 msgstr "上位ティアで許容する最大スコア低下"
 
 #: src/components/SourceMappingsSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Measure"
 msgstr "測定"
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measure again"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Measure sources when a series is added"
 msgstr "シリーズ追加時にソースを測定する"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measured"
+msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -16171,10 +16496,34 @@ msgstr "測定した品質"
 msgid "Measuring {done}/{planned}"
 msgstr "測定中 {done}/{planned}"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring failed"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring pending"
+msgstr ""
+
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
 msgid "Measuring progress"
 msgstr "進捗を計測中"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring this server"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring took too long. You can try again or continue with ONNX Runtime."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Measuring which engine is faster on this server."
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -16440,6 +16789,10 @@ msgstr "モデルのダウンロードの進捗"
 #, fuzzy
 msgid "Model switch: {modelSwitchError}"
 msgstr "モデル切り替え：{modelSwitchError}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Models"
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -16988,6 +17341,10 @@ msgstr "FlareSolverrが必要"
 msgid "Needs HTTPS or localhost."
 msgstr "HTTPSまたはlocalhostが必要です。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Needs Intel's GPU runtime: about a 110 MB download from Intel's releases on GitHub, 430 MB on disk."
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Needs read tracking: use the reader or connect Kavita."
@@ -17304,6 +17661,10 @@ msgstr "新しいリリース順"
 #, fuzzy
 msgid "Newly enabled sources join at the bottom."
 msgstr "新たに有効にしたソースはリストの末尾に追加されます。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Next"
+msgstr ""
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -17682,6 +18043,10 @@ msgstr "インデクサーが設定されていません"
 #, fuzzy
 msgid "No indexers configured in {backendName}."
 msgstr "{backendName}にインデクサーが設定されていません。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "No Intel GPU was found. If this server has one, pass /dev/dri into the container and check again."
+msgstr ""
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/pages/reader/ShortcutSheet.tsx
@@ -18284,6 +18649,10 @@ msgstr "{names}を除く"
 msgid "Not a valid creator name"
 msgstr "有効な作者名ではありません"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Not accessible"
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "not an image"
@@ -18305,6 +18674,7 @@ msgid "Not analyzed"
 msgstr "未分析"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Not available"
 msgstr "利用できません"
@@ -18420,6 +18790,7 @@ msgid "Not for me"
 msgstr "自分には合わない"
 
 #: src/components/import/MihonReview.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Not found"
 msgstr "見つかりません"
@@ -18486,6 +18857,14 @@ msgstr "一覧にない項目："
 #, fuzzy
 msgid "Not matched or ignored"
 msgstr "未一致または無視"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Not measured on this server yet. {name} is available and setup can test it."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Not measured on this server yet. Setup checks whether another engine is faster here."
+msgstr ""
 
 #: src/api/upgrades.ts
 #: src/components/pageconversion/ComparePicker.tsx
@@ -18732,6 +19111,10 @@ msgctxt "series"
 msgid "Nothing archived"
 msgstr "アーカイブはありません"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Nothing changes until the last step."
+msgstr ""
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Nothing close enough. Try describing it differently, or use fewer words."
@@ -18859,6 +19242,10 @@ msgstr "この端末にはまだ何も保存されていません。オンライ
 msgid "Nothing is sent to it any more. This can't be undone."
 msgstr "それ以降は何も送信されません。この操作は元に戻せません。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Nothing is upscaled until a reader turns Enhance on."
+msgstr ""
+
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
 msgid "Nothing is wanted, so Downloads counts against every listed chapter."
@@ -18979,6 +19366,14 @@ msgstr "ダウンロードするものはありません"
 #, fuzzy
 msgid "Nothing to download in {name}"
 msgstr "{name}にダウンロードするものはありません"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Nothing to download."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Nothing to download. Maki times two engines, ONNX Runtime and OpenVINO, and keeps the faster one."
+msgstr ""
 
 #: src/components/ImportReviewModal.tsx
 #: src/components/RatingImportModal.tsx
@@ -19445,6 +19840,10 @@ msgstr "この端末"
 msgid "On this device, even when Maki is closed."
 msgstr "Makiを閉じていても、このデバイスに届きます。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "On Unraid, install the Intel GPU TOP plugin first."
+msgstr ""
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "On your shelf, not used for ranking"
@@ -19454,6 +19853,10 @@ msgstr "棚にありますが、ランキングには使われません"
 #, fuzzy
 msgid "On your shortlist"
 msgstr "ショートリストに入っています"
+
+#: src/api/inbox.ts
+msgid "Once for each Intel GPU that server upscaling's setup did not use."
+msgstr ""
 
 #: src/components/settings/RatingsSection.tsx
 #, fuzzy
@@ -19637,6 +20040,10 @@ msgstr "MakiがTLSの背後に置かれてから、これをオンにしてく�
 msgid "Only where it is central"
 msgstr "主題として扱われている場合のみ"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Only where the container may use every core."
+msgstr ""
+
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
 msgid "Only while you're partway through the series and haven't marked it finished."
@@ -19651,6 +20058,14 @@ msgstr "自分だけ"
 #, fuzzy
 msgid "Only you can see this"
 msgstr "これはあなただけに表示されます"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "ONNX Runtime could not be timed on this server. You can try again or continue with ONNX Runtime."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "ONNX Runtime for now"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #: src/pages/settings/registry.ts
@@ -19839,6 +20254,23 @@ msgstr "既定で開く"
 #, fuzzy
 msgid "Opens in every reader Maki works with."
 msgstr "Makiが対応するすべてのリーダーで開けます。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "OpenVINO failed its test on this server."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "OpenVINO measured {ratio} times as fast as ONNX Runtime on this server."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "OpenVINO was not faster on this server."
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "openvino, onnx runtime, cpu engine, upscaling speed, calibration"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20223,6 +20655,10 @@ msgstr "同時にデコードするページ数"
 msgid "Pages matched"
 msgstr "一致したページ"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Pages run on the CPU for now"
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Pages section"
@@ -20277,6 +20713,10 @@ msgstr "解析済み"
 #, fuzzy
 msgid "Partial"
 msgstr "一部"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Passed"
+msgstr ""
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -20419,6 +20859,7 @@ msgstr "このシリーズを一時停止"
 #: src/pages/ActivityPage.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/IntegrationCards.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Paused"
 msgstr "一時停止"
@@ -20432,6 +20873,10 @@ msgstr "ページ変換がオフになったため一時停止しました。"
 #, fuzzy
 msgid "Paused because the settings changed. Restart the pass to use them."
 msgstr "設定が変わったため一時停止しました。新しい設定を使うには、処理を再開してください。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Paused while someone is reading"
+msgstr ""
 
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -20933,11 +21378,6 @@ msgstr "{sourceName}の優先度"
 msgid "Private"
 msgstr "非公開"
 
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "Processing"
-msgstr "処理中"
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Processor"
@@ -21151,6 +21591,7 @@ msgstr "新しいシリーズを自動照合するときに使うグローバル
 #: src/components/SeriesFilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Quality"
 msgstr "品質"
@@ -21191,6 +21632,10 @@ msgstr "品質プロファイル：インスタンスの既定"
 #, fuzzy
 msgid "Quality profiles"
 msgstr "品質プロファイル"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Quality: {word}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteDrift.tsx
 #, fuzzy
@@ -21950,6 +22395,10 @@ msgstr "インポートの準備完了"
 msgid "Ready to read"
 msgstr "読める状態"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Ready to turn on"
+msgstr ""
+
 #: src/pages/reader/enhanceMethods.ts
 #, fuzzy
 msgid "Real-ESRGAN"
@@ -22105,6 +22554,7 @@ msgstr "取り入れたおすすめ"
 #: src/components/pageconversion/TargetSheet.tsx
 #: src/pages/DiscoverPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Recommended"
 msgstr "推薦"
@@ -22487,6 +22937,7 @@ msgstr "削除待ち"
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Remove"
 msgstr "削除"
@@ -23911,6 +24362,16 @@ msgstr "今すぐ実行"
 msgid "Run now: {label}"
 msgstr ""
 
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Run setup"
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Run setup again"
+msgstr ""
+
 #: src/pages/SettingsPage.tsx
 #, fuzzy
 msgid "Run setup guide"
@@ -23936,6 +24397,31 @@ msgstr "遅延中"
 #, fuzzy
 msgid "Running now"
 msgstr "実行中"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Runs in a separate process, so a driver crash cannot stop Maki."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Runs on"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Runs on {name}"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Runs on the CPU until {name} is tested"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Runs on the CPU with ONNX Runtime"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Runs on the CPU with OpenVINO"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -24045,6 +24531,7 @@ msgstr "リンクされたすべてのソースから、数ページを取得し
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Save"
 msgstr "保存"
@@ -24147,6 +24634,10 @@ msgid "Save rule"
 msgstr "ルールを保存"
 
 #: src/pages/settings/UpscalingSection.tsx
+msgid "Save the card to apply your changes."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Save the card to apply your picks."
 msgstr "設定を反映するには、カードを保存してください。"
@@ -24160,6 +24651,10 @@ msgstr "このフィルターを保存…"
 #, fuzzy
 msgid "Save this filter"
 msgstr "このフィルターを保存"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Save this setup?"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -24198,6 +24693,7 @@ msgstr "復旧コードを保存"
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Saved"
 msgstr "保存済み"
@@ -25407,6 +25903,10 @@ msgstr "サーバー側の方式は、管理者が有効にしている場合に
 msgid "Server upscaling"
 msgstr "サーバーでの拡大処理"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Server upscaling is on"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Server URL"
@@ -25451,6 +25951,10 @@ msgstr "手動で設定。"
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "手動で設定。メタデータの更新では変更されません。"
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Set by MAKI_UPSCALE_ENGINE."
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -25514,6 +26018,10 @@ msgstr "設定で構成"
 msgid "Set up quality profiles"
 msgstr "品質プロファイルを設定"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Set up server upscaling"
+msgstr ""
+
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
 msgid "Set up the Kavita connection above to pick libraries."
@@ -25533,6 +26041,10 @@ msgstr "トラッカーを設定"
 #, fuzzy
 msgid "Sets the targets for files no rule covers."
 msgstr "どのルールにも当てはまらないファイルの変換先を設定します。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Setting up {gpuName}"
+msgstr ""
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/nav.ts
@@ -25567,15 +26079,28 @@ msgstr "設定は記録されていません"
 msgid "Setup"
 msgstr "セットアップ"
 
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Setup chooses these. A value set here stays until you change it or run setup again."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Setup guide"
 msgstr "セットアップガイド"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Setup not run"
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Setup steps"
 msgstr "セットアップ手順"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "setup, wizard, gpu, cpu, measure, benchmark, openvino, upscaling speed"
+msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -25603,6 +26128,10 @@ msgstr "共有"
 #, fuzzy
 msgid "Shares a file with another chapter"
 msgstr "別の章とファイルを共有しています"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Shares memory with the CPU. Maki never chooses integrated graphics on its own."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -26745,6 +27274,10 @@ msgstr "{label}を開始"
 msgid "Started {time}"
 msgstr "{time}に開始"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Starting"
+msgstr ""
+
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "Starting the estimate"
@@ -26845,6 +27378,7 @@ msgid "Step {stepNumber} of {stepTotal}"
 msgstr "{stepTotal}段階中{stepNumber}段階目"
 
 #: src/pages/settings/CustomSourceWizard.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Steps"
 msgstr "手順"
@@ -27042,6 +27576,10 @@ msgstr "希望する章をオンにしてください。それらはシリーズ
 #, fuzzy
 msgid "Switch reading direction"
 msgstr "読み方向を切り替え"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Switches to {gpuName} once Maki has finished testing it."
+msgstr ""
 
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
@@ -27310,6 +27848,10 @@ msgstr "既定値に関係なく、すべての新しい章を知らせます。
 msgid "Test"
 msgstr "テスト"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Test {gpuName}"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Test failed"
@@ -27324,6 +27866,10 @@ msgstr "テスト通知を送信しました"
 #, fuzzy
 msgid "Test notification sent."
 msgstr "テスト通知を送信しました。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Test pending"
+msgstr ""
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -27532,6 +28078,10 @@ msgstr "{sourceName}の章は他のソースの版よりずっと短く、プレ
 msgid "The chapters stay in the list with their read history, and Maki won't download them again unless you ask."
 msgstr "章は既読履歴とともに一覧に残り、依頼されない限りMakiは再度ダウンロードしません。"
 
+#: src/pages/settings/UpscalingSection.tsx
+msgid "The chosen GPU was not found, so pages run on the CPU."
+msgstr ""
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "The counts could not be loaded. The rules still save as you wrote them."
@@ -27541,6 +28091,22 @@ msgstr "件数を読み込めませんでした。ルールは入力どおりに
 #, fuzzy
 msgid "The cover and title always show."
 msgstr "カバーとタイトルは常に表示されます。"
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "the CPU"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The CPU stays almost idle, so the rest of the server is not slowed."
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The CPU takes over whenever the GPU cannot be used."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "the CPU with OpenVINO"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -27607,6 +28173,10 @@ msgstr "ダウンロードはまだ開始されていません。"
 #, fuzzy
 msgid "The download is no longer in the download client"
 msgstr "ダウンロードはダウンロードクライアントにもうありません"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The engine Maki has always used."
+msgstr ""
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -27699,6 +28269,10 @@ msgstr "{title}の最初の章を読めます。"
 msgid "The first page image did not load: {0}"
 msgstr "最初のページ画像を読み込めませんでした：{0}"
 
+#: src/pages/settings/UpscalingSection.tsx
+msgid "The first use downloads Intel's GPU runtime, about 110 MB."
+msgstr ""
+
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
 msgid "The folder and every file already match the current naming formats."
@@ -27708,6 +28282,10 @@ msgstr "フォルダーとすべてのファイルはすでに現在の名前付
 #, fuzzy
 msgid "The folder will be renamed"
 msgstr "フォルダーの名前が変更されます"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The GPU test failed"
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -27801,6 +28379,7 @@ msgid "The local MangaBaka database is still downloading. Setup finishes once it
 msgstr "ローカルのMangaBakaデータベースはまだダウンロード中です。入ると設定が完了します。"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "The models are third-party files under their own licences. The non-commercial ones bind anyone who receives them."
 msgstr "モデルは、それぞれのライセンスが適用されるサードパーティ製のファイルです。非商用向けのモデルは、受け取ったすべての人がその条件に従う必要があります。"
@@ -28262,6 +28841,10 @@ msgstr "アップグレードスキャンを実行できませんでした。詳
 msgid "The upgrade scan was stopped."
 msgstr "アップグレードのスキャンが停止されました。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "The upscaling settings were saved while measuring. Try again to measure with them."
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Their folders have comics that are not linked yet. Importing links them into the existing series."
@@ -28344,6 +28927,7 @@ msgid "They will no longer be able to sign in. This can't be undone."
 msgstr "このユーザーはサインインできなくなります。この操作は取り消せません。"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Third-party notices"
 msgstr "サードパーティの告知"
@@ -28393,6 +28977,10 @@ msgstr "これが管理者アカウントになります。既存のライブラ
 #, fuzzy
 msgid "This browser does not support push notifications."
 msgstr "このブラウザーはプッシュ通知に対応していません。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "This build of Maki has no OpenVINO, which GPU upscaling needs."
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -28705,6 +29293,10 @@ msgstr "そのシリーズはすでに照合中です。"
 msgid "Threads"
 msgstr "スレッド数"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Threads, the engine and the device can be changed by hand later under Advanced."
+msgstr ""
+
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
 msgid "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
@@ -28766,6 +29358,10 @@ msgstr "高評価。このタイトルはおすすめの傾向に反映され、
 msgid "Thumbs, hide or dismiss a recommendation and it shows up here."
 msgstr "おすすめを評価・非表示・見送りするとここに表示されます。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Tick at least one model."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Tick the box to continue"
@@ -28796,6 +29392,10 @@ msgstr "ティアの順序"
 msgid "Time"
 msgstr "時間"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Time a page"
+msgstr ""
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Time between requests (ms)"
@@ -28810,6 +29410,18 @@ msgstr "残り時間"
 #, fuzzy
 msgid "Time limit per chapter"
 msgstr "章ごとの時間制限"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Time ONNX Runtime"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Time OpenVINO"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Time OpenVINO pinned to cores"
+msgstr ""
 
 #: src/components/series/SeriesReadingPanel.tsx
 #, fuzzy
@@ -29242,6 +29854,8 @@ msgstr "短い、または別のクエリを試してください。"
 #: src/pages/reader/ContinuousView.tsx
 #: src/pages/reader/PagedView.tsx
 #: src/pages/reader/ReaderPage.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -29309,10 +29923,18 @@ msgstr "これを使うには「好み」タブでアニメシグナルを有効
 msgid "Turn on the OPDS catalogue first. KOReader signs in with its token."
 msgstr "先にOPDSカタログをオンにしてください。KOReaderはそのトークンでサインインします。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Turn on upscaling"
+msgstr ""
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Turn sections back on in the layout editor, or switch Home off in Settings."
 msgstr "レイアウトエディターでセクションを再度オンにするか、設定でホームをオフにしてください。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Turned off"
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -29328,6 +29950,10 @@ msgstr "埋め込みをオフにしています…"
 #, fuzzy
 msgid "Turning pages"
 msgstr "ページめくり"
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Turning this on opens a short setup that finds the fastest way to upscale on this server. Nothing runs until a reader turns Enhance on."
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -30050,6 +30676,10 @@ msgid "Upscaled page shown"
 msgstr "拡大したページを表示中"
 
 #: src/pages/settings/UpscalingSection.tsx
+msgid "Upscaled pages are kept in a disk cache. Nothing runs until a reader turns Enhance on."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "誰も読んでいない間に、「読書中」に設定されたシリーズの次の章をアップスケールします。対象は強化を「常に」にし、サーバーのモデルを設定したシリーズだけです。「自動」は対象外です。"
@@ -30059,10 +30689,18 @@ msgstr "誰も読んでいない間に、「読書中」に設定されたシリ
 msgid "Upscaling"
 msgstr "アップスケール中"
 
+#: src/pages/settings/registry.ts
+msgid "Upscaling device"
+msgstr ""
+
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Upscaling models"
 msgstr "高解像度化モデル"
+
+#: src/pages/settings/registry.ts
+msgid "Upscaling setup"
+msgstr ""
 
 #: src/pages/reader/ServerEnhanceStatus.tsx
 #, fuzzy
@@ -30132,6 +30770,10 @@ msgstr "章またはシリーズで「オフライン用に保存」を使って
 #, fuzzy
 msgid "Use the bookmark on any cover in Discover, or Shortlist on its card, to keep a title here without adding it."
 msgstr "「見つける」の任意のカバーのブックマーク、またはカードのショートリストを使うと、追加せずにタイトルをここに残せます。"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Use the CPU instead"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -30263,6 +30905,10 @@ msgstr "約150 MBのRAMを使用します。"
 msgid "Uses about 150 MB of RAM. Needs the local MangaBaka database above."
 msgstr "約150 MBのメモリを使います。上のローカルのMangaBakaデータベースが必要です。"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Uses the CPU threads you allow while a page runs."
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "Uses the sources of the extensions installed in Suwayomi."
@@ -30272,6 +30918,14 @@ msgstr "Suwayomiにインストールされている拡張機能のソースを�
 #, fuzzy
 msgid "Uses volume or chapter words from a language that is off in Settings > Library > File name parsing"
 msgstr "設定 > ライブラリ > ファイル名の解析でオフになっている言語の、巻や章を表す語を使用しています"
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Using ONNX Runtime for {models}."
+msgstr ""
+
+#: src/pages/settings/UpscalingSection.tsx
+msgid "Using OpenVINO for {models}."
+msgstr ""
 
 #. placeholder {0}: formatReadingTime(usual)
 #: src/components/series/SeriesReadingPanel.tsx
@@ -30949,6 +31603,10 @@ msgstr "どこで読みますか?"
 msgid "Where it appears"
 msgstr "表示される場所"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Where should pages be upscaled?"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
@@ -31003,6 +31661,10 @@ msgstr "ソースに複数のグループがある場合、Makiがどのグル�
 #, fuzzy
 msgid "Which list holds this series' chapters?"
 msgstr "このシリーズの章はどの一覧にありますか？"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Which models can readers pick?"
+msgstr ""
 
 #: src/components/notes/NotesPanel.tsx
 #, fuzzy

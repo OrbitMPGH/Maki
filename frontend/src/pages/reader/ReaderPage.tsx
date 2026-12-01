@@ -44,6 +44,7 @@ import ReaderToolbar from './ReaderToolbar'
 import { OVERLAY_Z } from './ReaderSettings'
 import { probeWebtoon } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
+import { effectiveEnhanceMethod } from './enhanceMethods'
 import { usePageUrls, usePreload, useWarmChapter } from './usePageUrls'
 import { useReaderProgress } from './useReaderProgress'
 import { adjacentBookmark } from './bookmarkSteps'
@@ -386,8 +387,9 @@ export default function ReaderPage() {
     notifications.hide('reader-enhance')
     notifications.show({ id: 'reader-enhance', message, autoClose: 1500 })
   }
+  const enhanceMethod = effectiveEnhanceMethod(prefs, current?.enhanceServer?.default)
   const serverModel = current
-    ? serverModelFor(enhance, prefs.enhanceMethod, current.enhanceServer, offline || manifestServedOffline(chapterId))
+    ? serverModelFor(enhance, enhanceMethod, current.enhanceServer, offline || manifestServedOffline(chapterId))
     : null
   // The strip sizes its own range from the pages' pixels, so the server follows it there.
   const [stripRange, setStripRange] = useState<{ pages: number[]; beyond: number }>({ pages: [], beyond: 0 })
@@ -1490,7 +1492,7 @@ export default function ReaderPage() {
               gap={prefs.pageGap}
               label={serverChapterLabel(manifest.label)}
               enhance={enhance}
-              enhanceMethod={prefs.enhanceMethod}
+              enhanceMethod={enhanceMethod}
               enhanceFallback={prefs.enhanceFallback}
               server={server}
               onStretched={onStretched}
@@ -1520,7 +1522,7 @@ export default function ReaderPage() {
               splitWide={mode === 'paged' ? prefs.splitWide : 'off'}
               half={half}
               enhance={enhance}
-              enhanceMethod={prefs.enhanceMethod}
+              enhanceMethod={enhanceMethod}
               enhanceFallback={prefs.enhanceFallback}
               server={server}
               preload={preloadPages}
@@ -1531,7 +1533,7 @@ export default function ReaderPage() {
       )}
       <ServerEnhanceStatus
         phase={enhancePhase}
-        method={prefs.enhanceMethod}
+        method={enhanceMethod}
         style={prefs.enhanceProgress}
         chrome={chrome}
         rtl={prefs.direction === 'rtl'}

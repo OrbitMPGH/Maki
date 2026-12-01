@@ -54,6 +54,8 @@ export interface ReaderPrefs {
   enhance: ReaderEnhance
   /** Browser shader preset (`a4k-*`) or a model on the server (`server:*`). */
   enhanceMethod: EnhanceMethod
+  /** Whether the reader picked `enhanceMethod` themselves; until they do they get the server's default model. */
+  enhanceMethodPicked?: boolean
   /** The browser preset a server method shows until its upscale is ready, or `off` for the plain page. */
   enhanceFallback: EnhanceFallback
   /** Chapters whose file has one of these quality tiers are never enhanced. */
