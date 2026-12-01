@@ -1762,11 +1762,25 @@ function CheckGroup({
       </Button>
     </div>
   )
+  const sources =
+    type === SOURCE_CHECK
+      ? checks.filter((c) => ISSUE.includes(c.status)).map((c) => c.id.slice(SOURCE_CHECK.length))
+      : []
   const actions = (
     <div className="health-check-actions">
+      {sources.length > 0 && (
+        <Button
+          size="xs"
+          variant={actionVariant(variant, primary, 0)}
+          leftSection={<IconRefresh size={16} />}
+          onClick={() => run('/sources/refresh', { names: sources })}
+        >
+          <Trans>Refresh all</Trans>
+        </Button>
+      )}
       <Button
         size="xs"
-        variant={actionVariant(variant, primary, 0)}
+        variant={actionVariant(variant, primary, sources.length > 0 ? 1 : 0)}
         onClick={() =>
           run('/checks/acknowledge/bulk', {
             ids: (unsettled.length > 0 ? unsettled : checks).map((c) => c.id),
@@ -1889,7 +1903,7 @@ function CheckRow({
           onClick={() => run(`/sources/${source}/refresh`)}
         >
           {!failures.data?.refreshing ? (
-            <Trans>Refresh all</Trans>
+            <Trans>Refresh</Trans>
           ) : total > 0 ? (
             <Trans>
               Refreshing {done} of {total}

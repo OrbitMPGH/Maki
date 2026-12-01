@@ -18572,6 +18572,7 @@ msgstr "Reduce transparency"
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 msgid "Refresh"
 msgstr "Refresh"
