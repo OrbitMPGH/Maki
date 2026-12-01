@@ -153,7 +153,7 @@ export async function pageUrl(chapterId: number, page: number, thumb = false, ve
  * `UpscaleCache.Generation` on the server. The enhanced page is kept as immutable, so a pipeline change
  * only reaches a browser that already has the page when its URL changes. Raise the two together.
  */
-const ENHANCE_GENERATION = 'g7'
+const ENHANCE_GENERATION = 'g8'
 
 void jpegXlSupported()
 

@@ -93,6 +93,36 @@ public class UpscalePixelsTests
     }
 
     [Fact]
+    public void A_faint_dark_brown_area_is_colour()
+    {
+        var rgb = GreyPage();
+        for (var y = 600; y < 800; y++)
+        for (var x = 200; x < 700; x++)
+        {
+            var o = (y * Width + x) * 3;
+            (rgb[o], rgb[o + 1], rgb[o + 2]) = ((byte)97, (byte)83, (byte)84);
+        }
+
+        Assert.False(UpscalePixels.IsGreyscale(rgb));
+    }
+
+    [Fact]
+    public void Faint_tints_in_every_direction_are_still_grey()
+    {
+        var rgb = GreyPage();
+        var seed = 777u;
+        for (var y = 600; y < 800; y++)
+        for (var x = 200; x < 700; x++)
+        {
+            seed = seed * 1664525 + 1013904223;
+            var o = (y * Width + x) * 3 + (int)(seed >> 30) % 3;
+            rgb[o] = (byte)Math.Min(255, rgb[o] + 12);
+        }
+
+        Assert.True(UpscalePixels.IsGreyscale(rgb));
+    }
+
+    [Fact]
     public void A_model_tint_on_grey_is_dropped_and_its_brightness_kept()
     {
         byte[] source = [100, 100, 100, 30, 30, 30];
