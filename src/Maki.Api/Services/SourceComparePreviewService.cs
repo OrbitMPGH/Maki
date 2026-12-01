@@ -19,7 +19,9 @@ public record SourceCompareCandidate(int MappingId, string SourceName, string So
 /// not allowed to open. The image is still shown; only its caption is thinner.
 /// </summary>
 /// <param name="Format">jpg, png, webp and so on; null when the page could not be decoded.</param>
-public record ComparePage(string Url, int? Width, int? Height, long Bytes, string? Format = null);
+/// <param name="Falloff">The page's <see cref="UpscaleDetector"/> reading; null when it could not be taken. Not sent to the client.</param>
+public record ComparePage(string Url, int? Width, int? Height, long Bytes, string? Format = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] double? Falloff = null);
 
 public record ComparePanel(
     int MappingId,
@@ -426,6 +428,7 @@ public sealed class SourceComparePreviewService(
                 int? height = null;
                 string? format = null;
                 ulong? hash = null;
+                double? falloff = null;
                 try
                 {
                     ct.ThrowIfCancellationRequested();
@@ -434,6 +437,7 @@ public sealed class SourceComparePreviewService(
                     height = info.Height;
                     format = ChapterFileMeasurer.FormatName(info.Format);
                     hash = PerceptualHash.OfFile(files[i]);
+                    falloff = UpscaleDetector.Analyse(await File.ReadAllBytesAsync(files[i], ct));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -445,7 +449,8 @@ public sealed class SourceComparePreviewService(
                     width,
                     height,
                     new FileInfo(files[i]).Length,
-                    format));
+                    format,
+                    falloff));
                 hashes.Add(hash);
             }
 

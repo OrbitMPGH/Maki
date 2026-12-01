@@ -105,6 +105,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.Equal(UpgradeWorld.Official, file.SourceName);
         Assert.Equal("o1", file.SourceChapterId);
         Assert.Equal(160, file.MedianWidth);
+        Assert.Equal(UpscaleDetector.Native, file.UpscaleFactor);
         Assert.Equal(new FileInfo(_path).Length, file.Size);
         Assert.NotNull(file.ReplacedAtUtc);
         Assert.Equal(dateAdded, file.DateAdded);

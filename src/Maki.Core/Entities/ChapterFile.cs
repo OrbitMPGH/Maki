@@ -59,6 +59,14 @@ public class ChapterFile
     public int? MedianHeight { get; set; }
     public string? ImageFormat { get; set; }
 
+    /// <summary>
+    /// How much the pages were enlarged before they reached Maki, from <c>UpscaleDetector</c>: 1 for
+    /// a native copy, 2 for an upscaled one. Null means never checked. Quality scoring takes resolution
+    /// points from <see cref="MedianWidth"/> divided by this, so an upscaled copy is scored at the width
+    /// it was made from.
+    /// </summary>
+    public double? UpscaleFactor { get; set; }
+
     /// <summary>When this file was last measured. Null means never measured.</summary>
     public DateTime? MeasuredAtUtc { get; set; }
 

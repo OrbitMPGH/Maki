@@ -53,6 +53,36 @@ public class SourceCompareQualityTests : IDisposable
     }
 
     [Fact]
+    public async Task Upscaled_pages_are_scored_at_the_width_they_were_made_from()
+    {
+        _world.Seed(p => p.ResolutionWeight = 10);
+        _world.Chapter(1);
+        var soft = UpscaleDetector.FalloffThreshold / 2;
+        var snapshot = Snapshot();
+        snapshot = snapshot with
+        {
+            Panels =
+            [
+                snapshot.Panels[0] with
+                {
+                    Pages = [new ComparePage("a", 1600, 2400, 10, "jpg", soft), null, new ComparePage("b", 1600, 2400, 10, "jpg", soft)]
+                },
+                snapshot.Panels[1]
+            ]
+        };
+
+        var official = (await FillAsync(snapshot)).Panels[0].Quality!;
+        var plain = (await FillAsync(Snapshot())).Panels[0].Quality!;
+
+        Assert.Equal(800, official.UpscaledFromWidth);
+        Assert.Equal(1600, official.MedianWidth);
+        Assert.Equal(official.CurrentResolutionPoints, official.ResolutionPoints);
+        Assert.True(official.ResolutionPoints < plain.ResolutionPoints);
+        Assert.Null(plain.UpscaledFromWidth);
+        Assert.Null(official.CurrentUpscaledFromWidth);
+    }
+
+    [Fact]
     public async Task A_panel_that_would_not_win_carries_the_reason()
     {
         _world.Seed();

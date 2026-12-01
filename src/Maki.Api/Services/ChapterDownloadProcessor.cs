@@ -462,7 +462,7 @@ public class ChapterDownloadProcessor(
 
             await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
                 chapterFile.PageCount, chapterFile.MedianWidth, chapterFile.MedianHeight, chapterFile.QualitySize,
-                chapterFile.QualityImageFormat, DateTime.UtcNow, CancellationToken.None);
+                chapterFile.QualityImageFormat, DateTime.UtcNow, CancellationToken.None, chapterFile.UpscaleFactor);
 
             // Only a chapter the library didn't already have counts. A re-download replaces bytes
             // at a path that was already there, so recording it again inflates the instance's
@@ -766,7 +766,8 @@ public class ChapterDownloadProcessor(
 
         // Reading every page of the packaged archive is the slow part and touches nothing the lock
         // protects, so it happens before the lock is taken. The target is judged again under it.
-        var measurement = ChapterFileMeasurer.MeasureArchive(tmpCbz, 0, ct);
+        var measurement = ChapterFileMeasurer.MeasureArchive(tmpCbz, 0, ct, checkUpscale: true);
+        var upscaleFactor = measurement.UpscaleFactor ?? UpscaleDetector.Native;
         var size = new FileInfo(tmpCbz).Length;
         var queueConversion = await ConversionOnAsync(ct);
 
@@ -815,7 +816,7 @@ public class ChapterDownloadProcessor(
 
         await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
             measurement.PageCount, measurement.MedianWidth, measurement.MedianHeight, size, measurement.ImageFormat,
-            DateTime.UtcNow, ct);
+            DateTime.UtcNow, ct, upscaleFactor);
         var group = await db.ChapterSourceLinks
             .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
             .Select(l => l.Group)
@@ -833,7 +834,7 @@ public class ChapterDownloadProcessor(
             before = evaluator?.Evaluate(current, chapter.Language)?.Score;
             candidate = evaluator?.Score(evaluator.CandidateFor(mapping.SourceName, group, fileName,
                 measurement.PageCount, measurement.MedianWidth, measurement.ImageFormat, size, chapter.Language,
-                measurement.MedianHeight));
+                measurement.MedianHeight, upscaleFactor));
             tier = candidate?.Tier ?? tier;
             reason = ForcedGuard(info, current, shared, measurement, evaluator?.Profile.PageTolerancePercent ?? 10);
         }
@@ -842,7 +843,7 @@ public class ChapterDownloadProcessor(
             before = evaluated.Score;
             candidate = evaluator.Score(evaluator.CandidateFor(mapping.SourceName, group, fileName,
                 measurement.PageCount, measurement.MedianWidth, measurement.ImageFormat, size, chapter.Language,
-                measurement.MedianHeight));
+                measurement.MedianHeight, upscaleFactor));
             tier = candidate.Tier;
             reason = QualityScorer.IsUpgrade(evaluator.Profile, before, current.PageCount, current.Trusted, candidate,
                 measurement.MedianWidth, measurement.PageCount)
@@ -866,6 +867,7 @@ public class ChapterDownloadProcessor(
             PageCount = measurement.PageCount,
             MedianWidth = measurement.MedianWidth,
             MedianHeight = measurement.MedianHeight,
+            UpscaleFactor = upscaleFactor,
             ImageFormat = measurement.ImageFormat,
             SizeBytes = size,
             Score = candidate?.Score ?? 0
@@ -940,6 +942,7 @@ public class ChapterDownloadProcessor(
         current.MedianWidth = measurement.MedianWidth;
         current.MedianHeight = measurement.MedianHeight;
         current.ImageFormat = measurement.ImageFormat;
+        current.UpscaleFactor = upscaleFactor;
         current.ResetConversion();
         current.ConversionQueuedAtUtc = queueConversion ? now : null;
         current.MeasuredAtUtc = now;

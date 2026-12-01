@@ -46,8 +46,19 @@ public static class MeasuredQuality
             ? size * 8.0 / pages / ((double)width * height) * FormatEfficiency(c.ImageFormat)
             : c.EstimatedBitsPerPixel;
 
-    public static double? ResolutionUnits(QualityCandidate c) =>
+    /// <summary>
+    /// <see cref="QualityCandidate.MedianWidth"/>, or the width an upscaled copy was enlarged from,
+    /// since the extra pixels carry no detail the original lacked. Bits per pixel still use the stored width.
+    /// </summary>
+    public static int? EffectiveWidth(QualityCandidate c) =>
         c.MedianWidth is > 0 and var width
+            ? IsUpscaled(c) ? (int)Math.Round(width / c.UpscaleFactor!.Value) : width
+            : null;
+
+    public static bool IsUpscaled(QualityCandidate c) => c.UpscaleFactor is > UpscaleDetector.Native;
+
+    public static double? ResolutionUnits(QualityCandidate c) =>
+        EffectiveWidth(c) is { } width
             ? Math.Log2((double)Math.Clamp(width, MinWidth, MaxWidth) / ReferenceWidth)
             : null;
 

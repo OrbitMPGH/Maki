@@ -1,0 +1,119 @@
+using Maki.Core.Quality;
+using NetVips;
+using VipsImage = NetVips.Image;
+
+namespace Maki.Core.Tests.Quality;
+
+public class UpscaleDetectorTests
+{
+    /// <summary>
+    /// Hard-edged discs and rings on white: line art, whose step edges carry detail up to the
+    /// sampling rate as an inked page does.
+    /// </summary>
+    private static VipsImage LineArt(int width, int height, int seed)
+    {
+        var random = new Random(seed);
+        var pixels = new byte[width * height];
+        Array.Fill(pixels, (byte)255);
+        for (var shape = 0; shape < 400; shape++)
+        {
+            var cx = random.NextDouble() * width;
+            var cy = random.NextDouble() * height;
+            var radius = 4 + random.NextDouble() * 60;
+            var ink = (byte)random.Next(0, 160);
+            var ring = random.Next(2) == 0;
+            for (var y = (int)Math.Max(0, cy - radius); y < Math.Min(height, cy + radius); y++)
+            for (var x = (int)Math.Max(0, cx - radius); x < Math.Min(width, cx + radius); x++)
+            {
+                var d = Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                if (ring ? Math.Abs(d - radius * 0.8) < 1.5 : d < radius) pixels[y * width + x] = ink;
+            }
+        }
+
+        return VipsImage.NewFromMemory(pixels, width, height, 1, Enums.BandFormat.Uchar);
+    }
+
+    internal static byte[] NativePage(int width = 1600, int height = 2200, int seed = 1)
+    {
+        using var image = LineArt(width, height, seed);
+        return image.JpegsaveBuffer(q: 92);
+    }
+
+    /// <summary>A native page reduced to half its size, then enlarged 2x again.</summary>
+    internal static byte[] UpscaledPage(int width = 1600, int height = 2200, int seed = 1)
+    {
+        using var native = LineArt(width, height, seed);
+        using var small = native.Resize(0.5);
+        using var large = small.Resize(2);
+        return large.JpegsaveBuffer(q: 92);
+    }
+
+    private static byte[] FlatPage()
+    {
+        using var black = VipsImage.Black(1600, 2200);
+        using var image = (black + 240).Cast(Enums.BandFormat.Uchar);
+        return image.PngsaveBuffer();
+    }
+
+    [Fact]
+    public void A_native_page_falls_off_above_the_threshold_and_an_enlarged_one_below_it()
+    {
+        var native = UpscaleDetector.Analyse(NativePage());
+        var upscaled = UpscaleDetector.Analyse(UpscaledPage());
+        Assert.True(native > UpscaleDetector.FalloffThreshold, $"native {native}");
+        Assert.True(upscaled < UpscaleDetector.FalloffThreshold, $"upscaled {upscaled}");
+    }
+
+    [Fact]
+    public void A_copy_is_called_upscaled_from_the_median_of_its_pages()
+    {
+        byte[][] pages = [UpscaledPage(seed: 1), UpscaledPage(seed: 2), NativePage(seed: 3)];
+
+        Assert.Equal(UpscaleDetector.Upscaled, UpscaleDetector.FactorOf(pages, 1600));
+        Assert.Equal(UpscaleDetector.Native, UpscaleDetector.FactorOf([NativePage(seed: 1), NativePage(seed: 2)], 1600));
+    }
+
+    [Fact]
+    public void A_narrow_copy_is_never_called_upscaled()
+    {
+        Assert.Equal(UpscaleDetector.Native,
+            UpscaleDetector.FactorOf([UpscaledPage(1000, 1400)], 1000));
+    }
+
+    [Fact]
+    public void Flat_unreadable_and_tiny_pages_say_nothing()
+    {
+        Assert.Null(UpscaleDetector.Analyse(FlatPage()));
+        Assert.Null(UpscaleDetector.Analyse("not an image"u8.ToArray()));
+        Assert.Null(UpscaleDetector.Analyse(NativePage(200, 200)));
+        Assert.Null(UpscaleDetector.FactorOf([FlatPage()], 1600));
+    }
+
+    [Fact]
+    public void The_fft_matches_a_direct_transform()
+    {
+        var random = new Random(4);
+        var re = Enumerable.Range(0, 16).Select(_ => random.NextDouble()).ToArray();
+        var im = new double[16];
+        var expected = Enumerable.Range(0, 16).Select(k =>
+        {
+            double sumRe = 0, sumIm = 0;
+            for (var n = 0; n < 16; n++)
+            {
+                var angle = -2 * Math.PI * k * n / 16;
+                sumRe += re[n] * Math.Cos(angle);
+                sumIm += re[n] * Math.Sin(angle);
+            }
+
+            return (sumRe, sumIm);
+        }).ToList();
+
+        Fft.Transform(re, im);
+
+        for (var k = 0; k < 16; k++)
+        {
+            Assert.Equal(expected[k].sumRe, re[k], 9);
+            Assert.Equal(expected[k].sumIm, im[k], 9);
+        }
+    }
+}

@@ -249,7 +249,7 @@ public sealed class SourceScoutService(
                         {
                             await SourceQualitySamples.RecordAsync(db, entry.Mapping, chapter.Id, SourceQualityOrigin.Probe,
                                 probe.PageCount, probe.MedianWidth, probe.MedianHeight, probe.SizeBytes, probe.ImageFormat,
-                                DateTime.UtcNow, token);
+                                DateTime.UtcNow, token, probe.UpscaleFactor);
                             await db.SaveChangesAsync(token);
                         }
                         finally

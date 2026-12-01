@@ -7,8 +7,9 @@ using Maki.Core.Sources;
 namespace Maki.Api.Services;
 
 /// <param name="PageCount">Pages the source lists for the chapter, not the number sampled.</param>
+/// <param name="UpscaleFactor">From <see cref="UpscaleDetector"/> over the sampled pages; null when none could be read.</param>
 public sealed record ProbeResult(int PageCount, int? MedianWidth, int? MedianHeight,
-    string ImageFormat, long SampleBytes, int SampledPages)
+    string ImageFormat, long SampleBytes, int SampledPages, double? UpscaleFactor = null)
 {
     /// <summary>The whole chapter's size, extrapolated from the sampled pages; null when none were sampled.</summary>
     public long? SizeBytes => SampledPages > 0 ? SampleBytes / SampledPages * PageCount : null;
@@ -76,9 +77,9 @@ public sealed class SourceProbeService(
                 return null;
             }
 
-            var measurement = ChapterFileMeasurer.Measure(measured);
+            var measurement = ChapterFileMeasurer.Measure(measured, checkUpscale: true);
             return new ProbeResult(pages.Pages.Count, measurement.MedianWidth, measurement.MedianHeight,
-                measurement.ImageFormat, bytes, measured.Count);
+                measurement.ImageFormat, bytes, measured.Count, measurement.UpscaleFactor);
         }
         catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter))
         {

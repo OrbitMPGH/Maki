@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
 
-/// <summary>Measures every <c>ChapterFile</c> that has never been measured. Read only, so the reader cache stays valid.</summary>
+/// <summary>
+/// Measures every <c>ChapterFile</c> that has never been measured, then runs the upscale check on files
+/// measured before it existed. Read only, so the reader cache stays valid.
+/// </summary>
 public class ChapterFileMeasureService(
     MakiDbContext db, ChapterFileQualityService quality, ILogger<ChapterFileMeasureService> logger)
 {
@@ -26,6 +29,7 @@ public class ChapterFileMeasureService(
 
         var measured = 0;
         var skipped = 0;
+        var checkedFiles = 0;
         try
         {
             // A cursor, since a file missing from disk stays unmeasured and would head every batch.
@@ -88,6 +92,7 @@ public class ChapterFileMeasureService(
                             .SetProperty(f => f.MedianWidth, file.MedianWidth)
                             .SetProperty(f => f.MedianHeight, file.MedianHeight)
                             .SetProperty(f => f.ImageFormat, file.ImageFormat)
+                            .SetProperty(f => f.UpscaleFactor, file.UpscaleFactor)
                             .SetProperty(f => f.MeasuredAtUtc, file.MeasuredAtUtc), CancellationToken.None);
 
                     if (file.MeasuredAtUtc is null)
@@ -103,7 +108,7 @@ public class ChapterFileMeasureService(
                     {
                         await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Library,
                             file.PageCount, file.MedianWidth, file.MedianHeight, file.QualitySize, file.QualityImageFormat, file.DateAdded,
-                            CancellationToken.None);
+                            CancellationToken.None, file.UpscaleFactor);
                         await db.SaveChangesAsync(CancellationToken.None);
                     }
 
@@ -113,6 +118,8 @@ public class ChapterFileMeasureService(
                     }
                 }
             }
+
+            checkedFiles = await CheckUpscaleAsync(ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -131,7 +138,81 @@ public class ChapterFileMeasureService(
                 measured, skipped);
         }
 
+        if (checkedFiles > 0)
+        {
+            logger.LogInformation("Checked {Count} chapter file(s) for upscaled pages", checkedFiles);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Files measured before the upscale check existed get it once. Their source samples for the same
+    /// chapter and source take the answer too, so the source's estimate learns it without a new download.
+    /// </summary>
+    private async Task<int> CheckUpscaleAsync(CancellationToken ct)
+    {
+        var done = 0;
+        var lastId = 0;
+        while (true)
+        {
+            var batch = await db.ChapterFiles.IgnoreQueryFilters().AsNoTracking()
+                .Where(f => f.MeasuredAtUtc != null && f.UpscaleFactor == null && f.Id > lastId &&
+                            !db.Series.IgnoreQueryFilters().Any(s =>
+                                s.Id == f.SeriesId && s.PendingImportLink != PendingImportLink.None))
+                .OrderBy(f => f.Id)
+                .Take(BatchSize)
+                .ToListAsync(ct);
+            if (batch.Count == 0)
+            {
+                return done;
+            }
+
+            lastId = batch[^1].Id;
+            var seriesIds = batch.Select(f => f.SeriesId).Distinct().ToList();
+            var roots = await db.Series.IgnoreQueryFilters()
+                .Where(s => seriesIds.Contains(s.Id) && s.RootFolder != null)
+                .Select(s => new { s.Id, s.RootFolder!.Path })
+                .ToDictionaryAsync(s => s.Id, s => s.Path, ct);
+
+            foreach (var file in batch)
+            {
+                ct.ThrowIfCancellationRequested();
+                var path = roots.TryGetValue(file.SeriesId, out var root)
+                    ? LibraryPaths.Resolve(root, file.RelativePath)
+                    : null;
+                if (path is null || !quality.StampUpscale(file, path, ct))
+                {
+                    continue;
+                }
+
+                // Matches nothing if a download put new bytes under the row since it was read.
+                var updated = await db.ChapterFiles.IgnoreQueryFilters()
+                    .Where(f => f.Id == file.Id && f.RelativePath == file.RelativePath &&
+                                f.MeasuredAtUtc == file.MeasuredAtUtc && f.UpscaleFactor == null)
+                    .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpscaleFactor, file.UpscaleFactor),
+                        CancellationToken.None);
+                if (updated == 0)
+                {
+                    continue;
+                }
+
+                done++;
+                var sourceName = file.SourceName;
+                await db.SourceQualitySamples.IgnoreQueryFilters()
+                    .Where(s => s.UpscaleFactor == null && s.SeriesId == file.SeriesId &&
+                                s.MedianWidth == file.MedianWidth &&
+                                db.Chapters.IgnoreQueryFilters().Any(c => c.Id == s.ChapterId && c.ChapterFileId == file.Id) &&
+                                db.SourceMappings.IgnoreQueryFilters().Any(m => m.Id == s.SourceMappingId && m.SourceName == sourceName))
+                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.UpscaleFactor, file.UpscaleFactor),
+                        CancellationToken.None);
+
+                if (DelayBetweenFiles > TimeSpan.Zero)
+                {
+                    await Task.Delay(DelayBetweenFiles, ct);
+                }
+            }
+        }
     }
 
     /// <summary>Unmeasured rows under a root folder that is present; an unmounted share counts nothing.</summary>

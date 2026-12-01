@@ -222,4 +222,33 @@ public class ChapterFileMeasurerTests : IDisposable
         File.Move(path, moved);
         Assert.True(File.Exists(moved));
     }
+
+    [Fact]
+    public void An_archive_of_enlarged_pages_is_measured_as_upscaled_only_when_asked()
+    {
+        var path = WriteZip("upscaled.cbz",
+            [.. Enumerable.Range(1, 5).Select(i => ($"{i:000}.jpg", Quality.UpscaleDetectorTests.UpscaledPage(seed: i)))]);
+
+        Assert.Null(ChapterFileMeasurer.MeasureArchive(path, 0, CancellationToken.None).UpscaleFactor);
+        Assert.Equal(UpscaleDetector.Upscaled,
+            ChapterFileMeasurer.MeasureArchive(path, 0, CancellationToken.None, checkUpscale: true).UpscaleFactor);
+        Assert.Equal(UpscaleDetector.Upscaled, ChapterFileMeasurer.UpscaleFactorOfArchive(path, 1600, CancellationToken.None));
+    }
+
+    [Fact]
+    public void Pages_in_memory_of_a_native_copy_are_measured_as_native()
+    {
+        var pages = Enumerable.Range(1, 4)
+            .Select(i => ($"{i:000}.jpg", Quality.UpscaleDetectorTests.NativePage(seed: i)))
+            .ToList();
+
+        Assert.Equal(UpscaleDetector.Native, ChapterFileMeasurer.Measure(pages, checkUpscale: true).UpscaleFactor);
+    }
+
+    [Fact]
+    public void The_upscale_sample_stays_in_the_middle_of_the_chapter()
+    {
+        Assert.Equal([6, 10, 14], ChapterFileMeasurer.UpscaleSample(20));
+        Assert.Equal([0, 1], ChapterFileMeasurer.UpscaleSample(2));
+    }
 }

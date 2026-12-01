@@ -26,6 +26,40 @@ internal static class TestQuality
         return new Raster(width, height).EncodePng();
     }
 
+    /// <summary>Discs and rings on white, reduced to half size and enlarged again: an upscaled page.</summary>
+    public static byte[] UpscaledJpeg(int width, int height, int seed)
+    {
+        var random = new Random(seed);
+        var pixels = new byte[width * height];
+        Array.Fill(pixels, (byte)255);
+        for (var shape = 0; shape < 400; shape++)
+        {
+            var cx = random.NextDouble() * width;
+            var cy = random.NextDouble() * height;
+            var radius = 4 + random.NextDouble() * 60;
+            var ink = (byte)random.Next(0, 160);
+            for (var y = (int)Math.Max(0, cy - radius); y < Math.Min(height, cy + radius); y++)
+            for (var x = (int)Math.Max(0, cx - radius); x < Math.Min(width, cx + radius); x++)
+                if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < radius * radius) pixels[y * width + x] = ink;
+        }
+
+        using var native = NetVips.Image.NewFromMemory(pixels, width, height, 1, NetVips.Enums.BandFormat.Uchar);
+        using var small = native.Resize(0.5);
+        using var large = small.Resize(2);
+        return large.JpegsaveBuffer(q: 92);
+    }
+
+    public static void WriteUpscaledCbz(string path, int pages)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        for (var i = 1; i <= pages; i++)
+        {
+            using var entry = zip.CreateEntry($"{i:000}.jpg").Open();
+            entry.Write(UpscaledJpeg(1600, 2200, i));
+        }
+    }
+
     public static void WriteCbz(string path, int pages, int width, int height)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -286,6 +320,57 @@ public class ChapterFileMeasureServiceTests : IDisposable
         var file = Load(fileId);
         Assert.Equal(QualityTier.Scanlator, file.Tier);
         Assert.Equal("Night Scans", file.Group);
+    }
+
+    [Fact]
+    public async Task Files_measured_before_the_upscale_check_get_it_once_and_their_samples_learn_it()
+    {
+        var seriesId = SeedSeries();
+        TestQuality.WriteUpscaledCbz(Path.Combine(_root, "Series", "Series 001.cbz"), 5);
+        var fileId = SeedFile(seriesId, Path.Combine("Series", "Series 001.cbz"), sourceName: "scan");
+        var convertedId = SeedFile(seriesId, Path.Combine("Series", "Series 002.cbz"), sourceName: "scan");
+        var measuredAt = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        int sampleId;
+        using (var db = _db.NewContext())
+        {
+            foreach (var file in db.ChapterFiles)
+            {
+                file.MeasuredAtUtc = measuredAt;
+                file.PageCount = 5;
+                file.MedianWidth = 1600;
+                file.MedianHeight = 2200;
+                file.ImageFormat = "jpg";
+            }
+
+            db.ChapterFiles.Single(f => f.Id == convertedId).OriginalImageFormat = "png";
+            var mapping = new SourceMapping { SeriesId = seriesId, SourceName = "scan", SourceSeriesId = "s" };
+            db.SourceMappings.Add(mapping);
+            var chapter = new Chapter { SeriesId = seriesId, Number = 1, ChapterFileId = fileId };
+            db.Chapters.Add(chapter);
+            db.SaveChanges();
+            var sample = new SourceQualitySample
+            {
+                SourceMappingId = mapping.Id, SeriesId = seriesId, ChapterId = chapter.Id, PageCount = 5,
+                MedianWidth = 1600, MedianHeight = 2200, SizeBytes = 1_000_000, MeasuredAtUtc = measuredAt
+            };
+            db.SourceQualitySamples.Add(sample);
+            db.SaveChanges();
+            sampleId = sample.Id;
+        }
+
+        using (var db = _db.NewContext())
+        {
+            Assert.True(await Service(db).RunAsync(CancellationToken.None));
+        }
+
+        Assert.Equal(UpscaleDetector.Upscaled, Load(fileId).UpscaleFactor);
+        Assert.Equal(measuredAt, Load(fileId).MeasuredAtUtc);
+        // Maki re-encoded those pages itself, which proves nothing about the copy it downloaded.
+        Assert.Equal(UpscaleDetector.Native, Load(convertedId).UpscaleFactor);
+        using (var db = _db.NewContext())
+        {
+            Assert.Equal(UpscaleDetector.Upscaled, db.SourceQualitySamples.Single(s => s.Id == sampleId).UpscaleFactor);
+        }
     }
 
     [Fact]

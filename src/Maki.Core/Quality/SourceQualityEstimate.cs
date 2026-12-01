@@ -8,8 +8,10 @@ namespace Maki.Core.Quality;
 /// handful of samples predicts the next copy well enough to decide whether probing it is worth it.
 /// </summary>
 /// <param name="BitsPerPixel">JPG-equivalent, each sample adjusted for its own format before the median, so a source mixing PNG and JPG chapters is not judged by whichever format is commoner.</param>
+/// <param name="UpscaleFactor">The factor most of the checked samples had; null when none was checked.</param>
 public sealed record SourceQualityEstimate(
-    int Samples, int MedianWidth, int MedianHeight, double BitsPerPixel, string? ImageFormat, DateTime LatestUtc)
+    int Samples, int MedianWidth, int MedianHeight, double BitsPerPixel, string? ImageFormat, DateTime LatestUtc,
+    double? UpscaleFactor = null)
 {
     public const int MinSamples = 2;
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(60);
@@ -37,8 +39,18 @@ public sealed record SourceQualityEstimate(
             Median(usable.Select(s => s.SizeBytes * 8.0 / s.PageCount / ((double)s.MedianWidth * s.MedianHeight)
                                       * MeasuredQuality.FormatEfficiency(s.ImageFormat))),
             format.Length == 0 ? null : format,
-            usable.Max(s => s.MeasuredAtUtc));
+            usable.Max(s => s.MeasuredAtUtc),
+            MostCommonFactor(usable));
     }
+
+    /// <summary>Ties go to the smaller factor, so a source is only read as upscaling when most of its copies were.</summary>
+    private static double? MostCommonFactor(List<SourceQualitySample> samples) =>
+        samples.Where(s => s.UpscaleFactor is not null)
+            .GroupBy(s => s.UpscaleFactor!.Value)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key)
+            .Select(g => (double?)g.Key)
+            .FirstOrDefault();
 
     /// <summary><paramref name="listing"/> with this estimate's measurements; page count stays the listing's own.</summary>
     public QualityCandidate Apply(QualityCandidate listing) => listing with
@@ -46,7 +58,8 @@ public sealed record SourceQualityEstimate(
         MedianWidth = MedianWidth,
         MedianHeight = MedianHeight,
         ImageFormat = ImageFormat,
-        EstimatedBitsPerPixel = BitsPerPixel
+        EstimatedBitsPerPixel = BitsPerPixel,
+        UpscaleFactor = UpscaleFactor
     };
 
     private static double Median(IEnumerable<double> values)

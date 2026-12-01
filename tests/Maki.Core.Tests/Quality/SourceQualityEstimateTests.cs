@@ -65,4 +65,22 @@ public class SourceQualityEstimateTests
         Assert.Null(applied.SizeBytes);
         Assert.Equal(MeasuredQuality.Points(profile, measured), MeasuredQuality.Points(profile, applied));
     }
+
+    [Fact]
+    public void The_estimate_takes_the_upscale_factor_most_checked_samples_had()
+    {
+        var upscaled = Sample(1600, 1.5);
+        upscaled.UpscaleFactor = UpscaleDetector.Upscaled;
+        var native = Sample(1600, 1.5);
+        native.UpscaleFactor = UpscaleDetector.Native;
+        var unchecked_ = Sample(1600, 1.5);
+
+        var mostlyUpscaled = SourceQualityEstimate.From([upscaled, upscaled, native, unchecked_])!;
+        Assert.Equal(UpscaleDetector.Upscaled, mostlyUpscaled.UpscaleFactor);
+        Assert.Equal(UpscaleDetector.Upscaled, mostlyUpscaled.Apply(new QualityCandidate(
+            QualityTier.Aggregator, "s", null, null, null, 20, null, null, null, "en")).UpscaleFactor);
+
+        Assert.Equal(UpscaleDetector.Native, SourceQualityEstimate.From([upscaled, native])!.UpscaleFactor);
+        Assert.Null(SourceQualityEstimate.From([unchecked_])!.UpscaleFactor);
+    }
 }

@@ -89,7 +89,8 @@ public class ChapterFileQualityService(
         ChapterFileMeasurement measurement;
         try
         {
-            measurement = ChapterFileMeasurer.MeasureArchive(absolutePath, sampleSize, ct);
+            measurement = ChapterFileMeasurer.MeasureArchive(absolutePath, sampleSize, ct,
+                checkUpscale: file.OriginalImageFormat is null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -110,6 +111,56 @@ public class ChapterFileQualityService(
         file.MedianWidth = measurement.MedianWidth;
         file.MedianHeight = measurement.MedianHeight;
         file.ImageFormat = measurement.ImageFormat;
+        file.UpscaleFactor = UpscaleFactorFor(file, measurement.UpscaleFactor);
         file.MeasuredAtUtc = time.GetUtcNow().UtcDateTime;
     }
+
+    /// <summary>
+    /// The upscale check alone, for a file measured before it existed. False when the file is not on
+    /// disk or cannot be read right now, so a later pass tries again.
+    /// </summary>
+    public bool StampUpscale(ChapterFile file, string absolutePath, CancellationToken ct)
+    {
+        if (file.OriginalImageFormat is not null)
+        {
+            file.UpscaleFactor = UpscaleDetector.Native;
+            return true;
+        }
+
+        if (!File.Exists(absolutePath))
+        {
+            return false;
+        }
+
+        double? factor;
+        try
+        {
+            factor = ChapterFileMeasurer.UpscaleFactorOfArchive(absolutePath, file.MedianWidth, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Not checking chapter file {Id}: {Path} could not be read", file.Id, absolutePath);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not check chapter file {Id} at {Path} for upscaling", file.Id, absolutePath);
+            factor = null;
+        }
+
+        file.UpscaleFactor = UpscaleFactorFor(file, factor);
+        return true;
+    }
+
+    /// <summary>
+    /// A converted file's pages were re-encoded by Maki, which can soften them like an upscale does, so
+    /// it is never read as one. A file whose pages could not be checked counts as native, or the
+    /// backfill would retry it forever.
+    /// </summary>
+    private static double UpscaleFactorFor(ChapterFile file, double? measured) =>
+        file.OriginalImageFormat is null ? measured ?? UpscaleDetector.Native : UpscaleDetector.Native;
 }

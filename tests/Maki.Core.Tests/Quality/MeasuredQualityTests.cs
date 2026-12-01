@@ -163,4 +163,29 @@ public class MeasuredQualityTests
         Assert.True(QualityScorer.CouldUpgrade(profile, [], current, Pages, false, listing));
         Assert.False(QualityScorer.CouldUpgrade(Profile(0, 0), [], QualityScorer.Score(Profile(0, 0), [], Candidate()), Pages, false, listing));
     }
+
+    [Fact]
+    public void An_upscaled_copy_earns_resolution_points_only_for_the_width_it_was_made_from()
+    {
+        var profile = Profile();
+        var upscaled = Candidate(width: 1600) with { UpscaleFactor = UpscaleDetector.Upscaled };
+
+        Assert.Equal(800, MeasuredQuality.EffectiveWidth(upscaled));
+        Assert.Equal(MeasuredQuality.Points(profile, Candidate(width: 800)).Resolution,
+            MeasuredQuality.Points(profile, upscaled).Resolution);
+        Assert.Equal(MeasuredQuality.BitsPerPixel(Candidate(width: 1600)), MeasuredQuality.BitsPerPixel(upscaled));
+
+        var native = Candidate(width: 1600) with { UpscaleFactor = UpscaleDetector.Native };
+        Assert.Equal(MeasuredQuality.Points(profile, Candidate(width: 1600)), MeasuredQuality.Points(profile, native));
+    }
+
+    [Fact]
+    public void A_native_copy_beats_a_wider_upscale_of_the_same_width_class()
+    {
+        var profile = Profile();
+        var native = QualityScorer.Score(profile, [], Candidate(width: 1000));
+        var upscaled = QualityScorer.Score(profile, [], Candidate(width: 2000) with { UpscaleFactor = UpscaleDetector.Upscaled });
+
+        Assert.False(QualityScorer.IsUpgrade(profile, native, Pages, false, upscaled, 2000, Pages));
+    }
 }

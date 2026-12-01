@@ -10,11 +10,14 @@ namespace Maki.Api.Services;
 /// <param name="Reason">Why this copy would not be an upgrade, as a reason code; null when it would, or when there is no file.</param>
 /// <param name="CurrentTier">The file on disk, null when the chapter has none.</param>
 /// <param name="BitsPerPixel">JPG-equivalent, see <see cref="MeasuredQuality"/>; null when the sample could not be measured.</param>
+/// <param name="UpscaledFromWidth">Set when the sampled pages look upscaled: the width their resolution points were scored at.</param>
+/// <param name="CurrentUpscaledFromWidth">The same for the file on disk.</param>
 public sealed record ComparePanelQuality(string Tier, int Score, IReadOnlyList<string> MatchedFormats,
     bool IsUpgrade, string? Reason, int? MedianWidth, int? PageCount, string? CurrentTier,
     int? CurrentScore, int? CurrentWidth,
     int ResolutionPoints = 0, int CompressionPoints = 0, double? BitsPerPixel = null,
-    int? CurrentResolutionPoints = null, int? CurrentCompressionPoints = null, double? CurrentBitsPerPixel = null);
+    int? CurrentResolutionPoints = null, int? CurrentCompressionPoints = null, double? CurrentBitsPerPixel = null,
+    int? UpscaledFromWidth = null, int? CurrentUpscaledFromWidth = null);
 
 /// <summary>
 /// Scores each compare panel's sampled pages against the chapter's file on disk. Runs on the snapshot
@@ -59,9 +62,11 @@ public static class SourceCompareQuality
             ? []
             : await db.QualityFormats.AsNoTracking().ToDictionaryAsync(f => f.Id, f => f.Name, ct);
         var fileName = file is null ? string.Empty : Path.GetFileName(file.RelativePath);
-        var currentBitsPerPixel = file is null || evaluator is null
-            ? null
-            : MeasuredQuality.BitsPerPixel(evaluator.CandidateFor(file, language));
+        var currentCandidate = file is null || evaluator is null ? null : evaluator.CandidateFor(file, language);
+        var currentBitsPerPixel = currentCandidate is null ? null : MeasuredQuality.BitsPerPixel(currentCandidate);
+        var currentUpscaledFrom = currentCandidate is not null && MeasuredQuality.IsUpscaled(currentCandidate)
+            ? MeasuredQuality.EffectiveWidth(currentCandidate)
+            : null;
         var currentTier = file is null ? null : QualityNames.Tier(file.Tier);
 
         return snapshot with { Panels = [.. snapshot.Panels.Select(p => p with { Quality = Panel(p) })] };
@@ -76,6 +81,8 @@ public static class SourceCompareQuality
 
             var width = ChapterFileMeasurer.Median(widths);
             var (height, format, size) = Sample(panel);
+            var upscaleFactor = UpscaleDetector.Combine(
+                [.. panel.Pages.Select(p => p?.Falloff).OfType<double>()], width);
             var source = registry.Find(panel.SourceName);
             if (evaluator is null)
             {
@@ -87,7 +94,7 @@ public static class SourceCompareQuality
             var group = chapter?.SourceLinks.FirstOrDefault(l => l.SourceMappingId == panel.MappingId)?.Group
                         ?? ChapterFileQualityService.SiteGroup(source);
             var candidate = evaluator.CandidateFor(panel.SourceName, group, fileName, panel.PageCount, width,
-                format, size, language, height);
+                format, size, language, height, upscaleFactor);
             var score = evaluator.Score(candidate);
             var profile = evaluator.Profile;
             string? reason = null;
@@ -110,7 +117,9 @@ public static class SourceCompareQuality
                 [.. score.MatchedFormatIds.Select(id => formatNames.GetValueOrDefault(id)).OfType<string>()],
                 isUpgrade, reason, width, panel.PageCount, currentTier, current?.Score.Score, file?.MedianWidth,
                 score.ResolutionPoints, score.CompressionPoints, Round(MeasuredQuality.BitsPerPixel(candidate)),
-                current?.Score.ResolutionPoints, current?.Score.CompressionPoints, Round(currentBitsPerPixel));
+                current?.Score.ResolutionPoints, current?.Score.CompressionPoints, Round(currentBitsPerPixel),
+                MeasuredQuality.IsUpscaled(candidate) ? MeasuredQuality.EffectiveWidth(candidate) : null,
+                currentUpscaledFrom);
         }
     }
 

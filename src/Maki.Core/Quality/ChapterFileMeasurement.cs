@@ -6,4 +6,6 @@ namespace Maki.Core.Quality;
 /// rather than exhaustive, so this describes a large file well enough to compare two candidates,
 /// not exactly.
 /// </summary>
-public record ChapterFileMeasurement(int PageCount, int? MedianWidth, int? MedianHeight, string ImageFormat);
+/// <param name="UpscaleFactor">From <see cref="UpscaleDetector"/>; null when it was not asked for or no page could be read.</param>
+public record ChapterFileMeasurement(int PageCount, int? MedianWidth, int? MedianHeight, string ImageFormat,
+    double? UpscaleFactor = null);
