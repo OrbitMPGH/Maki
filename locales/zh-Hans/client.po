@@ -2291,6 +2291,7 @@ msgstr "{label} 混合了多种语言。它的每一章都会归入你选择的�
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
@@ -10807,6 +10808,10 @@ msgstr "下载已暂停至 {time}"
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "下载会优先尝试分数最高的来源。优先级只用于分数相同时的排序。"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Downloads when you finish"
 msgstr ""
@@ -17054,6 +17059,7 @@ msgid "Move {label}"
 msgstr "移动 {label}"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17061,6 +17067,7 @@ msgid "Move {label} down"
 msgstr "将 {label} 下移"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -20330,6 +20337,10 @@ msgstr "或匹配其他条件"
 msgid "or paste an id or link"
 msgstr "或粘贴 ID 或链接"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Order"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Order changed"
@@ -21372,16 +21383,10 @@ msgid "Prime time"
 msgstr "最佳阅读时段"
 
 #: src/components/NotificationsSection.tsx
-#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Priority"
 msgstr "优先级"
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Priority for {sourceName}"
-msgstr "{sourceName} 的优先级"
 
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx

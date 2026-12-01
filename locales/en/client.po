@@ -1880,6 +1880,7 @@ msgstr "{label} mixes languages. Every chapter from it is filed under the one yo
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "{label} moved to position {position} of {total}"
 msgstr "{label} moved to position {position} of {total}"
@@ -8855,6 +8856,10 @@ msgstr "Downloads paused until {time}"
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "Downloads try the best-scoring source first. Priority only breaks ties."
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+msgstr "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Downloads when you finish"
 msgstr "Downloads when you finish"
@@ -13994,12 +13999,14 @@ msgid "Move {label}"
 msgstr "Move {label}"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Move {label} down"
 msgstr "Move {label} down"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Move {label} up"
@@ -16674,6 +16681,10 @@ msgstr "Or match other conditions"
 msgid "or paste an id or link"
 msgstr "or paste an id or link"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Order"
+msgstr "Order"
+
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Order changed"
 msgstr "Order changed"
@@ -17525,14 +17536,9 @@ msgid "Prime time"
 msgstr "Prime time"
 
 #: src/components/NotificationsSection.tsx
-#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Priority"
 msgstr "Priority"
-
-#: src/components/SourceMappingsSection.tsx
-msgid "Priority for {sourceName}"
-msgstr "Priority for {sourceName}"
 
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx

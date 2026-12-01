@@ -2291,6 +2291,7 @@ msgstr "{label} mistura idiomas. Todos os capítulos dele são salvos no idioma 
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
@@ -10807,6 +10808,10 @@ msgstr "Downloads pausados até {time}"
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "Os downloads tentam primeiro a fonte com a melhor pontuação. A prioridade só desempata."
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Downloads when you finish"
 msgstr ""
@@ -17054,6 +17059,7 @@ msgid "Move {label}"
 msgstr "Mover {label}"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17061,6 +17067,7 @@ msgid "Move {label} down"
 msgstr "Mover {label} para baixo"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -20330,6 +20337,10 @@ msgstr "Ou combinar outras condições"
 msgid "or paste an id or link"
 msgstr "ou cole um ID ou link"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Order"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Order changed"
@@ -21372,16 +21383,10 @@ msgid "Prime time"
 msgstr "Melhor horário"
 
 #: src/components/NotificationsSection.tsx
-#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Priority"
 msgstr "Prioridade"
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Priority for {sourceName}"
-msgstr "Prioridade para {sourceName}"
 
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx
