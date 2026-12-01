@@ -112,7 +112,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             return localizer.Get(key, new { detail });
         }
         return key is { Length: > 0 }
-            ? localizer.Get(key, JobLabels.Worded(HealthMonitor.HealthParams(paramsJson), localizer))
+            ? localizer.Get(key, HealthMonitor.WordedKeys(JobLabels.Worded(HealthMonitor.HealthParams(paramsJson), localizer), k => localizer.Get(k)))
             : stored;
     }
 

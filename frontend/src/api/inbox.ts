@@ -36,6 +36,7 @@ export type InboxEventType =
   | 'customSourceUpdated'
   | 'chapterDelisted'
   | 'newRelatedWork'
+  | 'upscalingGpuFound'
 
 export type InboxLevel = 'info' | 'warning' | 'error'
 
@@ -149,7 +150,7 @@ export const INBOX_CATEGORIES: {
   {
     id: 'system',
     label: msg`System`,
-    types: ['healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'customSourceUpdated'],
+    types: ['healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'customSourceUpdated', 'upscalingGpuFound'],
     adminOnly: true,
   },
 ]
@@ -190,6 +191,7 @@ export const INBOX_TYPE_LABELS: Record<InboxEventType, MessageDescriptor> = {
   customSourceUpdated: msg`Custom source updated by its repository`,
   chapterDelisted: msg`Downloaded chapters no longer listed`,
   newRelatedWork: msg`New sequels and spin-offs`,
+  upscalingGpuFound: msg`Intel GPU found for upscaling`,
 }
 
 /**
@@ -203,6 +205,7 @@ export const INBOX_TYPE_DESCRIPTIONS: Partial<Record<InboxEventType, MessageDesc
   upgradeRestoreFailed: msg`The file is waiting in the trash folder.`,
   noteReply: msg`Someone replied in a thread you wrote or joined.`,
   chapterDelisted: msg`Every source that listed them has stopped, which can mean a source filed them here by mistake.`,
+  upscalingGpuFound: msg`Once for each Intel GPU that server upscaling's setup did not use.`,
 }
 
 /** Only ever admin-visible, so the settings card hides these for everyone else. */
@@ -213,6 +216,7 @@ export const INBOX_ADMIN_ONLY: InboxEventType[] = [
   'importFinished',
   'backupFinished',
   'upgradeRestoreFailed',
+  'upscalingGpuFound',
 ]
 
 export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType | null }, enabled = true) {

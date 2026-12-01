@@ -38,6 +38,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 /** Event rows with a Settings registry entry of their own, for the New tab and deep links. */
 const TYPE_ENTRIES: Partial<Record<InboxEventType, string>> = {
   newRelatedWork: 'related-work-notifications',
+  upscalingGpuFound: 'upscaling-gpu-notifications',
 }
 
 export function NotificationPrefsSection() {
