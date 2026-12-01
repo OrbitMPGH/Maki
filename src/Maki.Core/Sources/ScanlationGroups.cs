@@ -115,8 +115,7 @@ public enum UploadPickReason
 }
 
 /// <param name="Upload">The upload taken, as <see cref="SourceChapterList"/> normalizes it.</param>
-/// <param name="Passed">The chapter's other uploads, blocked groups left out, best first.</param>
-public sealed record UploadPick(SourceChapter Upload, UploadPickReason Reason, IReadOnlyList<SourceChapter> Passed);
+public sealed record UploadPick(SourceChapter Upload, UploadPickReason Reason);
 
 /// <summary>Which upload of a chapter a source lists, given the uploads and a group preference.</summary>
 public static class ScanlationGroupChoice
@@ -162,7 +161,7 @@ public static class ScanlationGroupChoice
             var reason = ranked.Count == 1 ? UploadPickReason.Only
                 : !ReferenceEquals(plain[0], winner) ? UploadPickReason.Kept
                 : Reason(winner, plain[1]);
-            picks[winner.Upload.SourceChapterId] = new UploadPick(winner.Upload, reason, [.. order.Skip(1).Select(r => r.Upload)]);
+            picks[winner.Upload.SourceChapterId] = new UploadPick(winner.Upload, reason);
             return winner.Upload;
         });
 
