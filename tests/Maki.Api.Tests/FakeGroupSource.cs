@@ -11,15 +11,20 @@ internal sealed class FakeGroupSource : IScanlationGroupSource
     public string BaseUrl => "https://multi.test";
     public SourceCapabilities Capabilities => SourceCapabilities.None;
 
-    public FakeGroupSource Add(string id, decimal number, string? group, int day)
+    public int UploadCalls;
+
+    public FakeGroupSource Add(string id, decimal number, string? group, int day, int? pages = null)
     {
         All.Add(new SourceChapter(Name, "series", id, number.ToString(), number, null, null, "en",
-            new DateTime(2025, 1, day, 0, 0, 0, DateTimeKind.Utc), Group: group));
+            new DateTime(2025, 1, day, 0, 0, 0, DateTimeKind.Utc), Group: group, PageCount: pages));
         return this;
     }
 
-    public Task<IReadOnlyList<SourceChapter>> ListUploadsAsync(string sourceSeriesId, string? languageFilter, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<SourceChapter>>([.. All]);
+    public Task<IReadOnlyList<SourceChapter>> ListUploadsAsync(string sourceSeriesId, string? languageFilter, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref UploadCalls);
+        return Task.FromResult<IReadOnlyList<SourceChapter>>([.. All]);
+    }
 
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>
         ScanlationGroupChoice.Pick(await ListUploadsAsync(sourceSeriesId, languageFilter, ct), ScanlationGroupPreference.None);

@@ -15,7 +15,7 @@ public class MangaDexGroupTests
         ScanlationGroupPreference.Of(preferred, blocked);
 
     [Fact]
-    public async Task With_no_preference_the_earliest_upload_is_listed()
+    public async Task With_no_preference_the_main_groups_upload_is_listed()
     {
         var chapters = await Source().ListChaptersAsync("series");
 

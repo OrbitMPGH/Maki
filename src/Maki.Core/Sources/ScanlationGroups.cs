@@ -97,21 +97,192 @@ public sealed record ScanlationGroupPreference(IReadOnlyList<string> Preferred, 
             .ToList();
 }
 
+/// <summary>Why an upload was taken over the other uploads of its chapter: the first rule that told them apart.</summary>
+public enum UploadPickReason
+{
+    /// <summary>No other upload of the chapter was left to choose from.</summary>
+    Only,
+    Preferred,
+    /// <summary>The chapter has a file (or is folded), and the upload its link names stays.</summary>
+    Kept,
+    /// <summary>The others were incomplete stubs.</summary>
+    Complete,
+    /// <summary>The others were machine translations.</summary>
+    HumanTranslation,
+    /// <summary>Its group translated more of the series, by band.</summary>
+    MainGroup,
+    Earliest,
+}
+
+/// <param name="Upload">The upload taken, as <see cref="SourceChapterList"/> normalizes it.</param>
+/// <param name="Passed">The chapter's other uploads, blocked groups left out, best first.</param>
+public sealed record UploadPick(SourceChapter Upload, UploadPickReason Reason, IReadOnlyList<SourceChapter> Passed);
+
 /// <summary>Which upload of a chapter a source lists, given the uploads and a group preference.</summary>
 public static class ScanlationGroupChoice
 {
+    /// <summary>A group's share of the series' chapters, banded so a near tie never decides. AIO's census bands.</summary>
+    private static readonly (double Share, int Band)[] ShareBands = [(0.60, 3), (0.25, 2), (0.05, 1)];
+
+    /// <summary>An upload under this share of the median of the chapter's other uploads is a stub.</summary>
+    public const double StubRatio = 0.35;
+
+    /// <summary>Below this median a short chapter cannot be told from a stub.</summary>
+    public const int StubMinMedian = 8;
+
+    public const int StubFloor = 3;
+
     /// <summary>
-    /// One upload per chapter: the one from the first preferred group that has one, else the earliest
-    /// published upload not from a blocked group. A chapter whose every upload is blocked is left out,
-    /// so another source can supply it. With <see cref="ScanlationGroupPreference.None"/> this is the
-    /// earliest upload, which keeps the choice stable across refreshes.
+    /// One upload per chapter. A chapter whose every upload is blocked is left out, so another source
+    /// can supply it. Among the rest, in order: the first preferred group; the upload in
+    /// <paramref name="kept"/> (see <see cref="Kept"/>); a complete upload over a stub; a human
+    /// translation over a machine one; the group with the larger share of the series, banded; the
+    /// earliest upload; the lowest id. The bands and the id keep the pick stable across refreshes.
     /// </summary>
-    public static List<SourceChapter> Pick(IEnumerable<SourceChapter> uploads, ScanlationGroupPreference groups) =>
-        SourceChapterList.Normalize(
-            uploads.Where(u => !groups.IsBlocked(u.Group)),
-            g => g.OrderBy(u => groups.Rank(u.Group) ?? int.MaxValue)
-                .ThenBy(u => u.ReleaseDate ?? DateTime.MaxValue)
-                .First());
+    public static List<SourceChapter> Pick(
+        IEnumerable<SourceChapter> uploads, ScanlationGroupPreference groups, IReadOnlySet<string>? kept = null) =>
+        Decide(uploads, groups, kept).Select(p => p.Upload).ToList();
+
+    /// <summary>As <see cref="Pick"/>, with the reason each upload was taken.</summary>
+    public static List<UploadPick> Decide(
+        IEnumerable<SourceChapter> uploads, ScanlationGroupPreference groups, IReadOnlySet<string>? kept = null)
+    {
+        var open = uploads.Where(u => !groups.IsBlocked(u.Group)).ToList();
+        var bands = Bands(open);
+        var verdicts = new Dictionary<string, MachineTranslation>(StringComparer.Ordinal);
+        var picks = new Dictionary<string, UploadPick>(StringComparer.Ordinal);
+
+        var chosen = SourceChapterList.Normalize(open, chapter =>
+        {
+            var uploadsOfChapter = chapter.ToList();
+            var ranked = uploadsOfChapter.Select(u => Rank(u, uploadsOfChapter, groups, kept, bands, verdicts)).ToList();
+            var order = Order(ranked, withKept: true);
+            var plain = Order(ranked, withKept: false);
+            var winner = order[0];
+            var reason = ranked.Count == 1 ? UploadPickReason.Only
+                : !ReferenceEquals(plain[0], winner) ? UploadPickReason.Kept
+                : Reason(winner, plain[1]);
+            picks[winner.Upload.SourceChapterId] = new UploadPick(winner.Upload, reason, [.. order.Skip(1).Select(r => r.Upload)]);
+            return winner.Upload;
+        });
+
+        return [.. chosen.Select(c => picks[c.SourceChapterId] with { Upload = c })];
+    }
+
+    private sealed record Ranked(
+        SourceChapter Upload, int Preferred, bool Kept, bool Stub, MachineTranslation Machine, int Band);
+
+    private static Ranked Rank(
+        SourceChapter upload, IReadOnlyList<SourceChapter> chapter, ScanlationGroupPreference groups,
+        IReadOnlySet<string>? kept, IReadOnlyDictionary<(string Language, string Member), int> bands,
+        Dictionary<string, MachineTranslation> verdicts)
+    {
+        var credit = upload.Group ?? string.Empty;
+        if (!verdicts.TryGetValue(credit, out var machine))
+        {
+            machine = verdicts[credit] = ScanlationGroupMachineTranslation.Of(upload.Group);
+        }
+
+        var language = SourceLanguages.Canonical(upload.Language);
+        var band = ScanlationGroupPreference.Members(upload.Group)
+            .Select(m => bands.GetValueOrDefault((language, Fold(m))))
+            .DefaultIfEmpty(0)
+            .Max();
+        return new Ranked(upload, groups.Rank(upload.Group) ?? int.MaxValue,
+            kept?.Contains(upload.SourceChapterId) == true, IsStub(upload, chapter), machine, band);
+    }
+
+    private static List<Ranked> Order(List<Ranked> ranked, bool withKept) =>
+        [.. ranked
+            .OrderBy(r => r.Preferred)
+            .ThenBy(r => withKept && r.Kept ? 0 : 1)
+            .ThenBy(r => r.Stub ? 1 : 0)
+            .ThenBy(r => r.Machine)
+            .ThenByDescending(r => r.Band)
+            .ThenBy(r => r.Upload.ReleaseDate ?? DateTime.MaxValue)
+            .ThenBy(r => r.Upload.SourceChapterId, StringComparer.Ordinal)];
+
+    private static UploadPickReason Reason(Ranked winner, Ranked next) =>
+        winner.Preferred != next.Preferred ? UploadPickReason.Preferred
+        : winner.Stub != next.Stub ? UploadPickReason.Complete
+        : winner.Machine != next.Machine ? UploadPickReason.HumanTranslation
+        : winner.Band != next.Band ? UploadPickReason.MainGroup
+        : UploadPickReason.Earliest;
+
+    /// <summary>
+    /// Fewer pages than <see cref="StubRatio"/> of the median of the chapter's other uploads, when that
+    /// median is at least <see cref="StubMinMedian"/>, and never under a floor of <see cref="StubFloor"/>.
+    /// </summary>
+    public static bool IsStub(SourceChapter upload, IReadOnlyList<SourceChapter> chapter)
+    {
+        if (upload.PageCount is not { } pages || pages <= 0)
+        {
+            return false;
+        }
+
+        var others = chapter
+            .Where(u => !ReferenceEquals(u, upload) && u.PageCount is > 0)
+            .Select(u => (double)u.PageCount!.Value)
+            .Order()
+            .ToList();
+        if (others.Count == 0)
+        {
+            return false;
+        }
+
+        var half = others.Count / 2;
+        var median = others.Count % 2 == 1 ? others[half] : (others[half - 1] + others[half]) / 2;
+        return median >= StubMinMedian && pages < Math.Max(StubFloor, median * StubRatio);
+    }
+
+    /// <summary>
+    /// Each group's share band per language: the chapters it has an upload of, over the chapters the
+    /// series has in that language. A joint credit counts for each member.
+    /// </summary>
+    private static Dictionary<(string Language, string Member), int> Bands(IReadOnlyCollection<SourceChapter> uploads)
+    {
+        var totals = uploads
+            .GroupBy(u => SourceLanguages.Canonical(u.Language), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(Identity).Distinct().Count(), StringComparer.Ordinal);
+        return uploads
+            .SelectMany(u => ScanlationGroupPreference.Members(u.Group)
+                .Select(m => (Language: SourceLanguages.Canonical(u.Language), Member: Fold(m), Chapter: Identity(u))))
+            .GroupBy(x => (x.Language, x.Member))
+            .ToDictionary(g => g.Key, g => BandOf(g.Select(x => x.Chapter).Distinct().Count(), totals[g.Key.Language]));
+    }
+
+    /// <summary>A group's share band in one language, 0 to 3.</summary>
+    public static int BandOf(int chapters, int total)
+    {
+        if (total <= 0 || chapters <= 0)
+        {
+            return 0;
+        }
+
+        var share = (double)chapters / total;
+        foreach (var (threshold, band) in ShareBands)
+        {
+            if (share >= threshold)
+            {
+                return band;
+            }
+        }
+
+        return 0;
+    }
+
+    private static string Fold(string member) => member.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// The uploads a chapter keeps whatever the group share, stubs and machine translation say: the one
+    /// its link names while the chapter has a file, and every part of a folded chapter, since the fold
+    /// was decided on those pages. Only a preferred group's upload or a block moves them.
+    /// </summary>
+    public static IEnumerable<string> Kept(string sourceChapterId, string? parts, bool hasFile)
+    {
+        var folded = Entities.ChapterFoldPart.Parse(parts).Select(p => p.SourceChapterId);
+        return hasFile && !string.IsNullOrEmpty(sourceChapterId) ? folded.Append(sourceChapterId) : folded;
+    }
 
     /// <summary>Chapters the source lists only through blocked groups, so <see cref="Pick"/> left them out.</summary>
     public static List<SourceChapter> Withheld(IReadOnlyCollection<SourceChapter> uploads, ScanlationGroupPreference groups)
@@ -121,21 +292,13 @@ public static class ScanlationGroupChoice
             return [];
         }
 
-        var kept = SourceChapterList.Normalize(uploads.Where(u => !groups.IsBlocked(u.Group)))
+        var listed = SourceChapterList.Normalize(uploads.Where(u => !groups.IsBlocked(u.Group)))
             .Select(Identity)
             .ToHashSet();
         return SourceChapterList.Normalize(uploads.Where(u => groups.IsBlocked(u.Group)))
-            .Where(c => !kept.Contains(Identity(c)))
+            .Where(c => !listed.Contains(Identity(c)))
             .ToList();
     }
-
-    /// <summary>The source's listing under <paramref name="groups"/>; any other source lists as it always does.</summary>
-    public static async Task<IReadOnlyList<SourceChapter>> ListAsync(
-        ISource source, string sourceSeriesId, string? languageFilter, ScanlationGroupPreference? groups,
-        CancellationToken ct = default) =>
-        source is IScanlationGroupSource multi && groups is { IsEmpty: false }
-            ? Pick(await multi.ListUploadsAsync(sourceSeriesId, languageFilter, ct), groups)
-            : await source.ListChaptersAsync(sourceSeriesId, languageFilter, ct);
 
     /// <summary>The group names a series' uploads carry, joint credits split, with how many chapters each one has.</summary>
     public static List<(string Name, int Chapters)> Seen(IEnumerable<SourceChapter> uploads) =>

@@ -7,6 +7,12 @@ namespace Maki.Core.Sources;
 /// Short-lived cache of <see cref="ISource.ListChaptersAsync"/> results, keyed by
 /// (source, series, language filter).
 /// <para>
+/// A source listing several groups' uploads of a chapter (<see cref="IScanlationGroupSource"/>) is
+/// cached as every upload, and each read picks under the caller's group preference
+/// (<see cref="ScanlationGroupChoice.Pick"/>). The sync and the resolver then read one listing and
+/// choose the same upload, and a preference costs no listing of its own.
+/// </para>
+/// <para>
 /// Resolution is per <em>chapter</em> but a chapter list is per <em>series</em>, so queueing a
 /// 500-chapter series used to list the same catalog 500 times: once per enqueued item, all fired
 /// off in parallel, all funnelling through that source's shared rate limiter. Every one of those
@@ -45,6 +51,9 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
         public IReadOnlyList<SourceChapter>? Chapters;
         public DateTime FetchedAt = DateTime.MinValue;
         public long LastUsedTicks;
+
+        /// <summary>Picks made from <see cref="Chapters"/>, by lists and kept uploads, so a bulk enqueue picks once.</summary>
+        public readonly ConcurrentDictionary<string, (IReadOnlyList<SourceChapter> From, IReadOnlyList<SourceChapter> Picked)> Picks = new();
     }
 
     private readonly ConcurrentDictionary<string, Entry> _entries = new();
@@ -60,39 +69,73 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
 
     /// <param name="groups">
     /// The series' scanlation group preference, for a source that lists several uploads of a chapter
-    /// (<see cref="IScanlationGroupSource"/>). Part of the key, since it changes which upload is listed.
+    /// (<see cref="IScanlationGroupSource"/>). Null is no preference, as <see cref="ISource.ListChaptersAsync"/> picks.
     /// </param>
+    public Task<IReadOnlyList<SourceChapter>> GetAsync(
+        ISource source, string sourceSeriesId, string? languageFilter, ScanlationGroupPreference? groups,
+        CancellationToken ct = default) =>
+        GetAsync(source, sourceSeriesId, languageFilter, groups, null, ct);
+
+    /// <param name="kept">Uploads that keep their place in the pick (<see cref="ScanlationGroupChoice.Kept"/>).</param>
     public async Task<IReadOnlyList<SourceChapter>> GetAsync(
         ISource source, string sourceSeriesId, string? languageFilter, ScanlationGroupPreference? groups,
-        CancellationToken ct = default)
+        IReadOnlySet<string>? kept, CancellationToken ct = default)
     {
-        var entry = _entries.GetOrAdd(Key(source, sourceSeriesId, languageFilter, groups), _ => new Entry(time));
+        var entry = _entries.GetOrAdd(Key(source, sourceSeriesId, languageFilter), _ => new Entry(time));
         var now = time.GetUtcNow().UtcDateTime;
         Volatile.Write(ref entry.LastUsedTicks, now.Ticks);
 
-        if (IsFresh(entry, now))
-        {
-            return entry.Chapters!;
-        }
-
-        return await entry.Flight.RunAsync(
-            () => (IsFresh(entry, time.GetUtcNow().UtcDateTime), entry.Chapters!),
-            async token =>
-            {
-                var chapters = await ScanlationGroupChoice.ListAsync(source, sourceSeriesId, languageFilter, groups, token);
-                Fill(entry, chapters);
-                return chapters;
-            },
-            ct);
+        var listed = IsFresh(entry, now)
+            ? entry.Chapters!
+            : await entry.Flight.RunAsync(
+                () => (IsFresh(entry, time.GetUtcNow().UtcDateTime), entry.Chapters!),
+                async token =>
+                {
+                    var chapters = source is IScanlationGroupSource multi
+                        ? await multi.ListUploadsAsync(sourceSeriesId, languageFilter, token)
+                        : await source.ListChaptersAsync(sourceSeriesId, languageFilter, token);
+                    Fill(entry, chapters);
+                    return chapters;
+                },
+                ct);
+        return Picked(source, entry, listed, groups, kept);
     }
 
     /// <summary>The cached listing while it is fresh, without fetching one.</summary>
     public IReadOnlyList<SourceChapter>? TryGetFresh(
-        ISource source, string sourceSeriesId, string? languageFilter, ScanlationGroupPreference? groups = null) =>
-        _entries.TryGetValue(Key(source, sourceSeriesId, languageFilter, groups), out var entry) &&
+        ISource source, string sourceSeriesId, string? languageFilter, ScanlationGroupPreference? groups = null,
+        IReadOnlySet<string>? kept = null) =>
+        _entries.TryGetValue(Key(source, sourceSeriesId, languageFilter), out var entry) &&
         IsFresh(entry, time.GetUtcNow().UtcDateTime)
-            ? entry.Chapters
+            ? Picked(source, entry, entry.Chapters!, groups, kept)
             : null;
+
+    private const int MaxPicksPerEntry = 16;
+
+    private static IReadOnlyList<SourceChapter> Picked(
+        ISource source, Entry entry, IReadOnlyList<SourceChapter> listed, ScanlationGroupPreference? groups,
+        IReadOnlySet<string>? kept)
+    {
+        if (source is not IScanlationGroupSource)
+        {
+            return listed;
+        }
+
+        var key = $"{groups?.Key}#{string.Join('|', (kept ?? new HashSet<string>()).Order(StringComparer.Ordinal))}";
+        if (entry.Picks.TryGetValue(key, out var memo) && ReferenceEquals(memo.From, listed))
+        {
+            return memo.Picked;
+        }
+
+        var picked = ScanlationGroupChoice.Pick(listed, groups ?? ScanlationGroupPreference.None, kept);
+        if (entry.Picks.Count >= MaxPicksPerEntry)
+        {
+            entry.Picks.Clear();
+        }
+
+        entry.Picks[key] = (listed, picked);
+        return picked;
+    }
 
     /// <summary>
     /// Records a listing somebody else already fetched. <c>ChapterSyncService</c> deliberately lists
@@ -100,11 +143,12 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
     /// enqueues the chapters it just discovered immediately afterwards. Resolving those against an
     /// older cached listing would report the brand-new chapter as "not listed", so the fresh result
     /// is seeded here instead: refresh stays honest, and resolution stays consistent with it.
+    /// For an <see cref="IScanlationGroupSource"/>, <paramref name="chapters"/> is every upload
+    /// (<see cref="IScanlationGroupSource.ListUploadsAsync"/>), never a pick.
     /// </summary>
     public void Store(
-        ISource source, string sourceSeriesId, string? languageFilter, IReadOnlyList<SourceChapter> chapters,
-        ScanlationGroupPreference? groups = null) =>
-        Fill(_entries.GetOrAdd(Key(source, sourceSeriesId, languageFilter, groups), _ => new Entry(time)), chapters);
+        ISource source, string sourceSeriesId, string? languageFilter, IReadOnlyList<SourceChapter> chapters) =>
+        Fill(_entries.GetOrAdd(Key(source, sourceSeriesId, languageFilter), _ => new Entry(time)), chapters);
 
     /// <summary>
     /// Forgets every listing of one source, for a source whose definition just changed: a listing the
@@ -122,11 +166,8 @@ public sealed class SourceChapterListCache(TimeProvider time, ILogger<SourceChap
         }
     }
 
-    private static string Key(
-        ISource source, string sourceSeriesId, string? languageFilter, ScanlationGroupPreference? groups) =>
-        source is IScanlationGroupSource && groups is { IsEmpty: false }
-            ? $"{source.Name} {sourceSeriesId} {languageFilter ?? string.Empty} {groups.Key}"
-            : $"{source.Name} {sourceSeriesId} {languageFilter ?? string.Empty}";
+    private static string Key(ISource source, string sourceSeriesId, string? languageFilter) =>
+        $"{source.Name} {sourceSeriesId} {languageFilter ?? string.Empty}";
 
     private void Fill(Entry entry, IReadOnlyList<SourceChapter> chapters)
     {

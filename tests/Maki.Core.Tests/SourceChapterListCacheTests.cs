@@ -250,4 +250,69 @@ public class SourceChapterListCacheTests
         Assert.Equal(1, source.ListCalls);
         Assert.Equal("99", Assert.Single(served).SourceChapterId);
     }
+
+    private sealed class GroupSource : IScanlationGroupSource
+    {
+        public string Name => "groups";
+        public string DisplayName => Name;
+        public string BaseUrl => "https://groups.test";
+        public SourceCapabilities Capabilities => SourceCapabilities.None;
+        public int UploadCalls;
+        public int ChapterCalls;
+
+        public static SourceChapter Upload(string id, string group, int day) =>
+            new("groups", "s", id, "1", 1m, null, null, "en", new DateTime(2025, 1, day, 0, 0, 0, DateTimeKind.Utc), Group: group);
+
+        public Task<IReadOnlyList<SourceChapter>> ListUploadsAsync(string sourceSeriesId, string? languageFilter, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref UploadCalls);
+            return Task.FromResult<IReadOnlyList<SourceChapter>>([Upload("a", "Alpha", 1), Upload("b", "Beta", 2)]);
+        }
+
+        public Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref ChapterCalls);
+            throw new InvalidOperationException("The cache lists uploads for a group source.");
+        }
+
+        public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<ChapterPages> GetPagesAsync(SourceChapter chapter, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task A_group_source_is_listed_once_and_each_read_picks_under_its_own_lists()
+    {
+        var source = new GroupSource();
+        var cache = NewCache();
+
+        var plain = await cache.GetAsync(source, "s", null);
+        var preferred = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of(["Beta"], []));
+        var kept = await cache.GetAsync(source, "s", null, null, new HashSet<string> { "b" });
+
+        Assert.Equal("a", Assert.Single(plain).SourceChapterId);
+        Assert.Equal("b", Assert.Single(preferred).SourceChapterId);
+        Assert.Equal("b", Assert.Single(kept).SourceChapterId);
+        Assert.Equal("a", Assert.Single(cache.TryGetFresh(source, "s", null)!).SourceChapterId);
+        Assert.Equal((1, 0), (source.UploadCalls, source.ChapterCalls));
+        Assert.Same(preferred, await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of(["beta"], [])));
+    }
+
+    [Fact]
+    public async Task Stored_uploads_of_a_group_source_are_picked_on_read()
+    {
+        var source = new GroupSource();
+        var cache = NewCache();
+
+        cache.Store(source, "s", null, [GroupSource.Upload("x", "Alpha", 3), GroupSource.Upload("y", "Beta", 1)]);
+        var served = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["Beta"]));
+
+        Assert.Equal("x", Assert.Single(served).SourceChapterId);
+        Assert.Equal(0, source.UploadCalls);
+    }
 }

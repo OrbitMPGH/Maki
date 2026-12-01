@@ -12,6 +12,7 @@ public class ChapterSyncScanlationGroupTests : IDisposable
 {
     private readonly TestDb _db = new();
     private readonly FakeAppSettings _settings = new();
+    private readonly SourceChapterListCache _cache = new(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance);
 
     public void Dispose() => _db.Dispose();
 
@@ -20,9 +21,36 @@ public class ChapterSyncScanlationGroupTests : IDisposable
         new SourceRegistry([source]),
         new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance),
         Sources.AllEnabled,
-        new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
+        _cache,
         _settings,
         NullLogger<ChapterSyncService>.Instance);
+
+    private async Task<string> ResolveAsync(ISource source, int seriesId, decimal number)
+    {
+        var registry = new SourceRegistry([source]);
+        var resolver = new ChapterSourceResolver(registry, Sources.AllEnabled, _cache,
+            new SourceOrderService(registry, TestQuality.Create(registry)), appSettings: _settings);
+        using var db = _db.NewContext();
+        var chapter = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == number);
+        return (await resolver.ResolveAsync(db, chapter, null, CancellationToken.None)).SourceChapterId;
+    }
+
+    private void GiveFile(int seriesId, decimal number)
+    {
+        using var db = _db.NewContext();
+        var file = new ChapterFile { SeriesId = seriesId, RelativePath = $"{number}.cbz", DateAdded = DateTime.UtcNow };
+        db.ChapterFiles.Add(file);
+        db.SaveChanges();
+        db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == number).ChapterFileId = file.Id;
+        db.SaveChanges();
+    }
+
+    /// <summary>Quick got chapter 1 out first; Main translated all three.</summary>
+    private static FakeGroupSource MainAndQuick() => new FakeGroupSource()
+        .Add("1-quick", 1, "Quick", 1)
+        .Add("1-main", 1, "Main", 3)
+        .Add("2-main", 2, "Main", 5, pages: 20)
+        .Add("3-main", 3, "Main", 7);
 
     private int Seed(Action<Series>? series = null)
     {
@@ -55,13 +83,62 @@ public class ChapterSyncScanlationGroupTests : IDisposable
         .Add("2-early", 2, "Early Birds", 5);
 
     [Fact]
-    public async Task With_no_lists_the_earliest_upload_is_linked()
+    public async Task With_no_lists_the_main_groups_upload_is_linked()
     {
         var seriesId = Seed();
 
-        await Service(TwoGroups()).SyncSeriesAsync(seriesId);
+        await Service(MainAndQuick()).SyncSeriesAsync(seriesId);
 
-        Assert.Equal(("1-early", "Early Birds"), Links(seriesId)[1]);
+        Assert.Equal(("1-main", "Main"), Links(seriesId)[1]);
+    }
+
+    [Fact]
+    public async Task A_chapter_with_a_file_keeps_the_upload_it_is_linked_to()
+    {
+        var seriesId = Seed();
+        var source = new FakeGroupSource().Add("1-quick", 1, "Quick", 1).Add("2-quick", 2, "Quick", 2);
+        await Service(source).SyncSeriesAsync(seriesId);
+        GiveFile(seriesId, 1);
+
+        source.Add("1-main", 1, "Main", 3).Add("2-main", 2, "Main", 4)
+            .Add("3-main", 3, "Main", 5).Add("4-main", 4, "Main", 6);
+        await Service(source).SyncSeriesAsync(seriesId);
+
+        var links = Links(seriesId);
+        Assert.Equal("1-quick", links[1].Id);
+        Assert.Equal("2-main", links[2].Id);
+        Assert.Equal("1-quick", await ResolveAsync(source, seriesId, 1));
+        Assert.Equal("2-main", await ResolveAsync(source, seriesId, 2));
+    }
+
+    [Fact]
+    public async Task A_preferred_group_still_moves_a_chapter_with_a_file()
+    {
+        var seriesId = Seed();
+        var source = MainAndQuick();
+        await Service(source).SyncSeriesAsync(seriesId);
+        GiveFile(seriesId, 1);
+        _settings.Set(SettingKeys.ScanlationGroups, """{"preferred":["Quick"]}""");
+
+        await Service(source).SyncSeriesAsync(seriesId);
+
+        Assert.Equal("1-quick", Links(seriesId)[1].Id);
+    }
+
+    [Fact]
+    public async Task The_resolver_takes_the_upload_the_sync_linked_without_listing_again()
+    {
+        _settings.Set(SettingKeys.ScanlationGroups, """{"preferred":["Quick"]}""");
+        var seriesId = Seed();
+        var source = MainAndQuick().Add("2-stub", 2, "Other", 1, pages: 2);
+        await Service(source).SyncSeriesAsync(seriesId);
+        var calls = source.UploadCalls;
+
+        var links = Links(seriesId);
+        Assert.Equal(("1-quick", "2-main"), (links[1].Id, links[2].Id));
+        Assert.Equal(links[1].Id, await ResolveAsync(source, seriesId, 1));
+        Assert.Equal(links[2].Id, await ResolveAsync(source, seriesId, 2));
+        Assert.Equal(calls, source.UploadCalls);
     }
 
     [Fact]

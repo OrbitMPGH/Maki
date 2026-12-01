@@ -67,4 +67,21 @@ public static class ScanlationGroupSettings
         return ScanlationGroupPreference.Combine(await GlobalAsync(settings, ct),
             ScanlationGroupPreference.Of(own?.PreferredGroups, own?.BlockedGroups));
     }
+
+    /// <summary>
+    /// The uploads the sync keeps on a mapping (<see cref="ScanlationGroupChoice.Kept"/>), for one chapter
+    /// or, with <paramref name="chapterId"/> null, all of them. Read from the links as the sync left them.
+    /// </summary>
+    public static async Task<IReadOnlySet<string>> KeptAsync(
+        MakiDbContext db, int mappingId, int? chapterId, CancellationToken ct)
+    {
+        var links = await db.ChapterSourceLinks.AsNoTracking()
+            .Where(l => l.SourceMappingId == mappingId && (chapterId == null || l.ChapterId == chapterId))
+            .Where(l => l.Parts != null || l.Chapter!.ChapterFileId != null)
+            .Select(l => new { l.SourceChapterId, l.Parts, HasFile = l.Chapter!.ChapterFileId != null })
+            .ToListAsync(ct);
+        return links
+            .SelectMany(l => ScanlationGroupChoice.Kept(l.SourceChapterId, l.Parts, l.HasFile))
+            .ToHashSet(StringComparer.Ordinal);
+    }
 }

@@ -224,7 +224,7 @@ public class ChapterSourceResolver(
             }
         }
 
-        var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, ct);
+        var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);
         return Match(listing, chapter, requireExactMatch) ?? await FoldedAsync(db, listing, mapping, chapter, ct);
     }
 
@@ -260,14 +260,21 @@ public class ChapterSourceResolver(
         };
     }
 
-    /// <summary>The mapping's listing through the cache, under the series' scanlation group preference.</summary>
+    /// <summary>
+    /// The mapping's listing through the cache, under the series' scanlation group preference and, for
+    /// <paramref name="chapterId"/>, the upload the sync keeps for it (<see cref="ScanlationGroupChoice.Kept"/>).
+    /// Kept uploads only decide their own chapter, so this chapter's are all the pick needs.
+    /// </summary>
     private async Task<IReadOnlyList<SourceChapter>> ListingAsync(
-        MakiDbContext db, ISource source, SourceMapping mapping, int seriesId, CancellationToken ct)
+        MakiDbContext db, ISource source, SourceMapping mapping, int seriesId, int? chapterId, CancellationToken ct)
     {
         var groups = appSettings is null
             ? null
             : await ScanlationGroupSettings.ForSeriesAsync(appSettings, db, source, seriesId, ct);
-        return await chapterLists.GetAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, groups, ct);
+        var kept = source is IScanlationGroupSource && chapterId is { } id
+            ? await ScanlationGroupSettings.KeptAsync(db, mapping.Id, id, ct)
+            : null;
+        return await chapterLists.GetAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, groups, kept, ct);
     }
 
     /// <summary>
@@ -283,7 +290,7 @@ public class ChapterSourceResolver(
             return false;
         }
 
-        var listing = await ListingAsync(db, source, mapping, mapping.SeriesId, ct);
+        var listing = await ListingAsync(db, source, mapping, mapping.SeriesId, null, ct);
         return listing.Any(c => c.Locked && c.SourceChapterId == sourceChapterId);
     }
 
