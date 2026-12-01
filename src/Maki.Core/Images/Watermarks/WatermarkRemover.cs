@@ -53,9 +53,15 @@ public static class WatermarkRemover
                     continue;
                 }
 
+                var i = (r * t.Width + c) * 3;
+                if (!float.IsFinite(o[i]) || !float.IsFinite(o[i + 1]) || !float.IsFinite(o[i + 2]))
+                {
+                    continue;
+                }
+
                 for (var k = 0; k < 3; k++)
                 {
-                    rgb[dst + c * 3 + k] = (byte)Math.Clamp(MathF.Round(o[(r * t.Width + c) * 3 + k]), 0, 255);
+                    rgb[dst + c * 3 + k] = (byte)Math.Clamp(MathF.Round(o[i + k]), 0, 255);
                 }
             }
         }

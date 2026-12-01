@@ -934,6 +934,11 @@ public static class WatermarkLearner
                 double s = 0, mx = 0, my = 0;
                 for (var i = 0; i < m; i++)
                 {
+                    if (wts[i] == 0)
+                    {
+                        continue;
+                    }
+
                     s += wts[i];
                     mx += wts[i] * yb[i][p];
                     my += wts[i] * ys[i][p];
@@ -944,6 +949,11 @@ public static class WatermarkLearner
                 double sxy = 0, sxx = 0;
                 for (var i = 0; i < m; i++)
                 {
+                    if (wts[i] == 0)
+                    {
+                        continue;
+                    }
+
                     var dx = yb[i][p] - mx;
                     sxy += wts[i] * dx * (ys[i][p] - my);
                     sxx += wts[i] * dx * dx;
@@ -1046,6 +1056,11 @@ public static class WatermarkLearner
         var any = false;
         for (var p = 0; p < n; p++)
         {
+            if (!float.IsFinite(ay[p]) || !float.IsFinite(dy[p]) || !float.IsFinite(du[p]) || !float.IsFinite(dv[p]) || !float.IsFinite(noise[p]))
+            {
+                support[p] = false;
+            }
+
             if (!support[p])
             {
                 ay[p] = dy[p] = du[p] = dv[p] = noise[p] = 0;

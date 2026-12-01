@@ -113,7 +113,7 @@ public class WatermarkTests
 
     private sealed record Made(WatermarkPage Page, byte[] Clean, int Top);
 
-    private static List<Made> Pages(int seed, int count, bool stamped = true)
+    private static List<Made> Pages(int seed, int count, bool stamped = true, bool nearTop = false)
     {
         var random = new Random(seed);
         var grounds = new[] { Ground.White, Ground.White, Ground.White, Ground.Black, Ground.Flat, Ground.Gradient, Ground.Noise };
@@ -123,7 +123,7 @@ public class WatermarkTests
             var ground = grounds[n % grounds.Length];
             var bg = Background(random, ground);
             var clean = Lossy(bg);
-            var top = random.Next(20, PageHeight - StampH - 20);
+            var top = nearTop && n % 2 == 0 ? random.Next(1, 5) : random.Next(20, PageHeight - StampH - 20);
             var marked = (byte[])bg.Clone();
             if (stamped)
             {
@@ -222,6 +222,32 @@ public class WatermarkTests
             }
 
             Assert.True(after / n < 6 && after < before / 5, $"error {before / n:F1} -> {after / n:F1}");
+        }
+    }
+
+    [Fact]
+    public void Copies_whose_box_runs_off_the_page_do_not_spoil_the_fit()
+    {
+        var train = Pages(21, 42, nearTop: true);
+        var seeds = WatermarkLearner.Discover(train.Select(m => m.Page));
+        var t = WatermarkLearner.Fit(train.Select(m => m.Page), Assert.Single(seeds)).Template;
+        Assert.NotNull(t);
+        Assert.All(new[] { t!.AY, t.DY, t.DU, t.DV, t.Noise }, a => Assert.All(a, v => Assert.True(float.IsFinite(v))));
+
+        var finder = new WatermarkFinder(t);
+        foreach (var m in Pages(23, 7, nearTop: true).Where(m => m.Top < 5))
+        {
+            var rgb = (byte[])m.Page.Rgb.Clone();
+            var hit = Assert.Single(finder.Find(rgb, PageWidth, PageHeight));
+            WatermarkRemover.Remove(rgb, PageWidth, PageHeight, t, hit.X - t.Mark.X, hit.Y - t.Mark.Y);
+            for (var y = 0; y < m.Top + StampH; y++)
+            {
+                for (var x = StampX; x < StampX + StampW; x++)
+                {
+                    var i = (y * PageWidth + x) * 3;
+                    Assert.True(Math.Abs(rgb[i] - m.Clean[i]) < 40, $"pixel {x},{y}: {rgb[i]} against {m.Clean[i]}");
+                }
+            }
         }
     }
 

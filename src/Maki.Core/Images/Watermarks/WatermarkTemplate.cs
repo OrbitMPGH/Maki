@@ -192,7 +192,8 @@ public sealed class WatermarkTemplate
                 var a = new float[w * h];
                 for (var i = 0; i < a.Length; i++)
                 {
-                    a[i] = (float)br.ReadHalf();
+                    var v = (float)br.ReadHalf();
+                    a[i] = float.IsFinite(v) ? v : 0;
                 }
 
                 return a;
