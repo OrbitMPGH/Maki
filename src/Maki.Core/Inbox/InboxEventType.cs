@@ -64,6 +64,9 @@ public enum InboxEventType
 
     /// <summary>MangaBaka lists a new sequel, prequel, spin-off, side story or main story of a library series.</summary>
     NewRelatedWork = 27,
+
+    /// <summary>An Intel GPU turned up that the finished upscaling setup did not use. Once per GPU.</summary>
+    UpscalingGpuFound = 28,
 }
 
 /// <summary>
@@ -83,7 +86,8 @@ public static class InboxEventTypes
         InboxEventType.BackupFinished or
         InboxEventType.RequestSubmitted or
         InboxEventType.UpgradeRestoreFailed or
-        InboxEventType.CustomSourceUpdated;
+        InboxEventType.CustomSourceUpdated or
+        InboxEventType.UpscalingGpuFound;
 
     /// <summary>
     /// Events that report the instance failing rather than the series being interesting. A reader's

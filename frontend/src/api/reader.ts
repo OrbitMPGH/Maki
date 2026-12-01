@@ -97,6 +97,8 @@ export interface EnhanceServer {
   enabled: boolean
   /** Model ids as the server knows them, without the `server:` prefix. */
   models: { id: string; ready: boolean }[]
+  /** The model a reader gets while they have not picked a method, as setup recommended it. Unset on an older server. */
+  default?: string | null
 }
 
 /** Which layer answered "what does this series look like". Mirrors `ReaderPrefsSource`. */
@@ -485,6 +487,8 @@ export interface ReaderSettings {
   pullFromKavita?: boolean
   /** Read-only: state of the live connection that {@link ReaderSettings.pullFromKavita} opens. */
   kavitaLive?: KavitaLiveStatus
+  /** Read-only: the server model a reader who has not picked a method gets; null when the server offers none. */
+  enhanceDefault?: string | null
 }
 
 export type KavitaLiveStatus = 'Off' | 'Connecting' | 'Connected' | 'NotAdmin' | 'Unreachable'

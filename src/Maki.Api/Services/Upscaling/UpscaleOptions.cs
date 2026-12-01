@@ -28,6 +28,9 @@ public sealed record UpscaleOptions(
 
     public static int DefaultThreads => Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
 
+    /// <summary>One write of the upscaling settings at a time: a card save and setup's apply never interleave.</summary>
+    internal static readonly SemaphoreSlim WriteGate = new(1, 1);
+
     public PrepareOptions PrepareAhead => Prepare ?? PrepareOptions.Off;
 
     public static async Task<UpscaleOptions> LoadAsync(IAppSettings settings, CancellationToken ct)

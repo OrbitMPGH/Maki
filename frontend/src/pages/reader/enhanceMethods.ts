@@ -88,6 +88,19 @@ export function enhanceMethodInfo(id: string): EnhanceMethodInfo | undefined {
 }
 
 /**
+ * The method a reader gets: their own pick, or the server's default model while they have not picked one. A stored
+ * Maki 2x without the pick flag counts as not picked, since every blob saved before the flag carries it either way.
+ */
+export function effectiveEnhanceMethod(
+  prefs: { enhanceMethod: EnhanceMethod; enhanceMethodPicked?: boolean },
+  serverDefault: string | null | undefined,
+): EnhanceMethod {
+  if (prefs.enhanceMethodPicked || prefs.enhanceMethod !== DEFAULT_ENHANCE_METHOD || !serverDefault) return prefs.enhanceMethod
+  const method = `${SERVER_PREFIX}${serverDefault}`
+  return SERVER_ENHANCE_METHODS.some((m) => m.id === method) ? (method as EnhanceMethod) : prefs.enhanceMethod
+}
+
+/**
  * The method a picker shows. The default server method reads as its fallback where this server does not
  * offer it, since that is what the reader gets; a server method picked by hand stays visible as chosen.
  */

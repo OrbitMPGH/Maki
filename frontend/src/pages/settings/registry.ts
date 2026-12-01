@@ -349,6 +349,19 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'upscaling-gpu-notifications',
+    tab: 'preferences',
+    since: 'next',
+    title: msg`Intel GPU found for upscaling`,
+    admin: true,
+    within: 'notification-prefs',
+    nested: true,
+    keywords: msg({
+      message: `gpu, graphics card, intel arc, upscaling, notification`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'push-notifications',
     tab: 'preferences',
     title: msg`Push notifications`,
@@ -654,6 +667,42 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     within: 'upscaling',
     keywords: msg({
       message: `jpeg xl, jxl, colour pages, color pages, banding, gradients, webp`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'upscaling-setup',
+    tab: 'library',
+    since: 'next',
+    title: msg`Upscaling setup`,
+    admin: true,
+    within: 'upscaling',
+    keywords: msg({
+      message: `setup, wizard, gpu, cpu, measure, benchmark, openvino, upscaling speed`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'upscaling-device',
+    tab: 'library',
+    since: 'next',
+    title: msg`Upscaling device`,
+    admin: true,
+    within: 'upscaling',
+    keywords: msg({
+      message: `gpu, graphics card, intel arc, openvino, hardware acceleration, device, upscaling speed`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
+    id: 'upscaling-cpu-engine',
+    tab: 'library',
+    since: 'next',
+    title: msg`CPU engine for upscaling`,
+    admin: true,
+    within: 'upscaling',
+    keywords: msg({
+      message: `openvino, onnx runtime, cpu engine, upscaling speed, calibration`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
     }),
   },

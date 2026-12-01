@@ -53,6 +53,7 @@ import {
   ENHANCE_LEVELS,
   ENHANCE_SKIP_TIERS,
   SERVER_ENHANCE_METHODS,
+  effectiveEnhanceMethod,
   enhanceMethodInfo,
   isServerMethod,
   serverModelId,
@@ -274,10 +275,11 @@ export default function ReaderSettings({
   const enhanceOn = prefs.enhance !== 'off'
   const browserUnsupported = useEnhanceEngine(enhanceOn).status === 'unsupported'
   const enhanceModels = manifest.enhanceServer?.models
+  const effectiveMethod = effectiveEnhanceMethod(prefs, manifest.enhanceServer?.default)
   const method = shownEnhanceMethod(
-    prefs.enhanceMethod,
+    effectiveMethod,
     prefs.enhanceFallback,
-    !!enhanceModels?.some((entry) => entry.id === serverModelId(prefs.enhanceMethod)),
+    !!enhanceModels?.some((entry) => entry.id === serverModelId(effectiveMethod)),
   )
   const enhanceNote = (value: string): string | undefined => {
     const model = enhanceModels?.find((entry) => entry.id === serverModelId(value))
@@ -302,7 +304,7 @@ export default function ReaderSettings({
     return [{ value: m.id, label: renderLabel(m.label), hint: enhanceNote(m.id), disabled: !model || !model.ready }]
   })
   const pickMethod = (value: string) => {
-    onPrefs({ enhanceMethod: value as ReaderPrefs['enhanceMethod'] })
+    onPrefs({ enhanceMethod: value as ReaderPrefs['enhanceMethod'], enhanceMethodPicked: true })
     back()
   }
   const skippedHere = enhanceOn && enhanceFor(prefs, manifest.tier) === 'off'
