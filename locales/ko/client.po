@@ -27919,6 +27919,10 @@ msgstr "{detail} 페이지"
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "이 행의 페이지를 찾지 못했습니다. 대신 라이브러리에서 페이지를 고르세요."
 
+#: src/components/SourceCompareModal.tsx
+msgid "The pages look upscaled from about {from}px, so resolution is scored at that width."
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "The preview expired. Try again."
@@ -30030,6 +30034,7 @@ msgstr "업스케일링 진행률"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "업스케일, 업스케일링, 향상, 선명, 모델, onnx, real-esrgan, span, cpu 스레드, 페이지 캐시"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Upscaled"

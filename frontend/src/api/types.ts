@@ -761,6 +761,10 @@ export interface ComparePanelQualityDto {
   currentResolutionPoints: number | null
   currentCompressionPoints: number | null
   currentBitsPerPixel: number | null
+  /** Set when the sampled pages look upscaled: the width their resolution points were scored at. */
+  upscaledFromWidth: number | null
+  /** The same for the file on disk. */
+  currentUpscaledFromWidth: number | null
 }
 
 export interface ComparePanel {

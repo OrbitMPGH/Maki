@@ -27919,6 +27919,10 @@ msgstr "{detail} sayfası"
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "Bu satır için sayfalar bulunamadı. Bunun yerine kitaplığınızdan bir sayfa seçin."
 
+#: src/components/SourceCompareModal.tsx
+msgid "The pages look upscaled from about {from}px, so resolution is scored at that width."
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "The preview expired. Try again."
@@ -30030,6 +30034,7 @@ msgstr "Büyütme ilerlemesi"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "büyütme, yükseltme, iyileştirme, keskinleştirme, model, onnx, real-esrgan, span, işlemci iş parçacığı, sayfa önbelleği"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Upscaled"

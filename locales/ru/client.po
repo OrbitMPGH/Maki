@@ -27919,6 +27919,10 @@ msgstr "страницы для {detail}"
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "Страницы для этой строки не найдены. Выберите страницу из библиотеки."
 
+#: src/components/SourceCompareModal.tsx
+msgid "The pages look upscaled from about {from}px, so resolution is scored at that width."
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "The preview expired. Try again."
@@ -30030,6 +30034,7 @@ msgstr "Ход улучшения"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "увеличение, апскейл, улучшение, резкость, модель, onnx, real-esrgan, span, потоки процессора, кэш страниц"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Upscaled"

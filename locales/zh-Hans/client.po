@@ -27918,6 +27918,10 @@ msgstr "{detail} 的页面"
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "找不到此行的页面。请改为从资料库中选择一个页面。"
 
+#: src/components/SourceCompareModal.tsx
+msgid "The pages look upscaled from about {from}px, so resolution is scored at that width."
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "The preview expired. Try again."
@@ -30029,6 +30033,7 @@ msgstr "放大进度"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "放大, 放大处理, 增强, 锐化, 模型, onnx, real-esrgan, span, CPU 线程, 页面缓存"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Upscaled"

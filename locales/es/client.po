@@ -27919,6 +27919,10 @@ msgstr "la página de {detail}"
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "No se encontraron las páginas de esta fila. Elige una página de tu biblioteca en su lugar."
 
+#: src/components/SourceCompareModal.tsx
+msgid "The pages look upscaled from about {from}px, so resolution is scored at that width."
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "The preview expired. Try again."
@@ -30030,6 +30034,7 @@ msgstr "Progreso del escalado"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "escalar, escalado, mejorar, afilar, modelo, onnx, real-esrgan, span, hilos de cpu, caché de páginas"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Upscaled"
