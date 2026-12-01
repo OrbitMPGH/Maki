@@ -56,6 +56,7 @@ paths:
   - "src/Maki.Api/Controllers/RecycleBin*.cs"
   - "src/Maki.Core/Storage/SameVolumeMove.cs"
   - "src/Maki.Core/Download/PageDownloader.cs"
+  - "src/Maki.Core/Download/GhostChapter.cs"
   - "src/Maki.Core/Sources/SourceRegistry.cs"
   - "src/Maki.Core/Sources/ISourceProvider.cs"
   - "src/Maki.Core/Sources/IPageClientSource.cs"
