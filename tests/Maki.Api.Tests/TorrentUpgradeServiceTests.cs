@@ -925,6 +925,21 @@ public class TorrentUpgradeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_sweep_leaves_a_proposal_whose_chapters_were_all_read_since()
+    {
+        Finish(Chapter(1, 1));
+        AutoApprove(true, 5L * 1024 * 1024 * 1024);
+        var proposal = PendingProposal("Kaguya (2021) (Digital) (danke-Empire)", "[\"whole_series_pack\"]", 800L * 1024 * 1024);
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+
+        Assert.Equal(0, await SweepAsync());
+
+        Assert.Empty(_releases.Grabs);
+        using var db = _world.Db.NewContext();
+        Assert.Equal(TorrentProposalStatus.Pending, db.TorrentProposals.Single(p => p.Id == proposal).Status);
+    }
+
+    [Fact]
     public async Task A_manual_search_with_the_switches_off_never_approves_on_its_own()
     {
         Chapter(1, 1);
@@ -956,7 +971,8 @@ public class TorrentUpgradeServiceTests : IDisposable
         AutoApprove(true, 5L * 1024 * 1024 * 1024);
         for (var i = 0; i < TorrentUpgradeService.MaxAutoApprovalsPerSweep + 3; i++)
         {
-            PendingProposal($"Kaguya {i} (2021) (Digital) (danke-Empire)", "[\"whole_series_pack\"]", 100L * 1024 * 1024);
+            PendingProposal($"Kaguya (2021) (Digital) (danke-Empire) [r{(char)('a' + i)}]", "[\"whole_series_pack\"]",
+                100L * 1024 * 1024);
         }
 
         Assert.Equal(TorrentUpgradeService.MaxAutoApprovalsPerSweep, await SweepAsync());

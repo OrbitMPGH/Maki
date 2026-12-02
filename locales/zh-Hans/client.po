@@ -22098,7 +22098,6 @@ msgid "Read ch. {resumeAt}"
 msgstr "阅读第 {resumeAt} 章"
 
 #: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
 msgid "Read chapters"
 msgstr ""
 
@@ -26776,6 +26775,10 @@ msgstr "大小来自对每行文件样本进行编码的结果。不会更改任
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "跳过 {latestVersion}"
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
+msgstr ""
 
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy

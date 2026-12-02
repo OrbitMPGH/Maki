@@ -22099,7 +22099,6 @@ msgid "Read ch. {resumeAt}"
 msgstr "{resumeAt}화 읽기"
 
 #: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
 msgid "Read chapters"
 msgstr ""
 
@@ -26777,6 +26776,10 @@ msgstr "크기는 각 행의 파일 샘플을 인코딩해서 얻습니다. 아�
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "{latestVersion} 건너뛰기"
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
+msgstr ""
 
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy

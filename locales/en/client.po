@@ -18137,7 +18137,6 @@ msgid "Read ch. {resumeAt}"
 msgstr "Read ch. {resumeAt}"
 
 #: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
 msgid "Read chapters"
 msgstr "Read chapters"
 
@@ -21985,6 +21984,10 @@ msgstr "Sizes come from encoding a sample of each row's files. Nothing is change
 #: src/components/layout/SidebarFooter.tsx
 msgid "Skip {latestVersion}"
 msgstr "Skip {latestVersion}"
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
+msgstr "Skip read chapters in upgrades"
 
 #: src/pages/reader/RecapSkip.tsx
 msgid "Skip recap"

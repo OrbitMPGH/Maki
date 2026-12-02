@@ -22099,7 +22099,6 @@ msgid "Read ch. {resumeAt}"
 msgstr "Читать главу {resumeAt}"
 
 #: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
 msgid "Read chapters"
 msgstr ""
 
@@ -26777,6 +26776,10 @@ msgstr "Размеры получены кодированием образца 
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "Пропустить {latestVersion}"
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
+msgstr ""
 
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy

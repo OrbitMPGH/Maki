@@ -202,6 +202,7 @@ public class UpgradeScanServiceTests : IDisposable
         Finish(2, readByAll);
         Finish(1, readByOne);
         Finish(1, watched, watched: true);
+        Finish(2, watched);
 
         var result = await DailyScanAsync();
 
@@ -220,6 +221,20 @@ public class UpgradeScanServiceTests : IDisposable
 
         Assert.False(result.Skipped.ContainsKey(UpgradeReasons.AlreadyRead));
         Assert.Equal(read, Assert.Single(Queue()).ChapterId);
+    }
+
+    [Fact]
+    public async Task A_series_scan_by_hand_honours_unread_only()
+    {
+        _world.Seed();
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var (read, _) = _world.Chapter(1);
+        Finish(1, read);
+
+        var result = await ScanAsync();
+
+        Assert.Equal(1, result.Skipped[UpgradeReasons.AlreadyRead]);
+        Assert.Empty(Queue());
     }
 
     [Fact]

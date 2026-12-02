@@ -325,6 +325,19 @@ public sealed class UpgradeProfilesApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Unread_only_survives_a_save_and_turns_off_again()
+    {
+        using var db = _db.NewContext();
+        var controller = Settings(db);
+
+        Assert.False(Value<SettingsController.UpgradeSettings>(await controller.GetUpgrades(default)).UnreadOnly);
+        await controller.SetUpgrades(new SettingsController.UpgradeSettings(true, null) { UnreadOnly = true }, default);
+        Assert.True(Value<SettingsController.UpgradeSettings>(await controller.GetUpgrades(default)).UnreadOnly);
+        await controller.SetUpgrades(new SettingsController.UpgradeSettings(true, null), default);
+        Assert.False(Value<SettingsController.UpgradeSettings>(await controller.GetUpgrades(default)).UnreadOnly);
+    }
+
+    [Fact]
     public async Task Series_pin_accepts_an_existing_profile_clears_with_null_and_rejects_an_unknown_one()
     {
         var id = SeedProfile();

@@ -22098,7 +22098,6 @@ msgid "Read ch. {resumeAt}"
 msgstr "第{resumeAt}章を読む"
 
 #: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
 msgid "Read chapters"
 msgstr ""
 
@@ -26776,6 +26775,10 @@ msgstr "サイズは、各行のファイルのサンプルをエンコードし
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "{latestVersion} をスキップ"
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
+msgstr ""
 
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy

@@ -942,7 +942,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'upgrade-unread-only',
     tab: 'downloads',
     since: 'next',
-    title: msg`Read chapters`,
+    title: msg`Skip read chapters in upgrades`,
     admin: true,
     within: 'upgrades',
     keywords: msg({

@@ -22099,7 +22099,6 @@ msgid "Read ch. {resumeAt}"
 msgstr "{resumeAt}. bölümü oku"
 
 #: src/pages/settings/DownloadCards.tsx
-#: src/pages/settings/registry.ts
 msgid "Read chapters"
 msgstr ""
 
@@ -26777,6 +26776,10 @@ msgstr "Boyutlar, her satırın dosyalarından bir örneğin kodlanmasıyla hesa
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "{latestVersion} sürümünü atla"
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
+msgstr ""
 
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy
