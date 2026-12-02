@@ -1,0 +1,5 @@
+---
+type: fix
+section: Reader
+---
+Fixed Escape and the arrow keys reaching the reader through a dialog or popup open over it. Escape on the rating breakdown at the end of a chapter, or on the "so far" scores question, now only closes it instead of also leaving the reader, and arrow keys on its buttons no longer change the page or chapter.
