@@ -561,6 +561,7 @@ public class TorrentImportService(
         var imported = new List<string>();
         var hardlinked = 0;
         var freshCopies = 0;
+        bool? linkFallback = null;
         foreach (var source in sourceFiles)
         {
             var target = Path.Combine(seriesDir, source.Name);
@@ -573,7 +574,8 @@ public class TorrentImportService(
                     // which is a fresh copy however the setting reads.
                     if (placement == ImportPlacement.Move && source is { IsReadyToPlace: true, Entry: null })
                     {
-                        MoveInto(source.Path, target);
+                        linkFallback ??= UpgradeTrash.HardlinksHoldUpCached(rootFolder.Path, logger);
+                        MoveInto(source.Path, target, linkFallback.Value);
                         freshCopies++;
                     }
                     else if (ComicSourceConverter.Materialize(source, target, useHardlinks)
@@ -692,9 +694,10 @@ public class TorrentImportService(
     /// delete. Never <see cref="File.Move(string, string)"/>, which copies silently across volumes and
     /// can leave a half-written file under the real name.
     /// </summary>
-    internal static void MoveInto(string source, string target)
+    /// <param name="allowLinkFallback">Whether hardlinks hold up in the target's root; see <see cref="SameVolumeMove.Move"/>.</param>
+    internal static void MoveInto(string source, string target, bool allowLinkFallback = true)
     {
-        var outcome = SameVolumeMove.Move(source, target);
+        var outcome = SameVolumeMove.Move(source, target, allowLinkFallback);
         if (outcome.Result == MoveResult.Moved || SameVolumeMove.Landed(source, target))
         {
             return;

@@ -459,7 +459,7 @@ public class PageConversionService(
             "the source is copied into .maki/tmp to be read");
     }
 
-    internal bool HardlinksHoldUp(string root) => UpgradeTrash.HardlinksHoldUp(root, Hardlink, logger);
+    internal bool HardlinksHoldUp(string root) => UpgradeTrash.HardlinksHoldUpCached(root, Hardlink, logger);
 
     private bool HasRoomFor(string root, string relativePath, long length, string why)
     {

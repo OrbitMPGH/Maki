@@ -40,11 +40,18 @@ public static class SameVolumeMove
     private const int AtFdcwd = -100;
     private const uint RenameNoreplace = 1;
 
-    public static MoveOutcome Move(string source, string target)
+    /// <param name="allowLinkFallback">
+    /// Whether a filesystem without a no-replace rename may move by a hard link and an unlink of the source.
+    /// False where hardlinks do not hold up (a Docker Desktop bind mount, where unlinking one name can take
+    /// the other with it); the move then checks and renames, which can race and says so.
+    /// </param>
+    public static MoveOutcome Move(string source, string target, bool allowLinkFallback = true)
     {
         try
         {
-            return OperatingSystem.IsWindows() ? MoveWindows(source, target) : MoveUnix(source, target);
+            return OperatingSystem.IsWindows()
+                ? MoveWindows(source, target)
+                : MoveUnix(source, target, allowLinkFallback);
         }
         catch (DllNotFoundException ex)
         {
@@ -90,12 +97,20 @@ public static class SameVolumeMove
     }
 
     /// <summary>
-    /// <c>renameat2</c> with <c>RENAME_NOREPLACE</c> where kernel and filesystem have it; then a hard
-    /// link and an unlink of the source, which refuses an existing target just the same; and only on a
-    /// filesystem without hard links, a check then a rename, which can race and says so.
+    /// <c>renameat2</c> with <c>RENAME_NOREPLACE</c> where kernel and filesystem have it; then, when allowed,
+    /// a hard link and an unlink of the source, which refuses an existing target just the same; and only on
+    /// a filesystem without hard links, or where they are not allowed, a check then a rename, which can race
+    /// and says so.
     /// </summary>
-    private static MoveOutcome MoveUnix(string source, string target) =>
-        RenameNoReplace(source, target) ?? LinkThenUnlink(source, target) ?? CheckThenRename(source, target);
+    private static MoveOutcome MoveUnix(string source, string target, bool allowLinkFallback) =>
+        Chain(() => RenameNoReplace(source, target), () => LinkThenUnlink(source, target),
+            () => CheckThenRename(source, target), allowLinkFallback);
+
+    /// <summary>The Unix order of attempts; a null step means "not supported here, try the next".</summary>
+    internal static MoveOutcome Chain(
+        Func<MoveOutcome?> renameNoReplace, Func<MoveOutcome?> linkThenUnlink, Func<MoveOutcome> checkThenRename,
+        bool allowLinkFallback) =>
+        renameNoReplace() ?? (allowLinkFallback ? linkThenUnlink() : null) ?? checkThenRename();
 
     private static MoveOutcome? RenameNoReplace(string source, string target)
     {
@@ -111,9 +126,15 @@ public static class SameVolumeMove
             return null;
         }
 
-        var errno = Marshal.GetLastPInvokeError();
-        return errno is Einval or Enosys ? null : FromErrno(errno, "renameat2");
+        return FromRenameErrno(Marshal.GetLastPInvokeError());
     }
+
+    /// <summary>
+    /// What a failed <c>renameat2</c> means: null when the kernel or filesystem has no no-replace rename (a
+    /// FUSE mount such as Docker Desktop's answers <c>EOPNOTSUPP</c>), so the next way is tried.
+    /// </summary>
+    internal static MoveOutcome? FromRenameErrno(int errno) =>
+        errno is Einval or Enosys or Eopnotsupp ? null : FromErrno(errno, "renameat2");
 
     private static MoveOutcome? LinkThenUnlink(string source, string target)
     {

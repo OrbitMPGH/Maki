@@ -78,7 +78,7 @@ public static class UpgradeTrash
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogDebug(ex, "The hardlink probe in {Folder} failed, so originals are copied into the trash", tmp);
+            logger.LogDebug(ex, "The hardlink probe in {Folder} failed, so hardlinks are not relied on there", tmp);
             return false;
         }
         finally
@@ -96,6 +96,50 @@ public static class UpgradeTrash
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
             }
+        }
+    }
+
+    /// <summary>
+    /// How long a root's <see cref="HardlinksHoldUpCached"/> verdict is trusted. A remount (a share coming back,
+    /// a container started on another mount) can change it, so it is probed again after this.
+    /// </summary>
+    public static readonly TimeSpan HardlinkVerdictLifetime = TimeSpan.FromMinutes(10);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool HoldUp, long At)> HardlinkVerdicts =
+        new(StringComparer.Ordinal);
+
+    // The probe's scratch name is fixed, so two probes of one root at once would delete each other's file.
+    private static readonly Lock ProbeGate = new();
+
+    /// <summary>
+    /// <see cref="HardlinksHoldUp"/> with <see cref="FileLinker.TryHardlink"/>, probed at most once per
+    /// <see cref="HardlinkVerdictLifetime"/> for each root. Decides whether a move may fall back to link then
+    /// unlink (<see cref="SameVolumeMove.Move"/>), as well as how the swaps keep an original.
+    /// </summary>
+    public static bool HardlinksHoldUpCached(string rootPath, ILogger logger) =>
+        HardlinksHoldUpCached(rootPath, FileLinker.TryHardlink, logger);
+
+    /// <inheritdoc cref="HardlinksHoldUpCached(string, ILogger)"/>
+    public static bool HardlinksHoldUpCached(string rootPath, Func<string, string, bool> hardlink, ILogger logger) =>
+        HardlinksHoldUpCached(rootPath, hardlink, logger, () => Environment.TickCount64);
+
+    /// <param name="clock">Milliseconds on a monotonic clock.</param>
+    internal static bool HardlinksHoldUpCached(
+        string rootPath, Func<string, string, bool> hardlink, ILogger logger, Func<long> clock)
+    {
+        var key = Path.TrimEndingDirectorySeparator(rootPath);
+        lock (ProbeGate)
+        {
+            var now = clock();
+            if (HardlinkVerdicts.TryGetValue(key, out var known) &&
+                now - known.At < (long)HardlinkVerdictLifetime.TotalMilliseconds)
+            {
+                return known.HoldUp;
+            }
+
+            var holdUp = HardlinksHoldUp(rootPath, hardlink, logger);
+            HardlinkVerdicts[key] = (holdUp, now);
+            return holdUp;
         }
     }
 

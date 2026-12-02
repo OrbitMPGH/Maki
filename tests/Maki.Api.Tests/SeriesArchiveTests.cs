@@ -980,7 +980,7 @@ public sealed class SeriesArchiveTests : IDisposable
 
     private sealed class ScriptedMover(Func<MoveOutcome> outcome) : RecycleBinMover
     {
-        public override MoveOutcome Move(string source, string target) => outcome();
+        public override MoveOutcome Move(string source, string target, bool allowLinkFallback) => outcome();
     }
 
     /// <summary>Cancels the request's token right after the first query that reads <c>table</c>.</summary>

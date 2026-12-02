@@ -40,6 +40,58 @@ public sealed class SameVolumeMoveTests : IDisposable
     }
 
     [Fact]
+    public void Without_the_link_fallback_it_still_moves_and_refuses_an_existing_target()
+    {
+        var a = Path.Combine(_dir, "a.cbz");
+        var b = Path.Combine(_dir, "b.cbz");
+        File.WriteAllText(a, "a");
+        File.WriteAllText(b, "b");
+
+        Assert.Equal(MoveResult.TargetExists, SameVolumeMove.Move(a, b, allowLinkFallback: false).Result);
+        Assert.Equal("b", File.ReadAllText(b));
+
+        File.Delete(b);
+        Assert.Equal(MoveResult.Moved, SameVolumeMove.Move(a, b, allowLinkFallback: false).Result);
+        Assert.False(File.Exists(a));
+        Assert.Equal("a", File.ReadAllText(b));
+    }
+
+    [Theory]
+    [InlineData(22)]
+    [InlineData(38)]
+    [InlineData(95)]
+    public void A_rename_the_filesystem_cannot_do_without_replacing_falls_through(int errno) =>
+        Assert.Null(SameVolumeMove.FromRenameErrno(errno));
+
+    [Fact]
+    public void A_rename_that_failed_for_a_reason_is_answered()
+    {
+        Assert.Equal(MoveResult.TargetExists, SameVolumeMove.FromRenameErrno(17)!.Value.Result);
+        Assert.Equal(MoveResult.CrossVolume, SameVolumeMove.FromRenameErrno(18)!.Value.Result);
+        Assert.Equal(MoveResult.Failed, SameVolumeMove.FromRenameErrno(13)!.Value.Result);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Link_then_unlink_runs_only_when_allowed(bool allowed)
+    {
+        var linked = false;
+        var outcome = SameVolumeMove.Chain(
+            () => null,
+            () =>
+            {
+                linked = true;
+                return new MoveOutcome(MoveResult.Moved);
+            },
+            () => new MoveOutcome(MoveResult.Moved, Racy: true),
+            allowed);
+
+        Assert.Equal(allowed, linked);
+        Assert.Equal(!allowed, outcome.Racy);
+    }
+
+    [Fact]
     public void A_missing_source_fails_without_touching_the_target()
     {
         var b = Path.Combine(_dir, "b.cbz");

@@ -1129,7 +1129,7 @@ public class ChapterDownloadProcessor(
     private async Task<string?> SwapUpgradeAsync(
         int itemId, string rootPath, string finalPath, string trashPath, long bytes, string tmpCbz)
     {
-        var hardlinks = UpgradeTrash.HardlinksHoldUp(rootPath, Hardlink, logger);
+        var hardlinks = UpgradeTrash.HardlinksHoldUpCached(rootPath, Hardlink, logger);
         if (!hardlinks && FreeSpace(rootPath) is { } free && free < bytes + PageConversionWorker.DiskReserveBytes)
         {
             logger.LogWarning(
