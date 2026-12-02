@@ -152,6 +152,7 @@ import {
 } from '../components/ui/viewPrefs'
 import { useModalHistory } from '../lib/useModalHistory'
 import { Callout } from '../components/ui/Callout'
+import { realLoad } from '../lib/routePreload'
 
 const DENSITY_VALUES: readonly Density[] = ['compact', 'default', 'comfortable']
 
@@ -205,8 +206,8 @@ function canonicalJson(value: unknown): string {
 }
 
 // Pulls in the charting library, which the Browse tab never needs.
-const TasteTab = lazy(() => import('./discover/TasteTab').then((m) => ({ default: m.TasteTab })))
-const ShortlistTab = lazy(() => import('./discover/ShortlistTab').then((m) => ({ default: m.ShortlistTab })))
+const TasteTab = lazy(realLoad(() => import('./discover/TasteTab').then((m) => ({ default: m.TasteTab }))))
+const ShortlistTab = lazy(realLoad(() => import('./discover/ShortlistTab').then((m) => ({ default: m.ShortlistTab }))))
 
 /** Whether a saved default constrains anything. An empty spec is how "no default" reads back. */
 function hasAnyDefault(d: RecommendationDefaults | undefined): boolean {

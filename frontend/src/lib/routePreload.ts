@@ -22,14 +22,55 @@ export function lazyRoute<C extends ComponentType>(
   { idle = false }: { idle?: boolean } = {},
 ) {
   routes.push({ prefix, load, idle, warmed: false })
-  return lazy(load)
+  return lazy(realLoad(load))
+}
+
+let skippedChunkErrors = 0
+
+function reloadForNewDeploy(): boolean {
+  const key = 'maki.chunk-reload'
+  let last = 0
+  try {
+    last = Number(sessionStorage.getItem(key) ?? 0)
+  } catch {
+    // Storage can be unavailable in private windows; a missing guard only risks one extra reload.
+  }
+  if (Date.now() - last < 30_000) return false
+  try {
+    sessionStorage.setItem(key, String(Date.now()))
+  } catch {
+    // Same as above.
+  }
+  window.location.reload()
+  return true
 }
 
 /**
- * True while a preload is fetching. A chunk it fails to fetch (offline, say) is no stale deploy, so
- * main.tsx's reload-on-missing-chunk handler leaves it to the real navigation.
+ * main.tsx's `vite:preloadError` handler. Returns whether it reloads. The event does not say which
+ * import failed, and a preload's failure (offline, say) is no stale deploy, so while one is fetching
+ * the error is only counted and `realLoad` decides once its own import has failed too.
  */
-export const preloadingRoutes = () => warming > 0
+export function reloadForChunkError(): boolean {
+  if (warming > 0) {
+    skippedChunkErrors++
+    return false
+  }
+  return reloadForNewDeploy()
+}
+
+/**
+ * Wraps the loader a `lazy` component imports with when it is used, so a stale-deploy failure that
+ * reloadForChunkError skipped because a preload was fetching at the same time still reloads.
+ */
+export function realLoad<T>(load: () => Promise<T>): () => Promise<T> {
+  return () => {
+    const skipped = skippedChunkErrors
+    return load().catch((error: unknown) => {
+      if (skippedChunkErrors !== skipped && reloadForNewDeploy()) return new Promise<T>(() => {})
+      throw error
+    })
+  }
+}
 
 /** Whether a speculative fetch should be skipped: the browser asks to save data, or is offline. */
 export function skipSpeculativeFetch(): boolean {

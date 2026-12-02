@@ -16,7 +16,7 @@ import './lib/pageScrolling'
 import './lib/coverFallback'
 import './lib/scrollFades'
 import { appHistory, holdCaptureWhile, PageTransitionCommit } from './lib/pageTransition'
-import { preloadingRoutes } from './lib/routePreload'
+import { reloadForChunkError } from './lib/routePreload'
 import { AppThemeProvider } from './theme-context'
 import { AppI18nProvider } from './i18n-context'
 import { i18n, loadLocale, resolveInitialLocale } from './i18n'
@@ -34,22 +34,7 @@ syncSkeletonPulses()
 // index.html and chunks come down together. The timestamp guard stops a reload loop when the
 // chunks are genuinely unreachable; the route error boundary then shows a message instead.
 window.addEventListener('vite:preloadError', (event) => {
-  if (preloadingRoutes()) return
-  const key = 'maki.chunk-reload'
-  let last = 0
-  try {
-    last = Number(sessionStorage.getItem(key) ?? 0)
-  } catch {
-    // Storage can be unavailable in private windows; a missing guard only risks one extra reload.
-  }
-  if (Date.now() - last < 30_000) return
-  event.preventDefault()
-  try {
-    sessionStorage.setItem(key, String(Date.now()))
-  } catch {
-    // Same as above.
-  }
-  window.location.reload()
+  if (reloadForChunkError()) event.preventDefault()
 })
 
 /**

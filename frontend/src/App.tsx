@@ -54,7 +54,7 @@ import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
-import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
+import { lazyRoute, preloadRoutes, preloadRoutesOnIntent, realLoad } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
@@ -81,8 +81,8 @@ const HealthPage = lazyRoute(() => import('./pages/HealthPage'), '/health')
 const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'), '/settings/page-conversion')
 const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
 
-const CommandPaletteModal = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
-const SetupWizard = lazy(() => import('./components/SetupWizard'))
+const CommandPaletteModal = lazy(realLoad(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal }))))
+const SetupWizard = lazy(realLoad(() => import('./components/SetupWizard')))
 
 const NAV_COLLAPSED_KEY = 'sidebar-collapsed'
 
