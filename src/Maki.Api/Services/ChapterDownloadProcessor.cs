@@ -879,6 +879,19 @@ public class ChapterDownloadProcessor(
             rootFolder = currentRoot;
         }
 
+        // The chapter was read when the item started, long before the lock: a link made since is
+        // only visible after a reload.
+        await db.Entry(chapter).ReloadAsync(ct);
+        if (db.Entry(chapter).State == EntityState.Detached)
+        {
+            // The chapter's delete cascades to this row, so there is nothing left to save.
+            await batches.DiscardAsync(series.Id, item.Id);
+            db.Entry(item).State = EntityState.Detached;
+            TryDeleteFile(tmpCbz);
+            TryDeleteDirectory(workingDir);
+            return DownloadOutcome.Settled;
+        }
+
         // Archived between the claim and the lock, as on the placement path.
         if (series.ArchivedAt is not null)
         {
@@ -890,9 +903,6 @@ public class ChapterDownloadProcessor(
             return DownloadOutcome.Settled;
         }
 
-        // The chapter was read when the item started, long before the lock: a link made since is
-        // only visible after a reload.
-        await db.Entry(chapter).ReloadAsync(ct);
         var current = chapter.ChapterFileId != info.ChapterFileId
             ? null
             : await db.ChapterFiles.FirstOrDefaultAsync(f => f.Id == info.ChapterFileId && f.SeriesId == series.Id, ct);

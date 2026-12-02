@@ -1,3 +1,4 @@
+using System.Data;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -120,8 +121,6 @@ public class SourceMappingRemovalService(
             .ToHashSet();
         var detachedFileIds = affectedFileIds.Except(stillReferencedFileIds).ToList();
 
-        await CancelAffectedQueueItemsAsync(mapping, removed, ct);
-
         var failedFileDeletions = new List<string>();
         var toDelete = new List<ChapterFileDeletion.DiskTarget>();
         if (deleteFiles && detachedFileIds.Count > 0)
@@ -160,9 +159,22 @@ public class SourceMappingRemovalService(
         var finished = progress is null
             ? new Dictionary<int, double>()
             : await progress.FinishedAmongAsync(removed.Select(c => c.Id).ToList(), ct);
-        db.Chapters.RemoveRange(removed);
-        db.SourceMappings.Remove(mapping);
-        await db.SaveChangesAsync(ct);
+        IReadOnlyList<(int Id, int SeriesId)> cancelled;
+        await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
+        {
+            // Under the write lock up to the commit, so a worker cannot claim a row between the sweep and the save.
+            cancelled = await CancelAffectedQueueItemsAsync(mapping, removed, ct);
+            db.Chapters.RemoveRange(removed);
+            db.SourceMappings.Remove(mapping);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        foreach (var (id, seriesIdOfRow) in cancelled)
+        {
+            await batches.DiscardAsync(seriesIdOfRow, id);
+        }
+
         if (progress is not null)
         {
             await progress.WithdrawMarksAsync(mapping.SeriesId, finished, CancellationToken.None);
@@ -266,14 +278,14 @@ public class SourceMappingRemovalService(
         }
     }
 
-    private async Task CancelAffectedQueueItemsAsync(
+    private async Task<IReadOnlyList<(int Id, int SeriesId)>> CancelAffectedQueueItemsAsync(
         SourceMapping mapping,
         IReadOnlyCollection<Chapter> removedChapters,
         CancellationToken ct)
     {
         var mappingId = mapping.Id;
         var removedIds = removedChapters.Select(c => c.Id).ToList();
-        await QueueItemCancellation.CancelAsync(db, queue, batches,
+        return await QueueItemCancellation.CancelAsync(db, queue,
             q => q.SourceMappingId == mappingId ||
                  (q.ChapterId != null && removedIds.Contains(q.ChapterId.Value)),
             ct);

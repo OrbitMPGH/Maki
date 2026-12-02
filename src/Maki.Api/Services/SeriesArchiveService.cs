@@ -1,3 +1,4 @@
+using System.Data;
 using Maki.Api.Configuration;
 using Maki.Api.Jobs;
 using Maki.Api.Localization;
@@ -120,26 +121,10 @@ public class SeriesArchiveService(
             // below would fire the batch summary and leave the rows Queued.
             ct.ThrowIfCancellationRequested();
 
-            // A health repair of a kept file stays allowed, and its operation only settles once its
-            // rows do, so those rows are left to finish.
-            await QueueItemCancellation.CancelAsync(db, queue, batches,
-                q => q.SeriesId == seriesId && q.HealthOperationId == null, CancellationToken.None);
-
-            var now = time.GetUtcNow().UtcDateTime;
-            int? userId = currentUser.UserId > 0 ? currentUser.UserId : null;
-            var proposals = await db.TorrentProposals
-                .Where(p => p.SeriesId == seriesId && p.Status == TorrentProposalStatus.Pending)
-                .ToListAsync(CancellationToken.None);
-            foreach (var proposal in proposals)
+            foreach (var (id, rowSeriesId) in await ClearQueueAndFlagAsync(series))
             {
-                proposal.Status = TorrentProposalStatus.Dismissed;
-                proposal.ResolvedByUserId = userId;
-                proposal.ResolvedAtUtc = now;
+                await batches.DiscardAsync(rowSeriesId, id);
             }
-
-            series.ArchivedAt = now;
-            series.ArchivedByUserId = userId;
-            await db.SaveChangesAsync(CancellationToken.None);
 
             // The series is archived from here on, so a dropped request must not stop halfway.
             result = new SeriesArchiveResult(SeriesArchiveStatus.Ok);
@@ -154,6 +139,40 @@ public class SeriesArchiveService(
 
         await NotifyArchivedAsync(series, removeFiles, permanent);
         return result;
+    }
+
+    /// <summary>
+    /// Takes the series' queue rows out of play and flags it archived in one transaction. The write lock
+    /// it holds from the sweep to the commit keeps a worker from claiming a row in between.
+    /// </summary>
+    /// <returns>The queue rows removed or cancelled, for the caller to drop from their batches.</returns>
+    private async Task<IReadOnlyList<(int Id, int SeriesId)>> ClearQueueAndFlagAsync(Series series)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, CancellationToken.None);
+
+        // A health repair of a kept file stays allowed, and its operation only settles once its
+        // rows do, so those rows are left to finish.
+        var seriesId = series.Id;
+        var cancelled = await QueueItemCancellation.CancelAsync(db, queue,
+            q => q.SeriesId == seriesId && q.HealthOperationId == null, CancellationToken.None);
+
+        var now = time.GetUtcNow().UtcDateTime;
+        int? userId = currentUser.UserId > 0 ? currentUser.UserId : null;
+        var proposals = await db.TorrentProposals
+            .Where(p => p.SeriesId == seriesId && p.Status == TorrentProposalStatus.Pending)
+            .ToListAsync(CancellationToken.None);
+        foreach (var proposal in proposals)
+        {
+            proposal.Status = TorrentProposalStatus.Dismissed;
+            proposal.ResolvedByUserId = userId;
+            proposal.ResolvedAtUtc = now;
+        }
+
+        series.ArchivedAt = now;
+        series.ArchivedByUserId = userId;
+        await db.SaveChangesAsync(CancellationToken.None);
+        await transaction.CommitAsync(CancellationToken.None);
+        return cancelled;
     }
 
     /// <summary>

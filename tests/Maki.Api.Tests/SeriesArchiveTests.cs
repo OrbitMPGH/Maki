@@ -596,6 +596,27 @@ public sealed class SeriesArchiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Archive_cancels_a_row_a_worker_claimed_during_the_sweep_instead_of_deleting_it()
+    {
+        var seriesId = SeedSeries();
+        var id = SeedQueueRow(seriesId, SeedChapter(seriesId, 1m, withFile: false).ChapterId, QueueStatus.Queued);
+        var claim = BeforeQueueCommand.ClaimBeforeDelete(id);
+        var options = new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(claim).Options;
+
+        SeriesArchiveResult result;
+        using (var db = new MakiDbContext(options))
+        {
+            result = await Service(db).ArchiveAsync(seriesId, removeFiles: false, permanent: false, CancellationToken.None);
+        }
+
+        Assert.True(result.Succeeded);
+        Assert.True(claim.Fired);
+        using var check = _db.NewContext();
+        Assert.Equal(QueueStatus.Cancelled, check.DownloadQueue.Single(q => q.Id == id).Status);
+        Assert.NotNull(Load(seriesId).ArchivedAt);
+    }
+
+    [Fact]
     public async Task Archive_leaves_a_queued_health_repair_to_finish_and_restore_then_queues_normally()
     {
         var seriesId = SeedSeries();

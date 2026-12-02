@@ -666,7 +666,7 @@ public class QueueController(
             return NotFound();
         }
 
-        if (await RemoveOrCancelAsync(id, ct))
+        if (await QueueItemCancellation.RemoveOrCancelAsync(db, queue, id, ct) is not RowCancellation.Settled)
         {
             if (blockRelease && row.Protocol == AcquisitionProtocol.Torrent)
             {
@@ -766,41 +766,6 @@ public class QueueController(
         }
 
         return Ok(new QueueBulkResultDto(removed.Count));
-    }
-
-    /// <summary>
-    /// Removes a pending row or cancels an in-flight one, but only while it is still in the status it
-    /// was read in. A worker finishing the row in between must keep its Completed (the file is
-    /// already in the library), and a worker that claimed a Queued row must not find it deleted under
-    /// it. A lost race re-reads and tries again; a row that has settled by itself is left as it is.
-    /// </summary>
-    /// <returns>True when this call removed or cancelled the row.</returns>
-    private async Task<bool> RemoveOrCancelAsync(int id, CancellationToken ct)
-    {
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            var status = await db.DownloadQueue.AsNoTracking()
-                .Where(q => q.Id == id)
-                .Select(q => (QueueStatus?)q.Status)
-                .FirstOrDefaultAsync(ct);
-            if (status is null or QueueStatus.Completed or QueueStatus.Cancelled)
-            {
-                return false;
-            }
-
-            queue.CancelWork(id);
-
-            var row = db.DownloadQueue.Where(q => q.Id == id && q.Status == status);
-            var affected = status is QueueStatus.Queued or QueueStatus.Failed or QueueStatus.RateLimited or QueueStatus.Resolving or QueueStatus.Waiting
-                ? await row.ExecuteDeleteAsync(ct)
-                : await row.ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct);
-            if (affected > 0)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>

@@ -286,6 +286,34 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task An_upgrade_whose_chapter_was_removed_while_it_waited_leaves_the_file_alone()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var itemId = QueueUpgrade();
+
+        Task<DownloadOutcome> run;
+        using (await SeriesLocks.SeriesAsync(_world.SeriesId, CancellationToken.None))
+        {
+            run = _world.ProcessAsync(itemId);
+            await Wait.UntilAsync(() => run.IsCompleted || SeriesLocks.SeriesUsers(_world.SeriesId) >= 2,
+                "the upgrade never asked for the series lock");
+            Assert.False(run.IsCompleted);
+
+            using var db = _world.Db.NewContext();
+            db.Chapters.Remove(db.Chapters.Single(c => c.Id == _chapterId));
+            db.SaveChanges();
+        }
+
+        Assert.Equal(DownloadOutcome.Settled, await run);
+        Assert.Equal(_original, File.ReadAllBytes(_path));
+        Assert.False(File.Exists(TmpPath(itemId)));
+        Assert.False(Directory.Exists(TrashDir));
+        using var check = _world.Db.NewContext();
+        Assert.Empty(check.DownloadQueue);
+        Assert.Empty(check.UpgradeHistory);
+    }
+
+    [Fact]
     public async Task A_target_that_is_gone_fails_cleanly()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);

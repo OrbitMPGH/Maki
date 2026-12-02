@@ -94,7 +94,7 @@ internal sealed class UpgradeWorld : IDisposable
             Sources.Resolver(Registry, Availability), NullLogger<DownloadQueueService>.Instance);
     }
 
-    public TestDb Db { get; } = new();
+    public TestDb Db { get; } = new TestDb().WithDistinctSeriesIds();
     public AppPaths Paths { get; }
     public FakeAppSettings Settings { get; } = new();
     public string Root { get; }
