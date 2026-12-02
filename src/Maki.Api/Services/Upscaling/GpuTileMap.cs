@@ -195,12 +195,14 @@ internal sealed record GpuWorkerRequest(long Id, string Op, string? Model = null
 }
 
 /// <param name="Ready">The first line, once the child has the map open.</param>
+/// <param name="Compiled">A <c>load</c> compiled, rather than taking a shape the child kept compiled.</param>
 internal sealed record GpuWorkerReply(
     long Id,
     bool Ok,
     string? Error = null,
     bool Ready = false,
     long CompileMs = 0,
+    bool Compiled = false,
     string? Streams = null,
     string? Precision = null,
     int OutputWidth = 0,

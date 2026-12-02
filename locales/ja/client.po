@@ -2307,6 +2307,7 @@ msgstr "{label}には複数の言語が混在しています。そのすべて�
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
@@ -10822,6 +10823,10 @@ msgstr "ダウンロードは{time}まで一時停止中"
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "ダウンロードはスコアの最も高いソースから試します。優先度は同点のときだけ使われます。"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Downloads when you finish"
 msgstr ""
@@ -12622,6 +12627,10 @@ msgstr "進む矢印"
 #, fuzzy
 msgid "Found"
 msgstr "見つかりました"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -15118,6 +15127,10 @@ msgstr "ランキング"
 msgid "Lean"
 msgstr "傾向"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -17069,6 +17082,7 @@ msgid "Move {label}"
 msgstr "{label}を移動"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17076,6 +17090,7 @@ msgid "Move {label} down"
 msgstr "{label} を下へ移動"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -18562,6 +18577,10 @@ msgstr "巻なし"
 #, fuzzy
 msgid "No volume or chapter range in the title"
 msgstr "タイトルに巻または章の範囲がありません"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -20342,6 +20361,10 @@ msgstr "またはほかの条件に一致"
 msgid "or paste an id or link"
 msgstr "またはIDかリンクを貼り付け"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Order"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Order changed"
@@ -21388,16 +21411,10 @@ msgid "Prime time"
 msgstr "よく読む時間"
 
 #: src/components/NotificationsSection.tsx
-#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Priority"
 msgstr "優先度"
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Priority for {sourceName}"
-msgstr "{sourceName}の優先度"
 
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx
@@ -22676,6 +22693,7 @@ msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Refresh"
@@ -23030,6 +23048,10 @@ msgstr "{text}を削除"
 #, fuzzy
 msgid "Remove {title} from your shortlist"
 msgstr "{title}をショートリストから削除"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Remove aggregator watermarks"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -28749,6 +28771,10 @@ msgid "The smallest files. KOReader and some e-readers can't open AVIF pages."
 msgstr "最も小さいファイルです。KOReaderと一部の電子書籍リーダーではAVIFページを開けません。"
 
 #: src/api/queue.ts
+msgid "The source answered every page it was asked for with the same error page, so it likely lists a placeholder"
+msgstr ""
+
+#: src/api/queue.ts
 #, fuzzy
 msgid "The source answered with an error"
 msgstr "ソースがエラーを返しました"
@@ -31455,6 +31481,16 @@ msgstr "アニメで視聴済み"
 #, fuzzy
 msgid "Watching"
 msgstr "視聴中"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Watermarks"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy

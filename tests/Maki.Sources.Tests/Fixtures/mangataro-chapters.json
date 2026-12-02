@@ -1,0 +1,74 @@
+{
+ "success": true,
+ "chapters": [
+  {
+   "id": "665893",
+   "chapter": "200",
+   "title": "Side Story 21 { THE END }",
+   "date": "8 months ago",
+   "chapter_type": "media",
+   "group_id": "25",
+   "language": "en",
+   "group_name": "Asura Scans",
+   "group_avatar": "https://mangataro.org/group-avatars/group_25_480d90a14b4fa729.webp",
+   "likes": "0",
+   "url": "https://mangataro.org/read/solo-leveling-ragnarok/ch200-665893"
+  },
+  {
+   "id": "665892",
+   "chapter": "199",
+   "title": "Side Story 20",
+   "date": "8 months ago",
+   "chapter_type": "media",
+   "group_id": "25",
+   "language": "en",
+   "group_name": "Asura Scans",
+   "group_avatar": "https://mangataro.org/group-avatars/group_25_480d90a14b4fa729.webp",
+   "likes": "0",
+   "url": "https://mangataro.org/read/solo-leveling-ragnarok/ch199-665892"
+  },
+  {
+   "id": "604710",
+   "chapter": "66",
+   "title": "",
+   "date": "11 months ago",
+   "chapter_type": "media",
+   "group_id": "36",
+   "language": "en",
+   "group_name": "Flamecomic",
+   "group_avatar": null,
+   "likes": "18",
+   "url": "https://mangataro.org/read/solo-leveling-ragnarok/ch66-604710"
+  },
+  {
+   "id": "582095",
+   "chapter": "63",
+   "title": "",
+   "date": "1 year ago",
+   "chapter_type": "media",
+   "group_id": null,
+   "language": "en",
+   "group_name": null,
+   "group_avatar": null,
+   "likes": "19",
+   "url": "https://mangataro.org/read/solo-leveling-ragnarok/ch63-582095"
+  },
+  {
+   "id": "550175",
+   "chapter": "62",
+   "title": "",
+   "date": "1 year ago",
+   "chapter_type": "media",
+   "group_id": null,
+   "language": "en",
+   "group_name": null,
+   "group_avatar": null,
+   "likes": "21",
+   "url": "https://mangataro.org/read/solo-leveling-ragnarok/ch62-550175"
+  }
+ ],
+ "total": 5,
+ "offset": 0,
+ "limit": 500,
+ "has_more": false
+}

@@ -48,6 +48,9 @@ internal sealed class FakeProbe : IUpscaleProbe
     /// <summary>A reason to fail a request with, from the request and its environment, before <see cref="Failures"/>.</summary>
     public Func<UpscaleProbeRequest, IReadOnlyDictionary<string, string>?, string?>? FailFor { get; set; }
 
+    /// <summary>Shapes (<c>WxH</c>) a batch <c>verify</c> reports as wrong output.</summary>
+    public HashSet<string> WrongShapes { get; } = [];
+
     /// <summary>The environment each request was started with, in order.</summary>
     public List<IReadOnlyDictionary<string, string>?> Environments { get; } = [];
 
@@ -107,6 +110,16 @@ internal sealed class FakeProbe : IUpscaleProbe
         if (key == "devices")
         {
             return new UpscaleProbeResult(true, null, new UpscaleProbeOutput(true, Devices: [.. GpuDevices]), null);
+        }
+
+        if (request.Kind == UpscaleProbeRequest.VerifyKind && request.Shapes is { } shapes)
+        {
+            var checks = shapes.Select(shape => new UpscaleShapeCheck(shape[0], shape[1],
+                WrongShapes.Contains($"{shape[0]}x{shape[1]}") ? 99 : 1)).ToList();
+            var wrong = checks.Any(c => c.MaxDifference > UpscaleProbe.GpuLevels);
+            return new UpscaleProbeResult(!wrong, wrong ? UpscaleProbe.WrongOutput : null,
+                new UpscaleProbeOutput(!wrong, wrong ? UpscaleProbe.WrongOutput : null, MaxDifference: checks.Max(c => c.MaxDifference),
+                    ShapeChecks: checks), wrong ? "scripted" : null);
         }
 
         if (key == "sample")

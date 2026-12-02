@@ -152,6 +152,17 @@ public class OnnxPageUpscalerTests : IDisposable
     }
 
     [Fact]
+    public void A_gpu_page_gets_four_host_workers_for_every_model_at_the_largest_context()
+    {
+        var tile = UpscaleTiling.Plan(1000, 1400, multiple: 1, tile: UpscaleTiling.GpuTileSize)[0];
+        Assert.Equal((280, 280), (tile.ContextWidth, tile.ContextHeight));
+
+        Assert.Equal(4, OnnxPageUpscaler.GpuHostWorkers(14, tile, _catalog.Get(UpscaleModelId.RealEsrganAv3), crop: 0));
+        Assert.Equal(4, OnnxPageUpscaler.GpuHostWorkers(14, tile, _catalog.Get(UpscaleModelId.Maki2x), crop: 12));
+        Assert.Equal(2, OnnxPageUpscaler.GpuHostWorkers(2, tile, _catalog.Get(UpscaleModelId.RealEsrganAv3), crop: 0));
+    }
+
+    [Fact]
     public void More_threads_than_tiles_still_upscales_every_tile_once()
     {
         using var upscaler = NewUpscaler();

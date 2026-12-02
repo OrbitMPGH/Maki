@@ -1,0 +1,126 @@
+{
+ "data": {
+  "voyce_series": [
+   {
+    "slug": "god-game",
+    "chapters": [
+     {
+      "id": 1552,
+      "title": "Episode 1 - Survive",
+      "publish": 1,
+      "publish_date": "2021-04-15T17:33:17+00:00",
+      "created_at": "2021-04-15T17:33:17",
+      "is_deleted": false,
+      "locks": []
+     },
+     {
+      "id": 30113,
+      "title": "Episode 2 - Survive Part 2",
+      "publish": 1,
+      "publish_date": "2025-02-25T21:16:40.351448+00:00",
+      "created_at": "2025-02-18T15:37:23.028011",
+      "is_deleted": false,
+      "locks": [
+       {
+        "is_active": false,
+        "start_date": "2025-02-25T21:16:43.392+00:00",
+        "end_date": null
+       },
+       {
+        "is_active": false,
+        "start_date": "2025-02-25T21:19:01.141+00:00",
+        "end_date": null
+       },
+       {
+        "is_active": false,
+        "start_date": "2025-02-25T21:27:00+00:00",
+        "end_date": null
+       },
+       {
+        "is_active": false,
+        "start_date": "2025-02-25T21:29:00+00:00",
+        "end_date": null
+       },
+       {
+        "is_active": false,
+        "start_date": "2025-02-25T21:29:00+00:00",
+        "end_date": null
+       }
+      ]
+     },
+     {
+      "id": 4823,
+      "title": "Extra: Bonus Episode!",
+      "publish": 1,
+      "publish_date": "2021-08-08T21:51:02.883347+00:00",
+      "created_at": "2021-08-08T21:51:02.883347",
+      "is_deleted": false,
+      "locks": []
+     },
+     {
+      "id": 30366,
+      "title": "Episode 113 - The General and the Soldier",
+      "publish": 1,
+      "publish_date": "2025-03-09T14:00:10.019428+00:00",
+      "created_at": "2025-03-09T14:00:10.019428",
+      "is_deleted": false,
+      "locks": [
+       {
+        "is_active": false,
+        "start_date": "2025-03-09T14:00:10.395+00:00",
+        "end_date": null
+       },
+       {
+        "is_active": false,
+        "start_date": "2025-03-09T14:00:10.395+00:00",
+        "end_date": null
+       }
+      ]
+     },
+     {
+      "id": 32165,
+      "title": "Episode 125 - Undoing",
+      "publish": 1,
+      "publish_date": "2025-11-02T12:56:42.159478+00:00",
+      "created_at": "2025-11-02T12:56:42.159478",
+      "is_deleted": false,
+      "locks": []
+     },
+     {
+      "id": 32143,
+      "title": "Episode 124 - Labors",
+      "publish": 1,
+      "publish_date": "2025-10-26T13:41:18.153588+00:00",
+      "created_at": "2025-10-26T13:41:18.153588",
+      "is_deleted": false,
+      "locks": [
+       {
+        "is_active": true,
+        "start_date": "2025-10-26T13:41:18+00:00",
+        "end_date": null
+       }
+      ]
+     },
+     {
+      "id": 32122,
+      "title": "Episode 123 - Forward",
+      "publish": 0,
+      "publish_date": "2025-10-19T12:40:38.52377+00:00",
+      "created_at": "2025-10-19T12:40:38.52377",
+      "is_deleted": false,
+      "locks": []
+     },
+     {
+      "id": 31963,
+      "title": "Episode 122 - Obliteration",
+      "publish": 1,
+      "publish_date": "2099-01-01T00:00:00+00:00",
+      "created_at": "2025-10-12T11:47:07.038607",
+      "is_deleted": false,
+      "locks": []
+     }
+    ]
+   }
+  ]
+ }
+}

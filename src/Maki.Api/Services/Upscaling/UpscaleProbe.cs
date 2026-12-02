@@ -44,7 +44,8 @@ public sealed record UpscaleProbeRequest(
     double ExpectedSeconds = 0,
     int ContextWidth = 0,
     int ContextHeight = 0,
-    int ExpectedGpus = 0)
+    int ExpectedGpus = 0,
+    IReadOnlyList<int[]>? Shapes = null)
 {
     public const string RunKind = "run";
     public const string DevicesKind = "devices";
@@ -74,7 +75,11 @@ public sealed record UpscaleProbeOutput(
     IReadOnlyDictionary<string, string>? Effective = null,
     double SecondsPerTile = 0,
     int PageTiles = 0,
-    IReadOnlyList<UpscaleGpuDevice>? Devices = null);
+    IReadOnlyList<UpscaleGpuDevice>? Devices = null,
+    IReadOnlyList<UpscaleShapeCheck>? ShapeChecks = null);
+
+/// <summary>One context shape a <c>verify</c> probe checked: the largest difference from ONNX Runtime in 8-bit levels.</summary>
+public sealed record UpscaleShapeCheck(int Width, int Height, int MaxDifference);
 
 /// <param name="Reason">Null when passed, else one of the <see cref="UpscaleProbe"/> reason codes.</param>
 /// <param name="Detail">What the child said, or its exit code, for a log line.</param>
@@ -564,8 +569,11 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
     }
 
     /// <summary>
-    /// Compiles one GPU shape and compares four tiles with ONNX Runtime at that shape: the sample page, a dark ramp
-    /// (levels 0 to 32), a black and white 2 px checker and seeded noise, at most <see cref="GpuLevels"/> apart.
+    /// Compiles each GPU shape asked for (<see cref="UpscaleProbeRequest.Shapes"/>, or the one context shape) and compares
+    /// four tiles with ONNX Runtime at it: the sample page, a dark ramp (levels 0 to 32), a black and white 2 px checker and
+    /// seeded noise, at most <see cref="GpuLevels"/> apart. One process loads both engines once for every shape, which is
+    /// what makes checking them all at once cheap. The ONNX Runtime tiles run on up to
+    /// <see cref="UpscaleProbeRequest.Threads"/> workers, one tile each. Every shape is checked even after one fails.
     /// </summary>
     private static UpscaleProbeOutput Verify(UpscaleProbeRequest request)
     {
@@ -575,54 +583,96 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             throw new FileNotFoundException($"The model file {request.Path} is not there.", request.Path);
         }
 
-        var (width, height) = (request.ContextWidth, request.ContextHeight);
-        if (width is <= 0 or > GpuTileMap.MaxContext || height is <= 0 or > GpuTileMap.MaxContext)
+        var shapes = request.Shapes is { Count: > 0 } asked
+            ? asked.Select(s => s.Length == 2 ? (s[0], s[1]) : throw new InvalidDataException("A shape is two numbers.")).ToList()
+            : [(request.ContextWidth, request.ContextHeight)];
+        foreach (var (width, height) in shapes)
         {
-            throw new InvalidDataException($"{width}x{height} is not a GPU shape.");
-        }
-
-        var inputs = VerifyInputs(width, height);
-        var expected = new List<byte[]>();
-        using (var ort = OnnxTileModel.Load(request.Path, info.InputName))
-        {
-            expected.AddRange(RunTiles(ort, inputs, width, height, info.ModelScale));
+            if (width is <= 0 or > GpuTileMap.MaxContext || height is <= 0 or > GpuTileMap.MaxContext)
+            {
+                throw new InvalidDataException($"{width}x{height} is not a GPU shape.");
+            }
         }
 
         using var runtime = Runtime(request);
-        int max;
+        var checks = new List<UpscaleShapeCheck>();
         string version;
         IReadOnlyDictionary<string, string> effective;
         var choice = EngineChoice.Gpu(request.Device, request.Device) with { InFlight = 1, Streams = 1 };
+        using (var ort = OnnxTileModel.Load(request.Path, info.InputName))
         using (var ov = OpenVinoTileModel.Load(runtime, request.Path, info, choice, NullLogger.Instance))
         {
-            var actual = RunTiles(ov, inputs, width, height, info.ModelScale);
-            max = expected.Zip(actual, MaxDifference).Max();
+            foreach (var (width, height) in shapes)
+            {
+                var inputs = VerifyInputs(width, height);
+                var expected = RunTiles(ort, inputs, width, height, info.ModelScale, workers: request.Threads);
+                var actual = RunTiles(ov, inputs, width, height, info.ModelScale);
+                checks.Add(new UpscaleShapeCheck(width, height, expected.Zip(actual, MaxDifference).Max()));
+            }
+
             effective = ov.EffectiveProperties;
             version = OpenVinoNative.Version();
         }
 
         runtime.ReleaseCoreIfUnused();
-        return max > GpuLevels
-            ? new UpscaleProbeOutput(false, WrongOutput, $"{max} levels from ONNX Runtime", max, OpenVino: version, Effective: effective)
-            : new UpscaleProbeOutput(true, MaxDifference: max, Tiles: inputs.Count, OpenVino: version, Effective: effective);
+        var max = checks.Max(c => c.MaxDifference);
+        var wrong = checks.Where(c => c.MaxDifference > GpuLevels).ToList();
+        return wrong.Count > 0
+            ? new UpscaleProbeOutput(false, WrongOutput,
+                string.Join(", ", wrong.Select(c => $"{c.Width}x{c.Height} {c.MaxDifference} levels from ONNX Runtime")), max,
+                Tiles: 4 * checks.Count, OpenVino: version, Effective: effective, ShapeChecks: checks)
+            : new UpscaleProbeOutput(true, MaxDifference: max, Tiles: 4 * checks.Count, OpenVino: version, Effective: effective,
+                ShapeChecks: checks);
     }
 
-    private static List<byte[]> RunTiles(TileModel model, IReadOnlyList<byte[]> inputs, int width, int height, int scale)
+    /// <param name="workers">Tiles run at once, each on its own buffers and runner; one for a device with one request.</param>
+    private static List<byte[]> RunTiles(TileModel model, IReadOnlyList<byte[]> inputs, int width, int height, int scale, int workers = 1)
     {
-        using var page = model.Prepare(width, height, scale, 1);
-        var buffers = new PinnedTileBuffers(model, width, height, scale, scale);
-        using var runner = page.CreateRunner(buffers, CancellationToken.None);
-        var outputs = new List<byte[]>();
-        foreach (var input in inputs)
+        workers = Math.Clamp(workers, 1, inputs.Count);
+        using var page = model.Prepare(width, height, scale, workers);
+        var outputs = new byte[inputs.Count][];
+        var next = -1;
+
+        void Work()
         {
-            buffers.FillInterleaved(input);
-            runner.Run(CancellationToken.None);
-            var output = new byte[buffers.OutputLength];
-            buffers.ReadInto(output);
-            outputs.Add(output);
+            var buffers = new PinnedTileBuffers(model, width, height, scale, scale);
+            using var runner = page.CreateRunner(buffers, CancellationToken.None);
+            for (var i = Interlocked.Increment(ref next); i < inputs.Count; i = Interlocked.Increment(ref next))
+            {
+                buffers.FillInterleaved(inputs[i]);
+                runner.Run(CancellationToken.None);
+                outputs[i] = new byte[buffers.OutputLength];
+                buffers.ReadInto(outputs[i]);
+            }
         }
 
-        return outputs;
+        var helpers = Enumerable.Range(1, workers - 1)
+            .Select(_ => Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
+            .ToList();
+        Exception? failure = null;
+        try
+        {
+            Work();
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        try
+        {
+            Task.WaitAll([.. helpers]);
+        }
+        catch (AggregateException) when (failure is not null)
+        {
+        }
+
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
+
+        return [.. outputs];
     }
 
     internal static IReadOnlyList<byte[]> VerifyInputs(int width, int height)

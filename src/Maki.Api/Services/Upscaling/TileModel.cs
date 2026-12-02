@@ -38,7 +38,7 @@ internal sealed record EngineChoice(
     /// <summary>Tiles on a GPU at once, a hard limit: more froze the owner's server.</summary>
     public const int GpuInFlight = 2;
 
-    /// <summary>The GPU engine on <paramref name="device"/>: 256 px tiles at the page's exact context shape, two in flight.</summary>
+    /// <summary>The GPU engine on <paramref name="device"/>: 256 px tiles, the context rounded up to a GPU side, two in flight.</summary>
     /// <param name="key">The device's stable key (<see cref="UpscaleGpu.DeviceKey"/>), which its worker and crashes go by.</param>
     /// <param name="runtime">The identity of Intel's runtime everything about this choice was checked on; the worker must run it.</param>
     public static EngineChoice Gpu(string device, string name, string? key = null, string runtime = "") =>

@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { adaptiveDebug, isAdaptiveDebugEnabled, type GutterTileDebug, type StripFramingTrace } from './adaptiveDebug'
 import type { StripTracker } from './stripPosition'
 import { frameStripSection, mergeStripBands, type StripBand } from './stripFraming'
 
@@ -13,7 +14,7 @@ const MIN_BAND_ROWS = 3
 const MAX_CHUNKS = 96
 const WARM_CHUNKS = 24
 const MAX_NEARBY_PAGES = 24
-const LOOKAHEAD = 1.35
+const LOOKAHEAD = 2.2
 const TURN_SAMPLE_LIMIT = 3
 const TURN_SAMPLE_BUDGET_MS = 12
 
@@ -106,7 +107,7 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
     let quiet = true
     for (let channel = 0; channel < 3; channel++) {
       const mean = sums[channel] / canvas.width
-      if (squares[channel] / canvas.width - mean * mean > 16 || (y > 0 && Math.abs(mean - lastMean[channel]) > 5)) {
+      if (squares[channel] / canvas.width - mean * mean > 16 || (y > 0 && Math.abs(mean - lastMean[channel]) > 16)) {
         quiet = false
       }
       lastMean[channel] = mean
@@ -182,7 +183,14 @@ export function useStripGutters(
       }
     }
 
-    const plan = (pages: { item: Page; tiles: Tile[] }[], from: number, height: number, direction: 1 | -1, max: number) => {
+    const plan = (
+      pages: { item: Page; tiles: Tile[] }[],
+      from: number,
+      height: number,
+      direction: 1 | -1,
+      max: number,
+      onTrace?: (trace: StripFramingTrace) => void,
+    ) => {
       const coverage: StripBand[] = []
       const gutters: StripBand[] = []
       let previousGutterAtEnd = false
@@ -230,18 +238,86 @@ export function useStripGutters(
         from, height, max, direction, mergeStripBands(coverage), mergeStripBands(gutters),
         first?.index === 0 ? first.top : undefined,
         last?.index === urls.length - 1 ? last.bottom : undefined,
+        onTrace,
       )
     }
 
     tracker.framedTarget = (from, direction, max) => {
-      if (!canSample()) return
+      const debug = isAdaptiveDebugEnabled()
+      if (!canSample()) {
+        if (debug) {
+          adaptiveDebug.setLastGutterPlan({
+            canSample: false,
+            pageRef: page.current,
+            low: 0,
+            high: 0,
+            pages: [],
+            tiles: [],
+            syncSampledCount: 0,
+          })
+        }
+        return
+      }
       const height = scroller.clientHeight
       const low = from - height * LOOKAHEAD
       const high = from + height * (1 + LOOKAHEAD)
       const pages = points(low, high).sort((a, b) => a.index - b.index)
         .map((item) => ({ item, tiles: tilesFor(item, low, high, from + height / 2) }))
-      const target = plan(pages, from, height, direction, max)
-      if (target !== undefined) return target
+      let framingTrace: StripFramingTrace | undefined
+      const onTrace = debug ? (trace: StripFramingTrace) => { framingTrace = trace } : undefined
+      const cachedBeforeIds = debug ? new Set(pages.flatMap(({ tiles }) => tiles.filter(({ id }) => cache.has(id)).map(({ id }) => id))) : null
+      const syncSampleTimes = debug ? new Map<string, number>() : null
+
+      const reportDebug = (returned: number | undefined) => {
+        if (!debug) return
+        const tileDebug: GutterTileDebug[] = []
+        for (const { item, tiles } of pages) {
+          for (const tile of tiles) {
+            const sample = cache.get(tile.id)
+            const fullGutter = Boolean(
+              sample &&
+                sample.gutters.some((g) => g.top <= sample.top + 0.001 && g.bottom >= sample.bottom - 0.001),
+            )
+            tileDebug.push({
+              id: tile.id,
+              pageIndex: item.index,
+              chunk: tile.chunk,
+              cachedBefore: cachedBeforeIds?.has(tile.id) ?? false,
+              sampledNow: syncSampleTimes?.has(tile.id) ?? false,
+              guttersCount: sample ? sample.gutters.length : -1,
+              fullGutter,
+              sampleMs: syncSampleTimes?.get(tile.id),
+            })
+          }
+        }
+        adaptiveDebug.setLastGutterPlan({
+          canSample: true,
+          pageRef: page.current,
+          low: Math.round(low * 10) / 10,
+          high: Math.round(high * 10) / 10,
+          pages: pages.map(({ item, tiles }) => ({
+            index: item.index,
+            top: Math.round(item.top * 10) / 10,
+            bottom: Math.round(item.bottom * 10) / 10,
+            height: Math.round(item.height * 10) / 10,
+            naturalWidth: item.image.naturalWidth,
+            naturalHeight: item.image.naturalHeight,
+            complete: item.image.complete,
+            loadedAttr: item.image.dataset.loaded === 'true',
+            tileCount: tiles.length,
+          })),
+          tiles: tileDebug,
+          syncSampledCount: syncSampleTimes?.size ?? 0,
+          framing: framingTrace,
+          returned: returned === undefined ? undefined : Math.round(returned * 10) / 10,
+        })
+      }
+
+      const target = plan(pages, from, height, direction, max, onTrace)
+      if (target !== undefined) {
+        reportDebug(target)
+        return target
+      }
 
       // Rapid turns can reach loaded images before the idle callback has sampled them.
       const edge = direction > 0 ? from + height : from
@@ -251,11 +327,17 @@ export function useStripGutters(
         .sort((a, b) => priority(a) - priority(b))
       const deadline = performance.now() + TURN_SAMPLE_BUDGET_MS
       for (const tile of missing.slice(0, TURN_SAMPLE_LIMIT)) {
+        const started = debug ? performance.now() : 0
         remember(tile)
-        const framed = plan(pages, from, height, direction, max)
-        if (framed !== undefined) return framed
+        if (syncSampleTimes) syncSampleTimes.set(tile.id, Math.round((performance.now() - started) * 10) / 10)
+        const framed = plan(pages, from, height, direction, max, onTrace)
+        if (framed !== undefined) {
+          reportDebug(framed)
+          return framed
+        }
         if (performance.now() >= deadline) break
       }
+      reportDebug(undefined)
     }
 
     const observer = new ResizeObserver(schedule)

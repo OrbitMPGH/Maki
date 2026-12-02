@@ -238,6 +238,36 @@ export const OriginalSize: Story = {
   args: { fit: 'original', scale: 100 },
 }
 
+/**
+ * A chapter whose pages are 800 px wide, in a series read at 400 px wide pages: 1:1 draws it at the
+ * series' width, so a group at another resolution looks like the chapters before it. The strip still
+ * reports its own width.
+ */
+export const OriginalSizeAtTheSeriesWidth: Story = {
+  args: { fit: 'original', scale: 150, pageWidth: 400, onPageWidth: fn() },
+  play: async ({ canvasElement, args }) => {
+    const page = await waitFor(() => {
+      const element = canvasElement.querySelector<HTMLImageElement>('img.reader-page[data-loaded]')
+      expect(element).not.toBeNull()
+      return element!
+    })
+    await waitFor(() => expect(Math.round(page.getBoundingClientRect().width)).toBe(600))
+    await waitFor(() => expect(args.onPageWidth).toHaveBeenCalledWith(800, expect.any(Number)))
+  },
+}
+
+export const FitHeightAtTheSeriesWidth: Story = {
+  args: { fit: 'height', pageWidth: 400 },
+  play: async ({ canvasElement }) => {
+    const page = await waitFor(() => {
+      const element = canvasElement.querySelector<HTMLImageElement>('img.reader-page[data-loaded]')
+      expect(element).not.toBeNull()
+      return element!
+    })
+    await waitFor(() => expect(Math.round(page.getBoundingClientRect().width)).toBe(400))
+  },
+}
+
 export const PageFailsToLoad: Story = {
   args: { urls: pageUrlsFor(4404, 4), label: 'Chapter 61' },
   parameters: {

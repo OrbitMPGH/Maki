@@ -30,7 +30,7 @@ public sealed class UpscaleCacheTests : IDisposable
 
         var path = await cache.WriteAsync(Key(3, fileId: 12), [1, 2, 3], "webp", default);
 
-        Assert.Equal(Path.Combine(_configDir, "cache", "upscale", "12", "1000-5-3.span-s.g7.webp"), path);
+        Assert.Equal(Path.Combine(_configDir, "cache", "upscale", "12", "1000-5-3.span-s.g8.webp"), path);
         Assert.Equal(path, cache.TryGet(Key(3, fileId: 12)));
         Assert.Equal((3L, 1), cache.Stats());
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
@@ -207,7 +207,7 @@ public sealed class UpscaleCacheTests : IDisposable
 
         var left = Directory.GetFiles(cache.Root, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(cache.Root, f).Replace('\\', '/')).Order().ToArray();
-        Assert.Equal([$"{liveId}/500-200-0.span-s.g7.webp", $"{liveId}/500-200-1.span-s.g7.jpg"], left);
+        Assert.Equal([$"{liveId}/500-200-0.span-s.g8.webp", $"{liveId}/500-200-1.span-s.g8.jpg"], left);
         Assert.False(Directory.Exists(Path.Combine(cache.Root, (liveId + 50).ToString())));
         Assert.Equal((2L, 2), cache.Stats());
         Assert.True(File.Exists(readerFile));
