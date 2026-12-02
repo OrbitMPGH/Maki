@@ -1,4 +1,5 @@
 using Maki.Core;
+using Maki.Core.Io;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -10,8 +11,9 @@ namespace Maki.Metadata.RecoGraph;
 /// <c>reco-edges.db</c> and hands the same instance to every request.
 ///
 /// <para>
-/// Deliberately mirrors <see cref="Embedding.VectorIndexCache"/>, including the swap semantics,
-/// because the file arrives the same way — a downloaded artifact replaced under a running process.
+/// Deliberately mirrors <see cref="CoRead.CoReadCache"/>, including the swap semantics and the
+/// memory-mapped snapshot, because the file arrives the same way: a downloaded artifact replaced
+/// under a running process.
 /// </para>
 ///
 /// <para>
@@ -42,11 +44,25 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
     /// </summary>
     public int Generation => Volatile.Read(ref _generation);
 
+    /// <summary>
+    /// The loaded graph's CSR arrays, kept between unloads (<see cref="SnapshotFile"/>). Keyed by the
+    /// artifact's write time and length, since the artifact is only ever replaced whole.
+    /// </summary>
+    internal string SnapshotPath => Path.ChangeExtension(options.DatabasePath, ".pairs");
+
+    private const ulong SnapshotMagic = 0x314F434552434B4D; // "MKCRECO1"
+
+    /// <summary>Test hook: the latest background snapshot write.</summary>
+    internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
+
+    private volatile TaskCompletionSource? _published;
+
     /// <summary>Drops the loaded graph so the next request reloads it. Cheap; safe any time.</summary>
     public void Invalidate()
     {
         _graph = null;
         _failed.Clear();
+        SnapshotFile.TryDelete(SnapshotPath);
         Interlocked.Increment(ref _generation);
         logger.LogDebug("Co-recommendation graph invalidated");
     }
@@ -64,6 +80,7 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
         {
             await _loads.DrainAsync();
             _graph = null;
+            SnapshotFile.TryDelete(SnapshotPath);
             SqliteConnection.ClearAllPools();
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
@@ -146,6 +163,7 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                 {
                     var loaded = Load(CancellationToken.None);
                     _graph = loaded;
+                    _published?.TrySetResult();
                     _idle.Touch();
                     if (loaded is null)
                     {
@@ -178,7 +196,53 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
     private PairGraphIndex? Load(CancellationToken ct)
     {
         var started = DateTime.UtcNow;
+        var file = new FileInfo(options.DatabasePath);
+        var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
+        try
+        {
+            if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, PairGraphIndex.ReadFrom) is { } saved)
+            {
+                logger.LogInformation(
+                    "Loaded co-recommendation graph from its snapshot: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
+                    saved.Count, saved.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
+                return saved;
+            }
+        }
+        catch (Exception ex)
+        {
+            // A damaged or half-written file only costs this load its shortcut.
+            logger.LogInformation(ex, "Ignoring an unreadable co-recommendation snapshot; reloading");
+        }
 
+        var loaded = LoadFromDatabase(ct, started);
+        if (loaded is not null)
+        {
+            // Then trade the copy just built on the heap for one reading the snapshot in place.
+            var published = _published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            SnapshotSavedForTest = Task.Run(async () =>
+            {
+                try
+                {
+                    SnapshotFile.Save(SnapshotPath, SnapshotMagic, key, loaded.WriteTo);
+                    // The caller publishes `loaded` after this task starts; the swap needs it in place.
+                    await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, PairGraphIndex.ReadFrom) is { IsMapped: true } mapped)
+                    {
+                        Interlocked.CompareExchange(ref _graph, mapped, loaded);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogInformation(ex, "Could not save the co-recommendation snapshot");
+                }
+            });
+        }
+
+        return loaded;
+    }
+
+    private PairGraphIndex? LoadFromDatabase(CancellationToken ct, DateTime started)
+    {
         try
         {
             using var conn = new SqliteConnection(
@@ -207,6 +271,11 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
             // whole channel is an optional bonus on top of a working content-based recommender.
             logger.LogWarning(ex, "Could not read the co-recommendation graph at {Path}", options.DatabasePath);
             return null;
+        }
+        finally
+        {
+            // Every pair was read; the snapshot serves reloads until the artifact is replaced.
+            PageCache.DropAfterScan(options.DatabasePath);
         }
     }
 
