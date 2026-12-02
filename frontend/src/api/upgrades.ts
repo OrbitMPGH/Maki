@@ -198,6 +198,8 @@ export interface UpgradeSettings {
   missingSearch: boolean
   /** Fewest seeders a release needs before Maki grabs or approves it on its own (1..10000). */
   torrentMinSeeders: number
+  /** Leave chapters everyone reading the series has finished out of the scan and the volume search. */
+  unreadOnly: boolean
 }
 
 /** A file's release tier and archive stats at one point in time, as carried on a queue/history row. */
@@ -334,6 +336,7 @@ export type UpgradeSkipReasonCode =
   | 'daily_cap'
   | 'unsupported_file'
   | 'no_other_source'
+  | 'already_read'
   /** `ComparePanelQualityDto.reason` on a series with no upgrade profile; never a scan bucket. */
   | 'no_profile'
   | 'upgrades_disabled'
@@ -369,6 +372,7 @@ export const UPGRADE_REASON_LABELS: Record<UpgradeReasonCode | UpgradeSkipReason
   probe_budget: msg`Ran out of probes for this run`,
   daily_cap: msg`Daily upgrade cap reached`,
   unsupported_file: msg`Unsupported file type`,
+  already_read: msg`Everyone reading the series has finished it`,
   no_profile: msg`No quality profile`,
   upgrades_disabled: msg`Upgrades are off for this profile`,
   incognito: msg`Incognito series are excluded`,

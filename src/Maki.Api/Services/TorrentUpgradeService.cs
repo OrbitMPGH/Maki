@@ -830,8 +830,9 @@ public class TorrentUpgradeService(
             .Include(c => c.ChapterFile)
             .ToListAsync(ct);
         var removing = await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct);
+        var read = await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct);
         if (chapters.Any(c => TorrentUpgradeRules.StateOf(evaluator, c, c.ChapterFile, volume,
-                removing.ContainsKey(c.Id)) == ChapterSpanState.Upgrade))
+                removing.ContainsKey(c.Id) || read.Contains(c.Id)) == ChapterSpanState.Upgrade))
         {
             return null;
         }
@@ -1177,7 +1178,10 @@ public class TorrentUpgradeService(
             }
         }
 
-        return new LibraryState(language, chapters, inferred, removing.Keys.ToHashSet(), missing);
+        // A chapter everyone has read, under upgrades.unreadOnly, counts as met like one cleanup is about to delete.
+        var heldBack = removing.Keys.ToHashSet();
+        heldBack.UnionWith(await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct));
+        return new LibraryState(language, chapters, inferred, heldBack, missing);
     }
 
     private static readonly TimeSpan VolumeMapLifetime = TimeSpan.FromHours(12);

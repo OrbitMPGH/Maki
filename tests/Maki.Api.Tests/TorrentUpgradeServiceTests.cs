@@ -383,6 +383,43 @@ public class TorrentUpgradeServiceTests : IDisposable
         Assert.DoesNotContain(SpanVerdictReasons.MarkersOff, english.Verdict.Reasons);
     }
 
+    private void Finish(int chapterId)
+    {
+        using var db = _world.Db.NewContext();
+        var at = DateTime.UtcNow.AddDays(-1);
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = 1, SeriesId = _world.SeriesId, ChapterId = chapterId, Completed = true,
+            StartedAt = at, UpdatedAt = at, CompletedAt = at,
+        });
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Under_unread_only_a_read_chapter_counts_as_met()
+    {
+        var read = Chapter(1, 1);
+        Chapter(2, 1);
+        Finish(read);
+
+        Assert.Equal(2, (await EvaluateAsync("Kaguya v01 (Digital) (1r0n)")).Verdict.UpgradeCount);
+
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var v = (await EvaluateAsync("Kaguya v01 (Digital) (1r0n)")).Verdict;
+        Assert.Equal((1, 1), (v.UpgradeCount, v.AlreadyMetCount));
+    }
+
+    [Fact]
+    public async Task Under_unread_only_a_series_read_to_the_end_is_not_searched()
+    {
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        Finish(Chapter(1, 1));
+        Finish(Chapter(2, 1));
+
+        Assert.Equal(VolumeSearchReasons.NothingBelowCutoff, (await SearchAsync()).Reason);
+        Assert.Empty(_releases.Queries);
+    }
+
     [Fact]
     public async Task Chapter_states_follow_the_file_the_profile_and_the_wanted_flag()
     {

@@ -669,6 +669,12 @@ public static class SettingKeys
     /// <summary>"false" leaves incognito series out of the upgrade scan. Default on.</summary>
     public const string UpgradesScanIncognito = "upgrades.scanIncognito";
 
+    /// <summary>
+    /// "true" leaves chapters everyone reading the series has finished out of the upgrade scan and the
+    /// volume search. Off by default. "Upgrade now" on one chapter ignores it.
+    /// </summary>
+    public const string UpgradesUnreadOnly = "upgrades.unreadOnly";
+
     /// <summary>Local date (yyyy-MM-dd) the daily upgrade scan last ran, written by <c>UpgradeScanJob</c>.</summary>
     public const string UpgradesLastScanDate = "upgrades.lastScanDate";
 

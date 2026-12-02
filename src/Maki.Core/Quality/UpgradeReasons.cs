@@ -48,6 +48,9 @@ public static class UpgradeReasons
     /// <summary>Read file cleanup is going to delete the file, so a better copy would be thrown away.</summary>
     public const string RemovalScheduled = "removal_scheduled";
 
+    /// <summary>Everyone reading the series has finished the chapter and <c>upgrades.unreadOnly</c> is on.</summary>
+    public const string AlreadyRead = "already_read";
+
     /// <summary>
     /// The first <see cref="QualityScorer.IsUpgrade"/> guard a losing candidate trips, in the same
     /// order. Anything that is not about the candidate itself reads as <see cref="ScoreNotHigher"/>.

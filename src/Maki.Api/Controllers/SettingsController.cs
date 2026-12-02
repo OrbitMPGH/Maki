@@ -209,7 +209,8 @@ public class SettingsController(
         bool AutoApprove = false,
         long AutoApproveMaxBytes = Maki.Core.Quality.ProposalAutoApproval.DefaultMaxBytes,
         bool MissingSearch = true,
-        int TorrentMinSeeders = UpgradeOptions.DefaultMinSeeders);
+        int TorrentMinSeeders = UpgradeOptions.DefaultMinSeeders,
+        bool UnreadOnly = false);
     public record ReadFileCleanupSettings(bool Enabled, int Days, bool KeepLast);
     public record SignInPageSettings(bool CoverMosaic);
 
@@ -1475,7 +1476,7 @@ public class SettingsController(
             options.MaxProbesPerRun, options.QuietPeriodDays, options.TrashRetentionDays, options.ScanIncognito,
             options.VolumeSearch, options.TorrentAutoGrabMaxBytes, options.VolumeMissingTolerance,
             options.VolumeSearchesPerRun, options.ProposalExpiryDays, options.AutoApprove, options.AutoApproveMaxBytes,
-            options.MissingSearch, options.TorrentMinSeeders));
+            options.MissingSearch, options.TorrentMinSeeders, options.UnreadOnly));
     }
 
     [Authorize(Policy = Policies.Admin)]
@@ -1566,6 +1567,7 @@ public class SettingsController(
         await settings.SetAsync(SettingKeys.UpgradesMissingSearch, request.MissingSearch ? "true" : "false", ct);
         await settings.SetAsync(SettingKeys.UpgradesTorrentMinSeeders,
             request.TorrentMinSeeders.ToString(CultureInfo.InvariantCulture), ct);
+        await settings.SetAsync(SettingKeys.UpgradesUnreadOnly, request.UnreadOnly ? "true" : "false", ct);
         return Ok(request with { AutoApproveMaxBytes = approveBytes });
     }
 

@@ -560,6 +560,7 @@ export const upgradeSettings: UpgradeSettings = {
   autoApproveMaxBytes: 12884901888,
   missingSearch: true,
   torrentMinSeeders: 1,
+  unreadOnly: false,
 }
 
 export const qualityFormats: QualityFormatDto[] = [
