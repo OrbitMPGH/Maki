@@ -106,6 +106,7 @@ public class HeadlessBrowserLauncherTests : IDisposable
         public readonly SemaphoreSlim Gate = new(1, 1);
         public readonly List<TimeSpan> Asked = [];
         public bool Closed;
+        public Func<Task>? OnClose;
 
         public string BrowserName => name;
 
@@ -123,6 +124,11 @@ public class HeadlessBrowserLauncherTests : IDisposable
             {
                 Closed = IsRunning;
                 IsRunning = false;
+                if (Closed && OnClose is not null)
+                {
+                    await OnClose();
+                }
+
                 return Closed;
             }
             finally
@@ -154,6 +160,22 @@ public class HeadlessBrowserLauncherTests : IDisposable
         Assert.False(busy.Closed);
         Assert.True(busy.IsRunning);
         Assert.Empty(launching.Asked);
+    }
+
+    [Fact]
+    public async Task Closing_the_other_idle_browser_keeps_the_shell_in_the_page_cache_for_the_launch()
+    {
+        var launcher = Launcher(_ => Task.FromResult(Browser()));
+        var idle = new Owner("idle");
+        var browser = await launcher.LaunchAsync(owner: idle);
+        idle.IsRunning = true;
+        idle.OnClose = () => launcher.CloseAsync(browser);
+
+        await launcher.LaunchAsync(owner: new Owner("launching"));
+
+        Assert.True(idle.Closed);
+        Assert.Equal(1, launcher.Running);
+        Assert.Equal(0, _drops);
     }
 
     [Fact]

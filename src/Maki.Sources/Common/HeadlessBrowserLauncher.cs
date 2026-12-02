@@ -80,18 +80,19 @@ public sealed class HeadlessBrowserLauncher
 
         ct.ThrowIfCancellationRequested();
 
-        if (owner is not null)
-        {
-            _owners.TryAdd(owner, 0);
-            await ReleaseOthersAsync(owner);
-        }
-
-        // Counted before the launch, so another browser closing meanwhile cannot take the count to
-        // zero and drop the files this one is reading in.
+        // Counted before the launch and before closing the other owners' browsers, so neither another
+        // browser closing meanwhile nor the release below can take the count to zero and drop the
+        // files this one is about to read in.
         Interlocked.Increment(ref _running);
         IBrowser browser;
         try
         {
+            if (owner is not null)
+            {
+                _owners.TryAdd(owner, 0);
+                await ReleaseOthersAsync(owner);
+            }
+
             browser = await _launch(new LaunchOptions
             {
                 ExecutablePath = executable,
