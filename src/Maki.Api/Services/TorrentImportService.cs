@@ -536,17 +536,9 @@ public class TorrentImportService(
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], SeriesChangedKey);
         }
 
-        // The archive's in-flight check can run before this import registers, and then this waited on
-        // the lock the archive held.
-        if (current.ArchivedAt is not null)
-        {
-            logger.LogWarning("Not importing '{Title}': series {SeriesId} was archived while it was planned",
-                item.Title, series.Id);
-            return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], SeriesArchivedKey);
-        }
-
         // Both queue callers claim the row as Importing first, and nothing may settle it after that; this
-        // catches what got past them. A manual import's row is unsaved (Id 0).
+        // catches what got past them. A manual import's row is unsaved (Id 0). Asked before the archive,
+        // which cancels the series' rows in the transaction that archives it: that Cancelled stands.
         if (item.Id > 0 && await db.DownloadQueue.IgnoreQueryFilters()
                 .Where(q => q.Id == item.Id)
                 .Select(q => (QueueStatus?)q.Status)
@@ -554,6 +546,15 @@ public class TorrentImportService(
         {
             logger.LogWarning("Not importing '{Title}': queue item {Id} was settled while it was planned", item.Title, item.Id);
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], NoLongerImportingKey);
+        }
+
+        // The archive's in-flight check can run before this import registers, and then this waited on
+        // the lock the archive held.
+        if (current.ArchivedAt is not null)
+        {
+            logger.LogWarning("Not importing '{Title}': series {SeriesId} was archived while it was planned",
+                item.Title, series.Id);
+            return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], SeriesArchivedKey);
         }
 
         Directory.CreateDirectory(seriesDir);

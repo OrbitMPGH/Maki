@@ -629,6 +629,39 @@ public class TorrentImportServiceTests : IDisposable
         Assert.All(check.Chapters.Where(c => c.SeriesId == series.Id).ToList(), c => Assert.Null(c.ChapterFileId));
     }
 
+    /// <summary>
+    /// An archive cancels the series' rows in the transaction that archives it. A request import waiting on
+    /// the lock must read that as settled, so its caller leaves the Cancelled row alone instead of failing it.
+    /// </summary>
+    [Fact]
+    public async Task A_row_the_archive_cancelled_while_the_import_waited_reads_as_settled()
+    {
+        var (series, item) = SeedLibrary(withFiles: false);
+        SeedVolumeDownload(1, 2, 3);
+        var service = Service();
+        var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
+
+        Task<TorrentImportOutcome> import;
+        using (await SeriesLocks.SeriesAsync(series.Id, CancellationToken.None))
+        {
+            import = service.ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None, plan);
+            await Wait.UntilAsync(() => import.IsCompleted || SeriesLocks.SeriesUsers(series.Id) >= 2,
+                "the import never asked for the series lock");
+            Assert.False(import.IsCompleted);
+
+            using var db = _db.NewContext();
+            db.Series.Single(s => s.Id == series.Id).ArchivedAt = DateTime.UtcNow;
+            db.DownloadQueue.Single(q => q.Id == item.Id).Status = QueueStatus.Cancelled;
+            db.SaveChanges();
+        }
+
+        var outcome = await import;
+
+        Assert.False(outcome.Applied);
+        Assert.Equal(TorrentImportService.NoLongerImportingKey, outcome.ErrorKey);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, "Berserk")));
+    }
+
     [Fact]
     public async Task A_row_cancelled_while_the_import_waited_for_its_lock_is_not_imported()
     {
