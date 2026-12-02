@@ -319,7 +319,9 @@ public class RecycleBinService(
             var outcome = mover.Move(from, to, linkFallback);
             if (outcome.Racy)
             {
-                logger.LogWarning("Moved {From} with a check then a rename: the filesystem has no hard links or no-replace rename", from);
+                // Expected where the root's hardlinks do not hold up and the link fallback was turned down.
+                logger.Log(linkFallback ? LogLevel.Warning : LogLevel.Debug,
+                    "Moved {From} with a check then a rename: the filesystem has no no-replace rename, and no hard links that hold up", from);
             }
 
             // A share can report a failure for a rename that happened (an NFS retransmit).

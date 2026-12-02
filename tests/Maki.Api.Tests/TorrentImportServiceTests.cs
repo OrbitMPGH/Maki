@@ -685,8 +685,8 @@ public class TorrentImportServiceTests : IDisposable
     }
 
     /// <summary>
-    /// An unattended import never writes Importing to its row, so the series and chapter delete
-    /// guards learn about it from the importer's registry.
+    /// An unattended import's row reads Importing only once the job claims it, right before the files move,
+    /// so during planning the series and chapter delete guards learn about it from the importer's registry.
     /// </summary>
     [Fact]
     public async Task A_running_unattended_import_counts_as_in_flight_for_the_delete_guards()
