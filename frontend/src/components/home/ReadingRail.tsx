@@ -7,6 +7,7 @@ import { warmReaderCredits } from '../../api/reader'
 import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { Rail } from '../ui/Rail'
+import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
 import { ReadingCardMenu } from './ReadingCardMenu'
 
 /**
@@ -54,7 +55,14 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
     >
       <div className="cover-poster">
         {item.coverUrl ? (
-          <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />
+          <img
+            src={item.coverUrl}
+            srcSet={coverSrcSet(item.coverUrl)}
+            sizes={RAIL_CARD_SIZES}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
         ) : (
           <div className="cover-placeholder" aria-hidden>{item.seriesTitle}</div>
         )}
