@@ -9305,6 +9305,7 @@ msgstr "无法加载此横栏"
 
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Couldn't load this section"
@@ -24119,6 +24120,7 @@ msgstr "重试次数"
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
@@ -24153,6 +24155,7 @@ msgstr "重试失败项"
 msgid "Retry failed downloads"
 msgstr "重试失败的下载"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -25230,6 +25233,7 @@ msgid "Scroll webtoon chapters"
 msgstr "滚动条漫章节"
 
 #: src/components/CommandPalette.tsx
+#: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
