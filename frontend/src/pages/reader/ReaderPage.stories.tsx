@@ -537,6 +537,43 @@ export const AdaptiveScrollingSyncSamplesAhead: Story = {
   },
 }
 
+/** A short text caption inside a scene fade before a tall panel stays framed in view instead of being pinned to the top edge while slicing the tall panel. */
+export const AdaptiveScrollingFadeCaptionBeforeTallPanel: Story = {
+  parameters: {
+    ...open(3040),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        pageVersion: 'adaptive-fade-caption',
+        prefs: {
+          ...chapters[3040].prefs, fit: 'width', maxWidth: 400, pageGap: 0,
+          adaptiveScroll: true, chapterBanner: false,
+        },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await warmAdaptivePages(canvas, 1, 2, 3, 4)
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const height = surface.clientHeight
+    const start = surface.scrollTop
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(start + 200))
+    const stop1 = surface.scrollTop
+    // Caption [1100..1140] must not be jammed to the top bezel, and Tall Panel [1440..2800] must not be sliced.
+    await expect(stop1).toBeLessThan(start + 1100 - 150)
+    await expect(stop1 + height).toBeGreaterThanOrEqual(start + 1140)
+    await expect(stop1 + height).toBeLessThanOrEqual(start + 1440 + 1)
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(Math.abs(surface.scrollTop - (start + 1440 - 7))).toBeLessThan(6))
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(Math.abs(surface.scrollTop - (start + 2800 + 7 - height))).toBeLessThan(6))
+  },
+}
+
 /** A chapter opening with the previous chapter's last pages offers to skip them, and scrolls past them when asked. */
 export const ContinuousSkipRecap: Story = {
   parameters: { ...open(3040), msw: [recapEndsAt] },

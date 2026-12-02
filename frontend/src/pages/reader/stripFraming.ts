@@ -24,21 +24,28 @@ const TALL_COMFORT_STEP_SHARE = 0.85
 
 // Separated cost scales (lexicographic hierarchy):
 //   - Hard constraints: zero skipped protected rows; interior cuts keep >= 1 text-line overlap.
-//   - Bisecting a fittable section costs more than taking another step.
-//   - Step count + additive terminal estimate (`W_STEP * remaining / height`).
+//   - Bisecting a fittable section or deeply slicing a brand-new tall panel underneath an earlier
+//     section costs more than taking another step.
+//   - Plans run all the way to the horizon (`W_TERMINAL_PER_H > W_STEP / 0.65`) so step 1 is
+//     chosen from a genuine multi-step sequence rather than a greedy 1-step horizon discount.
 //   - Blank viewport, splitting a tight balloon+panel group, micro-steps, tall cuts, and centering.
 const W_STEP = 1000
+const W_TERMINAL_PER_H = 1800
+const TERMINAL_ZONE_SHARE = 0.5
 const W_BISECT_FIT = 1400
+const W_CUT_NEW_TALL = 1250
+const NEW_TALL_SLICE_SHARE = 0.25
 const W_BLANK = 900
 const W_SPLIT_GROUP = 600
 const W_MICRO_STEP = 420
-const MICRO_STEP_SHARE = 0.45
-const W_CUT_TALL = 380
+const MICRO_STEP_SHARE = 0.35
+const W_CUT_TALL = 280
 const W_CUT_SEEN_TOP = 80
 const W_TIGHT_EDGE = 40
 const W_TALL_CROWD = 1500
-const W_TALL_COMFORT = 120
-const W_CENTER = 35
+const W_TALL_COMFORT = 800
+const W_CENTER = 160
+const W_TALL_WASTE = 500
 
 export function mergeStripBands(bands: StripBand[]): StripBand[] {
   const merged: StripBand[] = []
@@ -143,7 +150,11 @@ function buildCandidates(
     const section = realSections[i]
     if (section.bottom <= start) continue
     if (section.top > limitTop + height) break
-    if (section.knownTop) add(section.top - EDGE_PAD)
+    if (section.knownTop) {
+      add(section.top - EDGE_PAD)
+      // Clean stop whose bottom edge sits right above this section so an earlier panel is not sliced into it.
+      add(section.top - EDGE_PAD - height)
+    }
     if (section.knownBottom) add(section.bottom + EDGE_PAD - height)
     if (section.knownTop && section.knownBottom && section.bottom - section.top <= usableHeight) {
       add((section.top + section.bottom - height) / 2)
@@ -181,11 +192,18 @@ function buildCandidates(
     }
   }
 
-  add(start + height * TALL_COMFORT_STEP_SHARE)
+  const inTallArt = (y: number) => {
+    const top = cutSectionAt(y, sections)
+    const bot = cutSectionAt(y + height, sections)
+    return Boolean(top && bot && top === bot)
+  }
   const gridStep = height * GRID_STEP_SHARE
   if (gridStep > 0) {
-    for (let y = start + gridStep; y < limitTop; y += gridStep) add(y)
+    for (let y = start + gridStep; y < limitTop; y += gridStep) {
+      if (inTallArt(y)) add(y)
+    }
   }
+  add(start + height * TALL_COMFORT_STEP_SHARE)
   add(limitTop)
 
   raw.sort((a, b) => a - b)
@@ -266,22 +284,6 @@ function transitionCost(
       }
     }
   }
-  if (botCut) {
-    if (isFittable(botCut)) {
-      cost += W_BISECT_FIT
-    } else if (botCut.bottom - botCut.top > NOISE_SPECK_PX) {
-      cost += W_CUT_TALL
-    }
-  } else {
-    for (const section of sections) {
-      if (section.bottom - section.top <= NOISE_SPECK_PX) continue
-      if (nextY + height <= section.bottom + (EDGE_PAD - 1) && nextY + height >= section.bottom - 2) {
-        cost += W_TIGHT_EDGE
-        break
-      }
-    }
-  }
-
   const joinLimit = height * MAX_JOIN_GUTTER_SHARE
   let visLen = 0
   let visTop = Infinity
@@ -289,6 +291,7 @@ function transitionCost(
   let focusTop = Infinity
   let focusBottom = -Infinity
   let firstNewIdx = -1
+  let hasSectionAboveBotCut = false
   for (let i = 0; i < sections.length; i++) {
     const section = sections[i]
     if (section.bottom - section.top <= NOISE_SPECK_PX) continue
@@ -298,6 +301,9 @@ function transitionCost(
     visLen += hi - lo
     if (lo < visTop) visTop = lo
     if (hi > visBottom) visBottom = hi
+    if (botCut && section !== botCut && section.bottom <= botCut.top + 1) {
+      hasSectionAboveBotCut = true
+    }
     // Center newly revealed sections rather than pulling back over already-finished panels.
     if (section.bottom > prevY + height + EDGE_PAD) {
       if (firstNewIdx < 0) firstNewIdx = i
@@ -312,6 +318,35 @@ function transitionCost(
     if (prev.bottom - prev.top <= NOISE_SPECK_PX) continue
     if (next.top - prev.bottom > joinLimit || prev.top < nextY - EDGE_PAD) break
     focusTop = Math.min(focusTop, Math.max(nextY, prev.top))
+  }
+
+  if (botCut) {
+    if (isFittable(botCut)) {
+      cost += W_BISECT_FIT
+    } else if (botCut.bottom - botCut.top > NOISE_SPECK_PX) {
+      if (hasSectionAboveBotCut) {
+        const sliceShare = (nextY + height - botCut.top) / (height * NEW_TALL_SLICE_SHARE)
+        cost += W_CUT_TALL + W_CUT_NEW_TALL * Math.min(1, Math.max(0, sliceShare))
+      } else {
+        cost += W_CUT_TALL
+      }
+    }
+    // Prefer aligning a tall section cleanly to the top rather than leaving empty gutter above it.
+    if (!topCut && !hasSectionAboveBotCut && botCut.top > nextY + EDGE_PAD) {
+      cost += W_TALL_WASTE * ((botCut.top - EDGE_PAD - nextY) / height)
+    }
+  } else {
+    for (const section of sections) {
+      if (section.bottom - section.top <= NOISE_SPECK_PX) continue
+      if (nextY + height <= section.bottom + (EDGE_PAD - 1) && nextY + height >= section.bottom - 2) {
+        cost += W_TIGHT_EDGE
+        break
+      }
+    }
+    // Prefer aligning a tall section's end cleanly to the bottom rather than overshooting into empty gutter.
+    if (topCut && topCut.bottom > prevY + height + EDGE_PAD && visBottom < nextY + height - EDGE_PAD) {
+      cost += W_TALL_WASTE * ((nextY + height - EDGE_PAD - visBottom) / height)
+    }
   }
 
   // Penalize splitting a tightly coupled balloon+panel pair (separated by <= 7.5% gap) that fits together.
@@ -474,13 +509,24 @@ export function frameStripSection(
   let bestEnd = -1
   let bestFirst = -1
   const horizonBottom = limitTop + height
+  const terminalZone = height * TERMINAL_ZONE_SHARE
+  let anyInTerminalZone = false
+  for (let j = 1; j < count; j++) {
+    if (!Number.isFinite(dp[j])) continue
+    const frontier = furthestSkippable(candidates[j] + height, skippableGaps)
+    if (horizonBottom - frontier <= terminalZone) {
+      anyInTerminalZone = true
+      break
+    }
+  }
   for (let j = 1; j < count; j++) {
     if (!Number.isFinite(dp[j])) continue
     // Measure remaining distance from past any conservative skippable gutter at the bottom of
     // stop `j`, matching the transition no-skip constraint without crediting non-skippable cut bands.
     const frontier = furthestSkippable(candidates[j] + height, skippableGaps)
     const remaining = Math.max(0, horizonBottom - frontier)
-    const total = dp[j] + W_STEP * (remaining / height)
+    if (anyInTerminalZone && remaining > terminalZone) continue
+    const total = dp[j] + W_TERMINAL_PER_H * (remaining / height)
     if (total < bestTotal) {
       bestTotal = total
       bestEnd = j

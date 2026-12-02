@@ -179,6 +179,24 @@ function tallTailPairSvg(page: number) {
   )
 }
 
+function fadeCaptionBeforeTallSvg(page: number) {
+  return svg(
+    '<defs>' +
+      '<linearGradient id="fc1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111"/><stop offset="1" stop-color="#fff"/></linearGradient>' +
+      '<linearGradient id="fc2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#111"/></linearGradient>' +
+    '</defs>' +
+      `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="3200" fill="#111"/>' +
+      '<rect x="30" y="40" width="340" height="800" fill="#445"/>' +
+      '<rect y="840" width="400" height="240" fill="url(#fc1)"/>' +
+      '<rect y="1080" width="400" height="80" fill="#fff"/>' +
+      '<rect x="60" y="1100" width="280" height="40" fill="#111"/>' +
+      '<rect y="1160" width="400" height="280" fill="url(#fc2)"/>' +
+      '<rect x="30" y="1440" width="340" height="1360" fill="#568"/></g>',
+    400, 800,
+  )
+}
+
 function bannerSvg(seed: string) {
   const h = hue(seed)
   return svg(
@@ -206,6 +224,7 @@ export const imageHandlers = (titleFor: (seed: string) => string = (seed) => see
     if (version === 'adaptive-pastel-confetti') return pastelConfettiSvg(Number(params.n) % 4)
     if (version === 'adaptive-vertical-fade') return verticalFadeSvg(Number(params.n) % 4)
     if (version === 'adaptive-tall-tail-pair') return tallTailPairSvg(Number(params.n) % 4)
+    if (version === 'adaptive-fade-caption') return fadeCaptionBeforeTallSvg(Number(params.n) % 4)
     return pageSvg(String(params.id), String(params.n), titleFor)
   }),
   http.get(api('/reader/chapter/:id/thumb/:n'), ({ params }) => pageSvg(String(params.id), String(params.n), titleFor)),
