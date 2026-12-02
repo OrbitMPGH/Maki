@@ -1150,7 +1150,7 @@ public sealed class VectorIndex(
         }
     }
 
-    private static bool IsSorted(Column<long> ids)
+    internal static bool IsSorted(Column<long> ids)
     {
         for (var i = 1; i < ids.Length; i++)
         {

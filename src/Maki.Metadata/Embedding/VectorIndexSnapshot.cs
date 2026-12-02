@@ -50,7 +50,7 @@ internal static class VectorIndexSnapshot
         Jagged(writer, columns.Authors);
         Jagged(writer, columns.Artists);
         WriteArray(writer, columns.Popularity.AsSpan());
-        WriteArray(writer, columns.Tags.Data.AsSpan());
+        WriteArray(writer, columns.Tags.Data.AsSpan(0, columns.Tags.Offsets[^1]));
         WriteArray(writer, columns.Tags.Offsets.AsSpan());
         WriteArray(writer, columns.ContentRatings.AsSpan());
         WriteArray(writer, columns.StartDays.Span);
