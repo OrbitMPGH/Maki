@@ -6,9 +6,10 @@ namespace Maki.Api.Tests;
 
 /// <summary>
 /// Runs <paramref name="sql"/> on the same connection and transaction just before the first command whose
-/// text <paramref name="matches"/>: what another writer did between a read and a write.
+/// text <paramref name="matches"/>: what another writer did between a read and a write. <paramref name="alongside"/>
+/// runs first, for the in-memory side of that writer (an import registering itself).
 /// </summary>
-internal sealed class BeforeQueueCommand(Func<string, bool> matches, string sql) : DbCommandInterceptor
+internal sealed class BeforeQueueCommand(Func<string, bool> matches, string sql, Action? alongside = null) : DbCommandInterceptor
 {
     public bool Fired { get; private set; }
 
@@ -49,6 +50,7 @@ internal sealed class BeforeQueueCommand(Func<string, bool> matches, string sql)
         }
 
         Fired = true;
+        alongside?.Invoke();
         await using var other = command.Connection!.CreateCommand();
         other.Transaction = command.Transaction;
         other.CommandText = sql;

@@ -51,7 +51,7 @@ internal static class QueueItemCancellation
     /// library), and a worker that claimed a Queued row must not find it deleted under it. A lost race
     /// re-reads and tries again; a row that has settled by itself is left as it is.
     /// </summary>
-    /// <param name="spareImporting">Leave a row reading Importing alone: its import writes the outcome.</param>
+    /// <param name="spareImporting">Leave a row reading Importing alone while its import runs: that import writes the outcome.</param>
     public static async Task<RowCancellation> RemoveOrCancelAsync(
         MakiDbContext db, DownloadQueueService queue, int id, CancellationToken ct, bool spareImporting = false)
     {
@@ -66,7 +66,8 @@ internal static class QueueItemCancellation
                 return RowCancellation.Settled;
             }
 
-            if (spareImporting && status == QueueStatus.Importing)
+            // Read as Importing before asking: an import registers itself before it claims the row.
+            if (spareImporting && status == QueueStatus.Importing && TorrentImportService.IsImportRunning(id))
             {
                 return RowCancellation.Importing;
             }

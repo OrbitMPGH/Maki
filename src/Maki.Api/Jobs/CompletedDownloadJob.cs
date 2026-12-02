@@ -114,6 +114,10 @@ public class CompletedDownloadJob(
             return;
         }
 
+        // Before anything asks the client: with it down or removed, a row stranded in Importing would
+        // otherwise refuse removal and hold its series' deletes for good.
+        await ReleaseOrphanedImportsAsync(pending, ct);
+
         TorrentClientSettings client;
         try
         {
@@ -202,22 +206,9 @@ public class CompletedDownloadJob(
                 continue;
             }
 
-            // A request (QueueController.Import) or this job's own unattended import owns the row until it
-            // settles. One reading Importing with neither behind it lost its import to a restart; it goes
-            // back to the user's decision rather than being imported again unattended; conditionally,
-            // since the import may have settled the row after this poll read it.
+            // Owned by a running import, or already handed back to the user above.
             if (item.Status == QueueStatus.Importing)
             {
-                if (!TorrentImportService.IsImportRunning(item.Id) &&
-                    await db.DownloadQueue
-                        .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
-                        .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct) > 0)
-                {
-                    db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.AwaitingImport;
-                    item.Status = QueueStatus.AwaitingImport;
-                    await BroadcastAsync(item);
-                }
-
                 continue;
             }
 
@@ -904,6 +895,29 @@ public class CompletedDownloadJob(
         if (outcome.Imported > 0)
         {
             await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
+        }
+    }
+
+    /// <summary>
+    /// A request (QueueController.Import) or this job's own unattended import owns a row reading Importing
+    /// until it settles. One with neither behind it lost its import to a restart; it goes back to the user's
+    /// decision rather than being imported again unattended. The row was read before the registry is asked,
+    /// and an import registers before it claims, so a running one is never missed; the write is conditional,
+    /// since a request may have settled the row since.
+    /// </summary>
+    private async Task ReleaseOrphanedImportsAsync(List<DownloadQueueItem> pending, CancellationToken ct)
+    {
+        foreach (var item in pending.Where(q => q.Status == QueueStatus.Importing))
+        {
+            if (!TorrentImportService.IsImportRunning(item.Id) &&
+                await db.DownloadQueue
+                    .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
+                    .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct) > 0)
+            {
+                db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.AwaitingImport;
+                item.Status = QueueStatus.AwaitingImport;
+                await BroadcastAsync(item);
+            }
         }
     }
 

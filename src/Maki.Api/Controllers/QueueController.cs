@@ -673,9 +673,10 @@ public class QueueController(
             return NotFound();
         }
 
-        // An import writes its own outcome over whatever this would leave; it has to finish first.
+        // A running import writes its own outcome over whatever this would leave; it has to finish first. A row
+        // left reading Importing by a restart has no import behind it and is removed like any other.
         var torrent = row.Protocol == AcquisitionProtocol.Torrent;
-        if (torrent && (row.Status == QueueStatus.Importing || TorrentImportService.IsImportRunning(id)))
+        if (torrent && TorrentImportService.IsImportRunning(id))
         {
             return this.Conflict(localizer, "error.queue.importInProgress");
         }
@@ -790,7 +791,7 @@ public class QueueController(
 
     /// <summary>
     /// Removes every item from the active queue and stops any local work already in progress.
-    /// In-flight items remain in history as cancelled. A torrent being imported is left to finish.
+    /// In-flight items remain in history as cancelled. A torrent whose import is running is left to finish.
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpDelete]
@@ -828,6 +829,24 @@ public class QueueController(
             if (changed == 0)
             {
                 break;
+            }
+        }
+
+        // A torrent row reading Importing with no import behind it lost that import to a restart. Read before
+        // asking, since an import registers before it claims the row.
+        foreach (var chunk in ids.Chunk(500))
+        {
+            foreach (var orphan in await db.DownloadQueue.AsNoTracking()
+                         .Where(q => chunk.Contains(q.Id) && q.Protocol == AcquisitionProtocol.Torrent &&
+                                     q.Status == QueueStatus.Importing)
+                         .Select(q => q.Id)
+                         .ToListAsync(ct))
+            {
+                if (!TorrentImportService.IsImportRunning(orphan))
+                {
+                    await db.DownloadQueue.Where(q => q.Id == orphan && q.Status == QueueStatus.Importing)
+                        .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct);
+                }
             }
         }
 

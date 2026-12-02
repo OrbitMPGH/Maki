@@ -532,6 +532,29 @@ public class CompletedDownloadJobTests : IDisposable
     }
 
     [Fact]
+    public async Task An_orphaned_importing_row_goes_back_to_the_user_while_the_client_is_down()
+    {
+        var orphaned = SeedItem(QueueStatus.Importing, "ddd444", DateTime.UtcNow.AddHours(-1));
+        _client.ListFailure = new HttpRequestException("down");
+
+        await RunAsync();
+
+        Assert.Equal(QueueStatus.AwaitingImport, Reload(orphaned).Status);
+    }
+
+    [Fact]
+    public async Task An_orphaned_importing_row_goes_back_to_the_user_with_no_client_configured()
+    {
+        var orphaned = SeedItem(QueueStatus.Importing, "ddd444", DateTime.UtcNow.AddHours(-1));
+        _db.SetConfig();
+
+        await RunAsync();
+
+        Assert.Equal(QueueStatus.AwaitingImport, Reload(orphaned).Status);
+        Assert.Equal(0, _client.ListCalls);
+    }
+
+    [Fact]
     public async Task A_finished_torrent_waiting_for_an_import_decision_is_not_advanced()
     {
         var id = SeedItem(QueueStatus.AwaitingImport, hash: "def456", DateTime.UtcNow.AddHours(-1));
