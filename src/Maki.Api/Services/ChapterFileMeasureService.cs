@@ -29,8 +29,18 @@ public class ChapterFileMeasureService(
 
     private static readonly SemaphoreSlim Gate = new(1);
 
-    /// <summary>Process-wide, so the collect two minutes after a run outlives the scoped service.</summary>
-    private static readonly DeferredCollect Collect = new();
+    /// <summary>
+    /// Process-wide, so the collect two minutes after a run outlives the scoped service. The upscale
+    /// detector's pools are replaced only then, so closely spaced runs during a bulk download keep
+    /// their buffers.
+    /// </summary>
+    private static readonly DeferredCollect Collect = new(ReleaseMemory);
+
+    internal static void ReleaseMemory()
+    {
+        UpscaleDetector.ResetPools();
+        NativeHeap.CollectAndTrim();
+    }
 
     internal TimeSpan DelayBetweenFiles { get; set; } = TimeSpan.FromMilliseconds(100);
 
@@ -167,7 +177,6 @@ public class ChapterFileMeasureService(
         {
             if (measured > 0 || checkedFiles > 0)
             {
-                UpscaleDetector.ResetPools();
                 Collect.Worked();
             }
 

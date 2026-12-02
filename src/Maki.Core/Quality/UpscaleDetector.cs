@@ -152,8 +152,8 @@ public static class UpscaleDetector
 
     /// <summary>
     /// Replaces the tile and FFT pools so their buffers (about 5 MB on the large object heap once a
-    /// check has run) are freed on the next collect. Called when a measure run ends; a check still
-    /// running returns its buffers to the pool it rented them from.
+    /// check has run) are freed on the next collect. Called by the measure backfill's deferred collect,
+    /// just before it collects; a check still running returns its buffers to the pool it rented them from.
     /// </summary>
     public static void ResetPools()
     {
