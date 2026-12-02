@@ -112,4 +112,45 @@ public class ChapterFileQualityService(
         file.ImageFormat = measurement.ImageFormat;
         file.MeasuredAtUtc = time.GetUtcNow().UtcDateTime;
     }
+
+    /// <summary>
+    /// Runs the upscale check on a measured file and stamps <c>UpscaleCheckedAtUtc</c>, with a verdict
+    /// in <c>UpscaleFactor</c> or none. A file Maki converted gets none without being read (its own
+    /// re-encode can soften pages like an upscale), and so does a copy narrower than
+    /// <see cref="UpscaleDetector.MinWidth"/>. False, with nothing stamped, when the file is not on disk
+    /// or cannot be read right now, so a later pass tries again.
+    /// </summary>
+    public async Task<bool> StampUpscaleAsync(ChapterFile file, string absolutePath, CancellationToken ct)
+    {
+        double? factor = null;
+        if (file.OriginalImageFormat is null && UpscaleDetector.Judges(file.MedianWidth))
+        {
+            if (!File.Exists(absolutePath))
+            {
+                return false;
+            }
+
+            try
+            {
+                factor = await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(absolutePath, file.MedianWidth, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Not checking chapter file {Id}: {Path} could not be read", file.Id, absolutePath);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Could not check chapter file {Id} at {Path} for upscaling", file.Id, absolutePath);
+            }
+        }
+
+        file.UpscaleFactor = factor;
+        file.UpscaleCheckedAtUtc = time.GetUtcNow().UtcDateTime;
+        return true;
+    }
 }

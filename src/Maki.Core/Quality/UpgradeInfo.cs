@@ -59,6 +59,10 @@ public sealed class QualitySnapshot
     public int? PageCount { get; set; }
     public int? MedianWidth { get; set; }
     public int? MedianHeight { get; set; }
+
+    /// <summary><c>ChapterFile.UpscaleFactor</c>; null when the copy was never checked.</summary>
+    public double? UpscaleFactor { get; set; }
+
     /// <summary>The format and size the copy was acquired in, before any page conversion.</summary>
     public string? ImageFormat { get; set; }
 

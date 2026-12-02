@@ -46,11 +46,30 @@ public static class MeasuredQuality
             ? size * 8.0 / pages / ((double)width * height) * FormatEfficiency(c.ImageFormat)
             : c.EstimatedBitsPerPixel;
 
+    /// <summary>
+    /// <see cref="QualityCandidate.MedianWidth"/>, or the width an upscaled copy was enlarged from,
+    /// since the extra pixels carry no detail the original lacked.
+    /// </summary>
+    public static int? EffectiveWidth(QualityCandidate c) => EffectiveWidth(c.MedianWidth, c.UpscaleFactor);
+
+    /// <inheritdoc cref="EffectiveWidth(QualityCandidate)"/>
+    public static int? EffectiveWidth(int? width, double? upscaleFactor) =>
+        width is > 0 and var w
+            ? upscaleFactor is > UpscaleDetector.Native and var f ? (int)Math.Round(w / f) : w
+            : null;
+
+    public static bool IsUpscaled(QualityCandidate c) => c.UpscaleFactor is > UpscaleDetector.Native;
+
     public static double? ResolutionUnits(QualityCandidate c) =>
-        c.MedianWidth is > 0 and var width
+        EffectiveWidth(c) is { } width
             ? Math.Log2((double)Math.Clamp(width, MinWidth, MaxWidth) / ReferenceWidth)
             : null;
 
+    /// <summary>
+    /// Over the stored pixels, upscaled or not: a 2x upscale saved at q90 stores about 1.4 bits a stored
+    /// pixel, as a native q75 page does, so it is not marked down twice, and counting its bytes over the
+    /// original's pixels would credit it 5.7, more than a native q95 page.
+    /// </summary>
     public static double? CompressionUnits(QualityCandidate c) =>
         BitsPerPixel(c) is { } bpp
             ? Math.Log2(Math.Clamp(bpp, MinBitsPerPixel, MaxBitsPerPixel) / ReferenceBitsPerPixel)

@@ -23774,6 +23774,10 @@ msgstr "このシリーズのプロファイルでは、解像度{resolution}、
 msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "解像度{resolution}、圧縮{compression}、フォーマット{formats}。"
 
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr ""
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Resolution weight"
@@ -28551,6 +28555,10 @@ msgstr "{detail}のページ"
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "この行のページが見つかりませんでした。代わりにライブラリからページを選んでください。"
 
+#: src/components/SourceCompareModal.tsx
+msgid "The pages look enlarged from pages about {from}px wide."
+msgstr ""
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "The preview expired. Try again."
@@ -30713,6 +30721,7 @@ msgstr "アップスケールの進捗"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "拡大, アップスケール, upscaling, 強化, くっきり, モデル, onnx, real-esrgan, span, cpuスレッド, ページキャッシュ"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Upscaled"

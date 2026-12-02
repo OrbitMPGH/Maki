@@ -887,6 +887,8 @@ export function compareSnapshot(seriesId: number, overrides: Partial<CompareSnap
           currentResolutionPoints: 20,
           currentCompressionPoints: 11,
           currentBitsPerPixel: 0.8,
+          upscaledFromWidth: null,
+          currentUpscaledFromWidth: null,
         },
       },
       {

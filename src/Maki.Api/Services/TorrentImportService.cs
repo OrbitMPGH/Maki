@@ -934,6 +934,8 @@ public class TorrentImportService(
                 snapshot.MedianWidth = measured.MedianWidth;
                 snapshot.MedianHeight = measured.MedianHeight;
                 snapshot.ImageFormat = measured.ImageFormat;
+                // The row's verdict may describe the file this import replaced, not the one measured here.
+                snapshot.UpscaleFactor = null;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {

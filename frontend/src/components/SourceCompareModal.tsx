@@ -165,17 +165,34 @@ export function SourceCompareModal({
   }, [snapshot, order.length])
 
   const signed = (n: number) => (n > 0 ? `+${i18n.number(n)}` : i18n.number(n))
-  const breakdown = (score: number, resolutionPoints: number, compressionPoints: number, bitsPerPixel: number | null) => {
+  const upscaledNote = (width: number) => {
+    const from = i18n.number(width)
+    return t`The pages look enlarged from pages about ${from}px wide.`
+  }
+  const upscaledScoring = (width: number) => {
+    const from = i18n.number(width)
+    return t`Resolution is scored at about ${from}px, the width the pages were enlarged from.`
+  }
+  const breakdown = (
+    score: number,
+    resolutionPoints: number,
+    compressionPoints: number,
+    bitsPerPixel: number | null,
+    upscaledFrom: number | null,
+  ) => {
     const resolution = signed(resolutionPoints)
     const compression = signed(compressionPoints)
     const formats = signed(score - resolutionPoints - compressionPoints)
-    const parts = t`Resolution ${resolution}, compression ${compression}, formats ${formats}.`
-    if (bitsPerPixel == null) return parts
-    const bpp = i18n.number(bitsPerPixel, { maximumFractionDigits: 2 })
-    return `${parts} ${t`${bpp} bits per pixel, JPG equivalent.`}`
+    const parts = [t`Resolution ${resolution}, compression ${compression}, formats ${formats}.`]
+    if (bitsPerPixel != null) {
+      const bpp = i18n.number(bitsPerPixel, { maximumFractionDigits: 2 })
+      parts.push(t`${bpp} bits per pixel, JPG equivalent.`)
+    }
+    if (upscaledFrom != null) parts.push(upscaledScoring(upscaledFrom))
+    return parts.join(' ')
   }
   const scoreBreakdown = (q: ComparePanelQualityDto) =>
-    breakdown(q.score, q.resolutionPoints, q.compressionPoints, q.bitsPerPixel)
+    breakdown(q.score, q.resolutionPoints, q.compressionPoints, q.bitsPerPixel, q.upscaledFromWidth)
 
   /** Bytes across every page this source actually returned. Missing rows count for nothing. */
   const weightOf = (panel: ComparePanel) =>
@@ -444,6 +461,7 @@ export function SourceCompareModal({
                 currentQuality.currentResolutionPoints ?? 0,
                 currentQuality.currentCompressionPoints ?? 0,
                 currentQuality.currentBitsPerPixel,
+                currentQuality.currentUpscaledFromWidth,
               )}
               disabled={currentQuality.currentScore == null}
               withArrow
@@ -597,6 +615,13 @@ export function SourceCompareModal({
                           <Badge size="sm" variant="light" color={QUALITY_TIER_COLOR[quality.tier]}>
                             {tierWidthLabel(renderLabel, quality.tier, quality.medianWidth)}
                           </Badge>
+                          {quality.upscaledFromWidth != null && (
+                            <Tooltip label={upscaledNote(quality.upscaledFromWidth)} withArrow multiline w={260}>
+                              <Badge size="sm" variant="light" color="var(--warn)">
+                                <Trans>Upscaled</Trans>
+                              </Badge>
+                            </Tooltip>
+                          )}
                           <Tooltip label={scoreBreakdown(quality)} withArrow multiline w={260}>
                             <Text size="xs" c="var(--ink-3)">
                               <Trans>Score {score}</Trans>

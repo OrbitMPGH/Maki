@@ -18,6 +18,9 @@ public class SourceQualitySample
     public int MedianHeight { get; set; }
     public long SizeBytes { get; set; }
     public string? ImageFormat { get; set; }
+
+    /// <summary><c>ChapterFile.UpscaleFactor</c> of the measured copy; null when it was not checked.</summary>
+    public double? UpscaleFactor { get; set; }
     public DateTime MeasuredAtUtc { get; set; }
 }
 

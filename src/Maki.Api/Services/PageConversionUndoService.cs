@@ -215,6 +215,7 @@ public class PageConversionUndoService(
         var now = DateTime.UtcNow;
         file.ImageFormat = file.OriginalImageFormat ?? file.ImageFormat;
         file.ResetConversion();
+        file.ForgetUpscaleCheck();
         file.Size = new FileInfo(library).Length;
         if (!convertAgain)
         {

@@ -8,8 +8,10 @@ namespace Maki.Core.Quality;
 /// handful of samples predicts the next copy well enough to decide whether probing it is worth it.
 /// </summary>
 /// <param name="BitsPerPixel">JPG-equivalent, each sample adjusted for its own format before the median, so a source mixing PNG and JPG chapters is not judged by whichever format is commoner.</param>
+/// <param name="UpscaleFactor"><see cref="UpscaleDetector.Upscaled"/> when the source's copies read as upscaled, else null.</param>
 public sealed record SourceQualityEstimate(
-    int Samples, int MedianWidth, int MedianHeight, double BitsPerPixel, string? ImageFormat, DateTime LatestUtc)
+    int Samples, int MedianWidth, int MedianHeight, double BitsPerPixel, string? ImageFormat, DateTime LatestUtc,
+    double? UpscaleFactor = null)
 {
     public const int MinSamples = 2;
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(60);
@@ -37,7 +39,19 @@ public sealed record SourceQualityEstimate(
             Median(usable.Select(s => s.SizeBytes * 8.0 / s.PageCount / ((double)s.MedianWidth * s.MedianHeight)
                                       * MeasuredQuality.FormatEfficiency(s.ImageFormat))),
             format.Length == 0 ? null : format,
-            usable.Max(s => s.MeasuredAtUtc));
+            usable.Max(s => s.MeasuredAtUtc),
+            UpscaledFactor(usable));
+    }
+
+    /// <summary>
+    /// A source reads as upscaling only when flagged samples are at least <see cref="MinSamples"/> and
+    /// more than half of all its usable samples, unchecked ones counted, so one flagged probe among
+    /// old unchecked ones does not mark it.
+    /// </summary>
+    private static double? UpscaledFactor(List<SourceQualitySample> samples)
+    {
+        var flagged = samples.Count(s => s.UpscaleFactor is > UpscaleDetector.Native);
+        return flagged >= MinSamples && flagged * 2 > samples.Count ? UpscaleDetector.Upscaled : null;
     }
 
     /// <summary><paramref name="listing"/> with this estimate's measurements; page count stays the listing's own.</summary>
@@ -46,7 +60,8 @@ public sealed record SourceQualityEstimate(
         MedianWidth = MedianWidth,
         MedianHeight = MedianHeight,
         ImageFormat = ImageFormat,
-        EstimatedBitsPerPixel = BitsPerPixel
+        EstimatedBitsPerPixel = BitsPerPixel,
+        UpscaleFactor = UpscaleFactor
     };
 
     private static double Median(IEnumerable<double> values)

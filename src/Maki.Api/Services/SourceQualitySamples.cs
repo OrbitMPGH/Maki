@@ -21,7 +21,7 @@ public static class SourceQualitySamples
     /// </summary>
     public static async Task RecordAsync(MakiDbContext db, SourceMapping mapping, int chapterId,
         SourceQualityOrigin origin, int? pageCount, int? medianWidth, int? medianHeight, long? sizeBytes,
-        string? imageFormat, DateTime nowUtc, CancellationToken ct)
+        string? imageFormat, DateTime nowUtc, CancellationToken ct, double? upscaleFactor = null)
     {
         if (pageCount is not > 0 || medianWidth is not > 0 || medianHeight is not > 0 || sizeBytes is not > 0)
         {
@@ -44,6 +44,7 @@ public static class SourceQualitySamples
         sample.MedianHeight = medianHeight.Value;
         sample.SizeBytes = sizeBytes.Value;
         sample.ImageFormat = imageFormat;
+        sample.UpscaleFactor = upscaleFactor;
         sample.MeasuredAtUtc = nowUtc;
         if (added)
         {

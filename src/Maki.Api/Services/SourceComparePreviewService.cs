@@ -19,7 +19,11 @@ public record SourceCompareCandidate(int MappingId, string SourceName, string So
 /// not allowed to open. The image is still shown; only its caption is thinner.
 /// </summary>
 /// <param name="Format">jpg, png, webp and so on; null when the page could not be decoded.</param>
-public record ComparePage(string Url, int? Width, int? Height, long Bytes, string? Format = null);
+/// <param name="Falloff">The page's <see cref="UpscaleDetector"/> reading, taken after alignment on the sampled pages only; null otherwise. Not sent to the client.</param>
+/// <param name="File">Where the job saved the page, for that reading. Not sent to the client.</param>
+public record ComparePage(string Url, int? Width, int? Height, long Bytes, string? Format = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] double? Falloff = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? File = null);
 
 public record ComparePanel(
     int MappingId,
@@ -212,6 +216,9 @@ public sealed class SourceComparePreviewService(
             // Phase 3: line the pages up. Only possible once every panel is in, since it compares
             // them against each other.
             AlignPages(job);
+
+            // Phase 4: the upscale check, on the rows every panel kept.
+            await CheckUpscaleAsync(job, ct);
         }
         catch (Exception ex)
         {
@@ -445,7 +452,8 @@ public sealed class SourceComparePreviewService(
                     width,
                     height,
                     new FileInfo(files[i]).Length,
-                    format));
+                    format,
+                    File: files[i]));
                 hashes.Add(hash);
             }
 
@@ -501,6 +509,67 @@ public sealed class SourceComparePreviewService(
             // Only worth telling the user about when two panels were actually matched to each other;
             // a lone source lines up with nothing and there is nothing to claim.
             job.PagesAligned = result.Aligned.Count(a => a) > 1;
+        }
+    }
+
+    /// <summary>
+    /// Reads <see cref="UpscaleDetector"/>'s falloff off each ready panel's pages that survived
+    /// alignment, the same <see cref="ChapterFileMeasurer.UpscaleSample"/> share of them a downloaded
+    /// copy gets, one page at a time. A copy narrower than <see cref="UpscaleDetector.MinWidth"/> is never
+    /// read, and a page file over <see cref="UpscaleDetector.MaxPageBytes"/> is skipped unread (its
+    /// preview still shows).
+    /// </summary>
+    private async Task CheckUpscaleAsync(Job job, CancellationToken ct)
+    {
+        List<(PanelState Panel, List<int> Rows)> work;
+        lock (job.Sync)
+        {
+            work = [.. job.Panels
+                .Where(p => p.Status == PanelStatus.Ready)
+                .Select(p => (p, Rows: Enumerable.Range(0, p.Pages.Count).Where(i => p.Pages[i] is not null).ToList()))
+                .Where(x => x.Rows.Count > 0 && UpscaleDetector.Judges(
+                    ChapterFileMeasurer.Median([.. x.Rows.Select(i => x.p.Pages[i]!.Width).OfType<int>()])))];
+        }
+
+        foreach (var (panel, rows) in work)
+        {
+            foreach (var row in ChapterFileMeasurer.UpscaleSample(rows.Count).Select(i => rows[i]))
+            {
+                ct.ThrowIfCancellationRequested();
+                ComparePage? page;
+                lock (job.Sync) page = row < panel.Pages.Count ? panel.Pages[row] : null;
+                if (page?.File is not { } file)
+                {
+                    continue;
+                }
+
+                double? falloff = null;
+                try
+                {
+                    var info = new FileInfo(file);
+                    if (info.Exists && info.Length <= UpscaleDetector.MaxPageBytes)
+                    {
+                        falloff = await UpscaleDetector.AnalyseAsync(await File.ReadAllBytesAsync(file, ct), ct);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogDebug(ex, "Could not check {File} for upscaling", file);
+                }
+
+                if (falloff is null)
+                {
+                    continue;
+                }
+
+                lock (job.Sync)
+                {
+                    if (row < panel.Pages.Count && ReferenceEquals(panel.Pages[row], page))
+                    {
+                        panel.Pages[row] = page with { Falloff = falloff };
+                    }
+                }
+            }
         }
     }
 

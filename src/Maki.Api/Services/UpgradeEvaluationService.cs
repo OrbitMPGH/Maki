@@ -66,12 +66,13 @@ public sealed class UpgradeEvaluator
     /// </summary>
     public QualityCandidate CandidateFor(
         string sourceName, string? group, string fileName, int? pageCount, int? medianWidth, string? imageFormat,
-        long? sizeBytes, string? language, int? medianHeight = null)
+        long? sizeBytes, string? language, int? medianHeight = null, double? upscaleFactor = null)
     {
         var kind = _quality.KindOf(sourceName);
         return new QualityCandidate(
             QualityTierResolver.Resolve(kind, null, fileName, isVolume: false),
-            sourceName, kind, group, null, pageCount, medianWidth, imageFormat, sizeBytes, language, medianHeight);
+            sourceName, kind, group, null, pageCount, medianWidth, imageFormat, sizeBytes, language, medianHeight,
+            UpscaleFactor: upscaleFactor);
     }
 
     public static QualitySnapshot Snapshot(ChapterFile file, int score) => new()
@@ -83,6 +84,7 @@ public sealed class UpgradeEvaluator
         PageCount = file.PageCount,
         MedianWidth = file.MedianWidth,
         MedianHeight = file.MedianHeight,
+        UpscaleFactor = file.UpscaleFactor,
         ImageFormat = file.QualityImageFormat,
         SizeBytes = file.QualitySize,
         StoredImageFormat = file.OriginalImageFormat is null ? null : file.ImageFormat,
@@ -105,7 +107,8 @@ public sealed class UpgradeEvaluator
         file.QualityImageFormat,
         file.QualitySize,
         language,
-        file.MedianHeight);
+        file.MedianHeight,
+        UpscaleFactor: file.UpscaleFactor);
 }
 
 /// <summary>
@@ -301,6 +304,7 @@ public class UpgradeEvaluationService(
                     PageCount = c.ChapterFile.PageCount,
                     MedianWidth = c.ChapterFile.MedianWidth,
                     MedianHeight = c.ChapterFile.MedianHeight,
+                    UpscaleFactor = c.ChapterFile.UpscaleFactor,
                     ImageFormat = c.ChapterFile.ImageFormat,
                     OriginalImageFormat = c.ChapterFile.OriginalImageFormat,
                     ConversionSavedBytes = c.ChapterFile.ConversionSavedBytes,

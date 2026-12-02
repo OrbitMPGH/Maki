@@ -31,6 +31,7 @@ public class SourceQualitySeeder(MakiDbContext db, ILogger<SourceQualitySeeder> 
                 c.ChapterFile.PageCount,
                 c.ChapterFile.MedianWidth,
                 c.ChapterFile.MedianHeight,
+                c.ChapterFile.UpscaleFactor,
                 Size = c.ChapterFile.Size + c.ChapterFile.ConversionSavedBytes,
                 ImageFormat = c.ChapterFile.OriginalImageFormat ?? c.ChapterFile.ImageFormat,
                 c.ChapterFile.DateAdded
@@ -63,6 +64,7 @@ public class SourceQualitySeeder(MakiDbContext db, ILogger<SourceQualitySeeder> 
                     MedianHeight = f.MedianHeight!.Value,
                     SizeBytes = f.Size,
                     ImageFormat = f.ImageFormat,
+                    UpscaleFactor = f.UpscaleFactor,
                     MeasuredAtUtc = f.DateAdded
                 });
                 seeded++;
