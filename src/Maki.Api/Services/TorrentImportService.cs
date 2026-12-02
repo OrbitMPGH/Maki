@@ -221,8 +221,8 @@ public class TorrentImportService(
 
     public static bool IsManualImportRunning(int queueItemId) => ManualImports.ContainsKey(queueItemId);
 
-    // Queue ids CompletedDownloadJob is importing. That path never persists Importing (the poll would
-    // reset it), so the delete guards read this instead of the row.
+    // Queue ids CompletedDownloadJob is planning or importing. The row only reads Importing once the job
+    // claims it, right before the files move, so the delete guards read this as well as the row.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> AutomaticImports = new();
 
     public static void BeginAutomaticImport(int queueItemId) => AutomaticImports.TryAdd(queueItemId, 0);
@@ -231,11 +231,23 @@ public class TorrentImportService(
 
     public static int[] AutomaticImportIds() => AutomaticImports.Keys.ToArray();
 
+    public static bool IsAutomaticImportRunning(int queueItemId) => AutomaticImports.ContainsKey(queueItemId);
+
+    /// <summary>Whether a request or the poll job is importing this queue row right now.</summary>
+    public static bool IsImportRunning(int queueItemId) =>
+        IsManualImportRunning(queueItemId) || IsAutomaticImportRunning(queueItemId);
+
     /// <summary>The series was deleted or moved between planning and taking its lock.</summary>
     public const string SeriesChangedKey = "error.torrentImport.seriesChanged";
 
     /// <summary>The series was archived between planning and taking its lock; the row fails with this.</summary>
     public const string SeriesArchivedKey = "error.series.archived";
+
+    /// <summary>
+    /// The queue row was cancelled, completed or deleted before the lock was taken, so whoever did that
+    /// settled it and the caller writes nothing over it.
+    /// </summary>
+    public const string NoLongerImportingKey = "error.queue.notAwaitingImport";
 
     /// <summary>
     /// Where the download client put this item's data, as Maki sees it. The client's answer wins while
@@ -531,6 +543,17 @@ public class TorrentImportService(
             logger.LogWarning("Not importing '{Title}': series {SeriesId} was archived while it was planned",
                 item.Title, series.Id);
             return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], SeriesArchivedKey);
+        }
+
+        // Both queue callers claim the row as Importing first, and nothing may settle it after that; this
+        // catches what got past them. A manual import's row is unsaved (Id 0).
+        if (item.Id > 0 && await db.DownloadQueue.IgnoreQueryFilters()
+                .Where(q => q.Id == item.Id)
+                .Select(q => (QueueStatus?)q.Status)
+                .FirstOrDefaultAsync(ct) is null or QueueStatus.Cancelled or QueueStatus.Completed)
+        {
+            logger.LogWarning("Not importing '{Title}': queue item {Id} was settled while it was planned", item.Title, item.Id);
+            return new TorrentImportOutcome(false, null, 0, 0, 0, 0, skipped, [], NoLongerImportingKey);
         }
 
         Directory.CreateDirectory(seriesDir);

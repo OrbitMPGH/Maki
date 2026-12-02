@@ -51,8 +51,9 @@ internal static class QueueItemCancellation
     /// library), and a worker that claimed a Queued row must not find it deleted under it. A lost race
     /// re-reads and tries again; a row that has settled by itself is left as it is.
     /// </summary>
+    /// <param name="spareImporting">Leave a row reading Importing alone: its import writes the outcome.</param>
     public static async Task<RowCancellation> RemoveOrCancelAsync(
-        MakiDbContext db, DownloadQueueService queue, int id, CancellationToken ct)
+        MakiDbContext db, DownloadQueueService queue, int id, CancellationToken ct, bool spareImporting = false)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
@@ -63,6 +64,11 @@ internal static class QueueItemCancellation
             if (status is null or QueueStatus.Completed or QueueStatus.Cancelled)
             {
                 return RowCancellation.Settled;
+            }
+
+            if (spareImporting && status == QueueStatus.Importing)
+            {
+                return RowCancellation.Importing;
             }
 
             queue.CancelWork(id);
@@ -90,5 +96,8 @@ internal enum RowCancellation
     /// <summary>Already gone or settled, or it kept changing under the call; nothing was written.</summary>
     Settled,
     Removed,
-    Cancelled
+    Cancelled,
+
+    /// <summary>Left alone because it is being imported.</summary>
+    Importing
 }

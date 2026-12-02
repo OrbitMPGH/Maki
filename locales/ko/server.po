@@ -1672,6 +1672,11 @@ msgstr "이 브라우저의 푸시 구독이 올바르지 않습니다"
 msgid "error.push.noSubscription"
 msgstr "이 계정에서 푸시 알림을 켠 기기가 없습니다"
 
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr ""
+
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

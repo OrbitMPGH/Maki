@@ -229,6 +229,84 @@ public class QueueControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Remove_refuses_a_torrent_row_being_imported()
+    {
+        var id = SeedItem(QueueStatus.Importing);
+
+        var result = await Controller().Remove(id, CancellationToken.None);
+
+        Assert.Contains("error.queue.importInProgress", System.Text.Json.JsonSerializer.Serialize(
+            Assert.IsType<ConflictObjectResult>(result).Value));
+        Assert.Equal(QueueStatus.Importing, StatusOf(id));
+    }
+
+    [Fact]
+    public async Task Remove_refuses_a_torrent_row_the_poll_is_importing_before_it_reads_Importing()
+    {
+        var id = SeedItem(QueueStatus.Downloading);
+        TorrentImportService.BeginAutomaticImport(id);
+        try
+        {
+            var result = await Controller().Remove(id, CancellationToken.None);
+
+            Assert.IsType<ConflictObjectResult>(result);
+            Assert.Equal(QueueStatus.Downloading, StatusOf(id));
+        }
+        finally
+        {
+            TorrentImportService.EndAutomaticImport(id);
+        }
+    }
+
+    [Fact]
+    public async Task Remove_refuses_a_parked_row_an_import_claimed_after_it_was_read()
+    {
+        var id = SeedItem(QueueStatus.AwaitingImport);
+        var claim = BeforeQueueCommand.StatusBeforeUpdate(id, QueueStatus.Importing);
+        using var db = new MakiDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<MakiDbContext>(_db.Options)
+            .AddInterceptors(claim).Options);
+
+        var result = await Controller(db).Remove(id, CancellationToken.None);
+
+        Assert.True(claim.Fired);
+        Assert.IsType<ConflictObjectResult>(result);
+        Assert.Equal(QueueStatus.Importing, StatusOf(id));
+    }
+
+    [Fact]
+    public async Task Remove_still_cancels_a_scraper_row_placing_its_file()
+    {
+        int id;
+        using (var db = _db.NewContext())
+        {
+            var item = new DownloadQueueItem
+            {
+                SeriesId = _seriesId, Status = QueueStatus.Importing, Protocol = AcquisitionProtocol.Scraper,
+                QueuedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+            };
+            db.DownloadQueue.Add(item);
+            db.SaveChanges();
+            id = item.Id;
+        }
+
+        Assert.IsType<NoContentResult>(await Controller().Remove(id, CancellationToken.None));
+        Assert.Equal(QueueStatus.Cancelled, StatusOf(id));
+    }
+
+    [Fact]
+    public async Task Clear_leaves_a_torrent_row_being_imported_to_finish()
+    {
+        var importing = SeedItem(QueueStatus.Importing);
+        var downloading = SeedItem(QueueStatus.Downloading);
+
+        var result = await Controller().Clear(CancellationToken.None);
+
+        Assert.Equal(1, Assert.IsType<QueueClearDto>(Assert.IsType<OkObjectResult>(result).Value).Cleared);
+        Assert.Equal(QueueStatus.Importing, StatusOf(importing));
+        Assert.Equal(QueueStatus.Cancelled, StatusOf(downloading));
+    }
+
+    [Fact]
     public async Task An_import_reviewed_under_other_parsing_settings_is_refused_and_stays_parked()
     {
         var id = SeedItem(QueueStatus.AwaitingImport);

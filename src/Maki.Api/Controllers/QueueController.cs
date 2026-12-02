@@ -598,6 +598,13 @@ public class QueueController(
             throw;
         }
 
+        if (outcome.ErrorKey == TorrentImportService.NoLongerImportingKey)
+        {
+            // Settled by something else while this waited on the series lock; that outcome stands.
+            db.Entry(item).State = EntityState.Detached;
+            return this.Conflict(localizer, outcome.ErrorKey);
+        }
+
         if (outcome.ErrorKey == TorrentImportService.SeriesChangedKey)
         {
             // Deleted: the row cascaded away with the series. Moved: still the user's to settle.
@@ -659,14 +666,27 @@ public class QueueController(
     {
         var row = await db.DownloadQueue.AsNoTracking()
             .Where(q => q.Id == id)
-            .Select(q => new { q.SeriesId, q.Protocol, q.ReleaseInfoJson })
+            .Select(q => new { q.SeriesId, q.Protocol, q.ReleaseInfoJson, q.Status })
             .FirstOrDefaultAsync(ct);
         if (row is null)
         {
             return NotFound();
         }
 
-        if (await QueueItemCancellation.RemoveOrCancelAsync(db, queue, id, ct) is not RowCancellation.Settled)
+        // An import writes its own outcome over whatever this would leave; it has to finish first.
+        var torrent = row.Protocol == AcquisitionProtocol.Torrent;
+        if (torrent && (row.Status == QueueStatus.Importing || TorrentImportService.IsImportRunning(id)))
+        {
+            return this.Conflict(localizer, "error.queue.importInProgress");
+        }
+
+        var removal = await QueueItemCancellation.RemoveOrCancelAsync(db, queue, id, ct, spareImporting: torrent);
+        if (removal == RowCancellation.Importing)
+        {
+            return this.Conflict(localizer, "error.queue.importInProgress");
+        }
+
+        if (removal is not RowCancellation.Settled)
         {
             if (blockRelease && row.Protocol == AcquisitionProtocol.Torrent)
             {
@@ -770,7 +790,7 @@ public class QueueController(
 
     /// <summary>
     /// Removes every item from the active queue and stops any local work already in progress.
-    /// In-flight items remain in history as cancelled.
+    /// In-flight items remain in history as cancelled. A torrent being imported is left to finish.
     /// </summary>
     [Authorize(Policy = Policies.ManageDownloadQueue)]
     [HttpDelete]
@@ -800,7 +820,8 @@ public class QueueController(
                 var rows = db.DownloadQueue.Where(q => chunk.Contains(q.Id));
                 changed += await rows.Where(q => pending.Contains(q.Status)).ExecuteDeleteAsync(ct);
                 changed += await rows
-                    .Where(q => !pending.Contains(q.Status) && !terminal.Contains(q.Status))
+                    .Where(q => !pending.Contains(q.Status) && !terminal.Contains(q.Status) &&
+                                !(q.Protocol == AcquisitionProtocol.Torrent && q.Status == QueueStatus.Importing))
                     .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct);
             }
 

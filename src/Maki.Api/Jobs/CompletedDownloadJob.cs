@@ -202,13 +202,13 @@ public class CompletedDownloadJob(
                 continue;
             }
 
-            // A request is importing it (QueueController.Import) and owns the row until it settles.
-            // One reading Importing with no request behind it lost that request to a restart; it goes
-            // back to the user's decision rather than being imported here unattended; conditionally,
-            // since the request may have settled the row after this poll read it.
+            // A request (QueueController.Import) or this job's own unattended import owns the row until it
+            // settles. One reading Importing with neither behind it lost its import to a restart; it goes
+            // back to the user's decision rather than being imported again unattended; conditionally,
+            // since the import may have settled the row after this poll read it.
             if (item.Status == QueueStatus.Importing)
             {
-                if (!TorrentImportService.IsManualImportRunning(item.Id) &&
+                if (!TorrentImportService.IsImportRunning(item.Id) &&
                     await db.DownloadQueue
                         .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
                         .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct) > 0)
@@ -398,7 +398,7 @@ public class CompletedDownloadJob(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
 
         foreach (var (item, torrent) in stalled)
         {
@@ -411,7 +411,7 @@ public class CompletedDownloadJob(
             research?.Request(seriesId);
         }
 
-        foreach (var (announced, parked) in announcements)
+        foreach (var (announced, parked) in announcements.Where(a => db.Entry(a.Item).State != EntityState.Detached))
         {
             try
             {
@@ -537,7 +537,7 @@ public class CompletedDownloadJob(
             if (await torrentClients.For(client.Kind).RemoveAsync(client, torrent.Hash, deleteData, ct) == TorrentRemoval.Removed)
             {
                 item.ClientRemovedAt = DateTime.UtcNow;
-                await db.SaveChangesAsync(ct);
+                await SaveAsync(ct);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException ||
@@ -844,12 +844,23 @@ public class CompletedDownloadJob(
         }
 
         var statusBefore = item.Status;
-        item.Status = QueueStatus.Importing;
+        if (!await ClaimAsync(item, ct))
+        {
+            return;
+        }
+
         // The plan just built, handed over rather than left to be rebuilt: PlanAsync reads the page
         // names out of every volume archive in the download, and the answer cannot have changed
         // between the conflict check above and this line.
         var outcome = await importer.ImportAsync(
             item, series, contentPath, TorrentImportMode.Replace, ct, plan, skipFiles);
+        if (outcome.ErrorKey == TorrentImportService.NoLongerImportingKey)
+        {
+            // Settled by something else while this waited on the series lock; that outcome stands.
+            db.Entry(item).State = EntityState.Detached;
+            return;
+        }
+
         if (outcome.ErrorKey == TorrentImportService.SeriesChangedKey)
         {
             // Deleted: the row went with the series. Moved: the next poll loads the series afresh.
@@ -888,11 +899,59 @@ public class CompletedDownloadJob(
         // Torrent files keep their release name until this runs; save now so the rename's
         // active-download check (which re-queries the row) sees this item as Completed rather
         // than still in-flight and refuses to rename the series it just finished importing into.
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         await importer.ApplyNamingAsync(series, outcome.ImportedPaths, ct);
         if (outcome.Imported > 0)
         {
             await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
+        }
+    }
+
+    /// <summary>
+    /// Takes the row for this import, conditional on the status the poll read: a remove or cancel that
+    /// landed since wins, and the row is let go. Once it reads Importing the remove endpoints refuse it.
+    /// </summary>
+    private async Task<bool> ClaimAsync(DownloadQueueItem item, CancellationToken ct)
+    {
+        var read = db.Entry(item).Property(q => q.Status).OriginalValue;
+        var claimed = await db.DownloadQueue
+            .Where(q => q.Id == item.Id && q.Status == read)
+            .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Importing), ct);
+        if (claimed == 0)
+        {
+            logger.LogInformation("Not importing torrent '{Title}': its queue item was removed or changed meanwhile", item.Title);
+            db.Entry(item).State = EntityState.Detached;
+            return false;
+        }
+
+        // The tracked copy has to agree with the row, or putting the old status back would read as no change.
+        db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.Importing;
+        item.Status = QueueStatus.Importing;
+        return true;
+    }
+
+    /// <summary>
+    /// Saves the poll's changes. The context tracks every pending row for the whole tick, and a row the user
+    /// removed meanwhile would throw the rest of the poll away; its changes are dropped instead.
+    /// </summary>
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex.Entries.Count > 0 && ex.Entries.All(e => e.Entity is DownloadQueueItem))
+            {
+                foreach (var entry in ex.Entries)
+                {
+                    logger.LogDebug("Queue item {Id} was removed during the poll; dropping its changes",
+                        ((DownloadQueueItem)entry.Entity).Id);
+                    entry.State = EntityState.Detached;
+                }
+            }
         }
     }
 

@@ -24,7 +24,7 @@ namespace Maki.Api.Tests;
 /// </summary>
 public class TorrentImportServiceTests : IDisposable
 {
-    private readonly TestDb _db = new();
+    private readonly TestDb _db = new TestDb().WithDistinctSeriesIds();
     private readonly FakeAppSettings _settings = new();
     private readonly string _root =
         Path.Combine(Path.GetTempPath(), "maki-import-" + Guid.NewGuid().ToString("N")[..8]);
@@ -627,6 +627,36 @@ public class TorrentImportServiceTests : IDisposable
         using var check = _db.NewContext();
         Assert.Empty(check.ChapterFiles.Where(f => f.SeriesId == series.Id).ToList());
         Assert.All(check.Chapters.Where(c => c.SeriesId == series.Id).ToList(), c => Assert.Null(c.ChapterFileId));
+    }
+
+    [Fact]
+    public async Task A_row_cancelled_while_the_import_waited_for_its_lock_is_not_imported()
+    {
+        var (series, item) = SeedLibrary(withFiles: false);
+        SeedVolumeDownload(1, 2, 3);
+        var service = Service();
+        var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
+
+        Task<TorrentImportOutcome> import;
+        using (await SeriesLocks.SeriesAsync(series.Id, CancellationToken.None))
+        {
+            import = service.ImportAsync(item, series, _downloads, TorrentImportMode.Replace, CancellationToken.None, plan);
+            await Wait.UntilAsync(() => import.IsCompleted || SeriesLocks.SeriesUsers(series.Id) >= 2,
+                "the import never asked for the series lock");
+            Assert.False(import.IsCompleted);
+
+            using var db = _db.NewContext();
+            db.DownloadQueue.Single(q => q.Id == item.Id).Status = QueueStatus.Cancelled;
+            db.SaveChanges();
+        }
+
+        var outcome = await import;
+
+        Assert.False(outcome.Applied);
+        Assert.Equal(TorrentImportService.NoLongerImportingKey, outcome.ErrorKey);
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, "Berserk")));
+        using var check = _db.NewContext();
+        Assert.Empty(check.ChapterFiles.Where(f => f.SeriesId == series.Id).ToList());
     }
 
     [Fact]
