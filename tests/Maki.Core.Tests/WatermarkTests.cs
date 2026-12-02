@@ -233,6 +233,53 @@ public class WatermarkTests
         Assert.NotEmpty(WatermarkLearner.Discover(pages.Select((p, n) => p with { Chapter = n / 2 })));
     }
 
+    private static WatermarkPage Padded(WatermarkPage p, int width, int height)
+    {
+        var rgb = new byte[width * height * 3];
+        Array.Fill(rgb, (byte)255);
+        for (var y = 0; y < p.Height; y++)
+        {
+            Array.Copy(p.Rgb, y * p.Width * 3, rgb, y * width * 3, p.Width * 3);
+        }
+
+        return p with { Rgb = rgb, Width = width, Height = height };
+    }
+
+    private static WatermarkPage Speckled(int seed, int width, int height)
+    {
+        var random = new Random(seed);
+        var rgb = new byte[width * height * 3];
+        for (var i = 0; i < rgb.Length; i += 3)
+        {
+            rgb[i] = rgb[i + 1] = rgb[i + 2] = random.Next(30) == 0 ? (byte)random.Next(256) : random.Next(2) == 0 ? (byte)255 : (byte)0;
+        }
+
+        return new WatermarkPage(0, rgb, width, height);
+    }
+
+    private static string Describe(IEnumerable<WatermarkSeed> seeds) =>
+        string.Join("\n", seeds
+            .OrderBy(s => s.PageWidth).ThenBy(s => s.MarkX).ThenBy(s => s.MarkHeight)
+            .Select(s => $"{s.PageWidth} {s.MarkX} {s.MarkWidth}x{s.MarkHeight} {s.Pages} {s.Chapters} {Hash(s.OverWhite)} {(s.OverBlack is null ? "-" : Hash(s.OverBlack))}"));
+
+    private static string Hash(float[] a) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan())))[..16];
+
+    [Fact]
+    public void Pages_of_other_sizes_in_between_change_nothing_discovery_finds()
+    {
+        var small = Pages(1, 42).Select(m => m.Page).ToList();
+        var large = small.Select(p => Padded(p, 960, 780)).ToList();
+        var expected = Describe(WatermarkLearner.Discover(small).Concat(WatermarkLearner.Discover(large)));
+        Assert.Contains("\n960 ", expected);
+
+        var speckled = Speckled(5, 1100, 1300);
+        var smallFirst = small.Zip(large).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled);
+        var largeFirst = large.Zip(small).SelectMany(p => new[] { p.First, p.Second }).Prepend(speckled);
+        Assert.Equal(expected, Describe(WatermarkLearner.Discover(smallFirst)));
+        Assert.Equal(expected, Describe(WatermarkLearner.Discover(largeFirst)));
+    }
+
     [Fact]
     public void Copies_whose_box_runs_off_the_page_do_not_spoil_the_fit()
     {

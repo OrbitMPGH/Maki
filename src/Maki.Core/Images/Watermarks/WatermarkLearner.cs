@@ -55,18 +55,39 @@ public static class WatermarkLearner
         public readonly List<Blob> Members = [];
     }
 
+    /// <summary>Per-pixel work arrays for <see cref="Blobs"/>, kept across one discovery and grown only for a bigger page.</summary>
+    private sealed class Scratch
+    {
+        public bool[] Ink = [], Tmp = [], Grown = [];
+        public int[] Labels = [];
+
+        public void Hold(int n)
+        {
+            if (Ink.Length >= n)
+            {
+                return;
+            }
+
+            Ink = new bool[n];
+            Tmp = new bool[n];
+            Grown = new bool[n];
+            Labels = new int[n];
+        }
+    }
+
     /// <summary>Stamps repeated on enough pages of one width, the most common first.</summary>
     public static List<WatermarkSeed> Discover(IEnumerable<WatermarkPage> pages)
     {
         var blobs = new List<Blob>();
         var counts = new Dictionary<int, int>();
+        var scratch = new Scratch();
         var index = 0;
         foreach (var page in pages)
         {
             counts[page.Width] = counts.GetValueOrDefault(page.Width) + 1;
             foreach (var white in new[] { true, false })
             {
-                blobs.AddRange(Blobs(page, index, white));
+                blobs.AddRange(Blobs(page, index, white, scratch));
             }
 
             index++;
@@ -302,10 +323,11 @@ public static class WatermarkLearner
     }
 
     /// <summary>Small shapes standing alone on a flat white (or black) background, cut off from everything else by 3 px of it.</summary>
-    private static List<Blob> Blobs(WatermarkPage page, int index, bool white)
+    private static List<Blob> Blobs(WatermarkPage page, int index, bool white, Scratch scratch)
     {
         int w = page.Width, h = page.Height, n = w * h;
-        var ink = new bool[n];
+        scratch.Hold(n);
+        var ink = scratch.Ink;
         var rgb = page.Rgb;
         for (var p = 0; p < n; p++)
         {
@@ -313,8 +335,11 @@ public static class WatermarkLearner
             ink[p] = white ? Math.Min(r, Math.Min(g, b)) < 247 : Math.Max(r, Math.Max(g, b)) > 8;
         }
 
-        var grown = Dilate(ink, w, h, 3);
-        var labels = new int[n];
+        var grown = scratch.Grown;
+        Dilate(ink, scratch.Tmp, grown, w, h, 3);
+
+        // Not cleared: a label is read only where grown is set, and every grown pixel gets one below.
+        var labels = scratch.Labels;
         var parent = new List<int> { 0 };
         int Find(int i)
         {
@@ -405,9 +430,9 @@ public static class WatermarkLearner
         return o;
     }
 
-    private static bool[] Dilate(bool[] a, int w, int h, int r)
+    /// <summary>Square dilation of <paramref name="a"/> into <paramref name="o"/>. Each pass's first sweep writes every pixel, so neither output needs clearing.</summary>
+    private static void Dilate(bool[] a, bool[] tmp, bool[] o, int w, int h, int r)
     {
-        var tmp = new bool[a.Length];
         for (var y = 0; y < h; y++)
         {
             var last = -1_000_000;
@@ -418,10 +443,7 @@ public static class WatermarkLearner
                     last = x;
                 }
 
-                if (x - last <= r)
-                {
-                    tmp[y * w + x] = true;
-                }
+                tmp[y * w + x] = x - last <= r;
             }
 
             last = 1_000_000;
@@ -439,7 +461,6 @@ public static class WatermarkLearner
             }
         }
 
-        var o = new bool[a.Length];
         for (var x = 0; x < w; x++)
         {
             var last = -1_000_000;
@@ -450,10 +471,7 @@ public static class WatermarkLearner
                     last = y;
                 }
 
-                if (y - last <= r)
-                {
-                    o[y * w + x] = true;
-                }
+                o[y * w + x] = y - last <= r;
             }
 
             last = 1_000_000;
@@ -470,8 +488,6 @@ public static class WatermarkLearner
                 }
             }
         }
-
-        return o;
     }
 
     /// <summary>The outcome of a fit: the template, or why there is none yet.</summary>
