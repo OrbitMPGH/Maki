@@ -37,6 +37,7 @@ import {
 import { ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
 import { EmptyState } from '../ui/EmptyState'
+import { errorText } from '../../api/errorText'
 import { copyText } from '../../lib/clipboard'
 import { notifications } from '../../lib/toast'
 import { formatBytes, formatDateTime, formatNumber, formatTimeWithSeconds } from '../../format'
@@ -127,6 +128,10 @@ function LogViewer() {
   const total = source === LIVE ? live.total : (file.data?.total ?? 0)
   const components = source === LIVE ? live.components : (file.data?.components ?? [])
   const loading = source === LIVE ? live.loading : file.isLoading
+  const failed =
+    source !== LIVE && file.isError && !file.data
+      ? { error: file.error, retrying: file.isRefetching, retry: () => void file.refetch() }
+      : undefined
 
   const shown = formatNumber(entries.length)
 
@@ -218,7 +223,7 @@ function LogViewer() {
         </Group>
       </div>
 
-      <LogLines key={source} entries={entries} loading={loading} />
+      <LogLines key={source} entries={entries} loading={loading} failed={failed} />
 
       <Text size="xs" c="var(--ink-3)" className="tnum log-viewer-status">
         {entries.length < total ? (
@@ -326,7 +331,15 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
   return { ...state, loading, paused, setPaused }
 }
 
-function LogLines({ entries, loading }: { entries: LogEntry[]; loading: boolean }) {
+function LogLines({
+  entries,
+  loading,
+  failed,
+}: {
+  entries: LogEntry[]
+  loading: boolean
+  failed?: { error: unknown; retrying: boolean; retry: () => void }
+}) {
   const { t } = useLingui()
   const names = useLevelNames()
   const scroller = useRef<HTMLDivElement>(null)
@@ -375,6 +388,14 @@ function LogLines({ entries, loading }: { entries: LogEntry[]; loading: boolean 
           <Group justify="center" p="xl">
             <Loader size="sm" />
           </Group>
+        ) : failed ? (
+          <EmptyState
+            compact
+            title={t`Couldn't load this section`}
+            description={errorText(failed.error)}
+            actionLabel={failed.retrying ? t`Retrying…` : t`Retry`}
+            onAction={failed.retry}
+          />
         ) : entries.length === 0 ? (
           <EmptyState title={t`No log lines match`} />
         ) : (
