@@ -395,19 +395,21 @@ export default function ActivityPage() {
     setHistoryPage(1)
     writeStored(HISTORY_GROUP_KEY, on ? 'on' : 'off')
   }
+  // Only the Queue tab shows the history, so the other tabs neither fetch nor poll it.
+  const queueTabActive = tab === 'queue'
   const groupedHistoryQuery = useGroupedQueueHistory(
     historyPage,
     HISTORY_PAGE_SIZE,
     historyStatus,
     debouncedHistorySearch,
-    groupHistory,
+    groupHistory && queueTabActive,
   )
   const flatHistoryQuery = useQueueHistory(
     historyPage,
     HISTORY_PAGE_SIZE,
     historyStatus,
     debouncedHistorySearch,
-    !groupHistory,
+    !groupHistory && queueTabActive,
   )
   const historyQuery = groupHistory ? groupedHistoryQuery : flatHistoryQuery
   const history = useMemo(() => {

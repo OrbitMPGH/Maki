@@ -190,6 +190,7 @@ export function useLiveEvents() {
   useEffect(() => {
     const seriesList = createSeriesListRefresher(queryClient)
     let summaryTimer: ReturnType<typeof setTimeout> | null = null
+    let historyTimer: ReturnType<typeof setTimeout> | null = null
     let seriesTimer: ReturnType<typeof setTimeout> | null = null
     const importedSeries = new Set<number>()
 
@@ -359,9 +360,12 @@ export function useLiveEvents() {
         } else {
           queryClient.setQueryData<QueueHistoryDto>(seriesKey, patch)
         }
-        if (isDone) {
-          // The item moved into history, so refresh the paginated history feed.
-          void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
+        // The item moved into history, so refresh the paginated history feed, once per burst.
+        if (isDone && historyTimer === null) {
+          historyTimer = setTimeout(() => {
+            historyTimer = null
+            void queryClient.invalidateQueries({ queryKey: ['queue-history'] })
+          }, 1500)
         }
         // The shell badge reads the summary endpoint; a download burst fires many of these, so
         // coalesce to one refetch per second.
@@ -523,6 +527,7 @@ export function useLiveEvents() {
       unsubscribe()
       reconnectListeners.delete(onReconnected)
       if (summaryTimer !== null) clearTimeout(summaryTimer)
+      if (historyTimer !== null) clearTimeout(historyTimer)
       if (seriesTimer !== null) clearTimeout(seriesTimer)
       unsubscribeCache()
       for (const timer of heldTimers.values()) clearTimeout(timer)

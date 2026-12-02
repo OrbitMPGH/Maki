@@ -2601,29 +2601,50 @@ export function useDeleteSeriesFiles(seriesId: number) {
 }
 
 /**
- * The active queue. Paginated server-side; `total` tells you if the page is truncated.
- * `pauseWhenIdle` stops the poll while the shell's queue summary reports nothing active: the
- * socket patches new items in, so an idle queue needs no 10 s refetch.
+ * Whether queue changes reach this client over the socket: only admins get `queueUpdated` and
+ * `queueReordered`, and only while the hub is connected.
  */
-export function useQueue(page = 1, pageSize = 200, enabled = true, pauseWhenIdle = false) {
+function useQueuePushed() {
+  const pushed = useAuth().can('Admin')
+  const connected = useHubConnected()
+  return { pushed, connected, live: pushed && connected }
+}
+
+/**
+ * How often a queue list or the history polls. Idle means nothing active, failed or awaiting import,
+ * since the summary leaves the last two out of `active`. With pushes live an idle queue does not
+ * poll and a busy one polls slowly for what sends no event (bulk removes); everyone else polls at
+ * 10 s while busy and 60 s while idle.
+ */
+function useQueuePollInterval(): number | false {
+  const { live } = useQueuePushed()
   const { data: summary } = useQueueSummary()
-  const idle = pauseWhenIdle && summary !== undefined && summary.active === 0
+  const idle =
+    summary !== undefined && summary.active === 0 && summary.awaitingImport === 0 && summary.failed === 0
+  if (live) return idle ? false : 120_000
+  return idle ? 60_000 : 10_000
+}
+
+/** The active queue. Paginated server-side; `total` tells you if the page is truncated. */
+export function useQueue(page = 1, pageSize = 200, enabled = true) {
+  const refetchInterval = useQueuePollInterval()
   return useQuery({
     queryKey: ['queue', page, pageSize],
     queryFn: ({ signal }) => api<QueueHistoryDto>(`/queue?page=${page}&pageSize=${pageSize}`, { signal }),
     enabled,
-    refetchInterval: idle ? false : 10_000,
+    refetchInterval,
   })
 }
 
 /** One series' active queue items, so its page does not depend on them landing in the global first page. */
 export function useSeriesQueue(seriesId: number, enabled = true) {
+  const refetchInterval = useQueuePollInterval()
   return useQuery({
     queryKey: ['queue', 'series', seriesId],
     queryFn: ({ signal }) =>
       api<QueueHistoryDto>(`/queue?page=1&pageSize=200&seriesId=${seriesId}`, { signal }),
     enabled,
-    refetchInterval: 10_000,
+    refetchInterval,
   })
 }
 
@@ -2633,8 +2654,7 @@ export function useSeriesQueue(seriesId: number, enabled = true) {
  * failed, a single remove) send no event, so the slow poll still catches those.
  */
 export function useQueueSummary() {
-  const pushed = useAuth().can('Admin')
-  const connected = useHubConnected()
+  const { pushed, connected } = useQueuePushed()
   return useQuery({
     queryKey: ['queue-summary'],
     queryFn: () => api<QueueSummaryDto>('/queue/summary'),
@@ -2656,12 +2676,13 @@ export function useQueueHistory(
   search = '',
   enabled = true,
 ) {
+  const refetchInterval = useQueuePollInterval()
   return useQuery({
     queryKey: ['queue-history', 'flat', page, pageSize, status, search.trim()],
     queryFn: ({ signal }) =>
       api<QueueHistoryDto>(`/queue/history?${queueHistoryParams(page, pageSize, status, search)}`, { signal }),
     placeholderData: keepPreviousData,
-    refetchInterval: 10_000,
+    refetchInterval,
     enabled,
   })
 }
@@ -2674,6 +2695,7 @@ export function useGroupedQueueHistory(
   search = '',
   enabled = true,
 ) {
+  const refetchInterval = useQueuePollInterval()
   return useQuery({
     queryKey: ['queue-history', 'grouped', page, pageSize, status, search.trim()],
     queryFn: ({ signal }) =>
@@ -2681,7 +2703,7 @@ export function useGroupedQueueHistory(
         signal,
       }),
     placeholderData: keepPreviousData,
-    refetchInterval: 10_000,
+    refetchInterval,
     enabled,
   })
 }
