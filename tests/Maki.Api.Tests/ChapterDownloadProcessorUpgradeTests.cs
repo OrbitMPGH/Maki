@@ -214,6 +214,49 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         AssertApplied(itemId);
     }
 
+    /// <summary>Fails the save that completes the queue row, once the history row has been written.</summary>
+    private sealed class FailCompletion : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private bool _historyWritten;
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO \"UpgradeHistory\"", StringComparison.Ordinal))
+            {
+                _historyWritten = true;
+            }
+            else if (_historyWritten && command.CommandText.Contains("UPDATE \"DownloadQueue\"", StringComparison.Ordinal))
+            {
+                _historyWritten = false;
+                throw new IOException("the process died here");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [Fact]
+    public async Task The_history_row_and_the_completed_queue_row_commit_together()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var itemId = QueueUpgrade();
+
+        try
+        {
+            await _world.ProcessAsync(itemId, interceptor: new FailCompletion());
+        }
+        catch (IOException)
+        {
+        }
+
+        using var db = _world.Db.NewContext();
+        Assert.Empty(db.UpgradeHistory);
+        Assert.NotEqual(QueueStatus.Completed, db.DownloadQueue.Single(q => q.Id == itemId).Status);
+    }
+
     [Fact]
     public async Task A_packaged_copy_that_vanished_mid_swap_is_not_taken_for_a_landed_overwrite()
     {

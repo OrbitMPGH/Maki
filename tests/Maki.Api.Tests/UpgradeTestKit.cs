@@ -297,9 +297,12 @@ internal sealed class UpgradeWorld : IDisposable
         return item.Id;
     }
 
-    public async Task<DownloadOutcome> ProcessAsync(int itemId, StatsEventService? stats = null)
+    public async Task<DownloadOutcome> ProcessAsync(
+        int itemId, StatsEventService? stats = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
     {
-        using var db = Db.NewContext();
+        using var db = interceptor is null
+            ? Db.NewContext()
+            : new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(Db.Options).AddInterceptors(interceptor).Options);
         using var batches = Batches();
         return await Processor(db, batches, stats).ProcessAsync(itemId, CancellationToken.None);
     }

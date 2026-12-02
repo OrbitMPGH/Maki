@@ -1069,18 +1069,24 @@ public class ChapterDownloadProcessor(
             CreatedAtUtc = now
         };
         db.UpgradeHistory.Add(history);
-        await db.SaveChangesAsync(CancellationToken.None);
 
-        info.Outcome = UpgradeOutcomes.Applied;
-        info.Reason = null;
-        info.After = after;
-        info.HistoryId = history.Id;
-        item.UpgradeInfoJson = info.Serialize();
-        item.Status = QueueStatus.Completed;
-        item.CompletedAt = now;
-        item.NextAttempt = null;
-        item.ClearError();
-        await db.SaveChangesAsync(CancellationToken.None);
+        // One commit for the file row, its history and the item's completion: a restart between two of them
+        // left a Completed-less row that the recovery requeued, upgrading the new file again.
+        await using (var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        {
+            await db.SaveChangesAsync(CancellationToken.None);
+            info.Outcome = UpgradeOutcomes.Applied;
+            info.Reason = null;
+            info.After = after;
+            info.HistoryId = history.Id;
+            item.UpgradeInfoJson = info.Serialize();
+            item.Status = QueueStatus.Completed;
+            item.CompletedAt = now;
+            item.NextAttempt = null;
+            item.ClearError();
+            await db.SaveChangesAsync(CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
         if (queueConversion)
         {
             PageConversionWorker.Signal();
