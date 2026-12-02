@@ -93,6 +93,7 @@ public class CbzLinkService(
             {
                 chapterFile.MeasuredAtUtc = null;
                 chapterFile.ResetConversion();
+                chapterFile.ForgetUpscaleCheck();
             }
 
             chapterFile.Size = size;
@@ -350,6 +351,7 @@ public class CbzLinkService(
                 known.Size = new FileInfo(file.AbsolutePath).Length;
                 known.MeasuredAtUtc = null;
                 known.ResetConversion();
+                known.ForgetUpscaleCheck();
                 archives.Invalidate(known.Id);
             }
         }

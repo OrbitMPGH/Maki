@@ -19497,6 +19497,10 @@ msgstr "Resolution {resolution}, compression {compression} under this series' pr
 msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "Resolution {resolution}, compression {compression}, formats {formats}."
 
+#: src/components/SourceCompareModal.tsx
+msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr "Resolution is scored at about {from}px, the width the pages were enlarged from."
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Resolution weight"
 msgstr "Resolution weight"
@@ -23431,6 +23435,10 @@ msgstr "the page for {detail}"
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "The pages for this row could not be found. Pick a page from your library instead."
 
+#: src/components/SourceCompareModal.tsx
+msgid "The pages look enlarged from pages about {from}px wide."
+msgstr "The pages look enlarged from pages about {from}px wide."
+
 #: src/components/discover/PreviewChapterButton.tsx
 msgid "The preview expired. Try again."
 msgstr "The preview expired. Try again."
@@ -25197,6 +25205,7 @@ msgstr "Upscale progress"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Upscaled"
 msgstr "Upscaled"

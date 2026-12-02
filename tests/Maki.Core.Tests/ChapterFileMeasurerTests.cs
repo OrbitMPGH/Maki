@@ -222,4 +222,42 @@ public class ChapterFileMeasurerTests : IDisposable
         File.Move(path, moved);
         Assert.True(File.Exists(moved));
     }
+
+    [Fact]
+    public async Task An_archive_of_enlarged_pages_is_checked_as_upscaled()
+    {
+        var path = WriteZip("upscaled.cbz",
+            [.. Enumerable.Range(1, 5).Select(i => ($"{i:000}.jpg", Quality.UpscaleDetectorTests.UpscaledPage(seed: i)))]);
+
+        Assert.Equal(UpscaleDetector.Upscaled,
+            await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(path, 1600, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_narrow_copy_is_never_opened()
+    {
+        // No such file: a read would throw.
+        var missing = Path.Combine(_root, "missing.cbz");
+
+        Assert.Null(await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(missing, UpscaleDetector.MinWidth - 1, CancellationToken.None));
+        Assert.Null(await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(missing, null, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Pages_in_memory_of_a_native_copy_are_checked_as_native()
+    {
+        var pages = Enumerable.Range(1, 4)
+            .Select(i => ($"{i:000}.jpg", Quality.UpscaleDetectorTests.NativePage(seed: i)))
+            .ToList();
+
+        Assert.Equal(UpscaleDetector.Native,
+            await ChapterFileMeasurer.UpscaleFactorOfPagesAsync(pages, 1600, CancellationToken.None));
+    }
+
+    [Fact]
+    public void The_upscale_sample_stays_in_the_middle_of_the_chapter()
+    {
+        Assert.Equal([6, 10, 14], ChapterFileMeasurer.UpscaleSample(20));
+        Assert.Equal([0, 1], ChapterFileMeasurer.UpscaleSample(2));
+    }
 }

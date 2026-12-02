@@ -405,6 +405,12 @@ namespace Maki.Data.Migrations
                     b.Property<bool>("Trusted")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("UpscaleCheckedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("UpscaleFactor")
+                        .HasColumnType("REAL");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ConversionCheckedAtUtc")
@@ -3085,6 +3091,9 @@ namespace Maki.Data.Migrations
 
                     b.Property<int>("SourceMappingId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<double?>("UpscaleFactor")
+                        .HasColumnType("REAL");
 
                     b.HasKey("Id");
 

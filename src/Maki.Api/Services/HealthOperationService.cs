@@ -203,6 +203,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             {
                 record.MeasuredAtUtc = null;
                 record.ResetConversion();
+                record.ForgetUpscaleCheck();
             }
             record.NamedByMaki &= SameFileName(record.RelativePath, target.RelativePath);
             record.RelativePath = target.RelativePath;
@@ -314,6 +315,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 record.Size = info.Length;
                 record.MeasuredAtUtc = null;
                 record.ResetConversion();
+                record.ForgetUpscaleCheck();
                 Invalidate(record.Id);
                 updated.Add(file.Id);
             }

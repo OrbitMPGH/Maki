@@ -528,9 +528,10 @@ public class UpgradeScanService(
 
             var size = probe.SizeBytes;
             await SourceQualitySamples.RecordAsync(db, s.Mapping, chapter.Id, SourceQualityOrigin.Probe, probe.PageCount,
-                probe.MedianWidth, probe.MedianHeight, size, probe.ImageFormat, now, ct);
+                probe.MedianWidth, probe.MedianHeight, size, probe.ImageFormat, now, ct, probe.UpscaleFactor);
             var score = evaluator.Score(evaluator.CandidateFor(sourceName, s.Group, Path.GetFileName(s.File.RelativePath),
-                probe.PageCount, probe.MedianWidth, probe.ImageFormat, size, chapter.Language, probe.MedianHeight));
+                probe.PageCount, probe.MedianWidth, probe.ImageFormat, size, chapter.Language, probe.MedianHeight,
+                probe.UpscaleFactor));
             if (!QualityScorer.IsUpgrade(profile, s.Current, s.File.PageCount, s.File.Trusted, score, probe.MedianWidth,
                     probe.PageCount))
             {
@@ -545,7 +546,7 @@ public class UpgradeScanService(
             {
                 winners[chapter.Id] = winner;
             }
-            else if (Beats(profile, winner, best))
+            else if (Beats(profile, winner.Score, winner.Probe, best.Score, best.Probe))
             {
                 outranked.Add(best);
                 winners[chapter.Id] = winner;
@@ -597,6 +598,7 @@ public class UpgradeScanService(
                     PageCount = w.Probe.PageCount,
                     MedianWidth = w.Probe.MedianWidth,
                     MedianHeight = w.Probe.MedianHeight,
+                    UpscaleFactor = w.Probe.UpscaleFactor,
                     ImageFormat = w.Probe.ImageFormat,
                     SizeBytes = w.SizeBytes,
                     Score = w.Score.Score
@@ -649,12 +651,17 @@ public class UpgradeScanService(
                 .SetProperty(x => x.LastUpgradeScanSkipsJson, skipsJson), ct);
     }
 
-    private static bool Beats(UpgradeProfile profile, Winner a, Winner b)
+    /// <summary>
+    /// Whether probe <paramref name="a"/> wins over <paramref name="b"/>: tier, then score, then the width
+    /// each was made from, so an upscaled probe does not win a tie on pixels it never had.
+    /// </summary>
+    internal static bool Beats(UpgradeProfile profile, QualityScore a, ProbeResult aProbe, QualityScore b, ProbeResult bProbe)
     {
-        var rank = QualityScorer.Rank(profile, a.Score.Tier).CompareTo(QualityScorer.Rank(profile, b.Score.Tier));
+        var rank = QualityScorer.Rank(profile, a.Tier).CompareTo(QualityScorer.Rank(profile, b.Tier));
         if (rank != 0) return rank > 0;
-        if (a.Score.Score != b.Score.Score) return a.Score.Score > b.Score.Score;
-        return (a.Probe.MedianWidth ?? 0) > (b.Probe.MedianWidth ?? 0);
+        if (a.Score != b.Score) return a.Score > b.Score;
+        return (MeasuredQuality.EffectiveWidth(aProbe.MedianWidth, aProbe.UpscaleFactor) ?? 0) >
+               (MeasuredQuality.EffectiveWidth(bProbe.MedianWidth, bProbe.UpscaleFactor) ?? 0);
     }
 
     private void Record(Dictionary<(int ChapterId, int MappingId, string SourceChapterId), UpgradeAttempt> memo,

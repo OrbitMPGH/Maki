@@ -81,6 +81,38 @@ export const PickBetterCopy: Story = {
   },
 }
 
+export const UpscaledCopy: Story = {
+  args: {
+    mode: 'pick',
+    chapter: { id: 1120, number: 12, label: 'Ch.12', currentSourceName: 'mangadex' },
+  },
+  parameters: {
+    msw: snapshotMsw(
+      compareSnapshot(1, {
+        panels: compareSnapshot(1).panels.map((p, i) =>
+          i === 0 && p.quality
+            ? {
+                ...p,
+                quality: {
+                  ...p.quality,
+                  score: 24,
+                  isUpgrade: false,
+                  reason: 'score_not_higher',
+                  resolutionPoints: -10,
+                  upscaledFromWidth: 800,
+                },
+              }
+            : p,
+        ),
+      }),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: /find a better copy of ch\.12/i })
+    await expect(await within(dialog).findByText('Upscaled')).toBeVisible()
+  },
+}
+
 export const ReaderCompares: Story = {
   parameters: { auth: 'reader', msw: seriesMsw() },
   play: async ({ canvasElement }) => {
