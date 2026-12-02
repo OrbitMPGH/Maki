@@ -114,11 +114,9 @@ public class ChapterDownloadProcessor(
         var rootFolder = series.RootFolder!;
 
         // A plain download revived after its chapter got a file, or lost one on purpose, would overwrite
-        // or undo that. A file or removal older than the row is what the row was queued against.
+        // or undo that.
         if (item.HealthOperationId == null && item.UpgradeInfoJson == null &&
-            await db.Chapters.AnyAsync(c => c.Id == chapter.Id &&
-                ((c.ChapterFile != null && c.ChapterFile.DateAdded >= item.QueuedAt) ||
-                 (c.FileRemovedAt != null && c.FileRemovedAt >= item.QueuedAt)), ct))
+            await FileChangedSinceAsync(chapter.Id, item.QueuedAt, ct))
         {
             await batches.DiscardAsync(series.Id, item.Id);
             item.Status = QueueStatus.Cancelled;
@@ -400,6 +398,28 @@ public class ChapterDownloadProcessor(
                 return DownloadOutcome.Settled;
             }
 
+            // The chapter was read at the claim too. A file linked, or deleted on purpose, while this waited
+            // on the lock would be overwritten or repointed below.
+            await db.Entry(chapter).ReloadAsync(ct);
+            var chapterGone = db.Entry(chapter).State == EntityState.Detached;
+            if (chapterGone || await FileChangedSinceAsync(chapter.Id, item.QueuedAt, ct))
+            {
+                await batches.DiscardAsync(series.Id, item.Id);
+                if (chapterGone)
+                {
+                    // The chapter's delete cascades to this row, so there is nothing left to save.
+                    db.Entry(item).State = EntityState.Detached;
+                }
+                else
+                {
+                    item.Status = QueueStatus.Cancelled;
+                    await db.SaveChangesAsync(CancellationToken.None);
+                }
+
+                TryDeleteDirectory(workingDir);
+                return DownloadOutcome.Settled;
+            }
+
             if (series.RootFolderId != rootFolder.Id)
             {
                 rootFolder = await db.RootFolders.FindAsync([series.RootFolderId], ct) ?? rootFolder;
@@ -674,6 +694,15 @@ public class ChapterDownloadProcessor(
     /// </summary>
     private async Task<bool> ConversionOnAsync(CancellationToken ct) =>
         (await PageConversionOptions.ReadAsync(db, ct)).Active is not null;
+
+    /// <summary>
+    /// Whether the chapter got a file, or lost one on purpose, at or after <paramref name="queuedAt"/>. A file
+    /// or removal older than the row is what the row was queued against, as with a manual re-download.
+    /// </summary>
+    private Task<bool> FileChangedSinceAsync(int chapterId, DateTime queuedAt, CancellationToken ct) =>
+        db.Chapters.AnyAsync(c => c.Id == chapterId &&
+            ((c.ChapterFile != null && c.ChapterFile.DateAdded >= queuedAt) ||
+             (c.FileRemovedAt != null && c.FileRemovedAt >= queuedAt)), ct);
 
     /// <summary>
     /// Whether an enabled source this dispatch has not tried lists the chapter. A placeholder only the
