@@ -1,24 +1,35 @@
 import { lazy, type ComponentType } from 'react'
 
-const loaders: (() => Promise<unknown>)[] = []
-let preloading = false
+interface RouteChunk {
+  prefix: string
+  load: () => Promise<unknown>
+  idle: boolean
+  warmed: boolean
+}
+
+const routes: RouteChunk[] = []
 let warming = 0
 
 /**
- * `lazy`, and a place in the idle preload. A route whose chunk is still on the network when it is
+ * `lazy`, and a place in the route preload. A route whose chunk is still on the network when it is
  * opened holds up the page transition (lib/pageTransition.ts) until it gives up, and the page then
- * lands without one, so every route's chunk is fetched once the app has settled.
+ * lands without one. So a route's chunk is fetched when a pointer, focus or touch reaches a link to
+ * `prefix`, and the `idle` ones (pages opened from everywhere, often by script) once the app settles.
  */
-export function lazyRoute<C extends ComponentType>(load: () => Promise<{ default: C }>) {
-  loaders.push(load)
+export function lazyRoute<C extends ComponentType>(
+  load: () => Promise<{ default: C }>,
+  prefix: string,
+  { idle = false }: { idle?: boolean } = {},
+) {
+  routes.push({ prefix, load, idle, warmed: false })
   return lazy(load)
 }
 
 /**
- * True while the idle preload is fetching. A chunk it fails to fetch (offline, say) is no stale
- * deploy, so main.tsx's reload-on-missing-chunk handler leaves it to the real navigation.
+ * True while a preload is fetching. A chunk it fails to fetch (offline, say) is no stale deploy, so
+ * main.tsx's reload-on-missing-chunk handler leaves it to the real navigation.
  */
-export const preloadingRoutes = () => preloading || warming > 0
+export const preloadingRoutes = () => warming > 0
 
 /** Whether a speculative fetch should be skipped: the browser asks to save data, or is offline. */
 export function skipSpeculativeFetch(): boolean {
@@ -36,40 +47,75 @@ export function whenIdle(run: () => void): () => void {
   return () => clearTimeout(timer)
 }
 
-/** Fetches a chunk ahead of use. A failure is left to the real import, like the idle preload's. */
-export function warmChunk(load: () => Promise<unknown>): Promise<void> {
+/** Fetches a chunk ahead of use. Resolves to whether it loaded; a failure is left to the real import. */
+export function warmChunk(load: () => Promise<unknown>): Promise<boolean> {
   warming++
   return load()
-    .then(() => {}, () => {})
+    .then(() => true, () => false)
     .finally(() => {
       warming--
     })
 }
 
+function warmRoute(route: RouteChunk): Promise<unknown> {
+  if (route.warmed) return Promise.resolve()
+  route.warmed = true
+  return warmChunk(route.load).then((ok) => {
+    if (!ok) route.warmed = false
+  })
+}
+
+const routeFor = (pathname: string) => {
+  let best: RouteChunk | undefined
+  for (const route of routes) {
+    const hit = pathname === route.prefix || pathname.startsWith(route.prefix.endsWith('/') ? route.prefix : `${route.prefix}/`)
+    if (hit && (!best || route.prefix.length > best.prefix.length)) best = route
+  }
+  return best
+}
+
+/** Fetches the chunk of the route `pathname` opens, if it has one and it is not loaded yet. */
+export function preloadRoute(pathname: string) {
+  if (skipSpeculativeFetch()) return
+  const route = routeFor(pathname)
+  if (route) void warmRoute(route)
+}
+
 /**
- * Fetches the route chunks one at a time while the browser is idle. Returns a cancel. Skipped when
- * the browser asks to save data: those pages then open without their transition.
+ * Preloads a link's route when a pointer, focus or touch reaches it, which comes before the click
+ * by enough for the chunk to be in when the page transition asks for it. Returns a cancel.
+ */
+export function preloadRoutesOnIntent(): () => void {
+  const onIntent = (event: Event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+    if (link instanceof HTMLAnchorElement && link.origin === window.location.origin) preloadRoute(link.pathname)
+  }
+  const types = ['pointerover', 'focusin', 'touchstart'] as const
+  const options = { capture: true, passive: true }
+  for (const type of types) document.addEventListener(type, onIntent, options)
+  return () => {
+    for (const type of types) document.removeEventListener(type, onIntent, options)
+  }
+}
+
+/**
+ * Fetches the `idle` route chunks one at a time while the browser is idle. Returns a cancel. Skipped
+ * when the browser asks to save data or is offline: those pages then open without their transition.
  */
 export function preloadRoutes(): () => void {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-  if (connection?.saveData) return () => {}
+  if (skipSpeculativeFetch()) return () => {}
+  const queue = routes.filter((route) => route.idle)
   let cancelled = false
+  let cancelIdle = () => {}
   const next = (i: number) => {
-    if (cancelled || i >= loaders.length) {
-      preloading = false
-      return
-    }
-    whenIdle(() => {
-      if (cancelled) return
-      preloading = true
-      loaders[i]()
-        .catch(() => {})
-        .finally(() => next(i + 1))
+    if (cancelled || i >= queue.length) return
+    cancelIdle = whenIdle(() => {
+      if (!cancelled) void warmRoute(queue[i]).finally(() => next(i + 1))
     })
   }
   next(0)
   return () => {
     cancelled = true
-    preloading = false
+    cancelIdle()
   }
 }

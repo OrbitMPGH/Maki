@@ -54,7 +54,7 @@ import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
-import { lazyRoute, preloadRoutes } from './lib/routePreload'
+import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
@@ -64,20 +64,22 @@ import { useShortcut } from './lib/shortcuts'
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
 // in the initial bundle. Stats in particular pulls @mantine/charts and recharts, and Settings and
 // Discover are the two largest pages in the app, and none of which someone landing on Home needs.
-const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'))
-const AddSeriesPage = lazyRoute(() => import('./pages/AddSeriesPage'))
-const CreatorPage = lazyRoute(() => import('./pages/CreatorPage'))
-const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'))
-const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'))
-const DiscoverPage = lazyRoute(() => import('./pages/DiscoverPage'))
-const ImportPage = lazyRoute(() => import('./pages/ImportPage'))
-const ScrobblePage = lazyRoute(() => import('./pages/ScrobblePage'))
-const StatsPage = lazyRoute(() => import('./pages/StatsPage'))
-const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'))
-const SettingsPage = lazyRoute(() => import('./pages/SettingsPage'))
-const HealthPage = lazyRoute(() => import('./pages/HealthPage'))
-const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'))
-const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'))
+// Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
+// opened from covers all over the app and often by script, also load once the app is idle.
+const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'), '/series/', { idle: true })
+const AddSeriesPage = lazyRoute(() => import('./pages/AddSeriesPage'), '/add')
+const CreatorPage = lazyRoute(() => import('./pages/CreatorPage'), '/creator/')
+const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity')
+const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
+const DiscoverPage = lazyRoute(() => import('./pages/DiscoverPage'), '/discover')
+const ImportPage = lazyRoute(() => import('./pages/ImportPage'), '/import')
+const ScrobblePage = lazyRoute(() => import('./pages/ScrobblePage'), '/scrobble')
+const StatsPage = lazyRoute(() => import('./pages/StatsPage'), '/stats')
+const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '/notifications')
+const SettingsPage = lazyRoute(() => import('./pages/SettingsPage'), '/settings')
+const HealthPage = lazyRoute(() => import('./pages/HealthPage'), '/health')
+const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'), '/settings/page-conversion')
+const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
 
 const CommandPaletteModal = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
 const SetupWizard = lazy(() => import('./components/SetupWizard'))
@@ -311,6 +313,7 @@ function AppShellRoutes() {
   const [fullWidthSeriesPage] = useFullWidthSeriesPage()
   usePrefetchSeriesOnHover()
   useEffect(() => preloadRoutes(), [])
+  useEffect(() => preloadRoutesOnIntent(), [])
   const [pinned, { open: openPinned, close: closePinned }] = useDisclosure()
   // A mouse resting on the burger opens the drawer without pinning it, and leaving the burger and
   // the drawer closes it again. Touch and keyboard never peek: a tap fires pointerenter too, and
