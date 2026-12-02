@@ -165,6 +165,8 @@ public sealed class WatermarkScanWorker(
 
     internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
 
+    internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
+
     public bool Enabled => _enabled;
 
     /// <summary>Wakes the worker for new work, such as a file just placed.</summary>
@@ -371,10 +373,28 @@ public sealed class WatermarkScanWorker(
             .Where(s => s.SeriesId == seriesId && s.Version == Version)
             .ToListAsync(ct);
         var learning = await db.WatermarkLearnings.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.SeriesId == seriesId, ct);
+        var touched = new HashSet<string>();
+        try
+        {
+            await LearnAndSearchAsync(db, seriesId, files, stamps, learning, touched, ct);
+        }
+        finally
+        {
+            foreach (var path in touched)
+            {
+                DropScanned(path);
+            }
+        }
+    }
+
+    private async Task LearnAndSearchAsync(
+        MakiDbContext db, int seriesId, List<FileSlice> files, List<WatermarkStamp> stamps, WatermarkLearning? learning,
+        HashSet<string> touched, CancellationToken ct)
+    {
         if (stamps.Count == 0 && files.Count > 0 && ShouldLearn(learning, files.Count, DateTime.UtcNow))
         {
             SetCurrent(c => c with { Phase = ScanPhase.Learning });
-            stamps = await LearnAsync(db, seriesId, files, ct);
+            stamps = await LearnAsync(db, seriesId, files, touched, ct);
             if (learning is null)
             {
                 learning = new WatermarkLearning { SeriesId = seriesId };
@@ -402,6 +422,16 @@ public sealed class WatermarkScanWorker(
             .Where(r => r.SeriesId == seriesId && r.Version == Version)
             .ToDictionaryAsync(r => r.ChapterFileId, ct);
         var due = files.Where(f => !(current.TryGetValue(f.FileId, out var row) && row.FileSize == f.Size)).ToList();
+        bool Searched(FileSlice f) => finders.Count > 0 && !ComicFile.IsPdf(f.Slice.ArchivePath);
+
+        // A file learning read that the search will not read again leaves the page cache now.
+        var searchedNext = due.Where(Searched).Select(f => f.Slice.ArchivePath).ToHashSet();
+        foreach (var path in touched.Where(p => !searchedNext.Contains(p)).ToList())
+        {
+            DropScanned(path);
+            touched.Remove(path);
+        }
+
         SetCurrent(c => c with { Phase = ScanPhase.Searching, File = 0, Files = due.Count });
         for (var n = 0; n < due.Count; n++)
         {
@@ -409,10 +439,25 @@ public sealed class WatermarkScanWorker(
             var at = n + 1;
             SetCurrent(c => c with { Phase = ScanPhase.Searching, File = at, Files = due.Count });
 
-            var hits = finders.Count == 0 || ComicFile.IsPdf(file.Slice.ArchivePath)
-                ? []
-                : await FindAsync(file.Slice, finders, ct);
+            List<(int Page, WatermarkPages.Hit Hit)> hits = [];
+            if (Searched(file))
+            {
+                touched.Add(file.Slice.ArchivePath);
+                hits = await FindAsync(file.Slice, finders, ct);
+                DropScanned(file.Slice.ArchivePath);
+                touched.Remove(file.Slice.ArchivePath);
+            }
+
             await SaveAsync(db, seriesId, file.FileId, file.Size, hits, ct);
+        }
+    }
+
+    /// <summary>Drops a scanned archive from the page cache unless a reader had a page of it lately.</summary>
+    private void DropScanned(string path)
+    {
+        if (!archives.ReadWithin(path, PageConversionService.ReadingQuiet))
+        {
+            DropCache(path);
         }
     }
 
@@ -446,7 +491,8 @@ public sealed class WatermarkScanWorker(
     /// Learns the stamps of a series from a sample of its newest files. Only translucent ones are kept:
     /// under an opaque badge there is nothing to recover.
     /// </summary>
-    private async Task<List<WatermarkStamp>> LearnAsync(MakiDbContext db, int seriesId, List<FileSlice> files, CancellationToken ct)
+    private async Task<List<WatermarkStamp>> LearnAsync(
+        MakiDbContext db, int seriesId, List<FileSlice> files, HashSet<string> touched, CancellationToken ct)
     {
         // The sample is a list of pages, not their bytes: each pass reads and decodes one page at a time.
         // Enumerated on a pool thread inside the learner, so the reads, the quiet checks and the image gate are waited on there.
@@ -456,6 +502,7 @@ public sealed class WatermarkScanWorker(
             long held = 0;
             foreach (var file in files.Where(f => !ComicFile.IsPdf(f.Slice.ArchivePath)).Take(SampleFiles))
             {
+                touched.Add(file.Slice.ArchivePath);
                 var count = file.Slice.Pages.Count;
                 var step = Math.Max(1, count / SamplePages);
                 var taken = 0;

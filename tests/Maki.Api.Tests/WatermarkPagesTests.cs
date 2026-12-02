@@ -264,7 +264,7 @@ public class WatermarkPagesTests : IDisposable
     }
 
     /// <summary>A library of stamped chapters on disk; every sixth page is left unmarked.</summary>
-    private (int SeriesId, string Root, List<(int FileId, string Path, HashSet<int> Stamped)> Files) Library(int chapters, int pagesEach)
+    private (int SeriesId, string Root, List<(int FileId, string Path, HashSet<int> Stamped)> Files) Library(int chapters, int pagesEach, bool stamps = true)
     {
         var root = Path.Combine(Path.GetTempPath(), "maki-watermarks-" + Guid.NewGuid().ToString("N"));
         using var db = _db.NewContext();
@@ -286,7 +286,7 @@ public class WatermarkPagesTests : IDisposable
             {
                 for (var p = 0; p < pagesEach; p++)
                 {
-                    var marked = p % 6 != 5;
+                    var marked = stamps && p % 6 != 5;
                     using var entry = zip.CreateEntry($"{p + 1:000}.webp").Open();
                     entry.Write(StampedPage(random, c * pagesEach + p, marked, out _));
                     if (marked)
@@ -311,7 +311,7 @@ public class WatermarkPagesTests : IDisposable
         return (series.Id, root, files);
     }
 
-    private WatermarkScanWorker Worker(ReaderArchiveCache archives)
+    private WatermarkScanWorker Worker(ReaderArchiveCache archives, Action<string>? dropCache = null)
     {
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         services.AddScoped(_ => _db.NewContext());
@@ -323,6 +323,7 @@ public class WatermarkPagesTests : IDisposable
             archives, NullLogger<WatermarkScanWorker>.Instance)
         {
             QuietPoll = TimeSpan.FromMilliseconds(25),
+            DropCache = dropCache ?? (_ => { }),
         };
     }
 
@@ -351,6 +352,42 @@ public class WatermarkPagesTests : IDisposable
 
             var total = files.Sum(f => f.Stamped.Count);
             Assert.True(found >= total * 9 / 10, $"found {found} of {total}");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Scanned_archives_leave_the_page_cache_unless_a_reader_had_them(bool stamps)
+    {
+        var (seriesId, root, files) = Library(chapters: 4, pagesEach: 12, stamps);
+        try
+        {
+            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+            await using (await archives.OpenPageAsync(files[1].Path, "001.webp", default, forReader: false))
+            {
+            }
+
+            var dropped = new List<string>();
+            var worker = Worker(archives, path =>
+            {
+                lock (dropped)
+                {
+                    dropped.Add(path);
+                }
+            });
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(seriesId, default);
+
+            using var db = _db.NewContext();
+            Assert.Equal(stamps ? 1 : 0, db.WatermarkStamps.Count(s => s.SeriesId == seriesId));
+            Assert.Equal(
+                files.Where((_, i) => i != 1).Select(f => Path.GetFullPath(f.Path)).Order(),
+                dropped.Select(Path.GetFullPath).Order());
         }
         finally
         {
