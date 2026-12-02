@@ -32,34 +32,32 @@ public static class ReaderCohortIndexBuilder
 
         // The id space is the union: the taste page reads global rows for series no cohort cleared
         // its floor on, and the rail reads cohort rows for series the global floor happened to
-        // admit. Neither table is a subset of the other.
-        var slotById = new Dictionary<long, int>(globalRows.Count + 64);
+        // admit. Neither table is a subset of the other. Slots follow id order, so the index finds
+        // one by binary search; nothing reading it depends on the order slots are visited in.
+        var union = new HashSet<long>(globalRows.Count + 64);
         foreach (var row in globalRows)
         {
-            slotById.TryAdd(row.Id, slotById.Count);
+            union.Add(row.Id);
         }
 
         foreach (var row in cohortRows)
         {
             if (row.Cohort >= 0 && row.Cohort < cohortReaders.Length)
             {
-                slotById.TryAdd(row.Id, slotById.Count);
+                union.Add(row.Id);
             }
         }
 
-        var count = slotById.Count;
-        var ids = new long[count];
-        foreach (var (id, slot) in slotById)
-        {
-            ids[slot] = id;
-        }
+        var ids = union.ToArray();
+        Array.Sort(ids);
+        var count = ids.Length;
 
         var globalCompletions = new int[count];
         var globalRaters = new int[count];
         var globalMean = new float[count];
         foreach (var (id, completions, raters, mean) in globalRows)
         {
-            var slot = slotById[id];
+            var slot = Array.BinarySearch(ids, id);
             globalCompletions[slot] = completions;
             globalRaters[slot] = raters;
             globalMean[slot] = mean is { } m && m > 0 ? m : 0;
@@ -72,7 +70,7 @@ public static class ReaderCohortIndexBuilder
         {
             if (row.Cohort >= 0 && row.Cohort < cohortReaders.Length)
             {
-                offsets[slotById[row.Id] + 1]++;
+                offsets[Array.BinarySearch(ids, row.Id) + 1]++;
             }
         }
 
@@ -95,7 +93,7 @@ public static class ReaderCohortIndexBuilder
                 continue;
             }
 
-            var slot = slotById[id];
+            var slot = Array.BinarySearch(ids, id);
             var at = offsets[slot] + cursor[slot]++;
             entryCohort[at] = (byte)cohort;
             entryCompletions[at] = completions;
@@ -104,7 +102,7 @@ public static class ReaderCohortIndexBuilder
         }
 
         return new ReaderCohortIndex(
-            ids, slotById, globalCompletions, globalRaters, globalMean,
+            ids, globalCompletions, globalRaters, globalMean,
             offsets, entryCohort, entryCompletions, entryRaters, entryMean,
             cohortReaders, completionP99, generatedAt);
     }

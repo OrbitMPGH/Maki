@@ -19,45 +19,44 @@ public readonly record struct CohortEntry(int Cohort, int Completions, int Rater
 /// </para>
 ///
 /// <para>
-/// Keyed on MangaBaka ids, like every other artifact. Built only by
-/// <see cref="ReaderCohortIndexBuilder"/>.
+/// Keyed on MangaBaka ids, like every other artifact, with one slot per series in ascending id
+/// order, so a lookup is a binary search rather than a dictionary. Built only by
+/// <see cref="ReaderCohortIndexBuilder"/>; the columns are either heap arrays or slices of a mapped
+/// snapshot (<see cref="SnapshotFile"/>).
 /// </para>
 /// </summary>
 public sealed class ReaderCohortIndex
 {
-    private readonly long[] _ids;
-    private readonly Dictionary<long, int> _slotById;
+    private readonly Column<long> _ids;
 
     // Global row per slot. A mean of 0 means "no mean here": scores are 1-100, so zero cannot be a
     // real average, and a nullable float array would double the allocation for one bit.
-    private readonly int[] _globalCompletions;
-    private readonly int[] _globalRaters;
-    private readonly float[] _globalMean;
+    private readonly Column<int> _globalCompletions;
+    private readonly Column<int> _globalRaters;
+    private readonly Column<float> _globalMean;
 
     // CSR over the cohort rows, in slot order.
-    private readonly int[] _offsets;
-    private readonly byte[] _entryCohort;
-    private readonly int[] _entryCompletions;
-    private readonly int[] _entryRaters;
-    private readonly float[] _entryMean;
+    private readonly Column<int> _offsets;
+    private readonly Column<byte> _entryCohort;
+    private readonly Column<int> _entryCompletions;
+    private readonly Column<int> _entryRaters;
+    private readonly Column<float> _entryMean;
 
     internal ReaderCohortIndex(
-        long[] ids,
-        Dictionary<long, int> slotById,
-        int[] globalCompletions,
-        int[] globalRaters,
-        float[] globalMean,
-        int[] offsets,
-        byte[] entryCohort,
-        int[] entryCompletions,
-        int[] entryRaters,
-        float[] entryMean,
+        Column<long> ids,
+        Column<int> globalCompletions,
+        Column<int> globalRaters,
+        Column<float> globalMean,
+        Column<int> offsets,
+        Column<byte> entryCohort,
+        Column<int> entryCompletions,
+        Column<int> entryRaters,
+        Column<float> entryMean,
         int[] cohortReaders,
         int completionP99,
         DateTime? generatedAt)
     {
         _ids = ids;
-        _slotById = slotById;
         _globalCompletions = globalCompletions;
         _globalRaters = globalRaters;
         _globalMean = globalMean;
@@ -95,7 +94,14 @@ public sealed class ReaderCohortIndex
     /// <summary>Cohort rows carried, summed over every series.</summary>
     public int EntryCount => _entryCohort.Length;
 
-    public bool TryGetSlot(long mangaBakaId, out int slot) => _slotById.TryGetValue(mangaBakaId, out slot);
+    /// <summary>True when the columns are read from a mapped snapshot.</summary>
+    internal bool IsMapped => _offsets.IsMapped;
+
+    public bool TryGetSlot(long mangaBakaId, out int slot)
+    {
+        slot = _ids.Span.BinarySearch(mangaBakaId);
+        return slot >= 0;
+    }
 
     public long IdAt(int slot) => _ids[slot];
 
@@ -161,5 +167,51 @@ public sealed class ReaderCohortIndex
                         _entryMean[e] > 0 ? _entryMean[e] : null));
             }
         }
+    }
+
+    internal void WriteTo(BinaryWriter writer)
+    {
+        SnapshotFile.WriteArray(writer, _ids.AsSpan());
+        SnapshotFile.WriteArray(writer, _globalCompletions.AsSpan());
+        SnapshotFile.WriteArray(writer, _globalRaters.AsSpan());
+        SnapshotFile.WriteArray(writer, _globalMean.AsSpan());
+        SnapshotFile.WriteArray(writer, _offsets.AsSpan());
+        SnapshotFile.WriteArray(writer, _entryCohort.AsSpan());
+        SnapshotFile.WriteArray(writer, _entryCompletions.AsSpan());
+        SnapshotFile.WriteArray(writer, _entryRaters.AsSpan());
+        SnapshotFile.WriteArray(writer, _entryMean.AsSpan());
+        SnapshotFile.WriteArray<int>(writer, CohortReaders);
+        writer.Write(CompletionP99);
+        writer.Write(GeneratedAt?.ToBinary() ?? 0L);
+        writer.Write(GeneratedAt.HasValue);
+    }
+
+    internal static ReaderCohortIndex? ReadFrom(BinaryReader reader)
+    {
+        var ids = SnapshotFile.ReadArray<long>(reader);
+        var globalCompletions = SnapshotFile.ReadArray<int>(reader);
+        var globalRaters = SnapshotFile.ReadArray<int>(reader);
+        var globalMean = SnapshotFile.ReadArray<float>(reader);
+        var offsets = SnapshotFile.ReadArray<int>(reader);
+        var entryCohort = SnapshotFile.ReadArray<byte>(reader);
+        var entryCompletions = SnapshotFile.ReadArray<int>(reader);
+        var entryRaters = SnapshotFile.ReadArray<int>(reader);
+        var entryMean = SnapshotFile.ReadArray<float>(reader);
+        var cohortReaders = SnapshotFile.ReadArray<int>(reader).Span.ToArray();
+        var completionP99 = reader.ReadInt32();
+        var generatedAt = reader.ReadInt64();
+        var hasGeneratedAt = reader.ReadBoolean();
+        var rows = ids.Length;
+        var entries = entryCohort.Length;
+        var consistent = globalCompletions.Length == rows && globalRaters.Length == rows && globalMean.Length == rows
+            && offsets.Length == rows + 1 && offsets[rows] == entries
+            && entryCompletions.Length == entries && entryRaters.Length == entries && entryMean.Length == entries
+            && cohortReaders.Length <= byte.MaxValue;
+        return consistent
+            ? new ReaderCohortIndex(
+                ids, globalCompletions, globalRaters, globalMean, offsets, entryCohort, entryCompletions,
+                entryRaters, entryMean, cohortReaders, completionP99,
+                hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null)
+            : null;
     }
 }
