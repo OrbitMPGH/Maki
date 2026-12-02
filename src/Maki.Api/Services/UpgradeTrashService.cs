@@ -169,6 +169,63 @@ public static class UpgradeTrash
         public void Dispose() => Swapping.TryRemove(key, out _);
     }
 
+    /// <summary>
+    /// Puts <paramref name="from"/> over <paramref name="to"/> by a rename that never copies onto <paramref name="to"/>
+    /// (<see cref="SameVolumeMove.Replace"/>), so a failure leaves the file there whole. Across volumes the file is
+    /// first copied beside <paramref name="to"/>, under a name nothing scans, and renamed from there. Throws
+    /// <see cref="IOException"/> when it did not happen.
+    /// </summary>
+    public static void ReplaceFile(string from, string to) => ReplaceFile(from, to, SameVolumeMove.Replace);
+
+    internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
+    {
+        var outcome = replace(from, to);
+        if (outcome.Result == MoveResult.CrossVolume)
+        {
+            var staged = Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".maki-replace");
+            try
+            {
+                File.Copy(from, staged, overwrite: true);
+                // As a rename would: the landed checks compare the file's write time with the source's.
+                File.SetLastWriteTimeUtc(staged, File.GetLastWriteTimeUtc(from));
+                outcome = replace(staged, to);
+            }
+            finally
+            {
+                if (outcome.Result != MoveResult.Moved)
+                {
+                    try
+                    {
+                        File.Delete(staged);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+
+            if (outcome.Result == MoveResult.Moved)
+            {
+                try
+                {
+                    File.Delete(from);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Done all the same; the tmp sweep takes what is left of the source.
+                }
+
+                return;
+            }
+        }
+
+        if (outcome.Result != MoveResult.Moved)
+        {
+            throw outcome.Error as IOException ??
+                  new IOException($"Could not replace {to} ({outcome.Result})", outcome.Error);
+        }
+    }
+
     /// <summary>Only an archive can be replaced by the zip the downloader packages; a PDF cannot.</summary>
     public static bool IsReplaceable(string relativePath) =>
         Path.GetExtension(relativePath).ToLowerInvariant() is ".cbz" or ".zip";

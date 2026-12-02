@@ -215,6 +215,71 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_packaged_copy_that_vanished_mid_swap_is_not_taken_for_a_landed_overwrite()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.MoveOver = (from, _) =>
+        {
+            File.Delete(from);
+            throw new FileNotFoundException("quarantined", from);
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        AssertLeftAsItWas(itemId, "error.download.upgradeMoveFailed");
+    }
+
+    [Fact]
+    public async Task An_overwrite_that_failed_halfway_puts_the_original_back_from_the_trash()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        // Across mounts nothing hardlinks, so the trash holds a copy of its own.
+        _world.Hardlink = (_, _) => false;
+        var itemId = QueueUpgrade();
+        _world.MoveOver = (from, to) =>
+        {
+            if (from == TmpPath(itemId))
+            {
+                // A copy across mounts that stopped partway: the library file is truncated, the source stays.
+                File.WriteAllBytes(to, [0x50, 0x4B]);
+                throw new IOException("no space left on device");
+            }
+
+            UpgradeTrash.ReplaceFile(from, to);
+        };
+
+        await RunAsync(itemId);
+
+        AssertLeftAsItWas(itemId, "error.download.upgradeMoveFailed");
+    }
+
+    [Fact]
+    public async Task An_original_that_cannot_be_put_back_stays_in_the_trash_and_an_admin_is_told()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Hardlink = (_, _) => false;
+        _world.MoveOver = (_, to) =>
+        {
+            File.WriteAllBytes(to, [0x50, 0x4B]);
+            throw new IOException("the share went away");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        Assert.Equal(_original, File.ReadAllBytes(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal(InboxEventTypes.UpgradeRestoreFailedKey, raised.Message.Key);
+        using var db = _world.Db.NewContext();
+        var item = db.DownloadQueue.Single(q => q.Id == itemId);
+        Assert.Equal(QueueStatus.Failed, item.Status);
+        Assert.Equal("error.download.upgradeMoveFailed", item.ErrorKey);
+        Assert.Empty(db.UpgradeHistory);
+    }
+
+    [Fact]
     public async Task The_trash_purge_running_mid_swap_keeps_the_original_no_row_names_yet()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);

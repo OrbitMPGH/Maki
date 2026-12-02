@@ -249,7 +249,7 @@ internal sealed class UpgradeWorld : IDisposable
     /// <summary>What the processor's upgrade swap links, renames over and reads free space with.</summary>
     public Func<string, string, bool> Hardlink { get; set; } = FileLinker.TryHardlink;
 
-    public Action<string, string> MoveOver { get; set; } = (from, to) => File.Move(from, to, overwrite: true);
+    public Action<string, string> MoveOver { get; set; } = UpgradeTrash.ReplaceFile;
 
     public Func<string, long?> FreeSpace { get; set; } = DiskSpace.AvailableFor;
 

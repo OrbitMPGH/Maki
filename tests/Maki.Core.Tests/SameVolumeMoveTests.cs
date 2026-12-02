@@ -20,6 +20,22 @@ public sealed class SameVolumeMoveTests : IDisposable
     }
 
     [Fact]
+    public void Replace_renames_over_an_existing_target_and_leaves_both_alone_when_it_cannot()
+    {
+        var a = Path.Combine(_dir, "a.cbz");
+        var b = Path.Combine(_dir, "b.cbz");
+        File.WriteAllText(a, "a");
+        File.WriteAllText(b, "b");
+
+        Assert.Equal(MoveResult.Failed, SameVolumeMove.Replace(a, Path.Combine(_dir, "missing", "b.cbz")).Result);
+        Assert.Equal("a", File.ReadAllText(a));
+
+        Assert.Equal(MoveResult.Moved, SameVolumeMove.Replace(a, b).Result);
+        Assert.False(File.Exists(a));
+        Assert.Equal("a", File.ReadAllText(b));
+    }
+
+    [Fact]
     public void Moves_and_refuses_to_replace_an_existing_target()
     {
         var a = Path.Combine(_dir, "a.cbz");

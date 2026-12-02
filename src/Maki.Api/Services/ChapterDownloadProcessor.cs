@@ -66,7 +66,7 @@ public class ChapterDownloadProcessor(
     internal Func<string, string, bool> Hardlink { get; init; } = FileLinker.TryHardlink;
 
     /// <summary>Puts an upgrade's packaged copy over the file it replaces.</summary>
-    internal Action<string, string> MoveOver { get; init; } = (from, to) => File.Move(from, to, overwrite: true);
+    internal Action<string, string> MoveOver { get; init; } = UpgradeTrash.ReplaceFile;
 
     internal Func<string, long?> FreeSpace { get; init; } = DiskSpace.AvailableFor;
 
@@ -1023,7 +1023,8 @@ public class ChapterDownloadProcessor(
 
         // Until the history row below names the trash copy, the purge's orphan sweep must not read it as old.
         using var keptAside = UpgradeTrash.KeepWhileSwapping(trashPath);
-        if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashBytes, tmpCbz) is { } failure)
+        if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashRelative, trashBytes, tmpCbz,
+                chapter, series.Id) is { } failure)
         {
             TryDeleteFile(tmpCbz);
             await FailAsync(item, failure, ct);
@@ -1125,12 +1126,19 @@ public class ChapterDownloadProcessor(
     /// swap does: a hardlink into the trash (a copy where the probe found no hardlinks that hold up), then a
     /// rename over the original, so the library path holds a whole archive at every step. Moving the original
     /// out first left it only in the trash, with no history row, whenever the move in and the move back
-    /// both failed. Null when the swap is done; otherwise the failure key, with the library file as it was
-    /// and the trash copy gone.
+    /// both failed. Null when the swap is done; otherwise the failure key. On failure the trash copy goes only
+    /// when the library file is verifiably the original still; otherwise it is put back from the trash, and
+    /// when that fails too it stays there and an admin is told where.
     /// </summary>
-    private async Task<string?> SwapUpgradeAsync(
-        int itemId, string rootPath, string finalPath, string trashPath, long bytes, string tmpCbz)
+    private async Task<string?> SwapUpgradeAsync(int itemId, string rootPath, string finalPath, string trashPath,
+        string trashRelative, long bytes, string tmpCbz, Chapter chapter, int seriesId)
     {
+        if (StampOf(tmpCbz) is not { } packaged)
+        {
+            logger.LogWarning("Could not upgrade queue item {Id}: the packaged copy {Path} is gone", itemId, tmpCbz);
+            return "error.download.upgradeMoveFailed";
+        }
+
         var hardlinks = UpgradeTrash.HardlinksHoldUpCached(rootPath, Hardlink, logger);
         if (!hardlinks && FreeSpace(rootPath) is { } free && free < bytes + PageConversionWorker.DiskReserveBytes)
         {
@@ -1140,6 +1148,7 @@ public class ChapterDownloadProcessor(
             return DownloadFailureReason.Disk;
         }
 
+        var original = StampOf(finalPath);
         try
         {
             if (!hardlinks || !Hardlink(finalPath, trashPath))
@@ -1156,46 +1165,97 @@ public class ChapterDownloadProcessor(
             return "error.download.upgradeMoveFailed";
         }
 
+        // A rename keeps the file's length and write time, so the packaged copy's stamp at the library path,
+        // with the copy itself gone, is what a move that reported a failure but happened looks like.
+        if (await MoveOverAsync(tmpCbz, finalPath, () => !SameVolumeMove.Occupied(tmpCbz) && StampOf(finalPath) == packaged))
+        {
+            // The purge ages trash by its write time. Stamped only now: before the rename it was the library file's too.
+            try
+            {
+                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trashPath);
+            }
+
+            return null;
+        }
+
+        if (original is not null && StampOf(finalPath) == original)
+        {
+            logger.LogWarning("Could not place upgraded {Path}; the original stays", finalPath);
+            TryDeleteFile(trashPath);
+            return "error.download.upgradeMoveFailed";
+        }
+
+        // Changed or gone, though the copy did not land: put the original back from the trash.
+        logger.LogError("Placing upgraded {Path} failed and left it changed; putting the original back from {Trash}",
+            finalPath, trashPath);
+        if (await MoveOverAsync(trashPath, finalPath, () => SameVolumeMove.Landed(trashPath, finalPath)))
+        {
+            return "error.download.upgradeMoveFailed";
+        }
+
+        logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trashPath, finalPath);
+        inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
+            Key: InboxEventTypes.UpgradeRestoreFailedKey,
+            Params: InboxMessage.Args(new
+            {
+                chapter = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? chapter.Title,
+                trashPath = trashRelative,
+            }),
+            Level: NotificationLevel.Error,
+            SeriesId: seriesId,
+            ChapterId: chapter.Id,
+            Url: $"/series/{seriesId}"), InboxAudience.Admins);
+        return "error.download.upgradeMoveFailed";
+    }
+
+    /// <summary>
+    /// <see cref="MoveOver"/>, retried on <see cref="UpgradeTrash.MoveBackoff"/> since the reader or Kavita may
+    /// hold the file for a moment. A failure for which <paramref name="landed"/> holds counts as done (an NFS
+    /// retransmit). Never the item's token: a cancel here would leave the trash copy with no history row.
+    /// </summary>
+    private async Task<bool> MoveOverAsync(string from, string to, Func<bool> landed)
+    {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                MoveOver(tmpCbz, finalPath);
-                break;
+                MoveOver(from, to);
+                return true;
             }
-            // A share can report a failure for a rename that happened (an NFS retransmit).
-            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && SameVolumeMove.Landed(tmpCbz, finalPath))
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && landed())
             {
-                logger.LogDebug(ex, "Replacing {Path} reported a failure but the upgraded copy is in place", finalPath);
-                break;
+                logger.LogDebug(ex, "Replacing {Path} reported a failure but {From} is in place", to, from);
+                return true;
             }
-            // The reader or Kavita may hold the file for a moment.
             catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < UpgradeTrash.MoveBackoff.Length)
             {
-                logger.LogDebug(ex, "Replacing {Path} failed, trying again", finalPath);
+                logger.LogDebug(ex, "Replacing {Path} failed, trying again", to);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                logger.LogWarning(ex, "Could not place upgraded {Path}; the original stays", finalPath);
-                TryDeleteFile(trashPath);
-                return "error.download.upgradeMoveFailed";
+                logger.LogWarning(ex, "Could not replace {Path} with {From}", to, from);
+                return false;
             }
 
-            // Not the item's token: a cancel here would leave the trash copy behind with no history row.
             await Task.Delay(UpgradeTrash.MoveBackoff[attempt], CancellationToken.None);
         }
+    }
 
-        // The purge ages trash by its write time. Stamped only now: before the rename it was the library file's too.
+    private static (long Length, DateTime Written)? StampOf(string path)
+    {
         try
         {
-            File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+            var info = new FileInfo(path);
+            return info.Exists ? (info.Length, info.LastWriteTimeUtc) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trashPath);
+            return null;
         }
-
-        return null;
     }
 
     /// <summary>

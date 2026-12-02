@@ -27,6 +27,7 @@ public static class SameVolumeMove
     private const int ErrorNotSameDevice = 17;
     private const int ErrorFileExists = 80;
     private const int ErrorAlreadyExists = 183;
+    private const uint MoveFileReplaceExisting = 0x1;
     private const uint MoveFileWriteThrough = 0x8;
 
     // Linux errno values.
@@ -52,6 +53,38 @@ public static class SameVolumeMove
             return OperatingSystem.IsWindows()
                 ? MoveWindows(source, target)
                 : MoveUnix(source, target, allowLinkFallback);
+        }
+        catch (DllNotFoundException ex)
+        {
+            return new MoveOutcome(MoveResult.Failed, ex);
+        }
+    }
+
+    /// <summary>
+    /// A rename that replaces <paramref name="target"/> and never copies: across volumes it answers
+    /// <see cref="MoveResult.CrossVolume"/> with both files untouched. <see cref="File.Move(string, string, bool)"/>
+    /// would copy over the target in place there, leaving it truncated if the copy fails.
+    /// </summary>
+    public static MoveOutcome Replace(string source, string target)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                if (MoveFileEx(Extended(source), Extended(target), MoveFileReplaceExisting | MoveFileWriteThrough))
+                {
+                    return new MoveOutcome(MoveResult.Moved);
+                }
+
+                var code = Marshal.GetLastPInvokeError();
+                return code == ErrorNotSameDevice
+                    ? new MoveOutcome(MoveResult.CrossVolume)
+                    : new MoveOutcome(MoveResult.Failed, new Win32Exception(code));
+            }
+
+            return rename(source, target) == 0
+                ? new MoveOutcome(MoveResult.Moved)
+                : FromErrno(Marshal.GetLastPInvokeError(), "rename");
         }
         catch (DllNotFoundException ex)
         {

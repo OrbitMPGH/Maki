@@ -67,7 +67,7 @@ public class PageConversionService(
 
     internal Func<string, string, bool> Hardlink { get; init; } = FileLinker.TryHardlink;
 
-    internal Action<string, string> MoveOver { get; init; } = (from, to) => File.Move(from, to, overwrite: true);
+    internal Action<string, string> MoveOver { get; init; } = UpgradeTrash.ReplaceFile;
 
     internal Func<string, long?> FreeSpace { get; init; } = DiskSpace.AvailableFor;
 

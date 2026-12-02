@@ -84,7 +84,7 @@ public sealed partial class PageConversionTests : IDisposable
             _world.Settings, NullLogger<PageConversionService>.Instance)
         {
             Hardlink = hardlink ?? FileLinker.TryHardlink,
-            MoveOver = moveOver ?? ((from, to) => File.Move(from, to, overwrite: true)),
+            MoveOver = moveOver ?? UpgradeTrash.ReplaceFile,
             Converter = converter ?? ArchivePageConverter.ConvertAsync,
             FreeSpace = freeSpace ?? DiskSpace.AvailableFor,
             CopiesSource = copiesSource ?? OperatingSystem.IsWindows(),
