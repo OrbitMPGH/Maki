@@ -19,13 +19,16 @@ public sealed record LogEntry(
 /// <para>
 /// Process-wide rather than per logger, so the events written before <c>config.json</c> was read
 /// (the bootstrap logger) are still there after <see cref="MakiLogging.Configure"/> rebuilds the
-/// pipeline. Bounded in count and in exception length so a burst of failures cannot grow it.
+/// pipeline. Bounded in count, in each exception's length, and in the exception text held in
+/// total, so a burst of failures cannot grow it. Over the total, the oldest entries lose their
+/// exception first and keep their message; the log files still hold it.
 /// </para>
 /// </summary>
-public sealed class LogBuffer : ILogEventSink
+public sealed class LogBuffer(int exceptionBudget = LogBuffer.ExceptionBudget) : ILogEventSink
 {
     public const int Capacity = 3000;
-    private const int MaxExceptionChars = 16_000;
+    internal const int MaxExceptionChars = 16_000;
+    internal const int ExceptionBudget = 1_000_000;
 
     private static readonly MessageTemplateTextFormatter MessageFormatter = new("{Message:lj}", CultureInfo.InvariantCulture);
 
@@ -34,6 +37,8 @@ public sealed class LogBuffer : ILogEventSink
     private long nextId = 1;
     private int start;
     private int count;
+    private long exceptionChars;
+    private long strippedThroughId;
 
     public static LogBuffer Shared { get; } = new();
 
@@ -53,6 +58,7 @@ public sealed class LogBuffer : ILogEventSink
         lock (gate)
         {
             var entry = new LogEntry(nextId++, logEvent.Timestamp, LevelCode(logEvent.Level), component, writer.ToString(), exception);
+            exceptionChars += exception?.Length ?? 0;
             if (count < Capacity)
             {
                 ring[(start + count) % Capacity] = entry;
@@ -60,8 +66,44 @@ public sealed class LogBuffer : ILogEventSink
             }
             else
             {
+                exceptionChars -= ring[start].Exception?.Length ?? 0;
                 ring[start] = entry;
                 start = (start + 1) % Capacity;
+            }
+
+            StripOldestExceptions();
+        }
+    }
+
+    /// <summary>The exception text the buffer holds now, in characters.</summary>
+    internal long ExceptionChars
+    {
+        get
+        {
+            lock (gate)
+            {
+                return exceptionChars;
+            }
+        }
+    }
+
+    private void StripOldestExceptions()
+    {
+        if (exceptionChars <= exceptionBudget)
+        {
+            return;
+        }
+
+        var firstId = ring[start].Id;
+        for (var i = (int)Math.Max(0, strippedThroughId - firstId + 1); i < count - 1 && exceptionChars > exceptionBudget; i++)
+        {
+            var index = (start + i) % Capacity;
+            var entry = ring[index];
+            strippedThroughId = entry.Id;
+            if (entry.Exception is { } text)
+            {
+                exceptionChars -= text.Length;
+                ring[index] = entry with { Exception = null };
             }
         }
     }

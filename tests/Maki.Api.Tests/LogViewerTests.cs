@@ -112,6 +112,48 @@ public class LogViewerTests : IDisposable
         Assert.Equal(2, buffer.After(latest - 2).Entries.Count);
     }
 
+    private static LogEvent Failure(string text, int traceChars)
+    {
+        var template = new MessageTemplateParser().Parse(text);
+        return new LogEvent(DateTimeOffset.Now, LogEventLevel.Error, new BigTraceException(traceChars), template,
+            [new LogEventProperty("Component", new ScalarValue("Test"))]);
+    }
+
+    private sealed class BigTraceException(int chars) : Exception("boom")
+    {
+        public override string ToString() => new('x', chars);
+    }
+
+    [Fact]
+    public void Buffer_drops_the_oldest_stack_traces_first_once_over_its_budget()
+    {
+        var buffer = new LogBuffer(exceptionBudget: 25_000);
+        for (var i = 0; i < 5; i++)
+        {
+            buffer.Emit(Failure($"failure {i}", 10_000));
+        }
+
+        var (all, _) = buffer.After(0);
+        Assert.Equal(["failure 0", "failure 1", "failure 2", "failure 3", "failure 4"], all.Select(e => e.Message));
+        Assert.Equal([false, false, false, true, true], all.Select(e => e.Exception is not null));
+        Assert.Equal(20_000, buffer.ExceptionChars);
+    }
+
+    [Fact]
+    public void Buffer_still_cuts_each_stack_trace_and_counts_what_the_ring_lets_go()
+    {
+        var buffer = new LogBuffer();
+        buffer.Emit(Failure("huge", 50_000));
+        Assert.Equal(16_000, buffer.After(0).Entries[0].Exception!.Length);
+
+        for (var i = 0; i < LogBuffer.Capacity; i++)
+        {
+            buffer.Emit(Event($"line {i}"));
+        }
+
+        Assert.Equal(0, buffer.ExceptionChars);
+    }
+
     private LogsController Controller(LogBuffer buffer)
     {
         var paths = new AppPaths(dir);
