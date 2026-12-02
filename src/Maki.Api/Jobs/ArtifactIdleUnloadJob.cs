@@ -87,6 +87,7 @@ public class ArtifactIdleUnloadJob(
         // Not an artifact, but the same kind of leftover: chapter lists the scout and measure
         // passes fetched, kept past their five-minute life until the cache filled up.
         chapterLists.DropExpired();
+        TorrentUpgradeService.DropExpiredVolumeMaps(DateTimeOffset.UtcNow);
 
         // EF Core's compiled queries left unused past their window (EfQueryCache). The background
         // jobs query every 15 s, so this is swept on every tick rather than when the app is idle.
