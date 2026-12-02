@@ -203,6 +203,108 @@ public class EaseTableParityTests : IDisposable
         Assert.Equal(0.1f, reloaded.WeightOf(1, 10));
     }
 
+    /// <summary>A snapshot in the current layout with every column given, valid or not.</summary>
+    private static void SaveColumns(string path, string key, long[] seeds, int[] offsets, long[] items,
+        ushort[]? narrow, int[]? wide, float[] weights) =>
+        SnapshotFile.Save(path, 0x3245534145434B4D, key, writer =>
+        {
+            SnapshotFile.WriteArray<long>(writer, seeds);
+            SnapshotFile.WriteArray<int>(writer, offsets);
+            SnapshotFile.WriteArray<long>(writer, items);
+            writer.Write(narrow is not null);
+            if (narrow is not null)
+            {
+                SnapshotFile.WriteArray<ushort>(writer, narrow);
+            }
+            else
+            {
+                SnapshotFile.WriteArray<int>(writer, wide!);
+            }
+
+            SnapshotFile.WriteArray<float>(writer, weights);
+            writer.Write(0L);
+            writer.Write(false);
+        });
+
+    public static TheoryData<string> Corruptions => new()
+    {
+        "valid", "valid-wide", "target-past-items", "wide-target-past-items", "wide-target-negative",
+        "items-not-ascending", "seeds-not-ascending", "targets-not-ascending", "offsets-go-back", "first-offset-not-zero"
+    };
+
+    [Theory]
+    [MemberData(nameof(Corruptions))]
+    public void A_snapshot_whose_indices_do_not_check_out_reads_as_none(string corruption)
+    {
+        long[] seeds = corruption == "seeds-not-ascending" ? [2, 1] : [1, 2];
+        int[] offsets = corruption switch
+        {
+            "offsets-go-back" => [0, 4, 3],
+            "first-offset-not-zero" => [1, 2, 3],
+            _ => [0, 2, 3],
+        };
+        long[] items = corruption == "items-not-ascending" ? [11, 10] : [10, 11];
+        ushort[] narrow = corruption switch
+        {
+            "target-past-items" => [0, 2, 0],
+            "targets-not-ascending" => [1, 0, 0],
+            _ => [0, 1, 0],
+        };
+        int[]? wide = corruption switch
+        {
+            "valid-wide" => [0, 1, 0],
+            "wide-target-past-items" => [0, 2, 0],
+            "wide-target-negative" => [0, -1, 0],
+            _ => null,
+        };
+        var path = Path.Combine(_dir, corruption + ".weights");
+        SaveColumns(path, "k", seeds, offsets, items, wide is null ? narrow : null, wide, [0.4f, -0.2f, 0.1f]);
+
+        var read = SnapshotFile.Load(path, 0x3245534145434B4D, "k", EaseTable.ReadFrom);
+
+        if (corruption.StartsWith("valid", StringComparison.Ordinal))
+        {
+            Assert.NotNull(read);
+            Assert.Equal(-0.2f, read.WeightOf(0, 11));
+        }
+        else
+        {
+            Assert.Null(read);
+        }
+    }
+
+    [Fact]
+    public async Task A_corrupt_snapshot_under_the_right_key_is_rebuilt_from_the_database()
+    {
+        var path = Path.Combine(_dir, "ease-table.db");
+        using (var conn = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE weight (seed_id INTEGER, item_id INTEGER, weight REAL, PRIMARY KEY (seed_id, item_id)) WITHOUT ROWID;
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO weight VALUES (1, 10, 0.4), (1, 11, -0.2), (2, 10, 0.1);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        SqliteConnection.ClearAllPools();
+        var file = new FileInfo(path);
+        var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
+        SaveColumns(Path.ChangeExtension(path, ".weights"), key, [1, 2], [0, 2, 3], [10, 11], [0, 9, 0], null,
+            [0.4f, -0.2f, 0.1f]);
+
+        var logger = new RecordingLogger();
+        var cache = new EaseCache(new EaseOptions(path), logger);
+        var table = (await cache.GetAsync())!;
+        await cache.SnapshotSavedForTest;
+
+        Assert.DoesNotContain(logger.Messages, m => m.Contains("from its snapshot"));
+        Assert.Equal(-0.2f, table.WeightOf(0, 11));
+        Assert.Equal(0.1f, table.WeightOf(1, 10));
+    }
+
     private static void AssertSame(LegacyTable legacy, EaseTable table)
     {
         Assert.Equal(legacy.Count, table.Count);

@@ -206,12 +206,51 @@ public sealed class ReaderCohortIndex
         var consistent = globalCompletions.Length == rows && globalRaters.Length == rows && globalMean.Length == rows
             && offsets.Length == rows + 1 && offsets[rows] == entries
             && entryCompletions.Length == entries && entryRaters.Length == entries && entryMean.Length == entries
-            && cohortReaders.Length <= byte.MaxValue;
+            && cohortReaders.Length <= byte.MaxValue
+            && Valid(ids.Span, offsets.Span, entryCohort.Span, cohortReaders.Length);
         return consistent
             ? new ReaderCohortIndex(
                 ids, globalCompletions, globalRaters, globalMean, offsets, entryCohort, entryCompletions,
                 entryRaters, entryMean, cohortReaders, completionP99,
                 hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null)
             : null;
+    }
+
+    /// <summary>
+    /// What lookups search and index by: ids strictly ascending, offsets starting at 0 and never going
+    /// back, and every entry's cohort one that <see cref="CohortReaders"/> has.
+    /// </summary>
+    private static bool Valid(ReadOnlySpan<long> ids, ReadOnlySpan<int> offsets, ReadOnlySpan<byte> cohorts, int cohortCount)
+    {
+        for (var i = 1; i < ids.Length; i++)
+        {
+            if (ids[i] <= ids[i - 1])
+            {
+                return false;
+            }
+        }
+
+        if (offsets[0] != 0)
+        {
+            return false;
+        }
+
+        for (var i = 1; i < offsets.Length; i++)
+        {
+            if (offsets[i] < offsets[i - 1])
+            {
+                return false;
+            }
+        }
+
+        foreach (var cohort in cohorts)
+        {
+            if (cohort >= cohortCount)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

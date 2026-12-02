@@ -107,6 +107,81 @@ public class ReaderCohortSnapshotTests : IDisposable
         Assert.False(File.Exists(cache.SnapshotPath));
     }
 
+    private const ulong Magic = 0x315452484F434B4D;
+
+    /// <summary>A two-series, two-cohort snapshot in the current layout, valid or not.</summary>
+    private static void SaveColumns(string path, string key, long[] ids, int[] offsets, byte[] cohorts) =>
+        SnapshotFile.Save(path, Magic, key, writer =>
+        {
+            SnapshotFile.WriteArray<long>(writer, ids);
+            SnapshotFile.WriteArray<int>(writer, [4, 2]);
+            SnapshotFile.WriteArray<int>(writer, [3, 1]);
+            SnapshotFile.WriteArray<float>(writer, [70f, 0f]);
+            SnapshotFile.WriteArray<int>(writer, offsets);
+            SnapshotFile.WriteArray<byte>(writer, cohorts);
+            SnapshotFile.WriteArray<int>(writer, [2, 1]);
+            SnapshotFile.WriteArray<int>(writer, [1, 1]);
+            SnapshotFile.WriteArray<float>(writer, [65f, 0f]);
+            SnapshotFile.WriteArray<int>(writer, [10, 20]);
+            writer.Write(4);
+            writer.Write(0L);
+            writer.Write(false);
+        });
+
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("ids-not-ascending")]
+    [InlineData("offsets-go-back")]
+    [InlineData("first-offset-not-zero")]
+    [InlineData("cohort-past-the-cohorts")]
+    public void A_snapshot_whose_indices_do_not_check_out_reads_as_none(string corruption)
+    {
+        long[] ids = corruption == "ids-not-ascending" ? [9, 5] : [5, 9];
+        int[] offsets = corruption switch
+        {
+            "offsets-go-back" => [0, 3, 2],
+            "first-offset-not-zero" => [1, 1, 2],
+            _ => [0, 1, 2],
+        };
+        byte[] cohorts = corruption == "cohort-past-the-cohorts" ? [0, 2] : [0, 1];
+        var path = Path.Combine(_dir, corruption + ".cohorts");
+        SaveColumns(path, "k", ids, offsets, cohorts);
+
+        var read = SnapshotFile.Load(path, Magic, "k", ReaderCohortIndex.ReadFrom);
+
+        if (corruption == "valid")
+        {
+            Assert.NotNull(read);
+            Assert.True(read.TryGetSlot(9, out var slot));
+            Assert.Equal([new CohortEntry(1, 1, 1, null)], read.EntriesAt(slot));
+        }
+        else
+        {
+            Assert.Null(read);
+        }
+    }
+
+    [Fact]
+    public async Task A_corrupt_snapshot_under_the_right_key_is_rebuilt_from_the_database()
+    {
+        Write();
+        var file = new FileInfo(DbPath);
+        var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
+        var first = Cache();
+        var expected = ReaderCohortFixture.Describe((await first.GetAsync())!);
+        await first.SnapshotSavedForTest;
+        SaveColumns(first.SnapshotPath, key, [5, 9], [0, 1, 2], [0, 200]);
+
+        var logger = new RecordingLogger();
+        var rebuilt = Cache(logger);
+        var loaded = (await rebuilt.GetAsync())!;
+        await rebuilt.SnapshotSavedForTest;
+
+        Assert.DoesNotContain(logger.Messages, m => m.Contains("from their snapshot"));
+        Assert.False(loaded.IsMapped);
+        Assert.Equal(expected, ReaderCohortFixture.Describe(loaded));
+    }
+
     private ReaderCohortCache Cache(RecordingLogger? logger = null) =>
         new(new ReaderCohortOptions(DbPath, _dir),
             (ILogger<ReaderCohortCache>?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ReaderCohortCache>.Instance);

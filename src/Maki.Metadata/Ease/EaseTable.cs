@@ -380,11 +380,66 @@ public sealed class EaseTable
             && (!isNarrow || items.Length <= NarrowLimit)
             && (seeds.Length == 0
                 ? offsets.Length <= 1 && weights.Length == 0
-                : offsets.Length == seeds.Length + 1 && offsets[^1] == weights.Length);
+                : offsets.Length == seeds.Length + 1 && offsets[^1] == weights.Length)
+            && Ascending(seeds.Span) && Ascending(items.Span)
+            && (seeds.Length == 0 || (isNarrow
+                ? SlicesInRange(offsets.Span, narrow.Span, items.Length)
+                : SlicesInRange(offsets.Span, wide.Span, items.Length)));
         return consistent
             ? new EaseTable(
                 seeds, offsets, items, isNarrow, narrow, wide, weights,
                 hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null)
             : null;
+    }
+
+    private static bool Ascending(ReadOnlySpan<long> ids)
+    {
+        for (var i = 1; i < ids.Length; i++)
+        {
+            if (ids[i] <= ids[i - 1])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Offsets start at 0 and never go back, and every seed's target indices point into the items in
+    /// strictly ascending order, which is what <see cref="TargetsAt"/> and <see cref="WeightOf"/>
+    /// index and search by.
+    /// </summary>
+    private static bool SlicesInRange<T>(ReadOnlySpan<int> offsets, ReadOnlySpan<T> targets, int items)
+        where T : unmanaged, System.Numerics.IBinaryInteger<T>
+    {
+        if (offsets[0] != 0)
+        {
+            return false;
+        }
+
+        for (var seed = 1; seed < offsets.Length; seed++)
+        {
+            var start = offsets[seed - 1];
+            var end = offsets[seed];
+            if (end < start)
+            {
+                return false;
+            }
+
+            var previous = -1;
+            for (var i = start; i < end; i++)
+            {
+                var target = int.CreateTruncating(targets[i]);
+                if (target <= previous || target >= items)
+                {
+                    return false;
+                }
+
+                previous = target;
+            }
+        }
+
+        return true;
     }
 }
