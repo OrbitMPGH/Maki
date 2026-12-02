@@ -429,7 +429,7 @@ export const UpgradeScanSkipReadChapters: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Scanned/ })).toBeVisible())
     await openRow(canvas, userEvent, /^Read chapters/)
     await userEvent.click(await canvas.findByRole('radio', { name: /^Skipped/ }))
-    await userEvent.click(canvas.getByRole('button', { name: /^Back/ }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Back/ }))
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Skipped/ })).toBeVisible())
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onReadChaptersSave).toHaveBeenCalledWith(expect.objectContaining({ unreadOnly: true })))

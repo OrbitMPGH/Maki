@@ -840,7 +840,7 @@ public class TorrentUpgradeService(
             .Include(c => c.ChapterFile)
             .ToListAsync(ct);
         var removing = await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct);
-        var read = await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct);
+        var read = chapters.Count == 0 ? [] : await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct);
         if (chapters.Any(c => TorrentUpgradeRules.StateOf(evaluator, c, c.ChapterFile, volume,
                 removing.ContainsKey(c.Id) || read.Contains(c.Id)) == ChapterSpanState.Upgrade))
         {
