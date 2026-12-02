@@ -347,6 +347,69 @@ public class WatermarkTests
         }
     }
 
+    private static byte[] Columns(byte[] rgb, int left, int right)
+    {
+        var o = new byte[(right - left) * PageHeight * 3];
+        for (var y = 0; y < PageHeight; y++)
+        {
+            Array.Copy(rgb, (y * PageWidth + left) * 3, o, y * (right - left) * 3, (right - left) * 3);
+        }
+
+        return o;
+    }
+
+    [Theory]
+    [InlineData(StampX)]
+    [InlineData(0)]
+    [InlineData(PageWidth - StampW)]
+    public void The_finder_finds_the_same_hits_in_its_columns_as_on_the_whole_page(int left)
+    {
+        var train = Pages(51 + left, 42, left: left);
+        var t = WatermarkLearner.Fit(train.Select(m => m.Page), Assert.Single(WatermarkLearner.Discover(train.Select(m => m.Page)))).Template;
+        Assert.NotNull(t);
+        var finder = new WatermarkFinder(t!);
+        var (l, r) = finder.ColumnsRead;
+        Assert.Equal(left == 0 ? 0 : l, l);
+        Assert.Equal(left == PageWidth - StampW ? PageWidth : r, r);
+
+        var pages = Pages(53 + left, 14, left: left).Concat(Pages(55 + left, 7, stamped: false, left: left)).ToList();
+        var hits = 0;
+        foreach (var m in pages)
+        {
+            var whole = finder.Find(m.Page.Rgb, PageWidth, PageHeight);
+            hits += whole.Count;
+            Assert.Equal(whole, finder.Find(Columns(m.Page.Rgb, l, r), PageWidth, PageHeight, l, r - l));
+
+            // A union with another finder's columns is wider; that changes nothing either.
+            int wl = Math.Max(0, l - 37), wr = Math.Min(PageWidth, r + 11);
+            Assert.Equal(whole, finder.Find(Columns(m.Page.Rgb, wl, wr), PageWidth, PageHeight, wl, wr - wl));
+        }
+
+        Assert.True(hits >= 12, $"{hits} hits");
+        Assert.Throws<ArgumentException>(() => finder.Find(Columns(pages[0].Page.Rgb, l + 1, r), PageWidth, PageHeight, l + 1, r - l - 1));
+    }
+
+    [Fact]
+    public void Decoding_columns_gives_the_whole_decodes_pixels()
+    {
+        var rgb = Pages(61, 1)[0].Page.Rgb;
+        var raster = new Raster(PageWidth, PageHeight, 3);
+        rgb.CopyTo(raster.Pixels, 0);
+        foreach (var bytes in new[] { raster.EncodeWebp(85), raster.EncodeJpeg(88), raster.EncodePng() })
+        {
+            var whole = Raster.Decode(bytes, 3);
+            foreach (var (left, right) in new[] { (0, 9), (541, 741), (PageWidth - 200, PageWidth), (-5, PageWidth + 5) })
+            {
+                var (columns, x, width, height) = Raster.DecodeColumns(bytes, left, right);
+                Assert.Equal((PageWidth, PageHeight), (width, height));
+                Assert.Equal(Math.Max(0, left), x);
+                Assert.Equal(Columns(whole.Pixels, x, Math.Min(PageWidth, right)), columns!.Pixels);
+            }
+
+            Assert.Null(Raster.DecodeColumns(bytes, PageWidth, PageWidth + 4).Columns);
+        }
+    }
+
     [Fact]
     public void A_box_running_off_the_page_is_cut_to_it()
     {

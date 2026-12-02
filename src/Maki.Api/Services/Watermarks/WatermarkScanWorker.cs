@@ -619,30 +619,58 @@ public sealed class WatermarkScanWorker(
                 continue;
             }
 
-            var found = await ImageWorkGate.RunAsync(() => Task.FromResult(Find(bytes, finders)), ImageWorkGate.Weigh(bytes), ct);
+            var found = await ImageWorkGate.RunAsync(() => Task.FromResult(Find(bytes, shape.Width, finders)), ImageWorkGate.Weigh(bytes), ct);
             hits.AddRange(found.Select(h => (i, h)));
         }
 
         return hits;
     }
 
-    private static List<WatermarkPages.Hit> Find(byte[] bytes, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders)
+    /// <summary>
+    /// The stamps on one page. Only the columns this width's finders read are decoded into memory, so a
+    /// tall strip costs its stamp column, not the whole page; the hits are the same as on the whole page.
+    /// </summary>
+    internal static List<WatermarkPages.Hit> Find(
+        byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders)
     {
         var hits = new List<WatermarkPages.Hit>();
-        if (Decode(bytes) is not { } r)
+        var fitting = finders.Where(f => f.Template.PageWidth == width).ToList();
+        if (fitting.Count == 0
+            || DecodeColumns(bytes, fitting.Min(f => f.Finder.ColumnsRead.Left), fitting.Max(f => f.Finder.ColumnsRead.Right)) is not { } page)
         {
             return hits;
         }
 
-        foreach (var (id, t, finder) in finders)
+        var (r, x, w, h) = page;
+
+        foreach (var (id, t, finder) in fitting)
         {
-            foreach (var h in finder.Find(r.Pixels, r.Width, r.Height))
+            foreach (var hit in finder.Find(r.Pixels, w, h, x, r.Width))
             {
-                hits.Add(new WatermarkPages.Hit(id, h.X - t.Mark.X, h.Y - t.Mark.Y));
+                hits.Add(new WatermarkPages.Hit(id, hit.X - t.Mark.X, hit.Y - t.Mark.Y));
             }
         }
 
         return hits;
+    }
+
+    /// <summary>Columns of a page, with the whole page's size, or null where <see cref="Decode"/> gives no page.</summary>
+    private static (Raster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right)
+    {
+        try
+        {
+            if (ImageCodec.DetectFormat(bytes) is null or ImageFormat.Jxl)
+            {
+                return null;
+            }
+
+            var (columns, x, width, height) = Raster.DecodeColumns(bytes, left, right);
+            return columns is null || width < 300 || height < 64 ? null : (columns, x, width, height);
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     private static Raster? Decode(byte[] bytes)

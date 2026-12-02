@@ -359,6 +359,39 @@ public class WatermarkPagesTests : IDisposable
         }
     }
 
+    [Fact]
+    public void The_scan_finds_on_the_stamp_columns_what_it_finds_on_the_whole_page()
+    {
+        var random = new Random(5);
+        var pages = Enumerable.Range(0, 48).Select(n => StampedPage(random, n, n % 6 != 5, out _)).ToList();
+        var decoded = pages.Select(b => Raster.Decode(b, 3)).ToList();
+        var learner = decoded.Select((r, n) => new WatermarkPage(n / 6, r.Pixels, r.Width, r.Height)).ToList();
+        var learned = WatermarkLearner.Fit(learner, WatermarkLearner.Discover(learner)[0]).Template!;
+        var small = Template();
+        var elsewhere = new WatermarkTemplate
+        {
+            Width = small.Width, Height = small.Height, PageWidth = PageW, Left = 100, Mark = small.Mark,
+            AY = small.AY, DY = small.DY, DU = small.DU, DV = small.DV, Noise = small.Noise, Support = small.Support,
+        };
+        var finders = new[] { (1, learned), (2, elsewhere), (3, small) }
+            .Select(f => (f.Item1, f.Item2, new WatermarkFinder(f.Item2)))
+            .ToList();
+
+        var found = 0;
+        for (var n = 0; n < pages.Count; n++)
+        {
+            var whole = decoded[n];
+            var expected = finders
+                .SelectMany(f => f.Item3.Find(whole.Pixels, whole.Width, whole.Height)
+                    .Select(h => new WatermarkPages.Hit(f.Item1, h.X - f.Item2.Mark.X, h.Y - f.Item2.Mark.Y)))
+                .ToList();
+            found += expected.Count;
+            Assert.Equal(expected, WatermarkScanWorker.Find(pages[n], PageW, finders));
+        }
+
+        Assert.True(found >= 36, $"found {found}");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
