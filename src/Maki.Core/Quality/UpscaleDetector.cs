@@ -113,6 +113,7 @@ public static class UpscaleDetector
             return null;
         }
 
+        var floats = Floats;
         float[]? tile = null;
         try
         {
@@ -122,7 +123,7 @@ public static class UpscaleDetector
                 try
                 {
                     using var loaded = ImageCodec.Load(page, failOn: Enums.FailOn.None);
-                    (tile, size) = BusiestTile(loaded);
+                    (tile, size) = BusiestTile(loaded, floats);
                 }
                 catch (VipsException)
                 {
@@ -134,16 +135,39 @@ public static class UpscaleDetector
         }
         finally
         {
-            if (tile is not null) ArrayPool<float>.Shared.Return(tile);
+            if (tile is not null) floats.Return(tile);
         }
     }
 
+    private static volatile ArrayPool<float> _floats = NewFloats();
+    private static volatile ArrayPool<double> _doubles = NewDoubles();
+
+    private static ArrayPool<float> Floats => _floats;
+
+    private static ArrayPool<double> Doubles => _doubles;
+
+    private static ArrayPool<float> NewFloats() => ArrayPool<float>.Create(TileSize * TileSize, 2);
+
+    private static ArrayPool<double> NewDoubles() => ArrayPool<double>.Create(TileSize * TileSize, 4);
+
     /// <summary>
-    /// The square tile with the most luma variance among a 3 x 3 grid over the page, in a pooled buffer
-    /// (return it to <see cref="ArrayPool{T}.Shared"/>) as floats with the mean removed. Null when every
-    /// tile is flat. Each tile's spread is measured by libvips, so only the chosen one is copied out.
+    /// Replaces the tile and FFT pools so their buffers (about 5 MB on the large object heap once a
+    /// check has run) are freed on the next collect. Called when a measure run ends; a check still
+    /// running returns its buffers to the pool it rented them from.
     /// </summary>
-    private static (float[]? Tile, int Size) BusiestTile(VipsImage loaded)
+    public static void ResetPools()
+    {
+        _floats = NewFloats();
+        _doubles = NewDoubles();
+    }
+
+    /// <summary>
+    /// The square tile with the most luma variance among a 3 x 3 grid over the page, in a buffer rented
+    /// from <paramref name="floats"/> as floats with the mean removed. Null when every tile is flat. The
+    /// luma pipeline is point operations over the decoded page, so each probe computes only its own tile
+    /// and the whole luma plane is never copied; only the chosen tile is materialised.
+    /// </summary>
+    private static unsafe (float[]? Tile, int Size) BusiestTile(VipsImage loaded, ArrayPool<float> floats)
     {
         var size = TileSize;
         while (size > Math.Min(loaded.Width, loaded.Height)) size /= 2;
@@ -152,8 +176,7 @@ public static class UpscaleDetector
         using var flat = loaded.HasAlpha() ? loaded.Flatten(background: [255, 255, 255]) : loaded.Copy();
         using var grey = flat.Bands >= 3 ? flat.Colourspace(Enums.Interpretation.Bw) : flat.Copy();
         using var band = grey.Bands > 1 ? grey.ExtractBand(0) : grey.Copy();
-        using var cast = band.Format == Enums.BandFormat.Uchar ? band.Copy() : band.Cast(Enums.BandFormat.Uchar);
-        using var luma = cast.CopyMemory();
+        using var luma = band.Format == Enums.BandFormat.Uchar ? band.Copy() : band.Cast(Enums.BandFormat.Uchar);
 
         (int Left, int Top)? best = null;
         var bestDeviation = MinTileDeviation;
@@ -174,21 +197,25 @@ public static class UpscaleDetector
             return (null, 0);
         }
 
-        using var chosen = luma.Crop(at.Left, at.Top, size, size);
+        using var region = luma.Crop(at.Left, at.Top, size, size);
+        using var chosen = region.CopyMemory();
         var mean = chosen.Avg();
         var count = size * size;
-        var bytes = ArrayPool<byte>.Shared.Rent(count);
-        var tile = ArrayPool<float>.Shared.Rent(count);
+        var tile = floats.Rent(count);
         var pixels = chosen.WriteToMemory(out var length);
         try
         {
-            System.Runtime.InteropServices.Marshal.Copy(pixels, bytes, 0, (int)Math.Min((ulong)count, length));
-            for (var i = 0; i < count; i++) tile[i] = (float)(bytes[i] - mean);
+            var bytes = new ReadOnlySpan<byte>((void*)pixels, (int)Math.Min((ulong)count, length));
+            for (var i = 0; i < bytes.Length; i++) tile[i] = (float)(bytes[i] - mean);
+        }
+        catch
+        {
+            floats.Return(tile);
+            throw;
         }
         finally
         {
             global::NetVips.NetVips.Free(pixels);
-            ArrayPool<byte>.Shared.Return(bytes);
         }
 
         return (tile, size);
@@ -197,16 +224,17 @@ public static class UpscaleDetector
     /// <summary>Mean FFT magnitude per integer radius, of the Hann-windowed tile. The two grids are pooled.</summary>
     internal static double[] RadialSpectrum(float[] tile, int n)
     {
-        var re = ArrayPool<double>.Shared.Rent(n * n);
-        var im = ArrayPool<double>.Shared.Rent(n * n);
+        var doubles = Doubles;
+        var re = doubles.Rent(n * n);
+        var im = doubles.Rent(n * n);
         try
         {
             return RadialSpectrum(tile, n, re, im);
         }
         finally
         {
-            ArrayPool<double>.Shared.Return(re);
-            ArrayPool<double>.Shared.Return(im);
+            doubles.Return(re);
+            doubles.Return(im);
         }
     }
 
