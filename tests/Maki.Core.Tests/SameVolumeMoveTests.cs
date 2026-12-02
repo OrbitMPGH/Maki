@@ -36,6 +36,20 @@ public sealed class SameVolumeMoveTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_source_unlink_takes_the_target_back_only_while_the_source_is_still_there()
+    {
+        var removed = new List<string>();
+
+        var landed = SameVolumeMove.AfterFailedUnlink("from", "to", 5, _ => false, removed.Add);
+        Assert.Equal(MoveResult.Moved, landed.Result);
+        Assert.Empty(removed);
+
+        var failed = SameVolumeMove.AfterFailedUnlink("from", "to", 5, path => path == "from", removed.Add);
+        Assert.Equal(MoveResult.Failed, failed.Result);
+        Assert.Equal(["to"], removed);
+    }
+
+    [Fact]
     public void Moves_and_refuses_to_replace_an_existing_target()
     {
         var a = Path.Combine(_dir, "a.cbz");

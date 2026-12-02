@@ -195,13 +195,29 @@ public static class SameVolumeMove
             }
 
             var unlinkErrno = Marshal.GetLastPInvokeError();
-            unlink(target);
-            return FromErrno(unlinkErrno, "unlink");
+            return AfterFailedUnlink(source, target, unlinkErrno, Occupied, path => unlink(path));
         }
         catch (EntryPointNotFoundException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The source's unlink reported a failure after the link was made. A remote filesystem can report one for
+    /// an unlink that happened (a lost acknowledgement): with the source gone the target is the only name left
+    /// and the move has landed. Only while the source is still there is the target link taken back.
+    /// </summary>
+    internal static MoveOutcome AfterFailedUnlink(
+        string source, string target, int errno, Func<string, bool> occupied, Action<string> removeTarget)
+    {
+        if (!occupied(source))
+        {
+            return new MoveOutcome(MoveResult.Moved);
+        }
+
+        removeTarget(target);
+        return FromErrno(errno, "unlink");
     }
 
     private static MoveOutcome CheckThenRename(string source, string target)
