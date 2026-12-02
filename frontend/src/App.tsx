@@ -15,7 +15,7 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
 } from './lib/icons'
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   useHealth,
@@ -33,12 +33,13 @@ import { OfflineBanner } from './components/OfflineBanner'
 import { OfflineSync } from './pwa/OfflineSync'
 import { SetupAccountPage } from './pages/SetupAccountPage'
 import MetadataGatePage from './pages/MetadataGatePage'
-import { CommandPaletteModal, CommandPaletteTrigger } from './components/CommandPalette'
+import { CommandPaletteTrigger } from './components/CommandPaletteTrigger'
+import { loadCommandPalette } from './components/commandPaletteChunk'
+import { LazyOverlay } from './components/LazyOverlay'
 import { IconBrandMark } from './components/IconBrandMark'
 import { NotificationBell } from './components/NotificationBell'
 import { ActivityButton } from './components/ActivityButton'
 import MetadataDumpProgress from './components/MetadataDumpProgress'
-import SetupWizard from './components/SetupWizard'
 import SidebarFooter from './components/layout/SidebarFooter'
 import LanguageAnnouncementModal from './components/LanguageAnnouncementModal'
 import AppearanceAnnouncementModal from './components/AppearanceAnnouncementModal'
@@ -58,6 +59,7 @@ import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
+import { useShortcut } from './lib/shortcuts'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
 // in the initial bundle. Stats in particular pulls @mantine/charts and recharts, and Settings and
@@ -76,6 +78,9 @@ const SettingsPage = lazyRoute(() => import('./pages/SettingsPage'))
 const HealthPage = lazyRoute(() => import('./pages/HealthPage'))
 const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'))
 const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'))
+
+const CommandPaletteModal = lazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
+const SetupWizard = lazy(() => import('./components/SetupWizard'))
 
 const NAV_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -432,6 +437,10 @@ function AppShellRoutes() {
   const healthIssues = health?.length ?? 0
   const healthTone = health?.some((h) => h.severity === 'error') ? 'danger' : 'warn'
   const [paletteOpened, { open: openPalette, close: closePalette }] = useDisclosure(false)
+  useShortcut('app.search', openPalette, { inFields: true })
+  // Latched like the wizard's own open state, so a language pick's cache clear can't unmount it.
+  const [wizardWanted, setWizardWanted] = useState(false)
+  if (isAdmin && setup?.completed === false && !wizardWanted) setWizardWanted(true)
   const pageName = usePageName()
   const titleAway = usePageTitleAway(phone, location.pathname)
 
@@ -714,15 +723,18 @@ function AppShellRoutes() {
         </RouteErrorBoundary>
       </AppShell.Main>
 
-      <CommandPaletteModal
-        navItems={allItems}
-        opened={paletteOpened}
-        onOpen={openPalette}
-        onClose={closePalette}
-      />
+      <LazyOverlay open={paletteOpened}>
+        {(committed) => (
+          <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} onClose={closePalette} />
+        )}
+      </LazyOverlay>
 
       {/* Opens itself off the setup flag, latched so a language pick's cache clear can't close it. */}
-      {isAdmin && <SetupWizard />}
+      {isAdmin && wizardWanted && (
+        <Suspense fallback={null}>
+          <SetupWizard />
+        </Suspense>
+      )}
       {/* Only once the instance is past first-run: the wizard owns the screen while it is up, and
           nobody being handed a brand-new Maki needs to be told what changed in it. */}
       {setup?.completed && <LanguageAnnouncementModal />}

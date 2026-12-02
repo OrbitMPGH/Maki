@@ -18,8 +18,8 @@ import { Thumb } from './ui/Thumb'
 import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
 import { MODAL_SIZE } from './ui/modalSizes'
-import { ariaKeyShortcuts, useShortcut, useShortcutBindings } from '../lib/shortcuts'
-import { useFormatCombo } from '../lib/shortcutLabels'
+import { useShortcut } from '../lib/shortcuts'
+import { CommandPaletteTrigger } from './CommandPaletteTrigger'
 
 const LIST_MAX_HEIGHT = 360
 
@@ -29,7 +29,6 @@ interface Props {
 
 interface ModalProps extends Props {
   opened: boolean
-  onOpen: () => void
   onClose: () => void
 }
 
@@ -80,48 +79,18 @@ function matchingAltTitle(label: string, others: (string | null | undefined)[], 
   )
 }
 
-/** The search pill. `icon` is the bare circle the phone's top bar has room for. */
-export function CommandPaletteTrigger({
-  onOpen,
-  variant = 'bar',
-}: {
-  onOpen: () => void
-  variant?: 'bar' | 'icon'
-}) {
-  const searchKeys = useShortcutBindings()['app.search']
-  const searchKey = searchKeys[0]
-  const formatCombo = useFormatCombo()
-  return (
-    <button
-      type="button"
-      className={
-        variant === 'icon'
-          ? 'command-palette-trigger command-palette-trigger-icon'
-          : 'command-palette-trigger'
-      }
-      onClick={onOpen}
-      aria-keyshortcuts={searchKeys.length > 0 ? ariaKeyShortcuts(searchKeys) : undefined}
-    >
-      <IconSearch size={16} />
-      <span className="command-palette-trigger-label">
-        <Trans>Search</Trans>
-      </span>
-      {searchKey && <span className="command-palette-trigger-kbd">{formatCombo(searchKey, { compact: true })}</span>}
-    </button>
-  )
-}
-
 export default function CommandPalette({ navItems }: Props) {
   const [opened, { open, close }] = useDisclosure(false)
+  useShortcut('app.search', open, { inFields: true })
   return (
     <>
       <CommandPaletteTrigger onOpen={open} />
-      <CommandPaletteModal navItems={navItems} opened={opened} onOpen={open} onClose={close} />
+      <CommandPaletteModal navItems={navItems} opened={opened} onClose={close} />
     </>
   )
 }
 
-export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: close }: ModalProps) {
+export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalProps) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
   const navigate = useNavigate()
@@ -138,8 +107,6 @@ export function CommandPaletteModal({ navItems, opened, onOpen: open, onClose: c
   const listId = useId()
   const optionId = (i: number) => `${listId}-option-${i}`
   const visibleSettings = useVisibleSettingsEntries()
-
-  useShortcut('app.search', open, { inFields: true })
 
   useEffect(() => {
     if (!opened) {
