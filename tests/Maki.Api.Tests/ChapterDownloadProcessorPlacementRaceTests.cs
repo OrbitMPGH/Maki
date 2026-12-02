@@ -96,6 +96,35 @@ public class ChapterDownloadProcessorPlacementRaceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_restored_with_its_old_date_while_the_download_waited_is_kept()
+    {
+        var (chapterId, _) = _world.Chapter(1, withFile: false);
+        var itemId = Queue(chapterId);
+        var restored = Path.Combine(_world.Library, "Series", "Series 001.cbz");
+        TestQuality.WriteCbz(restored, 5, 120, 180);
+        var bytes = File.ReadAllBytes(restored);
+
+        // What a recycle-bin restore relinks: the file's own row, DateAdded from before the download was queued.
+        var outcome = await RunWhileWaitingAsync(itemId, db =>
+        {
+            var file = new ChapterFile
+            {
+                SeriesId = _world.SeriesId, RelativePath = "Series/Series 001.cbz", Size = bytes.Length,
+                DateAdded = DateTime.UtcNow.AddDays(-30)
+            };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            db.Chapters.Single(c => c.Id == chapterId).ChapterFileId = file.Id;
+        });
+
+        Assert.Equal(DownloadOutcome.Settled, outcome);
+        using var check = _world.Db.NewContext();
+        Assert.Equal(QueueStatus.Cancelled, check.DownloadQueue.Single(q => q.Id == itemId).Status);
+        Assert.Equal(bytes, File.ReadAllBytes(restored));
+        Assert.False(File.Exists(TmpPath(itemId)));
+    }
+
+    [Fact]
     public async Task A_file_deleted_on_purpose_while_the_download_waited_stays_deleted()
     {
         var (chapterId, _) = _world.Chapter(1, withFile: false);

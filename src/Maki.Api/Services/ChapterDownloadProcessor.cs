@@ -121,6 +121,11 @@ public class ChapterDownloadProcessor(
         var series = item.Series!;
         var rootFolder = series.RootFolder!;
 
+        // What the chapter held when this started. A file restored from the recycle bin or by an upgrade
+        // revert keeps its old DateAdded, so only the link itself tells it apart from the file a re-download
+        // was queued to replace.
+        var fileAtClaim = chapter.ChapterFileId;
+
         // A plain download revived after its chapter got a file, or lost one on purpose, would overwrite
         // or undo that.
         if (item.HealthOperationId == null && item.UpgradeInfoJson == null &&
@@ -400,7 +405,7 @@ public class ChapterDownloadProcessor(
             // row: a chapter deleted meanwhile took the row with it.
             await db.Entry(chapter).ReloadAsync(ct);
             var chapterGone = db.Entry(chapter).State == EntityState.Detached;
-            if (chapterGone || await FileChangedSinceAsync(chapter.Id, item.QueuedAt, ct))
+            if (chapterGone || chapter.ChapterFileId != fileAtClaim || await FileChangedSinceAsync(chapter.Id, item.QueuedAt, ct))
             {
                 await batches.DiscardAsync(series.Id, item.Id);
                 if (chapterGone)
