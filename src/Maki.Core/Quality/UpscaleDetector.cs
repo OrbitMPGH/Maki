@@ -131,13 +131,22 @@ public static class UpscaleDetector
                 }
             }
 
-            return tile is null ? null : Falloff(RadialSpectrum(tile, size), size, Upscaled);
+            if (tile is null)
+            {
+                return null;
+            }
+
+            AfterTileForTest.Value?.Invoke();
+            return Falloff(RadialSpectrum(tile, size), size, Upscaled);
         }
         finally
         {
             if (tile is not null) floats.Return(tile);
         }
     }
+
+    /// <summary>Runs between renting the tile and the FFT, on the flow that set it.</summary>
+    internal static readonly AsyncLocal<Action?> AfterTileForTest = new();
 
     private static volatile ArrayPool<float> _floats = NewFloats();
     private static volatile ArrayPool<double> _doubles = NewDoubles();

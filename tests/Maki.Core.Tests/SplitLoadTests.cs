@@ -114,6 +114,19 @@ public class SplitLoadTests
     }
 
     [Fact]
+    public void A_cut_short_jpeg_fails_inside_the_split_load_as_the_random_access_load_did()
+    {
+        var (extension, bytes) = Fixture("jpeg");
+        var cut = bytes[..(bytes.Length * 2 / 3)];
+        Assert.NotNull(ImageCodec.TryShape(cut));
+
+        Assert.Throws<VipsException>(() => Reference(cut));
+        Assert.Throws<VipsException>(() => ImageCodec.LoadForSplit(cut));
+        Assert.Throws<VipsException>(() => TallPageSplitter.Split(cut, extension, Split));
+        Assert.Null(TallPageSplitter.Preview(cut, 2500));
+    }
+
+    [Fact]
     public void The_fixtures_carry_what_they_are_named_for()
     {
         using (var cmyk = ImageCodec.Load(Fixture("cmyk").Bytes))

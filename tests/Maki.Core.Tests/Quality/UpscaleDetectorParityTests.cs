@@ -61,6 +61,18 @@ public class UpscaleDetectorParityTests
                     using var image = wide.Copy(interpretation: Enums.Interpretation.Grey16);
                     return image.PngsaveBuffer();
                 }
+            case "cmyk":
+                using (var image = Colour(1500, 2000, 10, upscaled))
+                using (var cmyk = image.IccTransform("cmyk", inputProfile: "srgb"))
+                {
+                    return cmyk.JpegsaveBuffer(q: 92);
+                }
+            case "icc":
+                using (var image = Colour(1500, 2000, 11, upscaled))
+                using (var p3 = image.IccTransform("p3", inputProfile: "srgb", depth: 8))
+                {
+                    return p3.JpegsaveBuffer(q: 92);
+                }
             case "small":
                 using (var image = Colour(700, 300, 7, upscaled)) return image.JpegsaveBuffer(q: 90);
             case "jxl":
@@ -133,7 +145,26 @@ public class UpscaleDetectorParityTests
     [InlineData("grey-up")]
     [InlineData("grey16")]
     [InlineData("small")]
+    [InlineData("cmyk")]
+    [InlineData("cmyk-up")]
+    [InlineData("icc")]
+    [InlineData("icc-up")]
     public Task The_falloff_is_bit_identical_to_the_whole_plane_copy(string fixture) => AssertParity(fixture);
+
+    [Fact]
+    public void The_cmyk_and_icc_fixtures_carry_what_they_are_named_for()
+    {
+        using (var cmyk = ImageCodec.Load(Fixture("cmyk")))
+        {
+            Assert.Equal(Enums.Interpretation.Cmyk, cmyk.Interpretation);
+            Assert.Equal(4, cmyk.Bands);
+        }
+
+        using (var icc = ImageCodec.Load(Fixture("icc")))
+        {
+            Assert.True(icc.Contains("icc-profile-data"));
+        }
+    }
 
     [JpegXlFact]
     public async Task A_jpeg_xl_page_keeps_its_falloff_bit_for_bit()
@@ -149,11 +180,24 @@ public class UpscaleDetectorParityTests
         var page = Fixture("png");
         var before = await UpscaleDetector.AnalyseAsync(page);
 
-        var running = Task.Run(() => UpscaleDetector.AnalyseAsync(page));
-        UpscaleDetector.ResetPools();
-        var during = await running;
-        UpscaleDetector.ResetPools();
+        var resets = 0;
+        UpscaleDetector.AfterTileForTest.Value = () =>
+        {
+            UpscaleDetector.ResetPools();
+            resets++;
+        };
+        double? during;
+        try
+        {
+            during = await UpscaleDetector.AnalyseAsync(page);
+        }
+        finally
+        {
+            UpscaleDetector.AfterTileForTest.Value = null;
+        }
 
+        Assert.Equal(1, resets);
+        Assert.NotNull(before);
         Assert.Equal(before, during);
         Assert.Equal(before, await UpscaleDetector.AnalyseAsync(page));
     }
