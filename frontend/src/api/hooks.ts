@@ -2611,8 +2611,8 @@ function useQueuePushed() {
 }
 
 /**
- * How often a queue list or the history polls. Idle means nothing active, failed or awaiting import,
- * since the summary leaves the last two out of `active`. With pushes live an idle queue does not
+ * How often a queue list or the history polls. Idle means nothing active, failed, awaiting import or
+ * waiting, since the summary leaves the last three out of `active`. With pushes live an idle queue does not
  * poll and a busy one polls slowly for what sends no event (bulk removes); everyone else polls at
  * 10 s while busy and 60 s while idle.
  */
@@ -2620,7 +2620,11 @@ function useQueuePollInterval(enabled: boolean): number | false {
   const { live } = useQueuePushed()
   const { data: summary } = useQueueSummary(enabled)
   const idle =
-    summary !== undefined && summary.active === 0 && summary.awaitingImport === 0 && summary.failed === 0
+    summary !== undefined &&
+    summary.active === 0 &&
+    summary.awaitingImport === 0 &&
+    summary.failed === 0 &&
+    (summary.waiting ?? 0) === 0
   if (live) return idle ? false : 120_000
   return idle ? 60_000 : 10_000
 }
