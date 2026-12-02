@@ -159,19 +159,23 @@ public class SourceMappingRemovalService(
         var finished = progress is null
             ? new Dictionary<int, double>()
             : await progress.FinishedAmongAsync(removed.Select(c => c.Id).ToList(), ct);
+        // The request decides up to here. Past this point a dropped request must not roll the sweep back after
+        // the workers were told, so the transaction runs to its end.
+        ct.ThrowIfCancellationRequested();
         IReadOnlyList<(int Id, int SeriesId)> cancelled;
-        await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
+        await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, CancellationToken.None))
         {
             // Under the write lock up to the commit, so a worker cannot claim a row between the sweep and the save.
-            cancelled = await CancelAffectedQueueItemsAsync(mapping, removed, ct);
+            cancelled = await CancelAffectedQueueItemsAsync(mapping, removed, CancellationToken.None);
             db.Chapters.RemoveRange(removed);
             db.SourceMappings.Remove(mapping);
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            await db.SaveChangesAsync(CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
         }
 
         foreach (var (id, seriesIdOfRow) in cancelled)
         {
+            queue.CancelWork(id);
             await batches.DiscardAsync(seriesIdOfRow, id);
         }
 
@@ -285,7 +289,7 @@ public class SourceMappingRemovalService(
     {
         var mappingId = mapping.Id;
         var removedIds = removedChapters.Select(c => c.Id).ToList();
-        return await QueueItemCancellation.CancelAsync(db, queue,
+        return await QueueItemCancellation.CancelAsync(db,
             q => q.SourceMappingId == mappingId ||
                  (q.ChapterId != null && removedIds.Contains(q.ChapterId.Value)),
             ct);

@@ -15,15 +15,17 @@ internal static class QueueItemCancellation
         [QueueStatus.Queued, QueueStatus.Failed, QueueStatus.RateLimited, QueueStatus.Resolving, QueueStatus.Waiting];
 
     /// <summary>
-    /// Stops the local work on every unsettled row <paramref name="scope"/> matches. Rows nothing has claimed
-    /// yet are removed; the rest are marked Cancelled and stay in history. Each row is written by a statement
-    /// conditional on the status it was read in, so run it inside the caller's transaction to commit it with
-    /// the caller's own save. The caller drops the returned rows from their download batches once committed.
+    /// Takes every unsettled row <paramref name="scope"/> matches out of play: rows nothing has claimed yet are
+    /// removed, the rest are marked Cancelled and stay in history. Run it inside the caller's write transaction
+    /// (<c>BEGIN IMMEDIATE</c>), which keeps every row in the status it is read in until the commit, so the rows
+    /// go by status class in chunked statements rather than one conditional statement per row. Once committed,
+    /// the caller stops their local work (<see cref="DownloadQueueService.CancelWork"/>) and drops them from
+    /// their download batches; cancelling inside the transaction can run a worker's continuation inline, which
+    /// would then wait on the lock this call holds.
     /// </summary>
     /// <returns>The rows this call removed or cancelled.</returns>
     public static async Task<IReadOnlyList<(int Id, int SeriesId)>> CancelAsync(
         MakiDbContext db,
-        DownloadQueueService queue,
         Expression<Func<DownloadQueueItem, bool>> scope,
         CancellationToken ct)
     {
@@ -33,16 +35,16 @@ internal static class QueueItemCancellation
             .Select(q => new { q.Id, q.SeriesId })
             .ToListAsync(ct);
 
-        var settled = new List<(int, int)>();
-        foreach (var row in active)
+        foreach (var chunk in active.Select(r => r.Id).Chunk(500))
         {
-            if (await RemoveOrCancelAsync(db, queue, row.Id, ct) is not RowCancellation.Settled)
-            {
-                settled.Add((row.Id, row.SeriesId));
-            }
+            var rows = db.DownloadQueue.Where(q => chunk.Contains(q.Id));
+            await rows.Where(q => Unclaimed.Contains(q.Status)).ExecuteDeleteAsync(ct);
+            await rows
+                .Where(q => !Unclaimed.Contains(q.Status) && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Cancelled)
+                .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct);
         }
 
-        return settled;
+        return active.Select(r => (r.Id, r.SeriesId)).ToList();
     }
 
     /// <summary>

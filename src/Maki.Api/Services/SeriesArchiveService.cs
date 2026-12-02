@@ -123,6 +123,7 @@ public class SeriesArchiveService(
 
             foreach (var (id, rowSeriesId) in await ClearQueueAndFlagAsync(series))
             {
+                queue.CancelWork(id);
                 await batches.DiscardAsync(rowSeriesId, id);
             }
 
@@ -153,7 +154,7 @@ public class SeriesArchiveService(
         // A health repair of a kept file stays allowed, and its operation only settles once its
         // rows do, so those rows are left to finish.
         var seriesId = series.Id;
-        var cancelled = await QueueItemCancellation.CancelAsync(db, queue,
+        var cancelled = await QueueItemCancellation.CancelAsync(db,
             q => q.SeriesId == seriesId && q.HealthOperationId == null, CancellationToken.None);
 
         var now = time.GetUtcNow().UtcDateTime;
