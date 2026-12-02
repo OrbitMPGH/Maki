@@ -244,8 +244,15 @@ public class ChapterFileMeasureService(
                     continue;
                 }
 
-                await WaitForQuietAsync(ct);
                 var reads = file.OriginalImageFormat is null && UpscaleDetector.Judges(file.MedianWidth);
+                if (reads)
+                {
+                    // Waiting is not checking: the budget bounds the reads, not the time other work holds them off.
+                    clock.Stop();
+                    await WaitForQuietAsync(ct);
+                    clock.Start();
+                }
+
                 bool stamped;
                 try
                 {

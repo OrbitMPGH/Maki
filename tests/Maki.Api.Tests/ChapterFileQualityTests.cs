@@ -490,6 +490,60 @@ public class ChapterFileMeasureServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_the_upscale_check_does_not_read_is_checked_while_a_build_runs()
+    {
+        var seriesId = SeedSeries();
+        var (narrow, _, _) = SeedCheckable(seriesId, "Series 001.cbz", file: f => f.MedianWidth = 1000);
+        var gate = new Maki.Api.Jobs.ArtifactBuildGate(NullLogger<Maki.Api.Jobs.ArtifactBuildGate>.Instance);
+
+        using (await gate.EnterAsync("test", CancellationToken.None))
+        using (var db = _db.NewContext())
+        {
+            var run = new ChapterFileMeasureService(db, TestQuality.Create(),
+                NullLogger<ChapterFileMeasureService>.Instance, buildGate: gate) { DelayBetweenFiles = TimeSpan.Zero }
+                .RunAsync(CancellationToken.None);
+            Assert.True(await run.WaitAsync(TimeSpan.FromSeconds(30)));
+        }
+
+        Assert.NotNull(Load(narrow).UpscaleCheckedAtUtc);
+    }
+
+    [Fact]
+    public async Task Waiting_for_a_build_does_not_count_against_the_upscale_check_budget()
+    {
+        var seriesId = SeedSeries();
+        TestQuality.WriteUpscaledCbz(Path.Combine(_root, "Series", "Series 001.cbz"), 3);
+        TestQuality.WriteUpscaledCbz(Path.Combine(_root, "Series", "Series 002.cbz"), 3);
+        var (first, _, _) = SeedCheckable(seriesId, "Series 001.cbz");
+        var (second, _, _) = SeedCheckable(seriesId, "Series 002.cbz");
+        var gate = new Maki.Api.Jobs.ArtifactBuildGate(NullLogger<Maki.Api.Jobs.ArtifactBuildGate>.Instance);
+
+        Task<bool> run;
+        using (await gate.EnterAsync("test", CancellationToken.None))
+        {
+            var db = _db.NewContext();
+            run = Task.Run(async () =>
+            {
+                using (db)
+                {
+                    return await new ChapterFileMeasureService(db, TestQuality.Create(),
+                        NullLogger<ChapterFileMeasureService>.Instance, buildGate: gate)
+                    {
+                        DelayBetweenFiles = TimeSpan.Zero,
+                        UpscaleCheckBudget = TimeSpan.FromSeconds(3)
+                    }.RunAsync(CancellationToken.None);
+                }
+            });
+            await Task.Delay(TimeSpan.FromSeconds(4));
+            Assert.Null(Load(first).UpscaleCheckedAtUtc);
+        }
+
+        Assert.True(await run.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal(UpscaleDetector.Upscaled, Load(first).UpscaleFactor);
+        Assert.Equal(UpscaleDetector.Upscaled, Load(second).UpscaleFactor);
+    }
+
+    [Fact]
     public async Task Each_file_read_leaves_the_page_cache_unless_a_reader_opened_it_recently()
     {
         var seriesId = SeedSeries();
