@@ -849,10 +849,13 @@ public static class ImageCodec
     /// A page decoded whole into memory for <see cref="TallPageSplitter"/>, orientation applied and CMYK
     /// in sRGB, or null when it is kept whole: more than 8 bits a band, over the health scan's pixel
     /// limit, or animated. Throws <see cref="VipsException"/> when it does not decode cleanly.
+    /// The page streams out of its loader into the copy (sequential access), so libvips never holds a
+    /// whole decoded raster beside it; a page with an orientation tag is loaded again for random access,
+    /// since turning it reads the rows out of order.
     /// </summary>
     internal static VipsImage? LoadForSplit(byte[] source)
     {
-        VipsImage? loaded = Load(source, failOn: Enums.FailOn.Error);
+        VipsImage? loaded = Load(source, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error);
         try
         {
             if (loaded.Format != Enums.BandFormat.Uchar ||
@@ -870,6 +873,12 @@ public static class ImageCodec
                 return decoded;
             }
 
+            if (loaded.Contains("orientation") && loaded.Get("orientation") is int orientation and >= 2 and <= 8)
+            {
+                using var random = Load(source, failOn: Enums.FailOn.Error);
+                return RotatedInMemory(random);
+            }
+
             return RotatedInMemory(loaded);
         }
         finally
@@ -884,7 +893,18 @@ public static class ImageCodec
         using var image = rotated.Interpretation == Enums.Interpretation.Cmyk
             ? rotated.Colourspace(Enums.Interpretation.Srgb)
             : rotated.Copy();
-        return image.CopyMemory();
+        var copy = image.CopyMemory();
+        if (!copy.Contains("vips-sequential"))
+        {
+            return copy;
+        }
+
+        // The copy is in memory now; the loader's sequential hint would only change how later
+        // operations cache it, so the splitter gets the same image a random-access load gave.
+        using (copy)
+        {
+            return copy.Mutate(m => m.Remove("vips-sequential"));
+        }
     }
 
     /// <summary>The standard deviation of each row's luma, alpha laid on white.</summary>
