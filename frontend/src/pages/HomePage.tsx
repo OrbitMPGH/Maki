@@ -46,7 +46,8 @@ import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
 import { reconcileLayout, sectionVisible } from '../components/layout/pageLayout'
 import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '../components/home/homeSectionDefs'
 import { useReadTracking } from '../api/reader'
-import { DiscoverDetailModal } from '../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
+import { warmDiscoverDetailModal } from '../components/discover/discoverDetailModalChunk'
 import { FollowingRail } from '../components/discover/FollowingRail'
 import { ContinueHero, ContinueHeroSkeleton, type HeroQueue } from '../components/home/ContinueHero'
 import { ContinueRail } from '../components/home/ContinueRail'
@@ -486,7 +487,13 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     )
 
   return (
-    <SurfaceFrame width="full" pageStyle="editorial">
+    <SurfaceFrame
+      width="full"
+      pageStyle="editorial"
+      onPointerOver={warmDiscoverDetailModal}
+      onFocus={warmDiscoverDetailModal}
+      onTouchStart={warmDiscoverDetailModal}
+    >
       {homeTitle}
       {visible.length === 0 && !editing ? (
         <EmptyState
@@ -515,7 +522,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
         </Group>
       )}
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'home' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}

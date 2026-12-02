@@ -2,6 +2,7 @@ import { lazy, type ComponentType } from 'react'
 
 const loaders: (() => Promise<unknown>)[] = []
 let preloading = false
+let warming = 0
 
 /**
  * `lazy`, and a place in the idle preload. A route whose chunk is still on the network when it is
@@ -17,7 +18,33 @@ export function lazyRoute<C extends ComponentType>(load: () => Promise<{ default
  * True while the idle preload is fetching. A chunk it fails to fetch (offline, say) is no stale
  * deploy, so main.tsx's reload-on-missing-chunk handler leaves it to the real navigation.
  */
-export const preloadingRoutes = () => preloading
+export const preloadingRoutes = () => preloading || warming > 0
+
+/** Whether a speculative fetch should be skipped: the browser asks to save data, or is offline. */
+export function skipSpeculativeFetch(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  return !!connection?.saveData || !navigator.onLine
+}
+
+/** Runs `run` once the browser is idle. Returns a cancel. Safari has no requestIdleCallback. */
+export function whenIdle(run: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') {
+    const handle = requestIdleCallback(run, { timeout: 3000 })
+    return () => cancelIdleCallback(handle)
+  }
+  const timer = setTimeout(run, 500)
+  return () => clearTimeout(timer)
+}
+
+/** Fetches a chunk ahead of use. A failure is left to the real import, like the idle preload's. */
+export function warmChunk(load: () => Promise<unknown>): Promise<void> {
+  warming++
+  return load()
+    .then(() => {}, () => {})
+    .finally(() => {
+      warming--
+    })
+}
 
 /**
  * Fetches the route chunks one at a time while the browser is idle. Returns a cancel. Skipped when
@@ -27,15 +54,12 @@ export function preloadRoutes(): () => void {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
   if (connection?.saveData) return () => {}
   let cancelled = false
-  // Safari has no requestIdleCallback.
-  const idle = (run: () => void) =>
-    typeof requestIdleCallback === 'function' ? requestIdleCallback(run, { timeout: 3000 }) : setTimeout(run, 500)
   const next = (i: number) => {
     if (cancelled || i >= loaders.length) {
       preloading = false
       return
     }
-    idle(() => {
+    whenIdle(() => {
       if (cancelled) return
       preloading = true
       loaders[i]()

@@ -114,7 +114,8 @@ import {
   RecommendationRow,
   type OpenItem,
 } from '../components/ui/DiscoverRail'
-import { type CatalogueSeed, NextPageSkeleton, PosterSkeletons as SharedPosterSkeletons, Results } from '../components/CatalogueBrowser'
+import { type CatalogueSeed, Results } from '../components/CatalogueBrowser'
+import { NextPageSkeleton, PosterSkeletons as SharedPosterSkeletons } from '../components/PosterSkeletons'
 import { FilterMatchCount, useTermFilters } from '../components/CatalogueRules'
 import { PresetMenu } from '../components/DiscoverPresets'
 import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
