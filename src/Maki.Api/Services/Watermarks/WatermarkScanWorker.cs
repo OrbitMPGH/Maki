@@ -18,13 +18,15 @@ namespace Maki.Api.Services.Watermarks;
 /// Per series: when it has no stamp yet, a sample of its newest files is searched for one
 /// (<see cref="WatermarkLearner"/>); a series without one is tried again once it has a few more files.
 /// Then every file without a current answer is searched, page by page, only in the narrow column a stamp
-/// sits in. It runs one page at a time and waits while anyone is served pages or the upscaler works.
+/// sits in. It runs one page at a time and waits while anyone is served pages or heavier work runs.
 /// </para>
 /// </summary>
 public sealed class WatermarkScanWorker(
     IServiceScopeFactory scopes, IAppSettings settings, WatermarkPages pages, ReaderArchiveCache archives,
     ILogger<WatermarkScanWorker> logger, Upscaling.UpscaleCache? upscaleCache = null,
-    Upscaling.UpscaleQueue? upscaleQueue = null) : BackgroundService
+    Upscaling.UpscaleQueue? upscaleQueue = null, Jobs.ArtifactBuildGate? buildGate = null,
+    Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null, PageConversionWorker? conversion = null,
+    CreditScanWorker? creditScan = null) : BackgroundService
 {
     /// <summary>Bump when learning or detection changes what they find; every series is searched again.</summary>
     public const int Version = 2;
@@ -70,7 +72,7 @@ public sealed class WatermarkScanWorker(
     /// <summary>
     /// What the scan is doing now: the series in hand, whether it is learning that series' stamps or
     /// searching its files (<c>File</c> of <c>Files</c>, both 0 while it opens them), and whether it is
-    /// waiting for readers or the upscaler to go quiet. The last series stays until the next one is
+    /// waiting for readers or heavier work to go quiet. The last series stays until the next one is
     /// picked, so nothing blinks between them. <c>Idle</c>: nothing can be picked now; files left are
     /// in a series tried again later.
     /// </summary>
@@ -721,9 +723,23 @@ public sealed class WatermarkScanWorker(
         }
     }
 
+    internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
+        Jobs.BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(Jobs.BrowserIdleShutdownJob.IdleMinutesVariable));
+
     /// <summary>
-    /// Waits while a reader is being served pages or the upscaler works, so decodes never stack on them.
-    /// Turning the switch off ends the pass here. <paramref name="beforeWait"/> runs before it waits.
+    /// Whether to hold: a reader was served a page lately, or heavier work runs (an artifact build, a
+    /// headless browser, page conversion, upscaling or the credit scan), the same signals the credit
+    /// scan waits for, so decodes never stack on them.
+    /// </summary>
+    private bool Busy =>
+        archives.SinceLastServed < ReadingQuiet || buildGate is { IsIdle: false } ||
+        (browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0) || conversion?.Working is not null ||
+        upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true } ||
+        creditScan?.Current.Working is not null;
+
+    /// <summary>
+    /// Waits while <see cref="Busy"/>, polling so that turning the switch off ends the pass here even
+    /// during a long build. <paramref name="beforeWait"/> runs before it waits.
     /// </summary>
     private async Task QuietAsync(CancellationToken ct, Action? beforeWait = null)
     {
@@ -734,7 +750,7 @@ public sealed class WatermarkScanWorker(
                 throw new ScanStoppedException();
             }
 
-            if (archives.SinceLastServed >= ReadingQuiet && upscaleQueue is not ({ HasForegroundWork: true } or { IsWorking: true }))
+            if (!Busy)
             {
                 SetCurrent(c => c.Holding ? c with { Holding = false } : c);
                 return;

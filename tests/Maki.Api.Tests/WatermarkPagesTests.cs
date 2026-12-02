@@ -311,7 +311,8 @@ public class WatermarkPagesTests : IDisposable
         return (series.Id, root, files);
     }
 
-    private WatermarkScanWorker Worker(ReaderArchiveCache archives, Action<string>? dropCache = null)
+    private WatermarkScanWorker Worker(
+        ReaderArchiveCache archives, Action<string>? dropCache = null, Maki.Api.Jobs.ArtifactBuildGate? buildGate = null)
     {
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         services.AddScoped(_ => _db.NewContext());
@@ -320,11 +321,50 @@ public class WatermarkPagesTests : IDisposable
         var scopes = services.BuildServiceProvider().GetRequiredService<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
         var settings = new FakeAppSettings();
         return new WatermarkScanWorker(scopes, settings, new WatermarkPages(scopes, settings, NullLogger<WatermarkPages>.Instance),
-            archives, NullLogger<WatermarkScanWorker>.Instance)
+            archives, NullLogger<WatermarkScanWorker>.Instance, buildGate: buildGate)
         {
             QuietPoll = TimeSpan.FromMilliseconds(25),
             DropCache = dropCache ?? (_ => { }),
         };
+    }
+
+    [Fact]
+    public async Task A_pass_holds_while_an_artifact_build_runs_and_reads_nothing()
+    {
+        var (seriesId, root, _) = Library(chapters: 2, pagesEach: 6);
+        try
+        {
+            var gate = new Maki.Api.Jobs.ArtifactBuildGate(NullLogger<Maki.Api.Jobs.ArtifactBuildGate>.Instance);
+            var lease = await gate.EnterAsync("test", default);
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), buildGate: gate);
+            await worker.SetEnabledAsync(true, default);
+            var scan = worker.ScanSeriesAsync(seriesId, default);
+
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (!worker.Current.Holding && DateTime.UtcNow < until)
+            {
+                await Task.Delay(25);
+            }
+
+            Assert.True(worker.Current.Holding);
+            await Task.Delay(300);
+            Assert.True(worker.Current.Holding);
+            Assert.False(scan.IsCompleted);
+            using (var db = _db.NewContext())
+            {
+                Assert.Empty(db.WatermarkLearnings.Where(l => l.SeriesId == seriesId).ToList());
+                Assert.Empty(db.WatermarkScans.Where(r => r.SeriesId == seriesId).ToList());
+            }
+
+            // Turning the switch off ends the pass even while the build still holds the gate.
+            await worker.SetEnabledAsync(false, default);
+            await scan.WaitAsync(TimeSpan.FromSeconds(30));
+            lease.Dispose();
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Fact]
