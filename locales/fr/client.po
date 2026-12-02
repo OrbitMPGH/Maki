@@ -166,10 +166,21 @@ msgstr "{0, plural, one {# chapitre retiré} many {# chapitres retirés} other {
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, one {# chapitre sélectionné} many {# chapitres sélectionnés} other {# chapitres sélectionnés}}"
 
+#. placeholder {0}: taken.machine
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+msgstr ""
+
+#. placeholder {0}: taken.incomplete
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+msgstr ""
+
 #. placeholder {0}: Math.round(row.value)
 #. placeholder {0}: chapters.length
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -201,6 +212,11 @@ msgstr "{0, plural, one {# jour} many {# jours} other {# jours}}"
 #, fuzzy
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
 msgstr "{0, plural, one {# chapitre téléchargé ne figure plus dans la liste} many {# chapitres téléchargés ne figurent plus dans la liste} other {# chapitres téléchargés ne figurent plus dans la liste}}"
+
+#. placeholder {0}: taken.kept
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
+msgstr ""
 
 #. placeholder {0}: pushedTypes.length
 #: src/components/settings/NotificationPrefsSection.tsx
@@ -2291,6 +2307,7 @@ msgstr "{label} mélange les langues. Chaque chapitre qui en provient est rangé
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
@@ -4514,9 +4531,8 @@ msgid "A change reaches readers once Maki has searched its chapters again in the
 msgstr "Une modification n'atteint les lecteurs qu'une fois que Maki a de nouveau parcouru ses chapitres en arrière-plan."
 
 #: src/components/ScanlationGroupsModal.tsx
-#, fuzzy
-msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
-msgstr "Un chapitre est pris auprès du premier groupe de cette liste qui l'a publié. Si aucun ne l'a publié, c'est la publication la plus ancienne qui est retenue."
+msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -10807,6 +10823,10 @@ msgstr "Téléchargements en pause jusqu'à {time}"
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "Les téléchargements essaient d'abord la source au meilleur score. La priorité ne sert qu'à départager les égalités."
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Downloads when you finish"
 msgstr ""
@@ -12607,6 +12627,10 @@ msgstr "Flèche avant"
 #, fuzzy
 msgid "Found"
 msgstr "Trouvé"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -15104,6 +15128,10 @@ msgstr "Classement"
 msgid "Lean"
 msgstr "Tendance"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -15793,6 +15821,10 @@ msgstr "Administrateur avec le plus petit numéro"
 msgid "LTR"
 msgstr "G à D"
 
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Machine translation"
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Main"
@@ -15811,6 +15843,10 @@ msgstr "Chapitres principaux ({visibleMainCount})"
 #, fuzzy
 msgid "main (no specials)"
 msgstr "principal (sans chapitres spéciaux)"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Main group"
+msgstr ""
 
 #. Monitor mode that skips specials
 #: src/components/series/SeriesActionsMenu.tsx
@@ -17047,6 +17083,7 @@ msgid "Move {label}"
 msgstr "Déplacer {label}"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17054,6 +17091,7 @@ msgid "Move {label} down"
 msgstr "Déplacer {label} vers le bas"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17995,6 +18033,7 @@ msgstr "Aucun dossier ici."
 msgid "No goals set yet."
 msgstr "Aucun objectif défini pour l'instant."
 
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "No group"
@@ -18539,6 +18578,10 @@ msgstr "Aucun volume"
 #, fuzzy
 msgid "No volume or chapter range in the title"
 msgstr "Aucune plage de volumes ou de chapitres dans le titre"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -20319,6 +20362,10 @@ msgstr "Ou correspond à d'autres conditions"
 msgid "or paste an id or link"
 msgstr "ou collez un identifiant ou un lien"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Order"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Order changed"
@@ -21226,6 +21273,10 @@ msgid "Preferences"
 msgstr "Préférences"
 
 #: src/components/ScanlationGroupsModal.tsx
+msgid "Preferred"
+msgstr ""
+
+#: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Preferred groups"
 msgstr "Groupes préférés"
@@ -21361,16 +21412,10 @@ msgid "Prime time"
 msgstr "Heures de lecture privilégiées"
 
 #: src/components/NotificationsSection.tsx
-#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Priority"
 msgstr "Priorité"
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Priority for {sourceName}"
-msgstr "Priorité pour {sourceName}"
 
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx
@@ -22649,6 +22694,7 @@ msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Refresh"
@@ -23003,6 +23049,10 @@ msgstr "Retirer {text}"
 #, fuzzy
 msgid "Remove {title} from your shortlist"
 msgstr "Retirer {title} de votre sélection"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Remove aggregator watermarks"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -27759,6 +27809,10 @@ msgid "Taken from chapters that already carry this group."
 msgstr "Tiré des chapitres qui portent déjà ce groupe."
 
 #: src/components/ScanlationGroupsModal.tsx
+msgid "Taken now"
+msgstr ""
+
+#: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Takes effect at each series' next chapter refresh."
 msgstr "S'applique au prochain rafraîchissement des chapitres de chaque série."
@@ -28724,6 +28778,10 @@ msgstr "L'adresse du site change."
 #, fuzzy
 msgid "The smallest files. KOReader and some e-readers can't open AVIF pages."
 msgstr "Les fichiers les plus légers. KOReader et certaines liseuses ne peuvent pas ouvrir les pages AVIF."
+
+#: src/api/queue.ts
+msgid "The source answered every page it was asked for with the same error page, so it likely lists a placeholder"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -31433,6 +31491,16 @@ msgstr "Regardé dans l'anime"
 #, fuzzy
 msgid "Watching"
 msgstr "En cours"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Watermarks"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy

@@ -65,6 +65,9 @@ using Maki.Sources.MangaDenizi;
 using Maki.Sources.ComicWalker;
 using Maki.Sources.Rawkuma;
 using Maki.Sources.TeamX;
+using Maki.Sources.MangaTaro;
+using Maki.Sources.VoyceMe;
+using Maki.Sources.Tapas;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -641,6 +644,54 @@ try
         .AddHttpMessageHandler(() => new RateLimitingHandler(asuraLimiter))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 
+    // MangaTaro: WordPress with its own JSON endpoints; they answer XHR-style requests from the site.
+    var mangaTaroLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
+    builder.Services.AddHttpClient(MangaTaroSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://mangataro.org/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangataro.org");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            client.DefaultRequestHeaders.Referrer = new Uri("https://mangataro.org/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("mangataro")
+        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaTaroLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
+    // Voyce.me: official webcomics over a public Hasura GraphQL endpoint (POST only).
+    var voyceMeLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
+    builder.Services.AddHttpClient(VoyceMeSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://hasura.voyce.me/v1/graphql");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://www.voyce.me");
+            client.DefaultRequestHeaders.Referrer = new Uri("https://www.voyce.me/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("voyceme")
+        .AddHttpMessageHandler(() => new RateLimitingHandler(voyceMeLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
+    // Tapas: HTML pages plus a JSON episodes endpoint. The birth date cookies pass the age gate
+    // on mature episodes, as Webtoons' ageGatePass does. Redirects are followed by the guard hop by
+    // hop and only within tapas.io, so the cookie never leaves the site or reaches a private address.
+    var tapasLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
+    builder.Services.AddHttpClient(TapasSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://tapas.io/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.Referrer = new Uri("https://tapas.io/");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "birthDate=1990-01-01; adjustedBirthDate=1990-01-01");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("tapas", PublicAddressGuard.CreateManualRedirectHandler)
+        .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
+        .AddHttpMessageHandler(() => new SameSiteRedirectHandler())
+        .AddHttpMessageHandler(() => new RateLimitingHandler(tapasLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
     // Sen Manga — Japanese raw scans; a client-rendered SPA whose own JSON API is called directly.
     var senMangaLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
     builder.Services.AddHttpClient(SenMangaSource.HttpClientName, client =>
@@ -961,6 +1012,9 @@ try
     builder.Services.AddSingleton<ISource, ComicWalkerSource>();
     builder.Services.AddSingleton<ISource, RawkumaSource>();
     builder.Services.AddSingleton<ISource, TeamXSource>();
+    builder.Services.AddSingleton<ISource, MangaTaroSource>();
+    builder.Services.AddSingleton<ISource, VoyceMeSource>();
+    builder.Services.AddSingleton<ISource, TapasSource>();
 
     // Suwayomi: optional, inert until a URL is set. Its clients skip PublicAddressGuard because the
     // server is on the LAN; SuwayomiOriginHandler pins them to the configured origin instead, and
@@ -1153,6 +1207,10 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<PageConversionWorker>());
     builder.Services.AddSingleton<CreditScanWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<CreditScanWorker>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkPages>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkPages>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkScanWorker>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkScanWorker>());
     builder.Services.AddScoped<UpgradeEvaluationService>();
     builder.Services.AddScoped<UpgradeProfileSeeder>();
     builder.Services.AddScoped<SourceQualitySeeder>();

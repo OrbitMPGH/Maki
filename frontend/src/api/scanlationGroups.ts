@@ -11,6 +11,32 @@ export interface SeenScanlationGroup {
   name: string
   /** Chapters credited to the group, a joint release counting for each member. */
   chapters: number
+  /** The name reads as machine translation, so its uploads go after a human one. Series view only. */
+  machineTranslation?: boolean
+}
+
+/** One credit whose uploads are taken now. */
+export interface TakenScanlationGroup {
+  /** The credit as the source gives it ("A, B" for a joint release); null for uploads with no group. */
+  name: string | null
+  /** Chapters it is taken for. */
+  chapters: number
+  /** Taken for at least one chapter because a preferred group uploaded it. */
+  preferred: boolean
+  /** Taken for at least one chapter because it translated more of the series. */
+  mainGroup: boolean
+  machineTranslation: boolean
+}
+
+/** Which uploads the series' sources list now, with a count per reason. */
+export interface TakenUploads {
+  groups: TakenScanlationGroup[]
+  /** Chapters with a file that stay with the upload the file came from where the lists alone would pick another. Folds are not counted. */
+  kept: number
+  /** Chapters where an incomplete upload was passed over. */
+  incomplete: number
+  /** Chapters where a machine translation was passed over. */
+  machine: number
 }
 
 export interface GlobalScanlationGroups extends ScanlationGroupLists {
@@ -27,6 +53,7 @@ export interface SeriesScanlationGroups extends ScanlationGroupLists {
   sources: string[]
   /** Those whose listing failed just now, so their groups are missing from `seen`. */
   unreachable: string[]
+  taken: TakenUploads
 }
 
 export function useGlobalScanlationGroups(enabled: boolean) {

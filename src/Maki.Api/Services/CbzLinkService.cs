@@ -257,6 +257,8 @@ public class CbzLinkService(
             }
 
             CreditScanWorker.Signal();
+
+            Watermarks.WatermarkScanWorker.Signal();
         }
 
         return (existing, created);

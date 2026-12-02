@@ -166,10 +166,21 @@ msgstr "{0, plural, other {已移除 # 个章节}}"
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, other {# 个章节已选中}}"
 
+#. placeholder {0}: taken.machine
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+msgstr ""
+
+#. placeholder {0}: taken.incomplete
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+msgstr ""
+
 #. placeholder {0}: Math.round(row.value)
 #. placeholder {0}: chapters.length
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -201,6 +212,11 @@ msgstr "{0, plural, other {# 天}}"
 #, fuzzy
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
 msgstr "{0, plural, other {# 个已下载章节不再被列出}}"
+
+#. placeholder {0}: taken.kept
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
+msgstr ""
 
 #. placeholder {0}: pushedTypes.length
 #: src/components/settings/NotificationPrefsSection.tsx
@@ -2291,6 +2307,7 @@ msgstr "{label} 混合了多种语言。它的每一章都会归入你选择的�
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
@@ -4514,9 +4531,8 @@ msgid "A change reaches readers once Maki has searched its chapters again in the
 msgstr "Maki 在后台重新搜索章节后，读者才能看到更改。"
 
 #: src/components/ScanlationGroupsModal.tsx
-#, fuzzy
-msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
-msgstr "章节会取自列表中第一个上传过它的组。若列表中的组都没有上传，则取最早的上传版本。"
+msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -10807,6 +10823,10 @@ msgstr "下载已暂停至 {time}"
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "下载会优先尝试分数最高的来源。优先级只用于分数相同时的排序。"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Downloads when you finish"
 msgstr ""
@@ -12607,6 +12627,10 @@ msgstr "前进方向键"
 #, fuzzy
 msgid "Found"
 msgstr "已找到"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -15103,6 +15127,10 @@ msgstr "排行榜"
 msgid "Lean"
 msgstr "偏好"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr ""
+
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "Least like anything else you read"
@@ -15792,6 +15820,10 @@ msgstr "编号最小的管理员"
 msgid "LTR"
 msgstr "从左到右"
 
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Machine translation"
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Main"
@@ -15810,6 +15842,10 @@ msgstr "正篇（{visibleMainCount}）"
 #, fuzzy
 msgid "main (no specials)"
 msgstr "主要（无特殊章节）"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Main group"
+msgstr ""
 
 #. Monitor mode that skips specials
 #: src/components/series/SeriesActionsMenu.tsx
@@ -17046,6 +17082,7 @@ msgid "Move {label}"
 msgstr "移动 {label}"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17053,6 +17090,7 @@ msgid "Move {label} down"
 msgstr "将 {label} 下移"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -17994,6 +18032,7 @@ msgstr "此处没有文件夹。"
 msgid "No goals set yet."
 msgstr "尚未设置目标。"
 
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "No group"
@@ -18538,6 +18577,10 @@ msgstr "无卷"
 #, fuzzy
 msgid "No volume or chapter range in the title"
 msgstr "标题中没有卷或章节范围"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -20318,6 +20361,10 @@ msgstr "或匹配其他条件"
 msgid "or paste an id or link"
 msgstr "或粘贴 ID 或链接"
 
+#: src/components/SourceMappingsSection.tsx
+msgid "Order"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Order changed"
@@ -21225,6 +21272,10 @@ msgid "Preferences"
 msgstr "偏好设置"
 
 #: src/components/ScanlationGroupsModal.tsx
+msgid "Preferred"
+msgstr ""
+
+#: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Preferred groups"
 msgstr "优先组"
@@ -21360,16 +21411,10 @@ msgid "Prime time"
 msgstr "最佳阅读时段"
 
 #: src/components/NotificationsSection.tsx
-#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Priority"
 msgstr "优先级"
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Priority for {sourceName}"
-msgstr "{sourceName} 的优先级"
 
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx
@@ -22648,6 +22693,7 @@ msgstr ""
 
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Refresh"
@@ -23002,6 +23048,10 @@ msgstr "移除 {text}"
 #, fuzzy
 msgid "Remove {title} from your shortlist"
 msgstr "从待读清单中移除 {title}"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Remove aggregator watermarks"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -27758,6 +27808,10 @@ msgid "Taken from chapters that already carry this group."
 msgstr "取自已带有此组的章节。"
 
 #: src/components/ScanlationGroupsModal.tsx
+msgid "Taken now"
+msgstr ""
+
+#: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
 msgid "Takes effect at each series' next chapter refresh."
 msgstr "在每个系列下次刷新章节时生效。"
@@ -28723,6 +28777,10 @@ msgstr "网站地址已更改。"
 #, fuzzy
 msgid "The smallest files. KOReader and some e-readers can't open AVIF pages."
 msgstr "文件最小。KOReader 和部分电子阅读器无法打开 AVIF 页面。"
+
+#: src/api/queue.ts
+msgid "The source answered every page it was asked for with the same error page, so it likely lists a placeholder"
+msgstr ""
 
 #: src/api/queue.ts
 #, fuzzy
@@ -31432,6 +31490,16 @@ msgstr "在动画中已看过"
 #, fuzzy
 msgid "Watching"
 msgstr "观看中"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Watermarks"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy

@@ -14869,6 +14869,34 @@ tr:hover .mono-value-copy {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Manual order: a grip to drag the row, and Move up/down buttons that show on hover or focus. */
+.sources-drag-handle {
+  display: inline-flex;
+  color: var(--ink-3);
+  cursor: grab;
+}
+.sources-moves {
+  display: flex;
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease);
+}
+.sources-table tbody tr:is(:hover, :focus-within) .sources-moves {
+  opacity: 1;
+}
+@media (hover: none) {
+  .sources-moves {
+    opacity: 1;
+  }
+}
+.sources-table tr[data-dragging] > td {
+  opacity: 0.4;
+}
+.sources-table tr[data-drop='before'] > td {
+  box-shadow: inset 0 2px 0 var(--brand);
+}
+.sources-table tr[data-drop='after'] > td {
+  box-shadow: inset 0 -2px 0 var(--brand);
+}
 /* The Enabled column's header is a power glyph; it takes focus so its tooltip names the column. */
 .sources-table-icon-head {
   display: inline-flex;

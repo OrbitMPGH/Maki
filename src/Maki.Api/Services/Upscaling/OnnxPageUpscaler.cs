@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Maki.Core.Configuration;
@@ -48,8 +49,8 @@ public sealed class OnnxPageUpscaler(
     internal const string ContextCropKey = "maki.context_crop";
 
     /// <summary>
-    /// What the host workers of a GPU page may hold in tile buffers. A 256 px tile's input, output and
-    /// scratch are about 5 MB for a 2x model and about 18 MB for Real-ESRGAN's 4x output.
+    /// What the host workers of a GPU page may hold in tile buffers. At a 280 px context a worker holds
+    /// about 0.8 MB for Maki 2x and 4.7 MB for Real-ESRGAN's 4x output and its halving.
     /// </summary>
     internal const long GpuHostBudgetBytes = 40L << 20;
 
@@ -390,11 +391,14 @@ public sealed class OnnxPageUpscaler(
         UpscaleRun run, CancellationToken ct)
     {
         UpscaledImage encoded;
+        var clock = Stopwatch.StartNew();
         await using (ct.Register(() => page.Fail(new OperationCanceledException(ct))))
         {
             try
             {
                 encoded = await page.Encoded;
+                logger.LogDebug("Finished a {Width}x{Height} streamed JPEG XL page {Ms} ms after its tiles", source.Width * info.OutputScale,
+                    source.Height * info.OutputScale, clock.ElapsedMilliseconds);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -423,6 +427,7 @@ public sealed class OnnxPageUpscaler(
             // page's first strip never gets in first: its encode then starts after this one, as when every encode ran
             // in its page's finish, and its tiles carry on meanwhile.
             await _encoderSlot.WaitAsync(ct);
+            var clock = Stopwatch.StartNew();
             try
             {
                 var outputWeight = ImageWorkGate.Weigh(stitched.Width, stitched.Height);
@@ -440,6 +445,8 @@ public sealed class OnnxPageUpscaler(
                     () => Task.FromResult(ImageCodec.EncodeUpscaled(stitched.Buffer, stitched.ByteLength, stitched.Width, stitched.Height, grey, jpegXl,
                         encodeThreads)),
                     outputWeight, ct);
+                logger.LogDebug("Finished a {Width}x{Height} upscaled page as {Extension} in {Ms} ms on {Threads} encode threads",
+                    stitched.Width, stitched.Height, encoded.Extension, clock.ElapsedMilliseconds, encodeThreads);
                 return UpscaleResult.Ready(encoded);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -656,9 +663,11 @@ public sealed class OnnxPageUpscaler(
     {
         // Set when OpenVINO may not be entered for this page at all; nothing was loaded or stitched yet then.
         EngineChoice? instead = null;
+        string? gpuFailed = null;
         while (true)
         {
             var choice = instead ?? ChooseEngine?.Invoke(info) ?? engines?.Choose(info, threads, cpuEngine, gpu) ?? EngineChoice.OnnxRuntime;
+            var declined = choice.Kind == UpscaleEngineKind.OpenVinoGpu ? null : gpu?.Declined ?? gpuFailed;
             if (choice.Kind == UpscaleEngineKind.OpenVinoGpu)
             {
                 // A GPU failure reruns the page on the next engine, never on the GPU again.
@@ -698,11 +707,16 @@ public sealed class OnnxPageUpscaler(
                 try
                 {
                     Started(run, choice, source, chosen);
-                    inferred = RunTiles(loaded, source, info, threads, output, bands, run, ct);
+                    inferred = RunTiles(loaded, source, info, threads, output, bands, run, declined, ct);
                     return;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && EngineFailed(info, choice, ex, loaded))
                 {
+                    if (choice.Kind == UpscaleEngineKind.OpenVinoGpu)
+                    {
+                        gpuFailed = $"failed: {ex.Message}";
+                    }
+
                     if (!rerun)
                     {
                         throw new EngineFailedException(ex, choice);
@@ -751,11 +765,13 @@ public sealed class OnnxPageUpscaler(
         return true;
     }
 
+    /// <param name="declined">Why the GPU step sent the page here, for the Debug line; null when it did not.</param>
     /// <returns>Whether any tile was inferred; false when every tile was filled.</returns>
     private bool RunTiles(
         LoadedModel loaded, Raster source, UpscaleModelInfo info, int threads, IStitchTarget output, int bands, UpscaleRun run,
-        CancellationToken ct)
+        string? declined, CancellationToken ct)
     {
+        var clock = Stopwatch.StartNew();
         var choice = loaded.Choice;
         var model = loaded.Model;
         var tiles = UpscaleTiling.Plan(source.Width, source.Height,
@@ -803,7 +819,10 @@ public sealed class OnnxPageUpscaler(
         ct.ThrowIfCancellationRequested();
         var contextWidth = tiles[0].ContextWidth;
         var contextHeight = tiles[0].ContextHeight;
+        var compiles = model.Compiles;
         using var page = model.Prepare(contextWidth, contextHeight, info.ModelScale, full, ct);
+        var prepared = clock.ElapsedMilliseconds;
+        var compiled = model.Compiles != compiles;
         if (!gpu)
         {
             full = Math.Max(1, Math.Min(full, page.Concurrency));
@@ -889,6 +908,10 @@ public sealed class OnnxPageUpscaler(
             ExceptionDispatchInfo.Throw(failure);
         }
 
+        logger.LogDebug(
+            "Upscaled the tiles of a {Width}x{Height} page with {Model} on {Engine} ({Device}{Declined}): {Inferred} of {Tiles} tiles at {ContextWidth}x{ContextHeight} on {Workers} workers in {Ms} ms, {PrepareMs} ms of it readying the model{Compiled}",
+            source.Width, source.Height, info.Id, choice.Kind, choice.DeviceName, declined is null ? "" : $", GPU not used: {declined}",
+            inferred, tiles.Count, contextWidth, contextHeight, workers, clock.ElapsedMilliseconds, prepared, compiled ? " with a compile" : "");
         return true;
     }
 
@@ -927,14 +950,15 @@ public sealed class OnnxPageUpscaler(
     /// <summary>
     /// Host workers for a GPU page: each fills, reads and stitches its own tile while the device runs
     /// another, so up to 4 of them keep it fed, no more than <paramref name="threads"/> and bounded by their
-    /// buffers inside <see cref="GpuHostBudgetBytes"/>.
+    /// buffers inside <see cref="GpuHostBudgetBytes"/>. A worker holds only what <see cref="SharedTileBuffers"/>
+    /// allocates, the result's bytes and a 4x model's resized tile; the float tensors are the child's, one set per slot.
     /// </summary>
     internal static int GpuHostWorkers(int threads, UpscaleTile tile, UpscaleModelInfo info, int crop)
     {
         var input = (long)tile.ContextWidth * tile.ContextHeight * 3;
         var result = (long)(tile.ContextWidth - 2 * crop) * (tile.ContextHeight - 2 * crop) * 3 * info.ModelScale * info.ModelScale;
         var resized = info.ModelScale == info.OutputScale ? 0 : input * info.OutputScale * info.OutputScale;
-        var perWorker = input * sizeof(float) + result * (sizeof(float) + 1) + resized;
+        var perWorker = result + resized;
         return (int)Math.Min(Math.Clamp(threads, 1, 4), Math.Max(1, GpuHostBudgetBytes / perWorker));
     }
 

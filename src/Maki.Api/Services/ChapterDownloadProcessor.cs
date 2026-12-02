@@ -63,7 +63,7 @@ public class ChapterDownloadProcessor(
     public const string EarlyAccessKey = "error.download.earlyAccess";
 
     public Task<DownloadOutcome> ProcessAsync(int queueItemId, CancellationToken ct) =>
-        ProcessAsync(queueItemId, [], ct, null);
+        ProcessAsync(queueItemId, [], ct, null, null);
 
     /// <param name="triedMappingIds">
     /// Mappings this item has already 404'd on during this dispatch. The fallback below re-enters
@@ -79,8 +79,12 @@ public class ChapterDownloadProcessor(
     /// Where the item waits if it has to: the first mapping that said the chapter is early access in this
     /// dispatch, and the soonest unlock any of them gave. Set once a lock moved the item to another source.
     /// </param>
+    /// <param name="ghostDetail">
+    /// Set once a placeholder moved the item to another source: its detail, so a fallback that turns out
+    /// not to list the chapter fails with the placeholder's reason rather than hiding it.
+    /// </param>
     private async Task<DownloadOutcome> ProcessAsync(
-        int queueItemId, List<int> triedMappingIds, CancellationToken ct, EarlyAccessHold? hold)
+        int queueItemId, List<int> triedMappingIds, CancellationToken ct, EarlyAccessHold? hold, string? ghostDetail)
     {
         var item = await db.DownloadQueue
             .Include(q => q.SourceMapping)
@@ -214,9 +218,9 @@ public class ChapterDownloadProcessor(
 
             // A site that marks locked chapters in its list may still serve the chapter page, just
             // without the images, so the listing is asked first.
-            if (await sourceResolver.ListedAsLockedAsync(db, source, mapping, sourceChapterId, ct))
+            if (await sourceResolver.ListedAsLockedAsync(db, source, mapping, sourceChapterId, ct) is { } listedLock)
             {
-                throw new ChapterLockedException($"{source.DisplayName} lists this chapter as locked");
+                throw new ChapterLockedException($"{source.DisplayName} lists this chapter as locked", listedLock.UnlockAt);
             }
 
             var sourceChapter = new SourceChapter(
@@ -244,6 +248,7 @@ public class ChapterDownloadProcessor(
 
                 item.PagesTotal = pageCount;
                 await SetStatusAsync(item, QueueStatus.Downloading, ct);
+                var soleSource = !await ListedElsewhereAsync(chapter.Id, [.. triedMappingIds, mapping.Id], disabledSources, ct);
 
                 if (PageCacheManifest.Prepare(workingDir, PageCacheManifest.Key(mapping.Id,
                         parts.Count > 0 ? string.Join("+", parts.Select(p => p.SourceChapterId)) : sourceChapterId, pageCount)))
@@ -280,7 +285,7 @@ public class ChapterDownloadProcessor(
                     {
                         await BroadcastAsync(item, chapter, series, mapping.SourceName);
                     }
-                }, ct, source as IPageClientSource);
+                }, ct, source as IPageClientSource, new GhostChapterCheck(soleSource));
             }
             finally
             {
@@ -320,12 +325,19 @@ public class ChapterDownloadProcessor(
 
             var link = await db.ChapterSourceLinks
                 .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
-                .Select(l => new { l.Group, l.Url })
+                .Select(l => new { l.Group, l.Url, l.SourceChapterId })
                 .FirstOrDefaultAsync(ct);
-            var group = link?.Group ?? ChapterFileQualityService.SiteGroup(source);
+            // A row queued before a sync moved the link (or resolved with a fresher pick) downloads
+            // another upload than the link names; the file is credited to the upload it came from.
+            var otherUpload = source is IScanlationGroupSource && parts.Count == 0 &&
+                              link is not null && link.SourceChapterId != sourceChapterId;
+            var downloaded = otherUpload
+                ? await sourceResolver.ListedUploadAsync(source, mapping, sourceChapterId, ct)
+                : null;
+            var group = (otherUpload ? downloaded?.Group : link?.Group) ?? ChapterFileQualityService.SiteGroup(source);
             var userTags = await TagService.LabelsForSeriesAsync(db, series.Id, ct);
             var provenance = new ComicInfoProvenance(
-                source.DisplayName, link?.Url ?? NullIfBlank(mapping.Url),
+                source.DisplayName, (otherUpload ? downloaded?.Url : link?.Url) ?? NullIfBlank(mapping.Url),
                 QualityTierResolver.Resolve(source.Kind, null, "", false));
             var comicInfo = ComicInfoBuilder.Serialize(
                 ComicInfoBuilder.Build(series, chapter, pageFiles.Count, group, userTags, provenance,
@@ -365,7 +377,7 @@ public class ChapterDownloadProcessor(
             {
                 // Takes the series lock itself, after the archive is measured.
                 return await ApplyUpgradeAsync(item, chapter, series, rootFolder, mapping, source, sourceChapterId,
-                    tmpCbz, workingDir, ct);
+                    group, tmpCbz, workingDir, ct);
             }
 
             var queueConversion = await ConversionOnAsync(ct);
@@ -478,6 +490,11 @@ public class ChapterDownloadProcessor(
                 await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, ct: CancellationToken.None);
             }
 
+            if (downloaded is not null)
+            {
+                await FollowDownloadedUploadAsync(chapter.Id, mapping.Id, downloaded);
+            }
+
             // One save for the file row, the chapter's link and Completed, so none lands without the others.
             chapter.ChapterFile = chapterFile;
             item.Status = QueueStatus.Completed;
@@ -492,6 +509,8 @@ public class ChapterDownloadProcessor(
             }
 
             CreditScanWorker.Signal();
+
+            Watermarks.WatermarkScanWorker.Signal();
 
             await AnnounceImportAsync(item, chapter, series, rootFolder, mapping, ct);
 
@@ -526,10 +545,33 @@ public class ChapterDownloadProcessor(
             {
                 logger.LogInformation("Queue item {Id} is early access on {Locked}, trying {Source} instead",
                     item.Id, usedMapping?.SourceName ?? "?", other.SourceName);
-                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
             }
 
             await LockedAsync(item, chapter, series, hold, ct);
+            return DownloadOutcome.Settled;
+        }
+        catch (GhostChapterException ghost)
+        {
+            // Retrying the same placeholder only repeats it, so it moves on at once like a 404 does.
+            BlameSource(item, usedMapping, DownloadFailureReason.GhostChapter);
+            if (item.PreferredMappingId == null && item.HealthOperationId == null && item.UpgradeInfoJson == null &&
+                await FailOverAsync(item, chapter, usedMapping, triedMappingIds, workingDir, ct) is { } next)
+            {
+                logger.LogWarning("Queue item {Id}: {Source} serves an error page for every page ({Detail}), trying {Next} instead",
+                    item.Id, usedMapping?.SourceName ?? "?", ghost.Message, next.SourceName);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghost.Message);
+            }
+
+            logger.LogWarning("Queue item {Id}: {Source} serves an error page for every page ({Detail})",
+                item.Id, usedMapping?.SourceName ?? "?", ghost.Message);
+            if (hold is not null)
+            {
+                await LockedAsync(item, chapter, series, hold, ct);
+                return DownloadOutcome.Settled;
+            }
+
+            await FailAsync(item, DownloadFailureReason.GhostChapter, ct, detail: ghost.Message);
             return DownloadOutcome.Settled;
         }
         catch (HttpRequestException hre) when (hre.StatusCode is HttpStatusCode.NotFound)
@@ -559,7 +601,7 @@ public class ChapterDownloadProcessor(
                 return DownloadOutcome.Settled;
             }
 
-            return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+            return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
         }
         catch (ChapterRequiresPurchaseException ex)
         {
@@ -569,7 +611,7 @@ public class ChapterDownloadProcessor(
             if (item.HealthOperationId == null && item.PreferredMappingId == null && item.UpgradeInfoJson == null &&
                 await FailOverAsync(item, chapter, usedMapping, triedMappingIds, workingDir, ct) is not null)
             {
-                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
             }
 
             if (hold is not null)
@@ -585,6 +627,11 @@ public class ChapterDownloadProcessor(
         {
             logger.LogError(ex, "Download failed for queue item {Id}", item.Id);
             var (key, detail) = DownloadFailureReason.Classify(ex);
+            if (ex is ChapterUnavailableException && ghostDetail is not null)
+            {
+                (key, detail) = (DownloadFailureReason.GhostChapter, ghostDetail);
+            }
+
             if (SourceFailover.CountsAgainstSource(key))
             {
                 BlameSource(item, usedMapping, key);
@@ -598,7 +645,7 @@ public class ChapterDownloadProcessor(
                     item.Id, item.RetryCount + 1, failedOverTo.SourceName);
                 item.RetryCount++;
                 await db.SaveChangesAsync(ct);
-                return await ProcessAsync(item.Id, triedMappingIds, ct, hold);
+                return await ProcessAsync(item.Id, triedMappingIds, ct, hold, ghostDetail);
             }
 
             // The row only came here because its own source said early access, so it goes back to wait
@@ -627,6 +674,14 @@ public class ChapterDownloadProcessor(
     /// </summary>
     private async Task<bool> ConversionOnAsync(CancellationToken ct) =>
         (await PageConversionOptions.ReadAsync(db, ct)).Active is not null;
+
+    /// <summary>
+    /// Whether an enabled source this dispatch has not tried lists the chapter. A placeholder only the
+    /// current source lists is told apart on fewer pages (<see cref="GhostChapter.MinPagesSoleSource"/>).
+    /// </summary>
+    private Task<bool> ListedElsewhereAsync(int chapterId, List<int> excludedMappingIds, List<string> disabledSources, CancellationToken ct) =>
+        db.ChapterSourceLinks.AnyAsync(l => l.ChapterId == chapterId && !excludedMappingIds.Contains(l.SourceMappingId) &&
+                                            l.SourceMapping!.Enabled && !disabledSources.Contains(l.SourceMapping.SourceName), ct);
 
     /// <summary>
     /// Logs the failure against the mapping that caused it, before a failover moves the row off it.
@@ -759,7 +814,7 @@ public class ChapterDownloadProcessor(
     /// </summary>
     private async Task<DownloadOutcome> ApplyUpgradeAsync(
         DownloadQueueItem item, Chapter chapter, Series series, RootFolder rootFolder, SourceMapping mapping,
-        ISource source, string sourceChapterId, string tmpCbz, string workingDir, CancellationToken ct)
+        ISource source, string sourceChapterId, string? group, string tmpCbz, string workingDir, CancellationToken ct)
     {
         var info = UpgradeInfo.Parse(item.UpgradeInfoJson);
         if (info is null)
@@ -822,10 +877,6 @@ public class ChapterDownloadProcessor(
         await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
             measurement.PageCount, measurement.MedianWidth, measurement.MedianHeight, size, measurement.ImageFormat,
             DateTime.UtcNow, ct, upscaleFactor);
-        var group = await db.ChapterSourceLinks
-            .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
-            .Select(l => l.Group)
-            .FirstOrDefaultAsync(ct) ?? ChapterFileQualityService.SiteGroup(source);
         var fileName = Path.GetFileName(current.RelativePath);
         var tier = QualityTierResolver.Resolve(source.Kind, null, fileName, isVolume: false);
 
@@ -990,6 +1041,8 @@ public class ChapterDownloadProcessor(
         }
 
         CreditScanWorker.Signal();
+
+        Watermarks.WatermarkScanWorker.Signal();
         queue.ClearRateLimitBackoff(mapping.SourceName);
         await events.QueueUpdated(QueueItemDto.FromEntity(item, chapter, series, mapping.SourceName,
             new UpgradeHistoryState(Reverted: false, TrashAvailable: true)));
@@ -1245,6 +1298,32 @@ public class ChapterDownloadProcessor(
         {
             logger.LogDebug(ex, "Could not keep the page hashes of {Chapter}", sourceChapterId);
         }
+    }
+
+    /// <summary>
+    /// Points the chapter's link at the upload its new file came from, when that is another upload of
+    /// a multi-group source than the link names, so the link's group, address and page count describe
+    /// the file. Page hashes of the old upload go. Saved with the file. A folded link, or an upload
+    /// another chapter's link already names, is left alone.
+    /// </summary>
+    private async Task FollowDownloadedUploadAsync(int chapterId, int mappingId, SourceChapter downloaded)
+    {
+        var link = await db.ChapterSourceLinks
+            .FirstOrDefaultAsync(l => l.ChapterId == chapterId && l.SourceMappingId == mappingId, CancellationToken.None);
+        if (link is null || link.Parts is not null || link.SourceChapterId == downloaded.SourceChapterId ||
+            await db.ChapterSourceLinks.AnyAsync(o => o.SourceMappingId == mappingId &&
+                o.SourceChapterId == downloaded.SourceChapterId && o.ChapterId != chapterId, CancellationToken.None))
+        {
+            return;
+        }
+
+        link.SourceChapterId = downloaded.SourceChapterId;
+        link.Group = downloaded.Group;
+        link.Url = downloaded.Url;
+        link.ReleaseDate = downloaded.ReleaseDate;
+        link.PageCount = downloaded.PageCount;
+        link.PageHashes = null;
+        link.StripHashes = null;
     }
 
     /// <summary>The parts of a folded chapter this mapping lists it as, when that is how it is downloaded.</summary>

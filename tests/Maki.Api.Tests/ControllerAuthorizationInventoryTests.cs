@@ -205,6 +205,7 @@ public sealed class ControllerAuthorizationInventoryTests
         "ReaderController.MarkUnread",
         "ReaderController.SaveProgress",
         "ReaderController.SetChaptersState",
+        "ReaderController.SetSeriesPageWidth",
         "ReaderController.SetSeriesPrefs",
         "ReaderController.SetSeriesProfile",
         "ReaderController.SetSeriesState",

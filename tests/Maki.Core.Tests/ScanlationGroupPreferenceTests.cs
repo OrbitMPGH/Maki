@@ -71,4 +71,11 @@ public class ScanlationGroupPreferenceTests
         Assert.NotEqual(Of(preferred: ["A", "B"]).Key, Of(preferred: ["B", "A"]).Key);
         Assert.Equal(string.Empty, ScanlationGroupPreference.None.Key);
     }
+
+    [Fact]
+    public void A_name_holding_a_separator_never_shares_a_key_with_two_names()
+    {
+        Assert.NotEqual(Of(blocked: ["A|B"]).Key, Of(blocked: ["A", "B"]).Key);
+        Assert.NotEqual(Of(preferred: ["A;b:B"]).Key, Of(preferred: ["A"], blocked: ["B"]).Key);
+    }
 }

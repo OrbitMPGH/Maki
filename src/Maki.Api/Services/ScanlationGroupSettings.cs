@@ -67,4 +67,51 @@ public static class ScanlationGroupSettings
         return ScanlationGroupPreference.Combine(await GlobalAsync(settings, ct),
             ScanlationGroupPreference.Of(own?.PreferredGroups, own?.BlockedGroups));
     }
+
+    /// <summary>
+    /// The uploads the sync keeps on a mapping (<see cref="ScanlationGroupChoice.Kept"/>), for one chapter
+    /// or, with <paramref name="chapterId"/> null, all of them: a chapter with a file keeps the upload
+    /// the file came from when this mapping's source made it, else the one its link names.
+    /// </summary>
+    public static async Task<KeptUploads> KeptAsync(
+        MakiDbContext db, SourceMapping mapping, int? chapterId, CancellationToken ct)
+    {
+        var mappingId = mapping.Id;
+        var sourceName = mapping.SourceName;
+        var links = await db.ChapterSourceLinks.AsNoTracking()
+            .Where(l => l.SourceMappingId == mappingId && (chapterId == null || l.ChapterId == chapterId))
+            .Where(l => l.Parts != null || l.Chapter!.ChapterFileId != null)
+            .Select(l => new
+            {
+                l.SourceChapterId,
+                l.Parts,
+                HasFile = l.Chapter!.ChapterFileId != null,
+                FileSource = l.Chapter!.ChapterFile!.SourceName,
+                FileUpload = l.Chapter!.ChapterFile!.SourceChapterId,
+            })
+            .ToListAsync(ct);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var l in links)
+        {
+            var fileUpload = FileUpload(sourceName, l.FileSource, l.FileUpload);
+            ids.UnionWith(ScanlationGroupChoice.Kept(l.SourceChapterId, l.Parts, l.HasFile, fileUpload));
+            if (l.HasFile)
+            {
+                files.UnionWith(ScanlationGroupChoice.Kept(l.SourceChapterId, null, true, fileUpload));
+            }
+        }
+
+        return new KeptUploads(ids, files);
+    }
+
+    /// <summary>The upload a chapter's file came from, when the mapping's own source made it; null otherwise.</summary>
+    public static string? FileUpload(string mappingSource, string? fileSource, string? fileUpload) =>
+        string.Equals(fileSource, mappingSource, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(fileUpload)
+            ? fileUpload
+            : null;
 }
+
+/// <param name="Ids">Every upload kept on the mapping, fold parts included.</param>
+/// <param name="Files">Those kept because a chapter's file came from them.</param>
+public sealed record KeptUploads(IReadOnlySet<string> Ids, IReadOnlySet<string> Files);

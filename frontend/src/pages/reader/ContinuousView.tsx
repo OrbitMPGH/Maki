@@ -15,6 +15,8 @@ import { measureStrip, seekStrip } from './stripMeasure'
 import type { StripTracker } from './stripPosition'
 import { useStripGutters } from './useStripGutters'
 import { cutHeight } from './creditWindow'
+import { median } from './pageWidth'
+import { adaptiveDebug, isAdaptiveDebugEnabled } from './adaptiveDebug'
 
 const FIT_CLASS: Record<ReaderFit, string> = {
   width: 'reader-fit-width',
@@ -42,11 +44,6 @@ interface PageShape {
   width: number
   /** Height over width. */
   aspect: number
-}
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.floor(sorted.length / 2)]
 }
 
 const ENHANCE_MAX_PAGES = 32
@@ -310,6 +307,8 @@ export default function ContinuousView({
   fit,
   scale,
   maxWidth = 0,
+  pageWidth = null,
+  onPageWidth,
   tone,
   gap,
   label,
@@ -356,6 +355,10 @@ export default function ContinuousView({
   scale: number
   /** The widest Fit width and Fit screen draw a page, in CSS px; 0 is no limit. */
   maxWidth?: number
+  /** The series' page width in source pixels, which 1:1 and Fit height draw against instead of this chapter's. */
+  pageWidth?: number | null
+  /** Receives this chapter's median page width and how many pages it was taken from, as pages load. */
+  onPageWidth?: (width: number, samples: number) => void
   /** CSS filter for the page images (dim and colour), from `toneFilter`. */
   tone?: string
   gap: number
@@ -437,7 +440,7 @@ export default function ContinuousView({
     return () => scope.release()
   }, [scope, engine, urls])
   useEffect(() => () => scope.forgetPages(), [scope, urls])
-  const layout = `${fit}|${scale}|${zoom}`
+  const layout = `${fit}|${scale}|${zoom}|${pageWidth}`
   const serverOn = server !== null
   const pageEnhance = useMemo<PageEnhance | null>(
     () =>
@@ -472,6 +475,10 @@ export default function ContinuousView({
   // several widths still reads as one column; a chapter of one page size looks as it did.
   const samples = useRef<{ widths: number[]; aspects: number[] }>({ widths: [], aspects: [] })
   const [shape, setShape] = useState<PageShape | null>(null)
+  const pageWidthRef = useRef(onPageWidth)
+  pageWidthRef.current = onPageWidth
+  // 1:1 and Fit height draw at the series' page width, so a chapter at another resolution matches the rest.
+  const drawnWidth = shape ? (pageWidth ?? shape.width) : 0
 
   // Measured again whenever a page or the layout moves the strip; pages not loaded yet are counted
   // at their placeholder size, which borrows the loaded pages' shape.
@@ -493,7 +500,7 @@ export default function ContinuousView({
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [enhanceOn, urls, page, shape, fit, scale, gap, zoom])
+  }, [enhanceOn, urls, page, shape, fit, scale, gap, zoom, pageWidth])
 
   useEffect(() => {
     leaving.current = false
@@ -535,6 +542,15 @@ export default function ContinuousView({
     const element = pages.current[seekTarget.current]
     if (!element) return
     const scroller = container.current?.parentElement
+    if (isAdaptiveDebugEnabled()) {
+      adaptiveDebug.recordEvent('scrollToSeek', {
+        targetPage: seekTarget.current,
+        share: seekShare.current,
+        smooth,
+        settlingCount: settling.current.size,
+        scrollTopBefore: scroller ? Math.round(scroller.scrollTop * 10) / 10 : null,
+      })
+    }
     if (seekShare.current <= 0 || !scroller) {
       element.scrollIntoView(smooth ? { block: 'start', behavior: scrollBehavior() } : { block: 'start' })
       return
@@ -576,9 +592,19 @@ export default function ContinuousView({
       aspects.push(element.naturalHeight / element.naturalWidth)
       const next = { width: median(widths), aspect: median(aspects) }
       // Only a real change re-renders: each load of a same-sized page leaves the medians alone.
-      setShape((prev) =>
-        prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005 ? prev : next,
-      )
+      setShape((prev) => {
+        if (prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005) return prev
+        if (isAdaptiveDebugEnabled()) {
+          adaptiveDebug.recordEvent('shape-changed', {
+            page: index,
+            samples: widths.length,
+            prev: prev ? { width: prev.width, aspect: Math.round(prev.aspect * 1000) / 1000 } : null,
+            next: { width: next.width, aspect: Math.round(next.aspect * 1000) / 1000 },
+          })
+        }
+        return next
+      })
+      pageWidthRef.current?.(next.width, widths.length)
     }
     reportEnd.current()
     if (!settling.current.delete(index)) return
@@ -879,7 +905,7 @@ export default function ContinuousView({
           ...(zoom !== 1 && { transform: `scale(${zoom})`, transformOrigin: 'left top' }),
           ...(shape && {
             '--page-aspect': String(shape.aspect),
-            '--page-width': `${fit === 'original' ? (shape.width * scale) / 100 : shape.width}px`,
+            '--page-width': `${fit === 'original' ? (drawnWidth * scale) / 100 : drawnWidth}px`,
           }),
           ...(maxWidth > 0 && { '--reader-page-max': `${maxWidth}px` }),
         } as React.CSSProperties}

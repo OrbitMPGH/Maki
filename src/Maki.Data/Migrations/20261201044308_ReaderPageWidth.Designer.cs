@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Maki.Data.Migrations
 {
     [DbContext(typeof(MakiDbContext))]
-    [Migration("20261201024338_UpscaleFactor")]
-    partial class UpscaleFactor
+    [Migration("20261201044308_ReaderPageWidth")]
+    partial class ReaderPageWidth
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -407,12 +407,6 @@ namespace Maki.Data.Migrations
 
                     b.Property<bool>("Trusted")
                         .HasColumnType("INTEGER");
-
-                    b.Property<DateTime?>("UpscaleCheckedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<double?>("UpscaleFactor")
-                        .HasColumnType("REAL");
 
                     b.HasKey("Id");
 
@@ -3095,9 +3089,6 @@ namespace Maki.Data.Migrations
                     b.Property<int>("SourceMappingId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<double?>("UpscaleFactor")
-                        .HasColumnType("REAL");
-
                     b.HasKey("Id");
 
                     b.HasIndex("SeriesId");
@@ -3817,6 +3808,9 @@ namespace Maki.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("RatingPromptDismissals")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ReaderPageWidth")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ReaderPrefsJson")

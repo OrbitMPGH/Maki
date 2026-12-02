@@ -209,7 +209,7 @@ public class ChapterSyncService(
 
                 if (listing.Complete)
                 {
-                    chapterLists.Store(source, mapping.SourceSeriesId, mapping.LanguageFilter, listedChapters, groups);
+                    chapterLists.Store(source, mapping.SourceSeriesId, mapping.LanguageFilter, listing.Uploads ?? listedChapters);
                     numbersBySource[mapping.SourceName] = sourceChapters.Select(sc => sc.Number).ToList();
                 }
                 else
@@ -602,8 +602,10 @@ public class ChapterSyncService(
         if (source is IScanlationGroupSource multi)
         {
             var uploads = await multi.ListUploadsAsync(mapping.SourceSeriesId, mapping.LanguageFilter, ct);
-            return new ChapterListing(ScanlationGroupChoice.Pick(uploads, groups), Complete: true,
-                ScanlationGroupChoice.Withheld(uploads, groups));
+            // Read as the resolver reads it, so both keep the same uploads.
+            var kept = (await ScanlationGroupSettings.KeptAsync(db, mapping, null, ct)).Ids;
+            return new ChapterListing(ScanlationGroupChoice.Pick(uploads, groups, kept), Complete: true,
+                ScanlationGroupChoice.Withheld(uploads, groups), uploads);
         }
 
         if (source is INewestFirstChapterSource newest && listingSchedule is not null &&
