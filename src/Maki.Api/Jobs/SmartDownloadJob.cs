@@ -77,9 +77,16 @@ public class SmartDownloadJob(
 
         foreach (var (series, after) in dueSeries)
         {
-            var hold = await volumeFirst.CheckAsync(series.Id, ct);
-
             var chapters = await db.Chapters.AsNoTracking().Where(c => c.SeriesId == series.Id).ToListAsync(ct);
+            var ahead = Ahead(chapters, after).ToList();
+
+            // Caught up: every batch below is drawn from the missing wanted chapters past the reader,
+            // so with none there is nothing to queue and nothing else to ask the database.
+            if (!ahead.Any(Chapter.IsMissing))
+            {
+                continue;
+            }
+
             if (foldChecks.Running(series.Id) || await WaitsForMeasurementAsync(db, scout, series.Id, chapters, scoutOnMatch, ct))
             {
                 logger.LogDebug("Smart Download is waiting for the sources of series {SeriesId} to be measured or its split chapters checked", series.Id);
@@ -91,9 +98,11 @@ public class SmartDownloadJob(
                 continue;
             }
 
-            var backingOff = await BackingOffAsync(db, chapters, maxAttempts, DateTime.UtcNow, ct);
-            var walls = await WaitingOnManualRetryAsync(db, chapters, ct);
-            var missing = Chapter.NextWanted(BeforeWall(Ahead(chapters, after), walls), batchSize, backingOff);
+            var hold = await volumeFirst.CheckAsync(series.Id, ct);
+            var latest = await LatestRowsAsync(db, chapters, ct);
+            var backingOff = BackingOff(latest, maxAttempts, DateTime.UtcNow);
+            var walls = WaitingOnManualRetry(latest);
+            var missing = Chapter.NextWanted(BeforeWall(ahead, walls), batchSize, backingOff);
             if (hold.Active)
             {
                 // Smart reads in order, so a volume release covering the next chapter holds the whole batch.
@@ -200,7 +209,10 @@ public class SmartDownloadJob(
     /// </summary>
     internal static async Task<HashSet<int>> BackingOffAsync(
         MakiDbContext db, IEnumerable<Chapter> chapters, int maxAttempts, DateTime now, CancellationToken ct) =>
-        (await LatestRowsAsync(db, chapters, ct))
+        BackingOff(await LatestRowsAsync(db, chapters, ct), maxAttempts, now);
+
+    private static HashSet<int> BackingOff(List<LatestRow> latest, int maxAttempts, DateTime now) =>
+        latest
             .Where(r => r.Status == QueueStatus.Waiting ||
                         (r.Status == QueueStatus.Failed &&
                          (r.RetryCount >= maxAttempts || r.NextAttempt > now || r.WaitsOnManualRetry)))
@@ -210,7 +222,10 @@ public class SmartDownloadJob(
     /// <summary>Wanted, missing chapters whose latest row is a plain download only a manual retry may revisit.</summary>
     internal static async Task<HashSet<int>> WaitingOnManualRetryAsync(
         MakiDbContext db, IEnumerable<Chapter> chapters, CancellationToken ct) =>
-        (await LatestRowsAsync(db, chapters, ct))
+        WaitingOnManualRetry(await LatestRowsAsync(db, chapters, ct));
+
+    private static HashSet<int> WaitingOnManualRetry(List<LatestRow> latest) =>
+        latest
             .Where(r => r.Status == QueueStatus.Failed && r.WaitsOnManualRetry)
             .Select(r => r.ChapterId)
             .ToHashSet();
@@ -300,7 +315,10 @@ public class SmartDownloadJob(
     internal static IEnumerable<Chapter> Ahead(IEnumerable<Chapter> chapters, decimal? after) =>
         after is { } position ? chapters.Where(c => c.Number is null || c.Number > position) : chapters;
 
-    internal sealed record TopUp(Series Series, decimal? After);
+    /// <summary>The two columns of a Smart series the job reads.</summary>
+    internal sealed record SmartSeries(int Id, string Title);
+
+    internal sealed record TopUp(SmartSeries Series, decimal? After);
 
     /// <summary>
     /// Smart-monitored series due for a top-up, with the position the batch starts after.
@@ -320,6 +338,7 @@ public class SmartDownloadJob(
             .AsNoTracking()
             .Active()
             .Where(s => s.MonitorNewItems == NewChapterMonitorMode.Smart && s.PendingImportLink == PendingImportLink.None)
+            .Select(s => new SmartSeries(s.Id, s.Title))
             .ToListAsync(ct);
         if (smartSeries.Count == 0)
         {

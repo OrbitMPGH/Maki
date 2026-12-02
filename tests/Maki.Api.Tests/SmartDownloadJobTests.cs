@@ -161,3 +161,122 @@ public class SeriesNeedingTopUpTests : IDisposable
         Assert.DoesNotContain(id, await Due());
     }
 }
+
+/// <summary>
+/// A whole tick of <see cref="SmartDownloadJob"/>, watching which statements reach the database. A
+/// caught-up series is due every tick and should cost no more than its chapter read.
+/// </summary>
+public class SmartDownloadJobRunTests : IDisposable
+{
+    private readonly TestDb _db = new();
+
+    public void Dispose() => _db.Dispose();
+
+    private sealed class Statements : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public List<string> Seen { get; } = [];
+
+        public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)
+        {
+            Seen.Add(command.CommandText);
+            return result;
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Seen.Add(command.CommandText);
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private int SeedChapter(int seriesId, decimal number, bool onDisk)
+    {
+        using var db = _db.NewContext();
+        ChapterFile? file = null;
+        if (onDisk)
+        {
+            file = new ChapterFile { SeriesId = seriesId, RelativePath = $"ch-{number}.cbz", DateAdded = DateTime.UtcNow };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+        }
+
+        var chapter = new Chapter { SeriesId = seriesId, Number = number, Language = "en", Wanted = true, ChapterFileId = file?.Id };
+        db.Chapters.Add(chapter);
+        db.SaveChanges();
+        return chapter.Id;
+    }
+
+    private async Task<(List<string> Statements, Maki.Api.Services.SourceScoutService Scout)> RunAsync(Maki.Api.Services.SourceScoutService? scout = null)
+    {
+        var statements = new Statements();
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<Maki.Data.MakiDbContext>(_db.Options)
+            .AddInterceptors(statements)
+            .Options;
+        using var db = new Maki.Data.MakiDbContext(options);
+        var settings = new FakeAppSettings();
+        settings.Set(Maki.Core.Configuration.SettingKeys.DownloadsVolumeFirst, "true");
+        scout ??= new Maki.Api.Services.SourceScoutService(_db.ScopeFactory(), new Maki.Core.Sources.SourceRegistry([]), Sources.AllEnabled,
+            null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<Maki.Api.Services.SourceScoutService>.Instance);
+        var job = new SmartDownloadJob(
+            db, null!, null!, new Maki.Api.Services.SettingsService(_db.ScopeFactory()), scout,
+            new Maki.Api.Services.VolumeFirstGate(db, settings, new Maki.Api.Services.VolumeFirstSearches(TimeProvider.System), null!, TimeProvider.System),
+            new Maki.Api.Services.ChapterFoldChecks(_db.ScopeFactory(), Microsoft.Extensions.Logging.Abstractions.NullLogger<Maki.Api.Services.ChapterFoldChecks>.Instance),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SmartDownloadJob>.Instance);
+        await job.Execute(new TestJobContext());
+        return (statements.Seen, scout);
+    }
+
+    [Fact]
+    public async Task A_caught_up_series_reads_its_chapters_and_nothing_else()
+    {
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedChapter(id, 1m, onDisk: true);
+        SeedChapter(id, 2m, onDisk: true);
+        using (var db = _db.NewContext())
+        {
+            db.ReadingStates.Add(new ReadingState
+            {
+                UserId = 1, KavitaSeriesId = id, SeriesId = id, Title = "t", MaxChapter = 2, UpdatedAt = DateTime.UtcNow
+            });
+            db.SaveChanges();
+        }
+
+        var (caughtUp, _) = await RunAsync();
+        Assert.Contains(caughtUp, s => s.Contains("\"Chapters\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(caughtUp, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(caughtUp, s => s.Contains("\"TorrentProposals\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(caughtUp, s => s.Contains("VolumeFirstPendingAt", StringComparison.Ordinal));
+
+        // A new chapter past the reader, held by the previous batch, is looked at again.
+        var next = SeedChapter(id, 3m, onDisk: false);
+        using (var db = _db.NewContext())
+        {
+            db.DownloadQueue.Add(new DownloadQueueItem
+            {
+                SeriesId = id, ChapterId = next, Protocol = AcquisitionProtocol.Scraper, Status = QueueStatus.Queued,
+                QueuedAt = DateTime.UtcNow, Origin = DownloadOrigin.SmartDownload,
+            });
+            db.SaveChanges();
+        }
+
+        var (behind, _) = await RunAsync();
+        Assert.Contains(behind, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_new_series_with_missing_chapters_and_nothing_on_disk_still_starts_a_scout()
+    {
+        _db.SetConfig((Maki.Core.Configuration.SettingKeys.SourcesScoutOnMatch, "true"));
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+        SeedChapter(id, 1m, onDisk: false);
+
+        var (statements, scout) = await RunAsync();
+
+        Assert.NotNull(scout.Snapshot(id));
+        Assert.DoesNotContain(statements, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
+    }
+}
