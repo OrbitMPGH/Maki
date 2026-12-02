@@ -65,6 +65,7 @@ import {
   resumeOffsetOf,
   useSettledOffset,
   useStripOffset,
+  type StripAnchor,
   type StripResume,
 } from './stripPosition'
 import { usePagedGestures } from './usePagedGestures'
@@ -108,6 +109,7 @@ const STRIP_STEP_CHAIN_MS = 900
 // so a single press cannot chain into a double jump before the first scroll even starts.
 const STRIP_STEP_DEBOUNCE_MS = 90
 const STRIP_BOTTOM_EPSILON = 2
+const MAX_STRIP_HISTORY = 64
 
 /**
  * Whether the chapter at `urls` reads as a webtoon, once known; undefined while the probe runs.
@@ -988,6 +990,8 @@ export default function ReaderPage() {
   const stripStep = useRef<{
     from: number
     top: number
+    fromAnchor: StripAnchor | null
+    topAnchor: StripAnchor | null
     at: number
     max: number
     width: number
@@ -995,10 +999,16 @@ export default function ReaderPage() {
     direction: 1 | -1
     eventTimeStamp?: number
   } | null>(null)
-  const clearStripStep = useCallback(() => { stripStep.current = null }, [])
+  type StripHistoryStop = { anchor: StripAnchor | null; y: number; max: number }
+  const stripHistory = useRef<{ back: StripHistoryStop[]; forward: StripHistoryStop[] }>({ back: [], forward: [] })
+  const clearStripStep = useCallback(() => {
+    stripStep.current = null
+    stripHistory.current.back.length = 0
+    stripHistory.current.forward.length = 0
+  }, [])
   useEffect(() => {
     clearStripStep()
-  }, [clearStripStep, surface, shownUrls, seekVersion, zoom, fit, lastCut, prefs.adaptiveScroll, autoScroll, atEnd])
+  }, [clearStripStep, surface, shownUrls, seekVersion, zoom, fit, prefs.scale, prefs.pageGap, prefs.maxWidth, lastCut, prefs.adaptiveScroll, autoScroll, atEnd])
   useEffect(() => {
     if (!surface) return
     surface.addEventListener('wheel', clearStripStep, { passive: true })
@@ -1016,8 +1026,18 @@ export default function ReaderPage() {
       const max = surface.scrollHeight - height
       const now = performance.now()
       const last = stripStep.current
-      const sameLayout = Boolean(last && last.height === height && last.width === width && last.max === max)
-      const arrived = sameLayout && Math.abs(scrollTop - last!.top) <= STRIP_BOTTOM_EPSILON
+      const resolveStop = (anchor: StripAnchor | null, savedTop: number, savedMax: number): number | null => {
+        if (anchor) {
+          const resolved = stripTracker.resolveAnchor?.(anchor) ?? null
+          return resolved === null ? null : Math.max(0, Math.min(max, resolved))
+        }
+        return savedMax === max ? Math.max(0, Math.min(max, savedTop)) : null
+      }
+      const sameViewport = Boolean(last && last.height === height && last.width === width)
+      const liveLastFrom = sameViewport ? resolveStop(last!.fromAnchor, last!.from, last!.max) : null
+      const liveLastTop = sameViewport ? resolveStop(last!.topAnchor, last!.top, last!.max) : null
+      const sameLayout = sameViewport && liveLastFrom !== null && liveLastTop !== null
+      const arrived = sameLayout && Math.abs(scrollTop - liveLastTop!) <= STRIP_BOTTOM_EPSILON
       const sameEvent =
         last &&
         last.direction === direction &&
@@ -1043,9 +1063,9 @@ export default function ReaderPage() {
         return
       }
       const chained = sameLayout && now - last!.at < STRIP_STEP_CHAIN_MS &&
-        scrollTop >= Math.min(last!.from, last!.top) - STRIP_BOTTOM_EPSILON &&
-        scrollTop <= Math.max(last!.from, last!.top) + STRIP_BOTTOM_EPSILON
-      const from = chained ? last!.top : scrollTop
+        scrollTop >= Math.min(liveLastFrom!, liveLastTop!) - STRIP_BOTTOM_EPSILON &&
+        scrollTop <= Math.max(liveLastFrom!, liveLastTop!) + STRIP_BOTTOM_EPSILON
+      const from = chained ? liveLastTop! : scrollTop
       if (direction > 0 && from >= max - STRIP_BOTTOM_EPSILON) {
         clearStripStep()
         continuousPastEnd()
@@ -1056,16 +1076,44 @@ export default function ReaderPage() {
         if (manifest?.previousChapterId != null && !settling()) void goToChapter(manifest.previousChapterId, false, true)
         return
       }
+      if (!(arrived || chained)) {
+        stripHistory.current.back.length = 0
+        stripHistory.current.forward.length = 0
+      }
       const debug = isAdaptiveDebugEnabled()
       const beforeTopAnchor = debug ? anchorAtY(surface, scrollTop, first) : null
       const beforeBottomAnchor = debug ? anchorAtY(surface, scrollTop + height, first) : null
       const fallback = Math.min(max, Math.max(0, from + direction * height * STRIP_STEP_SHARE))
-      const reversing = prefs.adaptiveScroll && (arrived || chained) && (last!.top - last!.from) * direction < 0
+      let historyTarget: number | undefined
+      if (prefs.adaptiveScroll && (arrived || chained)) {
+        const popStack = direction < 0 ? stripHistory.current.back : stripHistory.current.forward
+        const entry = popStack.pop()
+        if (entry) {
+          const resolved = resolveStop(entry.anchor, entry.y, entry.max)
+          if (resolved !== null && (resolved - from) * direction > STRIP_BOTTOM_EPSILON) {
+            historyTarget = resolved
+          } else {
+            popStack.length = 0
+          }
+        }
+      }
+      const reversing = historyTarget !== undefined
       if (debug) adaptiveDebug.takeLastGutterPlan()
       const framed = reversing ? undefined : (prefs.adaptiveScroll ? stripTracker.framedTarget?.(from, direction, max) : undefined)
-      const top = reversing ? last!.from : framed ?? fallback
+      const top = historyTarget ?? framed ?? fallback
+      const fromAnchor = stripTracker.anchorAt?.(from) ?? null
+      const topAnchor = stripTracker.anchorAt?.(top) ?? null
+      if (prefs.adaptiveScroll && Math.abs(top - from) > STRIP_BOTTOM_EPSILON) {
+        const pushStack = direction > 0 ? stripHistory.current.back : stripHistory.current.forward
+        if (!reversing) {
+          const oppStack = direction > 0 ? stripHistory.current.forward : stripHistory.current.back
+          oppStack.length = 0
+        }
+        pushStack.push({ anchor: fromAnchor, y: from, max })
+        if (pushStack.length > MAX_STRIP_HISTORY) pushStack.shift()
+      }
       const behavior = scrollBehavior()
-      stripStep.current = { from, top, at: now, max, width, height, direction, eventTimeStamp: trigger.timeStamp }
+      stripStep.current = { from, top, fromAnchor, topAnchor, at: now, max, width, height, direction, eventTimeStamp: trigger.timeStamp }
       surface.scrollTo({ top, behavior })
       if (debug) {
         const gutters = adaptiveDebug.takeLastGutterPlan()

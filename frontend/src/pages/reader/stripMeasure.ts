@@ -1,6 +1,7 @@
-import type { StripPlace } from './stripPosition'
+import type { StripAnchor, StripPlace } from './stripPosition'
 
 const BOTTOM_EPSILON = 2
+const ANCHOR_HEIGHT_EPSILON = 2
 /** Pages stepped over looking for the one under the middle of the screen; it is never far from the current one. */
 const MAX_STEPS = 24
 
@@ -63,4 +64,83 @@ export function seekStrip(
   const view = scroller.getBoundingClientRect()
   const point = box.top - view.top + scroller.scrollTop + box.height * (share * count - index)
   scroller.scrollTo({ top: Math.max(0, point - scroller.clientHeight / 2) })
+}
+
+function pageMetrics(element: HTMLImageElement, origin: number) {
+  const box = element.getBoundingClientRect()
+  const clipBottom = element.parentElement?.dataset.cut
+    ? element.parentElement.getBoundingClientRect().bottom
+    : box.bottom
+  return {
+    top: box.top - origin,
+    height: box.height,
+    clipHeight: Math.max(0, Math.min(box.bottom, clipBottom) - box.top),
+  }
+}
+
+/** Pins a strip scroll position `y` to the nearest rendered page so layout changes below it do not shift it. */
+export function anchorStripAt(
+  scroller: HTMLElement,
+  pages: readonly (HTMLImageElement | null)[],
+  hintPage: number,
+  count: number,
+  y: number,
+): StripAnchor | null {
+  if (count === 0) return null
+  const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop
+  let index = Math.min(count - 1, Math.max(0, hintPage))
+  while (index < count && !pages[index]) index++
+  if (index >= count) {
+    index = Math.min(count - 1, Math.max(0, hintPage))
+    while (index >= 0 && !pages[index]) index--
+  }
+  if (index < 0) return null
+  let metrics = pageMetrics(pages[index]!, origin)
+  while (index > 0 && y < metrics.top) {
+    const prev = pages[index - 1]
+    if (!prev) break
+    const prevMetrics = pageMetrics(prev, origin)
+    if (y >= prevMetrics.top + prevMetrics.clipHeight && metrics.top - y <= y - (prevMetrics.top + prevMetrics.clipHeight)) {
+      break
+    }
+    index--
+    metrics = prevMetrics
+  }
+  while (index < count - 1 && y > metrics.top + metrics.clipHeight) {
+    const next = pages[index + 1]
+    if (!next) break
+    const nextMetrics = pageMetrics(next, origin)
+    if (y <= nextMetrics.top && y - (metrics.top + metrics.clipHeight) <= nextMetrics.top - y) {
+      break
+    }
+    index++
+    metrics = nextMetrics
+  }
+  if (metrics.height <= 0) return null
+  return {
+    page: index,
+    fraction: (y - metrics.top) / metrics.height,
+    height: metrics.height,
+    clipHeight: metrics.clipHeight,
+  }
+}
+
+/** Reprojects a saved strip anchor to a live scrollTop, or null if the anchored page itself resized. */
+export function resolveStripAnchor(
+  scroller: HTMLElement,
+  pages: readonly (HTMLImageElement | null)[],
+  anchor: StripAnchor,
+): number | null {
+  const element = pages[anchor.page]
+  if (!element) return null
+  const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop
+  const metrics = pageMetrics(element, origin)
+  if (metrics.height <= 0) return null
+  if (
+    Math.abs(metrics.height - anchor.height) > ANCHOR_HEIGHT_EPSILON ||
+    Math.abs(metrics.clipHeight - anchor.clipHeight) > ANCHOR_HEIGHT_EPSILON
+  ) {
+    return null
+  }
+  return metrics.top + anchor.fraction * metrics.height
 }

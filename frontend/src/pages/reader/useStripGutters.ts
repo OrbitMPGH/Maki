@@ -4,7 +4,7 @@ import type { StripTracker } from './stripPosition'
 import { frameStripSection, mergeStripBands, type StripBand } from './stripFraming'
 
 type Page = StripBand & { index: number; image: HTMLImageElement; height: number }
-type Sample = StripBand & { gutters: StripBand[] }
+type Sample = StripBand & { gutters: StripBand[]; cutBands: StripBand[] }
 type Tile = StripBand & { image: HTMLImageElement; chunk: number; id: string }
 
 const SAMPLE_WIDTH = 320
@@ -15,8 +15,22 @@ const MAX_CHUNKS = 96
 const WARM_CHUNKS = 24
 const MAX_NEARBY_PAGES = 24
 const LOOKAHEAD = 2.2
-const TURN_SAMPLE_LIMIT = 3
-const TURN_SAMPLE_BUDGET_MS = 12
+const TURN_SAMPLE_LIMIT = 4
+const TURN_SAMPLE_BUDGET_MS = 32
+const FLAT_ROW_VAR_MAX = 16
+const FLAT_ROW_MEAN_STEP_MAX = 16
+const FADE_ROW_D2_MAX = 20
+// Cut-cost-only bright background thresholds (never grant permission to skip unseen rows).
+const BRIGHT_GROUND_MIN = 190
+const GROUND_VAR_CAP = FLAT_ROW_VAR_MAX * 4
+const GROUND_MIN_ROW_SHARE = 0.08
+const BG_PIXEL_TOLERANCE = 55
+const BG_ROW_SHARE_MIN = 0.92
+const BG_ROW_EDGE_MAX = 55
+const BG_ROW_D2_MAX = 22
+const BOX_EDGE_MIN = 45
+const BOX_EDGE_PERSIST_ROWS = 4
+const BOX_EDGE_MIN_COL_GAP = 4
 
 function distanceTo(band: StripBand, point: number): number {
   return Math.max(0, band.top - point, point - band.bottom)
@@ -66,62 +80,179 @@ function chunks(page: Page, low: number, high: number, focus: number): number[] 
   return Array.from({ length: to - from + 1 }, (_, index) => from + index)
 }
 
-/** Finds flat bands in a bounded tile. Keep their ends in fractions of the original page. */
+function extractRuns(mask: Uint8Array, share: (row: number) => number): StripBand[] {
+  const bands: StripBand[] = []
+  let from = -1
+  for (let y = 0; y < mask.length; y++) {
+    if (mask[y] && from < 0) from = y
+    if (!mask[y] && from >= 0) {
+      if (y - from >= MIN_BAND_ROWS) bands.push({ top: share(from), bottom: share(y) })
+      from = -1
+    }
+  }
+  if (from >= 0 && mask.length - from >= MIN_BAND_ROWS) {
+    bands.push({ top: share(from), bottom: share(mask.length) })
+  }
+  return bands
+}
+
+function medianOf(values: number[]): number {
+  if (values.length === 0) return 0
+  values.sort((a, b) => a - b)
+  const mid = Math.floor(values.length / 2)
+  return values.length % 2 === 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2
+}
+
+/**
+ * Finds conservative skippable flat/fade bands (`gutters`) and permissive bright-background
+ * edge bands (`cutBands`, never used to authorize skipping unseen rows). Ends are kept in
+ * fractions of the original page.
+ */
 function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk: number): Sample | null {
   const { naturalWidth: width, naturalHeight: height } = image
   const chunkHeight = width * CHUNK_ASPECT
   const overlap = Math.ceil((SAMPLE_OVERLAP * width) / SAMPLE_WIDTH)
   const start = Math.max(0, chunk * chunkHeight - overlap)
   const end = Math.min(height, (chunk + 1) * chunkHeight + overlap)
-  canvas.width = Math.min(width, SAMPLE_WIDTH)
-  canvas.height = Math.max(1, Math.round(((end - start) * canvas.width) / width))
+  const sw = Math.min(width, SAMPLE_WIDTH)
+  const sh = Math.max(1, Math.round(((end - start) * sw) / width))
+  canvas.width = sw
+  canvas.height = sh
   const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
   if (!context) return null
   context.fillStyle = '#fff'
-  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.fillRect(0, 0, sw, sh)
   context.imageSmoothingQuality = 'high'
   let data: Uint8ClampedArray
   try {
-    context.drawImage(image, 0, start, width, end - start, 0, 0, canvas.width, canvas.height)
-    data = context.getImageData(0, 0, canvas.width, canvas.height).data
+    context.drawImage(image, 0, start, width, end - start, 0, 0, sw, sh)
+    data = context.getImageData(0, 0, sw, sh).data
   } catch {
     return null
   }
-  const gutters: StripBand[] = []
-  const share = (row: number) => (start + (row / canvas.height) * (end - start)) / height
-  let from = -1
+
+  const share = (row: number) => (start + (row / sh) * (end - start)) / height
+  const means = new Float32Array(sh * 3)
+  const maxVars = new Float32Array(sh)
+  const hmax = new Uint8Array(sh)
+  const insideBox = new Uint8Array(sh)
+  const skippable = new Uint8Array(sh)
+  const edgeRun = new Uint8Array(sw)
   const sums = [0, 0, 0]
   const squares = [0, 0, 0]
-  const lastMean = [0, 0, 0]
-  for (let y = 0; y < canvas.height; y++) {
+  const prevPixel = [0, 0, 0]
+
+  for (let y = 0; y < sh; y++) {
     sums.fill(0)
     squares.fill(0)
-    for (let x = 0; x < canvas.width; x++) {
-      const offset = (y * canvas.width + x) * 4
+    let rowMaxEdge = 0
+    let firstEdgeCol = -1
+    let hasBoxEdges = false
+    for (let x = 0; x < sw; x++) {
+      const offset = (y * sw + x) * 4
+      let step = 0
       for (let channel = 0; channel < 3; channel++) {
         const value = data[offset + channel]
         sums[channel] += value
         squares[channel] += value * value
+        if (x > 0) {
+          const diff = Math.abs(value - prevPixel[channel])
+          if (diff > step) step = diff
+        }
+        prevPixel[channel] = value
+      }
+      if (step > rowMaxEdge) rowMaxEdge = step
+      if (step >= BOX_EDGE_MIN) {
+        const run = edgeRun[x] < 255 ? edgeRun[x] + 1 : 255
+        edgeRun[x] = run
+        if (run >= BOX_EDGE_PERSIST_ROWS) {
+          if (firstEdgeCol < 0) firstEdgeCol = x
+          else if (x - firstEdgeCol >= BOX_EDGE_MIN_COL_GAP) hasBoxEdges = true
+        }
+      } else {
+        edgeRun[x] = 0
       }
     }
-    let quiet = true
+    hmax[y] = rowMaxEdge
+    if (hasBoxEdges) {
+      for (let k = Math.max(0, y - BOX_EDGE_PERSIST_ROWS + 1); k <= y; k++) insideBox[k] = 1
+    }
+    let rowVar = 0
+    let maxDMean = 0
+    let maxD2Mean = 0
     for (let channel = 0; channel < 3; channel++) {
-      const mean = sums[channel] / canvas.width
-      if (squares[channel] / canvas.width - mean * mean > 16 || (y > 0 && Math.abs(mean - lastMean[channel]) > 16)) {
-        quiet = false
+      const mean = sums[channel] / sw
+      means[y * 3 + channel] = mean
+      const variance = squares[channel] / sw - mean * mean
+      if (variance > rowVar) rowVar = variance
+      if (y > 0) {
+        const d1 = Math.abs(mean - means[(y - 1) * 3 + channel])
+        if (d1 > maxDMean) maxDMean = d1
       }
-      lastMean[channel] = mean
+      if (y > 1) {
+        const d2 = Math.abs(mean - 2 * means[(y - 1) * 3 + channel] + means[(y - 2) * 3 + channel])
+        if (d2 > maxD2Mean) maxD2Mean = d2
+      }
     }
-    if (quiet && from < 0) from = y
-    if (!quiet && from >= 0) {
-      if (y - from >= MIN_BAND_ROWS) gutters.push({ top: share(from), bottom: share(y) })
-      from = -1
+    maxVars[y] = rowVar
+    const smooth =
+      y === 0 ||
+      maxDMean <= FLAT_ROW_MEAN_STEP_MAX ||
+      (y > 1 && maxVars[y - 1] <= FLAT_ROW_VAR_MAX && maxD2Mean <= FADE_ROW_D2_MAX)
+    if (rowVar <= FLAT_ROW_VAR_MAX && smooth) skippable[y] = 1
+  }
+
+  const gutters = extractRuns(skippable, share)
+  const cutMask = new Uint8Array(skippable)
+
+  // Estimate vertical-window ground color from low-variance rows (capped so busy art chunks
+  // do not fabricate a ground color); only bright grounds contribute permissive cut bands.
+  const sortedVars = Array.from(maxVars).sort((a, b) => a - b)
+  const varCutoff = Math.min(GROUND_VAR_CAP, Math.max(20, sortedVars[Math.floor(sortedVars.length * 0.25)] ?? 20))
+  const bgR: number[] = []
+  const bgG: number[] = []
+  const bgB: number[] = []
+  for (let y = 0; y < sh; y++) {
+    if (maxVars[y] <= varCutoff) {
+      bgR.push(means[y * 3])
+      bgG.push(means[y * 3 + 1])
+      bgB.push(means[y * 3 + 2])
     }
   }
-  if (from >= 0 && canvas.height - from >= MIN_BAND_ROWS) {
-    gutters.push({ top: share(from), bottom: share(canvas.height) })
+  const minGroundRows = Math.max(MIN_BAND_ROWS, Math.floor(sh * GROUND_MIN_ROW_SHARE))
+  const groundR = medianOf(bgR)
+  const groundG = medianOf(bgG)
+  const groundB = medianOf(bgB)
+
+  if (bgR.length >= minGroundRows && Math.min(groundR, groundG, groundB) >= BRIGHT_GROUND_MIN) {
+    const needed = Math.ceil(sw * BG_ROW_SHARE_MIN)
+    for (let y = 0; y < sh; y++) {
+      if (cutMask[y] || insideBox[y] || hmax[y] > BG_ROW_EDGE_MAX) continue
+      if (y > 1) {
+        let maxD2 = 0
+        for (let c = 0; c < 3; c++) {
+          const d2 = Math.abs(means[y * 3 + c] - 2 * means[(y - 1) * 3 + c] + means[(y - 2) * 3 + c])
+          if (d2 > maxD2) maxD2 = d2
+        }
+        if (maxD2 > BG_ROW_D2_MAX) continue
+      }
+      let matching = 0
+      for (let x = 0; x < sw; x++) {
+        const offset = (y * sw + x) * 4
+        if (
+          Math.abs(data[offset] - groundR) <= BG_PIXEL_TOLERANCE &&
+          Math.abs(data[offset + 1] - groundG) <= BG_PIXEL_TOLERANCE &&
+          Math.abs(data[offset + 2] - groundB) <= BG_PIXEL_TOLERANCE
+        ) {
+          matching++
+        }
+      }
+      if (matching >= needed) cutMask[y] = 1
+    }
   }
-  return { top: start / height, bottom: end / height, gutters }
+
+  const cutBands = extractRuns(cutMask, share)
+  return { top: start / height, bottom: end / height, gutters, cutBands }
 }
 
 export function useStripGutters(
@@ -193,13 +324,17 @@ export function useStripGutters(
     ) => {
       const coverage: StripBand[] = []
       const gutters: StripBand[] = []
+      const cutBands: StripBand[] = []
       let previousGutterAtEnd = false
+      let previousCutAtEnd = false
       let previousSampledAtEnd = false
       for (let i = 0; i < pages.length; i++) {
         const { item, tiles } = pages[i]
         const previous = pages[i - 1]?.item
         let gutterAtStart = false
         let gutterAtEnd = false
+        let cutAtStart = false
+        let cutAtEnd = false
         let sampledAtStart = false
         let sampledAtEnd = false
         const project = (band: StripBand) => ({
@@ -221,6 +356,13 @@ export function useStripGutters(
             gutterAtStart ||= band.top <= item.top + 1
             gutterAtEnd ||= band.bottom >= item.bottom - 1
           }
+          for (const cutBand of sample.cutBands) {
+            const band = project(cutBand)
+            if (band.bottom <= band.top) continue
+            cutBands.push(band)
+            cutAtStart ||= band.top <= item.top + 1
+            cutAtEnd ||= band.bottom >= item.bottom - 1
+          }
         }
         // An unsampled side of the gap may be art, so the gap only counts once both sides are known.
         if (previous?.index === item.index - 1 && previous.bottom < item.top && previousSampledAtEnd && sampledAtStart) {
@@ -228,8 +370,10 @@ export function useStripGutters(
           coverage.push(displayGap)
           // A display gap extends a gutter when both images are blank at the join.
           if (previousGutterAtEnd && gutterAtStart) gutters.push(displayGap)
+          if (previousCutAtEnd && cutAtStart) cutBands.push(displayGap)
         }
         previousGutterAtEnd = gutterAtEnd
+        previousCutAtEnd = cutAtEnd
         previousSampledAtEnd = sampledAtEnd
       }
       const first = pages[0]?.item
@@ -239,6 +383,7 @@ export function useStripGutters(
         first?.index === 0 ? first.top : undefined,
         last?.index === urls.length - 1 ? last.bottom : undefined,
         onTrace,
+        mergeStripBands(cutBands),
       )
     }
 
@@ -322,7 +467,7 @@ export function useStripGutters(
       // Rapid turns can reach loaded images before the idle callback has sampled them.
       const edge = direction > 0 ? from + height : from
       const priority = (tile: Tile) => distanceTo(tile, edge) +
-        ((direction > 0 ? tile.bottom < edge : tile.top > edge) ? height * 0.85 : 0)
+        ((direction > 0 ? tile.bottom <= from : tile.top >= from + height) ? height * 0.85 : 0)
       const missing = pages.flatMap(({ tiles }) => tiles).filter(({ id }) => !cache.has(id))
         .sort((a, b) => priority(a) - priority(b))
       const deadline = performance.now() + TURN_SAMPLE_BUDGET_MS

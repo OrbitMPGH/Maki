@@ -11,7 +11,7 @@ import { useCompareKey } from './compareHold'
 import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type StretchedReport } from './enhanceRuntime'
 import { FULL_REGION } from './pageShape'
 import type { ServerEnhance } from './useServerEnhance'
-import { measureStrip, seekStrip } from './stripMeasure'
+import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip } from './stripMeasure'
 import type { StripTracker } from './stripPosition'
 import { useStripGutters } from './useStripGutters'
 import { cutHeight } from './creditWindow'
@@ -695,6 +695,8 @@ export default function ContinuousView({
       settling.current.clear()
       seekStrip(scroller, pages.current, urls.length, progress)
     }
+    tracker.anchorAt = (y) => anchorStripAt(scroller, pages.current, pageRef.current, urls.length, y)
+    tracker.resolveAnchor = (anchor) => resolveStripAnchor(scroller, pages.current, anchor)
     remeasure.current = schedule
     schedule()
     scroller.addEventListener('scroll', schedule, { passive: true })
@@ -705,6 +707,8 @@ export default function ContinuousView({
       window.removeEventListener('resize', schedule)
       remeasure.current = () => {}
       tracker.seek = null
+      tracker.anchorAt = null
+      tracker.resolveAnchor = null
       tracker.set(null)
     }
   }, [tracker, urls, first, onRailSeek])
