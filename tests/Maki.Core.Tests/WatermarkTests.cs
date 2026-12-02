@@ -281,6 +281,31 @@ public class WatermarkTests
     }
 
     [Fact]
+    public void Releasing_the_scratch_between_pages_changes_nothing_discovery_finds()
+    {
+        var small = Pages(1, 42).Select(m => m.Page).ToList();
+        var mixed = small.Zip(small.Select(p => Padded(p, 960, 780))).SelectMany(p => new[] { p.First, p.Second })
+            .Prepend(Speckled(5, 1100, 1300)).ToList();
+        var expected = Describe(WatermarkLearner.Discover(mixed));
+
+        var scratch = new WatermarkLearner.Scratch();
+        IEnumerable<WatermarkPage> Releasing()
+        {
+            for (var n = 0; n < mixed.Count; n++)
+            {
+                if (n % 3 == 1)
+                {
+                    scratch.Release();
+                }
+
+                yield return mixed[n];
+            }
+        }
+
+        Assert.Equal(expected, Describe(WatermarkLearner.Discover(Releasing(), scratch)));
+    }
+
+    [Fact]
     public void Copies_whose_box_runs_off_the_page_do_not_spoil_the_fit()
     {
         var train = Pages(21, 42, nearTop: true);

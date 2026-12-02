@@ -497,6 +497,10 @@ public sealed class WatermarkScanWorker(
         // The sample is a list of pages, not their bytes: each pass reads and decodes one page at a time.
         // Enumerated on a pool thread inside the learner, so the reads, the quiet checks and the image gate are waited on there.
         var sample = new List<(FileSlice File, int Page, int Width)>();
+        var scratch = new WatermarkLearner.Scratch();
+
+        // Nothing per page is kept across the next read: it may wait out heavier work, so discovery's
+        // per-pixel arrays are let go first, and the last page's bytes and pixels are dropped.
         IEnumerable<WatermarkPage> Sampled()
         {
             long held = 0;
@@ -508,17 +512,21 @@ public sealed class WatermarkScanWorker(
                 var taken = 0;
                 for (var i = 0; i < count && taken < SamplePages && held < MaxSampleBytes; i += step)
                 {
-                    if (Read(file, i) is not { } bytes)
+                    var bytes = Read(file, i, scratch.Release);
+                    if (bytes is null)
                     {
                         continue;
                     }
 
                     taken++;
                     held += bytes.Length;
-                    if (Decoded(file, bytes) is { } page)
+                    var page = Decoded(file, bytes);
+                    bytes = null;
+                    if (page is not null)
                     {
                         sample.Add((file, i, page.Width));
                         yield return page;
+                        page = null;
                     }
                 }
             }
@@ -529,16 +537,20 @@ public sealed class WatermarkScanWorker(
         {
             foreach (var (file, i, _) in sample.Where(s => s.Width == width))
             {
-                if (Read(file, i) is { } bytes && Decoded(file, bytes) is { } page)
+                var bytes = Read(file, i, null);
+                var page = bytes is null ? null : Decoded(file, bytes);
+                bytes = null;
+                if (page is not null)
                 {
                     yield return page;
+                    page = null;
                 }
             }
         }
 
-        byte[]? Read(FileSlice file, int index)
+        byte[]? Read(FileSlice file, int index, Action? beforeWait)
         {
-            QuietAsync(ct).GetAwaiter().GetResult();
+            QuietAsync(ct, beforeWait).GetAwaiter().GetResult();
             try
             {
                 return ReadAsync(file.Slice, index, ct).GetAwaiter().GetResult();
@@ -561,7 +573,8 @@ public sealed class WatermarkScanWorker(
         }
 
         var learned = new List<WatermarkStamp>();
-        var seeds = await Task.Run(() => WatermarkLearner.Discover(Sampled()), ct);
+        var seeds = await Task.Run(() => WatermarkLearner.Discover(Sampled(), scratch), ct);
+        scratch.Release();
         foreach (var seed in seeds.Take(2))
         {
             var fit = await Task.Run(() => WatermarkLearner.Fit(Again(seed.PageWidth), seed), ct);
@@ -710,9 +723,9 @@ public sealed class WatermarkScanWorker(
 
     /// <summary>
     /// Waits while a reader is being served pages or the upscaler works, so decodes never stack on them.
-    /// Turning the switch off ends the pass here.
+    /// Turning the switch off ends the pass here. <paramref name="beforeWait"/> runs before it waits.
     /// </summary>
-    private async Task QuietAsync(CancellationToken ct)
+    private async Task QuietAsync(CancellationToken ct, Action? beforeWait = null)
     {
         while (true)
         {
@@ -727,6 +740,8 @@ public sealed class WatermarkScanWorker(
                 return;
             }
 
+            beforeWait?.Invoke();
+            beforeWait = null;
             SetCurrent(c => c.Holding ? c : c with { Holding = true });
             await Task.Delay(QuietPoll, ct);
         }

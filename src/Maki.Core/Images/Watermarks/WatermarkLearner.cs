@@ -55,13 +55,17 @@ public static class WatermarkLearner
         public readonly List<Blob> Members = [];
     }
 
-    /// <summary>Per-pixel work arrays for <see cref="Blobs"/>, kept across one discovery and grown only for a bigger page.</summary>
-    private sealed class Scratch
+    /// <summary>
+    /// Per-pixel work arrays for one discovery (about 7 bytes a pixel of the largest page), grown only
+    /// for a bigger page. Whoever supplies the pages may <see cref="Release"/> them between pages, as
+    /// before a long wait; the next page allocates them again.
+    /// </summary>
+    public sealed class Scratch
     {
-        public bool[] Ink = [], Tmp = [], Grown = [];
-        public int[] Labels = [];
+        internal bool[] Ink = [], Tmp = [], Grown = [];
+        internal int[] Labels = [];
 
-        public void Hold(int n)
+        internal void Hold(int n)
         {
             if (Ink.Length >= n)
             {
@@ -73,14 +77,22 @@ public static class WatermarkLearner
             Grown = new bool[n];
             Labels = new int[n];
         }
+
+        public void Release()
+        {
+            Ink = Tmp = Grown = [];
+            Labels = [];
+        }
     }
 
     /// <summary>Stamps repeated on enough pages of one width, the most common first.</summary>
-    public static List<WatermarkSeed> Discover(IEnumerable<WatermarkPage> pages)
+    public static List<WatermarkSeed> Discover(IEnumerable<WatermarkPage> pages) => Discover(pages, new Scratch());
+
+    /// <inheritdoc cref="Discover(IEnumerable{WatermarkPage})"/>
+    public static List<WatermarkSeed> Discover(IEnumerable<WatermarkPage> pages, Scratch scratch)
     {
         var blobs = new List<Blob>();
         var counts = new Dictionary<int, int>();
-        var scratch = new Scratch();
         var index = 0;
         foreach (var page in pages)
         {
