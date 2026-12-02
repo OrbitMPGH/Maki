@@ -279,4 +279,16 @@ public class SmartDownloadJobRunTests : IDisposable
         Assert.NotNull(scout.Snapshot(id));
         Assert.DoesNotContain(statements, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task A_new_series_with_no_chapters_yet_still_starts_a_scout()
+    {
+        _db.SetConfig((Maki.Core.Configuration.SettingKeys.SourcesScoutOnMatch, "true"));
+        var id = _db.SeedSeries(monitor: NewChapterMonitorMode.Smart);
+
+        var (statements, scout) = await RunAsync();
+
+        Assert.NotNull(scout.Snapshot(id));
+        Assert.DoesNotContain(statements, s => s.Contains("\"DownloadQueue\"", StringComparison.Ordinal));
+    }
 }

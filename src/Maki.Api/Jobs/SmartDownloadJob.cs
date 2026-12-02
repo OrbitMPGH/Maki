@@ -81,9 +81,15 @@ public class SmartDownloadJob(
             var ahead = Ahead(chapters, after).ToList();
 
             // Caught up: every batch below is drawn from the missing wanted chapters past the reader,
-            // so with none there is nothing to queue and nothing else to ask the database.
+            // so with none there is nothing to queue. A series with nothing on disk (no chapters listed
+            // yet, say) may still need its scout started for when chapters arrive.
             if (!ahead.Any(Chapter.IsMissing))
             {
+                if (!chapters.Any(c => c.ChapterFileId != null))
+                {
+                    await WaitsForMeasurementAsync(db, scout, series.Id, chapters, scoutOnMatch, ct);
+                }
+
                 continue;
             }
 
