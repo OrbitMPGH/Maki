@@ -58,9 +58,15 @@ export function mergeStripBands(bands: StripBand[]): StripBand[] {
 }
 
 function filterGaps(bands: StripBand[], range: StripBand, minSize: number): StripBand[] {
-  return bands
-    .filter((gap) => gap.top >= range.top - 0.5 && gap.bottom <= range.bottom + 0.5 && gap.bottom - gap.top >= minSize)
-    .sort((a, b) => a.top - b.top)
+  const out: StripBand[] = []
+  for (const gap of bands) {
+    if (gap.bottom <= range.top || gap.top >= range.bottom) continue
+    if (gap.bottom - gap.top < minSize) continue
+    const top = Math.max(range.top, gap.top)
+    const bottom = Math.min(range.bottom, gap.bottom)
+    if (bottom > top + 0.5) out.push({ top, bottom })
+  }
+  return out.sort((a, b) => a.top - b.top)
 }
 
 function extractSections(
