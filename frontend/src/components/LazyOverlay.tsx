@@ -1,20 +1,58 @@
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react'
+
+/** Renders nothing once a child throws (a chunk that failed to load), instead of unmounting the app. */
+export class LazyBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('Lazy component failed to load', error)
+    this.props.onError()
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
 /**
  * Mounts a lazily loaded overlay on its first open and keeps it mounted, so its close transition
  * runs. `children` gets `committed`, false on the overlay's first commit: a Mantine modal that
  * mounts already open skips its enter transition, so the caller holds it closed until then.
+ * If the overlay fails to load, `onFailed` runs (reset the lazy, close) and the next open tries again.
  */
-export function LazyOverlay({ open, children }: { open: boolean; children: (committed: boolean) => ReactNode }) {
+export function LazyOverlay({
+  open,
+  onFailed,
+  children,
+}: {
+  open: boolean
+  onFailed: () => void
+  children: (committed: boolean) => ReactNode
+}) {
   const [wanted, setWanted] = useState(false)
   const [committed, setCommitted] = useState(false)
-  if (open && !wanted) setWanted(true)
+  const [failed, setFailed] = useState(false)
+  if (!open && failed) setFailed(false)
+  if (open && !wanted && !failed) setWanted(true)
   if (!wanted) return null
   return (
-    <Suspense fallback={null}>
-      {children(committed)}
-      <Committed onCommit={setCommitted} />
-    </Suspense>
+    <LazyBoundary
+      onError={() => {
+        setFailed(true)
+        setWanted(false)
+        setCommitted(false)
+        onFailed()
+      }}
+    >
+      <Suspense fallback={null}>
+        {children(committed)}
+        <Committed onCommit={setCommitted} />
+      </Suspense>
+    </LazyBoundary>
   )
 }
 

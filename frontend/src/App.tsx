@@ -15,7 +15,7 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
 } from './lib/icons'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   useHealth,
@@ -35,7 +35,8 @@ import { SetupAccountPage } from './pages/SetupAccountPage'
 import MetadataGatePage from './pages/MetadataGatePage'
 import { CommandPaletteTrigger } from './components/CommandPaletteTrigger'
 import { loadCommandPalette } from './components/commandPaletteChunk'
-import { LazyOverlay } from './components/LazyOverlay'
+import { LazyBoundary, LazyOverlay } from './components/LazyOverlay'
+import { retryableLazy } from './lib/retryableLazy'
 import { IconBrandMark } from './components/IconBrandMark'
 import { NotificationBell } from './components/NotificationBell'
 import { ActivityButton } from './components/ActivityButton'
@@ -54,7 +55,7 @@ import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { navSections, isActive, isInSection, type NavItem } from './nav'
 import { DocumentTitle, DocumentTitleProvider, usePageName } from './lib/documentTitle'
-import { lazyRoute, preloadRoutes, preloadRoutesOnIntent, realLoad } from './lib/routePreload'
+import { lazyRoute, preloadRoutes, preloadRoutesOnIntent } from './lib/routePreload'
 import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
@@ -81,8 +82,8 @@ const HealthPage = lazyRoute(() => import('./pages/HealthPage'), '/health')
 const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'), '/settings/page-conversion')
 const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
 
-const CommandPaletteModal = lazy(realLoad(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal }))))
-const SetupWizard = lazy(realLoad(() => import('./components/SetupWizard')))
+const CommandPaletteModal = retryableLazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
+const SetupWizard = retryableLazy(() => import('./components/SetupWizard'))
 
 const NAV_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -726,7 +727,13 @@ function AppShellRoutes() {
         </RouteErrorBoundary>
       </AppShell.Main>
 
-      <LazyOverlay open={paletteOpened}>
+      <LazyOverlay
+        open={paletteOpened}
+        onFailed={() => {
+          CommandPaletteModal.reset()
+          closePalette()
+        }}
+      >
         {(committed) => (
           <CommandPaletteModal navItems={allItems} opened={committed && paletteOpened} onClose={closePalette} />
         )}
@@ -734,9 +741,11 @@ function AppShellRoutes() {
 
       {/* Opens itself off the setup flag, latched so a language pick's cache clear can't close it. */}
       {isAdmin && wizardWanted && (
-        <Suspense fallback={null}>
-          <SetupWizard />
-        </Suspense>
+        <LazyBoundary onError={SetupWizard.reset}>
+          <Suspense fallback={null}>
+            <SetupWizard />
+          </Suspense>
+        </LazyBoundary>
       )}
       {/* Only once the instance is past first-run: the wizard owns the screen while it is up, and
           nobody being handed a brand-new Maki needs to be told what changed in it. */}
