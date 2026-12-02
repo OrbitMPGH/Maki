@@ -11,6 +11,7 @@ type Section = {
 
 const EDGE_PAD = 7
 const MIN_GUTTER_SHARE = 0.025
+const MAX_MIN_GUTTER_PX = 24
 const MAX_JOIN_GUTTER_SHARE = 0.075
 const NOISE_SPECK_PX = 8
 const MIN_INTERIOR_OVERLAP_PX = 32
@@ -40,7 +41,7 @@ const W_SPLIT_GROUP = 600
 const W_MICRO_STEP = 420
 const MICRO_STEP_SHARE = 0.35
 const W_CUT_TALL = 280
-const W_CUT_SEEN_TOP = 80
+const W_CUT_SEEN_TOP = 20
 const W_TIGHT_EDGE = 40
 const W_TALL_CROWD = 1500
 const W_TALL_COMFORT = 800
@@ -442,7 +443,7 @@ export function frameStripSection(
   const lastEdge = direction > 0 ? stripEnd : stripStart === undefined ? undefined : -stripStart
   const rangeStart = firstEdge !== undefined && firstEdge >= range.top - 1 ? firstEdge : undefined
   const rangeEnd = lastEdge !== undefined && lastEdge <= range.bottom + 1 ? lastEdge : undefined
-  const minGutter = Math.max(EDGE_PAD * 2, height * MIN_GUTTER_SHARE)
+  const minGutter = Math.max(EDGE_PAD * 2, Math.min(MAX_MIN_GUTTER_PX, height * MIN_GUTTER_SHARE))
   const skippableGaps = filterGaps(gutters.map(orient), range, minGutter)
   const cutGaps = cutBands ? filterGaps(cutBands.map(orient), range, minGutter) : skippableGaps
   const strictSections = extractSections(range, skippableGaps, rangeStart, rangeEnd)
