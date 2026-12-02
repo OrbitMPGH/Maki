@@ -589,6 +589,8 @@ public static class ImageCodec
                 {
                     return (null, UpscaleReasons.TooLarge);
                 }
+
+                return (JpegXlForUpscale(source, preserveGrey), null);
             }
 
             using var loaded = Load(source, failOn: Enums.FailOn.Error);
@@ -627,6 +629,38 @@ public static class ImageCodec
         {
             return (null, UpscaleReasons.Unreadable);
         }
+    }
+
+    /// <summary>
+    /// A JPEG XL page for <see cref="DecodeForUpscale"/> straight from libjxl's buffer. libjxl hands back
+    /// untagged 8-bit sRGB or grey with orientation applied and no alpha, for which that method's
+    /// pipeline is the identity, so going through libvips only made a second copy of the raster.
+    /// </summary>
+    private static Raster JpegXlForUpscale(byte[] source, bool preserveGrey)
+    {
+        byte[] pixels;
+        int width, height, bands;
+        try
+        {
+            (pixels, width, height, bands) = JpegXl.Decode(source, Reading.ArchiveHealthAnalyzer.MaxPixels);
+        }
+        catch (JpegXlException ex)
+        {
+            throw new VipsException($"JPEG XL: {ex.Message}");
+        }
+
+        if (bands == 3 || preserveGrey)
+        {
+            return Raster.Wrap(width, height, bands, pixels);
+        }
+
+        var rgb = new byte[pixels.Length * 3];
+        for (int i = 0, o = 0; i < pixels.Length; i++, o += 3)
+        {
+            rgb[o] = rgb[o + 1] = rgb[o + 2] = pixels[i];
+        }
+
+        return Raster.Wrap(width, height, 3, rgb);
     }
 
     /// <summary>
@@ -818,14 +852,34 @@ public static class ImageCodec
     /// </summary>
     internal static VipsImage? LoadForSplit(byte[] source)
     {
-        using var loaded = Load(source, failOn: Enums.FailOn.Error);
-        if (loaded.Format != Enums.BandFormat.Uchar ||
-            (long)loaded.Width * loaded.Height > Reading.ArchiveHealthAnalyzer.MaxPixels ||
-            (loaded.Contains("n-pages") && loaded.Get("n-pages") is int frames && frames > 1))
+        VipsImage? loaded = Load(source, failOn: Enums.FailOn.Error);
+        try
         {
-            return null;
-        }
+            if (loaded.Format != Enums.BandFormat.Uchar ||
+                (long)loaded.Width * loaded.Height > Reading.ArchiveHealthAnalyzer.MaxPixels ||
+                (loaded.Contains("n-pages") && loaded.Get("n-pages") is int frames && frames > 1))
+            {
+                return null;
+            }
 
+            if (JpegXl.HasSignature(source))
+            {
+                // Already decoded whole into memory, upright and never CMYK: copying it would be a second raster.
+                var decoded = loaded;
+                loaded = null;
+                return decoded;
+            }
+
+            return RotatedInMemory(loaded);
+        }
+        finally
+        {
+            loaded?.Dispose();
+        }
+    }
+
+    private static VipsImage RotatedInMemory(VipsImage loaded)
+    {
         using var rotated = loaded.Autorot();
         using var image = rotated.Interpretation == Enums.Interpretation.Cmyk
             ? rotated.Colourspace(Enums.Interpretation.Srgb)
