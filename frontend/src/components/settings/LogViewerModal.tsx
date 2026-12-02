@@ -259,17 +259,27 @@ function useLiveLogs(enabled: boolean, query: LogQuery) {
     const gen = ++generation.current
     cursor.current = { after: 0 }
     setLoading(true)
-    fetchLiveLogs(0, undefined, query)
-      .then((page) => {
-        if (gen !== generation.current) return
-        cursor.current = { after: page.latestId, runId: page.runId ?? undefined }
-        setState({ entries: page.entries, total: page.total, components: page.components })
-        setReady(gen)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (gen === generation.current) setLoading(false)
-      })
+    let stopped = false
+    let retry: number | undefined
+    // Polling waits for a first load, so a failed one is tried again and the loader stays up meanwhile.
+    const load = () => {
+      fetchLiveLogs(0, undefined, query)
+        .then((page) => {
+          if (stopped || gen !== generation.current) return
+          cursor.current = { after: page.latestId, runId: page.runId ?? undefined }
+          setState({ entries: page.entries, total: page.total, components: page.components })
+          setReady(gen)
+          setLoading(false)
+        })
+        .catch(() => {
+          if (!stopped && gen === generation.current) retry = window.setTimeout(load, POLL_MS)
+        })
+    }
+    load()
+    return () => {
+      stopped = true
+      window.clearTimeout(retry)
+    }
   }, [enabled, query])
 
   useEffect(() => {
