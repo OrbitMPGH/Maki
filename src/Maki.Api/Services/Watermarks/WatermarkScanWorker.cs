@@ -38,7 +38,7 @@ public sealed class WatermarkScanWorker(
     /// <summary>A stamp more opaque than this hides what is under it; there is nothing to recover.</summary>
     internal const float MaxOpacity = 0.85f;
 
-    /// <summary>Most encoded bytes a learning sample holds: webtoon strips are large.</summary>
+    /// <summary>Most encoded bytes a learning sample reads: webtoon strips are large.</summary>
     internal const long MaxSampleBytes = 192L * 1024 * 1024;
 
     /// <summary>New files a series without a stamp needs before it is searched again.</summary>
@@ -448,56 +448,76 @@ public sealed class WatermarkScanWorker(
     /// </summary>
     private async Task<List<WatermarkStamp>> LearnAsync(MakiDbContext db, int seriesId, List<FileSlice> files, CancellationToken ct)
     {
-        var sample = new List<(int Chapter, byte[] Bytes)>();
-        long held = 0;
-        foreach (var file in files.Where(f => !ComicFile.IsPdf(f.Slice.ArchivePath)).Take(SampleFiles))
+        // The sample is a list of pages, not their bytes: each pass reads and decodes one page at a time.
+        // Enumerated on a pool thread inside the learner, so the reads, the quiet checks and the image gate are waited on there.
+        var sample = new List<(FileSlice File, int Page, int Width)>();
+        IEnumerable<WatermarkPage> Sampled()
         {
-            var count = file.Slice.Pages.Count;
-            var step = Math.Max(1, count / SamplePages);
-            for (var i = 0; i < count && sample.Count(s => s.Chapter == file.FileId) < SamplePages && held < MaxSampleBytes; i += step)
+            long held = 0;
+            foreach (var file in files.Where(f => !ComicFile.IsPdf(f.Slice.ArchivePath)).Take(SampleFiles))
             {
-                await QuietAsync(ct);
-                byte[]? bytes;
-                try
+                var count = file.Slice.Pages.Count;
+                var step = Math.Max(1, count / SamplePages);
+                var taken = 0;
+                for (var i = 0; i < count && taken < SamplePages && held < MaxSampleBytes; i += step)
                 {
-                    bytes = await ReadAsync(file.Slice, i, ct);
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    continue;
-                }
+                    if (Read(file, i) is not { } bytes)
+                    {
+                        continue;
+                    }
 
-                if (bytes is not null)
-                {
-                    sample.Add((file.FileId, bytes));
+                    taken++;
                     held += bytes.Length;
+                    if (Decoded(file, bytes) is { } page)
+                    {
+                        sample.Add((file, i, page.Width));
+                        yield return page;
+                    }
                 }
             }
         }
 
-        // Enumerated on a pool thread inside the learner; each decode still takes the image gate.
-        IEnumerable<WatermarkPage> Decoded()
+        // The fit only looks at pages of its seed's width.
+        IEnumerable<WatermarkPage> Again(int width)
         {
-            foreach (var (chapter, bytes) in sample)
+            foreach (var (file, i, _) in sample.Where(s => s.Width == width))
             {
-                Raster? r;
-                using (ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(bytes), ct).GetAwaiter().GetResult())
+                if (Read(file, i) is { } bytes && Decoded(file, bytes) is { } page)
                 {
-                    r = Decode(bytes);
-                }
-
-                if (r is not null)
-                {
-                    yield return new WatermarkPage(chapter, r.Pixels, r.Width, r.Height);
+                    yield return page;
                 }
             }
+        }
+
+        byte[]? Read(FileSlice file, int index)
+        {
+            QuietAsync(ct).GetAwaiter().GetResult();
+            try
+            {
+                return ReadAsync(file.Slice, index, ct).GetAwaiter().GetResult();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        WatermarkPage? Decoded(FileSlice file, byte[] bytes)
+        {
+            Raster? r;
+            using (ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(bytes), ct).GetAwaiter().GetResult())
+            {
+                r = Decode(bytes);
+            }
+
+            return r is null ? null : new WatermarkPage(file.FileId, r.Pixels, r.Width, r.Height);
         }
 
         var learned = new List<WatermarkStamp>();
-        var seeds = await Task.Run(() => WatermarkLearner.Discover(Decoded()), ct);
+        var seeds = await Task.Run(() => WatermarkLearner.Discover(Sampled()), ct);
         foreach (var seed in seeds.Take(2))
         {
-            var fit = await Task.Run(() => WatermarkLearner.Fit(Decoded(), seed), ct);
+            var fit = await Task.Run(() => WatermarkLearner.Fit(Again(seed.PageWidth), seed), ct);
             if (fit.Template is not { } t)
             {
                 logger.LogInformation(

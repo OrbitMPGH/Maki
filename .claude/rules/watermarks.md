@@ -33,6 +33,6 @@ Admin switch `library.watermarks.remove` (Settings > Library > Watermarks). `Wat
 - `Dirty` counts only files a chapter of their own series reads from, the same set `PassAsync` scans; a series still dirty after a pass is kept out of the pick for an hour, so nothing spins (an unlinked file once did).
 - Pages are read with `ReaderArchiveCache.OpenPageUnmarkedAsync`, as the credit scan does, or every file scanned holds its page conversion for `ReadingQuiet`. A read failure while finding throws, so the file is not stored as searched; learning skips the page instead.
 - Turning the switch off ends a running pass at its next page (`QuietAsync`). The switch is stored and applied in `SetEnabledAsync` under one lock, and its upscale purge never takes the request's token.
-- A learning sample holds at most `MaxSampleBytes`, and each decode in it takes `ImageWorkGate`.
+- A learning sample keeps only which pages it took, never their bytes: discovery reads them in turn (at most `MaxSampleBytes` in all; do not lower it, webtoon strips need it), and each fit reads its width's pages again, one at a time, with the quiet check before each read. Each decode takes `ImageWorkGate`.
 - A scan is keyed by the file's size, as the credit scan's is: a replacement of exactly the same size keeps the old hits.
 - Stamps are learned only while a series has none. A series that later changes aggregator or page width does not learn the new stamp until `Version` is bumped.
