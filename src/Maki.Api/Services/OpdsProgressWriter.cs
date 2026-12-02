@@ -107,9 +107,11 @@ public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<Opds
                 return;
             }
 
+            // A row a mark-unread left behind is not an earlier fetch, so a last-page prefetch after it
+            // must not complete the chapter again.
             var existing = await reader.ProgressAsync(key.ChapterId, ct);
             var completed = OpdsProgressPolicy.CompletionFor(
-                existing is { Watched: false } || pending.LastPageAfterEarlierFetch, pending.Page, slice.PageCount);
+                existing is { Watched: false, UnreadAt: null } || pending.LastPageAfterEarlierFetch, pending.Page, slice.PageCount);
             // A lone last-page prefetch writes nothing: a row would make the next prefetch complete
             // the chapter, and would resume Continue at the last page. A one-page chapter still gets
             // its row, since its first page is also its last and the next fetch has to be able to
