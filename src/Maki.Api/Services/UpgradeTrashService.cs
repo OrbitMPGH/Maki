@@ -51,6 +51,54 @@ public static class UpgradeTrash
         return candidate;
     }
 
+    /// <summary>
+    /// Hardlinks a scratch file in <c>&lt;root&gt;/.maki/tmp</c>, deletes the link and reads the scratch file
+    /// back. On a Docker Desktop for Windows bind mount the link and the delete both succeed and then the
+    /// first name is gone for the running container, though still on disk, so a link that was made proves
+    /// nothing. A library file is never used for this: the probe itself can break it. The name is fixed
+    /// because on that mount the scratch file outlives its delete.
+    /// </summary>
+    public static bool HardlinksHoldUp(string rootPath, Func<string, string, bool> hardlink, ILogger logger)
+    {
+        var tmp = Path.Combine(rootPath, ".maki", "tmp");
+        var scratch = Path.Combine(tmp, "conv-hardlink.probe");
+        var link = scratch + ".link";
+        var bytes = "maki hardlink probe"u8.ToArray();
+        try
+        {
+            Directory.CreateDirectory(tmp);
+            File.WriteAllBytes(scratch, bytes);
+            if (!hardlink(scratch, link))
+            {
+                return false;
+            }
+
+            File.Delete(link);
+            return File.ReadAllBytes(scratch).AsSpan().SequenceEqual(bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "The hardlink probe in {Folder} failed, so originals are copied into the trash", tmp);
+            return false;
+        }
+        finally
+        {
+            TryDelete(link);
+            TryDelete(scratch);
+        }
+
+        static void TryDelete(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     /// <summary>Only an archive can be replaced by the zip the downloader packages; a PDF cannot.</summary>
     public static bool IsReplaceable(string relativePath) =>
         Path.GetExtension(relativePath).ToLowerInvariant() is ".cbz" or ".zip";

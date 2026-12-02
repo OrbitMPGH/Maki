@@ -459,42 +459,7 @@ public class PageConversionService(
             "the source is copied into .maki/tmp to be read");
     }
 
-    /// <summary>
-    /// Hardlinks a scratch file in <c>.maki/tmp</c>, deletes the link and reads the scratch file back.
-    /// On a Docker Desktop for Windows bind mount the link and the delete both succeed and then the
-    /// first name is gone for the running container, though still on disk, so a link that was made
-    /// proves nothing. A library file is never used for this: the probe itself can break it. The
-    /// name is fixed because on that mount the scratch file outlives its delete.
-    /// </summary>
-    internal bool HardlinksHoldUp(string root)
-    {
-        var tmp = Path.Combine(root, ".maki", "tmp");
-        var scratch = Path.Combine(tmp, $"{TrashPrefix}hardlink.probe");
-        var link = scratch + ".link";
-        var bytes = "maki hardlink probe"u8.ToArray();
-        try
-        {
-            Directory.CreateDirectory(tmp);
-            File.WriteAllBytes(scratch, bytes);
-            if (!Hardlink(scratch, link))
-            {
-                return false;
-            }
-
-            File.Delete(link);
-            return File.ReadAllBytes(scratch).AsSpan().SequenceEqual(bytes);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogDebug(ex, "The hardlink probe in {Folder} failed, so originals are copied into the trash", tmp);
-            return false;
-        }
-        finally
-        {
-            TryDelete(link);
-            TryDelete(scratch);
-        }
-    }
+    internal bool HardlinksHoldUp(string root) => UpgradeTrash.HardlinksHoldUp(root, Hardlink, logger);
 
     private bool HasRoomFor(string root, string relativePath, long length, string why)
     {

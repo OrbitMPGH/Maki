@@ -15,6 +15,7 @@ using Maki.Core.Notifications;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -61,6 +62,13 @@ public class ChapterDownloadProcessor(
 
     /// <summary>A chapter still behind early access, parked Waiting until it unlocks.</summary>
     public const string EarlyAccessKey = "error.download.earlyAccess";
+
+    internal Func<string, string, bool> Hardlink { get; init; } = FileLinker.TryHardlink;
+
+    /// <summary>Puts an upgrade's packaged copy over the file it replaces.</summary>
+    internal Action<string, string> MoveOver { get; init; } = (from, to) => File.Move(from, to, overwrite: true);
+
+    internal Func<string, long?> FreeSpace { get; init; } = DiskSpace.AvailableFor;
 
     public Task<DownloadOutcome> ProcessAsync(int queueItemId, CancellationToken ct) =>
         ProcessAsync(queueItemId, [], ct, null, null);
@@ -837,9 +845,9 @@ public class ChapterDownloadProcessor(
     /// The replacement gate for items carrying an <see cref="UpgradeInfo"/>. The packaged archive is
     /// measured in full and judged again against the file as it is now, under the series' profile as
     /// it is now; a forced item (a user's pick) skips the profile and only faces the hard guards. A
-    /// loss deletes the archive and leaves the library untouched. A win moves the old file into
-    /// <c>.maki-trash</c> and puts the new one at the same relative path, then updates the same
-    /// <see cref="ChapterFile"/> row. Nothing is overwritten in place and no StatsEvent is written.
+    /// loss deletes the archive and leaves the library untouched. A win keeps the old file in
+    /// <c>.maki-trash</c> and puts the new one at the same relative path (<see cref="SwapUpgradeAsync"/>),
+    /// then updates the same <see cref="ChapterFile"/> row. No StatsEvent is written.
     /// </summary>
     private async Task<DownloadOutcome> ApplyUpgradeAsync(
         DownloadQueueItem item, Chapter chapter, Series series, RootFolder rootFolder, SourceMapping mapping,
@@ -862,8 +870,17 @@ public class ChapterDownloadProcessor(
 
         using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
 
+        // As on the placement path: a move to another root while this waited changed where the file is.
+        var packagedRoot = rootFolder.Path;
+        await db.Entry(series).ReloadAsync(ct);
+        if (await db.RootFolders.FindAsync([series.RootFolderId], ct) is { } currentRoot)
+        {
+            await db.Entry(currentRoot).ReloadAsync(ct);
+            rootFolder = currentRoot;
+        }
+
         // Archived between the claim and the lock, as on the placement path.
-        if (await db.Series.Where(s => s.Id == series.Id).Select(s => s.ArchivedAt).FirstOrDefaultAsync(ct) is not null)
+        if (series.ArchivedAt is not null)
         {
             await batches.DiscardAsync(series.Id, item.Id);
             item.Status = QueueStatus.Cancelled;
@@ -972,45 +989,32 @@ public class ChapterDownloadProcessor(
         var trashPath = LibraryPaths.Resolve(rootFolder.Path, trashRelative)!;
         UpgradeTrash.EnsureFolder(rootFolder.Path, series.Id);
         var trashBytes = new FileInfo(finalPath).Length;
-        if (!await UpgradeTrash.MoveIntoTrashAsync(finalPath, trashPath, logger, ct))
-        {
-            TryDeleteFile(tmpCbz);
-            await FailAsync(item, "error.download.upgradeMoveFailed", ct);
-            return DownloadOutcome.Settled;
-        }
 
-        try
+        // Packaged under the root the series was in at the claim. The last step must be a rename on one
+        // volume, since a move across volumes copies over the original in place.
+        if (rootFolder.Path != packagedRoot)
         {
-            File.Move(tmpCbz, finalPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning(ex, "Could not place upgraded {Path}; restoring the original", finalPath);
+            var staged = Path.Combine(rootFolder.Path, ".maki", "tmp", Path.GetFileName(tmpCbz));
             try
             {
-                File.Move(trashPath, finalPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(staged)!);
+                File.Move(tmpCbz, staged, overwrite: true);
+                tmpCbz = staged;
             }
-            catch (Exception restoreEx) when (restoreEx is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // The chapter now has no file at its path. Say where the original went, loudly, rather
-                // than leave it to be found in the trash (or purged from it).
-                logger.LogError(restoreEx, "Could not restore {Trash} to {Path}; the original is stranded in the trash",
-                    trashPath, finalPath);
-                inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
-                    Key: "inbox.upgrade.restoreFailed",
-                    Params: InboxMessage.Args(new
-                    {
-                        chapter = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? chapter.Title,
-                        trashPath = trashRelative,
-                    }),
-                    Level: NotificationLevel.Error,
-                    SeriesId: series.Id,
-                    ChapterId: chapter.Id,
-                    Url: $"/series/{series.Id}"), InboxAudience.Admins);
+                logger.LogWarning(ex, "Could not move upgraded {Path} into the series' new root folder", tmpCbz);
+                TryDeleteFile(tmpCbz);
+                TryDeleteFile(staged);
+                await FailAsync(item, "error.download.upgradeMoveFailed", ct);
+                return DownloadOutcome.Settled;
             }
+        }
 
+        if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashBytes, tmpCbz) is { } failure)
+        {
             TryDeleteFile(tmpCbz);
-            await FailAsync(item, "error.download.upgradeMoveFailed", ct);
+            await FailAsync(item, failure, ct);
             return DownloadOutcome.Settled;
         }
 
@@ -1102,6 +1106,82 @@ public class ChapterDownloadProcessor(
         logger.LogInformation("Upgraded {Series} {Chapter} from {From} to {To}",
             series.Title, chapter.Number, beforeSnapshot.SourceName, mapping.SourceName);
         return DownloadOutcome.Settled;
+    }
+
+    /// <summary>
+    /// Keeps the original in the trash and puts the packaged copy at its path, the way page conversion's
+    /// swap does: a hardlink into the trash (a copy where the probe found no hardlinks that hold up), then a
+    /// rename over the original, so the library path holds a whole archive at every step. Moving the original
+    /// out first left it only in the trash, with no history row, whenever the move in and the move back
+    /// both failed. Null when the swap is done; otherwise the failure key, with the library file as it was
+    /// and the trash copy gone.
+    /// </summary>
+    private async Task<string?> SwapUpgradeAsync(
+        int itemId, string rootPath, string finalPath, string trashPath, long bytes, string tmpCbz)
+    {
+        var hardlinks = UpgradeTrash.HardlinksHoldUp(rootPath, Hardlink, logger);
+        if (!hardlinks && FreeSpace(rootPath) is { } free && free < bytes + PageConversionWorker.DiskReserveBytes)
+        {
+            logger.LogWarning(
+                "Could not upgrade queue item {Id}: {Root} has no working hardlinks, so the original is copied into the trash, which needs {Needed} bytes free and {Free} are",
+                itemId, rootPath, bytes + PageConversionWorker.DiskReserveBytes, free);
+            return DownloadFailureReason.Disk;
+        }
+
+        try
+        {
+            if (!hardlinks || !Hardlink(finalPath, trashPath))
+            {
+                File.Copy(finalPath, trashPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not keep {Path} in the trash; left as it was", finalPath);
+            TryDeleteFile(trashPath);
+            return "error.download.upgradeMoveFailed";
+        }
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                MoveOver(tmpCbz, finalPath);
+                break;
+            }
+            // A share can report a failure for a rename that happened (an NFS retransmit).
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && SameVolumeMove.Landed(tmpCbz, finalPath))
+            {
+                logger.LogDebug(ex, "Replacing {Path} reported a failure but the upgraded copy is in place", finalPath);
+                break;
+            }
+            // The reader or Kavita may hold the file for a moment.
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < UpgradeTrash.MoveBackoff.Length)
+            {
+                logger.LogDebug(ex, "Replacing {Path} failed, trying again", finalPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not place upgraded {Path}; the original stays", finalPath);
+                TryDeleteFile(trashPath);
+                return "error.download.upgradeMoveFailed";
+            }
+
+            // Not the item's token: a cancel here would leave the trash copy behind with no history row.
+            await Task.Delay(UpgradeTrash.MoveBackoff[attempt], CancellationToken.None);
+        }
+
+        // The purge ages trash by its write time. Stamped only now: before the rename it was the library file's too.
+        try
+        {
+            File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trashPath);
+        }
+
+        return null;
     }
 
     /// <summary>

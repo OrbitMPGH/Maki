@@ -8,6 +8,7 @@ using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -240,7 +241,17 @@ internal sealed class UpgradeWorld : IDisposable
             Db.ScopeFactory(), NullLogger<KavitaScanService>.Instance),
         Queue, Inbox, stats ?? new StatsEventService(db), Notifications, batches,
         Availability, Archives, new NamingService(Settings), TestQuality.Create(Registry), new TestLocalizer(),
-        new TestUserLocaleResolver(), Settings, NullLogger<ChapterDownloadProcessor>.Instance);
+        new TestUserLocaleResolver(), Settings, NullLogger<ChapterDownloadProcessor>.Instance)
+    {
+        Hardlink = Hardlink, MoveOver = MoveOver, FreeSpace = FreeSpace
+    };
+
+    /// <summary>What the processor's upgrade swap links, renames over and reads free space with.</summary>
+    public Func<string, string, bool> Hardlink { get; set; } = FileLinker.TryHardlink;
+
+    public Action<string, string> MoveOver { get; set; } = (from, to) => File.Move(from, to, overwrite: true);
+
+    public Func<string, long?> FreeSpace { get; set; } = DiskSpace.AvailableFor;
 
     /// <summary>An upgrade row for the chapter's file from "official", as the scan would queue it.</summary>
     public int QueueUpgrade(int chapterId, int fileId, string sourceChapterId = "o1")

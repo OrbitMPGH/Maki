@@ -43,6 +43,9 @@ public enum InboxEventType
     FollowedCreatorRelease = 17,
 
     ChapterUpgraded = 18,
+
+    /// <summary>No longer raised: an upgrade keeps the original at its path until the new file is in place,
+    /// so there is nothing to restore. Kept so older rows still render (<see cref="InboxEventTypes.UpgradeRestoreFailedKey"/>).</summary>
     UpgradeRestoreFailed = 19,
     TorrentProposalPending = 20,
     VolumeUpgraded = 21,
@@ -75,6 +78,9 @@ public enum InboxEventType
 /// </summary>
 public static class InboxEventTypes
 {
+    /// <summary>The message key older <see cref="InboxEventType.UpgradeRestoreFailed"/> rows were raised with.</summary>
+    public const string UpgradeRestoreFailedKey = "inbox.upgrade.restoreFailed";
+
     public static readonly InboxEventType[] All = Enum.GetValues<InboxEventType>()
         .Where(t => t != InboxEventType.Unknown)
         .ToArray();
