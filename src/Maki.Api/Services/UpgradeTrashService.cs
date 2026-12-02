@@ -143,6 +143,32 @@ public static class UpgradeTrash
         }
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Swapping =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private static string SwapKey(string path) => Path.GetFullPath(path).Normalize(System.Text.NormalizationForm.FormC);
+
+    /// <summary>
+    /// Marks a trash path a swap is about to fill, until the returned handle is disposed, which the swap does
+    /// once a history row names the file or the swap gave up. A hardlinked original keeps the library file's
+    /// old write time until it is stamped after the rename, so the purge's orphan sweep would otherwise read it
+    /// as old trash nothing names.
+    /// </summary>
+    public static IDisposable KeepWhileSwapping(string trashPath)
+    {
+        var key = SwapKey(trashPath);
+        Swapping.TryAdd(key, 0);
+        return new SwapHandle(key);
+    }
+
+    /// <summary>Whether a swap registered this path. Ask before reading the file's write time.</summary>
+    public static bool IsSwapping(string path) => !Swapping.IsEmpty && Swapping.ContainsKey(SwapKey(path));
+
+    private sealed class SwapHandle(string key) : IDisposable
+    {
+        public void Dispose() => Swapping.TryRemove(key, out _);
+    }
+
     /// <summary>Only an archive can be replaced by the zip the downloader packages; a PDF cannot.</summary>
     public static bool IsReplaceable(string relativePath) =>
         Path.GetExtension(relativePath).ToLowerInvariant() is ".cbz" or ".zip";
@@ -387,7 +413,10 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     var inBin = full.StartsWith(bin, OperatingSystem.IsWindows()
                         ? StringComparison.OrdinalIgnoreCase
                         : StringComparison.Ordinal);
-                    if (keep.Contains(full) || File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
+                    // A swap registers its path before the file exists and stamps it before letting go, so
+                    // asking first leaves no moment where an unstamped trash copy reads as old.
+                    if (keep.Contains(full) || UpgradeTrash.IsSwapping(full) ||
+                        File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
                     {
                         continue;
                     }

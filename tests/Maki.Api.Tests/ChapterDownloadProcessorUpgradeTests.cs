@@ -215,6 +215,35 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task The_trash_purge_running_mid_swap_keeps_the_original_no_row_names_yet()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var swept = false;
+        _world.MoveOver = (from, to) =>
+        {
+            // The hardlinked original still carries the library file's write time here; make that old.
+            var trashed = Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz");
+            File.SetLastWriteTimeUtc(trashed, DateTime.UtcNow.AddDays(-60));
+            using (var db = _world.Db.NewContext())
+            {
+                new UpgradeTrashService(db, _world.Settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpgradeTrashService>.Instance)
+                    .PurgeAsync(CancellationToken.None).GetAwaiter().GetResult();
+            }
+
+            swept = true;
+            Assert.True(File.Exists(trashed));
+            File.Move(from, to, overwrite: true);
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        Assert.True(swept);
+        AssertApplied(itemId);
+        Assert.False(UpgradeTrash.IsSwapping(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
+    }
+
+    [Fact]
     public async Task Without_hardlinks_that_hold_up_the_original_is_copied_into_the_trash()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);

@@ -1021,6 +1021,8 @@ public class ChapterDownloadProcessor(
             }
         }
 
+        // Until the history row below names the trash copy, the purge's orphan sweep must not read it as old.
+        using var keptAside = UpgradeTrash.KeepWhileSwapping(trashPath);
         if (await SwapUpgradeAsync(item.Id, rootFolder.Path, finalPath, trashPath, trashBytes, tmpCbz) is { } failure)
         {
             TryDeleteFile(tmpCbz);
@@ -1143,6 +1145,8 @@ public class ChapterDownloadProcessor(
             if (!hardlinks || !Hardlink(finalPath, trashPath))
             {
                 File.Copy(finalPath, trashPath);
+                // A copy is its own file, so it can take its trash time now; a hardlink waits for the rename.
+                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
