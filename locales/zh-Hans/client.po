@@ -1814,6 +1814,10 @@ msgid "{doneText} of {totalText}"
 msgstr "{doneText} / {totalText}"
 
 #: src/pages/HealthPage.tsx
+msgid "{doneText} of {totalText} files searched"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{doneText} of {totalText} series"
 msgstr "{doneText} / {totalText} 个系列"
@@ -3296,6 +3300,10 @@ msgstr "{scanTime}，不设每日上限"
 #, fuzzy
 msgid "{scoredCount} of {of} scored"
 msgstr "已评分 {scoredCount}/{of}"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{searchedCount} of {totalCount} chapter files searched"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11391,6 +11399,10 @@ msgstr "每个章节"
 msgid "Every chapter after"
 msgstr "此后的所有章节"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Every chapter file has been searched. New files are searched as they arrive."
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Every chapter here already has a group."
@@ -12259,6 +12271,10 @@ msgstr "正在查找来源"
 #, fuzzy
 msgid "Finding sources and linking files in the background: {linkingDone} of {linkingTotal} series done"
 msgstr "正在后台查找来源并关联文件：已完成 {linkingDone}/{linkingTotal} 个系列"
+
+#: src/pages/HealthPage.tsx
+msgid "Finding watermarks"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -15126,6 +15142,14 @@ msgstr "排行榜"
 #, fuzzy
 msgid "Lean"
 msgstr "偏好"
+
+#: src/pages/HealthPage.tsx
+msgid "Learning the series' stamp"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learning the stamp of {workingSeries}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
@@ -18579,7 +18603,7 @@ msgid "No volume or chapter range in the title"
 msgstr "标题中没有卷或章节范围"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgid "No watermark found yet."
 msgstr ""
 
 #: src/pages/CreatorPage.tsx
@@ -25419,6 +25443,10 @@ msgstr "已搜索 {triedList}。请尝试更短或其他的关键词。"
 msgid "Searching"
 msgstr "搜索中"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Searching {workingSeries}, file {file} of {fileTotal}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Searching for missing chapters"
@@ -31397,6 +31425,18 @@ msgstr "在投放文件夹中等待"
 msgid "Waiting to be started"
 msgstr "等待开始"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting to start the next series."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Waiting while pages are read or enhanced"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting while pages are read or enhanced: {workingSeries}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Want"
@@ -31490,6 +31530,10 @@ msgstr "在动画中已看过"
 #, fuzzy
 msgid "Watching"
 msgstr "观看中"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Watermark search progress"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

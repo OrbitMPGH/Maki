@@ -1814,6 +1814,10 @@ msgid "{doneText} of {totalText}"
 msgstr "{doneText} sur {totalText}"
 
 #: src/pages/HealthPage.tsx
+msgid "{doneText} of {totalText} files searched"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{doneText} of {totalText} series"
 msgstr "{doneText} sur {totalText} séries"
@@ -3296,6 +3300,10 @@ msgstr "{scanTime}, sans limite quotidienne"
 #, fuzzy
 msgid "{scoredCount} of {of} scored"
 msgstr "{scoredCount} sur {of} notés"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{searchedCount} of {totalCount} chapter files searched"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11391,6 +11399,10 @@ msgstr "Chaque chapitre"
 msgid "Every chapter after"
 msgstr "Tous les chapitres après"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Every chapter file has been searched. New files are searched as they arrive."
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Every chapter here already has a group."
@@ -12259,6 +12271,10 @@ msgstr "Recherche d'une source"
 #, fuzzy
 msgid "Finding sources and linking files in the background: {linkingDone} of {linkingTotal} series done"
 msgstr "Recherche des sources et liaison des fichiers en arrière-plan : {linkingDone} sur {linkingTotal} séries traitées"
+
+#: src/pages/HealthPage.tsx
+msgid "Finding watermarks"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -15127,6 +15143,14 @@ msgstr "Classement"
 #, fuzzy
 msgid "Lean"
 msgstr "Tendance"
+
+#: src/pages/HealthPage.tsx
+msgid "Learning the series' stamp"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learning the stamp of {workingSeries}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
@@ -18580,7 +18604,7 @@ msgid "No volume or chapter range in the title"
 msgstr "Aucune plage de volumes ou de chapitres dans le titre"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgid "No watermark found yet."
 msgstr ""
 
 #: src/pages/CreatorPage.tsx
@@ -25420,6 +25444,10 @@ msgstr "Recherché pour {triedList}. Essayez une requête plus courte ou une aut
 msgid "Searching"
 msgstr "Recherche"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Searching {workingSeries}, file {file} of {fileTotal}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Searching for missing chapters"
@@ -31398,6 +31426,18 @@ msgstr "En attente dans le dossier de dépôt"
 msgid "Waiting to be started"
 msgstr "En attente de démarrage"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting to start the next series."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Waiting while pages are read or enhanced"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting while pages are read or enhanced: {workingSeries}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Want"
@@ -31491,6 +31531,10 @@ msgstr "Regardé dans l'anime"
 #, fuzzy
 msgid "Watching"
 msgstr "En cours"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Watermark search progress"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

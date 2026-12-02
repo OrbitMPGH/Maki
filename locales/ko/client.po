@@ -1814,6 +1814,10 @@ msgid "{doneText} of {totalText}"
 msgstr "{totalText} 중 {doneText}"
 
 #: src/pages/HealthPage.tsx
+msgid "{doneText} of {totalText} files searched"
+msgstr ""
+
+#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{doneText} of {totalText} series"
 msgstr "시리즈 {totalText} 중 {doneText}"
@@ -3296,6 +3300,10 @@ msgstr "{scanTime}, 하루 제한 없음"
 #, fuzzy
 msgid "{scoredCount} of {of} scored"
 msgstr "{of}개 중 {scoredCount}개 평가됨"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{searchedCount} of {totalCount} chapter files searched"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11391,6 +11399,10 @@ msgstr "모든 챕터"
 msgid "Every chapter after"
 msgstr "각 챕터"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Every chapter file has been searched. New files are searched as they arrive."
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Every chapter here already has a group."
@@ -12259,6 +12271,10 @@ msgstr "소스 찾는 중"
 #, fuzzy
 msgid "Finding sources and linking files in the background: {linkingDone} of {linkingTotal} series done"
 msgstr "백그라운드에서 소스를 찾고 파일을 연결하는 중: 시리즈 {linkingTotal}개 중 {linkingDone}개 완료"
+
+#: src/pages/HealthPage.tsx
+msgid "Finding watermarks"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -15127,6 +15143,14 @@ msgstr "순위표"
 #, fuzzy
 msgid "Lean"
 msgstr "성향"
+
+#: src/pages/HealthPage.tsx
+msgid "Learning the series' stamp"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learning the stamp of {workingSeries}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
@@ -18580,7 +18604,7 @@ msgid "No volume or chapter range in the title"
 msgstr "제목에 권이나 챕터 범위가 없습니다"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgid "No watermark found yet."
 msgstr ""
 
 #: src/pages/CreatorPage.tsx
@@ -25420,6 +25444,10 @@ msgstr "{triedList}을(를) 검색했습니다. 더 짧거나 다른 검색어�
 msgid "Searching"
 msgstr "검색 중"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Searching {workingSeries}, file {file} of {fileTotal}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Searching for missing chapters"
@@ -31398,6 +31426,18 @@ msgstr "드롭 폴더에서 대기 중"
 msgid "Waiting to be started"
 msgstr "시작 대기 중"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting to start the next series."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Waiting while pages are read or enhanced"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting while pages are read or enhanced: {workingSeries}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Want"
@@ -31491,6 +31531,10 @@ msgstr "애니메이션에서 시청함"
 #, fuzzy
 msgid "Watching"
 msgstr "시청 중"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Watermark search progress"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
