@@ -3618,6 +3618,7 @@ const RUNNING_LINK: Partial<Record<RunningItem['kind'], string>> = {
   enhance: '/settings?tab=library&s=upscaling',
   prepareAhead: '/settings?tab=library&s=upscaling',
   pageConversion: '/settings?tab=library&s=page-conversion',
+  watermarkScan: '/settings?tab=library&s=watermarks',
   downloads: '/activity',
 }
 
@@ -3661,6 +3662,15 @@ function RunningRow({ item }: { item: RunningItem }) {
       if (waiting > 0) facts.push(<Plural key="waiting" value={waiting} one="# chapter left" other="# chapters left" />)
       if (item.control === 'resume') facts.push(<Trans key="paused">Paused</Trans>)
       break
+    case 'watermarkScan': {
+      title = t`Finding watermarks`
+      const doneText = formatNumber(done)
+      const totalText = formatNumber(item.total ?? 0)
+      facts.push(<Trans key="progress">{doneText} of {totalText} files searched</Trans>)
+      if (item.phase === 'learning') facts.push(<Trans key="phase">Learning the series' stamp</Trans>)
+      if (item.phase === 'holding') facts.push(<Trans key="phase">Waiting while pages are read or enhanced</Trans>)
+      break
+    }
     case 'downloads':
       title = t`Downloading chapters`
       facts.push(<Plural key="active" value={active} one="# in progress" other="# in progress" />)
@@ -3694,7 +3704,7 @@ function RunningRow({ item }: { item: RunningItem }) {
         <Text size="sm" c="var(--ink-hi)" fw={600}>
           {title}
         </Text>
-        {(item.kind === 'pageConversion' || item.kind === 'creditScan') && item.detail && (
+        {(item.kind === 'pageConversion' || item.kind === 'creditScan' || item.kind === 'watermarkScan') && item.detail && (
           <Text size="xs" c="var(--ink-3)" mt={2} truncate="start" title={item.detail}>
             {item.detail}
           </Text>

@@ -126,7 +126,16 @@ export interface HealthScan {
 
 /** One piece of background work in progress (`GET health/running`). `label` is set only for a scheduled job. */
 export interface RunningItem {
-  kind: 'job' | 'enhance' | 'prepareAhead' | 'pageConversion' | 'creditScan' | 'downloads' | 'bulk' | 'sourceMatch'
+  kind:
+    | 'job'
+    | 'enhance'
+    | 'prepareAhead'
+    | 'pageConversion'
+    | 'creditScan'
+    | 'watermarkScan'
+    | 'downloads'
+    | 'bulk'
+    | 'sourceMatch'
   label?: string | null
   startedAtUtc?: string | null
   active?: number | null
@@ -137,6 +146,8 @@ export interface RunningItem {
   /** What the page may offer: stop (with `stopId`), pause or resume. Null for work nobody should cut short. */
   control?: 'stop' | 'pause' | 'resume' | null
   stopId?: string | null
+  /** The step a multi-step worker is on: the watermark scan learns a series' stamp, searches its files, or holds for readers. */
+  phase?: 'learning' | 'searching' | 'holding' | null
 }
 
 /** A Quartz job (`GET health/scheduled`). `intervalSeconds` is null for a job that only runs when started. */

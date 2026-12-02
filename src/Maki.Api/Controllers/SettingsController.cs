@@ -912,21 +912,38 @@ public class SettingsController(
 
     /// <summary>
     /// Aggregator watermark removal: off unless an admin turns it on. With it, how many series and
-    /// chapter files a stamp was found in.
+    /// chapter files a stamp was found in, how far the scan has got (<c>Searched</c> of <c>Total</c>
+    /// chapter files) and what it is doing now (<c>Working</c>, null between series).
     /// </summary>
-    public record WatermarkSettings(bool Enabled, int Series = 0, int Files = 0);
+    public record WatermarkSettings(
+        bool Enabled, int Series = 0, int Files = 0, int Searched = 0, int Total = 0, WatermarkWorking? Working = null);
+
+    /// <summary><c>Phase</c> is <c>learning</c> or <c>searching</c>; while searching, <c>File</c> of <c>Files</c> in the series.</summary>
+    public record WatermarkWorking(string Series, string Phase, int File, int Files, bool Holding);
 
     public record WatermarkSwitch(bool Enabled);
 
     [HttpGet("watermarks")]
     [Authorize(Policy = Policies.Admin)]
-    public async Task<IActionResult> GetWatermarks(CancellationToken ct)
+    public async Task<IActionResult> GetWatermarks([FromServices] WatermarkScanWorker worker, CancellationToken ct)
     {
         var enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, ct) == "true";
+        if (!enabled)
+        {
+            return Ok(new WatermarkSettings(false));
+        }
+
         var marked = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "");
         var series = await marked.Select(r => r.SeriesId).Distinct().CountAsync(ct);
         var files = await marked.CountAsync(ct);
-        return Ok(new WatermarkSettings(enabled, series, files));
+        var (searched, total) = await worker.ProgressAsync(ct);
+        var current = worker.Current;
+        var working = current.Series is null
+            ? null
+            : new WatermarkWorking(current.Series,
+                current.Phase == WatermarkScanWorker.ScanPhase.Searching ? "searching" : "learning",
+                current.File, current.Files, current.Holding);
+        return Ok(new WatermarkSettings(enabled, series, files, searched, total, working));
     }
 
     [HttpPut("watermarks")]
