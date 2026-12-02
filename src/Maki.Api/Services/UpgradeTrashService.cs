@@ -67,6 +67,8 @@ public static class UpgradeTrash
         try
         {
             Directory.CreateDirectory(tmp);
+            // A link left by a probe that never finished would make this one fail as if links did not work.
+            TryDelete(link);
             File.WriteAllBytes(scratch, bytes);
             if (!hardlink(scratch, link))
             {

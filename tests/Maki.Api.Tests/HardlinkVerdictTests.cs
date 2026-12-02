@@ -116,4 +116,15 @@ public sealed class HardlinkVerdictTests : IDisposable
 
         Assert.False(await probing);
     }
+
+    [Fact]
+    public void A_link_left_by_an_interrupted_probe_does_not_read_as_no_hardlinks()
+    {
+        var tmp = Path.Combine(_root, ".maki", "tmp");
+        Directory.CreateDirectory(tmp);
+        File.WriteAllText(Path.Combine(tmp, "conv-hardlink.probe.link"), "left over");
+
+        Assert.True(UpgradeTrash.HardlinksHoldUp(_root, FileLinker.TryHardlink, NullLogger.Instance));
+        Assert.Empty(Directory.EnumerateFiles(tmp));
+    }
 }
