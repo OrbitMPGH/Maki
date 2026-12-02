@@ -99,6 +99,32 @@ public class ScoreStandingsTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_the_warm_build_drops_the_dump_from_the_page_cache()
+    {
+        SeedManga(15);
+        var dropped = new List<string>();
+        var onDemand = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), 3)
+        {
+            DropCache = dropped.Add,
+        };
+
+        await onDemand.GetAsync("manga", 75);
+        await onDemand.GetSharesAsync();
+        await onDemand.WarmAsync();
+        Assert.Empty(dropped);
+
+        var warmed = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), 3)
+        {
+            DropCache = dropped.Add,
+        };
+        await warmed.WarmAsync();
+        await warmed.WarmAsync();
+        await warmed.GetAsync("manga", 75);
+
+        Assert.Equal([_db.Path], dropped);
+    }
+
+    [Fact]
     public async Task A_replaced_dump_is_read_again()
     {
         SeedManga(15);
