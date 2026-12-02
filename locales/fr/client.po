@@ -80,6 +80,11 @@ msgstr "{0, plural, one {{chapters} ch. en # jour} many {{chapters} ch. en # jou
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} ch. sur # jour} many {{chapters} ch. sur # jours} other {{chapters} ch. sur # jours}}"
 
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+msgstr ""
+
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -2389,6 +2394,10 @@ msgstr "{languagesOn, plural, =0 {Aucune langue activée} one {# langue activée
 msgid "{latestVersion} available, skipped"
 msgstr "{latestVersion} disponible, ignorée"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
+msgstr ""
+
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
 msgid "{left, plural, one {# day left} other {# days left}}"
@@ -3806,6 +3815,10 @@ msgstr "{total, plural, one {{bellCount} sur # événement} many {{bellCount} su
 #, fuzzy
 msgid "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
 msgstr "{total, plural, one {{completed} / # fichier inspecté} many {{completed} / # fichiers inspectés} other {{completed} / # fichiers inspectés}}"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -11391,6 +11404,10 @@ msgstr "Chaque chapitre"
 msgid "Every chapter after"
 msgstr "Tous les chapitres après"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Every chapter file has been searched. New files are searched as they arrive."
+msgstr ""
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Every chapter here already has a group."
@@ -11977,6 +11994,10 @@ msgstr "Champ"
 msgid "File"
 msgstr "Fichier"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "File {file} of {fileTotal} in {workingSeries}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "File changed outside Maki"
@@ -12259,6 +12280,10 @@ msgstr "Recherche d'une source"
 #, fuzzy
 msgid "Finding sources and linking files in the background: {linkingDone} of {linkingTotal} series done"
 msgstr "Recherche des sources et liaison des fichiers en arrière-plan : {linkingDone} sur {linkingTotal} séries traitées"
+
+#: src/pages/HealthPage.tsx
+msgid "Finding watermarks"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -15127,6 +15152,14 @@ msgstr "Classement"
 #, fuzzy
 msgid "Lean"
 msgstr "Tendance"
+
+#: src/pages/HealthPage.tsx
+msgid "Learning the series' stamp"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learning the stamp of {workingSeries}"
+msgstr ""
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
@@ -18580,7 +18613,7 @@ msgid "No volume or chapter range in the title"
 msgstr "Aucune plage de volumes ou de chapitres dans le titre"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "No watermark found yet. Series are searched in the background, newest files first."
+msgid "No watermark found yet."
 msgstr ""
 
 #: src/pages/CreatorPage.tsx
@@ -25420,6 +25453,10 @@ msgstr "Recherché pour {triedList}. Essayez une requête plus courte ou une aut
 msgid "Searching"
 msgstr "Recherche"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Searching {workingSeries}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Searching for missing chapters"
@@ -31398,6 +31435,18 @@ msgstr "En attente dans le dossier de dépôt"
 msgid "Waiting to be started"
 msgstr "En attente de démarrage"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting to start the next series."
+msgstr ""
+
+#: src/pages/HealthPage.tsx
+msgid "Waiting while pages are read or enhanced"
+msgstr ""
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting while pages are read or enhanced: {workingSeries}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Want"
@@ -31491,6 +31540,10 @@ msgstr "Regardé dans l'anime"
 #, fuzzy
 msgid "Watching"
 msgstr "En cours"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Watermark search progress"
+msgstr ""
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

@@ -4601,17 +4601,40 @@ export function useSaveLibrarySettings() {
   })
 }
 
-/** Aggregator watermark removal, off unless an admin turns it on, and what the scan found so far. */
+/** What the watermark scan has in hand: a series it is learning the stamp of, or searching file `file` of `files`. */
+export interface WatermarkWorking {
+  series: string
+  phase: 'learning' | 'searching'
+  file: number
+  files: number
+  /** Waiting for readers or the upscaler to go quiet. */
+  holding: boolean
+}
+
+/**
+ * Aggregator watermark removal, off unless an admin turns it on, what the scan found so far, and how far
+ * it has got (`searched` of `total` chapter files).
+ */
 export interface WatermarkSettings {
   enabled: boolean
   series: number
   files: number
+  searched: number
+  total: number
+  working: WatermarkWorking | null
+  /** Nothing can be picked now: files left are in a series tried again later. */
+  idle: boolean
 }
 
 export function useWatermarkSettings() {
   return useQuery({
     queryKey: ['settings', 'watermarks'],
     queryFn: () => api<WatermarkSettings>('/settings/watermarks'),
+    refetchInterval: (query) => {
+      const data = query.state.data
+      if (!data?.enabled) return false
+      return data.working || (!data.idle && data.searched < data.total) ? 5_000 : 30_000
+    },
   })
 }
 
@@ -4632,6 +4655,7 @@ export function useSaveWatermarkSettings() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key })
+      void queryClient.invalidateQueries({ queryKey: ['health-workspace', '/running'] })
     },
   })
 }

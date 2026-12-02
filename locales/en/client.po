@@ -68,6 +68,11 @@ msgstr "{0, plural, one {{chapters} ch. in # day} other {{chapters} ch. in # day
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+msgstr "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 msgid "{0, plural, one {{missingText} missing, {perRunText} a run, proposals kept # day} other {{missingText} missing, {perRunText} a run, proposals kept # days}}"
@@ -1962,6 +1967,10 @@ msgstr "{languagesOn, plural, =0 {No languages on} one {# language on} other {# 
 msgid "{latestVersion} available, skipped"
 msgstr "{latestVersion} available, skipped"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
+msgstr "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
+
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{left, plural, one {# day left} other {# days left}}"
 msgstr "{left, plural, one {# day left} other {# days left}}"
@@ -3114,6 +3123,10 @@ msgstr "{total, plural, one {{bellCount} of # event} other {{bellCount} of # eve
 #: src/pages/HealthPage.tsx
 msgid "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
 msgstr "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
+msgstr "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "{total, plural, one {{wantedCount} of # chapter wanted. Click to want all.} other {{wantedCount} of # chapters wanted. Click to want all.}}"
@@ -9339,6 +9352,10 @@ msgstr "Every chapter"
 msgid "Every chapter after"
 msgstr "Every chapter after"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Every chapter file has been searched. New files are searched as they arrive."
+msgstr "Every chapter file has been searched. New files are searched as they arrive."
+
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Every chapter here already has a group."
 msgstr "Every chapter here already has a group."
@@ -9816,6 +9833,10 @@ msgstr "Field"
 msgid "File"
 msgstr "File"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "File {file} of {fileTotal} in {workingSeries}"
+msgstr "File {file} of {fileTotal} in {workingSeries}"
+
 #: src/pages/HealthPage.tsx
 msgid "File changed outside Maki"
 msgstr "File changed outside Maki"
@@ -10047,6 +10068,10 @@ msgstr "Finding source"
 #: src/pages/ImportPage.tsx
 msgid "Finding sources and linking files in the background: {linkingDone} of {linkingTotal} series done"
 msgstr "Finding sources and linking files in the background: {linkingDone} of {linkingTotal} series done"
+
+#: src/pages/HealthPage.tsx
+msgid "Finding watermarks"
+msgstr "Finding watermarks"
 
 #: src/pages/HealthPage.tsx
 msgid "Findings"
@@ -12399,6 +12424,14 @@ msgstr "Leaderboard"
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Lean"
 msgstr "Lean"
+
+#: src/pages/HealthPage.tsx
+msgid "Learning the series' stamp"
+msgstr "Learning the series' stamp"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Learning the stamp of {workingSeries}"
+msgstr "Learning the stamp of {workingSeries}"
 
 #: src/pages/settings/LibraryCards.tsx
 msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
@@ -15240,8 +15273,8 @@ msgid "No volume or chapter range in the title"
 msgstr "No volume or chapter range in the title"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "No watermark found yet. Series are searched in the background, newest files first."
-msgstr "No watermark found yet. Series are searched in the background, newest files first."
+msgid "No watermark found yet."
+msgstr "No watermark found yet."
 
 #: src/pages/CreatorPage.tsx
 msgid "Nobody by that name is credited in the local MangaBaka database."
@@ -20863,6 +20896,10 @@ msgstr "Searched for {triedList}. Try a shorter or alternative query."
 msgid "Searching"
 msgstr "Searching"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Searching {workingSeries}"
+msgstr "Searching {workingSeries}"
+
 #: src/pages/HealthPage.tsx
 msgid "Searching for missing chapters"
 msgstr "Searching for missing chapters"
@@ -25763,6 +25800,18 @@ msgstr "Waiting in the drop folder"
 msgid "Waiting to be started"
 msgstr "Waiting to be started"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting to start the next series."
+msgstr "Waiting to start the next series."
+
+#: src/pages/HealthPage.tsx
+msgid "Waiting while pages are read or enhanced"
+msgstr "Waiting while pages are read or enhanced"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Waiting while pages are read or enhanced: {workingSeries}"
+msgstr "Waiting while pages are read or enhanced: {workingSeries}"
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "Want"
 msgstr "Want"
@@ -25840,6 +25889,10 @@ msgstr "Watched in the anime"
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Watching"
 msgstr "Watching"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "Watermark search progress"
+msgstr "Watermark search progress"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts

@@ -13,6 +13,7 @@ import {
   Group,
   Input,
   Modal,
+  Progress,
   SegmentedControl,
   Stack,
   Switch,
@@ -494,6 +495,15 @@ export function WatermarkSection() {
   const series = data?.series ?? 0
   const fileCount = formatNumber(files)
   const seriesCount = formatNumber(series)
+  const searched = data?.searched ?? 0
+  const total = data?.total ?? 0
+  const searchedCount = formatNumber(searched)
+  const left = Math.max(0, total - searched)
+  const working = data?.working ?? null
+  const workingSeries = working?.series
+  const file = formatNumber(working?.file ?? 0)
+  const fileTotal = formatNumber(working?.files ?? 0)
+  const moving = working != null && !working.holding
 
   return (
     <SettingsSection id="watermarks" title={<Trans>Watermarks</Trans>}>
@@ -505,16 +515,60 @@ export function WatermarkSection() {
         onChange={(e) => save.mutate({ enabled: e.currentTarget.checked })}
       />
       {data?.enabled && (
-        <Text size="sm" c="dimmed" mt="md">
-          {files > 0 ? (
-            <Trans>
-              Found in {fileCount} <Plural value={files} one="chapter file" other="chapter files" /> of {seriesCount}{' '}
-              <Plural value={series} one="series" other="series" /> so far.
-            </Trans>
-          ) : (
-            <Trans>No watermark found yet. Series are searched in the background, newest files first.</Trans>
+        <Box mt="md">
+          {total > 0 && (
+            <>
+              <Text size="sm" className="tnum" mb={6}>
+                {plural(total, {
+                  one: `${searchedCount} of # chapter file searched`,
+                  other: `${searchedCount} of # chapter files searched`,
+                })}
+              </Text>
+              <Progress
+                value={(searched / total) * 100}
+                size="sm"
+                animated={moving}
+                striped={moving}
+                aria-label={t`Watermark search progress`}
+              />
+              <Text size="sm" c="dimmed" mt="xs">
+                {working == null ? (
+                  left === 0 ? (
+                    <Trans>Every chapter file has been searched. New files are searched as they arrive.</Trans>
+                  ) : data.idle ? (
+                    <Plural
+                      value={left}
+                      one="# chapter file could not be searched yet and is tried again later."
+                      other="# chapter files could not be searched yet and are tried again later."
+                    />
+                  ) : (
+                    <Trans>Waiting to start the next series.</Trans>
+                  )
+                ) : working.holding ? (
+                  <Trans>Waiting while pages are read or enhanced: {workingSeries}</Trans>
+                ) : working.phase === 'learning' ? (
+                  <Trans>Learning the stamp of {workingSeries}</Trans>
+                ) : working.files > 0 ? (
+                  <Trans>
+                    File {file} of {fileTotal} in {workingSeries}
+                  </Trans>
+                ) : (
+                  <Trans>Searching {workingSeries}</Trans>
+                )}
+              </Text>
+            </>
           )}
-        </Text>
+          <Text size="sm" c="dimmed" mt={total > 0 ? 4 : 0}>
+            {files > 0 ? (
+              <Trans>
+                Found in {fileCount} <Plural value={files} one="chapter file" other="chapter files" /> of {seriesCount}{' '}
+                <Plural value={series} one="series" other="series" /> so far.
+              </Trans>
+            ) : (
+              <Trans>No watermark found yet.</Trans>
+            )}
+          </Text>
+        </Box>
       )}
     </SettingsSection>
   )
