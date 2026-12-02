@@ -557,26 +557,10 @@ public static class WatermarkLearner
                     continue;
                 }
 
-                int top = hit.Y - mark.Y - e, x0 = hit.X - mark.X - e;
-                var crop = new float[ew * eh * 3];
-                for (var y = 0; y < eh; y++)
+                var copy = Copy.Of(page, hit.X - mark.X - e, hit.Y - mark.Y - e, ew, eh);
+                if (PlaneBackground(copy, ew, eh, bigRing))
                 {
-                    var py = top + y;
-                    for (var x = 0; x < ew; x++)
-                    {
-                        var px = x0 + x;
-                        var off = py < 0 || py >= page.Height || px < 0 || px >= page.Width;
-                        for (var c = 0; c < 3; c++)
-                        {
-                            crop[(y * ew + x) * 3 + c] = off ? float.NaN : page.Rgb[(py * page.Width + px) * 3 + c];
-                        }
-                    }
-                }
-
-                var bg = PlaneBackground(crop, ew, eh, bigRing);
-                if (bg is not null)
-                {
-                    flat.Add(new Copy(crop, bg.Value.Plane, bg.Value.Luma));
+                    flat.Add(copy);
                 }
             }
         }
@@ -598,35 +582,131 @@ public static class WatermarkLearner
             flat = Balance(flat, MaxInstances);
         }
 
-        Align(flat, ew, eh, bw, bh, mark);
-        var copies = flat.Select(f => (Cut(f.Crop, ew, f.Dx + e, f.Dy + e, bw, bh), Cut(f.Background, ew, f.Dx + e, f.Dy + e, bw, bh), f.Luma)).ToList();
+        Align(flat, bw, bh, mark);
+        var kept = flat.Count;
+
+        // Each copy is let go as it is cut, so the small copies and the cut ones are never all held at once.
+        var copies = new List<(float[] Crop, float[] Background, float Luma)>(kept);
+        for (var i = 0; i < kept; i++)
+        {
+            var f = flat[i];
+            copies.Add((f.CutSeen(f.Dx + e, f.Dy + e, bw, bh), f.CutUnder(f.Dx + e, f.Dy + e, bw, bh), f.Luma));
+            flat[i] = null!;
+        }
+
+        flat = [];
         var template = Regress(copies, bw, bh, left, mark, seed.PageWidth);
         return template is null
-            ? new FitResult(null, found, flat.Count, "the fit did not explain the copies")
-            : new FitResult(template, found, flat.Count, null);
+            ? new FitResult(null, found, kept, "the fit did not explain the copies")
+            : new FitResult(template, found, kept, null);
     }
 
     /// <summary>Pixels a copy may be moved by when the fit realigns it.</summary>
     private const int Shift = 2;
 
-    private sealed class Copy(float[] crop, float[] background, float luma)
+    /// <summary>
+    /// One copy of the stamp in its padded box: the page's bytes there (a quarter of the floats they
+    /// stand for), off-page pixels known by position, and the background as its plane's coefficients.
+    /// Every value reads back exactly as the float arrays it replaces held it.
+    /// </summary>
+    private sealed class Copy
     {
-        public float[] Crop { get; } = crop;
-        public float[] Background { get; } = background;
-        public float Luma { get; } = luma;
-        public int Dx { get; set; }
-        public int Dy { get; set; }
-    }
+        private readonly byte[] _rgb;
+        private readonly int _width, _left, _top, _pageWidth, _pageHeight;
 
-    private static float[] Cut(float[] a, int aw, int x0, int y0, int w, int h)
-    {
-        var o = new float[w * h * 3];
-        for (var y = 0; y < h; y++)
+        private Copy(byte[] rgb, int width, int left, int top, int pageWidth, int pageHeight)
         {
-            Array.Copy(a, ((y0 + y) * aw + x0) * 3, o, y * w * 3, w * 3);
+            _rgb = rgb;
+            _width = width;
+            _left = left;
+            _top = top;
+            _pageWidth = pageWidth;
+            _pageHeight = pageHeight;
         }
 
-        return o;
+        /// <summary>The background plane per channel: c0 + c1 x + c2 y.</summary>
+        public double[] Plane { get; set; } = [];
+
+        public float Luma { get; set; }
+        public int Dx { get; set; }
+        public int Dy { get; set; }
+
+        public static Copy Of(WatermarkPage page, int left, int top, int width, int height)
+        {
+            var rgb = new byte[width * height * 3];
+            for (var y = 0; y < height; y++)
+            {
+                var py = top + y;
+                if (py < 0 || py >= page.Height)
+                {
+                    continue;
+                }
+
+                int x0 = Math.Max(0, -left), x1 = Math.Min(width, page.Width - left);
+                if (x1 > x0)
+                {
+                    Array.Copy(page.Rgb, (py * page.Width + left + x0) * 3, rgb, (y * width + x0) * 3, (x1 - x0) * 3);
+                }
+            }
+
+            return new Copy(rgb, width, left, top, page.Width, page.Height);
+        }
+
+        public bool Off(int x, int y)
+        {
+            int px = _left + x, py = _top + y;
+            return py < 0 || py >= _pageHeight || px < 0 || px >= _pageWidth;
+        }
+
+        /// <summary>A channel as seen, NaN off the page.</summary>
+        public float Seen(int x, int y, int c) => Off(x, y) ? float.NaN : _rgb[(y * _width + x) * 3 + c];
+
+        /// <summary>A channel of the page as seen, on the page only.</summary>
+        public byte SeenOnPage(int x, int y, int c) => _rgb[(y * _width + x) * 3 + c];
+
+        public float Under(int x, int y, int c) => UnderPlane(Plane, x, y, c);
+
+        public static float UnderPlane(double[] plane, int x, int y, int c) =>
+            (float)(plane[c * 3] + plane[c * 3 + 1] * x + plane[c * 3 + 2] * y);
+
+        public float SeenLuma(int x, int y) =>
+            Off(x, y) ? float.NaN : WatermarkMath.Luma(SeenOnPage(x, y, 0), SeenOnPage(x, y, 1), SeenOnPage(x, y, 2));
+
+        public float UnderLuma(int x, int y) => WatermarkMath.Luma(Under(x, y, 0), Under(x, y, 1), Under(x, y, 2));
+
+        public float[] CutSeen(int x0, int y0, int w, int h)
+        {
+            var o = new float[w * h * 3];
+            for (var y = 0; y < h; y++)
+            {
+                for (var x = 0; x < w; x++)
+                {
+                    for (var c = 0; c < 3; c++)
+                    {
+                        o[(y * w + x) * 3 + c] = Seen(x0 + x, y0 + y, c);
+                    }
+                }
+            }
+
+            return o;
+        }
+
+        public float[] CutUnder(int x0, int y0, int w, int h)
+        {
+            var o = new float[w * h * 3];
+            for (var y = 0; y < h; y++)
+            {
+                for (var x = 0; x < w; x++)
+                {
+                    for (var c = 0; c < 3; c++)
+                    {
+                        o[(y * w + x) * 3 + c] = Under(x0 + x, y0 + y, c);
+                    }
+                }
+            }
+
+            return o;
+        }
     }
 
     /// <summary>
@@ -636,7 +716,7 @@ public static class WatermarkLearner
     /// is smoothest, as a stamp's opacity is: off by a pixel, its letter edges turn into ridges. The
     /// copies in between are then placed where the template from the others explains them best.
     /// </summary>
-    private static void Align(List<Copy> flat, int ew, int eh, int bw, int bh, (int X, int Y, int Width, int Height) mark)
+    private static void Align(List<Copy> flat, int bw, int bh, (int X, int Y, int Width, int Height) mark)
     {
         var bright = flat.Where(f => f.Luma >= 200).ToList();
         var dark = flat.Where(f => f.Luma < 60).ToList();
@@ -660,11 +740,11 @@ public static class WatermarkLearner
                 colB.Clear();
                 foreach (var f in reference)
                 {
-                    var i = ((y + Shift + f.Dy) * ew + x + Shift + f.Dx) * 3;
-                    if (!float.IsNaN(f.Crop[i]))
+                    int cx = x + Shift + f.Dx, cy = y + Shift + f.Dy;
+                    if (!f.Off(cx, cy))
                     {
-                        col.Add(WatermarkMath.Luma(f.Crop[i], f.Crop[i + 1], f.Crop[i + 2]));
-                        colB.Add(WatermarkMath.Luma(f.Background[i], f.Background[i + 1], f.Background[i + 2]));
+                        col.Add(f.SeenLuma(cx, cy));
+                        colB.Add(f.UnderLuma(cx, cy));
                     }
                 }
 
@@ -688,15 +768,15 @@ public static class WatermarkLearner
                         for (var x = x0; x < x1; x++)
                         {
                             var p = y * bw + x;
-                            var i = ((y + Shift + dy) * ew + x + Shift + dx) * 3;
-                            if (float.IsNaN(f.Crop[i]) || float.IsNaN(refY[p]))
+                            int cx = x + Shift + dx, cy = y + Shift + dy;
+                            if (f.Off(cx, cy) || float.IsNaN(refY[p]))
                             {
                                 a[p] = float.NaN;
                                 continue;
                             }
 
-                            var seen = WatermarkMath.Luma(f.Crop[i], f.Crop[i + 1], f.Crop[i + 2]);
-                            var under = WatermarkMath.Luma(f.Background[i], f.Background[i + 1], f.Background[i + 2]);
+                            var seen = f.SeenLuma(cx, cy);
+                            var under = f.UnderLuma(cx, cy);
                             a[p] = 1 - (refY[p] - seen) / (refB[p] - under);
                         }
                     }
@@ -735,7 +815,7 @@ public static class WatermarkLearner
         }
 
         var placed = reference.Concat(far).ToList();
-        var copies = placed.Select(f => (Cut(f.Crop, ew, f.Dx + Shift, f.Dy + Shift, bw, bh), Cut(f.Background, ew, f.Dx + Shift, f.Dy + Shift, bw, bh), f.Luma)).ToList();
+        var copies = placed.Select(f => (f.CutSeen(f.Dx + Shift, f.Dy + Shift, bw, bh), f.CutUnder(f.Dx + Shift, f.Dy + Shift, bw, bh), f.Luma)).ToList();
         var t = Regress(copies, bw, bh, 0, mark, 0);
         if (t is null)
         {
@@ -749,7 +829,7 @@ public static class WatermarkLearner
             {
                 for (var dx = -Shift; dx <= Shift; dx++)
                 {
-                    var err = Misfit(t, f, ew, dx + Shift, dy + Shift);
+                    var err = Misfit(t, f, dx + Shift, dy + Shift);
                     if (err < best.Err)
                     {
                         best = (dx, dy, err);
@@ -769,7 +849,7 @@ public static class WatermarkLearner
     }
 
     /// <summary>How badly the template explains a copy placed at (<paramref name="x0"/>, <paramref name="y0"/>) in its padded crop: mean absolute luma error over the stamp.</summary>
-    private static double Misfit(WatermarkTemplate t, Copy f, int ew, int x0, int y0)
+    private static double Misfit(WatermarkTemplate t, Copy f, int x0, int y0)
     {
         double err = 0;
         var n = 0;
@@ -783,14 +863,14 @@ public static class WatermarkLearner
                     continue;
                 }
 
-                var i = ((y0 + y) * ew + x0 + x) * 3;
-                if (float.IsNaN(f.Crop[i]))
+                int cx = x0 + x, cy = y0 + y;
+                if (f.Off(cx, cy))
                 {
                     continue;
                 }
 
-                var seen = WatermarkMath.Luma(f.Crop[i], f.Crop[i + 1], f.Crop[i + 2]);
-                var under = WatermarkMath.Luma(f.Background[i], f.Background[i + 1], f.Background[i + 2]);
+                var seen = f.SeenLuma(cx, cy);
+                var under = f.UnderLuma(cx, cy);
                 err += Math.Abs(seen - ((1 - t.AY[p]) * under + t.DY[p]));
                 n++;
             }
@@ -825,8 +905,9 @@ public static class WatermarkLearner
     /// <summary>
     /// The background under a copy: a plane per channel through the ring around the mark, kept only
     /// when the ring is flat enough (RMS under 3.5 grey levels) to stand for what is under the stamp.
+    /// Sets the copy's plane and mean luma when it is.
     /// </summary>
-    private static (float[] Plane, float Luma)? PlaneBackground(float[] crop, int w, int h, bool[] ring)
+    private static bool PlaneBackground(Copy copy, int w, int h, bool[] ring)
     {
         double s00 = 0, s01 = 0, s02 = 0, s11 = 0, s12 = 0, s22 = 0;
         var b = new double[3, 3];
@@ -834,7 +915,7 @@ public static class WatermarkLearner
         {
             for (var x = 0; x < w; x++)
             {
-                if (!ring[y * w + x] || float.IsNaN(crop[(y * w + x) * 3]))
+                if (!ring[y * w + x] || copy.Off(x, y))
                 {
                     continue;
                 }
@@ -843,58 +924,63 @@ public static class WatermarkLearner
                 s00 += 1; s01 += fx; s02 += fy; s11 += fx * fx; s12 += fx * fy; s22 += fy * fy;
                 for (var c = 0; c < 3; c++)
                 {
-                    double v = crop[(y * w + x) * 3 + c];
+                    double v = copy.SeenOnPage(x, y, c);
                     b[c, 0] += v; b[c, 1] += fx * v; b[c, 2] += fy * v;
                 }
             }
         }
 
         var m = new[,] { { s00, s01, s02 }, { s01, s11, s12 }, { s02, s12, s22 } };
-        var coef = new double[3, 3];
+        var plane = new double[9];
         for (var c = 0; c < 3; c++)
         {
             var sol = Solve3(m, b[c, 0], b[c, 1], b[c, 2]);
             if (sol is null)
             {
-                return null;
+                return false;
             }
 
-            coef[c, 0] = sol.Value.A; coef[c, 1] = sol.Value.B; coef[c, 2] = sol.Value.C;
+            plane[c * 3] = sol.Value.A; plane[c * 3 + 1] = sol.Value.B; plane[c * 3 + 2] = sol.Value.C;
         }
 
         double err = 0;
         var cnt = 0;
-        var plane = new float[w * h * 3];
         for (var y = 0; y < h; y++)
         {
             for (var x = 0; x < w; x++)
             {
+                if (!ring[y * w + x] || copy.Off(x, y))
+                {
+                    continue;
+                }
+
                 for (var c = 0; c < 3; c++)
                 {
-                    var v = coef[c, 0] + coef[c, 1] * x + coef[c, 2] * y;
-                    plane[(y * w + x) * 3 + c] = (float)v;
-                    if (ring[y * w + x] && !float.IsNaN(crop[(y * w + x) * 3]))
-                    {
-                        var e = crop[(y * w + x) * 3 + c] - v;
-                        err += e * e;
-                        cnt++;
-                    }
+                    var v = plane[c * 3] + plane[c * 3 + 1] * x + plane[c * 3 + 2] * y;
+                    var e = copy.SeenOnPage(x, y, c) - v;
+                    err += e * e;
+                    cnt++;
                 }
             }
         }
 
         if (cnt < 600 || Math.Sqrt(err / cnt) > 3.5)
         {
-            return null;
+            return false;
         }
 
         var luma = 0f;
-        for (var p = 0; p < w * h; p++)
+        for (var y = 0; y < h; y++)
         {
-            luma += WatermarkMath.Luma(plane[3 * p], plane[3 * p + 1], plane[3 * p + 2]);
+            for (var x = 0; x < w; x++)
+            {
+                luma += WatermarkMath.Luma(Copy.UnderPlane(plane, x, y, 0), Copy.UnderPlane(plane, x, y, 1), Copy.UnderPlane(plane, x, y, 2));
+            }
         }
 
-        return (plane, luma / (w * h));
+        copy.Plane = plane;
+        copy.Luma = luma / (w * h);
+        return true;
     }
 
     private static (double A, double B, double C)? Solve3(double[,] m, double r0, double r1, double r2)

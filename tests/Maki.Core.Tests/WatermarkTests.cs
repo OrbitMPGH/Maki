@@ -472,4 +472,96 @@ public class WatermarkTests
         Assert.Equal((w / 2, h / 2), (dw, dh));
         Assert.True(low.Zip(back, (a, b) => Math.Abs(a - b)).Average() < 0.3);
     }
+
+    /// <summary>Pages as <see cref="Pages"/> makes them but never encoded, so the golden fits below depend on no codec.</summary>
+    private static IEnumerable<WatermarkPage> RawPages(int seed, int count, bool nearTop = false)
+    {
+        var random = new Random(seed);
+        var grounds = new[] { Ground.White, Ground.White, Ground.White, Ground.Black, Ground.Flat, Ground.Gradient, Ground.Noise };
+        for (var n = 0; n < count; n++)
+        {
+            var rgb = Background(random, grounds[n % grounds.Length]);
+            Stamp(rgb, nearTop && n % 2 == 0 ? random.Next(1, 5) : random.Next(20, PageHeight - StampH - 20));
+            yield return new WatermarkPage(n / 10, rgb, PageWidth, PageHeight);
+        }
+    }
+
+    /// <summary>
+    /// Tall pages of 80-row bands, each a flat colour or a gentle plane with one stamp on it, so a fit
+    /// sees far more than <c>MaxInstances</c> flat copies over every brightness.
+    /// </summary>
+    private static IEnumerable<WatermarkPage> BandedPages(int seed, int pages, int bands)
+    {
+        const int band = 80;
+        var random = new Random(seed);
+        for (var n = 0; n < pages; n++)
+        {
+            var height = bands * band;
+            var rgb = new byte[PageWidth * height * 3];
+            for (var b = 0; b < bands; b++)
+            {
+                var level = random.Next(0, 256);
+                var (r, g, bl) = (level, Math.Clamp(level + random.Next(-30, 31), 0, 255), Math.Clamp(level + random.Next(-30, 31), 0, 255));
+                var slope = b % 3 == 0 ? random.Next(-3, 4) / 100.0 : 0;
+                for (var y = 0; y < band; y++)
+                {
+                    for (var x = 0; x < PageWidth; x++)
+                    {
+                        var i = ((b * band + y) * PageWidth + x) * 3;
+                        var tilt = slope * (x - StampX);
+                        rgb[i] = (byte)Math.Clamp(r + tilt, 0, 255);
+                        rgb[i + 1] = (byte)Math.Clamp(g + tilt, 0, 255);
+                        rgb[i + 2] = (byte)Math.Clamp(bl + tilt, 0, 255);
+                    }
+                }
+
+                Stamp(rgb, b * band + 25);
+            }
+
+            yield return new WatermarkPage(n, rgb, PageWidth, height);
+        }
+    }
+
+    private static string Fingerprint(WatermarkLearner.FitResult fit)
+    {
+        var t = fit.Template;
+        Assert.NotNull(t);
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        foreach (var a in new[] { t!.AY, t.DY, t.DU, t.DV, t.Noise })
+        {
+            sha.AppendData(System.Runtime.InteropServices.MemoryMarshal.AsBytes(a.AsSpan()));
+        }
+
+        sha.AppendData(t.Support.Select(v => v ? (byte)1 : (byte)0).ToArray());
+        sha.AppendData(t.Serialize());
+        return $"{fit.Found} {fit.Flat} {t.Width}x{t.Height} {t.Left} {t.Mark} {Convert.ToHexString(sha.GetHashAndReset())[..24]}";
+    }
+
+    /// <summary>
+    /// Recorded on the fit as it was before its copies were made smaller: flat and plane backgrounds,
+    /// boxes running off the top of the page, and more copies than the fit keeps. The templates must
+    /// stay exactly these, to the last bit.
+    /// </summary>
+    [Fact]
+    public void The_fit_gives_exactly_the_recorded_templates()
+    {
+        var train = RawPages(1, 42).ToList();
+        var seed = WatermarkLearner.Discover(train)[0];
+        var nearTop = RawPages(21, 42, nearTop: true).ToList();
+        var nearTopSeed = Assert.Single(WatermarkLearner.Discover(nearTop));
+
+        var actual = new[]
+        {
+            Fingerprint(WatermarkLearner.Fit(train, seed)),
+            Fingerprint(WatermarkLearner.Fit(nearTop, nearTopSeed)),
+            Fingerprint(WatermarkLearner.Fit(BandedPages(71, 9, 80), seed)),
+        };
+
+        Assert.Equal(
+        [
+            "42 36 190x58 546 (14, 14, 162, 30) 82A842532C4073F441EA2A52",
+            "42 36 190x58 546 (14, 14, 162, 30) A4DF37CFEDAAD1B892F06C1F",
+            "720 600 190x58 546 (14, 14, 162, 30) 33A48A80D1A52854B21CB150",
+        ], actual);
+    }
 }
