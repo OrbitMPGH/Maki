@@ -166,10 +166,21 @@ msgstr "{0, plural, other {已移除 # 个章节}}"
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, other {# 个章节已选中}}"
 
+#. placeholder {0}: taken.machine
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+msgstr ""
+
+#. placeholder {0}: taken.incomplete
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+msgstr ""
+
 #. placeholder {0}: Math.round(row.value)
 #. placeholder {0}: chapters.length
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -201,6 +212,11 @@ msgstr "{0, plural, other {# 天}}"
 #, fuzzy
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
 msgstr "{0, plural, other {# 个已下载章节不再被列出}}"
+
+#. placeholder {0}: taken.kept
+#: src/components/ScanlationGroupsModal.tsx
+msgid "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
+msgstr ""
 
 #. placeholder {0}: pushedTypes.length
 #: src/components/settings/NotificationPrefsSection.tsx
@@ -4515,9 +4531,8 @@ msgid "A change reaches readers once Maki has searched its chapters again in the
 msgstr "Maki 在后台重新搜索章节后，读者才能看到更改。"
 
 #: src/components/ScanlationGroupsModal.tsx
-#, fuzzy
-msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
-msgstr "章节会取自列表中第一个上传过它的组。若列表中的组都没有上传，则取最早的上传版本。"
+msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -15805,6 +15820,10 @@ msgstr "编号最小的管理员"
 msgid "LTR"
 msgstr "从左到右"
 
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Machine translation"
+msgstr ""
+
 #: src/App.tsx
 #, fuzzy
 msgid "Main"
@@ -15823,6 +15842,10 @@ msgstr "正篇（{visibleMainCount}）"
 #, fuzzy
 msgid "main (no specials)"
 msgstr "主要（无特殊章节）"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Main group"
+msgstr ""
 
 #. Monitor mode that skips specials
 #: src/components/series/SeriesActionsMenu.tsx
@@ -18009,6 +18032,7 @@ msgstr "此处没有文件夹。"
 msgid "No goals set yet."
 msgstr "尚未设置目标。"
 
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "No group"
@@ -21246,6 +21270,10 @@ msgstr "发布到论坛群组的某个主题中。"
 #, fuzzy
 msgid "Preferences"
 msgstr "偏好设置"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Preferred"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
@@ -27774,6 +27802,10 @@ msgstr "要包含的标签"
 #, fuzzy
 msgid "Taken from chapters that already carry this group."
 msgstr "取自已带有此组的章节。"
+
+#: src/components/ScanlationGroupsModal.tsx
+msgid "Taken now"
+msgstr ""
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy

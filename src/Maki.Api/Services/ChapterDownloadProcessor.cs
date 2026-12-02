@@ -325,12 +325,19 @@ public class ChapterDownloadProcessor(
 
             var link = await db.ChapterSourceLinks
                 .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
-                .Select(l => new { l.Group, l.Url })
+                .Select(l => new { l.Group, l.Url, l.SourceChapterId })
                 .FirstOrDefaultAsync(ct);
-            var group = link?.Group ?? ChapterFileQualityService.SiteGroup(source);
+            // A row queued before a sync moved the link (or resolved with a fresher pick) downloads
+            // another upload than the link names; the file is credited to the upload it came from.
+            var otherUpload = source is IScanlationGroupSource && parts.Count == 0 &&
+                              link is not null && link.SourceChapterId != sourceChapterId;
+            var downloaded = otherUpload
+                ? await sourceResolver.ListedUploadAsync(source, mapping, sourceChapterId, ct)
+                : null;
+            var group = (otherUpload ? downloaded?.Group : link?.Group) ?? ChapterFileQualityService.SiteGroup(source);
             var userTags = await TagService.LabelsForSeriesAsync(db, series.Id, ct);
             var provenance = new ComicInfoProvenance(
-                source.DisplayName, link?.Url ?? NullIfBlank(mapping.Url),
+                source.DisplayName, (otherUpload ? downloaded?.Url : link?.Url) ?? NullIfBlank(mapping.Url),
                 QualityTierResolver.Resolve(source.Kind, null, "", false));
             var comicInfo = ComicInfoBuilder.Serialize(
                 ComicInfoBuilder.Build(series, chapter, pageFiles.Count, group, userTags, provenance,
@@ -370,7 +377,7 @@ public class ChapterDownloadProcessor(
             {
                 // Takes the series lock itself, after the archive is measured.
                 return await ApplyUpgradeAsync(item, chapter, series, rootFolder, mapping, source, sourceChapterId,
-                    tmpCbz, workingDir, ct);
+                    group, tmpCbz, workingDir, ct);
             }
 
             var queueConversion = await ConversionOnAsync(ct);
@@ -476,6 +483,11 @@ public class ChapterDownloadProcessor(
             if (isNewFile)
             {
                 await stats.StageAsync(StatsEventType.ChapterDownloaded, series.Id, series.Title, ct: CancellationToken.None);
+            }
+
+            if (downloaded is not null)
+            {
+                await FollowDownloadedUploadAsync(chapter.Id, mapping.Id, downloaded);
             }
 
             // One save for the file row, the chapter's link and Completed, so none lands without the others.
@@ -797,7 +809,7 @@ public class ChapterDownloadProcessor(
     /// </summary>
     private async Task<DownloadOutcome> ApplyUpgradeAsync(
         DownloadQueueItem item, Chapter chapter, Series series, RootFolder rootFolder, SourceMapping mapping,
-        ISource source, string sourceChapterId, string tmpCbz, string workingDir, CancellationToken ct)
+        ISource source, string sourceChapterId, string? group, string tmpCbz, string workingDir, CancellationToken ct)
     {
         var info = UpgradeInfo.Parse(item.UpgradeInfoJson);
         if (info is null)
@@ -859,10 +871,6 @@ public class ChapterDownloadProcessor(
         await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
             measurement.PageCount, measurement.MedianWidth, measurement.MedianHeight, size, measurement.ImageFormat,
             DateTime.UtcNow, ct);
-        var group = await db.ChapterSourceLinks
-            .Where(l => l.ChapterId == chapter.Id && l.SourceMappingId == mapping.Id)
-            .Select(l => l.Group)
-            .FirstOrDefaultAsync(ct) ?? ChapterFileQualityService.SiteGroup(source);
         var fileName = Path.GetFileName(current.RelativePath);
         var tier = QualityTierResolver.Resolve(source.Kind, null, fileName, isVolume: false);
 
@@ -1281,6 +1289,32 @@ public class ChapterDownloadProcessor(
         {
             logger.LogDebug(ex, "Could not keep the page hashes of {Chapter}", sourceChapterId);
         }
+    }
+
+    /// <summary>
+    /// Points the chapter's link at the upload its new file came from, when that is another upload of
+    /// a multi-group source than the link names, so the link's group, address and page count describe
+    /// the file. Page hashes of the old upload go. Saved with the file. A folded link, or an upload
+    /// another chapter's link already names, is left alone.
+    /// </summary>
+    private async Task FollowDownloadedUploadAsync(int chapterId, int mappingId, SourceChapter downloaded)
+    {
+        var link = await db.ChapterSourceLinks
+            .FirstOrDefaultAsync(l => l.ChapterId == chapterId && l.SourceMappingId == mappingId, CancellationToken.None);
+        if (link is null || link.Parts is not null || link.SourceChapterId == downloaded.SourceChapterId ||
+            await db.ChapterSourceLinks.AnyAsync(o => o.SourceMappingId == mappingId &&
+                o.SourceChapterId == downloaded.SourceChapterId && o.ChapterId != chapterId, CancellationToken.None))
+        {
+            return;
+        }
+
+        link.SourceChapterId = downloaded.SourceChapterId;
+        link.Group = downloaded.Group;
+        link.Url = downloaded.Url;
+        link.ReleaseDate = downloaded.ReleaseDate;
+        link.PageCount = downloaded.PageCount;
+        link.PageHashes = null;
+        link.StripHashes = null;
     }
 
     /// <summary>The parts of a folded chapter this mapping lists it as, when that is how it is downloaded.</summary>

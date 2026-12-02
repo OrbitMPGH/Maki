@@ -15,11 +15,24 @@ public class MangaDexGroupTests
         ScanlationGroupPreference.Of(preferred, blocked);
 
     [Fact]
-    public async Task With_no_preference_the_earliest_upload_is_listed()
+    public async Task With_no_preference_and_both_groups_in_the_top_band_the_earliest_upload_is_listed()
     {
         var chapters = await Source().ListChaptersAsync("series");
 
         Assert.Equal(["c1-early", "c2-early", "c3-early"], chapters.Select(c => c.SourceChapterId));
+    }
+
+    [Fact]
+    public async Task With_no_preference_the_main_groups_upload_beats_an_earlier_one_from_a_minor_group()
+    {
+        var source = new MangaDexSource(new FakeHttpClientFactory(new()
+        {
+            ["feed"] = FakeHttpClientFactory.Fixture("mangadex-feed-main-group.json")
+        }));
+
+        var chapters = await source.ListChaptersAsync("series");
+
+        Assert.Equal(["c1-owl", "c2-owl", "c3-owl", "c4-owl"], chapters.Select(c => c.SourceChapterId));
     }
 
     [Fact]

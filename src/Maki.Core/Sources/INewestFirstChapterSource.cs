@@ -21,8 +21,10 @@ public interface INewestFirstChapterSource
 /// Chapters the source lists only through blocked scanlation groups (<see cref="ScanlationGroupChoice.Withheld"/>).
 /// Left out of <paramref name="Chapters"/>, but still on the site, so not delisted.
 /// </param>
+/// <param name="Uploads">Every upload <paramref name="Chapters"/> was picked from, for an <see cref="IScanlationGroupSource"/>.</param>
 public sealed record ChapterListing(
-    IReadOnlyList<SourceChapter> Chapters, bool Complete, IReadOnlyList<SourceChapter>? Withheld = null);
+    IReadOnlyList<SourceChapter> Chapters, bool Complete, IReadOnlyList<SourceChapter>? Withheld = null,
+    IReadOnlyList<SourceChapter>? Uploads = null);
 
 /// <summary>
 /// What a mapping already links. A listed chapter is known by its source id, or by number, volume and

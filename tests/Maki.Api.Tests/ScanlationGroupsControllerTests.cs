@@ -45,6 +45,30 @@ public class ScanlationGroupsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_series_view_says_which_uploads_are_taken_and_why()
+    {
+        var source = new FakeGroupSource()
+            .Add("1-quick", 1, "Quick", 1)
+            .Add("1-main", 1, "Main", 2)
+            .Add("2-main", 2, "Main", 3, pages: 20)
+            .Add("2-stub", 2, "Quick", 1, pages: 2)
+            .Add("3-main", 3, "Main", 4)
+            .Add("3-mtl", 3, "MTL Scans", 1)
+            .Add("4-mtl", 4, "MTL Scans", 5);
+        var seriesId = Seed();
+
+        var result = Assert.IsType<OkObjectResult>(await Controller(source).GetSeries(seriesId, CancellationToken.None));
+        var taken = Assert.IsType<ScanlationGroupsController.SeriesGroups>(result.Value).Taken;
+
+        Assert.Equal(
+            [new("Main", 3, false, true, false), new("MTL Scans", 1, false, false, true)],
+            taken.Groups);
+        Assert.Equal((0, 1, 1), (taken.Kept, taken.Incomplete, taken.Machine));
+        Assert.True(Assert.IsType<ScanlationGroupsController.SeriesGroups>(result.Value)
+            .Seen.Single(g => g.Name == "MTL Scans").MachineTranslation);
+    }
+
+    [Fact]
     public async Task Saving_a_series_keeps_cleaned_lists()
     {
         var seriesId = Seed();
