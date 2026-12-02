@@ -652,7 +652,7 @@ public sealed class TopManhuaImageBrowser(
 
         var session = await fetcher.GetBrowserSessionAsync($"{BaseUrl}/", route, ct);
 
-        _browser ??= await launcher.LaunchAsync(ct: ct);
+        _browser ??= await launcher.LaunchAsync(ct: ct, owner: this);
 
         var context = await _browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));
         _route = route;

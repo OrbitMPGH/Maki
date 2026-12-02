@@ -4,6 +4,7 @@ using System.Text.Json;
 using Maki.Api.Configuration;
 using Maki.Api.Localization;
 using Maki.Core.Configuration;
+using Maki.Core.Io;
 using Maki.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +61,8 @@ public class BackupService(
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+    internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
+
     public async Task<BackupInfo> CreateAsync(string kind, CancellationToken ct)
     {
         var createdUtc = DateTime.UtcNow;
@@ -76,10 +79,10 @@ public class BackupService(
         {
             SnapshotDatabase(snapshotPath);
 
-            ZipArchive zip;
+            FileStream file;
             try
             {
-                zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+                file = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 zipCreated = true;
             }
             catch (IOException ex) when (File.Exists(zipPath) || ex.HResult == unchecked((int)0x80070050))
@@ -90,17 +93,24 @@ public class BackupService(
                 throw new BackupCreateException("error.system.backupInProgress");
             }
 
-            using (zip)
+            using (file)
             {
-                zip.CreateEntryFromFile(snapshotPath, DbEntry);
-                if (File.Exists(paths.ConfigFile))
-                    zip.CreateEntryFromFile(paths.ConfigFile, ConfigEntry);
+                using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    zip.CreateEntryFromFile(snapshotPath, DbEntry);
+                    if (File.Exists(paths.ConfigFile))
+                        zip.CreateEntryFromFile(paths.ConfigFile, ConfigEntry);
 
-                var manifestEntry = zip.CreateEntry(ManifestEntry);
-                await using var writer = new StreamWriter(manifestEntry.Open());
-                await writer.WriteAsync(JsonSerializer.Serialize(manifest, JsonOptions));
+                    var manifestEntry = zip.CreateEntry(ManifestEntry);
+                    await using var writer = new StreamWriter(manifestEntry.Open());
+                    await writer.WriteAsync(JsonSerializer.Serialize(manifest, JsonOptions));
+                }
+
+                // Dirty pages cannot be dropped, so the zip is synced before it leaves the page cache.
+                file.Flush(flushToDisk: true);
             }
 
+            DropCache(zipPath);
             completed = true;
         }
         catch (BackupCreateException)

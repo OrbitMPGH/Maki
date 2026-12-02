@@ -74,6 +74,24 @@ public class BackupServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_finished_backup_leaves_the_page_cache_and_still_opens()
+    {
+        var dropped = new List<string>();
+        var service = new BackupService(_paths, _db, _settings, new TestLocalizer(), NullLogger<BackupService>.Instance)
+        {
+            DropCache = dropped.Add
+        };
+
+        var info = await service.CreateAsync("manual", CancellationToken.None);
+
+        var zipPath = Path.Combine(_paths.BackupDir, info.Name);
+        Assert.Equal([zipPath], dropped);
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.NotNull(zip.GetEntry("maki.db"));
+        Assert.NotNull(zip.GetEntry("manifest.json"));
+    }
+
+    [Fact]
     public async Task Create_then_list_roundtrips_with_manifest()
     {
         var info = await Build().CreateAsync("manual", CancellationToken.None);

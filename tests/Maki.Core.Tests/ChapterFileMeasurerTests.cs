@@ -254,6 +254,66 @@ public class ChapterFileMeasurerTests : IDisposable
             await ChapterFileMeasurer.UpscaleFactorOfPagesAsync(pages, 1600, CancellationToken.None));
     }
 
+    /// <summary>Rewrites the entry's declared uncompressed size in its local and central headers.</summary>
+    private static void DeclareSize(string path, uint size)
+    {
+        var bytes = File.ReadAllBytes(path);
+        for (var i = 0; i + 4 <= bytes.Length; i++)
+        {
+            var signature = BitConverter.ToUInt32(bytes, i);
+            if (signature == 0x04034b50) BitConverter.TryWriteBytes(bytes.AsSpan(i + 22), size);
+            else if (signature == 0x02014b50) BitConverter.TryWriteBytes(bytes.AsSpan(i + 24), size);
+        }
+
+        File.WriteAllBytes(path, bytes);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-100)]
+    [InlineData(100)]
+    [InlineData(int.MinValue)]
+    public void A_sampled_page_reads_as_the_bounded_read_whatever_size_the_entry_declares(int skew)
+    {
+        var page = Quality.UpscaleDetectorTests.NativePage(seed: 3);
+        var path = WriteZip("declared.cbz", ("001.jpg", page));
+        if (skew != 0)
+        {
+            DeclareSize(path, skew == int.MinValue ? 0u : (uint)(page.Length + skew));
+        }
+
+        byte[]? bounded;
+        byte[]? exact;
+        using (var archive = ZipFile.OpenRead(path))
+        {
+            using (var stream = Maki.Core.Reading.CbzReader.ReadEntry(archive, "001.jpg"))
+            {
+                bounded = stream?.ToArray();
+            }
+
+            exact = ChapterFileMeasurer.ReadPage(archive, archive.GetEntry("001.jpg")!, "001.jpg");
+        }
+
+        Assert.Equal(bounded, exact);
+        if (skew == 0)
+        {
+            Assert.Equal(page, exact);
+        }
+    }
+
+    [Fact]
+    public void One_header_buffer_measures_every_file_the_same()
+    {
+        var first = WriteZip("a.cbz", ("001.png", Png(100, 200)), ("002.png", Png(120, 220)));
+        var second = WriteZip("b.cbz", ("001.jpg", Jpeg(300, 400)));
+        var buffer = new byte[ChapterFileMeasurer.HeaderBytes];
+
+        Assert.Equal(ChapterFileMeasurer.MeasureArchive(first, 0, CancellationToken.None),
+            ChapterFileMeasurer.MeasureArchive(first, 0, CancellationToken.None, buffer));
+        Assert.Equal(ChapterFileMeasurer.MeasureArchive(second, 0, CancellationToken.None),
+            ChapterFileMeasurer.MeasureArchive(second, 0, CancellationToken.None, buffer));
+    }
+
     [Fact]
     public void The_upscale_sample_stays_in_the_middle_of_the_chapter()
     {

@@ -959,7 +959,13 @@ try
         client.Timeout = TimeSpan.FromMinutes(30);
     });
     builder.Services.AddSingleton<BrowserInstaller>();
-    builder.Services.AddSingleton<HeadlessBrowserLauncher>();
+    builder.Services.AddSingleton(sp => new HeadlessBrowserLauncher(sp.GetRequiredService<BrowserInstaller>())
+    {
+        ReleaseOthersIdleFor = Maki.Api.Jobs.BrowserIdleShutdownJob.Resolve(
+            Environment.GetEnvironmentVariable(Maki.Api.Jobs.BrowserIdleShutdownJob.IdleMinutesVariable)) > 0
+            ? HeadlessBrowserLauncher.DefaultReleaseOthersIdleFor
+            : null,
+    });
     builder.Services.AddSingleton<MangaFireBrowser>();
     builder.Services.AddSingleton(sp => new TopManhuaImageBrowser(
         sp.GetRequiredService<ChallengeAwareFetcher>(),

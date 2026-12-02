@@ -10,7 +10,7 @@ public class UpscaleDetectorTests
     /// Hard-edged discs and rings on white: line art, whose step edges carry detail up to the
     /// sampling rate as an inked page does.
     /// </summary>
-    private static VipsImage LineArt(int width, int height, int seed)
+    internal static VipsImage LineArt(int width, int height, int seed)
     {
         var random = new Random(seed);
         var pixels = new byte[width * height];
