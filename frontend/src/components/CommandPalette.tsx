@@ -19,6 +19,7 @@ import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
 import { MODAL_SIZE } from './ui/modalSizes'
 import { useShortcut } from '../lib/shortcuts'
+import { preloadRoute } from '../lib/routePreload'
 import { CommandPaletteTrigger } from './CommandPaletteTrigger'
 
 const LIST_MAX_HEIGHT = 360
@@ -62,6 +63,8 @@ function markMatches(label: string, terms: string[]): ReactNode {
   const parts = label.split(new RegExp(`(${escaped.join('|')})`, 'gi'))
   return parts.map((part, i) => (i % 2 === 1 ? <mark key={i}>{part}</mark> : part))
 }
+
+const pathOf = (path: string) => new URL(path, window.location.origin).pathname
 
 function containsTerm(text: string, terms: string[]) {
   const lower = text.toLowerCase()
@@ -283,7 +286,14 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
       ?.scrollIntoView({ block: 'nearest' })
   }, [selected])
 
+  // The highlighted row's page chunk loads ahead, so picking it lands with its page transition.
+  const highlightedPath = opened ? results[selected]?.path : undefined
+  useEffect(() => {
+    if (highlightedPath) preloadRoute(pathOf(highlightedPath))
+  }, [highlightedPath])
+
   function go(result: Result) {
+    preloadRoute(pathOf(result.path))
     navigate(result.path)
     close()
   }
