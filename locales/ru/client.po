@@ -28740,6 +28740,10 @@ msgid "The smallest files. KOReader and some e-readers can't open AVIF pages."
 msgstr "Самые маленькие файлы. KOReader и некоторые читалки не открывают страницы AVIF."
 
 #: src/api/queue.ts
+msgid "The source answered every page it was asked for with the same error page, so it likely lists a placeholder"
+msgstr ""
+
+#: src/api/queue.ts
 #, fuzzy
 msgid "The source answered with an error"
 msgstr "Источник ответил ошибкой"

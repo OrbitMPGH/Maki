@@ -5310,6 +5310,14 @@ msgstr "문제가 발생했습니다. Maki가 다시 시도합니다"
 msgid "error.download.challengeNotSolved"
 msgstr "이 소스는 봇 검사를 통과하려면 FlareSolverr가 필요합니다 (설정 → 다운로드)"
 
+#. Every page of the chapter that Maki asked for answered with the same error page (same status, same
+#. size), so the source lists a chapter it cannot serve. The queue row shows the status, size and pages
+#. after this, untranslated (HTTP 403, 5051 B, 8/20).
+#. English: The source answered every page it was asked for with the same error page, so it likely lists a placeholder
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+msgid "error.download.ghostChapter"
+msgstr ""
+
 #. The site answered 401 or 403. The queue row shows the status after this.
 #. English: The source refused the request
 #: src/Maki.Api/Services/DownloadFailureReason.cs
