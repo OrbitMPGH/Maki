@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Maki.Api.Dtos;
 using Maki.Core.Configuration;
@@ -203,7 +204,7 @@ public class ActivityStatsService(
         string Bucket(DateTime utc)
         {
             var local = Local(utc);
-            return useDayBuckets ? local.ToString("yyyy-MM-dd") : local.ToString("yyyy-MM");
+            return useDayBuckets ? local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : local.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         }
 
         var timeline = events

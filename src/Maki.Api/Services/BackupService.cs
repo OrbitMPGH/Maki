@@ -66,7 +66,7 @@ public class BackupService(
         var lastMigration = (await db.Database.GetAppliedMigrationsAsync(ct)).LastOrDefault();
         var manifest = new BackupManifest(VersionInfo.Version, createdUtc, lastMigration, kind);
 
-        var name = $"maki-{createdUtc:yyyyMMdd-HHmmss-fff}-{kind}.zip";
+        var name = string.Create(CultureInfo.InvariantCulture, $"maki-{createdUtc:yyyyMMdd-HHmmss-fff}-{kind}.zip");
         var zipPath = Path.Combine(paths.BackupDir, name);
         var snapshotPath = Path.Combine(paths.BackupDir, $".{Guid.NewGuid():N}.db.tmp");
 
