@@ -399,7 +399,11 @@ public class QueueController(
             item.Status = QueueStatus.Resolving;
             item.ClearError();
             item.NextAttempt = null;
-            await db.SaveChangesAsync(ct);
+            if (await RetryConflictAsync(item, ct) is { } resolveConflict)
+            {
+                return resolveConflict;
+            }
+
             _ = queue.ResolveAndActivateAsync(item.Id, unresolvedChapterId, CancellationToken.None);
             return NoContent();
         }
@@ -421,13 +425,34 @@ public class QueueController(
         {
             item.SetError("error.download.rateLimited", new { source = sourceName });
         }
-        await db.SaveChangesAsync(ct);
+        if (await RetryConflictAsync(item, ct) is { } conflict)
+        {
+            return conflict;
+        }
+
         if (item.Protocol == AcquisitionProtocol.Torrent)
         {
             pollState?.TorrentAdded();
         }
         await queue.SignalAsync(item.Id, ct);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Saves the retry only while the row is still Failed, or says why not: a sweep or a worker took it
+    /// since it was read, or the chapter was queued again on another row.
+    /// </summary>
+    private async Task<IActionResult?> RetryConflictAsync(DownloadQueueItem item, CancellationToken ct)
+    {
+        if (await DownloadQueueService.SaveRequeueAsync(db, item, ct))
+        {
+            return null;
+        }
+
+        return item.ChapterId is { } chapterId &&
+               await db.DownloadQueue.AnyAsync(q => q.ActiveChapterId == chapterId && q.Id != item.Id, ct)
+            ? this.Conflict(localizer, "error.chapter.alreadyQueued")
+            : this.Conflict(localizer, "error.queue.onlyFailedCanRetry");
     }
 
     /// <summary>
