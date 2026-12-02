@@ -247,6 +247,29 @@ public static class SameVolumeMove
         }
     }
 
+    /// <summary>
+    /// The device a directory is on (<c>st_dev</c>, following a symlinked directory), so a cache keyed by it notices
+    /// a filesystem mounted over the path. Null where it cannot be read: off 64-bit Linux, or a libc without
+    /// <c>lstat</c>.
+    /// </summary>
+    public static ulong? DeviceOf(string directory)
+    {
+        if (!OperatingSystem.IsLinux() || !Environment.Is64BitProcess)
+        {
+            return null;
+        }
+
+        try
+        {
+            var buffer = new byte[256];
+            return lstat(Path.Combine(directory, "."), buffer) == 0 ? BitConverter.ToUInt64(buffer, 0) : null;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return null;
+        }
+    }
+
     [SupportedOSPlatform("windows")]
     [DllImport("kernel32.dll", EntryPoint = "MoveFileExW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

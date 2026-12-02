@@ -105,15 +105,16 @@ public static class UpgradeTrash
     /// </summary>
     public static readonly TimeSpan HardlinkVerdictLifetime = TimeSpan.FromMinutes(10);
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool HoldUp, long At)> HardlinkVerdicts =
-        new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Root, ulong? Device), (bool HoldUp, long At)> HardlinkVerdicts = new();
 
-    // The probe's scratch name is fixed, so two probes of one root at once would delete each other's file.
-    private static readonly Lock ProbeGate = new();
+    // The probe's scratch name is fixed per root, so two probes of one root at once would delete each other's
+    // file. One gate per root, so a share that hangs holds up only its own root.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lock> ProbeGates = new(StringComparer.Ordinal);
 
     /// <summary>
     /// <see cref="HardlinksHoldUp"/> with <see cref="FileLinker.TryHardlink"/>, probed at most once per
-    /// <see cref="HardlinkVerdictLifetime"/> for each root. Decides whether a move may fall back to link then
+    /// <see cref="HardlinkVerdictLifetime"/> for each root and, on Linux, each device mounted there, so a share
+    /// mounted over the folder after a probe is probed afresh. Decides whether a move may fall back to link then
     /// unlink (<see cref="SameVolumeMove.Move"/>), as well as how the swaps keep an original.
     /// </summary>
     public static bool HardlinksHoldUpCached(string rootPath, ILogger logger) =>
@@ -121,25 +122,44 @@ public static class UpgradeTrash
 
     /// <inheritdoc cref="HardlinksHoldUpCached(string, ILogger)"/>
     public static bool HardlinksHoldUpCached(string rootPath, Func<string, string, bool> hardlink, ILogger logger) =>
-        HardlinksHoldUpCached(rootPath, hardlink, logger, () => Environment.TickCount64);
+        HardlinksHoldUpCached(rootPath, hardlink, logger, () => Environment.TickCount64, SameVolumeMove.DeviceOf);
 
     /// <param name="clock">Milliseconds on a monotonic clock.</param>
-    internal static bool HardlinksHoldUpCached(
-        string rootPath, Func<string, string, bool> hardlink, ILogger logger, Func<long> clock)
+    /// <param name="deviceOf">The device the root is on, or null where that cannot be told.</param>
+    internal static bool HardlinksHoldUpCached(string rootPath, Func<string, string, bool> hardlink, ILogger logger,
+        Func<long> clock, Func<string, ulong?>? deviceOf = null)
     {
-        var key = Path.TrimEndingDirectorySeparator(rootPath);
-        lock (ProbeGate)
+        var root = Path.TrimEndingDirectorySeparator(rootPath);
+        var key = (root, deviceOf?.Invoke(rootPath));
+        if (Fresh(key, clock(), out var known))
+        {
+            return known;
+        }
+
+        lock (ProbeGates.GetOrAdd(root, _ => new Lock()))
         {
             var now = clock();
-            if (HardlinkVerdicts.TryGetValue(key, out var known) &&
-                now - known.At < (long)HardlinkVerdictLifetime.TotalMilliseconds)
+            if (Fresh(key, now, out known))
             {
-                return known.HoldUp;
+                return known;
             }
 
             var holdUp = HardlinksHoldUp(rootPath, hardlink, logger);
             HardlinkVerdicts[key] = (holdUp, now);
             return holdUp;
+        }
+
+        static bool Fresh((string, ulong?) key, long now, out bool holdUp)
+        {
+            holdUp = false;
+            if (HardlinkVerdicts.TryGetValue(key, out var verdict) &&
+                now - verdict.At < (long)HardlinkVerdictLifetime.TotalMilliseconds)
+            {
+                holdUp = verdict.HoldUp;
+                return true;
+            }
+
+            return false;
         }
     }
 

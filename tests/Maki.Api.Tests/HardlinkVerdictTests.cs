@@ -64,4 +64,56 @@ public sealed class HardlinkVerdictTests : IDisposable
         Assert.True(UpgradeTrash.HardlinksHoldUpCached(_root, FileLinker.TryHardlink, NullLogger.Instance, () => 0));
         Assert.False(UpgradeTrash.HardlinksHoldUpCached(other, FileLinker.TryHardlink, NullLogger.Instance, () => 0));
     }
+
+    [Fact]
+    public void A_filesystem_mounted_over_the_root_is_probed_afresh()
+    {
+        var probes = 0;
+        ulong device = 1;
+        bool Link(string source, string target)
+        {
+            probes++;
+            return device == 2 && FileLinker.TryHardlink(source, target);
+        }
+
+        Assert.False(UpgradeTrash.HardlinksHoldUpCached(_root, Link, NullLogger.Instance, () => 0, _ => device));
+        Assert.False(UpgradeTrash.HardlinksHoldUpCached(_root, Link, NullLogger.Instance, () => 0, _ => device));
+        Assert.Equal(1, probes);
+
+        device = 2;
+        Assert.True(UpgradeTrash.HardlinksHoldUpCached(_root, Link, NullLogger.Instance, () => 0, _ => device));
+        Assert.Equal(2, probes);
+    }
+
+    [Fact]
+    public async Task A_probe_that_hangs_holds_up_only_its_own_root()
+    {
+        var hung = Path.Combine(_root, "hung");
+        var other = Path.Combine(_root, "other");
+        Directory.CreateDirectory(hung);
+        Directory.CreateDirectory(other);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var probing = Task.Run(() => UpgradeTrash.HardlinksHoldUpCached(hung, (_, _) =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return false;
+        }, NullLogger.Instance, () => 0));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+
+        try
+        {
+            var answer = Task.Run(() => UpgradeTrash.HardlinksHoldUpCached(other, (_, _) => false, NullLogger.Instance, () => 0));
+            Assert.Same(answer, await Task.WhenAny(answer, Task.Delay(TimeSpan.FromSeconds(10))));
+            Assert.False(await answer);
+            Assert.False(probing.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        Assert.False(await probing);
+    }
 }
