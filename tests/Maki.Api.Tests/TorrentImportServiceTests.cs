@@ -1210,6 +1210,39 @@ public class TorrentImportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Under_unread_only_a_proposal_Maki_approved_itself_leaves_read_chapters_on_their_files()
+    {
+        var (series, item) = SeedLibrary();
+        MakeUpgrade(series, item, replaces: _ => []);
+        MarkAutoApprovedProposal(item);
+        _settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var userId = _db.SeedUser();
+        int readFileId;
+        using (var db = _db.NewContext())
+        {
+            var read = db.Chapters.Where(c => c.SeriesId == series.Id).AsEnumerable().MinBy(c => c.Number)!;
+            readFileId = read.ChapterFileId!.Value;
+            var at = DateTime.UtcNow.AddDays(-1);
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = userId, SeriesId = series.Id, ChapterId = read.Id, Completed = true,
+                StartedAt = at, UpdatedAt = at, CompletedAt = at,
+            });
+            db.SaveChanges();
+        }
+
+        TestQuality.WriteCbz(Path.Combine(_downloads, "Berserk v01 (Digital) (1r0n).cbz"), 120, 40, 60);
+        var service = Service();
+        var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
+        var decision = await service.DecideUnattendedAsync(item, series, _downloads, plan, CancellationToken.None);
+
+        Assert.False(decision.Park);
+        var replaced = TorrentUpgradeInfo.Parse(item.UpgradeInfoJson)!.ReplacedFileIds;
+        Assert.DoesNotContain(readFileId, replaced);
+        Assert.NotEmpty(replaced);
+    }
+
+    [Fact]
     public async Task A_proposal_Maki_approved_itself_with_no_profile_replaces_nothing()
     {
         var (series, item) = SeedLibrary();

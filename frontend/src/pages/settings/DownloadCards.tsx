@@ -6,6 +6,7 @@ import { plural, t as now } from '@lingui/core/macro'
 import { ActionIcon, Button, Checkbox, Group, Input, MultiSelect, SegmentedControl, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
 import {
   IconAdjustments,
+  IconBook,
   IconCircleCheck,
   IconClock,
   IconDownload,
@@ -785,13 +786,14 @@ export function DownloadClientCard() {
 
 const BYTES_PER_MB = 1024 * 1024
 
-type UpgradePage = 'main' | 'profile' | 'schedule' | 'trash' | 'incognito'
+type UpgradePage = 'main' | 'profile' | 'schedule' | 'trash' | 'incognito' | 'read'
 const UPGRADE_PARENTS: Record<UpgradePage, UpgradePage> = {
   main: 'main',
   profile: 'main',
   schedule: 'main',
   trash: 'main',
   incognito: 'main',
+  read: 'main',
 }
 
 export function UpgradeScanSection() {
@@ -808,8 +810,10 @@ export function UpgradeScanSection() {
   const [quietPeriodDays, setQuietPeriodDays] = useState<number>(7)
   const [trashRetentionDays, setTrashRetentionDays] = useState<number>(14)
   const [scanIncognito, setScanIncognito] = useState(true)
+  const [unreadOnly, setUnreadOnly] = useState(false)
   const [discarded, discard] = useReducer((n: number) => n + 1, 0)
   const pages = useDrillPages<UpgradePage>('main', UPGRADE_PARENTS)
+  const unreadOnlyMark = useNewControlMark('upgrade-unread-only')
 
   useSliceSync(
     settings && {
@@ -821,6 +825,7 @@ export function UpgradeScanSection() {
       quietPeriodDays: settings.quietPeriodDays,
       trashRetentionDays: settings.trashRetentionDays,
       scanIncognito: settings.scanIncognito,
+      unreadOnly: settings.unreadOnly,
     },
     (slice) => {
       setEnabled(slice.enabled)
@@ -831,6 +836,7 @@ export function UpgradeScanSection() {
       setQuietPeriodDays(slice.quietPeriodDays)
       setTrashRetentionDays(slice.trashRetentionDays)
       setScanIncognito(slice.scanIncognito)
+      setUnreadOnly(slice.unreadOnly)
     },
     discarded,
   )
@@ -844,7 +850,8 @@ export function UpgradeScanSection() {
       Number(maxProbesPerRun) !== settings.maxProbesPerRun ||
       Number(quietPeriodDays) !== settings.quietPeriodDays ||
       Number(trashRetentionDays) !== settings.trashRetentionDays ||
-      scanIncognito !== settings.scanIncognito)
+      scanIncognito !== settings.scanIncognito ||
+      unreadOnly !== settings.unreadOnly)
 
   const defaultProfile = (profiles ?? []).find((p) => p.id === defaultProfileId)
   const scanTime = formatHour(Number(scanHour))
@@ -889,6 +896,7 @@ export function UpgradeScanSection() {
             quietPeriodDays: Number(quietPeriodDays),
             trashRetentionDays: Number(trashRetentionDays),
             scanIncognito,
+            unreadOnly,
           },
           { onSuccess: savedToast },
         )
@@ -896,7 +904,7 @@ export function UpgradeScanSection() {
     >
       <Stack gap="sm">
         <Switch label={t`Run the daily scan`} checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} />
-        <SettingsDrill page={pages.page} depth={pages.depth}>
+        <SettingsDrill page={pages.page} depth={pages.depth} targets={['upgrade-unread-only']} onTarget={pages.reset}>
           {pages.page === 'main' && (
             <>
               <DrillRow
@@ -937,6 +945,20 @@ export function UpgradeScanSection() {
                 label={<Trans>Incognito series</Trans>}
                 value={scanIncognito ? t`Scanned` : t`Skipped`}
                 onClick={() => pages.open('incognito')}
+              />
+              <DrillRow
+                ref={pages.rowRef('read')}
+                id="setting-upgrade-unread-only"
+                {...unreadOnlyMark}
+                icon={IconBook}
+                label={
+                  <>
+                    <Trans>Read chapters</Trans>
+                    <NewSettingPill id="upgrade-unread-only" />
+                  </>
+                }
+                value={unreadOnly ? t`Skipped` : t`Scanned`}
+                onClick={() => pages.open('read')}
               />
             </>
           )}
@@ -1019,6 +1041,26 @@ export function UpgradeScanSection() {
                     { value: 'skip', label: t`Skipped`, hint: t`Series set to No scrobble or Full incognito are left out.` },
                   ]}
                   onPick={(value) => setScanIncognito(value === 'scan')}
+                />
+              </div>
+            </SettingsDrillPage>
+          )}
+          {pages.page === 'read' && (
+            <SettingsDrillPage {...unreadOnlyMark}>
+              <DrillBack ref={pages.backRef} title={<Trans>Read chapters</Trans>} onBack={pages.back} />
+              <div className="settings-drill-choices">
+                <DrillChoices
+                  label={t`Read chapters`}
+                  value={unreadOnly ? 'skip' : 'scan'}
+                  options={[
+                    { value: 'scan', label: t`Scanned` },
+                    {
+                      value: 'skip',
+                      label: t`Skipped`,
+                      hint: t`A chapter everyone reading the series has finished gets no upgrades, from sources or volume releases. Upgrade now still works on it.`,
+                    },
+                  ]}
+                  onPick={(value) => setUnreadOnly(value === 'skip')}
                 />
               </div>
             </SettingsDrillPage>

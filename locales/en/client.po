@@ -3711,6 +3711,10 @@ msgstr "A card for each smaller theme on your shelf."
 msgid "A change reaches readers once Maki has searched its chapters again in the background."
 msgstr "A change reaches readers once Maki has searched its chapters again in the background."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "A chapter everyone reading the series has finished gets no upgrades, from sources or volume releases. Upgrade now still works on it."
+msgstr "A chapter everyone reading the series has finished gets no upgrades, from sources or volume releases. Upgrade now still works on it."
+
 #: src/components/ScanlationGroupsModal.tsx
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
@@ -9508,6 +9512,10 @@ msgstr "everyone"
 #: src/components/series/ChapterTableRows.tsx
 msgid "Everyone has read this chapter, so read file cleanup deletes the file around {dueOn}. It gets no upgrades until then."
 msgstr "Everyone has read this chapter, so read file cleanup deletes the file around {dueOn}. It gets no upgrades until then."
+
+#: src/api/upgrades.ts
+msgid "Everyone reading the series has finished it"
+msgstr "Everyone reading the series has finished it"
 
 #: src/components/notes/NoteComposer.tsx
 msgid "Everyone who can see this series"
@@ -18137,6 +18145,10 @@ msgstr "Read backup"
 msgid "Read ch. {resumeAt}"
 msgstr "Read ch. {resumeAt}"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Read chapters"
+msgstr "Read chapters"
+
 #: src/pages/HealthPage.tsx
 msgid "Read every page: nothing is wrong with this file after all."
 msgstr "Read every page: nothing is wrong with this file after all."
@@ -18252,6 +18264,11 @@ msgstr "Read today to keep it going"
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Read within (days)"
 msgstr "Read within (days)"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "read, unread, finished, skip read chapters, upgrade only unread"
+msgstr "read, unread, finished, skip read chapters, upgrade only unread"
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/registry.ts
@@ -21981,6 +21998,10 @@ msgstr "Skip {latestVersion}"
 #: src/pages/settings/registry.ts
 msgid "Skip chapter 0"
 msgstr "Skip chapter 0"
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
+msgstr "Skip read chapters in upgrades"
 
 #: src/pages/reader/RecapSkip.tsx
 msgid "Skip recap"

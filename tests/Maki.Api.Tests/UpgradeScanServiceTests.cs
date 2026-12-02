@@ -168,6 +168,88 @@ public class UpgradeScanServiceTests : IDisposable
         Assert.Equal(kept, Assert.Single(Queue()).ChapterId);
     }
 
+    private void Finish(int userId, int chapterId, bool watched = false)
+    {
+        using var db = _world.Db.NewContext();
+        if (!db.Users.Any(u => u.Id == userId))
+        {
+            db.Users.Add(new Maki.Data.Identity.MakiUser
+            {
+                Id = userId, UserName = $"reader{userId}", NormalizedUserName = $"READER{userId}",
+                SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString(),
+            });
+        }
+
+        var at = DateTime.UtcNow.AddDays(-1);
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = userId, SeriesId = _world.SeriesId, ChapterId = chapterId, Completed = true, Watched = watched,
+            StartedAt = at, UpdatedAt = at, CompletedAt = at,
+        });
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Unread_only_skips_a_chapter_everyone_reading_the_series_has_finished()
+    {
+        _world.Seed();
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var (readByAll, _) = _world.Chapter(1);
+        var (readByOne, _) = _world.Chapter(2);
+        var (watched, _) = _world.Chapter(3);
+        var (unread, _) = _world.Chapter(4);
+        Finish(1, readByAll);
+        Finish(2, readByAll);
+        Finish(1, readByOne);
+        Finish(1, watched, watched: true);
+        Finish(2, watched);
+
+        var result = await DailyScanAsync();
+
+        Assert.Equal(1, result.Skipped[UpgradeReasons.AlreadyRead]);
+        Assert.Equal([readByOne, watched, unread], Queue().Select(q => q.ChapterId!.Value).Order());
+    }
+
+    [Fact]
+    public async Task Read_chapters_are_upgraded_while_unread_only_is_off()
+    {
+        _world.Seed();
+        var (read, _) = _world.Chapter(1);
+        Finish(1, read);
+
+        var result = await ScanAsync();
+
+        Assert.False(result.Skipped.ContainsKey(UpgradeReasons.AlreadyRead));
+        Assert.Equal(read, Assert.Single(Queue()).ChapterId);
+    }
+
+    [Fact]
+    public async Task A_series_scan_by_hand_honours_unread_only()
+    {
+        _world.Seed();
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var (read, _) = _world.Chapter(1);
+        Finish(1, read);
+
+        var result = await ScanAsync();
+
+        Assert.Equal(1, result.Skipped[UpgradeReasons.AlreadyRead]);
+        Assert.Empty(Queue());
+    }
+
+    [Fact]
+    public async Task Upgrade_now_on_a_read_chapter_ignores_unread_only()
+    {
+        _world.Seed();
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var (read, _) = _world.Chapter(1);
+        Finish(1, read);
+
+        var result = await ScanChapterAsync(read);
+
+        Assert.Equal(1, result.Enqueued);
+    }
+
     [Fact]
     public async Task Incognito_series_are_skipped_when_the_setting_is_off()
     {

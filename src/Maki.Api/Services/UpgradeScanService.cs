@@ -331,6 +331,10 @@ public class UpgradeScanService(
             .ToDictionary(g => g.Key, g => g.Count());
         var estimates = await SourceQualitySamples.EstimatesAsync(db, seriesId, ct);
         var removing = chapters.Count == 0 ? [] : await ReadFileCleanupService.PendingAsync(db, settings, seriesId, ct);
+        // "Upgrade now" on one chapter is someone asking for that chapter, read or not.
+        var read = chapters.Count == 0 || run.OnlyChapter is not null || !options.UnreadOnly
+            ? []
+            : await UpgradeReadChapters.FinishedByEveryoneAsync(db, seriesId, ct);
 
         var survivors = new List<Survivor>();
         foreach (var chapter in chapters)
@@ -340,6 +344,12 @@ public class UpgradeScanService(
             if (removing.ContainsKey(chapter.Id))
             {
                 run.Skip(UpgradeReasons.RemovalScheduled);
+                continue;
+            }
+
+            if (read.Contains(chapter.Id))
+            {
+                run.Skip(UpgradeReasons.AlreadyRead);
                 continue;
             }
 

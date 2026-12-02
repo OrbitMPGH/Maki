@@ -4543,6 +4543,10 @@ msgstr "Kitaplığınızdaki daha küçük her tema için bir kart."
 msgid "A change reaches readers once Maki has searched its chapters again in the background."
 msgstr "Bir değişiklik, Maki bölümleri arka planda yeniden aradıktan sonra okuyuculara ulaşır."
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "A chapter everyone reading the series has finished gets no upgrades, from sources or volume releases. Upgrade now still works on it."
+msgstr ""
+
 #: src/components/ScanlationGroupsModal.tsx
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr ""
@@ -11593,6 +11597,10 @@ msgstr "herkes"
 #, fuzzy
 msgid "Everyone has read this chapter, so read file cleanup deletes the file around {dueOn}. It gets no upgrades until then."
 msgstr "Herkes bu bölümü okudu, bu yüzden okunmuş dosya temizliği dosyayı yaklaşık {dueOn} tarihinde siler. O zamana kadar yükseltme almaz."
+
+#: src/api/upgrades.ts
+msgid "Everyone reading the series has finished it"
+msgstr ""
 
 #: src/components/notes/NoteComposer.tsx
 #, fuzzy
@@ -22099,6 +22107,10 @@ msgstr "Yedeği oku"
 msgid "Read ch. {resumeAt}"
 msgstr "{resumeAt}. bölümü oku"
 
+#: src/pages/settings/DownloadCards.tsx
+msgid "Read chapters"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Read every page: nothing is wrong with this file after all."
@@ -22242,6 +22254,11 @@ msgstr "Devam ettirmek için bugün okuyun"
 #, fuzzy
 msgid "Read within (days)"
 msgstr "Okunan (gün içinde)"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "read, unread, finished, skip read chapters, upgrade only unread"
+msgstr ""
 
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/registry.ts
@@ -26772,6 +26789,10 @@ msgstr "{latestVersion} sürümünü atla"
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
 msgid "Skip chapter 0"
+msgstr ""
+
+#: src/pages/settings/registry.ts
+msgid "Skip read chapters in upgrades"
 msgstr ""
 
 #: src/pages/reader/RecapSkip.tsx

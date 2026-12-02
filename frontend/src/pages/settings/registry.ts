@@ -951,6 +951,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'upgrade-unread-only',
+    tab: 'downloads',
+    since: 'next',
+    title: msg`Skip read chapters in upgrades`,
+    admin: true,
+    within: 'upgrades',
+    keywords: msg({
+      message: `read, unread, finished, skip read chapters, upgrade only unread`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'volume-releases',
     tab: 'downloads',
     title: msg`Volume releases`,
