@@ -22,6 +22,8 @@ const FLAT_ROW_MEAN_STEP_MAX = 16
 const FADE_ROW_D2_MAX = 20
 // Cut-cost-only bright background thresholds (never grant permission to skip unseen rows).
 const BRIGHT_GROUND_MIN = 190
+const GROUND_VAR_CAP = FLAT_ROW_VAR_MAX * 4
+const GROUND_MIN_ROW_SHARE = 0.08
 const BG_PIXEL_TOLERANCE = 55
 const BG_ROW_SHARE_MIN = 0.92
 const BG_ROW_EDGE_MAX = 55
@@ -193,17 +195,20 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
       }
     }
     maxVars[y] = rowVar
-    const smooth = y === 0 || maxDMean <= FLAT_ROW_MEAN_STEP_MAX || (maxVars[y - 1] <= FLAT_ROW_VAR_MAX && maxD2Mean <= FADE_ROW_D2_MAX)
+    const smooth =
+      y === 0 ||
+      maxDMean <= FLAT_ROW_MEAN_STEP_MAX ||
+      (y > 1 && maxVars[y - 1] <= FLAT_ROW_VAR_MAX && maxD2Mean <= FADE_ROW_D2_MAX)
     if (rowVar <= FLAT_ROW_VAR_MAX && smooth) skippable[y] = 1
   }
 
   const gutters = extractRuns(skippable, share)
   const cutMask = new Uint8Array(skippable)
 
-  // Estimate vertical-window ground color from the quietest 25% of rows; only bright grounds
-  // can contribute permissive cut bands (keeps dark-on-black manhwa art protected).
+  // Estimate vertical-window ground color from low-variance rows (capped so busy art chunks
+  // do not fabricate a ground color); only bright grounds contribute permissive cut bands.
   const sortedVars = Array.from(maxVars).sort((a, b) => a - b)
-  const varCutoff = Math.max(20, sortedVars[Math.floor(sortedVars.length * 0.25)] ?? 20)
+  const varCutoff = Math.min(GROUND_VAR_CAP, Math.max(20, sortedVars[Math.floor(sortedVars.length * 0.25)] ?? 20))
   const bgR: number[] = []
   const bgG: number[] = []
   const bgB: number[] = []
@@ -214,11 +219,12 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
       bgB.push(means[y * 3 + 2])
     }
   }
+  const minGroundRows = Math.max(MIN_BAND_ROWS, Math.floor(sh * GROUND_MIN_ROW_SHARE))
   const groundR = medianOf(bgR)
   const groundG = medianOf(bgG)
   const groundB = medianOf(bgB)
 
-  if (Math.min(groundR, groundG, groundB) >= BRIGHT_GROUND_MIN) {
+  if (bgR.length >= minGroundRows && Math.min(groundR, groundG, groundB) >= BRIGHT_GROUND_MIN) {
     const needed = Math.ceil(sw * BG_ROW_SHARE_MIN)
     for (let y = 0; y < sh; y++) {
       if (cutMask[y] || insideBox[y] || hmax[y] > BG_ROW_EDGE_MAX) continue
@@ -461,7 +467,7 @@ export function useStripGutters(
       // Rapid turns can reach loaded images before the idle callback has sampled them.
       const edge = direction > 0 ? from + height : from
       const priority = (tile: Tile) => distanceTo(tile, edge) +
-        ((direction > 0 ? tile.bottom < edge : tile.top > edge) ? height * 0.85 : 0)
+        ((direction > 0 ? tile.bottom <= from : tile.top >= from + height) ? height * 0.85 : 0)
       const missing = pages.flatMap(({ tiles }) => tiles).filter(({ id }) => !cache.has(id))
         .sort((a, b) => priority(a) - priority(b))
       const deadline = performance.now() + TURN_SAMPLE_BUDGET_MS

@@ -195,6 +195,19 @@ export const ContinuousTapMovesAScreen: Story = {
 
 const adaptivePageGap = 36
 
+async function warmAdaptivePages(
+  canvas: { findByRole: <T extends HTMLElement = HTMLElement>(role: string, options: { name: string }) => Promise<T> },
+  ...pages: number[]
+) {
+  for (const page of pages) {
+    const image = await canvas.findByRole<HTMLImageElement>('img', { name: `Chapter 40 - page ${page}` })
+    await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+  }
+  for (let i = 0; i < pages.length; i++) {
+    await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
+  }
+}
+
 export const AdaptiveScrolling: Story = {
   parameters: {
     ...open(3040),
@@ -213,16 +226,7 @@ export const AdaptiveScrolling: Story = {
     await canvas.findByRole('img', { name: 'Chapter 40 - page 1' })
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     const height = surface.clientHeight
-    const warm = async (...pages: number[]) => {
-      for (const page of pages) {
-        const image = await canvas.findByRole<HTMLImageElement>('img', { name: `Chapter 40 - page ${page}` })
-        await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
-      }
-      for (let i = 0; i < pages.length; i++) {
-        await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
-      }
-    }
-    await warm(1, 2, 3)
+    await warmAdaptivePages(canvas, 1, 2, 3)
     const start = surface.scrollTop
     const firstStop = start + (500 + 1245 + adaptivePageGap - height) / 2
     const secondStop = start + (1570 + 2170 + adaptivePageGap * 3 - height) / 2
@@ -234,10 +238,10 @@ export const AdaptiveScrolling: Story = {
     await at(start)
     await userEvent.keyboard('{PageDown}')
     await at(firstStop)
-    await warm(2, 3)
+    await warmAdaptivePages(canvas, 2, 3)
     await userEvent.keyboard('{PageDown}')
     await at(secondStop)
-    await warm(4, 5)
+    await warmAdaptivePages(canvas, 4, 5)
     await userEvent.keyboard('{PageDown}')
     // The tall panel after the gutter extends beyond the warmed pages, so it opens at its top.
     await at(start + 2430 + adaptivePageGap * 3 - 7)
@@ -245,7 +249,7 @@ export const AdaptiveScrolling: Story = {
     // Start inside the gutter behind the second panel so Up has to frame it independently.
     surface.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }))
     surface.scrollTop = start + 2250 + adaptivePageGap * 2
-    await warm(2, 3)
+    await warmAdaptivePages(canvas, 2, 3)
     await userEvent.keyboard('{PageUp}')
     await at(secondStop)
 
@@ -254,7 +258,7 @@ export const AdaptiveScrolling: Story = {
     const tallEnd = start + 4240 + adaptivePageGap * 5
     const farFromEnd = tallEnd - height * 2 - 40
     surface.scrollTop = farFromEnd
-    await warm(4, 5, 6)
+    await warmAdaptivePages(canvas, 4, 5, 6)
     await userEvent.keyboard('{PageDown}')
     await at(farFromEnd + height * 0.85)
 
@@ -262,7 +266,7 @@ export const AdaptiveScrolling: Story = {
     surface.dispatchEvent(new WheelEvent('wheel', { deltaY: 1 }))
     const nearEnd = tallEnd - height * 1.6
     surface.scrollTop = nearEnd
-    await warm(4, 5, 6)
+    await warmAdaptivePages(canvas, 4, 5, 6)
     await userEvent.keyboard('{PageDown}')
     await at(tallEnd + 7 - height)
     await expect(surface.scrollTop).toBeLessThanOrEqual(nearEnd + height)
@@ -322,13 +326,7 @@ export const AdaptiveScrollingTallPanelAfterGutter: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    for (const page of [1, 2, 3]) {
-      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
-      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
-    }
-    for (let i = 0; i < 3; i++) {
-      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
-    }
+    await warmAdaptivePages(canvas, 1, 2, 3)
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     const height = surface.clientHeight
     const start = surface.scrollTop
@@ -340,7 +338,7 @@ export const AdaptiveScrollingTallPanelAfterGutter: Story = {
   },
 }
 
-/** Lazy pages changing scrollHeight below the viewport do not break multi-step Up/Down reversal. */
+/** Page resizes below, above, or on the anchored page keep reversal accurate or invalidate cleanly. */
 export const AdaptiveScrollingReversalAcrossHeightShift: Story = {
   parameters: {
     ...open(3040),
@@ -356,13 +354,7 @@ export const AdaptiveScrollingReversalAcrossHeightShift: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    for (const page of [1, 2, 3]) {
-      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
-      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
-    }
-    for (let i = 0; i < 3; i++) {
-      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
-    }
+    await warmAdaptivePages(canvas, 1, 2, 3)
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     const height = surface.clientHeight
     const start = surface.scrollTop
@@ -375,7 +367,7 @@ export const AdaptiveScrollingReversalAcrossHeightShift: Story = {
     await userEvent.keyboard('{PageDown}')
     await at(secondStop)
 
-    // Simulate a lazy page far below the viewport resolving to a different height.
+    // 1. A lazy page below the viewport changes scrollHeight: reversal still hits every saved stop.
     const belowPage = canvasElement.querySelector<HTMLImageElement>('img[data-page="5"]')!
     const beforeScrollHeight = surface.scrollHeight
     belowPage.style.height = '1400px'
@@ -387,6 +379,26 @@ export const AdaptiveScrollingReversalAcrossHeightShift: Story = {
     await at(start)
     await userEvent.keyboard('{PageDown}')
     await at(firstStop)
+    await userEvent.keyboard('{PageDown}')
+    await at(secondStop)
+
+    // 2. A page strictly above the anchored page grows: Up still lands on the shifted stop,
+    //    then popping a stop anchored on the resized page invalidates cleanly and frames upward.
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(secondStop + 200))
+    const thirdStop = surface.scrollTop
+
+    const abovePage = canvasElement.querySelector<HTMLImageElement>('img[data-page="0"]')!
+    const delta = 120
+    abovePage.style.height = `${abovePage.getBoundingClientRect().height + delta}px`
+    // Match scroll anchoring if headless mode did not shift scrollTop automatically.
+    if (Math.abs(surface.scrollTop - thirdStop) < delta / 2) surface.scrollTop = thirdStop + delta
+
+    await userEvent.keyboard('{PageUp}')
+    await at(secondStop + delta)
+
+    await userEvent.keyboard('{PageUp}')
+    await waitFor(() => expect(surface.scrollTop).toBeLessThan(secondStop + delta - 100))
   },
 }
 
@@ -406,13 +418,7 @@ export const AdaptiveScrollingPastelPatternedBackground: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    for (const page of [1, 2, 3]) {
-      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
-      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
-    }
-    for (let i = 0; i < 3; i++) {
-      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
-    }
+    await warmAdaptivePages(canvas, 1, 2, 3)
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     const height = surface.clientHeight
     const start = surface.scrollTop
@@ -435,7 +441,7 @@ export const AdaptiveScrollingPastelPatternedBackground: Story = {
   },
 }
 
-/** A smooth white-to-black vertical scene fade is crossed as one gutter to center the dark-background panel below. */
+/** A steep white-to-black vertical scene fade (> 16 RGB levels/row) is crossed as one strict gutter. */
 export const AdaptiveScrollingVerticalFade: Story = {
   parameters: {
     ...open(3040),
@@ -451,13 +457,7 @@ export const AdaptiveScrollingVerticalFade: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    for (const page of [1, 2, 3]) {
-      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
-      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
-    }
-    for (let i = 0; i < 3; i++) {
-      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
-    }
+    await warmAdaptivePages(canvas, 1, 2, 3)
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     const height = surface.clientHeight
     const start = surface.scrollTop
@@ -484,13 +484,7 @@ export const AdaptiveScrollingTallPanelTailPairing: Story = {
     ],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    for (const page of [1, 2, 3]) {
-      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
-      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
-    }
-    for (let i = 0; i < 3; i++) {
-      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
-    }
+    await warmAdaptivePages(canvas, 1, 2, 3)
     const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
     const height = surface.clientHeight
     const start = surface.scrollTop
@@ -505,6 +499,41 @@ export const AdaptiveScrollingTallPanelTailPairing: Story = {
     // Keeps the unseen bottom tail of Panel 2 [820..1740] on screen with overlap AND frames all of Panel 3 [1880..2320].
     await expect(stop2).toBeLessThanOrEqual(stop1 + height - 32)
     await expect(stop2 + height).toBeGreaterThanOrEqual(start + 2320)
+  },
+}
+
+/** Without idle pre-warming, a PageDown triggers synchronous sampling ahead instead of taking a short coverage-clipped step. */
+export const AdaptiveScrollingSyncSamplesAhead: Story = {
+  parameters: {
+    ...open(3040),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        pageVersion: 'adaptive-scrolling',
+        prefs: {
+          ...chapters[3040].prefs, fit: 'width', maxWidth: 400, pageGap: adaptivePageGap,
+          adaptiveScroll: true, chapterBanner: false,
+        },
+      }),
+    ],
+  },
+  beforeEach: () => {
+    const requestIdle = window.requestIdleCallback
+    window.requestIdleCallback = () => 0
+    return () => { window.requestIdleCallback = requestIdle }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    for (const page of [1, 2, 3]) {
+      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
+      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+    }
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const height = surface.clientHeight
+    const start = surface.scrollTop
+    const firstStop = start + (500 + 1245 + adaptivePageGap - height) / 2
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(Math.abs(surface.scrollTop - firstStop)).toBeLessThan(6))
   },
 }
 

@@ -999,10 +999,8 @@ export default function ReaderPage() {
     direction: 1 | -1
     eventTimeStamp?: number
   } | null>(null)
-  const stripHistory = useRef<{
-    back: { anchor: StripAnchor | null; top: number; max: number }[]
-    forward: { anchor: StripAnchor | null; top: number; max: number }[]
-  }>({ back: [], forward: [] })
+  type StripHistoryStop = { anchor: StripAnchor | null; y: number; max: number }
+  const stripHistory = useRef<{ back: StripHistoryStop[]; forward: StripHistoryStop[] }>({ back: [], forward: [] })
   const clearStripStep = useCallback(() => {
     stripStep.current = null
     stripHistory.current.back.length = 0
@@ -1010,7 +1008,7 @@ export default function ReaderPage() {
   }, [])
   useEffect(() => {
     clearStripStep()
-  }, [clearStripStep, surface, shownUrls, seekVersion, zoom, fit, prefs.scale, prefs.pageGap, lastCut, prefs.adaptiveScroll, autoScroll, atEnd])
+  }, [clearStripStep, surface, shownUrls, seekVersion, zoom, fit, prefs.scale, prefs.pageGap, prefs.maxWidth, lastCut, prefs.adaptiveScroll, autoScroll, atEnd])
   useEffect(() => {
     if (!surface) return
     surface.addEventListener('wheel', clearStripStep, { passive: true })
@@ -1091,7 +1089,7 @@ export default function ReaderPage() {
         const popStack = direction < 0 ? stripHistory.current.back : stripHistory.current.forward
         const entry = popStack.pop()
         if (entry) {
-          const resolved = resolveStop(entry.anchor, entry.top, entry.max)
+          const resolved = resolveStop(entry.anchor, entry.y, entry.max)
           if (resolved !== null && (resolved - from) * direction > STRIP_BOTTOM_EPSILON) {
             historyTarget = resolved
           } else {
@@ -1111,7 +1109,7 @@ export default function ReaderPage() {
           const oppStack = direction > 0 ? stripHistory.current.forward : stripHistory.current.back
           oppStack.length = 0
         }
-        pushStack.push({ anchor: fromAnchor, top: from, max })
+        pushStack.push({ anchor: fromAnchor, y: from, max })
         if (pushStack.length > MAX_STRIP_HISTORY) pushStack.shift()
       }
       const behavior = scrollBehavior()

@@ -15,7 +15,10 @@ const MAX_JOIN_GUTTER_SHARE = 0.075
 const NOISE_SPECK_PX = 8
 const MIN_INTERIOR_OVERLAP_PX = 32
 const MIN_INTERIOR_OVERLAP_SHARE = 0.06
+const MIN_VIEWPORT_HEIGHT = MIN_INTERIOR_OVERLAP_PX * 2
 const CANDIDATE_DEDUP_PX = 4
+const MAX_CANDIDATES = 128
+const MAX_TALL_SUBDIVISIONS = 16
 const GRID_STEP_SHARE = 0.15
 const TALL_COMFORT_STEP_SHARE = 0.85
 
@@ -166,26 +169,42 @@ function buildCandidates(
         }
       }
       const len = section.bottom - section.top
-      const overlap = Math.max(40, height * 0.12)
-      const pieces = Math.max(2, Math.ceil((len - overlap) / (height - overlap)))
-      const actualStep = (len - height) / (pieces - 1)
-      for (let k = 1; k < pieces - 1; k++) {
-        add(section.top + k * actualStep)
+      const overlap = Math.min(height * 0.5, Math.max(40, height * 0.12))
+      const stepSpan = height - overlap
+      if (stepSpan > 0 && len > height) {
+        const pieces = Math.min(MAX_TALL_SUBDIVISIONS, Math.max(2, Math.ceil((len - overlap) / stepSpan)))
+        const actualStep = (len - height) / (pieces - 1)
+        for (let k = 1; k < pieces - 1; k++) {
+          add(section.top + k * actualStep)
+        }
       }
     }
   }
 
   add(start + height * TALL_COMFORT_STEP_SHARE)
   const gridStep = height * GRID_STEP_SHARE
-  for (let y = start + gridStep; y < limitTop; y += gridStep) add(y)
+  if (gridStep > 0) {
+    for (let y = start + gridStep; y < limitTop; y += gridStep) add(y)
+  }
   add(limitTop)
 
   raw.sort((a, b) => a - b)
-  const dedup: number[] = []
-  for (const y of raw) {
-    if (dedup.length === 0 || y - dedup[dedup.length - 1] > CANDIDATE_DEDUP_PX) dedup.push(y)
+  let minSpacing = CANDIDATE_DEDUP_PX
+  let dedup: number[] = []
+  for (let pass = 0; pass < 6; pass++) {
+    dedup = []
+    for (const y of raw) {
+      if (dedup.length === 0 || y - dedup[dedup.length - 1] > minSpacing) dedup.push(y)
+    }
+    if (dedup.at(-1)! < limitTop - 0.5) dedup.push(limitTop)
+    if (dedup.length <= MAX_CANDIDATES) break
+    minSpacing *= 2
   }
   return dedup
+}
+
+function interiorOverlap(height: number): number {
+  return Math.max(MIN_INTERIOR_OVERLAP_PX, height * MIN_INTERIOR_OVERLAP_SHARE)
 }
 
 function transitionCost(
@@ -193,6 +212,7 @@ function transitionCost(
   nextY: number,
   height: number,
   skippableGaps: StripBand[],
+  strictSections: Section[],
   sections: Section[],
 ): number {
   const usableHeight = height - EDGE_PAD * 2
@@ -204,16 +224,17 @@ function transitionCost(
     return Infinity
   }
 
-  // Hard constraint 2: when the previous bottom edge cut inside a section, keep >= 1 text-line overlap.
-  const prevBottomCut = cutSectionAt(prevY + height, sections)
-  const minOverlap = Math.max(MIN_INTERIOR_OVERLAP_PX, height * MIN_INTERIOR_OVERLAP_SHARE)
+  // Hard constraint 2: when the previous bottom edge cut inside a strict (non-skippable) section,
+  // keep >= 1 text-line overlap unless `nextY` opens the section cleanly at its top edge.
+  const prevBottomCut = cutSectionAt(prevY + height, strictSections)
+  const minOverlap = interiorOverlap(height)
   if (
     prevBottomCut &&
     prevBottomCut.bottom - prevBottomCut.top > NOISE_SPECK_PX &&
-    prevBottomCut.bottom > prevY + height + EDGE_PAD &&
-    nextY > prevY + height - minOverlap
+    prevBottomCut.bottom > prevY + height + EDGE_PAD
   ) {
-    return Infinity
+    const maxNextY = Math.min(prevY + height, Math.max(prevBottomCut.top - EDGE_PAD, prevY + height - minOverlap))
+    if (nextY > maxNextY) return Infinity
   }
 
   let cost = W_STEP
@@ -366,6 +387,11 @@ export function frameStripSection(
         })
     : undefined
 
+  if (!Number.isFinite(height) || height <= MIN_VIEWPORT_HEIGHT) {
+    emit?.({ outcome: 'no-coverage' })
+    return
+  }
+
   if (!range) {
     emit?.({ outcome: 'no-coverage' })
     return
@@ -378,7 +404,8 @@ export function frameStripSection(
   const minGutter = Math.max(EDGE_PAD * 2, height * MIN_GUTTER_SHARE)
   const skippableGaps = filterGaps(gutters.map(orient), range, minGutter)
   const cutGaps = cutBands ? filterGaps(cutBands.map(orient), range, minGutter) : skippableGaps
-  const sections = extractSections(range, cutGaps, rangeStart, rangeEnd)
+  const strictSections = extractSections(range, skippableGaps, rangeStart, rangeEnd)
+  const sections = cutBands ? extractSections(range, cutGaps, rangeStart, rangeEnd) : strictSections
   const usableHeight = height - EDGE_PAD * 2
   const maxTop = direction > 0 ? max : -height
   const limitTop = Math.min(maxTop, range.bottom - height)
@@ -396,15 +423,25 @@ export function frameStripSection(
     return
   }
 
-  // If coverage ends before the strip end and has not yet resolved the first unseen section
-  // (or ends inside a wide blank void), return undefined so the caller sync-samples the next tile.
+  // If coverage ends before the strip end and has not yet reached far enough to frame the first
+  // unseen section (or its top edge is still unsampled), return undefined so the caller sync-samples first.
   if (rangeEnd === undefined) {
     const firstUnseen = sections.find((section) => section.bottom > edge + EDGE_PAD && section.bottom - section.top > NOISE_SPECK_PX)
     if (!firstUnseen) {
       emit?.({ ...baseTrace, outcome: 'no-section' })
       return
     }
-    if (!firstUnseen.knownBottom && range.bottom - firstUnseen.top <= usableHeight) {
+    if (rangeStart === undefined && firstUnseen.top <= range.top + 1 && !firstUnseen.knownTop && range.top > start + EDGE_PAD) {
+      emit?.({ ...baseTrace, outcome: 'no-section' })
+      return
+    }
+    const firstUnseenFits = firstUnseen.knownBottom
+      ? firstUnseen.bottom - firstUnseen.top <= usableHeight
+      : range.bottom - firstUnseen.top <= usableHeight
+    const neededBottom = firstUnseenFits
+      ? firstUnseen.top + usableHeight
+      : Math.max(firstUnseen.top, edge - interiorOverlap(height)) + usableHeight
+    if (range.bottom < neededBottom) {
       emit?.({ ...baseTrace, outcome: 'no-section' })
       return
     }
@@ -419,8 +456,10 @@ export function frameStripSection(
 
   for (let i = 0; i < count; i++) {
     if (!Number.isFinite(dp[i])) continue
+    const reach = furthestSkippable(candidates[i] + height, skippableGaps)
     for (let j = i + 1; j < count; j++) {
-      const stepCost = transitionCost(candidates[i], candidates[j], height, skippableGaps, sections)
+      if (candidates[j] > reach + 0.5) break
+      const stepCost = transitionCost(candidates[i], candidates[j], height, skippableGaps, strictSections, sections)
       if (!Number.isFinite(stepCost)) continue
       const total = dp[i] + stepCost
       if (total < dp[j]) {
@@ -437,9 +476,9 @@ export function frameStripSection(
   const horizonBottom = limitTop + height
   for (let j = 1; j < count; j++) {
     if (!Number.isFinite(dp[j])) continue
-    // Measure remaining distance from past any trailing gutter at the bottom of stop `j`,
-    // so shoving a centered panel deeper into empty gutter earns no fake progress credit.
-    const frontier = furthestSkippable(candidates[j] + height, cutGaps)
+    // Measure remaining distance from past any conservative skippable gutter at the bottom of
+    // stop `j`, matching the transition no-skip constraint without crediting non-skippable cut bands.
+    const frontier = furthestSkippable(candidates[j] + height, skippableGaps)
     const remaining = Math.max(0, horizonBottom - frontier)
     const total = dp[j] + W_STEP * (remaining / height)
     if (total < bestTotal) {

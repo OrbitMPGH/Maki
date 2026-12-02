@@ -158,10 +158,11 @@ function verticalFadeSvg(page: number) {
   return svg(
     '<defs><linearGradient id="vf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#111"/></linearGradient></defs>' +
       `<g transform="translate(0 ${-page * 800})">` +
-      '<rect width="400" height="620" fill="#fff"/>' +
+      '<rect width="400" height="850" fill="#fff"/>' +
       '<rect x="30" y="40" width="340" height="580" fill="#445"/>' +
-      '<rect y="620" width="400" height="500" fill="url(#vf)"/>' +
-      '<rect y="1120" width="400" height="2080" fill="#111"/>' +
+      // 14px ramp at 400px width (~11 sampled rows at 320px): ~21 RGB levels/row (> 16) with ~0 second derivative.
+      '<rect y="850" width="400" height="14" fill="url(#vf)"/>' +
+      '<rect y="864" width="400" height="2336" fill="#111"/>' +
       '<rect x="30" y="1120" width="340" height="620" fill="#89b"/></g>',
     400, 800,
   )
