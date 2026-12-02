@@ -1,7 +1,11 @@
+using Maki.Api.Jobs;
+using Maki.Api.Services.Upscaling;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
 using Maki.Data;
+using Maki.Sources.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Services;
@@ -10,16 +14,32 @@ namespace Maki.Api.Services;
 /// Measures every <c>ChapterFile</c> that has never been measured, then runs the upscale check on
 /// measured files that have not had it, within <see cref="UpscaleCheckBudget"/> per run so new files are
 /// never held up behind a whole library. Read only, so the reader cache stays valid.
+/// <para>
+/// Background work: each file waits while an artifact build, a headless browser or upscaling is
+/// active, and is dropped from the page cache once read unless a reader opened it recently.
+/// </para>
 /// </summary>
 public class ChapterFileMeasureService(
-    MakiDbContext db, ChapterFileQualityService quality, ILogger<ChapterFileMeasureService> logger)
+    MakiDbContext db, ChapterFileQualityService quality, ILogger<ChapterFileMeasureService> logger,
+    ArtifactBuildGate? buildGate = null, HeadlessBrowserLauncher? browsers = null,
+    UpscaleQueue? upscaleQueue = null, ReaderArchiveCache? archives = null)
 {
     public const int BatchSize = 50;
     public const int SampleSize = 12;
 
     private static readonly SemaphoreSlim Gate = new(1);
 
+    /// <summary>Process-wide, so the collect two minutes after a run outlives the scoped service.</summary>
+    private static readonly DeferredCollect Collect = new();
+
     internal TimeSpan DelayBetweenFiles { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
+
+    internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
+
+    internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
+        BrowserIdleShutdownJob.Resolve(Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable));
 
     /// <summary>How long one run spends on upscale checks; the job's next run carries on from there.</summary>
     internal TimeSpan UpscaleCheckBudget { get; set; } = TimeSpan.FromMinutes(10);
@@ -35,6 +55,8 @@ public class ChapterFileMeasureService(
         var measured = 0;
         var skipped = 0;
         var checkedFiles = 0;
+        var headerBuffer = new byte[ChapterFileMeasurer.HeaderBytes];
+        Collect.Busy();
         try
         {
             // A cursor, since a file missing from disk stays unmeasured and would head every batch.
@@ -84,8 +106,16 @@ public class ChapterFileMeasureService(
                         continue;
                     }
 
+                    await WaitForQuietAsync(ct);
                     var (kind, group) = quality.ResolveProvenance(file, chapterByFile.GetValueOrDefault(file.Id));
-                    quality.Stamp(file, path, kind, group, SampleSize, ct);
+                    try
+                    {
+                        quality.Stamp(file, path, kind, group, SampleSize, ct, headerBuffer);
+                    }
+                    finally
+                    {
+                        DropScanned(path);
+                    }
 
                     // Matches nothing if a download re-pointed or measured the row, or page conversion
                     // swapped its bytes, since it was read.
@@ -116,6 +146,7 @@ public class ChapterFileMeasureService(
                             file.PageCount, file.MedianWidth, file.MedianHeight, file.QualitySize, file.QualityImageFormat, file.DateAdded,
                             CancellationToken.None);
                         await db.SaveChangesAsync(CancellationToken.None);
+                        db.ChangeTracker.Clear();
                     }
 
                     if (DelayBetweenFiles > TimeSpan.Zero)
@@ -134,6 +165,13 @@ public class ChapterFileMeasureService(
         }
         finally
         {
+            if (measured > 0 || checkedFiles > 0)
+            {
+                UpscaleDetector.ResetPools();
+                Collect.Worked();
+            }
+
+            Collect.Idle();
             Gate.Release();
         }
 
@@ -201,7 +239,27 @@ public class ChapterFileMeasureService(
                 var path = roots.TryGetValue(file.SeriesId, out var root)
                     ? LibraryPaths.Resolve(root, file.RelativePath)
                     : null;
-                if (path is null || !await quality.StampUpscaleAsync(file, path, ct))
+                if (path is null)
+                {
+                    continue;
+                }
+
+                await WaitForQuietAsync(ct);
+                var reads = file.OriginalImageFormat is null && UpscaleDetector.Judges(file.MedianWidth);
+                bool stamped;
+                try
+                {
+                    stamped = await quality.StampUpscaleAsync(file, path, ct);
+                }
+                finally
+                {
+                    if (reads)
+                    {
+                        DropScanned(path);
+                    }
+                }
+
+                if (!stamped)
                 {
                     continue;
                 }
@@ -219,6 +277,37 @@ public class ChapterFileMeasureService(
         }
 
         return done;
+    }
+
+    private bool BrowserBlocking => browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0;
+
+    /// <summary>
+    /// Waits while an artifact build, a headless browser or upscaling is active, as page conversion
+    /// does, so the measure pass never stacks its reads and decodes on top of them.
+    /// </summary>
+    internal async Task WaitForQuietAsync(CancellationToken ct)
+    {
+        while (buildGate is { IsIdle: false } || BrowserBlocking ||
+               upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true })
+        {
+            if (buildGate is { IsIdle: false })
+            {
+                await buildGate.WaitUntilIdleAsync(ct);
+            }
+            else
+            {
+                await Task.Delay(QuietPoll, ct);
+            }
+        }
+    }
+
+    /// <summary>The file's pages leave the page cache unless a reader opened it recently.</summary>
+    private void DropScanned(string path)
+    {
+        if (archives?.ReadWithin(path, PageConversionService.ReadingQuiet) != true)
+        {
+            DropCache(path);
+        }
     }
 
     private Task<bool> UnchangedAsync(ChapterFile file, CancellationToken ct) =>

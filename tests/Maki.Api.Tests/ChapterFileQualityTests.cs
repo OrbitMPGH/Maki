@@ -460,6 +460,70 @@ public class ChapterFileMeasureServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_pass_waits_for_an_artifact_build_before_reading_a_file()
+    {
+        var seriesId = SeedSeries();
+        TestQuality.WriteCbz(Path.Combine(_root, "Series", "Series 001.cbz"), 2, 10, 10);
+        var id = SeedFile(seriesId, Path.Combine("Series", "Series 001.cbz"));
+        var gate = new Maki.Api.Jobs.ArtifactBuildGate(NullLogger<Maki.Api.Jobs.ArtifactBuildGate>.Instance);
+
+        Task<bool> run;
+        using (await gate.EnterAsync("test", CancellationToken.None))
+        {
+            var db = _db.NewContext();
+            run = Task.Run(async () =>
+            {
+                using (db)
+                {
+                    return await new ChapterFileMeasureService(db, TestQuality.Create(),
+                        NullLogger<ChapterFileMeasureService>.Instance, buildGate: gate) { DelayBetweenFiles = TimeSpan.Zero }
+                        .RunAsync(CancellationToken.None);
+                }
+            });
+            await Task.Delay(300);
+            Assert.False(run.IsCompleted);
+            Assert.Null(Load(id).MeasuredAtUtc);
+        }
+
+        Assert.True(await run.WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.NotNull(Load(id).MeasuredAtUtc);
+    }
+
+    [Fact]
+    public async Task Each_file_read_leaves_the_page_cache_unless_a_reader_opened_it_recently()
+    {
+        var seriesId = SeedSeries();
+        var read = Path.Combine(_root, "Series", "Series 001.cbz");
+        var unread = Path.Combine(_root, "Series", "Series 002.cbz");
+        var upscaled = Path.Combine(_root, "Series", "Series 003.cbz");
+        TestQuality.WriteCbz(read, 2, 10, 10);
+        TestQuality.WriteCbz(unread, 2, 10, 10);
+        TestQuality.WriteUpscaledCbz(upscaled, 3);
+        SeedFile(seriesId, Path.Combine("Series", "Series 001.cbz"));
+        SeedFile(seriesId, Path.Combine("Series", "Series 002.cbz"));
+        SeedCheckable(seriesId, "Series 003.cbz");
+        var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+        await using (await archives.OpenPageAsync(read, "001.png", CancellationToken.None))
+        {
+        }
+
+        var dropped = new List<string>();
+        using (var db = _db.NewContext())
+        {
+            Assert.True(await new ChapterFileMeasureService(db, TestQuality.Create(),
+                NullLogger<ChapterFileMeasureService>.Instance, archives: archives)
+            {
+                DelayBetweenFiles = TimeSpan.Zero,
+                DropCache = path => dropped.Add(Path.GetFullPath(path))
+            }.RunAsync(CancellationToken.None));
+        }
+
+        // The narrow files get no upscale read, so each is dropped once, after it was measured.
+        Assert.Equal([Path.GetFullPath(unread), Path.GetFullPath(upscaled)], dropped);
+        archives.Handles.Invalidate(read);
+    }
+
+    [Fact]
     public void Dto_serialises_the_tier_as_its_lowercase_name()
     {
         var options = new JsonOptions().JsonSerializerOptions;
