@@ -12,3 +12,18 @@ export function isInsideOverlay(target: EventTarget | null): boolean {
   if (!target.isConnected) return true
   return target.closest(OVERLAY) !== null
 }
+
+/** The reader's own panels, which sit beside the page and leave it the keys: its settings and the notes. */
+const BESIDE = '.reader-settings, .notes-surface'
+
+/**
+ * Whether a dialog other than the reader's own panels is open over the page, wherever focus is. A
+ * control the dialog unmounts once used (a category picked in the rating breakdown, its Use button)
+ * leaves focus on the body while the dialog stays open.
+ */
+export function overlayOpen(): boolean {
+  for (const dialog of document.querySelectorAll('[role="dialog"], [role="alertdialog"]')) {
+    if (dialog.closest(BESIDE) === null && dialog.getClientRects().length > 0) return true
+  }
+  return false
+}

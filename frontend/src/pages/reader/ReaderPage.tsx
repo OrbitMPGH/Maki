@@ -71,7 +71,7 @@ import {
 import { usePagedGestures } from './usePagedGestures'
 import { useStripZoom } from './useStripZoom'
 import { CREDITS_MIN_PAGES, clampToCut, clampToWindow, creditWindow, tailCut, type PageWindow } from './creditWindow'
-import { isInsideOverlay } from './overlayKeys'
+import { isInsideOverlay, overlayOpen } from './overlayKeys'
 import { stripTapActionAt, tapActionAt } from './tapZones'
 import TapZoneOverlay from './TapZoneOverlay'
 import AdaptiveDebugHud from './AdaptiveDebugHud'
@@ -1239,7 +1239,7 @@ export default function ReaderPage() {
     }
 
     // The reader's own settings panel keeps the page keys; any other overlay over the page takes them.
-    if (isInsideOverlay(event.target) && !target?.closest('.reader-settings')) return
+    if (!target?.closest('.reader-settings') && (isInsideOverlay(event.target) || overlayOpen())) return
 
     if (combo === 'Escape') {
       if (!document.fullscreenElement && manifest) back.go()
