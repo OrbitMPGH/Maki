@@ -137,6 +137,25 @@ public class ChapterDownloadProcessorPlacementRaceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_chapter_removed_from_a_series_archived_while_the_download_waited_settles_quietly()
+    {
+        var (chapterId, _) = _world.Chapter(1, withFile: false);
+        var itemId = Queue(chapterId);
+
+        var outcome = await RunWhileWaitingAsync(itemId, db =>
+        {
+            db.Series.Single(s => s.Id == _world.SeriesId).ArchivedAt = DateTime.UtcNow;
+            db.Chapters.Remove(db.Chapters.Single(c => c.Id == chapterId));
+        });
+
+        Assert.Equal(DownloadOutcome.Settled, outcome);
+        using var check = _world.Db.NewContext();
+        Assert.Empty(check.DownloadQueue);
+        Assert.Empty(check.ChapterFiles);
+        Assert.Empty(SeriesFolderFiles());
+    }
+
+    [Fact]
     public async Task A_re_download_of_a_chapter_that_already_had_its_file_still_lands()
     {
         var (chapterId, _) = _world.Chapter(1, onDisk: true, pages: 4, width: 80);

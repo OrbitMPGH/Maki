@@ -395,19 +395,9 @@ public class ChapterDownloadProcessor(
             // meanwhile changed where the folder is, so the path is built from what it is now.
             await db.Entry(series).ReloadAsync(ct);
 
-            // Archived between the claim and the lock: the archive's queue sweep may have missed this
-            // row, and a file placed now would land in a series that no longer takes downloads.
-            if (series.ArchivedAt is not null)
-            {
-                await batches.DiscardAsync(series.Id, item.Id);
-                item.Status = QueueStatus.Cancelled;
-                await db.SaveChangesAsync(CancellationToken.None);
-                TryDeleteDirectory(workingDir);
-                return DownloadOutcome.Settled;
-            }
-
             // The chapter was read at the claim too. A file linked, or deleted on purpose, while this waited
-            // on the lock would be overwritten or repointed below.
+            // on the lock would be overwritten or repointed below. Asked before the archive check, which saves the
+            // row: a chapter deleted meanwhile took the row with it.
             await db.Entry(chapter).ReloadAsync(ct);
             var chapterGone = db.Entry(chapter).State == EntityState.Detached;
             if (chapterGone || await FileChangedSinceAsync(chapter.Id, item.QueuedAt, ct))
@@ -424,6 +414,17 @@ public class ChapterDownloadProcessor(
                     await db.SaveChangesAsync(CancellationToken.None);
                 }
 
+                TryDeleteDirectory(workingDir);
+                return DownloadOutcome.Settled;
+            }
+
+            // Archived between the claim and the lock: the archive's queue sweep may have missed this
+            // row, and a file placed now would land in a series that no longer takes downloads.
+            if (series.ArchivedAt is not null)
+            {
+                await batches.DiscardAsync(series.Id, item.Id);
+                item.Status = QueueStatus.Cancelled;
+                await db.SaveChangesAsync(CancellationToken.None);
                 TryDeleteDirectory(workingDir);
                 return DownloadOutcome.Settled;
             }
