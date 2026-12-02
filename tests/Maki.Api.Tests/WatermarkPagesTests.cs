@@ -132,6 +132,16 @@ public class WatermarkPagesTests : IDisposable
         Assert.InRange(back.Pixels[centre], 80, 100);
         Assert.InRange(back.Pixels[centre + 2], 190, 210);
         Assert.Null(await pages.CleanAsync(file, FileSize, 1, marked.EncodePng(), default));
+
+        // Cached templates go once no page was cleaned for the window, and come back on the next page.
+        Assert.Equal(1, pages.CachedTemplates);
+        Assert.False(pages.ForgetTemplatesIfIdle(TimeSpan.FromMinutes(15)));
+        Assert.Equal(1, pages.CachedTemplates);
+        Assert.True(pages.ForgetTemplatesIfIdle(TimeSpan.Zero));
+        Assert.Equal(0, pages.CachedTemplates);
+        Assert.False(pages.ForgetTemplatesIfIdle(TimeSpan.Zero));
+        var again = await pages.CleanAsync(file, FileSize, 0, marked.EncodePng(), default);
+        Assert.Equal(served.Value.Bytes, again!.Value.Bytes);
     }
 
     [Fact]

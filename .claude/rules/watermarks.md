@@ -26,6 +26,7 @@ Admin switch `library.watermarks.remove` (Settings > Library > Watermarks). `Wat
 - A cleaned page is WebP q92 whatever the source format (JPEG q92 past `ImageCodec.MaxWebpEdge`); JPEG XL and PDF pages, and pages with transparency, are served as they are (the scan never marks a page with alpha).
 - The page action reads `WatermarkPages.Current` once and takes the version, the ETag, the cache header and the cleaning from that one read; a scan landing mid-request must not pair old bytes with a new version.
 - The upscale cache key does not carry the watermark state. Flipping the switch, and rescanning a file whose hits changed, delete that file's upscaled pages (`UpscaleCache.RemoveFilesAsync`). A page already running then would put the old look back, so `UpscaleWorker` notes the state (`WatermarkPages.Suffix`) it read the page under (a decode ahead carries its own) and checks it before and after the cache write, dropping the page as `Abandoned` when it moved. The state changes before the delete runs, so one of the two always catches it.
+- Templates `WatermarkPages` loaded to clean pages (about half a megabyte a stamp) are dropped by `ArtifactIdleUnloadJob` once no page was cleaned for 15 minutes (`ForgetTemplatesIfIdle`, never with `MAKI_ARTIFACT_IDLE_MINUTES=0`); the next cleaned page reads them again.
 - Bump `WatermarkScanWorker.Version` when learning or detection changes what they find; every series is searched again.
 
 ## Scan worker
