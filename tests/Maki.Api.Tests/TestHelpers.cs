@@ -327,9 +327,13 @@ internal sealed class FakeTorrentClient : ITorrentClient
 
     public int ListCalls { get; private set; }
 
+    /// <summary>Runs inside <see cref="ListAsync"/>: what changed while the poll waited on the client.</summary>
+    public Action? OnList { get; set; }
+
     public Task<IReadOnlyList<ClientTorrent>> ListAsync(TorrentClientSettings settings, CancellationToken ct = default)
     {
         ListCalls++;
+        OnList?.Invoke();
         return ListFailure is { } failure
             ? Task.FromException<IReadOnlyList<ClientTorrent>>(failure)
             : Task.FromResult<IReadOnlyList<ClientTorrent>>(Torrents.ToList());

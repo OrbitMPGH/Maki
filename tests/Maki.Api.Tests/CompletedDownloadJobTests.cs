@@ -9,6 +9,9 @@ using Maki.Core.Entities;
 using Maki.Core.Indexers;
 using Maki.Core.Inbox;
 using Maki.Core.Notifications;
+using Maki.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -77,9 +80,11 @@ public class CompletedDownloadJobTests : IDisposable
         return item.Id;
     }
 
-    private async Task RunAsync(bool withSettings = false)
+    private async Task RunAsync(bool withSettings = false, IInterceptor? interceptor = null)
     {
-        using var db = _db.NewContext();
+        using var db = interceptor is null
+            ? _db.NewContext()
+            : new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(interceptor).Options);
         var settings = new SettingsService(_db.ScopeFactory());
         var releases = new ReleaseService(
             db, TestIndexers.Registry(new StubHttpClientFactory("[]")), _client.Registry(), settings, NullLogger<ReleaseService>.Instance);
@@ -439,6 +444,188 @@ public class CompletedDownloadJobTests : IDisposable
         {
             Directory.Delete(content, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task A_row_the_user_cancelled_while_its_import_was_planned_is_not_imported()
+    {
+        var library = Path.Combine(Path.GetTempPath(), "maki-job-" + Guid.NewGuid().ToString("N")[..8]);
+        var content = Path.Combine(library, "downloads");
+        Directory.CreateDirectory(content);
+        try
+        {
+            using (var archive = ZipFile.Open(Path.Combine(content, "Berserk v01 (Digital).cbz"), ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("Berserk - c001 - p001 [Oak].png").Open());
+                writer.Write("page");
+            }
+
+            using (var db = _db.NewContext())
+            {
+                db.RootFolders.Single(r => r.Id == db.Series.Single(x => x.Id == _seriesId).RootFolderId).Path = library;
+                db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 1, Volume = 1, Language = "en" });
+                db.SaveChanges();
+            }
+
+            var id = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+
+            // The user's remove of a downloading torrent row, landing while the import plans.
+            var cancel = new BeforeQueueCommand(
+                text => text.Contains("FROM \"Chapters\"", StringComparison.Ordinal),
+                $"UPDATE \"DownloadQueue\" SET \"Status\" = {(int)QueueStatus.Cancelled} WHERE \"Id\" = {id}");
+
+            await RunAsync(interceptor: cancel);
+
+            Assert.True(cancel.Fired);
+            Assert.Equal(QueueStatus.Cancelled, Reload(id).Status);
+            Assert.DoesNotContain(Directory.EnumerateFiles(library, "*", SearchOption.AllDirectories),
+                f => !f.StartsWith(content, StringComparison.Ordinal));
+            Assert.Empty(_notifications.Sent);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_row_cleared_while_its_import_was_planned_is_not_parked_or_announced()
+    {
+        var library = Path.Combine(Path.GetTempPath(), "maki-job-" + Guid.NewGuid().ToString("N")[..8]);
+        var content = Path.Combine(library, "downloads");
+        Directory.CreateDirectory(content);
+        try
+        {
+            using (var archive = ZipFile.Open(Path.Combine(content, "Berserk v01 (Digital).cbz"), ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("Berserk - c001 - p001 [Oak].png").Open());
+                writer.Write("page");
+            }
+
+            var existing = Path.Combine(library, "Berserk", "Berserk ch1.cbz");
+            Directory.CreateDirectory(Path.GetDirectoryName(existing)!);
+            File.WriteAllBytes(existing, [1, 2, 3]);
+            using (var db = _db.NewContext())
+            {
+                db.RootFolders.Single(r => r.Id == db.Series.Single(x => x.Id == _seriesId).RootFolderId).Path = library;
+                var file = new ChapterFile { SeriesId = _seriesId, RelativePath = "Berserk/Berserk ch1.cbz", Size = 3 };
+                db.ChapterFiles.Add(file);
+                db.SaveChanges();
+                db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 1, Volume = 1, Language = "en", ChapterFileId = file.Id });
+                db.SaveChanges();
+            }
+
+            var id = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+
+            // Clear's statement for a downloading torrent row, landing while the import plans.
+            var clear = new BeforeQueueCommand(
+                text => text.Contains("FROM \"Chapters\"", StringComparison.Ordinal),
+                $"UPDATE \"DownloadQueue\" SET \"Status\" = {(int)QueueStatus.Cancelled} WHERE \"Id\" = {id}");
+
+            await RunAsync(interceptor: clear);
+
+            Assert.True(clear.Fired);
+            Assert.Equal(QueueStatus.Cancelled, Reload(id).Status);
+            Assert.Empty(_notifications.Sent);
+            Assert.Empty(_inbox.RaisedForSeries);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_stalled_row_cancelled_while_the_poll_ran_keeps_its_release_and_its_torrent()
+    {
+        var queuedAt = DateTime.UtcNow.AddHours(-2);
+        var id = SeedItem(QueueStatus.Downloading, "dead09", queuedAt);
+        _client.Torrents.Add(Torrent("dead09", 0.3, queuedAt));
+        SetClocks(id, DateTime.UtcNow.AddHours(-2));
+        CompletedDownloadJob.ProgressSeen[id] = 0.3;
+        _client.OnList = () =>
+        {
+            using var other = _db.NewContext();
+            other.DownloadQueue.Where(q => q.Id == id && q.Status == QueueStatus.Downloading)
+                .ExecuteUpdate(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled));
+        };
+
+        await RunAsync();
+
+        Assert.Equal(QueueStatus.Cancelled, Reload(id).Status);
+        Assert.Empty(_client.Removed);
+        Assert.Empty(_research.Requested);
+        Assert.Empty(_notifications.Sent);
+        using var db = _db.NewContext();
+        Assert.Empty(db.TorrentProposals);
+    }
+
+    [Fact]
+    public async Task A_row_deleted_while_the_poll_ran_does_not_lose_the_other_rows_progress()
+    {
+        var kept = SeedItem(QueueStatus.Downloading, "aaa111", DateTime.UtcNow.AddHours(-1));
+        var deleted = SeedItem(QueueStatus.Downloading, "bbb222", DateTime.UtcNow.AddHours(-1));
+        _client.Torrents.Add(Torrent("aaa111", 0.4, DateTime.UtcNow.AddHours(-1)));
+        _client.Torrents.Add(Torrent("bbb222", 0.6, DateTime.UtcNow.AddHours(-1)));
+        _client.OnList = () =>
+        {
+            using var other = _db.NewContext();
+            other.DownloadQueue.Where(q => q.Id == deleted).ExecuteDelete();
+        };
+
+        await RunAsync();
+
+        Assert.Equal(40, Reload(kept).PagesDone);
+        using var db = _db.NewContext();
+        Assert.False(db.DownloadQueue.Any(q => q.Id == deleted));
+    }
+
+    [Fact]
+    public async Task An_importing_row_goes_back_to_the_user_only_when_no_import_holds_it()
+    {
+        var running = SeedItem(QueueStatus.Importing, "ccc333", DateTime.UtcNow.AddHours(-1));
+        var orphaned = SeedItem(QueueStatus.Importing, "ddd444", DateTime.UtcNow.AddHours(-1));
+        _client.Torrents.Add(Torrent("ccc333", 1.0, DateTime.UtcNow.AddHours(-1)));
+        _client.Torrents.Add(Torrent("ddd444", 1.0, DateTime.UtcNow.AddHours(-1)));
+        TorrentImportService.BeginAutomaticImport(running);
+        try
+        {
+            await RunAsync();
+        }
+        finally
+        {
+            TorrentImportService.EndAutomaticImport(running);
+        }
+
+        Assert.Equal(QueueStatus.Importing, Reload(running).Status);
+        Assert.Equal(QueueStatus.AwaitingImport, Reload(orphaned).Status);
+    }
+
+    [Fact]
+    public async Task An_orphaned_importing_row_goes_back_to_the_user_while_the_client_is_down()
+    {
+        var orphaned = SeedItem(QueueStatus.Importing, "ddd444", DateTime.UtcNow.AddHours(-1));
+        _client.ListFailure = new HttpRequestException("down");
+
+        await RunAsync();
+
+        Assert.Equal(QueueStatus.AwaitingImport, Reload(orphaned).Status);
+    }
+
+    [Fact]
+    public async Task An_orphaned_importing_row_goes_back_to_the_user_with_no_client_configured()
+    {
+        var orphaned = SeedItem(QueueStatus.Importing, "ddd444", DateTime.UtcNow.AddHours(-1));
+        _db.SetConfig();
+
+        await RunAsync();
+
+        Assert.Equal(QueueStatus.AwaitingImport, Reload(orphaned).Status);
+        Assert.Equal(0, _client.ListCalls);
     }
 
     [Fact]

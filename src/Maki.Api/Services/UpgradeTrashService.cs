@@ -51,6 +51,203 @@ public static class UpgradeTrash
         return candidate;
     }
 
+    /// <summary>
+    /// Hardlinks a scratch file in <c>&lt;root&gt;/.maki/tmp</c>, deletes the link and reads the scratch file
+    /// back. On a Docker Desktop for Windows bind mount the link and the delete both succeed and then the
+    /// first name is gone for the running container, though still on disk, so a link that was made proves
+    /// nothing. A library file is never used for this: the probe itself can break it. The name is fixed
+    /// because on that mount the scratch file outlives its delete.
+    /// </summary>
+    public static bool HardlinksHoldUp(string rootPath, Func<string, string, bool> hardlink, ILogger logger)
+    {
+        var tmp = Path.Combine(rootPath, ".maki", "tmp");
+        var scratch = Path.Combine(tmp, "conv-hardlink.probe");
+        var link = scratch + ".link";
+        var bytes = "maki hardlink probe"u8.ToArray();
+        try
+        {
+            Directory.CreateDirectory(tmp);
+            // A link left by a probe that never finished would make this one fail as if links did not work.
+            TryDelete(link);
+            File.WriteAllBytes(scratch, bytes);
+            if (!hardlink(scratch, link))
+            {
+                return false;
+            }
+
+            File.Delete(link);
+            return File.ReadAllBytes(scratch).AsSpan().SequenceEqual(bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "The hardlink probe in {Folder} failed, so hardlinks are not relied on there", tmp);
+            return false;
+        }
+        finally
+        {
+            TryDelete(link);
+            TryDelete(scratch);
+        }
+
+        static void TryDelete(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// How long a root's <see cref="HardlinksHoldUpCached"/> verdict is trusted. A remount (a share coming back,
+    /// a container started on another mount) can change it, so it is probed again after this.
+    /// </summary>
+    public static readonly TimeSpan HardlinkVerdictLifetime = TimeSpan.FromMinutes(10);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Root, ulong? Device), (bool HoldUp, long At)> HardlinkVerdicts = new();
+
+    // The probe's scratch name is fixed per root, so two probes of one root at once would delete each other's
+    // file. One gate per root, so a share that hangs holds up only its own root.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lock> ProbeGates = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <see cref="HardlinksHoldUp"/> with <see cref="FileLinker.TryHardlink"/>, probed at most once per
+    /// <see cref="HardlinkVerdictLifetime"/> for each root and, on Linux, each device mounted there, so a share
+    /// mounted over the folder after a probe is probed afresh. Decides whether a move may fall back to link then
+    /// unlink (<see cref="SameVolumeMove.Move"/>), as well as how the swaps keep an original.
+    /// </summary>
+    public static bool HardlinksHoldUpCached(string rootPath, ILogger logger) =>
+        HardlinksHoldUpCached(rootPath, FileLinker.TryHardlink, logger);
+
+    /// <inheritdoc cref="HardlinksHoldUpCached(string, ILogger)"/>
+    public static bool HardlinksHoldUpCached(string rootPath, Func<string, string, bool> hardlink, ILogger logger) =>
+        HardlinksHoldUpCached(rootPath, hardlink, logger, () => Environment.TickCount64, SameVolumeMove.DeviceOf);
+
+    /// <param name="clock">Milliseconds on a monotonic clock.</param>
+    /// <param name="deviceOf">The device the root is on, or null where that cannot be told.</param>
+    internal static bool HardlinksHoldUpCached(string rootPath, Func<string, string, bool> hardlink, ILogger logger,
+        Func<long> clock, Func<string, ulong?>? deviceOf = null)
+    {
+        var root = Path.TrimEndingDirectorySeparator(rootPath);
+        var key = (root, deviceOf?.Invoke(rootPath));
+        if (Fresh(key, clock(), out var known))
+        {
+            return known;
+        }
+
+        lock (ProbeGates.GetOrAdd(root, _ => new Lock()))
+        {
+            var now = clock();
+            if (Fresh(key, now, out known))
+            {
+                return known;
+            }
+
+            var holdUp = HardlinksHoldUp(rootPath, hardlink, logger);
+            HardlinkVerdicts[key] = (holdUp, now);
+            return holdUp;
+        }
+
+        static bool Fresh((string, ulong?) key, long now, out bool holdUp)
+        {
+            holdUp = false;
+            if (HardlinkVerdicts.TryGetValue(key, out var verdict) &&
+                now - verdict.At < (long)HardlinkVerdictLifetime.TotalMilliseconds)
+            {
+                holdUp = verdict.HoldUp;
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Swapping =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private static string SwapKey(string path) => Path.GetFullPath(path).Normalize(System.Text.NormalizationForm.FormC);
+
+    /// <summary>
+    /// Marks a trash path a swap is about to fill, until the returned handle is disposed, which the swap does
+    /// once a history row names the file or the swap gave up. A hardlinked original keeps the library file's
+    /// old write time until it is stamped after the rename, so the purge's orphan sweep would otherwise read it
+    /// as old trash nothing names.
+    /// </summary>
+    public static IDisposable KeepWhileSwapping(string trashPath)
+    {
+        var key = SwapKey(trashPath);
+        Swapping.TryAdd(key, 0);
+        return new SwapHandle(key);
+    }
+
+    /// <summary>Whether a swap registered this path. Ask before reading the file's write time.</summary>
+    public static bool IsSwapping(string path) => !Swapping.IsEmpty && Swapping.ContainsKey(SwapKey(path));
+
+    private sealed class SwapHandle(string key) : IDisposable
+    {
+        public void Dispose() => Swapping.TryRemove(key, out _);
+    }
+
+    /// <summary>
+    /// Puts <paramref name="from"/> over <paramref name="to"/> by a rename that never copies onto <paramref name="to"/>
+    /// (<see cref="SameVolumeMove.Replace"/>), so a failure leaves the file there whole. Across volumes the file is
+    /// first copied beside <paramref name="to"/>, under a name nothing scans, and renamed from there. Throws
+    /// <see cref="IOException"/> when it did not happen.
+    /// </summary>
+    public static void ReplaceFile(string from, string to) => ReplaceFile(from, to, SameVolumeMove.Replace);
+
+    internal static void ReplaceFile(string from, string to, Func<string, string, MoveOutcome> replace)
+    {
+        var outcome = replace(from, to);
+        if (outcome.Result == MoveResult.CrossVolume)
+        {
+            var staged = Path.Combine(Path.GetDirectoryName(to)!, "." + Path.GetFileName(to) + ".maki-replace");
+            try
+            {
+                File.Copy(from, staged, overwrite: true);
+                // As a rename would: the landed checks compare the file's write time with the source's.
+                File.SetLastWriteTimeUtc(staged, File.GetLastWriteTimeUtc(from));
+                outcome = replace(staged, to);
+            }
+            finally
+            {
+                if (outcome.Result != MoveResult.Moved)
+                {
+                    try
+                    {
+                        File.Delete(staged);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+
+            if (outcome.Result == MoveResult.Moved)
+            {
+                try
+                {
+                    File.Delete(from);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Done all the same; the tmp sweep takes what is left of the source.
+                }
+
+                return;
+            }
+        }
+
+        if (outcome.Result != MoveResult.Moved)
+        {
+            throw outcome.Error as IOException ??
+                  new IOException($"Could not replace {to} ({outcome.Result})", outcome.Error);
+        }
+    }
+
     /// <summary>Only an archive can be replaced by the zip the downloader packages; a PDF cannot.</summary>
     public static bool IsReplaceable(string relativePath) =>
         Path.GetExtension(relativePath).ToLowerInvariant() is ".cbz" or ".zip";
@@ -295,7 +492,10 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     var inBin = full.StartsWith(bin, OperatingSystem.IsWindows()
                         ? StringComparison.OrdinalIgnoreCase
                         : StringComparison.Ordinal);
-                    if (keep.Contains(full) || File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
+                    // A swap registers its path before the file exists and stamps it before letting go, so
+                    // asking first leaves no moment where an unstamped trash copy reads as old.
+                    if (keep.Contains(full) || UpgradeTrash.IsSwapping(full) ||
+                        File.GetLastWriteTimeUtc(file) >= (inBin ? binCutoff : cutoff))
                     {
                         continue;
                     }

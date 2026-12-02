@@ -1672,6 +1672,11 @@ msgstr "Подписка push этого браузера недействите
 msgid "error.push.noSubscription"
 msgstr "Ни на одном устройстве для этого аккаунта не включены push-уведомления"
 
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr ""
+
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

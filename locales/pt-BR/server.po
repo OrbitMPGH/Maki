@@ -1672,6 +1672,11 @@ msgstr "A assinatura push deste navegador não é válida"
 msgid "error.push.noSubscription"
 msgstr "Nenhum dispositivo tem notificações push ativadas para esta conta"
 
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr ""
+
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

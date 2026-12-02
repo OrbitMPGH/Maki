@@ -810,6 +810,18 @@ public class ChapterSyncService(
             .GroupBy(c => (c.Number, Language: SourceLanguages.Canonical(c.Language)))
             .Where(g => g.Count() > 1)
             .ToList();
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        // Deleting a row cascades to its queue rows, so a worker downloading it would lose the row under it.
+        var ids = groups.SelectMany(g => g).Where(c => c.Id != 0).Select(c => (int?)c.Id).ToList();
+        var downloading = (await db.DownloadQueue.IgnoreQueryFilters()
+                .Where(q => ids.Contains(q.ActiveChapterId))
+                .Select(q => q.ActiveChapterId!.Value)
+                .ToListAsync(ct))
+            .ToHashSet();
 
         foreach (var group in groups)
         {
@@ -830,6 +842,14 @@ public class ChapterSyncService(
             var merged = 0;
             foreach (var dup in group.Where(c => !ReferenceEquals(c, keeper)))
             {
+                if (downloading.Contains(dup.Id))
+                {
+                    logger.LogInformation(
+                        "Kept duplicate row {DupId} of chapter {Number} in series {SeriesId} until its download settles",
+                        dup.Id, keeper.Number, keeper.SeriesId);
+                    continue;
+                }
+
                 // The keeper holds one file and one progress row per reader, so a duplicate with a
                 // second file or a second read of its own stays rather than losing it.
                 if (!await reads.CanMergeAsync(keeper, dup, ct))
@@ -917,7 +937,7 @@ public class ChapterSyncService(
         }
 
         var ids = candidates.Select(c => (int?)c.Id).ToList();
-        var downloading = await db.DownloadQueue
+        var downloading = await db.DownloadQueue.IgnoreQueryFilters()
             .Where(q => ids.Contains(q.ActiveChapterId))
             .Select(q => q.ActiveChapterId!.Value)
             .ToListAsync(ct);

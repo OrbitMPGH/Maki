@@ -1672,6 +1672,11 @@ msgstr "Das Push-Abo dieses Browsers ist ungültig"
 msgid "error.push.noSubscription"
 msgstr "Auf keinem Gerät sind Push-Benachrichtigungen für dieses Konto eingeschaltet"
 
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr ""
+
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

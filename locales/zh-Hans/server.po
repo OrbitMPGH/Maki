@@ -1672,6 +1672,11 @@ msgstr "此浏览器的推送订阅无效"
 msgid "error.push.noSubscription"
 msgstr "此账户下没有任何设备开启推送通知"
 
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr ""
+
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

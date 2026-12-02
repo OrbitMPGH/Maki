@@ -1163,6 +1163,10 @@ msgid "error.push.noSubscription"
 msgstr "No device has push notifications turned on for this account"
 
 #: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr "This download is being imported. Try again once the import finishes."
+
+#: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.noChapterToResolve"
 msgstr "Item has no chapter to resolve"
 

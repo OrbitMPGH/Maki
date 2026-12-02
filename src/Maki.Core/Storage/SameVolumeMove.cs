@@ -27,6 +27,7 @@ public static class SameVolumeMove
     private const int ErrorNotSameDevice = 17;
     private const int ErrorFileExists = 80;
     private const int ErrorAlreadyExists = 183;
+    private const uint MoveFileReplaceExisting = 0x1;
     private const uint MoveFileWriteThrough = 0x8;
 
     // Linux errno values.
@@ -40,11 +41,50 @@ public static class SameVolumeMove
     private const int AtFdcwd = -100;
     private const uint RenameNoreplace = 1;
 
-    public static MoveOutcome Move(string source, string target)
+    /// <param name="allowLinkFallback">
+    /// Whether a filesystem without a no-replace rename may move by a hard link and an unlink of the source.
+    /// False where hardlinks do not hold up (a Docker Desktop bind mount, where unlinking one name can take
+    /// the other with it); the move then checks and renames, which can race and says so.
+    /// </param>
+    public static MoveOutcome Move(string source, string target, bool allowLinkFallback = true)
     {
         try
         {
-            return OperatingSystem.IsWindows() ? MoveWindows(source, target) : MoveUnix(source, target);
+            return OperatingSystem.IsWindows()
+                ? MoveWindows(source, target)
+                : MoveUnix(source, target, allowLinkFallback);
+        }
+        catch (DllNotFoundException ex)
+        {
+            return new MoveOutcome(MoveResult.Failed, ex);
+        }
+    }
+
+    /// <summary>
+    /// A rename that replaces <paramref name="target"/> and never copies: across volumes it answers
+    /// <see cref="MoveResult.CrossVolume"/> with both files untouched. <see cref="File.Move(string, string, bool)"/>
+    /// would copy over the target in place there, leaving it truncated if the copy fails.
+    /// </summary>
+    public static MoveOutcome Replace(string source, string target)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                if (MoveFileEx(Extended(source), Extended(target), MoveFileReplaceExisting | MoveFileWriteThrough))
+                {
+                    return new MoveOutcome(MoveResult.Moved);
+                }
+
+                var code = Marshal.GetLastPInvokeError();
+                return code == ErrorNotSameDevice
+                    ? new MoveOutcome(MoveResult.CrossVolume)
+                    : new MoveOutcome(MoveResult.Failed, new Win32Exception(code));
+            }
+
+            return rename(source, target) == 0
+                ? new MoveOutcome(MoveResult.Moved)
+                : FromErrno(Marshal.GetLastPInvokeError(), "rename");
         }
         catch (DllNotFoundException ex)
         {
@@ -90,12 +130,20 @@ public static class SameVolumeMove
     }
 
     /// <summary>
-    /// <c>renameat2</c> with <c>RENAME_NOREPLACE</c> where kernel and filesystem have it; then a hard
-    /// link and an unlink of the source, which refuses an existing target just the same; and only on a
-    /// filesystem without hard links, a check then a rename, which can race and says so.
+    /// <c>renameat2</c> with <c>RENAME_NOREPLACE</c> where kernel and filesystem have it; then, when allowed,
+    /// a hard link and an unlink of the source, which refuses an existing target just the same; and only on
+    /// a filesystem without hard links, or where they are not allowed, a check then a rename, which can race
+    /// and says so.
     /// </summary>
-    private static MoveOutcome MoveUnix(string source, string target) =>
-        RenameNoReplace(source, target) ?? LinkThenUnlink(source, target) ?? CheckThenRename(source, target);
+    private static MoveOutcome MoveUnix(string source, string target, bool allowLinkFallback) =>
+        Chain(() => RenameNoReplace(source, target), () => LinkThenUnlink(source, target),
+            () => CheckThenRename(source, target), allowLinkFallback);
+
+    /// <summary>The Unix order of attempts; a null step means "not supported here, try the next".</summary>
+    internal static MoveOutcome Chain(
+        Func<MoveOutcome?> renameNoReplace, Func<MoveOutcome?> linkThenUnlink, Func<MoveOutcome> checkThenRename,
+        bool allowLinkFallback) =>
+        renameNoReplace() ?? (allowLinkFallback ? linkThenUnlink() : null) ?? checkThenRename();
 
     private static MoveOutcome? RenameNoReplace(string source, string target)
     {
@@ -111,9 +159,15 @@ public static class SameVolumeMove
             return null;
         }
 
-        var errno = Marshal.GetLastPInvokeError();
-        return errno is Einval or Enosys ? null : FromErrno(errno, "renameat2");
+        return FromRenameErrno(Marshal.GetLastPInvokeError());
     }
+
+    /// <summary>
+    /// What a failed <c>renameat2</c> means: null when the kernel or filesystem has no no-replace rename (a
+    /// FUSE mount such as Docker Desktop's answers <c>EOPNOTSUPP</c>), so the next way is tried.
+    /// </summary>
+    internal static MoveOutcome? FromRenameErrno(int errno) =>
+        errno is Einval or Enosys or Eopnotsupp ? null : FromErrno(errno, "renameat2");
 
     private static MoveOutcome? LinkThenUnlink(string source, string target)
     {
@@ -141,13 +195,29 @@ public static class SameVolumeMove
             }
 
             var unlinkErrno = Marshal.GetLastPInvokeError();
-            unlink(target);
-            return FromErrno(unlinkErrno, "unlink");
+            return AfterFailedUnlink(source, target, unlinkErrno, Occupied, path => unlink(path));
         }
         catch (EntryPointNotFoundException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The source's unlink reported a failure after the link was made. A remote filesystem can report one for
+    /// an unlink that happened (a lost acknowledgement): with the source gone the target is the only name left
+    /// and the move has landed. Only while the source is still there is the target link taken back.
+    /// </summary>
+    internal static MoveOutcome AfterFailedUnlink(
+        string source, string target, int errno, Func<string, bool> occupied, Action<string> removeTarget)
+    {
+        if (!occupied(source))
+        {
+            return new MoveOutcome(MoveResult.Moved);
+        }
+
+        removeTarget(target);
+        return FromErrno(errno, "unlink");
     }
 
     private static MoveOutcome CheckThenRename(string source, string target)
@@ -190,6 +260,29 @@ public static class SameVolumeMove
         catch (EntryPointNotFoundException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The device a directory is on (<c>st_dev</c>, following a symlinked directory), so a cache keyed by it notices
+    /// a filesystem mounted over the path. Null where it cannot be read: off 64-bit Linux, or a libc without
+    /// <c>lstat</c>.
+    /// </summary>
+    public static ulong? DeviceOf(string directory)
+    {
+        if (!OperatingSystem.IsLinux() || !Environment.Is64BitProcess)
+        {
+            return null;
+        }
+
+        try
+        {
+            var buffer = new byte[256];
+            return lstat(Path.Combine(directory, "."), buffer) == 0 ? BitConverter.ToUInt64(buffer, 0) : null;
+        }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return null;
         }
     }
 

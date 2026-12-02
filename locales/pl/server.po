@@ -1673,6 +1673,11 @@ msgstr "Subskrypcja push tej przeglądarki jest nieprawidłowa"
 msgid "error.push.noSubscription"
 msgstr "Żadne urządzenie nie ma włączonych powiadomień push dla tego konta"
 
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr ""
+
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy

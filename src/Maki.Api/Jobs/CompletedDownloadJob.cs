@@ -114,6 +114,10 @@ public class CompletedDownloadJob(
             return;
         }
 
+        // Before anything asks the client: with it down or removed, a row stranded in Importing would
+        // otherwise refuse removal and hold its series' deletes for good.
+        await ReleaseOrphanedImportsAsync(pending, ct);
+
         TorrentClientSettings client;
         try
         {
@@ -202,22 +206,9 @@ public class CompletedDownloadJob(
                 continue;
             }
 
-            // A request is importing it (QueueController.Import) and owns the row until it settles.
-            // One reading Importing with no request behind it lost that request to a restart; it goes
-            // back to the user's decision rather than being imported here unattended; conditionally,
-            // since the request may have settled the row after this poll read it.
+            // Owned by a running import, or already handed back to the user above.
             if (item.Status == QueueStatus.Importing)
             {
-                if (!TorrentImportService.IsManualImportRunning(item.Id) &&
-                    await db.DownloadQueue
-                        .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
-                        .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct) > 0)
-                {
-                    db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.AwaitingImport;
-                    item.Status = QueueStatus.AwaitingImport;
-                    await BroadcastAsync(item);
-                }
-
                 continue;
             }
 
@@ -388,30 +379,24 @@ public class CompletedDownloadJob(
             }
         }
 
-        // A release that vanished or could not be imported would be found by the volume search again.
-        foreach (var (failed, parked) in announcements)
-        {
-            if (!parked && BlamesRelease(failed.ErrorKey))
-            {
-                await TorrentUpgradeService.DeclineAsync(
-                    db, failed.SeriesId, failed.ReleaseInfoJson, null, DateTime.UtcNow, ct);
-            }
-        }
+        // A release that vanished or could not be imported would be found by the volume search again. Declined
+        // only for rows whose status the save wrote, in the same transaction.
+        await SaveAsync(ct, announcements.Where(a => !a.Parked && BlamesRelease(a.Item.ErrorKey)).Select(a => a.Item).ToList());
 
-        await db.SaveChangesAsync(ct);
-
-        foreach (var (item, torrent) in stalled)
+        // A row the user removed or cancelled meanwhile kept their outcome, and nothing below acts on it.
+        var stalledLive = stalled.Where(s => db.Entry(s.Item).State != EntityState.Detached).ToList();
+        foreach (var (item, torrent) in stalledLive)
         {
             await RemoveStalledAsync(item, torrent, client, pathMap, ct);
         }
 
         // Declined and saved above, so the search passes over the release that just stalled.
-        foreach (var seriesId in stalled.Select(s => s.Item.SeriesId).Distinct())
+        foreach (var seriesId in stalledLive.Select(s => s.Item.SeriesId).Distinct())
         {
             research?.Request(seriesId);
         }
 
-        foreach (var (announced, parked) in announcements)
+        foreach (var (announced, parked) in announcements.Where(a => db.Entry(a.Item).State != EntityState.Detached))
         {
             try
             {
@@ -537,7 +522,7 @@ public class CompletedDownloadJob(
             if (await torrentClients.For(client.Kind).RemoveAsync(client, torrent.Hash, deleteData, ct) == TorrentRemoval.Removed)
             {
                 item.ClientRemovedAt = DateTime.UtcNow;
-                await db.SaveChangesAsync(ct);
+                await SaveAsync(ct);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException ||
@@ -844,12 +829,23 @@ public class CompletedDownloadJob(
         }
 
         var statusBefore = item.Status;
-        item.Status = QueueStatus.Importing;
+        if (!await ClaimAsync(item, ct))
+        {
+            return;
+        }
+
         // The plan just built, handed over rather than left to be rebuilt: PlanAsync reads the page
         // names out of every volume archive in the download, and the answer cannot have changed
         // between the conflict check above and this line.
         var outcome = await importer.ImportAsync(
             item, series, contentPath, TorrentImportMode.Replace, ct, plan, skipFiles);
+        if (outcome.ErrorKey == TorrentImportService.NoLongerImportingKey)
+        {
+            // Settled by something else while this waited on the series lock; that outcome stands.
+            db.Entry(item).State = EntityState.Detached;
+            return;
+        }
+
         if (outcome.ErrorKey == TorrentImportService.SeriesChangedKey)
         {
             // Deleted: the row went with the series. Moved: the next poll loads the series afresh.
@@ -888,11 +884,131 @@ public class CompletedDownloadJob(
         // Torrent files keep their release name until this runs; save now so the rename's
         // active-download check (which re-queries the row) sees this item as Completed rather
         // than still in-flight and refuses to rename the series it just finished importing into.
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(ct);
         await importer.ApplyNamingAsync(series, outcome.ImportedPaths, ct);
         if (outcome.Imported > 0)
         {
             await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
+        }
+    }
+
+    /// <summary>
+    /// A request (QueueController.Import) or this job's own unattended import owns a row reading Importing
+    /// until it settles. One with neither behind it lost its import to a restart; it goes back to the user's
+    /// decision rather than being imported again unattended. The row was read before the registry is asked,
+    /// and an import registers before it claims, so a running one is never missed; the write is conditional,
+    /// since a request may have settled the row since.
+    /// </summary>
+    private async Task ReleaseOrphanedImportsAsync(List<DownloadQueueItem> pending, CancellationToken ct)
+    {
+        foreach (var item in pending.Where(q => q.Status == QueueStatus.Importing))
+        {
+            if (!TorrentImportService.IsImportRunning(item.Id) &&
+                await db.DownloadQueue
+                    .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
+                    .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct) > 0)
+            {
+                db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.AwaitingImport;
+                item.Status = QueueStatus.AwaitingImport;
+                await BroadcastAsync(item);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes the row for this import, conditional on the status the poll read: a remove or cancel that
+    /// landed since wins, and the row is let go. Once it reads Importing the remove endpoints refuse it.
+    /// </summary>
+    private async Task<bool> ClaimAsync(DownloadQueueItem item, CancellationToken ct)
+    {
+        var read = db.Entry(item).Property(q => q.Status).OriginalValue;
+        var claimed = await db.DownloadQueue
+            .Where(q => q.Id == item.Id && q.Status == read)
+            .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Importing), ct);
+        if (claimed == 0)
+        {
+            logger.LogInformation("Not importing torrent '{Title}': its queue item was removed or changed meanwhile", item.Title);
+            db.Entry(item).State = EntityState.Detached;
+            return false;
+        }
+
+        // The tracked copy has to agree with the row, or putting the old status back would read as no change.
+        db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.Importing;
+        item.Status = QueueStatus.Importing;
+        return true;
+    }
+
+    /// <summary>
+    /// Saves the poll's changes. The context tracks every pending row for the whole tick, and the user may have
+    /// removed, cancelled or cleared one meanwhile. Each status this poll changed is written only over the
+    /// status it read, and a row that lost keeps what the user set: its changes are dropped and it is detached,
+    /// which every caller reads as "leave it alone". <paramref name="decline"/> rows have their release declined
+    /// in the same transaction, only once their status was written, so the series is still there for it.
+    /// </summary>
+    private async Task SaveAsync(CancellationToken ct, IReadOnlyList<DownloadQueueItem>? decline = null)
+    {
+        while (true)
+        {
+            var written = new List<(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<DownloadQueueItem> Entry, QueueStatus Read)>();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                foreach (var entry in db.ChangeTracker.Entries<DownloadQueueItem>()
+                             .Where(e => e.State == EntityState.Modified && e.Property(q => q.Status).IsModified)
+                             .ToList())
+                {
+                    var (id, read, to) = (entry.Entity.Id, entry.Property(q => q.Status).OriginalValue, entry.Entity.Status);
+                    if (await db.DownloadQueue.Where(q => q.Id == id && q.Status == read)
+                            .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, to), ct) == 0)
+                    {
+                        logger.LogInformation("Queue item {Id} was removed or changed during the poll; leaving it as it is", id);
+                        entry.State = EntityState.Detached;
+                        continue;
+                    }
+
+                    entry.Property(q => q.Status).OriginalValue = to;
+                    written.Add((entry, read));
+                }
+
+                foreach (var item in (decline ?? []).Where(i => db.Entry(i).State != EntityState.Detached))
+                {
+                    await TorrentUpgradeService.DeclineAsync(db, item.SeriesId, item.ReleaseInfoJson, null, DateTime.UtcNow, ct);
+                }
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return;
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex.Entries.Count > 0 && ex.Entries.All(e => e.Entity is DownloadQueueItem))
+            {
+                // Rolled back with the transaction: the statuses are written again on the next try.
+                foreach (var (entry, read) in written.Where(w => w.Entry.State != EntityState.Detached))
+                {
+                    entry.Property(q => q.Status).OriginalValue = read;
+                }
+
+                // Declined again on the next try, for the rows still here.
+                foreach (var proposal in db.ChangeTracker.Entries<TorrentProposal>()
+                             .Where(e => e.State is EntityState.Added or EntityState.Modified).ToList())
+                {
+                    if (proposal.State == EntityState.Modified)
+                    {
+                        proposal.CurrentValues.SetValues(proposal.OriginalValues);
+                        proposal.State = EntityState.Unchanged;
+                    }
+                    else
+                    {
+                        proposal.State = EntityState.Detached;
+                    }
+                }
+
+                foreach (var entry in ex.Entries)
+                {
+                    logger.LogDebug("Queue item {Id} was removed during the poll; dropping its changes",
+                        ((DownloadQueueItem)entry.Entity).Id);
+                    entry.State = EntityState.Detached;
+                }
+            }
         }
     }
 
