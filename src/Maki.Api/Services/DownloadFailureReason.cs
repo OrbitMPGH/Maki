@@ -24,6 +24,9 @@ public static class DownloadFailureReason
     /// <summary>The source's proxy could not be reached or refused the request; the proxy and what it said are the detail.</summary>
     public const string Proxy = "error.download.proxy";
 
+    /// <summary>Every page tried answered with the same 4xx error page: a placeholder the source lists (<see cref="Maki.Core.Download.GhostChapter"/>).</summary>
+    public const string GhostChapter = "error.download.ghostChapter";
+
     /// <summary>The source lists the chapter but wants a login or a purchase for its pages.</summary>
     public const string NeedsPurchase = "error.download.sourceNeedsPurchase";
 
@@ -37,6 +40,8 @@ public static class DownloadFailureReason
             // site being unreachable when it is the proxy.
             case SourceProxyException proxy:
                 return (Proxy, Trim(proxy.Message));
+            case Maki.Core.Download.GhostChapterException ghost:
+                return (GhostChapter, Trim(ghost.Message));
             case HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } http:
                 return (SourceRejected, $"HTTP {(int)http.StatusCode!}");
             case HttpRequestException { StatusCode: { } status }:

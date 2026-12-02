@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith, hoursAgo } from '../../.storybook/mocks/api'
 import { mappingsFor, seriesMsw, sourceOrderFor } from '../../.storybook/mocks/series'
@@ -98,8 +98,42 @@ export const MatchingInBackground: Story = {
   },
 }
 
+const reordered = fn()
+
+const sourceRows = (canvasElement: HTMLElement) =>
+  [...canvasElement.querySelectorAll('.sources-table tbody tr td:nth-child(2)')].map((td) => td.textContent ?? '')
+
+export const ManualPriorityOrder: Story = {
+  parameters: {
+    msw: seriesMsw(
+      http.get(api('/sourcemapping'), () =>
+        HttpResponse.json(mappingsFor(1).map((m) => ({ ...m, priority: m.id === 11 ? 2 : m.id === 12 ? 1 : 3 }))),
+      ),
+      http.get(api('/sourcemapping/quality'), () => HttpResponse.json({ ...sourceOrderFor(1), order: [12, 11, 13] })),
+      http.put(api('/sourcemapping/priority'), async ({ request }) => {
+        reordered(await request.json())
+        return HttpResponse.json([])
+      }),
+    ),
+  },
+  beforeEach: () => {
+    reordered.mockClear()
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Order')).toBeVisible()
+    await waitFor(() => expect(sourceRows(canvasElement).slice(0, 2).map((s) => s.slice(0, 6))).toEqual(['Comick', 'MangaD']))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Move Comick down' }))
+    await waitFor(() => expect(reordered).toHaveBeenCalledWith({ seriesId: 1, orderedMappingIds: [11, 12, 13] }))
+  },
+}
+
 export const BestQualityOrder: Story = {
-  parameters: { msw: withOrder({ seriesMode: 'quality', mode: 'quality' }) },
+  parameters: { msw: withOrder({ seriesMode: 'quality', mode: 'quality', order: [12, 11, 13], qualityOrder: [12, 11] }) },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByText('Order')).toBeVisible()
+    await waitFor(() => expect(sourceRows(canvasElement).slice(0, 2).map((s) => s.slice(0, 6))).toEqual(['Comick', 'MangaD']))
+    await expect(canvas.queryByRole('spinbutton')).toBeNull()
+  },
 }
 
 export const DemotedSourcesTriedLast: Story = {

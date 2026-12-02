@@ -101,6 +101,9 @@ internal sealed class UpgradeWorld : IDisposable
     public SourceRegistry Registry { get; }
     public DownloadQueueService Queue { get; }
     public PngHttpFactory Http { get; } = new();
+
+    /// <summary>What the download processor fetches URL pages through.</summary>
+    public IHttpClientFactory PageHttp { get; set; } = new StubHttpClientFactory("");
     public RecordingInbox Inbox { get; } = new();
     public RecordingNotifications Notifications { get; } = new();
     public ReaderArchiveCache Archives { get; } = new(NullLogger<ReaderArchiveCache>.Instance);
@@ -230,7 +233,7 @@ internal sealed class UpgradeWorld : IDisposable
 
     public ChapterDownloadProcessor Processor(MakiDbContext db, DownloadBatchNotifier batches, StatsEventService? stats = null) => new(
         db, Registry, Sources.Resolver(Registry, Availability),
-        new PageDownloader(new StubHttpClientFactory(""), Queue, TimeProvider.System, NullLogger<PageDownloader>.Instance),
+        new PageDownloader(PageHttp, Queue, TimeProvider.System, NullLogger<PageDownloader>.Instance),
         new EventBroadcaster(new NoopHubContext(), Db.ScopeFactory()),
         Paths,
         new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), Settings,

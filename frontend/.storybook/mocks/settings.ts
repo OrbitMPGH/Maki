@@ -160,6 +160,8 @@ export const settingsHandlers: HttpHandler[] = [
   putEcho('/settings/library'),
   http.get(api('/settings/creditscan'), () => HttpResponse.json({ enabled: false })),
   putEcho('/settings/creditscan'),
+  http.get(api('/settings/watermarks'), () => HttpResponse.json({ enabled: false, files: 0, series: 0 })),
+  putEcho('/settings/watermarks'),
   ...creditGroupsHandlers(),
   http.get(api('/settings/monitoring'), () => HttpResponse.json(d.monitoring)),
   putEcho('/settings/monitoring'),

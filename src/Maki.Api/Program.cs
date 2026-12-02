@@ -1207,6 +1207,10 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<PageConversionWorker>());
     builder.Services.AddSingleton<CreditScanWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<CreditScanWorker>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkPages>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkPages>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkScanWorker>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkScanWorker>());
     builder.Services.AddScoped<UpgradeEvaluationService>();
     builder.Services.AddScoped<UpgradeProfileSeeder>();
     builder.Services.AddScoped<SourceQualitySeeder>();

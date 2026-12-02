@@ -254,6 +254,17 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         return Accepted(new { refreshing = true });
     }
 
+    /// <summary>Every source of a collapsed group of source warnings, refreshed one after another.</summary>
+    [HttpPost("sources/refresh")]
+    public IActionResult RefreshSources(SourceRefreshMany request)
+    {
+        var queued = 0;
+        foreach (var name in request.Names)
+            if (sources.Find(name) is { } source && recovery.Enqueue(source.Name)) queued++;
+        return Accepted(new { queued });
+    }
+    public record SourceRefreshMany(IReadOnlyList<string> Names);
+
     [HttpGet("files")]
     /// <param name="fileCase">Under the Unlinked filter, only files of one <see cref="HealthMatchService.Cases"/> case.</param>
     public async Task<IActionResult> Files([FromQuery] int page = 1, [FromQuery] string? search = null,

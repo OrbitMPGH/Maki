@@ -1733,6 +1733,12 @@ msgstr "Já há uma importação em andamento"
 msgid "error.reader.invalidOpId"
 msgstr "O id da operação deve ter de 1 a 64 caracteres, sem espaços"
 
+#. The reader asked to remember a page width outside what any page could have.
+#. English: Page width must be between {min} and {max} pixels
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.invalidPageWidth"
+msgstr ""
+
 #. English: State must be one of read, watched, unread
 #: src/Maki.Api/Controllers/ReaderController.cs
 #, fuzzy
@@ -5303,6 +5309,14 @@ msgstr "Algo deu errado, Maki tentará novamente"
 #, fuzzy
 msgid "error.download.challengeNotSolved"
 msgstr "A fonte precisa do FlareSolverr para passar pela verificação anti-bot (Configurações → Downloads)"
+
+#. Every page of the chapter that Maki asked for answered with the same error page (same status, same
+#. size), so the source lists a chapter it cannot serve. The queue row shows the status, size and pages
+#. after this, untranslated (HTTP 403, 5051 B, 8/20).
+#. English: The source answered every page it was asked for with the same error page, so it likely lists a placeholder
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+msgid "error.download.ghostChapter"
+msgstr ""
 
 #. The site answered 401 or 403. The queue row shows the status after this.
 #. English: The source refused the request

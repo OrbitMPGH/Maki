@@ -22,9 +22,11 @@ public sealed record GreyPage(byte[] Pixels, int Height);
 /// The match is a chain of matching rows, built by dynamic programming over every (row here, row
 /// there) pair that matches. Rows that match almost anywhere (blank gutters, black panels, smooth
 /// gradients) carry no evidence and are left out. A chain may skip ahead in the previous chapter
-/// (a condensed recap) and across blank rows here, but not across rows of real art that match
-/// nothing, which is what new story looks like. Small trailing clusters are trimmed: a copyright
-/// page of centred text can look like a title card's credits at this size.
+/// (a condensed recap) and across rows here that match nothing, since a recap often re-letters its
+/// bubbles, but not over many rows that match elsewhere. Small trailing clusters are trimmed: a
+/// copyright page of centred text can look like a title card's credits at this size. Tiny leading
+/// clusters are trimmed too, and what is left must still start within the first pages: a chapter
+/// that opens on new art and repeats the previous ending further down has no recap to skip.
 /// </para>
 /// <para>
 /// Measured on 50 chapters of The Infinite Mage (2026-11-12, scripts in the git-ignored
@@ -60,7 +62,7 @@ public static class RecapDetector
     /// <summary>Rows the chain may jump forward in the previous chapter: a condensed recap skips some.</summary>
     private const int GapThere = 320;
 
-    /// <summary>Rows of real art the chain may jump here without them matching anything.</summary>
+    /// <summary>Rows here that match somewhere the chain may jump over without using them.</summary>
     private const int SkipInfo = 10;
 
     /// <summary>A step back in the previous chapter this small is the re-slicing, not a jump back.</summary>
@@ -68,6 +70,13 @@ public static class RecapDetector
 
     private const int IslandGap = 16;
     private const int IslandMin = 10;
+
+    /// <summary>
+    /// A cluster this small before the first real one is chance (a bubble edge, a patch of sky), not
+    /// the start of a recap. Chapters that open on new art and repeat a panel further down chained
+    /// such clusters to it; a real recap's first panel gave at least 8 rows.
+    /// </summary>
+    private const int LeadMin = 5;
 
     /// <summary>Matching rows a recap needs. Chapters without one scored at most 16.</summary>
     private const int MinScore = 20;
@@ -242,7 +251,12 @@ public static class RecapDetector
             islands.RemoveAt(islands.Count - 1);
         }
 
-        return islands.Sum(island => island.Count) < MinScore ? null : islands[^1][^1];
+        while (islands.Count > 1 && islands[0].Count < LeadMin)
+        {
+            islands.RemoveAt(0);
+        }
+
+        return islands[0][0] > startLimit || islands.Sum(island => island.Count) < MinScore ? null : islands[^1][^1];
     }
 
     /// <summary>
