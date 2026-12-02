@@ -80,6 +80,11 @@ msgstr "{0, plural, one {{chapters} cap. em # dia} many {{chapters} cap. em # di
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} cap. ao longo de # dia} many {{chapters} cap. ao longo de # dias} other {{chapters} cap. ao longo de # dias}}"
 
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+msgstr ""
+
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -1814,10 +1819,6 @@ msgid "{doneText} of {totalText}"
 msgstr "{doneText} de {totalText}"
 
 #: src/pages/HealthPage.tsx
-msgid "{doneText} of {totalText} files searched"
-msgstr ""
-
-#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{doneText} of {totalText} series"
 msgstr "{doneText} de {totalText} séries"
@@ -2392,6 +2393,10 @@ msgstr "{languagesOn, plural, =0 {Nenhum idioma ativado} one {# idioma ativado} 
 #, fuzzy
 msgid "{latestVersion} available, skipped"
 msgstr "{latestVersion} disponível, ignorada"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -3301,10 +3306,6 @@ msgstr "{scanTime}, sem limite diário"
 msgid "{scoredCount} of {of} scored"
 msgstr "{scoredCount} de {of} avaliadas"
 
-#: src/pages/settings/LibraryCards.tsx
-msgid "{searchedCount} of {totalCount} chapter files searched"
-msgstr ""
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{seconds, plural, one {Every second} other {Every # seconds}}"
@@ -3814,6 +3815,10 @@ msgstr "{total, plural, one {{bellCount} de # evento} many {{bellCount} de # eve
 #, fuzzy
 msgid "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
 msgstr "{total, plural, one {{completed} / # arquivo verificado} many {{completed} / # arquivos verificados} other {{completed} / # arquivos verificados}}"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -11988,6 +11993,10 @@ msgstr "Campo"
 #, fuzzy
 msgid "File"
 msgstr "Arquivo"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "File {file} of {fileTotal} in {workingSeries}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -25444,7 +25453,7 @@ msgid "Searching"
 msgstr "Pesquisando"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "Searching {workingSeries}, file {file} of {fileTotal}"
+msgid "Searching {workingSeries}"
 msgstr ""
 
 #: src/pages/HealthPage.tsx

@@ -80,6 +80,11 @@ msgstr "{0, plural, other {#일 동안 {chapters}챕터}}"
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, other {#일 동안 {chapters}챕터}}"
 
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+msgstr ""
+
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -1814,10 +1819,6 @@ msgid "{doneText} of {totalText}"
 msgstr "{totalText} 중 {doneText}"
 
 #: src/pages/HealthPage.tsx
-msgid "{doneText} of {totalText} files searched"
-msgstr ""
-
-#: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{doneText} of {totalText} series"
 msgstr "시리즈 {totalText} 중 {doneText}"
@@ -2392,6 +2393,10 @@ msgstr "{languagesOn, plural, =0 {켜진 언어 없음} other {켜진 언어 #�
 #, fuzzy
 msgid "{latestVersion} available, skipped"
 msgstr "{latestVersion} 사용 가능, 건너뜀"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
+msgstr ""
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -3301,10 +3306,6 @@ msgstr "{scanTime}, 하루 제한 없음"
 msgid "{scoredCount} of {of} scored"
 msgstr "{of}개 중 {scoredCount}개 평가됨"
 
-#: src/pages/settings/LibraryCards.tsx
-msgid "{searchedCount} of {totalCount} chapter files searched"
-msgstr ""
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "{seconds, plural, one {Every second} other {Every # seconds}}"
@@ -3814,6 +3815,10 @@ msgstr "{total, plural, other {이벤트 #개 중 {bellCount}개}}"
 #, fuzzy
 msgid "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
 msgstr "{total, plural, other {{completed} / 파일 #개 검사함}}"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
+msgstr ""
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -11988,6 +11993,10 @@ msgstr "필드"
 #, fuzzy
 msgid "File"
 msgstr "파일"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "File {file} of {fileTotal} in {workingSeries}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -25445,7 +25454,7 @@ msgid "Searching"
 msgstr "검색 중"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "Searching {workingSeries}, file {file} of {fileTotal}"
+msgid "Searching {workingSeries}"
 msgstr ""
 
 #: src/pages/HealthPage.tsx

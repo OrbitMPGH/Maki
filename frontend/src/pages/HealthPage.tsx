@@ -3665,8 +3665,14 @@ function RunningRow({ item }: { item: RunningItem }) {
     case 'watermarkScan': {
       title = t`Finding watermarks`
       const doneText = formatNumber(done)
-      const totalText = formatNumber(item.total ?? 0)
-      facts.push(<Trans key="progress">{doneText} of {totalText} files searched</Trans>)
+      facts.push(
+        <Plural
+          key="progress"
+          value={item.total ?? 0}
+          one={`${doneText} of # file searched`}
+          other={`${doneText} of # files searched`}
+        />,
+      )
       if (item.phase === 'learning') facts.push(<Trans key="phase">Learning the series' stamp</Trans>)
       if (item.phase === 'holding') facts.push(<Trans key="phase">Waiting while pages are read or enhanced</Trans>)
       break

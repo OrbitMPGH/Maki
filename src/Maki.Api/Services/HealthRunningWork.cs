@@ -333,7 +333,7 @@ public sealed class HealthRunningWork(
     private async Task AddWatermarkScanAsync(List<RunningItem> items, CancellationToken ct)
     {
         var scan = watermarkScan.Current;
-        if (!watermarkScan.Enabled || scan.Series is null)
+        if (!watermarkScan.Enabled || scan.Series is null || scan.Idle)
         {
             return;
         }

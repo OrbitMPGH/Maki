@@ -50,13 +50,16 @@ public sealed class WatermarkScanWorker(
     private static readonly TimeSpan RetryAge = TimeSpan.FromDays(60);
     private static readonly TimeSpan Backoff = TimeSpan.FromHours(1);
     private static readonly SemaphoreSlim Wake = new(0, 1);
+    private static int _signals;
     private readonly SemaphoreSlim _switch = new(1, 1);
+    private readonly SemaphoreSlim _counting = new(1, 1);
 
     private readonly Lock _sync = new();
     private readonly Dictionary<int, DateTime> _backoff = [];
     private volatile bool _enabled;
-    private Snapshot _current = new(null, ScanPhase.Learning, 0, 0, false);
-    private (DateTime At, int Searched, int Total)? _progress;
+    private Snapshot _current = new(null, ScanPhase.Searching, 0, 0, false, false);
+    private (DateTime At, int Generation, int Searched, int Total)? _progress;
+    private int _generation;
 
     public enum ScanPhase
     {
@@ -65,11 +68,13 @@ public sealed class WatermarkScanWorker(
     }
 
     /// <summary>
-    /// What the scan is doing now: the series in hand (null between series), whether it is learning that
-    /// series' stamps or searching its files (<c>File</c> of <c>Files</c>), and whether it is waiting for
-    /// readers or the upscaler to go quiet.
+    /// What the scan is doing now: the series in hand, whether it is learning that series' stamps or
+    /// searching its files (<c>File</c> of <c>Files</c>, both 0 while it opens them), and whether it is
+    /// waiting for readers or the upscaler to go quiet. The last series stays until the next one is
+    /// picked, so nothing blinks between them. <c>Idle</c>: nothing can be picked now; files left are
+    /// in a series tried again later.
     /// </summary>
-    public sealed record Snapshot(string? Series, ScanPhase Phase, int File, int Files, bool Holding);
+    public sealed record Snapshot(string? Series, ScanPhase Phase, int File, int Files, bool Holding, bool Idle);
 
     public Snapshot Current
     {
@@ -90,28 +95,72 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    /// <summary>Chapter files the scan covers and how many of them have a current answer, counted at most every 20 seconds.</summary>
+    /// <summary>
+    /// Chapter files the scan covers and how many of them have a current answer, counted at most every
+    /// 20 seconds and once at a time. A finished series or a new file makes the next read count again,
+    /// and a count that started before either is not kept.
+    /// </summary>
     public async Task<(int Searched, int Total)> ProgressAsync(CancellationToken ct)
+    {
+        if (Cached() is { } hit)
+        {
+            return hit;
+        }
+
+        await _counting.WaitAsync(ct);
+        try
+        {
+            if (Cached() is { } counted)
+            {
+                return counted;
+            }
+
+            int generation;
+            lock (_sync)
+            {
+                generation = Generation;
+            }
+
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var total = await InScope(db).CountAsync(ct);
+            var left = await Dirty(db).CountAsync(ct);
+            var searched = Math.Max(0, total - left);
+            lock (_sync)
+            {
+                if (Generation == generation)
+                {
+                    _progress = (DateTime.UtcNow, generation, searched, total);
+                }
+            }
+
+            return (searched, total);
+        }
+        finally
+        {
+            _counting.Release();
+        }
+    }
+
+    private int Generation => _generation + Volatile.Read(ref _signals);
+
+    private (int, int)? Cached()
     {
         lock (_sync)
         {
-            if (_progress is { } cached && DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(20))
-            {
-                return (cached.Searched, cached.Total);
-            }
+            return _progress is { } cached && cached.Generation == Generation && DateTime.UtcNow - cached.At < TimeSpan.FromSeconds(20)
+                ? (cached.Searched, cached.Total)
+                : null;
         }
+    }
 
-        using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var total = await InScope(db).CountAsync(ct);
-        var left = await Dirty(db).CountAsync(ct);
-        var searched = Math.Max(0, total - left);
+    private void ForgetProgress()
+    {
         lock (_sync)
         {
-            _progress = (DateTime.UtcNow, searched, total);
+            _generation++;
+            _progress = null;
         }
-
-        return (searched, total);
     }
 
     internal TimeSpan QuietPoll { get; set; } = TimeSpan.FromSeconds(2);
@@ -121,6 +170,7 @@ public sealed class WatermarkScanWorker(
     /// <summary>Wakes the worker for new work, such as a file just placed.</summary>
     public static void Signal()
     {
+        Interlocked.Increment(ref _signals);
         try
         {
             Wake.Release();
@@ -188,7 +238,9 @@ public sealed class WatermarkScanWorker(
                     continue;
                 }
 
+                SetCurrent(_ => new Snapshot(null, ScanPhase.Searching, 0, 0, false, true));
                 await Wake.WaitAsync(IdleFallback, stoppingToken);
+                SetCurrent(c => c with { Idle = false });
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -254,11 +306,8 @@ public sealed class WatermarkScanWorker(
             }
             finally
             {
-                SetCurrent(_ => new Snapshot(null, ScanPhase.Learning, 0, 0, false));
-                lock (_sync)
-                {
-                    _progress = null;
-                }
+                SetCurrent(c => c with { Holding = false });
+                ForgetProgress();
             }
 
             using var scope = scopes.CreateScope();
@@ -272,6 +321,7 @@ public sealed class WatermarkScanWorker(
         }
         catch (ScanStoppedException)
         {
+            SetCurrent(_ => new Snapshot(null, ScanPhase.Searching, 0, 0, false, false));
             return;
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -292,6 +342,8 @@ public sealed class WatermarkScanWorker(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
         var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
+        var title = await db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId).Select(s => s.Title).FirstOrDefaultAsync(ct);
+        SetCurrent(_ => new Snapshot(title, ScanPhase.Searching, 0, 0, false, false));
         var rows = await db.Chapters.IgnoreQueryFilters()
             .Where(c => c.SeriesId == seriesId && c.ChapterFileId != null)
             .Where(c => c.ChapterFile!.ConversionQueuedAtUtc == null)
@@ -305,10 +357,6 @@ public sealed class WatermarkScanWorker(
             .OrderByDescending(f => f.Added)
             .ToList();
 
-        var title = files.FirstOrDefault()?.Slice.Series.Title
-            ?? await db.Series.IgnoreQueryFilters().Where(s => s.Id == seriesId).Select(s => s.Title).FirstOrDefaultAsync(ct);
-        SetCurrent(_ => new Snapshot(title, ScanPhase.Learning, 0, 0, false));
-
         // Files that cannot be read get an empty answer, or they would keep the series due.
         foreach (var missing in firsts.Where(r => !slices.ContainsKey(r.Id)))
         {
@@ -321,6 +369,7 @@ public sealed class WatermarkScanWorker(
         var learning = await db.WatermarkLearnings.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.SeriesId == seriesId, ct);
         if (stamps.Count == 0 && files.Count > 0 && ShouldLearn(learning, files.Count, DateTime.UtcNow))
         {
+            SetCurrent(c => c with { Phase = ScanPhase.Learning });
             stamps = await LearnAsync(db, seriesId, files, ct);
             if (learning is null)
             {
@@ -349,6 +398,7 @@ public sealed class WatermarkScanWorker(
             .Where(r => r.SeriesId == seriesId && r.Version == Version)
             .ToDictionaryAsync(r => r.ChapterFileId, ct);
         var due = files.Where(f => !(current.TryGetValue(f.FileId, out var row) && row.FileSize == f.Size)).ToList();
+        SetCurrent(c => c with { Phase = ScanPhase.Searching, File = 0, Files = due.Count });
         for (var n = 0; n < due.Count; n++)
         {
             var file = due[n];

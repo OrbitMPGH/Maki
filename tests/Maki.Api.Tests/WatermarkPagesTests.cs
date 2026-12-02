@@ -179,6 +179,16 @@ public class WatermarkPagesTests : IDisposable
 
         Assert.Equal((1, 3), await worker.ProgressAsync(default));
         Assert.Null(worker.Current.Series);
+
+        using (var db = _db.NewContext())
+        {
+            var second = db.WatermarkScans.Single(r => r.FileSize == FileSize + 1);
+            second.FileSize = FileSize;
+            db.SaveChanges();
+        }
+
+        WatermarkScanWorker.Signal();
+        Assert.Equal((2, 3), await worker.ProgressAsync(default));
     }
 
     [Fact]

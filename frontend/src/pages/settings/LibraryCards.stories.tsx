@@ -358,7 +358,7 @@ export const RecycleBinRetentionEdit: Story = {
 const watermarks = (over: Record<string, unknown>) =>
   settingsMsw(
     http.get(api('/settings/watermarks'), () =>
-      HttpResponse.json({ enabled: true, series: 0, files: 0, searched: 0, total: 0, working: null, ...over }),
+      HttpResponse.json({ enabled: true, series: 0, files: 0, searched: 0, total: 0, working: null, idle: false, ...over }),
     ),
   )
 
@@ -375,7 +375,7 @@ export const WatermarksSearching: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('1,204 of 5,318 chapter files searched')).toBeVisible()
-    await expect(canvas.getByText('Searching Tower of the Pale Moon, file 7 of 31')).toBeVisible()
+    await expect(canvas.getByText('File 7 of 31 in Tower of the Pale Moon')).toBeVisible()
   },
 }
 
@@ -410,10 +410,20 @@ export const WatermarksHolding: Story = {
 
 export const WatermarksDone: Story = {
   render: () => <WatermarkSection />,
-  parameters: { msw: watermarks({ series: 4, files: 188, searched: 5318, total: 5318 }) },
+  parameters: { msw: watermarks({ series: 4, files: 188, searched: 5318, total: 5318, idle: true }) },
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText('Every chapter file has been searched. New files are searched as they arrive.'),
+    ).toBeVisible()
+  },
+}
+
+export const WatermarksRetryLater: Story = {
+  render: () => <WatermarkSection />,
+  parameters: { msw: watermarks({ searched: 5310, total: 5318, idle: true }) },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('8 chapter files could not be searched yet and are tried again later.'),
     ).toBeVisible()
   },
 }

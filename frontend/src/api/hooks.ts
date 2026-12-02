@@ -4622,6 +4622,8 @@ export interface WatermarkSettings {
   searched: number
   total: number
   working: WatermarkWorking | null
+  /** Nothing can be picked now: files left are in a series tried again later. */
+  idle: boolean
 }
 
 export function useWatermarkSettings() {
@@ -4630,7 +4632,8 @@ export function useWatermarkSettings() {
     queryFn: () => api<WatermarkSettings>('/settings/watermarks'),
     refetchInterval: (query) => {
       const data = query.state.data
-      return data?.enabled && (data.working || data.searched < data.total) ? 5_000 : false
+      if (!data?.enabled) return false
+      return data.working || (!data.idle && data.searched < data.total) ? 5_000 : 30_000
     },
   })
 }

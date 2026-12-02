@@ -68,6 +68,11 @@ msgstr "{0, plural, one {{chapters} ch. in # day} other {{chapters} ch. in # day
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+msgstr "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 msgid "{0, plural, one {{missingText} missing, {perRunText} a run, proposals kept # day} other {{missingText} missing, {perRunText} a run, proposals kept # days}}"
@@ -1498,10 +1503,6 @@ msgid "{doneText} of {totalText}"
 msgstr "{doneText} of {totalText}"
 
 #: src/pages/HealthPage.tsx
-msgid "{doneText} of {totalText} files searched"
-msgstr "{doneText} of {totalText} files searched"
-
-#: src/pages/HealthPage.tsx
 msgid "{doneText} of {totalText} series"
 msgstr "{doneText} of {totalText} series"
 
@@ -1965,6 +1966,10 @@ msgstr "{languagesOn, plural, =0 {No languages on} one {# language on} other {# 
 #: src/components/layout/SidebarFooter.tsx
 msgid "{latestVersion} available, skipped"
 msgstr "{latestVersion} available, skipped"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
+msgstr "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
 
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{left, plural, one {# day left} other {# days left}}"
@@ -2706,10 +2711,6 @@ msgstr "{scanTime}, no daily cap"
 msgid "{scoredCount} of {of} scored"
 msgstr "{scoredCount} of {of} scored"
 
-#: src/pages/settings/LibraryCards.tsx
-msgid "{searchedCount} of {totalCount} chapter files searched"
-msgstr "{searchedCount} of {totalCount} chapter files searched"
-
 #: src/pages/HealthPage.tsx
 msgid "{seconds, plural, one {Every second} other {Every # seconds}}"
 msgstr "{seconds, plural, one {Every second} other {Every # seconds}}"
@@ -3122,6 +3123,10 @@ msgstr "{total, plural, one {{bellCount} of # event} other {{bellCount} of # eve
 #: src/pages/HealthPage.tsx
 msgid "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
 msgstr "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
+msgstr "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
 
 #: src/components/series/ChapterTableRows.tsx
 msgid "{total, plural, one {{wantedCount} of # chapter wanted. Click to want all.} other {{wantedCount} of # chapters wanted. Click to want all.}}"
@@ -9827,6 +9832,10 @@ msgstr "Field"
 #: src/components/SeriesFilesSection.tsx
 msgid "File"
 msgstr "File"
+
+#: src/pages/settings/LibraryCards.tsx
+msgid "File {file} of {fileTotal} in {workingSeries}"
+msgstr "File {file} of {fileTotal} in {workingSeries}"
 
 #: src/pages/HealthPage.tsx
 msgid "File changed outside Maki"
@@ -20888,8 +20897,8 @@ msgid "Searching"
 msgstr "Searching"
 
 #: src/pages/settings/LibraryCards.tsx
-msgid "Searching {workingSeries}, file {file} of {fileTotal}"
-msgstr "Searching {workingSeries}, file {file} of {fileTotal}"
+msgid "Searching {workingSeries}"
+msgstr "Searching {workingSeries}"
 
 #: src/pages/HealthPage.tsx
 msgid "Searching for missing chapters"

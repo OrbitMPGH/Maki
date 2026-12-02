@@ -498,7 +498,7 @@ export function WatermarkSection() {
   const searched = data?.searched ?? 0
   const total = data?.total ?? 0
   const searchedCount = formatNumber(searched)
-  const totalCount = formatNumber(total)
+  const left = Math.max(0, total - searched)
   const working = data?.working ?? null
   const workingSeries = working?.series
   const file = formatNumber(working?.file ?? 0)
@@ -519,9 +519,10 @@ export function WatermarkSection() {
           {total > 0 && (
             <>
               <Text size="sm" className="tnum" mb={6}>
-                <Trans>
-                  {searchedCount} of {totalCount} chapter files searched
-                </Trans>
+                {plural(total, {
+                  one: `${searchedCount} of # chapter file searched`,
+                  other: `${searchedCount} of # chapter files searched`,
+                })}
               </Text>
               <Progress
                 value={(searched / total) * 100}
@@ -530,10 +531,16 @@ export function WatermarkSection() {
                 striped={moving}
                 aria-label={t`Watermark search progress`}
               />
-              <Text size="sm" c="dimmed" mt="xs" truncate>
+              <Text size="sm" c="dimmed" mt="xs">
                 {working == null ? (
-                  searched >= total ? (
+                  left === 0 ? (
                     <Trans>Every chapter file has been searched. New files are searched as they arrive.</Trans>
+                  ) : data.idle ? (
+                    <Plural
+                      value={left}
+                      one="# chapter file could not be searched yet and is tried again later."
+                      other="# chapter files could not be searched yet and are tried again later."
+                    />
                   ) : (
                     <Trans>Waiting to start the next series.</Trans>
                   )
@@ -541,10 +548,12 @@ export function WatermarkSection() {
                   <Trans>Waiting while pages are read or enhanced: {workingSeries}</Trans>
                 ) : working.phase === 'learning' ? (
                   <Trans>Learning the stamp of {workingSeries}</Trans>
-                ) : (
+                ) : working.files > 0 ? (
                   <Trans>
-                    Searching {workingSeries}, file {file} of {fileTotal}
+                    File {file} of {fileTotal} in {workingSeries}
                   </Trans>
+                ) : (
+                  <Trans>Searching {workingSeries}</Trans>
                 )}
               </Text>
             </>
