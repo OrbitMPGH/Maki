@@ -1,0 +1,73 @@
+{
+ "success": true,
+ "query": "solo leveling",
+ "count": 3,
+ "results": [
+  {
+   "id": 9066,
+   "title": "Solo Leveling",
+   "slug": "solo-leveling",
+   "alt_titles": [
+    "나 혼자만 레벨업",
+    "Na Honjaman Level Up",
+    "I Level Up Alone"
+   ],
+   "authors": [
+    "Chugong",
+    "Jang",
+    "Sung-rak",
+    "Disciples"
+   ],
+   "permalink": "https://mangataro.org/manga/solo-leveling",
+   "thumbnail": "https://mangataro.org/content/media/222295l.webp",
+   "description": "Ten years ago, \"the Gate\" appeared and connected the real world with the realm of magic and monsters. To combat these vile beasts, ordinary people received superhuman powers and became known as \"Hunters.\" Twenty-year-old Sung Jin-Woo is one such Hunter, but he is known as the \"World's Weakest,\" owin...",
+   "type": "Manhwa",
+   "status": "Completed"
+  },
+  {
+   "id": 5076,
+   "title": "Solo Leveling: Ragnarok",
+   "slug": "solo-leveling-ragnarok",
+   "alt_titles": [
+    "Solo Leveling: Ragnarok"
+   ],
+   "authors": [
+    "Daul"
+   ],
+   "permalink": "https://mangataro.org/manga/solo-leveling-ragnarok",
+   "thumbnail": "https://mangataro.org/content/media/solo-leveling-ragnarok.jpg",
+   "description": "The Earth’s existence is under threat once more as Itarim, the gods of other universes, seek to fill the void left by the Absolute Being. Sung Jinwoo has no choice but to send Beru, the shadow ant king, to awaken his son’s powers and start him on the journey he once took. Suho must conquer the shado...",
+   "type": "Manhwa",
+   "status": "Ongoing"
+  },
+  {
+   "id": 647771,
+   "title": "Solo Leveling: Arise",
+   "slug": "solo-leveling-arise",
+   "alt_titles": [
+    "나 혼자만 레벨업: 어라이즈",
+    "Only I Level Up: Arise"
+   ],
+   "authors": [
+    "Chugong (추공)",
+    "REDICE Studio (레드아이스 스튜디오)"
+   ],
+   "permalink": "https://mangataro.org/manga/solo-leveling-arise",
+   "thumbnail": "https://mangataro.org/content/media/manga-647771-cover-1772717716.jpg",
+   "description": "Webtoon series based on the game &quot;Solo Leveling: Arise&quot;, this spin-off is set around the original series and is focused on various characters.",
+   "type": "Manhwa",
+   "status": "Ongoing"
+  },
+  {
+   "id": 1,
+   "title": "A Novel",
+   "slug": "a-novel",
+   "authors": [],
+   "permalink": "",
+   "thumbnail": "",
+   "description": "",
+   "type": "Novel",
+   "status": "Ongoing"
+  }
+ ]
+}

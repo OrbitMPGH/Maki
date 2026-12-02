@@ -1,0 +1,302 @@
+{
+ "id": 5076,
+ "date": "2024-07-15T19:59:42",
+ "date_gmt": "2024-07-15T19:59:42",
+ "guid": {
+  "rendered": "https://mangapeak.to/?post_type=manga&#038;p=5076"
+ },
+ "modified": "2025-10-21T02:35:46",
+ "modified_gmt": "2025-10-21T02:35:46",
+ "slug": "solo-leveling-ragnarok",
+ "status": "publish",
+ "type": "manga",
+ "link": "https://mangataro.org/manga/solo-leveling-ragnarok",
+ "title": {
+  "rendered": "Solo Leveling: Ragnarok"
+ },
+ "content": {
+  "rendered": "<p>The Earth’s existence is under threat once more as Itarim, the gods of other universes, seek to fill the void left by the Absolute Being. Sung Jinwoo has no choice but to send Beru, the shadow ant king, to awaken his son’s powers and start him on the journey he once took. Suho must conquer the shadow dungeon and earn his place in the world of hunters as he navigates through a new world against a new evil looking to swallow the world whole.</p>\n",
+  "protected": false
+ },
+ "featured_media": 519770,
+ "template": "",
+ "meta": [],
+ "tags": [
+  7,
+  12,
+  2,
+  6
+ ],
+ "manga_author": [],
+ "class_list": [
+  "post-5076",
+  "manga",
+  "type-manga",
+  "status-publish",
+  "has-post-thumbnail",
+  "hentry",
+  "tag-action",
+  "tag-adventure",
+  "tag-fantasy",
+  "tag-manhwa"
+ ],
+ "_embedded": {
+  "wp:featuredmedia": [
+   {
+    "id": 519770,
+    "date": "2025-10-21T02:35:43",
+    "slug": "solo-leveling-ragnarok-2",
+    "type": "attachment",
+    "link": "https://mangataro.org/manga/solo-leveling-ragnarok/solo-leveling-ragnarok-2",
+    "title": {
+     "rendered": "solo-leveling-ragnarok"
+    },
+    "author": 1,
+    "featured_media": 0,
+    "caption": {
+     "rendered": ""
+    },
+    "alt_text": "",
+    "media_type": "image",
+    "mime_type": "image/jpeg",
+    "media_details": {
+     "width": 720,
+     "height": 1030,
+     "file": "solo-leveling-ragnarok.jpg",
+     "filesize": 286641,
+     "sizes": {},
+     "image_meta": {
+      "aperture": "0",
+      "credit": "",
+      "camera": "",
+      "caption": "",
+      "created_timestamp": "0",
+      "copyright": "",
+      "focal_length": "0",
+      "iso": "0",
+      "shutter_speed": "0",
+      "title": "",
+      "orientation": "0",
+      "keywords": []
+     }
+    },
+    "source_url": "https://mangataro.org/content/media/solo-leveling-ragnarok.jpg",
+    "_links": {
+     "self": [
+      {
+       "href": "https://mangataro.org/wp-json/wp/v2/media/519770",
+       "targetHints": {
+        "allow": [
+         "GET"
+        ]
+       }
+      }
+     ],
+     "collection": [
+      {
+       "href": "https://mangataro.org/wp-json/wp/v2/media"
+      }
+     ],
+     "about": [
+      {
+       "href": "https://mangataro.org/wp-json/wp/v2/types/attachment"
+      }
+     ],
+     "author": [
+      {
+       "embeddable": true,
+       "href": "https://mangataro.org/wp-json/wp/v2/users/1"
+      }
+     ],
+     "replies": [
+      {
+       "embeddable": true,
+       "href": "https://mangataro.org/wp-json/wp/v2/comments?post=519770"
+      }
+     ]
+    }
+   }
+  ],
+  "wp:term": [
+   [
+    {
+     "id": 7,
+     "link": "https://mangataro.org/tag/action",
+     "name": "Action",
+     "slug": "action",
+     "taxonomy": "post_tag",
+     "_links": {
+      "self": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags/7",
+        "targetHints": {
+         "allow": [
+          "GET"
+         ]
+        }
+       }
+      ],
+      "collection": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags"
+       }
+      ],
+      "about": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/taxonomies/post_tag"
+       }
+      ],
+      "wp:post_type": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/posts?tags=7"
+       },
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/manga?tags=7"
+       }
+      ],
+      "curies": [
+       {
+        "name": "wp",
+        "href": "https://api.w.org/{rel}",
+        "templated": true
+       }
+      ]
+     }
+    },
+    {
+     "id": 12,
+     "link": "https://mangataro.org/tag/adventure",
+     "name": "Adventure",
+     "slug": "adventure",
+     "taxonomy": "post_tag",
+     "_links": {
+      "self": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags/12",
+        "targetHints": {
+         "allow": [
+          "GET"
+         ]
+        }
+       }
+      ],
+      "collection": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags"
+       }
+      ],
+      "about": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/taxonomies/post_tag"
+       }
+      ],
+      "wp:post_type": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/posts?tags=12"
+       },
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/manga?tags=12"
+       }
+      ],
+      "curies": [
+       {
+        "name": "wp",
+        "href": "https://api.w.org/{rel}",
+        "templated": true
+       }
+      ]
+     }
+    },
+    {
+     "id": 2,
+     "link": "https://mangataro.org/tag/fantasy",
+     "name": "Fantasy",
+     "slug": "fantasy",
+     "taxonomy": "post_tag",
+     "_links": {
+      "self": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags/2",
+        "targetHints": {
+         "allow": [
+          "GET"
+         ]
+        }
+       }
+      ],
+      "collection": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags"
+       }
+      ],
+      "about": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/taxonomies/post_tag"
+       }
+      ],
+      "wp:post_type": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/posts?tags=2"
+       },
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/manga?tags=2"
+       }
+      ],
+      "curies": [
+       {
+        "name": "wp",
+        "href": "https://api.w.org/{rel}",
+        "templated": true
+       }
+      ]
+     }
+    },
+    {
+     "id": 6,
+     "link": "https://mangataro.org/tag/manhwa",
+     "name": "Manhwa",
+     "slug": "manhwa",
+     "taxonomy": "post_tag",
+     "_links": {
+      "self": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags/6",
+        "targetHints": {
+         "allow": [
+          "GET"
+         ]
+        }
+       }
+      ],
+      "collection": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/tags"
+       }
+      ],
+      "about": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/taxonomies/post_tag"
+       }
+      ],
+      "wp:post_type": [
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/posts?tags=6"
+       },
+       {
+        "href": "https://mangataro.org/wp-json/wp/v2/manga?tags=6"
+       }
+      ],
+      "curies": [
+       {
+        "name": "wp",
+        "href": "https://api.w.org/{rel}",
+        "templated": true
+       }
+      ]
+     }
+    }
+   ],
+   []
+  ]
+ }
+}

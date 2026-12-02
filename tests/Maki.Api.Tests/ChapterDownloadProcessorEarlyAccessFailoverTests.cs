@@ -184,6 +184,25 @@ public class ChapterDownloadProcessorEarlyAccessFailoverTests : IDisposable
     }
 
     [Fact]
+    public async Task A_locked_listing_with_an_unlock_time_parks_until_that_time()
+    {
+        using var test = new ChapterDownloadProcessorEarlyAccessFailoverTests(SourceCapabilities.ListsLockedChapters);
+        test._world.OfficialListing = id =>
+            [new SourceChapter(UpgradeWorld.Official, id, "o1", "1", 1m, null, null, "en", null, Locked: true, UnlockAt: test._unlockAt)];
+        test._world.AggListing = _ => [];
+        var id = test.Enqueue(test._world.OfficialMappingId, "o1");
+
+        await test._world.ProcessAsync(id);
+
+        using var check = test._world.Db.NewContext();
+        var row = check.DownloadQueue.Single(q => q.Id == id);
+        Assert.Equal(QueueStatus.Waiting, row.Status);
+        Assert.True(row.NextAttempt > test._unlockAt.UtcDateTime);
+        Assert.True(row.NextAttempt < test._unlockAt.UtcDateTime.AddHours(1));
+        Assert.Equal(0, test._officialPageCalls);
+    }
+
+    [Fact]
     public async Task Resolving_prefers_a_source_that_lists_the_chapter_unlocked()
     {
         using var test = new ChapterDownloadProcessorEarlyAccessFailoverTests(SourceCapabilities.ListsLockedChapters);

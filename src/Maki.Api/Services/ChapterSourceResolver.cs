@@ -273,18 +273,19 @@ public class ChapterSourceResolver(
     /// <summary>
     /// Whether the source's current listing marks this chapter as still behind early access, for a
     /// source declaring <see cref="SourceCapabilities.ListsLockedChapters"/>. The download asks before
-    /// fetching pages, since such a site serves a locked chapter's page without its images.
+    /// fetching pages, since such a site serves a locked chapter's page without its images. Returns the
+    /// locked listing entry, whose <see cref="SourceChapter.UnlockAt"/> says when it opens, or null.
     /// </summary>
-    public async Task<bool> ListedAsLockedAsync(
+    public async Task<SourceChapter?> ListedAsLockedAsync(
         MakiDbContext db, ISource source, SourceMapping mapping, string sourceChapterId, CancellationToken ct)
     {
         if (!source.Capabilities.HasFlag(SourceCapabilities.ListsLockedChapters))
         {
-            return false;
+            return null;
         }
 
         var listing = await ListingAsync(db, source, mapping, mapping.SeriesId, ct);
-        return listing.Any(c => c.Locked && c.SourceChapterId == sourceChapterId);
+        return listing.FirstOrDefault(c => c.Locked && c.SourceChapterId == sourceChapterId);
     }
 
     private static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch)
