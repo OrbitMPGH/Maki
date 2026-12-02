@@ -340,6 +340,174 @@ export const AdaptiveScrollingTallPanelAfterGutter: Story = {
   },
 }
 
+/** Lazy pages changing scrollHeight below the viewport do not break multi-step Up/Down reversal. */
+export const AdaptiveScrollingReversalAcrossHeightShift: Story = {
+  parameters: {
+    ...open(3040),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        pageVersion: 'adaptive-scrolling',
+        prefs: {
+          ...chapters[3040].prefs, fit: 'width', maxWidth: 400, pageGap: adaptivePageGap,
+          adaptiveScroll: true, chapterBanner: false,
+        },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    for (const page of [1, 2, 3]) {
+      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
+      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+    }
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
+    }
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const height = surface.clientHeight
+    const start = surface.scrollTop
+    const firstStop = start + (500 + 1245 + adaptivePageGap - height) / 2
+    const secondStop = start + (1570 + 2170 + adaptivePageGap * 3 - height) / 2
+    const at = (top: number) => waitFor(() => expect(Math.abs(surface.scrollTop - top)).toBeLessThan(6))
+
+    await userEvent.keyboard('{PageDown}')
+    await at(firstStop)
+    await userEvent.keyboard('{PageDown}')
+    await at(secondStop)
+
+    // Simulate a lazy page far below the viewport resolving to a different height.
+    const belowPage = canvasElement.querySelector<HTMLImageElement>('img[data-page="5"]')!
+    const beforeScrollHeight = surface.scrollHeight
+    belowPage.style.height = '1400px'
+    await expect(surface.scrollHeight).not.toBe(beforeScrollHeight)
+
+    await userEvent.keyboard('{PageUp}')
+    await at(firstStop)
+    await userEvent.keyboard('{PageUp}')
+    await at(start)
+    await userEvent.keyboard('{PageDown}')
+    await at(firstStop)
+  },
+}
+
+/** A bright pastel confetti background between narration boxes produces clean stops without skipping unseen rows. */
+export const AdaptiveScrollingPastelPatternedBackground: Story = {
+  parameters: {
+    ...open(3040),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        pageVersion: 'adaptive-pastel-confetti',
+        prefs: {
+          ...chapters[3040].prefs, fit: 'width', maxWidth: 400, pageGap: 0,
+          adaptiveScroll: true, chapterBanner: false,
+        },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    for (const page of [1, 2, 3]) {
+      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
+      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+    }
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
+    }
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const height = surface.clientHeight
+    const start = surface.scrollTop
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(start + 400))
+    const stop1 = surface.scrollTop
+    // Must not skip unseen pastel background past the old bottom edge, must show Box 2 [1140..1440] whole,
+    // and must not slice Panel 2 [1580..2180].
+    await expect(stop1).toBeLessThanOrEqual(start + height + 1)
+    await expect(stop1).toBeLessThanOrEqual(start + 1140)
+    await expect(stop1 + height).toBeGreaterThanOrEqual(start + 1440)
+    await expect(stop1 + height).toBeLessThanOrEqual(start + 1585)
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(stop1 + 400))
+    const stop2 = surface.scrollTop
+    await expect(stop2).toBeLessThanOrEqual(start + 1580)
+    await expect(stop2 + height).toBeGreaterThanOrEqual(start + 2180)
+  },
+}
+
+/** A smooth white-to-black vertical scene fade is crossed as one gutter to center the dark-background panel below. */
+export const AdaptiveScrollingVerticalFade: Story = {
+  parameters: {
+    ...open(3040),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        pageVersion: 'adaptive-vertical-fade',
+        prefs: {
+          ...chapters[3040].prefs, fit: 'width', maxWidth: 400, pageGap: 0,
+          adaptiveScroll: true, chapterBanner: false,
+        },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    for (const page of [1, 2, 3]) {
+      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
+      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+    }
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
+    }
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const height = surface.clientHeight
+    const start = surface.scrollTop
+    const centered = start + (1120 + 1740 - height) / 2
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(Math.abs(surface.scrollTop - centered)).toBeLessThan(8))
+  },
+}
+
+/** After top-aligning a 1.15H tall panel, the next turn pairs its short unseen tail with the panel below instead of micro-scrolling. */
+export const AdaptiveScrollingTallPanelTailPairing: Story = {
+  parameters: {
+    ...open(3040),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        pageVersion: 'adaptive-tall-tail-pair',
+        prefs: {
+          ...chapters[3040].prefs, fit: 'width', maxWidth: 400, pageGap: 0,
+          adaptiveScroll: true, chapterBanner: false,
+        },
+      }),
+    ],
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    for (const page of [1, 2, 3]) {
+      const image = await canvas.findByRole('img', { name: `Chapter 40 - page ${page}` })
+      await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+    }
+    for (let i = 0; i < 3; i++) {
+      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 200 }))
+    }
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    const height = surface.clientHeight
+    const start = surface.scrollTop
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(Math.abs(surface.scrollTop - (start + 820 - 7))).toBeLessThan(6))
+    const stop1 = surface.scrollTop
+
+    await userEvent.keyboard('{PageDown}')
+    await waitFor(() => expect(surface.scrollTop).toBeGreaterThan(stop1 + height * 0.5))
+    const stop2 = surface.scrollTop
+    // Keeps the unseen bottom tail of Panel 2 [820..1740] on screen with overlap AND frames all of Panel 3 [1880..2320].
+    await expect(stop2).toBeLessThanOrEqual(stop1 + height - 32)
+    await expect(stop2 + height).toBeGreaterThanOrEqual(start + 2320)
+  },
+}
+
 /** A chapter opening with the previous chapter's last pages offers to skip them, and scrolls past them when asked. */
 export const ContinuousSkipRecap: Story = {
   parameters: { ...open(3040), msw: [recapEndsAt] },

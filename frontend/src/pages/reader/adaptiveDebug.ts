@@ -42,6 +42,7 @@ export interface StripFramingTrace {
   edge: number
   coverage: StripBand[]
   gaps: StripBand[]
+  cutGaps?: StripBand[]
   range?: StripBand
   rangeStart?: number
   rangeEnd?: number
@@ -56,6 +57,9 @@ export interface StripFramingTrace {
   joinedLater: number
   rawNext?: number
   returned?: number
+  candidateCount?: number
+  planSteps?: number[]
+  chosenCost?: number
   outcome:
     | 'no-coverage'
     | 'no-section'
@@ -65,6 +69,7 @@ export interface StripFramingTrace {
     | 'centered'
     | 'tall-bottom'
     | 'tall-top-after-gutter'
+    | 'dp-plan'
 }
 
 export interface GutterTileDebug {
