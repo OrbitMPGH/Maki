@@ -206,7 +206,8 @@ public class QueueController(
         return Ok(new QueueSummaryDto(
             Active: counts.Where(kv => kv.Key is not (QueueStatus.Failed or QueueStatus.AwaitingImport or QueueStatus.Waiting)).Sum(kv => kv.Value),
             AwaitingImport: counts.GetValueOrDefault(QueueStatus.AwaitingImport),
-            Failed: counts.GetValueOrDefault(QueueStatus.Failed)));
+            Failed: counts.GetValueOrDefault(QueueStatus.Failed),
+            Waiting: counts.GetValueOrDefault(QueueStatus.Waiting)));
     }
 
     /// <summary>What is paused right now. Torrents already handed to the download client are not part of it.</summary>

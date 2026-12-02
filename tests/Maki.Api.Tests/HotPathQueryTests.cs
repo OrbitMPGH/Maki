@@ -67,7 +67,7 @@ public sealed class HotPathQueryTests : IDisposable
         foreach (var status in new[]
                  {
                      QueueStatus.Queued, QueueStatus.Downloading, QueueStatus.RateLimited, QueueStatus.Resolving,
-                     QueueStatus.AwaitingImport, QueueStatus.Failed, QueueStatus.Failed,
+                     QueueStatus.AwaitingImport, QueueStatus.Failed, QueueStatus.Failed, QueueStatus.Waiting,
                      QueueStatus.Completed, QueueStatus.Cancelled,
                  })
         {
@@ -78,7 +78,7 @@ public sealed class HotPathQueryTests : IDisposable
         var summary = Assert.IsType<QueueSummaryDto>(
             Assert.IsType<OkObjectResult>(await Queue(db).Summary(CancellationToken.None)).Value);
 
-        Assert.Equal(new QueueSummaryDto(Active: 4, AwaitingImport: 1, Failed: 2), summary);
+        Assert.Equal(new QueueSummaryDto(Active: 4, AwaitingImport: 1, Failed: 2, Waiting: 1), summary);
     }
 
     [Fact]
