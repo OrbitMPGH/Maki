@@ -117,7 +117,7 @@ export function wizardHandlers(options: WizardOptions = {}): HttpHandler[] {
     renameImportedFiles: true,
   }
   let discover: DiscoverSettings = { maxContentRating: 'erotica' }
-  let monitoring: MonitoringSettings = { unmonitorSpecials: false, defaultMode: 'All' }
+  let monitoring: MonitoringSettings = { unmonitorSpecials: false, defaultMode: 'All', skipChapterZero: false }
   const metadata: MetadataSettings = {
     dumpPresent: false,
     dumpSizeBytes: null,

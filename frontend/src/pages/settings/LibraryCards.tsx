@@ -354,6 +354,7 @@ export function NewSeriesDefaultsSection() {
   const { data: monitoring } = useMonitoringSettings()
   const saveMonitoring = useSaveMonitoringSettings()
   const { settings, patch } = useLibraryPatch()
+  const chapterZeroMark = useNewControlMark('skip-chapter-zero')
 
   return (
     <SettingsSection
@@ -375,12 +376,26 @@ export function NewSeriesDefaultsSection() {
         <SettingsHelp id="monitoring-default-help" mb={0}>{renderLabel(MONITOR_HELP[monitoring?.defaultMode ?? 'All'])}</SettingsHelp>
       </Input.Wrapper>
       <Switch
-        mb="lg"
+        mb="md"
         label={t`Skip specials`}
         description={t`Decimal chapters like 10.5 stay listed but are never downloaded.`}
         checked={monitoring?.unmonitorSpecials ?? false}
         onChange={(e) => saveMonitoring.mutate({ unmonitorSpecials: e.currentTarget.checked })}
       />
+      <div id="setting-skip-chapter-zero" {...chapterZeroMark}>
+        <Switch
+          mb="lg"
+          label={
+            <>
+              {t`Skip chapter 0`}
+              <NewSettingPill id="skip-chapter-zero" />
+            </>
+          }
+          description={t`Chapter 0 stays listed but is not downloaded, under every monitoring mode.`}
+          checked={monitoring?.skipChapterZero ?? false}
+          onChange={(e) => saveMonitoring.mutate({ skipChapterZero: e.currentTarget.checked })}
+        />
+      </div>
 
       <SettingsGroupTitle mb={4}>
         <Trans>Incognito by content rating</Trans>

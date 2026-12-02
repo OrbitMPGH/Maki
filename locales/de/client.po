@@ -7697,6 +7697,15 @@ msgstr "Kapitel {ranges}"
 msgid "Chapter {resumeAt} is not downloaded yet"
 msgstr "Kapitel {resumeAt} wurde noch nicht heruntergeladen"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Chapter 0 stays listed but is not downloaded, under every monitoring mode."
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "chapter 0, chapter zero, prologue, prequel, teaser, wanted, monitoring"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter already has a file"
@@ -26759,6 +26768,11 @@ msgstr "Die Größen stammen aus dem Kodieren einer Stichprobe der Dateien jeder
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "{latestVersion} überspringen"
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Skip chapter 0"
+msgstr ""
 
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy

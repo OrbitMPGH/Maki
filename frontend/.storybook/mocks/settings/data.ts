@@ -653,7 +653,7 @@ export const libraryDefaults: LibrarySettings = {
   newSeriesMonitorMode: 'Smart',
 }
 
-export const monitoring: MonitoringSettings = { unmonitorSpecials: false, defaultMode: 'Smart' }
+export const monitoring: MonitoringSettings = { unmonitorSpecials: false, defaultMode: 'Smart', skipChapterZero: false }
 export const discoverSettings: DiscoverSettings = { maxContentRating: 'suggestive' }
 
 export const nameParsing: NameParsingSettings = {

@@ -899,6 +899,21 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Skip_chapter_zero_lists_chapter_zero_unwanted_even_under_All()
+    {
+        var seriesId = _db.SeedSeries(monitor: NewChapterMonitorMode.All, mappings: Mapping("fake"));
+        var fake = new FakeSource { Name = "fake" };
+        var source = new FakeSource { Name = "fake", OnListChapters = _ => [fake.Chapter(0), fake.Chapter(1)] };
+        var settings = new FakeAppSettings().Set(SettingKeys.MonitoringSkipChapterZero, "true");
+
+        await BuildService(Sources.AllEnabled, null, settings, source).SyncSeriesAsync(seriesId);
+
+        var chapters = ChaptersOf(seriesId);
+        Assert.False(chapters.Single(c => c.Number == 0m).Wanted);
+        Assert.True(chapters.Single(c => c.Number == 1m).Wanted);
+    }
+
+    [Fact]
     public async Task Disabled_mapping_is_never_queried()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake", enabled: false));

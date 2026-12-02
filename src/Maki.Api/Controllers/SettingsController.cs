@@ -109,7 +109,7 @@ public class SettingsController(
     public record MetadataSettingsResponse(
         bool DumpPresent, long? DumpSizeBytes, DateTime? DumpRefreshedAt, bool DumpDownloadFailed);
     /// <summary>Both fields optional on PUT: a null leaves that setting as it is.</summary>
-    public record MonitoringSettings(bool? UnmonitorSpecials, string? DefaultMode = null);
+    public record MonitoringSettings(bool? UnmonitorSpecials, string? DefaultMode = null, bool? SkipChapterZero = null);
     /// <param name="IncognitoByRating">
     /// Content rating → <see cref="IncognitoMode"/> name, the default a newly added series of that
     /// rating starts at. Null on a write leaves the stored rules alone, so a caller that predates
@@ -359,7 +359,8 @@ public class SettingsController(
     [HttpGet("monitoring")]
     public async Task<IActionResult> GetMonitoring(CancellationToken ct) => Ok(new MonitoringSettings(
         await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true",
-        MonitorDefaults.Parse(await settings.GetAsync(SettingKeys.MonitoringDefaultMode, ct)).ToString()));
+        MonitorDefaults.Parse(await settings.GetAsync(SettingKeys.MonitoringDefaultMode, ct)).ToString(),
+        await settings.GetAsync(SettingKeys.MonitoringSkipChapterZero, ct) == "true"));
 
     [Authorize(Policy = Policies.Admin)]
     [HttpPut("monitoring")]
@@ -379,6 +380,11 @@ public class SettingsController(
         if (request.UnmonitorSpecials is { } unmonitorSpecials)
         {
             await settings.SetAsync(SettingKeys.MonitoringUnmonitorSpecials, unmonitorSpecials ? "true" : "false", ct);
+        }
+
+        if (request.SkipChapterZero is { } skipChapterZero)
+        {
+            await settings.SetAsync(SettingKeys.MonitoringSkipChapterZero, skipChapterZero ? "true" : "false", ct);
         }
 
         return await GetMonitoring(ct);

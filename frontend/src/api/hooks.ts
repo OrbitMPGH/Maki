@@ -4457,6 +4457,7 @@ export interface MonitoringSettings {
   unmonitorSpecials: boolean
   /** "All" | "MainOnly" | "Smart": what a series added without an explicit mode starts with. */
   defaultMode: string
+  skipChapterZero: boolean
 }
 
 export function useMonitoringSettings() {
