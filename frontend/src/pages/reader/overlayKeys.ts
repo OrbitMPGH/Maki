@@ -1,4 +1,6 @@
-const OVERLAY = '[role="dialog"], [role="alertdialog"], [data-portal]'
+// Menus, listboxes and popovers too, for the ones rendered in place rather than in a portal.
+const OVERLAY =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown, [data-portal]'
 
 /**
  * A key pressed inside a dialog, popover or other portal over the reader belongs to it, not to the
