@@ -379,25 +379,19 @@ public class CompletedDownloadJob(
             }
         }
 
-        // A release that vanished or could not be imported would be found by the volume search again.
-        foreach (var (failed, parked) in announcements)
-        {
-            if (!parked && BlamesRelease(failed.ErrorKey))
-            {
-                await TorrentUpgradeService.DeclineAsync(
-                    db, failed.SeriesId, failed.ReleaseInfoJson, null, DateTime.UtcNow, ct);
-            }
-        }
+        // A release that vanished or could not be imported would be found by the volume search again. Declined
+        // only for rows whose status the save wrote, in the same transaction.
+        await SaveAsync(ct, announcements.Where(a => !a.Parked && BlamesRelease(a.Item.ErrorKey)).Select(a => a.Item).ToList());
 
-        await SaveAsync(ct);
-
-        foreach (var (item, torrent) in stalled)
+        // A row the user removed or cancelled meanwhile kept their outcome, and nothing below acts on it.
+        var stalledLive = stalled.Where(s => db.Entry(s.Item).State != EntityState.Detached).ToList();
+        foreach (var (item, torrent) in stalledLive)
         {
             await RemoveStalledAsync(item, torrent, client, pathMap, ct);
         }
 
         // Declined and saved above, so the search passes over the release that just stalled.
-        foreach (var seriesId in stalled.Select(s => s.Item.SeriesId).Distinct())
+        foreach (var seriesId in stalledLive.Select(s => s.Item.SeriesId).Distinct())
         {
             research?.Request(seriesId);
         }
@@ -945,20 +939,69 @@ public class CompletedDownloadJob(
     }
 
     /// <summary>
-    /// Saves the poll's changes. The context tracks every pending row for the whole tick, and a row the user
-    /// removed meanwhile would throw the rest of the poll away; its changes are dropped instead.
+    /// Saves the poll's changes. The context tracks every pending row for the whole tick, and the user may have
+    /// removed, cancelled or cleared one meanwhile. Each status this poll changed is written only over the
+    /// status it read, and a row that lost keeps what the user set: its changes are dropped and it is detached,
+    /// which every caller reads as "leave it alone". <paramref name="decline"/> rows have their release declined
+    /// in the same transaction, only once their status was written, so the series is still there for it.
     /// </summary>
-    private async Task SaveAsync(CancellationToken ct)
+    private async Task SaveAsync(CancellationToken ct, IReadOnlyList<DownloadQueueItem>? decline = null)
     {
         while (true)
         {
+            var written = new List<(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<DownloadQueueItem> Entry, QueueStatus Read)>();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             try
             {
+                foreach (var entry in db.ChangeTracker.Entries<DownloadQueueItem>()
+                             .Where(e => e.State == EntityState.Modified && e.Property(q => q.Status).IsModified)
+                             .ToList())
+                {
+                    var (id, read, to) = (entry.Entity.Id, entry.Property(q => q.Status).OriginalValue, entry.Entity.Status);
+                    if (await db.DownloadQueue.Where(q => q.Id == id && q.Status == read)
+                            .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, to), ct) == 0)
+                    {
+                        logger.LogInformation("Queue item {Id} was removed or changed during the poll; leaving it as it is", id);
+                        entry.State = EntityState.Detached;
+                        continue;
+                    }
+
+                    entry.Property(q => q.Status).OriginalValue = to;
+                    written.Add((entry, read));
+                }
+
+                foreach (var item in (decline ?? []).Where(i => db.Entry(i).State != EntityState.Detached))
+                {
+                    await TorrentUpgradeService.DeclineAsync(db, item.SeriesId, item.ReleaseInfoJson, null, DateTime.UtcNow, ct);
+                }
+
                 await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
                 return;
             }
             catch (DbUpdateConcurrencyException ex) when (ex.Entries.Count > 0 && ex.Entries.All(e => e.Entity is DownloadQueueItem))
             {
+                // Rolled back with the transaction: the statuses are written again on the next try.
+                foreach (var (entry, read) in written.Where(w => w.Entry.State != EntityState.Detached))
+                {
+                    entry.Property(q => q.Status).OriginalValue = read;
+                }
+
+                // Declined again on the next try, for the rows still here.
+                foreach (var proposal in db.ChangeTracker.Entries<TorrentProposal>()
+                             .Where(e => e.State is EntityState.Added or EntityState.Modified).ToList())
+                {
+                    if (proposal.State == EntityState.Modified)
+                    {
+                        proposal.CurrentValues.SetValues(proposal.OriginalValues);
+                        proposal.State = EntityState.Unchanged;
+                    }
+                    else
+                    {
+                        proposal.State = EntityState.Detached;
+                    }
+                }
+
                 foreach (var entry in ex.Entries)
                 {
                     logger.LogDebug("Queue item {Id} was removed during the poll; dropping its changes",

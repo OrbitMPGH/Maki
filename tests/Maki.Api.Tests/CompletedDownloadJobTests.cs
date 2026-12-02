@@ -491,6 +491,80 @@ public class CompletedDownloadJobTests : IDisposable
     }
 
     [Fact]
+    public async Task A_row_cleared_while_its_import_was_planned_is_not_parked_or_announced()
+    {
+        var library = Path.Combine(Path.GetTempPath(), "maki-job-" + Guid.NewGuid().ToString("N")[..8]);
+        var content = Path.Combine(library, "downloads");
+        Directory.CreateDirectory(content);
+        try
+        {
+            using (var archive = ZipFile.Open(Path.Combine(content, "Berserk v01 (Digital).cbz"), ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("Berserk - c001 - p001 [Oak].png").Open());
+                writer.Write("page");
+            }
+
+            var existing = Path.Combine(library, "Berserk", "Berserk ch1.cbz");
+            Directory.CreateDirectory(Path.GetDirectoryName(existing)!);
+            File.WriteAllBytes(existing, [1, 2, 3]);
+            using (var db = _db.NewContext())
+            {
+                db.RootFolders.Single(r => r.Id == db.Series.Single(x => x.Id == _seriesId).RootFolderId).Path = library;
+                var file = new ChapterFile { SeriesId = _seriesId, RelativePath = "Berserk/Berserk ch1.cbz", Size = 3 };
+                db.ChapterFiles.Add(file);
+                db.SaveChanges();
+                db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 1, Volume = 1, Language = "en", ChapterFileId = file.Id });
+                db.SaveChanges();
+            }
+
+            var id = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+
+            // Clear's statement for a downloading torrent row, landing while the import plans.
+            var clear = new BeforeQueueCommand(
+                text => text.Contains("FROM \"Chapters\"", StringComparison.Ordinal),
+                $"UPDATE \"DownloadQueue\" SET \"Status\" = {(int)QueueStatus.Cancelled} WHERE \"Id\" = {id}");
+
+            await RunAsync(interceptor: clear);
+
+            Assert.True(clear.Fired);
+            Assert.Equal(QueueStatus.Cancelled, Reload(id).Status);
+            Assert.Empty(_notifications.Sent);
+            Assert.Empty(_inbox.RaisedForSeries);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_stalled_row_cancelled_while_the_poll_ran_keeps_its_release_and_its_torrent()
+    {
+        var queuedAt = DateTime.UtcNow.AddHours(-2);
+        var id = SeedItem(QueueStatus.Downloading, "dead09", queuedAt);
+        _client.Torrents.Add(Torrent("dead09", 0.3, queuedAt));
+        SetClocks(id, DateTime.UtcNow.AddHours(-2));
+        CompletedDownloadJob.ProgressSeen[id] = 0.3;
+        _client.OnList = () =>
+        {
+            using var other = _db.NewContext();
+            other.DownloadQueue.Where(q => q.Id == id && q.Status == QueueStatus.Downloading)
+                .ExecuteUpdate(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled));
+        };
+
+        await RunAsync();
+
+        Assert.Equal(QueueStatus.Cancelled, Reload(id).Status);
+        Assert.Empty(_client.Removed);
+        Assert.Empty(_research.Requested);
+        Assert.Empty(_notifications.Sent);
+        using var db = _db.NewContext();
+        Assert.Empty(db.TorrentProposals);
+    }
+
+    [Fact]
     public async Task A_row_deleted_while_the_poll_ran_does_not_lose_the_other_rows_progress()
     {
         var kept = SeedItem(QueueStatus.Downloading, "aaa111", DateTime.UtcNow.AddHours(-1));
