@@ -27,7 +27,7 @@ public sealed class WatermarkScanWorker(
     Upscaling.UpscaleQueue? upscaleQueue = null) : BackgroundService
 {
     /// <summary>Bump when learning or detection changes what they find; every series is searched again.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>Files a series' newest are sampled from when its stamps are learned.</summary>
     internal const int SampleFiles = 8;
@@ -497,7 +497,8 @@ public sealed class WatermarkScanWorker(
             if (fit.Template is not { } t)
             {
                 logger.LogInformation(
-                    "Watermark in series {SeriesId} at x {X} not learned: {Reason}", seriesId, seed.MarkX, fit.Reason);
+                    "Watermark in series {SeriesId} at x {X} not learned: {Reason} (seen alone on {Pages} pages, found on {Found}, {Flat} over a flat background)",
+                    seriesId, seed.MarkX, fit.Reason, seed.Pages, fit.Found, fit.Flat);
                 continue;
             }
 
