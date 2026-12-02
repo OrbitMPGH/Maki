@@ -15,9 +15,10 @@ namespace Maki.Api.Services;
 /// <para>
 /// Folding must not change what completes a chapter. <see cref="OpdsProgressPolicy"/> refuses to
 /// complete from a last-page fetch when no progress row exists yet, because readers prefetch that
-/// page to size their page bar. Written one at a time, a last-page fetch that followed any earlier
-/// fetch found the row that fetch created, so the folded entry remembers that case and the write
-/// treats it as though the row existed.
+/// page to size their page bar. Written one at a time, a last-page fetch that followed an earlier
+/// page's fetch found the row that fetch created, so the folded entry remembers that case and the
+/// write treats it as though the row existed. A last-page fetch writes no row of its own (except in
+/// a one-page chapter), so two of them folded together do not count.
 /// </para>
 /// </summary>
 public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<OpdsProgressWriter> logger)
@@ -29,6 +30,7 @@ public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<Opds
     {
         public int Page { get; set; }
         public bool AllRootFolders { get; set; }
+        public bool SawEarlierPage { get; set; }
         public bool LastPageAfterEarlierFetch { get; set; }
     }
 
@@ -40,17 +42,21 @@ public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<Opds
     public void Enqueue(int userId, bool allRootFolders, int chapterId, int page, int pageCount)
     {
         var key = new Key(userId, chapterId);
+        var lastPage = page >= pageCount - 1;
         lock (_lock)
         {
             if (_pending.TryGetValue(key, out var pending))
             {
-                pending.LastPageAfterEarlierFetch |= page >= pageCount - 1;
+                // Only a fetch that wrote a row makes the next one count: an earlier page does, a
+                // last page does only in a one-page chapter.
+                pending.LastPageAfterEarlierFetch |= lastPage && (pending.SawEarlierPage || pageCount == 1);
+                pending.SawEarlierPage |= !lastPage;
                 pending.Page = Math.Max(pending.Page, page);
                 pending.AllRootFolders = allRootFolders;
                 return;
             }
 
-            _pending[key] = new Pending { Page = page, AllRootFolders = allRootFolders };
+            _pending[key] = new Pending { Page = page, AllRootFolders = allRootFolders, SawEarlierPage = !lastPage };
         }
 
         _ready.Writer.TryWrite(key);
