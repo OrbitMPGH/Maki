@@ -228,17 +228,21 @@ public sealed class WatermarkScanWorker(
             return;
         }
 
+        using var collect = new DeferredCollect();
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                collect.Busy();
                 if (_enabled && await NextSeriesAsync(stoppingToken) is { } seriesId)
                 {
+                    collect.Worked();
                     await ScanSeriesAsync(seriesId, stoppingToken);
                     continue;
                 }
 
                 SetCurrent(_ => new Snapshot(null, ScanPhase.Searching, 0, 0, false, true));
+                collect.Idle();
                 await Wake.WaitAsync(IdleFallback, stoppingToken);
                 SetCurrent(c => c with { Idle = false });
             }
