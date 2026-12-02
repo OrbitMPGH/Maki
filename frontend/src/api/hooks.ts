@@ -2616,9 +2616,9 @@ function useQueuePushed() {
  * poll and a busy one polls slowly for what sends no event (bulk removes); everyone else polls at
  * 10 s while busy and 60 s while idle.
  */
-function useQueuePollInterval(): number | false {
+function useQueuePollInterval(enabled: boolean): number | false {
   const { live } = useQueuePushed()
-  const { data: summary } = useQueueSummary()
+  const { data: summary } = useQueueSummary(enabled)
   const idle =
     summary !== undefined && summary.active === 0 && summary.awaitingImport === 0 && summary.failed === 0
   if (live) return idle ? false : 120_000
@@ -2627,7 +2627,7 @@ function useQueuePollInterval(): number | false {
 
 /** The active queue. Paginated server-side; `total` tells you if the page is truncated. */
 export function useQueue(page = 1, pageSize = 200, enabled = true) {
-  const refetchInterval = useQueuePollInterval()
+  const refetchInterval = useQueuePollInterval(enabled)
   return useQuery({
     queryKey: ['queue', page, pageSize],
     queryFn: ({ signal }) => api<QueueHistoryDto>(`/queue?page=${page}&pageSize=${pageSize}`, { signal }),
@@ -2638,7 +2638,7 @@ export function useQueue(page = 1, pageSize = 200, enabled = true) {
 
 /** One series' active queue items, so its page does not depend on them landing in the global first page. */
 export function useSeriesQueue(seriesId: number, enabled = true) {
-  const refetchInterval = useQueuePollInterval()
+  const refetchInterval = useQueuePollInterval(enabled)
   return useQuery({
     queryKey: ['queue', 'series', seriesId],
     queryFn: ({ signal }) =>
@@ -2653,12 +2653,13 @@ export function useSeriesQueue(seriesId: number, enabled = true) {
  * changes over the socket, which refetch this, so they poll slowly. Bulk removes (clear, remove
  * failed, a single remove) send no event, so the slow poll still catches those.
  */
-export function useQueueSummary() {
+export function useQueueSummary(enabled = true) {
   const { pushed, connected } = useQueuePushed()
   return useQuery({
     queryKey: ['queue-summary'],
     queryFn: () => api<QueueSummaryDto>('/queue/summary'),
     refetchInterval: !pushed ? 10_000 : connected ? 120_000 : 60_000,
+    enabled,
   })
 }
 
@@ -2676,7 +2677,7 @@ export function useQueueHistory(
   search = '',
   enabled = true,
 ) {
-  const refetchInterval = useQueuePollInterval()
+  const refetchInterval = useQueuePollInterval(enabled)
   return useQuery({
     queryKey: ['queue-history', 'flat', page, pageSize, status, search.trim()],
     queryFn: ({ signal }) =>
@@ -2695,7 +2696,7 @@ export function useGroupedQueueHistory(
   search = '',
   enabled = true,
 ) {
-  const refetchInterval = useQueuePollInterval()
+  const refetchInterval = useQueuePollInterval(enabled)
   return useQuery({
     queryKey: ['queue-history', 'grouped', page, pageSize, status, search.trim()],
     queryFn: ({ signal }) =>
