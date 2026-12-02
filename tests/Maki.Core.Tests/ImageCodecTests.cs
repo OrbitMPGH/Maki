@@ -39,6 +39,162 @@ public class ImageCodecTests : IDisposable
     }
 
     [Fact]
+    public void Muted_colour_webtoon_pages_read_as_colour_even_with_large_white_or_black_gutters()
+    {
+        // Mostly white strip (~88% white gutter) with muted peach, lavender and blue-grey panels.
+        var whiteGutter = new Raster(600, 1600, bands: 3);
+        for (var y = 0; y < whiteGutter.Height; y++)
+        for (var x = 0; x < whiteGutter.Width; x++)
+        {
+            whiteGutter[x, y] = new Rgba(255, 255, 255);
+        }
+
+        for (var y = 250; y < 430; y++)
+        for (var x = 140; x < 460; x++)
+        {
+            whiteGutter[x, y] = x < 300 ? new Rgba(242, 214, 198) : new Rgba(130, 138, 155);
+        }
+
+        for (var y = 1050; y < 1210; y++)
+        for (var x = 180; x < 420; x++)
+        {
+            whiteGutter[x, y] = y < 1130 ? new Rgba(196, 182, 214) : new Rgba(60, 60, 65);
+        }
+
+        Assert.True(ImageCodec.IsColour(whiteGutter.EncodeJpeg(85)));
+
+        // Mostly pure black gutter (~80% black) with a muted lavender/peach panel.
+        var blackGutter = new Raster(600, 1200, bands: 3);
+        for (var y = 300; y < 580; y++)
+        for (var x = 140; x < 460; x++)
+        {
+            blackGutter[x, y] = x < 300 ? new Rgba(240, 212, 198) : new Rgba(188, 178, 206);
+        }
+
+        Assert.True(ImageCodec.IsColour(blackGutter.EncodeJpeg(85)));
+
+        // Single-hue pastel/vivid art on white paper (e.g. cyan sky or pink dress).
+        var singleHue = new Raster(400, 600, bands: 3);
+        for (var y = 0; y < singleHue.Height; y++)
+        for (var x = 0; x < singleHue.Width; x++)
+        {
+            singleHue[x, y] = y > 380 ? new Rgba(65, 175, 235) : new Rgba(255, 255, 255);
+        }
+
+        Assert.True(ImageCodec.IsColour(singleHue.EncodeJpeg(90)));
+
+        // Warm beige pastel panel with neutral grey shadows on white paper (must not look like sepia).
+        var warmPastel = new Raster(400, 800, bands: 3);
+        for (var y = 0; y < warmPastel.Height; y++)
+        for (var x = 0; x < warmPastel.Width; x++)
+        {
+            warmPastel[x, y] = y < 480 ? new Rgba(255, 255, 255)
+                : x < 240 ? new Rgba(238, 224, 195) : new Rgba(110, 110, 112);
+        }
+
+        Assert.True(ImageCodec.IsColour(warmPastel.EncodeJpeg(85)));
+
+        // Warm brown background with blue and green accents (multi-hue residual rejects sepia fit).
+        var warmMultiHue = new Raster(400, 600, bands: 3);
+        for (var y = 0; y < warmMultiHue.Height; y++)
+        for (var x = 0; x < warmMultiHue.Width; x++)
+        {
+            warmMultiHue[x, y] = y < 180 ? new Rgba(255, 255, 255)
+                : y < 460 ? new Rgba(145, 120, 92)
+                : x < 200 ? new Rgba(75, 115, 155) : new Rgba(115, 165, 100);
+        }
+
+        Assert.True(ImageCodec.IsColour(warmMultiHue.EncodeJpeg(85)));
+    }
+
+    [Fact]
+    public void Yellowed_sepia_noisy_screentone_and_corner_logo_manga_stay_grey()
+    {
+        var scan = ArchivePageConverterTests.Scan(600, 900, 3);
+
+        // Heavily yellowed paper (paper chroma ~22).
+        var yellowed = new Raster(scan.Width, scan.Height, bands: 3);
+        for (var y = 0; y < scan.Height; y++)
+        for (var x = 0; x < scan.Width; x++)
+        {
+            var g = scan[x, y].R;
+            yellowed[x, y] = new Rgba((byte)(g * 0.93), (byte)(g * 0.85), (byte)(g * 0.68));
+        }
+
+        Assert.False(ImageCodec.IsColour(yellowed.EncodeJpeg(85)));
+
+        // Cool blue-tinted scan (paper chroma ~13).
+        var coolCast = new Raster(scan.Width, scan.Height, bands: 3);
+        for (var y = 0; y < scan.Height; y++)
+        for (var x = 0; x < scan.Width; x++)
+        {
+            var g = scan[x, y].R;
+            coolCast[x, y] = new Rgba((byte)(g * 0.84), (byte)(g * 0.90), (byte)(g * 0.98));
+        }
+
+        Assert.False(ImageCodec.IsColour(coolCast.EncodeJpeg(85)));
+
+        // Curved sepia tone (medium and heavy: white highlights, warm brown midtones).
+        foreach (var (gR, gG, gB) in new[] { (0.82, 1.02, 1.35), (0.72, 1.03, 1.65) })
+        {
+            var sepia = new Raster(scan.Width, scan.Height, bands: 3);
+            for (var y = 0; y < scan.Height; y++)
+            for (var x = 0; x < scan.Width; x++)
+            {
+                var t = scan[x, y].R / 255.0;
+                sepia[x, y] = new Rgba(
+                    (byte)Math.Clamp(Math.Round(Math.Pow(t, gR) * 255.0), 0, 255),
+                    (byte)Math.Clamp(Math.Round(Math.Pow(t, gG) * 255.0), 0, 255),
+                    (byte)Math.Clamp(Math.Round(Math.Pow(t, gB) * 255.0), 0, 255));
+            }
+
+            Assert.False(ImageCodec.IsColour(sepia.EncodeJpeg(85)));
+        }
+
+        // RGB chroma noise compressed heavily with JPEG 4:2:0.
+        var rng = new Random(7);
+        var noisy = new Raster(scan.Width, scan.Height, bands: 3);
+        for (var y = 0; y < scan.Height; y++)
+        for (var x = 0; x < scan.Width; x++)
+        {
+            var g = scan[x, y].R;
+            noisy[x, y] = new Rgba(
+                (byte)Math.Clamp(g + rng.Next(-12, 13), 0, 255),
+                (byte)Math.Clamp(g + rng.Next(-12, 13), 0, 255),
+                (byte)Math.Clamp(g + rng.Next(-12, 13), 0, 255));
+        }
+
+        Assert.False(ImageCodec.IsColour(noisy.EncodeJpeg(50)));
+
+        // Grey screentone stored as 3-band RGB.
+        var tone = new Raster(600, 900, bands: 3);
+        for (var y = 0; y < tone.Height; y++)
+        for (var x = 0; x < tone.Width; x++)
+        {
+            var v = (byte)(((x + y) % 2 == 0) ? 25 : 230);
+            tone[x, y] = new Rgba(v, v, v);
+        }
+
+        Assert.False(ImageCodec.IsColour(tone.EncodeJpeg(65)));
+
+        // Small vivid red scanlator logo (~1% of page area) on a B&W page.
+        var logo = new Raster(scan.Width, scan.Height, bands: 3);
+        for (var y = 0; y < scan.Height; y++)
+        for (var x = 0; x < scan.Width; x++)
+        {
+            logo[x, y] = scan[x, y];
+        }
+
+        for (var y = scan.Height - 50; y < scan.Height - 10; y++)
+        for (var x = scan.Width - 140; x < scan.Width - 10; x++)
+        {
+            logo[x, y] = new Rgba(220, 35, 45);
+        }
+
+        Assert.False(ImageCodec.IsColour(logo.EncodeJpeg(85)));
+    }
+
+    [Fact]
     public void Lossy_webp_keeps_sharp_yuv_only_for_colour_pages()
     {
         static bool Sharp(byte[] bytes)

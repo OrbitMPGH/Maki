@@ -226,6 +226,14 @@ public class WatermarkTests
     }
 
     [Fact]
+    public void A_shape_seen_once_a_chapter_is_not_a_stamp()
+    {
+        var pages = Pages(41, 42).Select((m, n) => m.Page with { Chapter = n }).ToList();
+        Assert.Empty(WatermarkLearner.Discover(pages));
+        Assert.NotEmpty(WatermarkLearner.Discover(pages.Select((p, n) => p with { Chapter = n / 2 })));
+    }
+
+    [Fact]
     public void Copies_whose_box_runs_off_the_page_do_not_spoil_the_fit()
     {
         var train = Pages(21, 42, nearTop: true);

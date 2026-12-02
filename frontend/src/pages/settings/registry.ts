@@ -760,6 +760,18 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     }),
   },
   {
+    id: 'skip-chapter-zero',
+    tab: 'library',
+    within: 'monitoring',
+    since: 'next',
+    admin: true,
+    title: msg`Skip chapter 0`,
+    keywords: msg({
+      message: `chapter 0, chapter zero, prologue, prequel, teaser, wanted, monitoring`,
+      comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
+    }),
+  },
+  {
     id: 'metadata',
     tab: 'library',
     title: msg`Metadata database`,

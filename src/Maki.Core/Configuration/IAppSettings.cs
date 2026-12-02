@@ -127,6 +127,9 @@ public static class SettingKeys
     /// <summary>"true" → new series default to MonitorNewItems.MainOnly (specials unmonitored).</summary>
     public const string MonitoringUnmonitorSpecials = "monitoring.unmonitorspecials";
 
+    /// <summary>"true" → a newly listed chapter 0 is stamped Wanted off, whatever the series' mode.</summary>
+    public const string MonitoringSkipChapterZero = "monitoring.skipchapterzero";
+
     /// <summary>
     /// The <see cref="Entities.NewChapterMonitorMode"/> a series added without an explicit mode starts
     /// with: All (unset), MainOnly or Smart. Read through <c>MonitorDefaults</c>.

@@ -7701,6 +7701,15 @@ msgstr "第 {ranges} 章"
 msgid "Chapter {resumeAt} is not downloaded yet"
 msgstr "第 {resumeAt} 章尚未下载"
 
+#: src/pages/settings/LibraryCards.tsx
+msgid "Chapter 0 stays listed but is not downloaded, under every monitoring mode."
+msgstr ""
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+msgid "chapter 0, chapter zero, prologue, prequel, teaser, wanted, monitoring"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Chapter already has a file"
@@ -26775,6 +26784,11 @@ msgstr "大小来自对每行文件样本进行编码的结果。不会更改任
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "跳过 {latestVersion}"
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+msgid "Skip chapter 0"
+msgstr ""
 
 #: src/pages/settings/registry.ts
 msgid "Skip read chapters in upgrades"

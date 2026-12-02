@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using Maki.Core.Images.Upscaling;
 using NetVips;
@@ -160,9 +161,9 @@ public static class ImageCodec
 
     /// <summary>
     /// Whether a page is in colour, or null when it does not load. One band or a B_W header is grey
-    /// from the header alone. Three bands are checked on a small thumbnail, because scans are often
-    /// stored as RGB with equal channels: colour when more than 2% of it has an LCh chroma over 20,
-    /// which yellowed paper stays under.
+    /// from the header alone. Three bands are checked in CIELAB on a 128 px wide thumbnail over
+    /// mid-tone pixels (excluding white and black gutters), with uniform paper tint and sepia tone
+    /// curves neutralized, requiring both mid-tone chroma share and spatial block coverage.
     /// </summary>
     public static bool? IsColour(byte[] bytes)
     {
@@ -174,7 +175,7 @@ public static class ImageCodec
                 if (bands < 3) return false;
                 if ((long)width * height > Reading.ArchiveHealthAnalyzer.MaxPixels) return null;
                 using var decoded = DecodeJpegXl(bytes);
-                using var small = decoded.ThumbnailImage(ColourThumbWidth, height: ColourThumbMaxHeight);
+                using var small = decoded.ThumbnailImage(ColourThumbWidth, height: ColourThumbMaxHeight, size: Enums.Size.Down);
                 return Colourful(small);
             }
 
@@ -189,7 +190,7 @@ public static class ImageCodec
                 return null;
             }
 
-            using var thumb = VipsImage.ThumbnailBuffer(bytes, ColourThumbWidth, height: ColourThumbMaxHeight);
+            using var thumb = VipsImage.ThumbnailBuffer(bytes, ColourThumbWidth, height: ColourThumbMaxHeight, size: Enums.Size.Down);
             return Colourful(thumb);
         }
         catch (VipsException)
@@ -198,21 +199,165 @@ public static class ImageCodec
         }
     }
 
-    private const int ColourThumbWidth = 64;
+    private const int ColourThumbWidth = 128;
 
     /// <summary>
-    /// The thumbnail is sized by width alone. Fitted into a 64 px square, a webtoon strip shrank to a few
+    /// The thumbnail is sized by width alone. Fitted into a square box, a webtoon strip shrank to a few
     /// pixels across and its colours averaged out to grey.
     /// </summary>
     private const int ColourThumbMaxHeight = 10_000_000;
 
-    private static bool Colourful(VipsImage thumb)
+    private const float ChromaThresholdSq = 12f * 12f;
+
+    private static unsafe bool Colourful(VipsImage thumb)
     {
         using var rgb = thumb.HasAlpha() ? thumb.Flatten(background: [255, 255, 255]) : thumb.Copy();
-        using var lch = rgb.Colourspace(Enums.Interpretation.Lch);
-        using var chroma = lch[1];
-        using var colourful = chroma > 20;
-        return colourful.Avg() / 255 > 0.02;
+        using var lab = rgb.Colourspace(Enums.Interpretation.Lab);
+        int width = lab.Width, height = lab.Height, bands = lab.Bands, total = width * height;
+        if (total == 0 || bands < 3) return false;
+
+        var mem = lab.WriteToMemory(out _);
+        try
+        {
+            var px = (float*)mem;
+            Span<int> histL = stackalloc int[101];
+            double s11 = 0, s12 = 0, s22 = 0, s1a = 0, s2a = 0, s1b = 0, s2b = 0;
+            double mdA = 0, mdB = 0;
+            var mdN = 0;
+
+            for (var i = 0; i < total; i++)
+            {
+                var o = i * bands;
+                float l = px[o], a = px[o + 1], b = px[o + 2];
+                histL[Math.Clamp((int)l, 0, 100)]++;
+                if (l <= 5f) continue;
+
+                // Fit tint as c1*u + c2*u*(1-u): u covers paper tint, u*(1-u) covers a midtone sepia arch.
+                double u = l * 0.01, f2 = u * (1.0 - u);
+                s11 += u * u; s12 += u * f2; s22 += f2 * f2;
+                s1a += u * a; s2a += f2 * a; s1b += u * b; s2b += f2 * b;
+                if (l is >= 40f and < 70f) { mdA += a; mdB += b; mdN++; }
+            }
+
+            int l90 = 100, acc = 0, target90 = (int)(total * 0.90);
+            for (var li = 0; li <= 100; li++)
+                if ((acc += histL[li]) >= target90) { l90 = li; break; }
+
+            var paperMinL = MathF.Max(l90, 75f);
+            double pA = 0, pB = 0, pSq = 0;
+            var pCount = 0;
+            for (var i = 0; i < total; i++)
+            {
+                var o = i * bands;
+                if (px[o] < paperMinL) continue;
+                double a = px[o + 1], b = px[o + 2];
+                pA += a; pB += b; pSq += a * a + b * b; pCount++;
+            }
+
+            var hasTintedPaper = false;
+            if (pCount >= Math.Max(16, total / 20))
+            {
+                double meanA = pA / pCount, meanB = pB / pCount;
+                var meanSq = meanA * meanA + meanB * meanB;
+                var spread = Math.Sqrt(Math.Max(0, pSq / pCount - meanSq));
+                hasTintedPaper = spread < 3.5 && Math.Sqrt(meanSq) is >= 3.0 and <= 32.0;
+            }
+
+            var det = s11 * s22 - s12 * s12;
+            float c1 = 0, c2 = 0, d1 = 0, d2 = 0;
+            var isSepia = false;
+            if (det > 1e-6)
+            {
+                c1 = (float)((s22 * s1a - s12 * s2a) / det);
+                c2 = (float)((-s12 * s1a + s11 * s2a) / det);
+                d1 = (float)((s22 * s1b - s12 * s2b) / det);
+                d2 = (float)((-s12 * s1b + s11 * s2b) / det);
+
+                if (!hasTintedPaper && mdN >= 16)
+                {
+                    var mdC = Math.Sqrt(mdA * mdA + mdB * mdB) / mdN;
+                    double a50 = 0.5 * c1 + 0.25 * c2, b50 = 0.5 * d1 + 0.25 * d2;
+                    var hue = Math.Atan2(b50, a50) * (180.0 / Math.PI);
+                    if (hue < 0) hue += 360.0;
+                    isSepia = mdC >= 5.0 && a50 * a50 + b50 * b50 <= 32.0 * 32.0 && hue is >= 65.0 and <= 95.0;
+                }
+            }
+
+            var subtract = (hasTintedPaper && det > 1e-6) || isSepia;
+            var whiteCut = hasTintedPaper ? MathF.Min(95f, l90 - 4f) : 95f;
+            var colourful = HasSpreadColour(px, width, height, bands, whiteCut, subtract, c1, c2, d1, d2, out var meanResidual);
+            return isSepia && meanResidual >= 4.0
+                ? HasSpreadColour(px, width, height, bands, whiteCut, false, 0, 0, 0, 0, out _)
+                : colourful;
+        }
+        finally
+        {
+            global::NetVips.NetVips.Free(mem);
+        }
+    }
+
+    private static unsafe bool HasSpreadColour(float* px, int width, int height, int bands, float whiteCut,
+        bool subtract, float c1, float c2, float d1, float d2, out double meanResidual)
+    {
+        int total = width * height, blockCols = (width + 7) / 8, numBlocks = blockCols * ((height + 7) / 8);
+        var blockMid = ArrayPool<byte>.Shared.Rent(numBlocks);
+        var blockCol = ArrayPool<byte>.Shared.Rent(numBlocks);
+        Array.Clear(blockMid, 0, numBlocks);
+        Array.Clear(blockCol, 0, numBlocks);
+        try
+        {
+            int midCount = 0, colourCount = 0;
+            double residualSum = 0;
+            for (var y = 0; y < height; y++)
+            {
+                var blockRow = (y >> 3) * blockCols;
+                for (var x = 0; x < width; x++)
+                {
+                    var o = (y * width + x) * bands;
+                    var l = px[o];
+                    if (l <= 5f || l >= whiteCut) continue;
+
+                    float a = px[o + 1], b = px[o + 2];
+                    if (subtract)
+                    {
+                        float u = l * 0.01f, f2 = u * (1f - u);
+                        float ta = c1 * u + c2 * f2, tb = d1 * u + d2 * f2;
+                        var t2 = ta * ta + tb * tb;
+                        if (t2 > 1e-4f)
+                        {
+                            // Project onto [0, tint] so neutral halftone pixels stay grey.
+                            var s = Math.Clamp((a * ta + b * tb) / t2, 0f, 1f);
+                            a -= s * ta; b -= s * tb;
+                        }
+                    }
+
+                    midCount++;
+                    var blk = blockRow + (x >> 3);
+                    blockMid[blk]++;
+                    var chromaSq = a * a + b * b;
+                    if (subtract) residualSum += MathF.Sqrt(chromaSq);
+                    if (chromaSq > ChromaThresholdSq) { colourCount++; blockCol[blk]++; }
+                }
+            }
+
+            meanResidual = midCount > 0 ? residualSum / midCount : 0;
+            if (midCount < Math.Min(32, Math.Max(1, total / 4))) return false;
+            if ((long)colourCount * 100 < (long)midCount * 5) return false;
+
+            int activeBlocks = 0, colourBlocks = 0;
+            for (var i = 0; i < numBlocks; i++)
+            {
+                if (blockMid[i] >= 8) activeBlocks++;
+                if (blockCol[i] >= 4) colourBlocks++;
+            }
+
+            return activeBlocks < 4 || (long)colourBlocks * 100 >= (long)activeBlocks * 6;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(blockMid);
+            ArrayPool<byte>.Shared.Return(blockCol);
+        }
     }
 
     /// <summary>
@@ -227,7 +372,7 @@ public static class ImageCodec
             return false;
         }
 
-        using var thumb = image.ThumbnailImage(ColourThumbWidth, height: ColourThumbMaxHeight);
+        using var thumb = image.ThumbnailImage(ColourThumbWidth, height: ColourThumbMaxHeight, size: Enums.Size.Down);
         return Colourful(thumb);
     }
 

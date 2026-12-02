@@ -13,7 +13,7 @@ public sealed record WatermarkSeed(int PageWidth, int MarkX, int MarkWidth, int 
 /// Learns a translucent stamp from the pages that carry it, with no template to start from.
 /// <list type="number">
 /// <item><see cref="Discover"/> looks for the same small shape alone on a white (or black) background,
-/// at the same column, on many pages. On a flat background a stamp comes out the same pixels every
+/// at the same column, on many pages and more than once in some chapter. On a flat background a stamp comes out the same pixels every
 /// time, which art and lettering do not.</item>
 /// <item><see cref="Fit"/> finds that shape again on every page, whatever is under it, keeps the copies
 /// whose surroundings are flat or a plain gradient, and fits per pixel how the page under the stamp
@@ -78,7 +78,7 @@ public static class WatermarkLearner
             var need = Math.Max(MinFlatPages, (int)Math.Ceiling(total * MinFlatShare));
             var white = ClusterBlobs(blobs.Where(b => b.White && b.PageWidth == width));
             var black = ClusterBlobs(blobs.Where(b => !b.White && b.PageWidth == width));
-            foreach (var c in white.Where(c => PageCount(c) >= need).OrderByDescending(PageCount))
+            foreach (var c in white.Where(c => PageCount(c) >= need && Repeats(c)).OrderByDescending(PageCount))
             {
                 var r = c.Rep;
                 if (seeds.Any(s => s.PageWidth == width && Math.Abs(s.MarkX - r.X0) < r.X1 - r.X0))
@@ -131,6 +131,14 @@ public static class WatermarkLearner
     }
 
     private static int PageCount(Cluster c) => c.Members.Select(m => m.Page).Distinct().Count();
+
+    /// <summary>
+    /// Whether the shape shows on two pages of one chapter. A shape seen once a chapter is part of a
+    /// credits or end card the group repeats (a title word, a QR code corner), not an aggregator stamp,
+    /// and the sample would hold too few copies of it to fit anyway.
+    /// </summary>
+    private static bool Repeats(Cluster c) =>
+        c.Members.GroupBy(m => m.Chapter).Any(g => g.Select(m => m.Page).Distinct().Count() >= 2);
 
     /// <summary>
     /// Where the black cluster's look sits against the white one. The two boxes start where each
