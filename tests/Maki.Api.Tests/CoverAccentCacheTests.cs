@@ -37,6 +37,29 @@ public sealed class CoverAccentCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task TheBackgroundPassDropsEachPosterItReadAndALookupKeepsIt()
+    {
+        WriteRedCover(7);
+        WriteRedCover(8);
+        var dropped = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var accents = new CoverAccentCache(_covers, NullLogger<CoverAccentCache>.Instance) { DropCache = dropped.Enqueue };
+
+        Assert.NotNull(accents.AccentFor(8));
+        Assert.Empty(dropped);
+
+        Assert.Null(accents.CachedAccentFor(7));
+        for (var i = 0; i < 100 && accents.CachedAccentFor(7) is null; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.NotNull(accents.CachedAccentFor(7));
+        Assert.Equal([_covers.CoverPathFor(7)], dropped);
+        Assert.NotNull(accents.CachedAccentFor(8));
+        Assert.Equal([_covers.CoverPathFor(7)], dropped);
+    }
+
+    [Fact]
     public void NoCoverHasNoColour() => Assert.Null(_accents.CachedAccentFor(41));
 
     [Fact]
