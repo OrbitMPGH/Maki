@@ -13,6 +13,11 @@ namespace Maki.Sources.Common;
 /// Counts the browsers it has running so the shell's files can leave the page cache once the last
 /// one exits.
 /// </para>
+/// <para>
+/// Remembers the browser owners that launched through it, and a launch first closes any other owner's
+/// browser idle for <see cref="ReleaseOthersIdleFor"/>, so a sync that moves from one browser source to
+/// the other does not hold two Chromium trees until the idle job comes round.
+/// </para>
 /// </summary>
 public sealed class HeadlessBrowserLauncher
 {
@@ -27,7 +32,16 @@ public sealed class HeadlessBrowserLauncher
     private readonly Action _dropBinaryCache;
     private readonly TimeSpan _closeTimeout;
     private readonly ConcurrentDictionary<IBrowser, byte> _open = new(ReferenceEqualityComparer.Instance);
+    private readonly ConcurrentDictionary<IIdleBrowser, byte> _owners = new(ReferenceEqualityComparer.Instance);
     private int _running;
+
+    public static readonly TimeSpan DefaultReleaseOthersIdleFor = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// How long another owner's browser must have been idle for a launch to close it first; null keeps
+    /// it (<c>MAKI_BROWSER_IDLE_MINUTES=0</c>, which keeps every browser alive).
+    /// </summary>
+    public TimeSpan? ReleaseOthersIdleFor { get; init; } = DefaultReleaseOthersIdleFor;
 
     public HeadlessBrowserLauncher(BrowserInstaller? installer = null)
         : this(installer, options => Puppeteer.LaunchAsync(options), DropBinaryCache, DefaultCloseTimeout)
@@ -46,8 +60,12 @@ public sealed class HeadlessBrowserLauncher
     /// <summary>How many browsers this launcher has up or starting right now.</summary>
     public int Running => Volatile.Read(ref _running);
 
-    /// <summary>Installs the browser first if this build shipped without it; see <see cref="BrowserInstaller"/>.</summary>
-    public async Task<IBrowser> LaunchAsync(IEnumerable<string>? extraArgs = null, CancellationToken ct = default)
+    /// <summary>
+    /// Installs the browser first if this build shipped without it; see <see cref="BrowserInstaller"/>.
+    /// With an <paramref name="owner"/>, other owners' idle browsers are closed before this one starts.
+    /// </summary>
+    public async Task<IBrowser> LaunchAsync(IEnumerable<string>? extraArgs = null, CancellationToken ct = default,
+        IIdleBrowser? owner = null)
     {
         if (_installer is not null)
         {
@@ -61,6 +79,12 @@ public sealed class HeadlessBrowserLauncher
         }
 
         ct.ThrowIfCancellationRequested();
+
+        if (owner is not null)
+        {
+            _owners.TryAdd(owner, 0);
+            await ReleaseOthersAsync(owner);
+        }
 
         // Counted before the launch, so another browser closing meanwhile cannot take the count to
         // zero and drop the files this one is reading in.
@@ -134,6 +158,36 @@ public sealed class HeadlessBrowserLauncher
             }
 
             Release();
+        }
+    }
+
+    /// <summary>
+    /// Closes the other owners' browsers that have been idle long enough. Each owner takes its own
+    /// scrape gate with a zero timeout, so a browser in the middle of a scrape is never touched and
+    /// two owners launching at once cannot wait on each other.
+    /// </summary>
+    private async Task ReleaseOthersAsync(IIdleBrowser owner)
+    {
+        if (ReleaseOthersIdleFor is not { } idleFor)
+        {
+            return;
+        }
+
+        foreach (var other in _owners.Keys)
+        {
+            if (ReferenceEquals(other, owner) || !other.IsRunning)
+            {
+                continue;
+            }
+
+            try
+            {
+                await other.ReleaseIfIdleAsync(idleFor);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The idle job tries it again; this launch goes ahead either way.
+            }
         }
     }
 
