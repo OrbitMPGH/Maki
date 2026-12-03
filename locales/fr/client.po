@@ -12677,12 +12677,6 @@ msgstr "Tout développer"
 msgid "expected to link as <0/>"
 msgstr "devrait être lié comme <0/>"
 
-#: src/pages/settings/PreferenceCards.tsx
-#: src/pages/settings/registry.ts
-#, fuzzy
-msgid "Explain manga terms"
-msgstr "Expliquer les termes du manga"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Export"
@@ -13878,12 +13872,6 @@ msgstr "Abandonner après (heures)"
 msgid "Given to chapters"
 msgstr "Donné aux chapitres"
 
-#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
-#: src/pages/settings/registry.ts
-#, fuzzy
-msgid "glossary, dictionary, explain, meaning, definition, japanese words, korean words, terms, uke, seme, senpai, underline, tooltip"
-msgstr "glossaire, dictionnaire, expliquer, signification, définition, mots japonais, mots coréens, termes, uke, seme, senpai, souligner, info-bulle"
-
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
 msgid "Go ahead anyway"
@@ -14573,11 +14561,6 @@ msgstr "Heures"
 #, fuzzy
 msgid "Hover a cell for its number."
 msgstr "Survolez une cellule pour afficher son numéro."
-
-#: src/pages/settings/PreferenceCards.tsx
-#, fuzzy
-msgid "Hover or tap a dotted word in tags and synopses to see what it means."
-msgstr "Survolez ou appuyez sur un mot pointillé dans les étiquettes et les synopsis pour voir sa signification."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy

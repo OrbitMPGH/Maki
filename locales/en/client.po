@@ -10348,11 +10348,6 @@ msgstr "Expand all"
 msgid "expected to link as <0/>"
 msgstr "expected to link as <0/>"
 
-#: src/pages/settings/PreferenceCards.tsx
-#: src/pages/settings/registry.ts
-msgid "Explain manga terms"
-msgstr "Explain manga terms"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Export"
 msgstr "Export"
@@ -11328,11 +11323,6 @@ msgstr "Give up after (hours)"
 msgid "Given to chapters"
 msgstr "Given to chapters"
 
-#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
-#: src/pages/settings/registry.ts
-msgid "glossary, dictionary, explain, meaning, definition, japanese words, korean words, terms, uke, seme, senpai, underline, tooltip"
-msgstr "glossary, dictionary, explain, meaning, definition, japanese words, korean words, terms, uke, seme, senpai, underline, tooltip"
-
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 msgid "Go ahead anyway"
 msgstr "Go ahead anyway"
@@ -11893,10 +11883,6 @@ msgstr "Hours"
 #: src/components/RelinkFilesModal.tsx
 msgid "Hover a cell for its number."
 msgstr "Hover a cell for its number."
-
-#: src/pages/settings/PreferenceCards.tsx
-msgid "Hover or tap a dotted word in tags and synopses to see what it means."
-msgstr "Hover or tap a dotted word in tags and synopses to see what it means."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "How a page waiting for the server shows it while the reader's bars are hidden."

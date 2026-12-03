@@ -12542,11 +12542,6 @@ msgstr "すべて展開"
 msgid "expected to link as <0/>"
 msgstr "<0/>としてリンクされる見込み"
 
-#: src/pages/settings/PreferenceCards.tsx
-#: src/pages/settings/registry.ts
-msgid "Explain manga terms"
-msgstr ""
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Export"
@@ -13737,11 +13732,6 @@ msgstr "この時間を過ぎたら断念（時間）"
 msgid "Given to chapters"
 msgstr "章に設定済み"
 
-#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
-#: src/pages/settings/registry.ts
-msgid "glossary, dictionary, explain, meaning, definition, japanese words, korean words, terms, uke, seme, senpai, underline, tooltip"
-msgstr ""
-
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
 msgid "Go ahead anyway"
@@ -14428,10 +14418,6 @@ msgstr "時間"
 #, fuzzy
 msgid "Hover a cell for its number."
 msgstr "セルにカーソルを合わせると番号を表示します。"
-
-#: src/pages/settings/PreferenceCards.tsx
-msgid "Hover or tap a dotted word in tags and synopses to see what it means."
-msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
