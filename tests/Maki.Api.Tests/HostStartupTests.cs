@@ -216,6 +216,59 @@ public class HostStartupTests : IDisposable
     }
 
     [Fact]
+    public void Rate_limited_clients_time_the_request_not_the_wait_for_a_permit()
+    {
+        string[] exempt = ["suwayomi-pages", "mal-web", "anilist-reviews", "kitsu-reactions"];
+
+        using var factory = new WebApplicationFactory<Program>();
+        var names = factory.Services.GetServices<Microsoft.Extensions.Options.IConfigureOptions<Microsoft.Extensions.Http.HttpClientFactoryOptions>>()
+            .OfType<Microsoft.Extensions.Options.ConfigureNamedOptions<Microsoft.Extensions.Http.HttpClientFactoryOptions>>()
+            .Select(o => o.Name).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).Distinct().Order().ToList();
+        var handlers = factory.Services.GetRequiredService<System.Net.Http.IHttpMessageHandlerFactory>();
+        var clients = factory.Services.GetRequiredService<System.Net.Http.IHttpClientFactory>();
+
+        var problems = new List<string>();
+        var checkedCount = 0;
+        foreach (var name in names.Except(exempt))
+        {
+            var chain = new List<DelegatingHandler>();
+            for (var handler = handlers.CreateHandler(name) as DelegatingHandler; handler is not null; handler = handler.InnerHandler as DelegatingHandler)
+            {
+                chain.Add(handler);
+            }
+
+            var limiter = chain.FindIndex(h => h is Maki.Core.Http.RateLimitingHandler or Maki.Sources.Common.PerHostRateLimitingHandler);
+            if (limiter < 0)
+            {
+                continue;
+            }
+
+            checkedCount++;
+            var detector = chain.FindLastIndex(h => h is Maki.Core.Http.RateLimitDetectingHandler);
+            var inner = chain.FindLastIndex(h => h is Maki.Core.Http.RequestTimeoutHandler);
+            var outer = chain.FindIndex(h => h is Maki.Core.Http.RequestTimeoutHandler);
+            using var client = clients.CreateClient(name);
+            if (client.Timeout != Timeout.InfiniteTimeSpan)
+            {
+                problems.Add($"{name}: client timeout {client.Timeout} also covers the wait for a permit");
+            }
+
+            if (inner < limiter || inner < detector)
+            {
+                problems.Add($"{name}: no RequestTimeoutHandler after the limiter");
+            }
+
+            if (outer < 0 || outer > limiter)
+            {
+                problems.Add($"{name}: no RequestTimeoutHandler capping the queue before the limiter");
+            }
+        }
+
+        Assert.Empty(problems);
+        Assert.True(checkedCount > 20, $"only {checkedCount} rate-limited clients found");
+    }
+
+    [Fact]
     public async Task Every_startup_sequence_trigger_is_registered()
     {
         // Quartz stays in standby, so the one-shot triggers cannot fire and vanish before the
