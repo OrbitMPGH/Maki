@@ -98,6 +98,90 @@ public class ReleaseMarkersTests
         Assert.False(ReleaseNameParser.ParseFileName("ワンピース12巻.zip", NameParsingProfile.Default).IsRecognized);
     }
 
+    public static TheoryData<NameParsingProfile> OffAndOn => [NameParsingProfile.Default, new(["zh-Hans"]), new(["ja"])];
+
+    [Theory]
+    [MemberData(nameof(OffAndOn))]
+    public void An_anchored_cjk_volume_reads_whatever_languages_are_on(NameParsingProfile profile)
+    {
+        foreach (var (file, volume, end) in new (string, int, int?)[]
+                 {
+                     ("名侦探柯南 第01卷.cbz", 1, null),
+                     ("名偵探柯南 第12卷.zip", 12, null),
+                     ("名侦探柯南 全一册.cbz", 1, null),
+                     ("名偵探柯南 全一冊.cbz", 1, null),
+                     ("名侦探柯南 第十二卷.cbz", 12, null),
+                     ("名侦探柯南 全12卷.cbz", 1, 12),
+                     ("名侦探柯南 第1-3卷.cbz", 1, 3),
+                 })
+        {
+            var parsed = ReleaseNameParser.ParseFileName(file, profile);
+
+            Assert.True(parsed.IsVolume, file);
+            Assert.Equal(volume, parsed.Volume);
+            Assert.Equal(end, parsed.VolumeEnd);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(OffAndOn))]
+    public void An_anchored_cjk_chapter_reads_whatever_languages_are_on(NameParsingProfile profile)
+    {
+        foreach (var (file, number, volume) in new (string, decimal, int?)[]
+                 {
+                     ("名侦探柯南 第01话.cbz", 1, null),
+                     ("名偵探柯南 第01話.cbz", 1, null),
+                     ("名侦探柯南 第十二话.cbz", 12, null),
+                     ("名侦探柯南 第一百零五话.cbz", 105, null),
+                     ("名侦探柯南 第3卷 第二十话.cbz", 20, 3),
+                     ("名侦探柯南 第10.5话.cbz", 10.5m, null),
+                 })
+        {
+            var parsed = ReleaseNameParser.ParseFileName(file, profile);
+
+            Assert.True(parsed.IsChapter, file);
+            Assert.Equal(number, parsed.Number);
+            Assert.Equal(volume, parsed.Volume);
+        }
+    }
+
+    [Theory]
+    [InlineData("一二三.cbz")]
+    [InlineData("十二国记.cbz")]
+    [InlineData("一回.cbz")]
+    public void A_numeral_without_its_anchor_is_part_of_the_title(string file)
+    {
+        Assert.False(ReleaseNameParser.ParseFileName(file, new NameParsingProfile(["zh-Hans"])).IsRecognized);
+    }
+
+    [Theory]
+    [InlineData("一", 1)]
+    [InlineData("十", 10)]
+    [InlineData("十二", 12)]
+    [InlineData("二十", 20)]
+    [InlineData("二十五", 25)]
+    [InlineData("一百零五", 105)]
+    [InlineData("一百一十", 110)]
+    [InlineData("两千", 2000)]
+    [InlineData("兩百", 200)]
+    [InlineData("一〇五", 105)]
+    [InlineData("零", 0)]
+    public void Reads_cjk_numerals(string text, int value)
+    {
+        Assert.Equal(value, CjkNumeral.Parse(text));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("十十")]
+    [InlineData("二三十")]
+    [InlineData("百十千")]
+    [InlineData("a")]
+    public void Refuses_what_is_not_a_numeral(string text)
+    {
+        Assert.Null(CjkNumeral.Parse(text));
+    }
+
     [Theory]
     [InlineData("Terminator T2 v05.cbz", null, 5)]
     [InlineData("Don't 2.cbz", 2.0, null)]
