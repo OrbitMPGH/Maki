@@ -196,7 +196,7 @@ public static class SameVolumeMove
             }
 
             var unlinkErrno = Marshal.GetLastPInvokeError();
-            return AfterFailedUnlink(source, target, unlinkErrno, LstatErrno, Occupied, path => unlink(path));
+            return AfterFailedUnlink(source, target, unlinkErrno, LstatErrno, Occupied, path => unlink(path), StampNow);
         }
         catch (EntryPointNotFoundException)
         {
@@ -209,11 +209,12 @@ public static class SameVolumeMove
     /// an unlink that happened (a lost acknowledgement): with the source verifiably gone (<c>ENOENT</c>) and the
     /// target there, the move has landed. Only while the source is verifiably still there is the target link
     /// taken back. When the source cannot be looked at (<c>EIO</c>, <c>ESTALE</c>) both names stay, since the
-    /// target may be the last one left.
+    /// target may be the last one left; it is stamped with the current time, so a trash purge that finds it with
+    /// no record (the caller reads the move as failed) gives it a full retention period instead of its old write time.
     /// </summary>
     /// <param name="lstatErrno">0 when the path can be looked at, else the errno looking at it gave.</param>
     internal static MoveOutcome AfterFailedUnlink(string source, string target, int errno, Func<string, int> lstatErrno,
-        Func<string, bool> occupied, Action<string> removeTarget)
+        Func<string, bool> occupied, Action<string> removeTarget, Action<string> stampTarget)
     {
         var probe = lstatErrno(source);
         if (probe == Enoent)
@@ -227,7 +228,19 @@ public static class SameVolumeMove
             return FromErrno(errno, "unlink");
         }
 
+        stampTarget(target);
         return FromErrno(probe, "lstat");
+    }
+
+    private static void StampNow(string path)
+    {
+        try
+        {
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static int LstatErrno(string path)
