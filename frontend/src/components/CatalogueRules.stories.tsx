@@ -146,6 +146,20 @@ export const TagPage: Story = {
   },
 }
 
+export const TagPageExplainsLoanword: Story = {
+  parameters: {
+    initial: {
+      rules: [{ mode: 'all', terms: [{ kind: 'tag', name: 'Isekai' }] }],
+    } satisfies RecommendationFilters,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'More options for Isekai' }))
+    await waitFor(() => expect(canvas.getByText('Match series where this tag is')).toBeVisible())
+    await waitFor(() => expect(canvas.getByText('異世界')).toBeVisible())
+    await waitFor(() => expect(canvas.getByText(/transported to, or reborn in, another world/)).toBeVisible())
+  },
+}
+
 export const SearchIncludesAndExcludes: Story = {
   play: async ({ canvas, userEvent }) => {
     const search = await canvas.findByRole('textbox', { name: 'Search tags' })

@@ -8240,6 +8240,79 @@ button.site-chip:hover {
 .tag-chip[data-active] .tag-chip-count {
   color: var(--ink-2);
 }
+
+/* Glossary: a dotted underline on loanwords (uke, senpai, murim) in tags and synopses, explained in
+   a hover card. Dotted and in the text's own colour so it reads as "has a definition", not a link. */
+.gloss-word {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.gloss-anchor {
+  border-radius: 4px;
+}
+.tag-chips > .gloss-anchor {
+  display: inline-flex;
+  border-radius: var(--radius-chip);
+  cursor: help;
+}
+.gloss-card {
+  display: grid;
+  gap: 12px;
+  padding-block: 2px;
+  text-align: start;
+}
+.gloss-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.gloss-term {
+  font-weight: var(--fw-semibold);
+}
+/* The card is a popover so it can stay open under the pointer, drawn like the app's tooltips:
+   the inverse of the surrounding scheme, keyed off the attribute Mantine keys off (see `.tip`). */
+[data-mantine-color-scheme] .mantine-Popover-dropdown.gloss-pop {
+  padding: 8px 12px;
+  border: 0;
+  background: var(--mantine-color-gray-9);
+  color: var(--mantine-color-white);
+  font-size: var(--type-body);
+  line-height: 1.55;
+}
+[data-mantine-color-scheme='dark'] .mantine-Popover-dropdown.gloss-pop {
+  background: var(--mantine-color-gray-2);
+  color: var(--mantine-color-black);
+}
+.gloss-pop .mantine-Popover-arrow {
+  border: 0;
+  background: inherit;
+}
+.gloss-script {
+  opacity: 0.85;
+}
+.gloss-lang {
+  margin-inline-start: auto;
+  font-size: var(--type-meta);
+  opacity: 0.75;
+}
+.gloss-def,
+.gloss-note {
+  margin: 2px 0 0;
+  line-height: 1.45;
+}
+.gloss-note {
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.gloss-entry[data-related] {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
 .filter-bar-excluded {
   margin-inline-start: 6px;
   color: var(--danger-fg);
@@ -8569,6 +8642,22 @@ button.site-chip:hover {
   font-size: var(--type-meta);
   font-weight: var(--fw-regular);
   font-variant-numeric: tabular-nums;
+}
+/* What the tag's loanwords mean, in the panel's own colours rather than the inverted tooltip. */
+.term-page-gloss {
+  margin: 2px 4px 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.term-page-gloss :is(.gloss-script, .gloss-lang) {
+  color: var(--ink-3);
+  opacity: 1;
+}
+.term-page-gloss .gloss-entry[data-related] {
+  border-top-color: var(--border);
 }
 .term-page-sep {
   height: 1px;
