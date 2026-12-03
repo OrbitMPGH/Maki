@@ -290,6 +290,45 @@ public class SeriesMetadataLockTests : IDisposable
     }
 
     [Fact]
+    public async Task Linking_a_local_series_takes_the_providers_values_and_matches_again()
+    {
+        var id = _db.SeedSeries("名偵探柯南", configure: s => s.Overview = "From ComicInfo");
+        var queue = new SourceMatchQueue();
+        await using var db = _db.NewContext();
+
+        var result = await Controller(db, ProviderValues() with { MangaBakaId = 42 }).Link(
+            id, new SeriesMetadataController.LinkMetadataRequest("42"), [new Provider(ProviderValues() with { MangaBakaId = 42 })],
+            queue, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result);
+        var series = await Reload(id);
+        Assert.Equal(42, series.MangaBakaId);
+        Assert.Equal("Provider Title", series.Title);
+        Assert.Equal("Provider synopsis", series.Overview);
+        Assert.True(series.SourceMatchPending);
+        Assert.True(queue.TryReadMatch(out var queued));
+        Assert.Equal(id, queued);
+    }
+
+    [Fact]
+    public async Task A_series_with_a_match_or_a_taken_match_is_not_linked()
+    {
+        var matched = _db.SeedSeries("Berserk", configure: s => s.MangaBakaId = 42);
+        var local = _db.SeedSeries("Local");
+        var provider = new Provider(ProviderValues() with { MangaBakaId = 42 });
+        await using var db = _db.NewContext();
+        var controller = Controller(db, ProviderValues() with { MangaBakaId = 42 });
+
+        Assert.IsType<ConflictObjectResult>(await controller.Link(
+            matched, new SeriesMetadataController.LinkMetadataRequest("42"), [provider], new SourceMatchQueue(),
+            CancellationToken.None));
+        Assert.IsType<ConflictObjectResult>(await controller.Link(
+            local, new SeriesMetadataController.LinkMetadataRequest("42"), [provider], new SourceMatchQueue(),
+            CancellationToken.None));
+        Assert.Null((await Reload(local)).MangaBakaId);
+    }
+
+    [Fact]
     public async Task A_restored_field_takes_an_empty_provider_value()
     {
         var series = UserSeries(SeriesMetadataField.None);

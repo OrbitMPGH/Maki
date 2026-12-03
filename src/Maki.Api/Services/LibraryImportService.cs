@@ -53,6 +53,10 @@ public static class ImportStage
 /// One of <see cref="ImportMatchSource"/>: what found the first match. Null when there is none.
 /// </param>
 /// <param name="MatchHint">The series name or web link the files carried, when that found the first match.</param>
+/// <param name="LocalTitle">
+/// The title a series imported without a match would start with: the name the files carry, else the
+/// cleaned folder name.
+/// </param>
 public record ImportScanCandidate(
     string FolderName,
     string CleanedTitle,
@@ -63,7 +67,8 @@ public record ImportScanCandidate(
     string Kind = ImportCandidateKind.New,
     string? MatchSource = null,
     string? MatchHint = null,
-    IReadOnlyList<string>? LooseFiles = null);
+    IReadOnlyList<string>? LooseFiles = null,
+    string? LocalTitle = null);
 
 public static class ImportMatchSource
 {
@@ -85,7 +90,15 @@ public static class ImportMatchSource
 /// (<c>A-Z/Berserk</c>), or for <paramref name="LooseFiles"/> the folder they are gathered into.
 /// </param>
 /// <param name="LooseFiles">Comics directly in the root, moved into <paramref name="FolderName"/> by the import.</param>
-public record ImportRequestItem(string FolderName, string MetadataProviderId, IReadOnlyList<string>? LooseFiles = null);
+/// <param name="LocalTitle">
+/// Set, with an empty <paramref name="MetadataProviderId"/>, to import the folder without a metadata
+/// match: the series takes this title and whatever its files say (<see cref="LocalSeriesMetadata"/>).
+/// </param>
+public record ImportRequestItem(
+    string FolderName, string MetadataProviderId, IReadOnlyList<string>? LooseFiles = null, string? LocalTitle = null)
+{
+    public bool IsLocal => string.IsNullOrEmpty(MetadataProviderId) && !string.IsNullOrWhiteSpace(LocalTitle);
+}
 
 public record ImportResult(
     string FolderName,
@@ -166,7 +179,7 @@ public class LibraryImportService(
         var byFolder = new Dictionary<string, int>(LibraryPaths.FolderComparer);
         for (var i = 0; i < items.Count; i++)
         {
-            if (!byProvider.TryAdd(items[i].MetadataProviderId, i))
+            if (!items[i].IsLocal && !byProvider.TryAdd(items[i].MetadataProviderId, i))
             {
                 parent[Find(i)] = Find(byProvider[items[i].MetadataProviderId]);
             }
@@ -479,10 +492,10 @@ public class LibraryImportService(
 
         var recognized = comics.Count(c => ReleaseNameParser.ParseFileName(c.Name).IsRecognized);
         // No series.json: the root's own would describe every loose file at once.
-        var (matches, source, hint) = await FindMatchesAsync(null, comics, group.SeriesName, provider, ct);
+        var (matches, source, hint, named) = await FindMatchesAsync(null, comics, group.SeriesName, provider, ct);
         return new ImportScanCandidate(
             group.FolderName, group.SeriesName, comics.Count, recognized, matches, null, ImportCandidateKind.New,
-            source, hint, group.Files);
+            source, hint, group.Files, named ?? group.SeriesName);
     }
 
     public async Task<List<ImportIgnoredFolder>> IgnoredFoldersAsync(int rootFolderId, CancellationToken ct) =>
@@ -654,9 +667,10 @@ public class LibraryImportService(
                 ImportMatchSource.Library);
         }
 
-        var (matches, source, hint) = await FindMatchesAsync(dir, comics, cleanedTitle, provider, ct);
+        var (matches, source, hint, named) = await FindMatchesAsync(dir, comics, cleanedTitle, provider, ct);
         return new ImportScanCandidate(
-            folderName, cleanedTitle, comics.Count, recognized, matches, existing?.Id, KindOf(existing), source, hint);
+            folderName, cleanedTitle, comics.Count, recognized, matches, existing?.Id, KindOf(existing), source, hint,
+            LocalTitle: named ?? cleanedTitle);
     }
 
     private const int MaxMatches = 5;
@@ -665,7 +679,7 @@ public class LibraryImportService(
     /// Candidates for one folder, best first: the series a web link in the files names (an exact id
     /// beats any title), then a search on the series name the files carry, then one on the folder name.
     /// </summary>
-    private async Task<(IReadOnlyList<MetadataSearchResult> Matches, string? Source, string? Hint)> FindMatchesAsync(
+    private async Task<(IReadOnlyList<MetadataSearchResult> Matches, string? Source, string? Hint, string? Named)> FindMatchesAsync(
         string? dir, IReadOnlyList<ComicSource> comics, string cleanedTitle, IMetadataProvider provider,
         CancellationToken ct)
     {
@@ -705,8 +719,8 @@ public class LibraryImportService(
             .Take(MaxMatches)
             .ToList();
         return distinct.Count == 0
-            ? ([], null, null)
-            : (distinct.Select(d => d.Match).ToList(), distinct[0].Source, distinct[0].Hint);
+            ? ([], null, null, hints.SeriesName)
+            : (distinct.Select(d => d.Match).ToList(), distinct[0].Source, distinct[0].Hint, hints.SeriesName);
 
         async Task<IReadOnlyList<MetadataSearchResult>> SearchAsync(string query)
         {
@@ -723,6 +737,54 @@ public class LibraryImportService(
                 logger.LogWarning(ex, "Metadata search failed for {Title}", query);
                 return [];
             }
+        }
+    }
+
+    /// <summary>
+    /// The series a folder imported without a match becomes. Read from the folder as it stands, so a
+    /// plan for loose files not gathered yet reads only the typed title.
+    /// </summary>
+    private SeriesMetadata? LocalMetadataOf(ImportRequestItem item, string sourceDir)
+    {
+        var title = item.LocalTitle?.Trim();
+        if (string.IsNullOrEmpty(title) || title.Length > LocalSeriesMetadata.MaxTitleLength)
+        {
+            return null;
+        }
+
+        return LocalSeriesMetadata.From(title, FolderMetadataHints.FirstComicInfo(ScanOrEmpty(sourceDir)));
+    }
+
+    private IReadOnlyList<ComicSource> ScanOrEmpty(string dir)
+    {
+        try
+        {
+            return Directory.Exists(dir) ? ComicSourceScanner.Scan(dir) : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not list {Folder} for a local import", dir);
+            return [];
+        }
+    }
+
+    /// <summary>A poster from the folder's own cover image or first page. A failure only leaves the series without one.</summary>
+    private async Task StoreLocalCoverAsync(Series series, string dir, CancellationToken ct)
+    {
+        if (LocalSeriesMetadata.FindCover(dir, ScanOrEmpty(dir)) is not { } bytes)
+        {
+            return;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            series.CoverPath = await coverService.StoreUploadedCoverAsync(series.Id, stream, ct);
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not make a cover for {Title} from {Folder}", series.Title, dir);
         }
     }
 
@@ -747,7 +809,9 @@ public class LibraryImportService(
             return new LibraryImportPlan(item.FolderName, localizer.Get(sourceError));
         }
 
-        var metadata = await metadataProviders.First().GetAsync(item.MetadataProviderId, ct);
+        var metadata = item.IsLocal
+            ? LocalMetadataOf(item, sourceDir)
+            : await metadataProviders.First().GetAsync(item.MetadataProviderId, ct);
         if (metadata is null)
         {
             return new LibraryImportPlan(item.FolderName, localizer.Get("error.libraryImport.metadataLookupFailed"));
@@ -922,7 +986,7 @@ public class LibraryImportService(
     {
         await events.ImportProgress(item.FolderName, ImportStage.FetchingMetadata, operationId: operationId);
         var provider = metadataProviders.First();
-        var metadata = await provider.GetAsync(item.MetadataProviderId, ct);
+        var metadata = item.IsLocal ? LocalMetadataOf(item, sourceDir) : await provider.GetAsync(item.MetadataProviderId, ct);
         if (metadata is null)
         {
             return new ImportResult(item.FolderName, false,
@@ -1064,6 +1128,10 @@ public class LibraryImportService(
                     await db.SaveChangesAsync(ct);
                     await coverService.WriteLibraryCoverAsync(series.Id, targetDir, ct);
                 }
+            }
+            else if (item.IsLocal)
+            {
+                await StoreLocalCoverAsync(series, targetDir, ct);
             }
 
             var (added, skipped, built, registered) =
