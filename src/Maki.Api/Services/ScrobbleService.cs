@@ -411,10 +411,11 @@ public class ScrobbleService(
         var oneShots = pushEnabled
             ? await FinishedOneShotsAsync(userId, await AllRootFoldersAsync(userId, ct), ct)
             : new Dictionary<int, bool>();
+        var blocked = new HashSet<string>(StringComparer.Ordinal);
 
         if (pushEnabled)
         {
-            var native = await NativePassAsync(userId, trackers, ownsKavita, ct, oneShots);
+            var native = await NativePassAsync(userId, trackers, ownsKavita, ct, oneShots, blocked);
             await LogPassAsync(userId, "scrobble.log.readerPass", native, ct);
             parts.Add($"reader: {native}");
         }
@@ -422,7 +423,7 @@ public class ScrobbleService(
         if (ownsKavita)
         {
             var kavitaCounts = await KavitaPassAsync(
-                userId, kavitaUrl!, kavitaKey!, trackers, pushEnabled, oneShots, ct);
+                userId, kavitaUrl!, kavitaKey!, trackers, pushEnabled, oneShots, blocked, ct);
             await LogPassAsync(userId, "scrobble.log.kavitaPass", kavitaCounts, ct);
             parts.Add($"kavita: {kavitaCounts}");
         }
@@ -442,7 +443,7 @@ public class ScrobbleService(
     /// <summary>The Kavita-driven pass: read progress from Kavita, merge it, push the result.</summary>
     private async Task<PassCounts> KavitaPassAsync(
         int userId, string kavitaUrl, string kavitaKey, List<IScrobbleTracker> trackers, bool pushEnabled,
-        Dictionary<int, bool> oneShots, CancellationToken ct)
+        Dictionary<int, bool> oneShots, HashSet<string> blocked, CancellationToken ct)
     {
         List<KavitaClient.KavitaSeriesSummary> seriesList;
         try
@@ -632,7 +633,7 @@ public class ScrobbleService(
             {
                 // Per-tracker "scrobble reading" toggle — skip pushing progress to a tracker the
                 // user turned reading off for (local Rewind stats above are unaffected).
-                if (!readingEnabled[tracker.Name])
+                if (!readingEnabled[tracker.Name] || blocked.Contains(tracker.Name))
                 {
                     continue;
                 }
@@ -681,7 +682,7 @@ public class ScrobbleService(
 
             foreach (var tracker in pending)
             {
-                if (!mappings.TryGetValue(tracker.Name, out var remoteId))
+                if (blocked.Contains(tracker.Name) || !mappings.TryGetValue(tracker.Name, out var remoteId))
                 {
                     continue;
                 }
@@ -699,6 +700,16 @@ public class ScrobbleService(
                         logger.LogInformation(
                             "Cleared stale {Service} mapping for '{Title}' (remote id {RemoteId} not found)",
                             tracker.Name, title, remoteId);
+                        return;
+                    }
+
+                    if (e is TrackerBackOffException)
+                    {
+                        if (await BlockForPassAsync(userId, tracker, blocked, batcher, ct))
+                        {
+                            errors++;
+                        }
+
                         return;
                     }
 
@@ -734,7 +745,10 @@ public class ScrobbleService(
                     await FailedAsync(e);
                 }
 
-                await Task.Delay(PaceFor(tracker), ct);
+                if (!blocked.Contains(tracker.Name))
+                {
+                    await Task.Delay(PaceFor(tracker), ct);
+                }
             }
         }
 
@@ -769,8 +783,9 @@ public class ScrobbleService(
     /// </summary>
     internal async Task<PassCounts> NativePassAsync(
         int userId, List<IScrobbleTracker> trackers, bool ownsKavita, CancellationToken ct,
-        Dictionary<int, bool>? oneShots = null)
+        Dictionary<int, bool>? oneShots = null, HashSet<string>? blocked = null)
     {
+        blocked ??= new HashSet<string>(StringComparer.Ordinal);
         List<NativeProgress> rows;
         List<NativeProgress> zeroProgress;
         HashSet<int> archived;
@@ -833,8 +848,8 @@ public class ScrobbleService(
             var chapter = (int)Math.Floor(row.MaxChapter);
             var volume = (int)Math.Floor(row.MaxVolume);
             var finished = oneShots.TryGetValue(row.SeriesId, out var completedLocally);
-            await PushNativeRowAsync(userId, row, chapter, volume, null, trackers, ct, Counters,
-                finished, completedLocally, batcher, held.GetValueOrDefault(row.SeriesId));
+            await PushNativeRowAsync(userId, row, chapter, volume, null, trackers, blocked, batcher, ct, Counters,
+                finished, completedLocally, held.GetValueOrDefault(row.SeriesId));
         }
 
         // A one-shot never raises MaxChapter, so a finished one sits here with the unstarted series.
@@ -847,13 +862,13 @@ public class ScrobbleService(
             if (oneShots.TryGetValue(row.SeriesId, out var completedLocally))
             {
                 await PushNativeRowAsync(
-                    userId, row, 0, 0, planToReadRow ? ScrobbleStatus.PlanToRead : null, trackers, ct, Counters,
-                    finished: true, completedLocally, batcher);
+                    userId, row, 0, 0, planToReadRow ? ScrobbleStatus.PlanToRead : null, trackers, blocked, batcher,
+                    ct, Counters, finished: true, completedLocally);
             }
             else if (planToReadRow)
             {
                 await PushNativeRowAsync(
-                    userId, row, 0, 0, ScrobbleStatus.PlanToRead, trackers, ct, Counters, batcher: batcher);
+                    userId, row, 0, 0, ScrobbleStatus.PlanToRead, trackers, blocked, batcher, ct, Counters);
             }
         }
 
@@ -871,12 +886,12 @@ public class ScrobbleService(
     /// <summary>Pushes one native-pass row to every eligible tracker; reports outcomes via <paramref name="report"/>.</summary>
     private async Task PushNativeRowAsync(
         int userId, NativeProgress row, int chapter, int volume, ScrobbleStatus? fallbackStatus,
-        List<IScrobbleTracker> trackers, CancellationToken ct, Action<bool, bool, bool> report,
-        bool finished = false, bool completedLocally = false, WriteBatcher? batcher = null, ScrobbleStatus? held = null)
+        List<IScrobbleTracker> trackers, HashSet<string> blocked, WriteBatcher batcher, CancellationToken ct,
+        Action<bool, bool, bool> report, bool finished = false, bool completedLocally = false, ScrobbleStatus? held = null)
     {
         foreach (var tracker in trackers)
         {
-            if (!await SyncReadingEnabledAsync(userId, tracker.Name, ct))
+            if (blocked.Contains(tracker.Name) || !await SyncReadingEnabledAsync(userId, tracker.Name, ct))
             {
                 continue;
             }
@@ -907,6 +922,16 @@ public class ScrobbleService(
             var target = new PushTarget(null, row.SeriesId, row.Title);
             async Task FailedAsync(Exception e)
             {
+                if (e is TrackerBackOffException)
+                {
+                    if (await BlockForPassAsync(userId, tracker, blocked, batcher, ct))
+                    {
+                        report(false, false, true);
+                    }
+
+                    return;
+                }
+
                 report(false, false, true);
                 logger.LogWarning("Native update failed for '{Title}' on {Service}: {Error}",
                     row.Title, tracker.Name, e.Message);
@@ -939,7 +964,10 @@ public class ScrobbleService(
                 await FailedAsync(e);
             }
 
-            await Task.Delay(PaceFor(tracker), ct);
+            if (!blocked.Contains(tracker.Name))
+            {
+                await Task.Delay(PaceFor(tracker), ct);
+            }
         }
     }
 
@@ -1092,6 +1120,15 @@ public class ScrobbleService(
             if (queue.Count >= tracker.MaxBatch)
             {
                 await FlushAsync(tracker);
+            }
+        }
+
+        /// <summary>Forgets the tracker's queued writes without sending them or running their continuations.</summary>
+        public void Drop(IBatchScrobbleTracker tracker)
+        {
+            if (_queues.TryGetValue(tracker, out var queue))
+            {
+                queue.Clear();
             }
         }
 
@@ -2055,16 +2092,32 @@ public class ScrobbleService(
     public static string? RenderError(string? error, string trackerLabel, ILocalizer localizer) =>
         error == BackedOffErrorKey ? localizer.Get(BackedOffErrorKey, new { service = trackerLabel }) : error;
 
+    /// <summary>
+    /// Takes a tracker that is backing off out of the rest of the sync: one log row, its queued writes
+    /// dropped, and no series' state touched, so each series is simply pushed again on a later tick.
+    /// Returns false when the tracker was already out.
+    /// </summary>
+    private async Task<bool> BlockForPassAsync(
+        int userId, IScrobbleTracker tracker, HashSet<string> blocked, WriteBatcher batcher, CancellationToken ct)
+    {
+        if (!blocked.Add(tracker.Name))
+        {
+            return false;
+        }
+
+        if (tracker is IBatchScrobbleTracker batchTracker)
+        {
+            batcher.Drop(batchTracker);
+        }
+
+        logger.LogWarning("{Service} is backing off, skipped for the rest of this sync", tracker.Name);
+        await AddKeyedLogAsync(userId, "error", tracker.Name, "", BackedOffErrorKey, new { service = tracker.Label }, ct);
+        return true;
+    }
+
     private async Task RecordFailureAsync(
         int userId, PushTarget target, IScrobbleTracker tracker, string title, Exception e, CancellationToken ct)
     {
-        if (e is TrackerBackOffException)
-        {
-            await AddKeyedLogAsync(userId, "error", tracker.Name, title, BackedOffErrorKey, new { service = tracker.Label }, ct);
-            await SaveStateAsync(userId, target, tracker.Name, 0, 0, "", BackedOffErrorKey, ct);
-            return;
-        }
-
         await AddLogAsync(userId, "error", tracker.Name, title, e.Message, ct);
         await SaveStateAsync(userId, target, tracker.Name, 0, 0, "", e.Message, ct);
     }
