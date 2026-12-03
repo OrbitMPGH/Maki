@@ -1,4 +1,5 @@
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Inbox;
 using Maki.Core.Quality;
@@ -301,6 +302,41 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.Empty(notifications.Sent);
         Assert.Contains(inbox.RaisedForSeries, r => r.SeriesId == 3 && r.Type == InboxEventType.ChapterUpgraded);
         Assert.Contains(inbox.RaisedForSeries, r => r.SeriesId == 1 && r.Type == InboxEventType.DownloadFailed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_chapter_read_while_its_upgrade_waited_is_left_alone_unless_upgrade_now_asked(bool requested)
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var itemId = _world.QueueUpgrade(_chapterId, _fileId, requested: requested);
+        using (var db = _world.Db.NewContext())
+        {
+            db.Users.Add(new Maki.Data.Identity.MakiUser
+            {
+                Id = 7, UserName = "reader7", NormalizedUserName = "READER7",
+                SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString(),
+            });
+            db.ChapterProgress.Add(new ChapterProgress
+            {
+                UserId = 7, SeriesId = _world.SeriesId, ChapterId = _chapterId, Completed = true,
+                StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, CompletedAt = DateTime.UtcNow,
+            });
+            db.SaveChanges();
+        }
+
+        await RunAsync(itemId);
+
+        if (requested)
+        {
+            Assert.Equal(UpgradeOutcomes.Applied, Info(itemId).Outcome);
+            return;
+        }
+
+        Assert.Equal(UpgradeReasons.AlreadyRead, Info(itemId).Reason);
+        AssertUntouched(itemId);
     }
 
     private int QueueForced(bool ignoreGuards = false, int? mappingId = null, string sourceChapterId = "o1") =>
