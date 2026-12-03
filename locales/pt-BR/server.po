@@ -2543,6 +2543,7 @@ msgstr "Pasta raiz não encontrada"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "Não foi possível ler a pasta raiz da série, então nada foi alterado. Confira se ela está montada e verifique de novo."

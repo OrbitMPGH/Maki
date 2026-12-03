@@ -2543,6 +2543,7 @@ msgstr "No se encontró la carpeta raíz"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "No se pudo leer la carpeta raíz de la serie, así que no se cambió nada. Comprueba que esté montada y vuelve a analizar."

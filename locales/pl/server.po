@@ -2544,6 +2544,7 @@ msgstr "Nie znaleziono folderu głównego"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "Nie udało się odczytać folderu głównego serii, więc nic nie zmieniono. Sprawdź, czy jest zamontowany, a potem przeskanuj ponownie."

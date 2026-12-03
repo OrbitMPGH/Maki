@@ -2543,6 +2543,7 @@ msgstr "Корневая папка не найдена"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "Не удалось прочитать корневую папку серии, поэтому ничего не изменилось. Проверьте, что она подключена, и просканируйте заново."

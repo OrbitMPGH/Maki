@@ -2543,6 +2543,7 @@ msgstr "找不到根文件夹"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "无法读取该系列的根文件夹，因此没有做任何更改。请检查它是否已挂载，然后重新扫描。"

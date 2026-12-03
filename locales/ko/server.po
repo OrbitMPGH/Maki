@@ -2543,6 +2543,7 @@ msgstr "루트 폴더를 찾을 수 없습니다"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "시리즈의 루트 폴더를 읽을 수 없어 아무것도 변경하지 않았습니다. 마운트되어 있는지 확인한 뒤 다시 스캔하세요."

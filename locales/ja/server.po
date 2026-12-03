@@ -2543,6 +2543,7 @@ msgstr "ルートフォルダーが見つかりません"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "シリーズのルートフォルダーを読み取れなかったため、何も変更していません。マウントされているか確認してから、再スキャンしてください。"
