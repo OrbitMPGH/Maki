@@ -7,11 +7,15 @@ using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Entities;
 using Maki.Core.Indexers;
+using Maki.Core.Kavita;
+using Maki.Core.Sources;
+using Maki.Core.Tests;
 using Maki.Core.Inbox;
 using Maki.Core.Notifications;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -80,6 +84,34 @@ public class CompletedDownloadJobTests : IDisposable
         return item.Id;
     }
 
+    /// <summary>
+    /// The scopes the job imports in: a context of their own over the same database (with the test's interceptor,
+    /// which sees the import's statements as before) and the importer with a real linker and rename.
+    /// </summary>
+    private IServiceScopeFactory ImportScopes(SettingsService settings, IInterceptor? interceptor)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped(_ => interceptor is null
+            ? _db.NewContext()
+            : new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(interceptor).Options));
+        services.AddScoped(sp =>
+        {
+            var db = sp.GetRequiredService<MakiDbContext>();
+            var scans = new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), settings, _db.ScopeFactory(),
+                NullLogger<KavitaScanService>.Instance);
+            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+            var registry = new SourceRegistry([]);
+            var linker = new CbzLinkService(db, registry, scans, new StatsEventService(db), archives,
+                new SourceAvailability(settings, registry), TestQuality.Create(registry), settings, NullLogger<CbzLinkService>.Instance);
+            var rename = new SeriesRenameService(db, new NamingService(settings), scans, new TestLocalizer(),
+                NullLogger<SeriesRenameService>.Instance);
+            return new TorrentImportService(db, null!, null!, linker, rename, archives, settings,
+                new UpgradeEvaluationService(db, TestQuality.Create(registry)), new RecordingInbox(),
+                NullLogger<TorrentImportService>.Instance);
+        });
+        return services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+    }
+
     private async Task RunAsync(bool withSettings = false, IInterceptor? interceptor = null)
     {
         using var db = interceptor is null
@@ -88,11 +120,8 @@ public class CompletedDownloadJobTests : IDisposable
         var settings = new SettingsService(_db.ScopeFactory());
         var releases = new ReleaseService(
             db, TestIndexers.Registry(new StubHttpClientFactory("[]")), _client.Registry(), settings, NullLogger<ReleaseService>.Instance);
-        var importer = new TorrentImportService(
-            db, null!, null!, null!, null!, null!, settings, null!, new RecordingInbox(),
-            NullLogger<TorrentImportService>.Instance);
         var job = new CompletedDownloadJob(
-            db, releases, _client.Registry(), importer, new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()),
+            db, releases, _client.Registry(), ImportScopes(settings, interceptor), new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()),
             null!, _notifications, _inbox, new TestLocalizer(), new TestUserLocaleResolver(),
             NullLogger<CompletedDownloadJob>.Instance, settings: withSettings ? settings : null, research: _research);
         await job.Execute(new TestJobContext());
@@ -483,6 +512,54 @@ public class CompletedDownloadJobTests : IDisposable
             Assert.DoesNotContain(Directory.EnumerateFiles(library, "*", SearchOption.AllDirectories),
                 f => !f.StartsWith(content, StringComparison.Ordinal));
             Assert.Empty(_notifications.Sent);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_row_cancelled_while_another_row_imports_keeps_the_users_cancel()
+    {
+        var library = Path.Combine(Path.GetTempPath(), "maki-job-" + Guid.NewGuid().ToString("N")[..8]);
+        var content = Path.Combine(library, "downloads");
+        Directory.CreateDirectory(content);
+        try
+        {
+            using (var archive = ZipFile.Open(Path.Combine(content, "Berserk v01 (Digital).cbz"), ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("Berserk - c001 - p001 [Oak].png").Open());
+                writer.Write("page");
+            }
+
+            using (var db = _db.NewContext())
+            {
+                db.RootFolders.Single(r => r.Id == db.Series.Single(x => x.Id == _seriesId).RootFolderId).Path = library;
+                db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 1, Volume = 1, Language = "en" });
+                db.SaveChanges();
+            }
+
+            // Fails as missing in this poll, which would decline its release and announce it.
+            var missing = SeedItem(QueueStatus.Downloading, hash: null, DateTime.UtcNow.AddHours(-3), title: "Berserk v02");
+            var finished = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+
+            // The user cancels the first row while the second one's import runs.
+            var cancel = new BeforeQueueCommand(
+                text => text.Contains("FROM \"Chapters\"", StringComparison.Ordinal),
+                $"UPDATE \"DownloadQueue\" SET \"Status\" = {(int)QueueStatus.Cancelled} WHERE \"Id\" = {missing}");
+
+            await RunAsync(interceptor: cancel);
+
+            Assert.True(cancel.Fired);
+            Assert.Equal(QueueStatus.Cancelled, Reload(missing).Status);
+            Assert.Equal(QueueStatus.Completed, Reload(finished).Status);
+            Assert.Empty(_notifications.Sent);
+            using var check = _db.NewContext();
+            Assert.Empty(check.TorrentProposals);
+            Assert.NotNull(check.Chapters.Single(c => c.SeriesId == _seriesId).ChapterFileId);
         }
         finally
         {

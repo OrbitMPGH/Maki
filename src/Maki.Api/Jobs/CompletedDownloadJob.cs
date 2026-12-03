@@ -34,7 +34,7 @@ public class CompletedDownloadJob(
     MakiDbContext db,
     ReleaseService releaseService,
     TorrentClientRegistry torrentClients,
-    TorrentImportService importer,
+    IServiceScopeFactory scopes,
     EventBroadcaster events,
     ISchedulerFactory schedulerFactory,
     NotificationService notifications,
@@ -90,6 +90,12 @@ public class CompletedDownloadJob(
     /// (<see cref="DownloadQueueItem.LastProgressAt"/>), so a restart does not give a dead torrent a fresh start.
     /// </summary>
     internal static readonly ConcurrentDictionary<int, double> ProgressSeen = new();
+
+    /// <summary>Rows to broadcast once the poll's save has written them; a row that lost to the user is skipped.</summary>
+    private readonly List<DownloadQueueItem> _changed = [];
+
+    /// <summary>Imports whose files are renamed once the poll's save has written them Completed.</summary>
+    private readonly List<(DownloadQueueItem Item, IReadOnlyList<string> Paths, bool Imported)> _imported = [];
 
     public async Task Execute(IJobExecutionContext context)
     {
@@ -233,7 +239,7 @@ public class CompletedDownloadJob(
 
                     if (item.Status != statusBefore)
                     {
-                        await BroadcastAsync(item);
+                        Changed(item);
                         if (item.Status is QueueStatus.Failed or QueueStatus.AwaitingImport)
                         {
                             announcements.Add((item, item.Status == QueueStatus.AwaitingImport));
@@ -262,7 +268,7 @@ public class CompletedDownloadJob(
                         item.SetError("error.download.torrentMissing");
                     }
 
-                    await BroadcastAsync(item);
+                    Changed(item);
                     announcements.Add((item, false));
                 }
                 else if (info.TorrentHash is not null && item.Status != QueueStatus.AwaitingImport &&
@@ -273,7 +279,7 @@ public class CompletedDownloadJob(
                     item.Status = QueueStatus.Failed;
                     item.SetError("error.download.torrentRemoved");
                     MissingSince.TryRemove(item.Id, out _);
-                    await BroadcastAsync(item);
+                    Changed(item);
                     announcements.Add((item, false));
                 }
 
@@ -352,7 +358,7 @@ public class CompletedDownloadJob(
                 item.Status = QueueStatus.Failed;
                 item.SetError(stall);
                 stalled.Add((item, torrent));
-                await BroadcastAsync(item);
+                Changed(item);
                 announcements.Add((item, false));
                 continue;
             }
@@ -370,7 +376,7 @@ public class CompletedDownloadJob(
             // there — which an item parked for an import decision does indefinitely.
             if (errorChanged || item.PagesDone != previousPagesDone || item.Status != previousStatus)
             {
-                await BroadcastAsync(item);
+                Changed(item);
             }
 
             if (item.Status != previousStatus && item.Status is QueueStatus.Failed or QueueStatus.AwaitingImport)
@@ -382,6 +388,17 @@ public class CompletedDownloadJob(
         // A release that vanished or could not be imported would be found by the volume search again. Declined
         // only for rows whose status the save wrote, in the same transaction.
         await SaveAsync(ct, announcements.Where(a => !a.Parked && BlamesRelease(a.Item.ErrorKey)).Select(a => a.Item).ToList());
+
+        foreach (var item in _changed.Distinct().Where(i => db.Entry(i).State != EntityState.Detached))
+        {
+            await BroadcastAsync(item);
+        }
+
+        // Only now: the rename's in-flight check reads the row, which the save above wrote Completed.
+        foreach (var (item, paths, imported) in _imported.Where(i => db.Entry(i.Item).State != EntityState.Detached))
+        {
+            await ApplyNamingAsync(item, paths, imported, ct);
+        }
 
         // A row the user removed or cancelled meanwhile kept their outcome, and nothing below acts on it.
         var stalledLive = stalled.Where(s => db.Entry(s.Item).State != EntityState.Detached).ToList();
@@ -619,6 +636,30 @@ public class CompletedDownloadJob(
         }
     }
 
+    private void Changed(DownloadQueueItem item) => _changed.Add(item);
+
+    private async Task ApplyNamingAsync(DownloadQueueItem item, IReadOnlyList<string> paths, bool imported, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var importDb = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            if (await importDb.Series.FirstOrDefaultAsync(s => s.Id == item.SeriesId, ct) is { } series)
+            {
+                await scope.ServiceProvider.GetRequiredService<TorrentImportService>().ApplyNamingAsync(series, paths, ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not apply the naming format after importing torrent '{Title}'", item.Title);
+        }
+
+        if (imported)
+        {
+            await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
+        }
+    }
+
     private Task BroadcastAsync(DownloadQueueItem item) =>
         events.QueueUpdated(QueueItemDto.FromEntity(item, chapter: null, item.Series!, "torrent"));
 
@@ -796,9 +837,25 @@ public class CompletedDownloadJob(
         }
     }
 
+    /// <summary>
+    /// Plans and imports in a scope of its own. The importer, the linker and the rename save their own context,
+    /// and on this poll's context they would flush the other rows' changes unconditionally, over a cancel the
+    /// user made meanwhile; here those changes wait for <see cref="SaveAsync"/>. The row itself is this poll's
+    /// copy, so what the import sets on it is saved the same way.
+    /// </summary>
     private async Task ImportRegisteredAsync(DownloadQueueItem item, string? contentPath, CancellationToken ct)
     {
-        var series = item.Series!;
+        await using var scope = scopes.CreateAsyncScope();
+        var importDb = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var importer = scope.ServiceProvider.GetRequiredService<TorrentImportService>();
+        var series = await importDb.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == item.SeriesId, ct);
+        if (series is null)
+        {
+            // Deleted since the poll read it: the row went with it.
+            db.Entry(item).State = EntityState.Detached;
+            return;
+        }
+
         var plan = await importer.PlanAsync(item, series, contentPath, ct);
         if (plan.ErrorKey is not null)
         {
@@ -881,15 +938,8 @@ public class CompletedDownloadJob(
         item.PagesDone = item.PagesTotal;
         await importer.MarkForClientRemovalAsync(item, outcome, settledByUser: false, ct);
 
-        // Torrent files keep their release name until this runs; save now so the rename's
-        // active-download check (which re-queries the row) sees this item as Completed rather
-        // than still in-flight and refuses to rename the series it just finished importing into.
-        await SaveAsync(ct);
-        await importer.ApplyNamingAsync(series, outcome.ImportedPaths, ct);
-        if (outcome.Imported > 0)
-        {
-            await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
-        }
+        // Torrent files keep their release name until the rename after the poll's save.
+        _imported.Add((item, outcome.ImportedPaths, outcome.Imported > 0));
     }
 
     /// <summary>
@@ -968,6 +1018,23 @@ public class CompletedDownloadJob(
 
                     entry.Property(q => q.Status).OriginalValue = to;
                     written.Add((entry, read));
+                }
+
+                // Progress, clocks and paths are no reason to write over a row the user cancelled or deleted.
+                var others = db.ChangeTracker.Entries<DownloadQueueItem>()
+                    .Where(e => e.State == EntityState.Modified && !e.Property(q => q.Status).IsModified)
+                    .ToList();
+                if (others.Count > 0)
+                {
+                    var ids = others.Select(e => e.Entity.Id).ToList();
+                    var now = await db.DownloadQueue.IgnoreQueryFilters().Where(q => ids.Contains(q.Id))
+                        .Select(q => new { q.Id, q.Status }).ToDictionaryAsync(q => q.Id, q => q.Status, ct);
+                    foreach (var entry in others.Where(e =>
+                                 !now.TryGetValue(e.Entity.Id, out var status) || status != e.Property(q => q.Status).OriginalValue))
+                    {
+                        logger.LogInformation("Queue item {Id} was removed or changed during the poll; leaving it as it is", entry.Entity.Id);
+                        entry.State = EntityState.Detached;
+                    }
                 }
 
                 foreach (var item in (decline ?? []).Where(i => db.Entry(i).State != EntityState.Detached))
