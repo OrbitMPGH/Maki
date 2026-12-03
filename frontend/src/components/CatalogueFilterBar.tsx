@@ -32,7 +32,7 @@ import { useLibraryCoverLookup } from '../api/seriesLookup'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
 import { formatFixedDecimal } from '../format'
-import { levelOf, liveRules, TermFilters, TermPageNest, TierDot } from './CatalogueRules'
+import { levelOf, liveRules, TermFilters, TermPageNest, TierDot, useLevelLabels } from './CatalogueRules'
 import { CreditPicker } from './CreditPicker'
 import { HiddenContentMenuItem, HiddenContentModal } from './DiscoverPresets'
 import { MinRatingSlider } from './MinRatingSlider'
@@ -639,46 +639,58 @@ const STATUS_VISUAL: Record<string, string> = {
 /** The genre-and-tag rules as button text: required names, then excluded ones struck through. */
 function TermsValue({ rules, renderGenre }: { rules: CatalogueRule[]; renderGenre: (name: string) => string }) {
   const { t } = useLingui()
-  // A genre and the tag of the same name are one filter in the simple view; name it once.
-  const seen = new Set<string>()
-  const fresh = (term: CatalogueTerm) => {
-    const key = term.name.toLowerCase()
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  }
+  const levels = useLevelLabels()
   const label = (term: CatalogueTerm) => (term.kind === 'genre' ? renderGenre(term.name) : term.name)
-  const marks = (term: CatalogueTerm) =>
-    term.kind === 'tag' && (
+
+  // A genre and the tag of the same name are one filter in the simple view: name it once per
+  // side, keeping the tag so its level and subtags still show. Include and exclude never merge.
+  const side = (terms: { term: CatalogueTerm; any: boolean }[]) => {
+    const byName = new Map<string, { term: CatalogueTerm; any: boolean }>()
+    for (const entry of terms) {
+      const key = entry.term.name.toLowerCase()
+      const seen = byName.get(key)
+      if (!seen || (seen.term.kind === 'genre' && entry.term.kind === 'tag')) byName.set(key, { ...entry, any: seen?.any ?? entry.any })
+    }
+    return [...byName.values()]
+  }
+  const flat = (mode: (m: CatalogueRule['mode']) => boolean) =>
+    rules.filter((r) => mode(r.mode)).flatMap((r) => r.terms.map((term, i) => ({ term, any: r.mode === 'any' && i > 0 })))
+  const kept = side(flat((m) => m !== 'none'))
+  const dropped = side(flat((m) => m === 'none'))
+
+  const marks = (term: CatalogueTerm) => {
+    if (term.kind !== 'tag') return null
+    const level = levelOf(term)
+    const spoken = [level === 'any' ? null : levels[level], term.subtags ? t`with subtags` : null].filter(Boolean).join(', ')
+    return (
       <>
-        <TierDot level={levelOf(term)} />
+        <TierDot level={level} />
         {term.subtags && <IconSitemap size={12} aria-hidden className="filter-bar-term-mark" />}
+        {spoken && <VisuallyHidden> ({spoken})</VisuallyHidden>}
       </>
     )
-
-  const kept: ReactNode[] = []
-  for (const rule of rules.filter((r) => r.mode !== 'none')) {
-    rule.terms.forEach((term, i) => {
-      if (!fresh(term)) return
-      if (kept.length > 0) kept.push(i > 0 && rule.mode === 'any' ? ' / ' : ', ')
-      kept.push(
-        <span key={`in:${term.kind}:${term.name}`} className="filter-bar-term">
-          {label(term)}
-          {marks(term)}
-        </span>,
-      )
-    })
   }
-  const dropped = rules.filter((r) => r.mode === 'none').flatMap((r) => r.terms).filter(fresh)
-  const excluded = dropped.map(label).join(', ')
+  const excluded = dropped.map((d) => label(d.term)).join(', ')
   return (
     <>
-      {kept}
+      {kept.map(({ term, any }, i) => (
+        <span key={`in:${term.kind}:${term.name}`} className="filter-bar-term">
+          {i > 0 && (any ? ' / ' : ', ')}
+          {label(term)}
+          {marks(term)}
+        </span>
+      ))}
       {dropped.length > 0 && (
         <span>
-          <s className="filter-bar-excluded" aria-hidden>
-            {excluded}
-          </s>
+          <span aria-hidden>
+            {dropped.map(({ term }, i) => (
+              <span key={`out:${term.kind}:${term.name}`} className="filter-bar-term">
+                {i > 0 && ', '}
+                <s className="filter-bar-excluded">{label(term)}</s>
+                <TierDot level={term.kind === 'tag' ? levelOf(term) : 'any'} />
+              </span>
+            ))}
+          </span>
           <VisuallyHidden>{t`not ${excluded}`}</VisuallyHidden>
         </span>
       )}

@@ -7172,11 +7172,13 @@ msgstr "浏览资料库"
 msgid "Browse tags"
 msgstr "浏览标签"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to exclude"
 msgstr "浏览要排除的标签"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to include"
@@ -11837,15 +11839,14 @@ msgstr "出色"
 msgid "Exclude"
 msgstr "排除"
 
-#. placeholder {0}: result.label
-#: src/components/CatalogueRules.tsx
-msgid "Exclude {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Exclude {label}"
 msgstr "排除 {label}"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude {match}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -14254,9 +14255,8 @@ msgstr "正在导入…"
 msgid "Imports can be undone for 30 days."
 msgstr "导入可在 30 天内撤销。"
 
-#. placeholder {0}: current!.name
 #: src/components/TagBrowserModal.tsx
-msgid "In {0}"
+msgid "In {groupName}"
 msgstr ""
 
 #. On the New tab of Settings: links to the tab where this card normally lives.
@@ -14356,15 +14356,14 @@ msgstr "附带"
 msgid "Include"
 msgstr "包含"
 
-#. placeholder {0}: result.label
-#: src/components/CatalogueRules.tsx
-msgid "Include {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Include {label}"
 msgstr "包含 {label}"
+
+#: src/components/CatalogueRules.tsx
+msgid "Include {match}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 msgid "Include instead"
@@ -20470,11 +20469,6 @@ msgstr "OPDS 目录"
 msgid "Open"
 msgstr "打开"
 
-#. placeholder {0}: row.label
-#: src/components/TagBrowserModal.tsx
-msgid "Open {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Open {label}"
@@ -23370,11 +23364,6 @@ msgstr "等待移除"
 msgid "Remove"
 msgstr "移除"
 
-#. placeholder {0}: term.name
-#: src/components/TagBrowserModal.tsx
-msgid "Remove {0}"
-msgstr ""
-
 #. placeholder {0}: repository.name
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -23411,6 +23400,10 @@ msgstr "移除 {name}"
 #, fuzzy
 msgid "Remove {name} from the preferred groups"
 msgstr "从优先组中移除 {name}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "Remove {pickName}"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -32379,6 +32372,10 @@ msgstr "未选择系列时，将使用整个资料库。"
 #, fuzzy
 msgid "With no target, torrents stay in the client after import."
 msgstr "没有目标时，种子在导入后会留在客户端中。"
+
+#: src/components/CatalogueFilterBar.tsx
+msgid "with subtags"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

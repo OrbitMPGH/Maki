@@ -98,6 +98,48 @@ public class CatalogueRuleTests
         Assert.Equal(
             CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Central: true)]),
             CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Defining)]));
+        var keys = new[] { null, CatalogueRules.Defining, CatalogueRules.Core }
+            .Select(level => CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Level: level)]))
+            .ToList();
+        Assert.Equal(3, keys.Distinct().Count());
+    }
+
+    [Fact]
+    public void Never_show_terms_respect_their_level_on_unindexed_rows()
+    {
+        var index = BuildIndex();
+        var core = new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core);
+        IReadOnlyList<(int Id, string Name, byte Class)> coreRow = [(2, "College", TagMath.Core)];
+        IReadOnlyList<(int Id, string Name, byte Class)> incidentalRow = [(2, "College", TagMath.Incidental)];
+
+        Assert.True(index.IsHidden([core], [], coreRow));
+        Assert.False(index.IsHidden([core], [], incidentalRow));
+        Assert.True(index.IsHidden([core with { Level = null }], [], incidentalRow));
+    }
+
+    [Fact]
+    public void Never_show_terms_respect_their_level_in_the_dump_fallback()
+    {
+        List<SeriesEmbeddingIndexer.ParsedTag> tags =
+            [new(2, "College", TagMath.Defining, false, 0, "", "Locations > School > College")];
+
+        Assert.True(MangaBakaLocalStore.MatchesByName(
+            new CatalogueTerm(CatalogueRules.Tag, "College", Central: true), [], tags));
+        Assert.False(MangaBakaLocalStore.MatchesByName(
+            new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core), [], tags));
+        Assert.True(MangaBakaLocalStore.MatchesByName(
+            new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true, Level: CatalogueRules.Defining), [], tags));
+    }
+
+    [Fact]
+    public void Level_counts_stay_inside_a_reader_plan()
+    {
+        var index = BuildIndex();
+        var within = index.Plan(new RecommendationFilters(Rules: [new CatalogueRule(CatalogueRules.All, [Genre("Comedy")])]));
+
+        Assert.Equal(
+            new TermLevelCounts(1, 0, 0),
+            index.LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "College"), within));
     }
 
     [Fact]

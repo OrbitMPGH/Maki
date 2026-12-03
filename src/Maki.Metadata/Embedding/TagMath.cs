@@ -191,10 +191,6 @@ public static class TagMath
         return true;
     }
 
-    /// <summary>
-    /// True when the packed blob carries any of <paramref name="sortedIds"/> at
-    /// <paramref name="minClass"/> or above. The ids must be sorted; a subtree can run to hundreds.
-    /// </summary>
     /// <summary>The highest class among the blob's entries in <paramref name="sortedIds"/>, or -1.</summary>
     public static int MaxClassOf(ReadOnlySpan<byte> blob, int[] sortedIds)
     {
@@ -216,6 +212,10 @@ public static class TagMath
         return best;
     }
 
+    /// <summary>
+    /// True when the packed blob carries any of <paramref name="sortedIds"/> at
+    /// <paramref name="minClass"/> or above. The ids must be sorted; a subtree can run to hundreds.
+    /// </summary>
     public static bool ContainsAny(ReadOnlySpan<byte> blob, int[] sortedIds, byte minClass)
     {
         if (blob.Length % EntrySize != 0)

@@ -139,6 +139,7 @@ export function TagBrowserModal({
   const results = useMemo(() => (searching ? searchRows(debouncedNeedle) : []), [searching, searchRows, debouncedNeedle])
   // Searching from inside a group lists that group's matches first.
   const scope = searching && current ? current.key + PATH_SEPARATOR : null
+  const groupName = current?.name ?? ''
   const inScope = scope ? results.filter((row) => row.id.startsWith(scope)) : []
   const elsewhere = scope ? results.filter((row) => !row.id.startsWith(scope)) : results
 
@@ -205,12 +206,11 @@ export function TagBrowserModal({
   const rootLabel = withGenres ? t`Everything` : t`All tags`
 
   const crumbLabel = (key: string) => (key === GENRES_KEY ? t`Genres` : (nodes.get(key)?.name ?? key))
-  // Deep paths fold the middle so the trail stays on one line.
+  // Every step stays a button; on a deep path the earlier ones shrink with an ellipsis instead.
   const crumbs: { label: string; depth: number }[] = [
     { label: rootLabel, depth: 0 },
     ...trail.map((key, i) => ({ label: crumbLabel(key), depth: i + 1 })),
   ]
-  const shownCrumbs = crumbs.length > 4 ? [crumbs[0], null, ...crumbs.slice(-2)] : crumbs
 
   const row = (r: Row, opts: { showPath?: boolean; self?: boolean } = {}) => (
     <BrowseRow
@@ -244,7 +244,7 @@ export function TagBrowserModal({
         <>
           {inScope.length > 0 && (
             <>
-              <div className="tag-browser-section">{t`In ${current!.name}`}</div>
+              <div className="tag-browser-section">{t`In ${groupName}`}</div>
               {inScope.map((r) => row(r, { showPath: true }))}
               {elsewhere.length > 0 && <div className="tag-browser-section">{t`Everywhere else`}</div>}
             </>
@@ -324,7 +324,7 @@ export function TagBrowserModal({
           value={search}
           onChange={(e) => setSearch(e.currentTarget.value)}
           onKeyDown={(e) => {
-            if (e.key !== 'Enter' || !needle) return
+            if (e.key !== 'Enter' || !needle || e.nativeEvent.isComposing) return
             e.preventDefault()
             const rows = debouncedNeedle === needle ? [...inScope, ...elsewhere] : searchRows(needle)
             const first = rows.find((r) => r.addable && !isPicked(r))
@@ -361,14 +361,10 @@ export function TagBrowserModal({
                 <Plural value={results.length} one="# match" other="# matches" />
               </span>
             ) : (
-              shownCrumbs.map((c, i) => (
-                <Fragment key={c ? c.depth : 'fold'}>
+              crumbs.map((c, i) => (
+                <Fragment key={c.depth}>
                   {i > 0 && <span className="tag-browser-crumb-sep" aria-hidden>/</span>}
-                  {c == null ? (
-                    <span className="tag-browser-crumb-fold" aria-hidden>
-                      …
-                    </span>
-                  ) : c.depth === trail.length ? (
+                  {c.depth === trail.length ? (
                     <span className="tag-browser-crumb" aria-current="page">
                       {c.label}
                     </span>
@@ -409,18 +405,21 @@ export function TagBrowserModal({
                 <span className="tag-browser-picks-count">
                   <Plural value={pickedTerms.length} one="# selected" other="# selected" />
                 </span>
-                {pickedTerms.map((term) => (
-                  <span key={termKey(term.kind, term.name)} className="tag-browser-pick" data-state={tone}>
-                    <span className="tag-browser-pick-name">{term.name}</span>
-                    <UnstyledButton
-                      className="tag-browser-pick-remove"
-                      aria-label={t`Remove ${term.name}`}
-                      onClick={() => onChange(value.filter((v) => v !== term))}
-                    >
-                      <IconX size={12} />
-                    </UnstyledButton>
-                  </span>
-                ))}
+                {pickedTerms.map((term) => {
+                  const pickName = term.name
+                  return (
+                    <span key={termKey(term.kind, term.name)} className="tag-browser-pick" data-state={tone}>
+                      <span className="tag-browser-pick-name">{pickName}</span>
+                      <UnstyledButton
+                        className="tag-browser-pick-remove"
+                        aria-label={t`Remove ${pickName}`}
+                        onClick={() => onChange(value.filter((v) => v !== term))}
+                      >
+                        <IconX size={12} />
+                      </UnstyledButton>
+                    </span>
+                  )
+                })}
               </div>
             ) : (
               <Plural value={0} one="# selected" other="# selected" />
@@ -439,8 +438,11 @@ export function TagBrowserModal({
 /** A root group: a folder you open, with the picks inside it and how many tags it holds. */
 function GroupTile({ row, inside, onOpen }: { row: Row; inside: number; onOpen: () => void }) {
   const { t } = useLingui()
+  const { label } = row
+  // Matches the trail key Back returns from, so focus lands back on this tile.
+  const openKey = row.id === `genre:${GENRES_KEY}` ? GENRES_KEY : row.id
   return (
-    <UnstyledButton className="tag-browser-tile" onClick={onOpen} aria-label={t`Open ${row.label}`}>
+    <UnstyledButton className="tag-browser-tile" data-open-key={openKey} onClick={onOpen} aria-label={t`Open ${label}`}>
       <IconFolder size={16} className="tag-browser-folder" aria-hidden />
       <span className="tag-browser-tile-name">{row.label}</span>
       {inside > 0 && (

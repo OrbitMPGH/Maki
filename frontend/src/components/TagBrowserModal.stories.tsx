@@ -101,6 +101,17 @@ export const PathPicksAndBack: Story = {
   },
 }
 
+export const BackReturnsFocusToTheGroup: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await modal(canvasElement, 'Browse tags to include')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Open Character Traits' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Back' }))
+    await waitFor(() =>
+      expect(canvasElement.ownerDocument.activeElement).toBe(within(dialog).getByRole('button', { name: 'Open Character Traits' })),
+    )
+  },
+}
+
 export const SearchInsideGroup: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await modal(canvasElement, 'Browse tags to include')

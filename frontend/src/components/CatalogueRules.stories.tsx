@@ -60,6 +60,26 @@ export const RulesView: Story = {
   },
 }
 
+export const RulesTagPage: Story = {
+  parameters: {
+    initial: {
+      rules: [
+        { mode: 'any', terms: [{ kind: 'genre', name: 'Fantasy' }, { kind: 'genre', name: 'Sci-Fi' }] },
+        { mode: 'all', terms: [{ kind: 'tag', name: 'School', subtags: true }] },
+      ],
+    } satisfies RecommendationFilters,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'More options for School' }))
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Core/ }))
+    await waitFor(() => expect(canvas.getByRole('radio', { name: /^Core/ })).toBeChecked())
+    // A rule has no other list to move to.
+    await expect(canvas.queryByRole('button', { name: 'Exclude instead' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: /Back/ }))
+    await waitFor(() => expect(canvas.getByRole('radio', { name: 'Rules' })).toBeChecked())
+  },
+}
+
 export const SwitchToRules: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByText('Rules'))
@@ -165,6 +185,37 @@ export const PickerExclude: StoryObj = {
       ]}
     />
   ),
+}
+
+export const PickerSearchExcludes: StoryObj = {
+  render: () => <PickerHarness tone="exclude" />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(await canvas.findByRole('textbox'), 'cook')
+    await userEvent.click(await canvas.findByRole('button', { name: 'Exclude Cooking' }))
+    await expect(await canvas.findByText('Cooking')).toBeVisible()
+  },
+}
+
+export const MoveReplacesTheOtherLevel: Story = {
+  parameters: {
+    initial: {
+      rules: [
+        { mode: 'all', terms: [{ kind: 'tag', name: 'School', level: 'defining' }] },
+        { mode: 'none', terms: [{ kind: 'tag', name: 'School' }] },
+      ],
+    } satisfies RecommendationFilters,
+  },
+  play: async ({ canvas, userEvent }) => {
+    const opens = await canvas.findAllByRole('button', { name: 'More options for School' })
+    await userEvent.click(opens[0])
+    await userEvent.click(await canvas.findByRole('button', { name: 'Exclude instead' }))
+    // The page follows the tag to its new list; going back shows one School row.
+    await expect(await canvas.findByRole('button', { name: 'Include instead' })).toBeInTheDocument()
+    await userEvent.click(await canvas.findByRole('button', { name: /Back/ }))
+    await waitFor(() => expect(canvas.getAllByRole('radiogroup', { name: 'How strongly School must apply' })).toHaveLength(1))
+    const school = canvas.getByRole('radiogroup', { name: 'How strongly School must apply' })
+    await expect(within(school).getByRole('radio', { name: 'Defining' })).toBeChecked()
+  },
 }
 
 export const PickerSearch: StoryObj = {

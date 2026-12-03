@@ -406,20 +406,27 @@ public class RecommendationController(
 
     /// <summary>
     /// How many catalogue series carry one tag at each filter level (any, defining or core, core),
-    /// for the tag page in the filter panel. <c>counts</c> is null while the index is not built or
-    /// the tag is unknown.
+    /// for the tag page in the filter panel. Counted within the caller's content ceiling and
+    /// never-show list, like the panel's match count. <c>counts</c> is null while the index is
+    /// built from scratch (no wait on a full scan), when there is none, or for an unknown tag.
     /// </summary>
     [HttpGet("tags/levels")]
     public async Task<IActionResult> TagLevels(
-        [FromQuery] string name, [FromQuery] bool subtags = false, CancellationToken ct = default)
+        [FromQuery] string? name = null, [FromQuery] bool subtags = false, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        if (string.IsNullOrWhiteSpace(name) || vectorIndex.IsBuildingFromScratch)
         {
             return Ok(new TagLevelsResponse(null));
         }
 
         var index = await vectorIndex.GetAsync(ct);
-        var counts = index?.LevelCounts(new CatalogueTerm(CatalogueRules.Tag, name.Trim(), subtags));
+        if (index is null)
+        {
+            return Ok(new TagLevelsResponse(null));
+        }
+
+        var within = index.Plan(await ScopeAsync(null, ct));
+        var counts = index.LevelCounts(new CatalogueTerm(CatalogueRules.Tag, name!.Trim(), subtags), within);
         return Ok(new TagLevelsResponse(counts));
     }
 

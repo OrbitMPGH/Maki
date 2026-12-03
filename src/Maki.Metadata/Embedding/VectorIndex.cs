@@ -930,9 +930,10 @@ public sealed class VectorIndex(
     /// <summary>
     /// How many indexed series carry a tag term at each level, for the filter's tag page: any
     /// mention (ungraded included), defining or core, and core. The term's own level is ignored;
-    /// its subtags setting is not. Null when the name is unknown here.
+    /// its subtags setting is not. <paramref name="within"/> limits the tally to rows a reader may
+    /// see (content ceiling, never-show list). Null when the name is unknown here.
     /// </summary>
-    public TermLevelCounts? LevelCounts(CatalogueTerm term)
+    public TermLevelCounts? LevelCounts(CatalogueTerm term, FilterPlan? within = null)
     {
         if (term.Kind != CatalogueRules.Tag || ResolveTerm(term with { Level = null, Central = false })?.TagIds is not { } ids)
         {
@@ -943,7 +944,7 @@ public sealed class VectorIndex(
         for (var row = 0; row < Count; row++)
         {
             var best = TagMath.MaxClassOf(columns.Tags[row], ids);
-            if (best < 0)
+            if (best < 0 || (within is { } plan && !Matches(row, plan)))
             {
                 continue;
             }

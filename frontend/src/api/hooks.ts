@@ -1539,7 +1539,8 @@ export function useTagLevels(name: string | null, subtags: boolean) {
         `/recommendations/tags/levels?name=${encodeURIComponent(name!)}&subtags=${subtags}`,
       ),
     enabled: !!name,
-    staleTime: 60 * 60 * 1000,
+    // A null answer means the index is still building; ask again next time rather than for an hour.
+    staleTime: (query) => (query.state.data?.counts ? 60 * 60 * 1000 : 0),
   })
 }
 

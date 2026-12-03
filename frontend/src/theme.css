@@ -8549,6 +8549,10 @@ button.site-chip:hover {
   flex-shrink: 0;
   color: var(--ok);
 }
+.term-result-exclude {
+  flex-shrink: 0;
+  color: var(--danger);
+}
 .term-results-empty {
   padding: 10px 12px;
   color: var(--ink-3);
@@ -8629,8 +8633,13 @@ button.site-chip:hover {
 }
 .tag-browser-crumb[data-link] {
   flex-shrink: 1;
+  min-width: 2.5em;
   color: var(--ink-3);
   font-weight: var(--fw-regular);
+}
+.tag-browser-crumb[aria-current] {
+  flex-shrink: 0;
+  max-width: 60%;
 }
 .tag-browser-crumb[data-link]:hover {
   color: var(--ink-hi);

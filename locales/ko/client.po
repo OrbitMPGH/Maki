@@ -7171,11 +7171,13 @@ msgstr "라이브러리 탐색"
 msgid "Browse tags"
 msgstr "태그 둘러보기"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to exclude"
 msgstr "제외할 태그 둘러보기"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to include"
@@ -11836,15 +11838,14 @@ msgstr "뛰어남"
 msgid "Exclude"
 msgstr "제외"
 
-#. placeholder {0}: result.label
-#: src/components/CatalogueRules.tsx
-msgid "Exclude {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Exclude {label}"
 msgstr "{label} 제외"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude {match}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -14253,9 +14254,8 @@ msgstr "가져오는 중…"
 msgid "Imports can be undone for 30 days."
 msgstr "가져오기는 30일 동안 되돌릴 수 있습니다."
 
-#. placeholder {0}: current!.name
 #: src/components/TagBrowserModal.tsx
-msgid "In {0}"
+msgid "In {groupName}"
 msgstr ""
 
 #. On the New tab of Settings: links to the tab where this card normally lives.
@@ -14355,15 +14355,14 @@ msgstr "부수적"
 msgid "Include"
 msgstr "포함"
 
-#. placeholder {0}: result.label
-#: src/components/CatalogueRules.tsx
-msgid "Include {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Include {label}"
 msgstr "{label} 포함"
+
+#: src/components/CatalogueRules.tsx
+msgid "Include {match}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 msgid "Include instead"
@@ -20469,11 +20468,6 @@ msgstr "OPDS 카탈로그"
 msgid "Open"
 msgstr "열기"
 
-#. placeholder {0}: row.label
-#: src/components/TagBrowserModal.tsx
-msgid "Open {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Open {label}"
@@ -23369,11 +23363,6 @@ msgstr "삭제 대기 중"
 msgid "Remove"
 msgstr "제거"
 
-#. placeholder {0}: term.name
-#: src/components/TagBrowserModal.tsx
-msgid "Remove {0}"
-msgstr ""
-
 #. placeholder {0}: repository.name
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -23410,6 +23399,10 @@ msgstr "{name} 제거"
 #, fuzzy
 msgid "Remove {name} from the preferred groups"
 msgstr "우선 그룹에서 {name} 제거"
+
+#: src/components/TagBrowserModal.tsx
+msgid "Remove {pickName}"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -32378,6 +32371,10 @@ msgstr "시리즈를 고르지 않으면 라이브러리 전체를 씁니다."
 #, fuzzy
 msgid "With no target, torrents stay in the client after import."
 msgstr "목표가 없으면 가져온 뒤에도 토렌트가 클라이언트에 남습니다."
+
+#: src/components/CatalogueFilterBar.tsx
+msgid "with subtags"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

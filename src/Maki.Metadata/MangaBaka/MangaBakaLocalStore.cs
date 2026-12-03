@@ -637,7 +637,7 @@ public class MangaBakaLocalStore(
         return hidden;
     }
 
-    private static bool MatchesByName(
+    internal static bool MatchesByName(
         CatalogueTerm term, IReadOnlyList<string> genres, List<SeriesEmbeddingIndexer.ParsedTag> tags)
     {
         if (term.Kind == CatalogueRules.Genre)

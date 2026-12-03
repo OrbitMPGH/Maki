@@ -7171,11 +7171,13 @@ msgstr "Przeglądaj bibliotekę"
 msgid "Browse tags"
 msgstr "Przeglądaj tagi"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to exclude"
 msgstr "Przeglądaj tagi do wykluczenia"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to include"
@@ -11836,15 +11838,14 @@ msgstr "Wyjątkowe"
 msgid "Exclude"
 msgstr "Wyklucz"
 
-#. placeholder {0}: result.label
-#: src/components/CatalogueRules.tsx
-msgid "Exclude {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Exclude {label}"
 msgstr "Wyklucz {label}"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude {match}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -14252,9 +14253,8 @@ msgstr "Importowanie…"
 msgid "Imports can be undone for 30 days."
 msgstr "Importy można cofnąć przez 30 dni."
 
-#. placeholder {0}: current!.name
 #: src/components/TagBrowserModal.tsx
-msgid "In {0}"
+msgid "In {groupName}"
 msgstr ""
 
 #. On the New tab of Settings: links to the tab where this card normally lives.
@@ -14354,15 +14354,14 @@ msgstr "Poboczny"
 msgid "Include"
 msgstr "Uwzględnij"
 
-#. placeholder {0}: result.label
-#: src/components/CatalogueRules.tsx
-msgid "Include {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Include {label}"
 msgstr "Uwzględnij {label}"
+
+#: src/components/CatalogueRules.tsx
+msgid "Include {match}"
+msgstr ""
 
 #: src/components/CatalogueRules.tsx
 msgid "Include instead"
@@ -20468,11 +20467,6 @@ msgstr "Katalog OPDS"
 msgid "Open"
 msgstr "Otwórz"
 
-#. placeholder {0}: row.label
-#: src/components/TagBrowserModal.tsx
-msgid "Open {0}"
-msgstr ""
-
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Open {label}"
@@ -23368,11 +23362,6 @@ msgstr "Usunięcie oczekuje"
 msgid "Remove"
 msgstr "Usuń"
 
-#. placeholder {0}: term.name
-#: src/components/TagBrowserModal.tsx
-msgid "Remove {0}"
-msgstr ""
-
 #. placeholder {0}: repository.name
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -23409,6 +23398,10 @@ msgstr "Usuń {name}"
 #, fuzzy
 msgid "Remove {name} from the preferred groups"
 msgstr "Usuń {name} z preferowanych grup"
+
+#: src/components/TagBrowserModal.tsx
+msgid "Remove {pickName}"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -32377,6 +32370,10 @@ msgstr "Jeśli nie wybrano serii, używana jest cała biblioteka."
 #, fuzzy
 msgid "With no target, torrents stay in the client after import."
 msgstr "Bez celu torrenty zostają w kliencie po imporcie."
+
+#: src/components/CatalogueFilterBar.tsx
+msgid "with subtags"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy

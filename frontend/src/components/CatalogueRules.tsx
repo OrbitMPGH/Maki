@@ -15,6 +15,7 @@ import {
   Button,
   Group,
   Loader,
+  Menu,
   SegmentedControl,
   Select,
   Stack,
@@ -204,7 +205,7 @@ function withLevel(term: CatalogueTerm, level: TermLevel): CatalogueTerm {
   return level === 'any' ? rest : { ...rest, level }
 }
 
-function useLevelLabels(): Record<TermLevel, string> {
+export function useLevelLabels(): Record<TermLevel, string> {
   const { t } = useLingui()
   return {
     any: t({ message: 'Any', context: 'tag strength' }),
@@ -230,6 +231,9 @@ type TermGroup = 'in' | 'out' | number
 
 const termKey = (group: TermGroup, name: string) => `${group}:${name.toLowerCase()}`
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+/** `list` minus any tag also in `taken`: a tag sits in Include or Exclude, never both. */
+const without = (list: CatalogueTerm[], taken: CatalogueTerm[]) =>
+  list.filter((term) => !(term.kind === 'tag' && taken.some((t) => t.kind === 'tag' && sameName(t.name, term.name))))
 
 /**
  * The open tag page, if any. Opening one moves focus to its back header; going back returns it to
@@ -253,9 +257,12 @@ function useTermPage(nested: boolean) {
     if (key) {
       backRef.current?.focus({ preventScroll: true })
     } else if (from.current) {
-      containerRef.current
-        ?.querySelector<HTMLElement>(`[data-term-open="${CSS.escape(from.current)}"]`)
-        ?.focus({ preventScroll: true })
+      const root = containerRef.current
+      // The row may be gone (removed or hidden from its page); the search field is the next stop.
+      const target =
+        root?.querySelector<HTMLElement>(`[data-term-open="${CSS.escape(from.current)}"]`) ??
+        root?.querySelector<HTMLElement>('.term-search input')
+      target?.focus({ preventScroll: true })
     }
   }, [key])
 
@@ -360,7 +367,9 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
             ? () => {
                 const moved = withTerms(group, terms.filter((term) => term !== openTerm))
                 const target = flipTo === 'in' ? 'tagsIn' : 'tagsOut'
-                setState({ ...moved, [target]: [...moved[target], openTerm] })
+                // The other list may already hold the tag at another level; the moved one replaces it.
+                const others = moved[target].filter((term) => !(term.kind === 'tag' && sameName(term.name, openTerm.name)))
+                setState({ ...moved, [target]: [...others, openTerm] })
                 page.move(flipTo)
               }
             : undefined
@@ -512,7 +521,18 @@ function SimpleTerms({
                 : { ...state, tagsIn: [...state.tagsIn, term] },
             )
           }
-          browse={{ tone: 'include', value: state.tagsIn, onChange: (tagsIn) => setState({ ...state, tagsIn }) }}
+          browse={[
+            {
+              tone: 'include',
+              value: state.tagsIn,
+              onChange: (tagsIn) => setState({ ...state, tagsIn, tagsOut: without(state.tagsOut, tagsIn) }),
+            },
+            {
+              tone: 'exclude',
+              value: state.tagsOut,
+              onChange: (tagsOut) => setState({ ...state, tagsOut, tagsIn: without(state.tagsIn, tagsOut) }),
+            },
+          ]}
         />
       </div>
       {state.tagsIn.length > 0 && (
@@ -686,8 +706,9 @@ export function TermPicker({
         kinds={kinds}
         value={value}
         placeholder={placeholder}
+        tone={tone}
         onPick={(term) => onChange([...value, term])}
-        browse={{ tone, value, onChange }}
+        browse={[{ tone, value, onChange }]}
       />
       {value.length > 0 && (
         <TermRows
@@ -745,10 +766,17 @@ interface SearchResult {
  * floats over the rows. Enter takes the first match, Shift+Enter excludes it; the arrow keys walk
  * the list.
  */
+interface BrowseTarget {
+  tone: 'include' | 'exclude'
+  value: CatalogueTerm[]
+  onChange: (terms: CatalogueTerm[]) => void
+}
+
 function TermSearch({
   kinds,
   value,
   onPick,
+  tone = 'include',
   allowExclude = false,
   placeholder,
   browse,
@@ -757,14 +785,18 @@ function TermSearch({
   /** Every term already picked, which the matches leave out. */
   value: CatalogueTerm[]
   onPick: (term: CatalogueTerm, tone: 'include' | 'exclude') => void
+  /** What picking a match does; `allowExclude` adds an exclude button beside an include. */
+  tone?: 'include' | 'exclude'
   allowExclude?: boolean
   placeholder?: string
-  browse: { tone: 'include' | 'exclude'; value: CatalogueTerm[]; onChange: (terms: CatalogueTerm[]) => void }
+  /** The lists the tree browser can add to; with two, its button asks which. */
+  browse: BrowseTarget[]
 }) {
   const { t } = useLingui()
   const fieldName = kinds.includes('genre') ? t`Search genres and tags` : t`Search tags`
   const [search, setSearch] = useState('')
-  const [browsing, setBrowsing] = useState(false)
+  const [browsing, setBrowsing] = useState<BrowseTarget['tone'] | null>(null)
+  const browseTarget = browse.find((b) => b.tone === browsing) ?? browse[0]
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const { data: tagOptions, isLoading } = useRecommendationTags()
@@ -819,30 +851,52 @@ function TermSearch({
         value={search}
         aria-label={fieldName}
         placeholder={placeholder ?? fieldName}
+        // While there is text, Escape clears it; a modal around the panel must not close on it.
+        data-mantine-stop-propagation={search ? 'true' : undefined}
         leftSection={<IconSearch size={16} aria-hidden />}
         rightSectionPointerEvents="all"
         rightSection={
-          canBrowse ? (
+          !canBrowse ? undefined : browse.length > 1 ? (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon variant="subtle" color="var(--neutral)" aria-label={t`Browse tags`}>
+                  <IconListTree size={16} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {browse.map((b) => (
+                  <Menu.Item
+                    key={b.tone}
+                    leftSection={b.tone === 'include' ? <IconPlus size={16} /> : <IconMinus size={16} />}
+                    onClick={() => setBrowsing(b.tone)}
+                  >
+                    {b.tone === 'include' ? t`Browse tags to include` : t`Browse tags to exclude`}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
+          ) : (
             <Tooltip label={t`Browse tags`} withArrow openDelay={300}>
               <ActionIcon
                 variant="subtle"
                 color="var(--neutral)"
                 aria-label={t`Browse tags`}
-                onClick={() => setBrowsing(true)}
+                onClick={() => setBrowsing(browse[0].tone)}
               >
                 <IconListTree size={16} />
               </ActionIcon>
             </Tooltip>
-          ) : undefined
+          )
         }
         onChange={(e) => setSearch(e.currentTarget.value)}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
           if (e.key === 'ArrowDown' && results.length > 0) {
             e.preventDefault()
             step(-1, 1)
           } else if (e.key === 'Enter' && results.length > 0) {
             e.preventDefault()
-            pick(results[0], allowExclude && e.shiftKey ? 'exclude' : 'include')
+            pick(results[0], allowExclude && e.shiftKey ? 'exclude' : tone)
           } else if (e.key === 'Escape' && search) {
             e.preventDefault()
             setSearch('')
@@ -853,13 +907,15 @@ function TermSearch({
         <div className="term-results">
           {results.length > 0 ? (
             <ul ref={listRef} aria-label={fieldName}>
-              {results.map((result, i) => (
+              {results.map((result, i) => {
+                const match = result.label
+                return (
                 <li key={`${result.term.kind}:${result.term.name}`} className="term-result" data-first={i === 0 || undefined}>
                   <UnstyledButton
                     className="term-result-main"
                     data-term-result=""
-                    aria-label={t`Include ${result.label}`}
-                    onClick={() => pick(result, 'include')}
+                    aria-label={tone === 'exclude' ? t`Exclude ${match}` : t`Include ${match}`}
+                    onClick={() => pick(result, tone)}
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                         e.preventDefault()
@@ -878,21 +934,26 @@ function TermSearch({
                       {result.path && <span className="term-result-path">{result.path}</span>}
                     </span>
                     {result.count != null && <span className="term-result-count">{formatNumber(result.count)}</span>}
-                    <IconPlus size={16} className="term-result-include" aria-hidden />
+                    {tone === 'exclude' ? (
+                      <IconMinus size={16} className="term-result-exclude" aria-hidden />
+                    ) : (
+                      <IconPlus size={16} className="term-result-include" aria-hidden />
+                    )}
                   </UnstyledButton>
                   {allowExclude && (
                     <ActionIcon
                       variant="subtle"
                       color="var(--danger)"
                       tabIndex={-1}
-                      aria-label={t`Exclude ${result.label}`}
+                      aria-label={t`Exclude ${match}`}
                       onClick={() => pick(result, 'exclude')}
                     >
                       <IconMinus size={16} />
                     </ActionIcon>
                   )}
                 </li>
-              ))}
+                )
+              })}
             </ul>
           ) : (
             <div className="term-results-empty">
@@ -909,12 +970,12 @@ function TermSearch({
       )}
       {canBrowse && (
         <TagBrowserModal
-          opened={browsing}
-          onClose={() => setBrowsing(false)}
+          opened={browsing != null}
+          onClose={() => setBrowsing(null)}
           kinds={kinds}
-          tone={browse.tone}
-          value={browse.value}
-          onChange={browse.onChange}
+          tone={browseTarget.tone}
+          value={browseTarget.value}
+          onChange={browseTarget.onChange}
         />
       )}
     </div>
@@ -1136,6 +1197,9 @@ function TagPage({
   return (
     <div
       className="term-page"
+      // A modal around the panel closes on Escape from a window listener; this marks focused
+      // controls so the press goes back a page instead.
+      onFocus={(e) => e.target.setAttribute('data-mantine-stop-propagation', 'true')}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !e.defaultPrevented) {
           e.preventDefault()
@@ -1195,10 +1259,7 @@ function TagPage({
           <UnstyledButton
             className="drill-row term-page-danger"
             disabled={!hideEverywhere.ready || hideEverywhere.isPending}
-            onClick={() => {
-              hideEverywhere.hide({ kind: 'tag', name })
-              onRemove()
-            }}
+            onClick={() => hideEverywhere.hide({ kind: 'tag', name }, onRemove)}
           >
             <IconEyeOff size={16} className="drill-row-icon" aria-hidden />
             <span className="drill-row-label">{t`Hide everywhere on Discover`}</span>
@@ -1224,11 +1285,15 @@ export function useHideEverywhere() {
   return {
     isPending: save.isPending,
     ready: data !== undefined,
-    hide: (term: CatalogueTerm) => {
+    /** `onSaved` runs once the term is on the list, so a failed save leaves the caller's state alone. */
+    hide: (term: CatalogueTerm, onSaved?: () => void) => {
       if (!data) return
       const current = data.terms ?? []
-      if (current.some((c) => c.kind === term.kind && c.name.toLowerCase() === term.name.toLowerCase())) return
-      save.mutate({ terms: [...current, term] })
+      if (current.some((c) => c.kind === term.kind && c.name.toLowerCase() === term.name.toLowerCase())) {
+        onSaved?.()
+        return
+      }
+      save.mutate({ terms: [...current, term] }, { onSuccess: () => onSaved?.() })
     },
   }
 }
