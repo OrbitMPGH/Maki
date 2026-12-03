@@ -364,3 +364,42 @@ export const ShortlistHiddenWhenOwned: Story = {
     await expect(within(dialog).queryByRole('button', { name: 'Shortlist' })).toBeNull()
   },
 }
+
+/** "Where next" closes the body: the mixed row, each card naming where it came from. */
+export const WhereNext: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    const section = await within(dialog).findByRole('region', { name: 'Where next' })
+    await expect(await within(section).findByRole('button', { name: 'Mixed' })).toBeVisible()
+    await waitFor(() => expect(within(section).getAllByText('Reader pick').length).toBeGreaterThan(0))
+    await userEvent.click(await within(section).findByRole('button', { name: /Deeper cuts/ }))
+    await waitFor(() => expect(within(section).queryByText('Reader pick')).toBeNull())
+  },
+}
+
+/** A hop swaps the series in place and starts the trail; Back returns to the first stop. */
+export const HopAndStepBack: Story = {
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    const section = await within(dialog).findByRole('region', { name: 'Where next' })
+    const cards = await within(section).findAllByRole('button', { name: /^View and add/ })
+    await userEvent.click(cards[0])
+    const trail = await within(dialog).findByRole('navigation', { name: 'Trail' })
+    await expect(await within(dialog).findByText(/Readers of The Salt Cartographer recommend this/)).toBeVisible()
+    await userEvent.click(within(trail).getByRole('button', { name: 'Back to The Salt Cartographer' }))
+    await expect(await within(dialog).findByRole('heading', { name: 'The Salt Cartographer' })).toBeVisible()
+  },
+}
+
+/** Opened from the reader's own series page: that series is the trail's first stop. */
+export const FromTheSeriesPage: Story = {
+  args: {
+    item: catalogueItem(2),
+    trailOrigin: { ...catalogueItem(5), providerId: '999001', title: 'My Own Series' },
+  },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    const trail = await within(dialog).findByRole('navigation', { name: 'Trail' })
+    await expect(await within(trail).findByRole('button', { name: 'Back to My Own Series' })).toBeVisible()
+  },
+}

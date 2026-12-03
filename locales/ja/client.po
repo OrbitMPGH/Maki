@@ -1054,6 +1054,10 @@ msgstr "{active, plural, other {アクティビティ、進行中のダウンロ
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, other {フィルター（#件有効）}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
@@ -1529,6 +1533,10 @@ msgstr "{count, plural, other {#件のルール、有効 {active}}}"
 msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, other {#件保存}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# seen} other {# seen}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
@@ -1543,6 +1551,10 @@ msgstr "{count, plural, other {ソースからの更新に失敗しているシ�
 #, fuzzy
 msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, other {#件のシリーズ}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -5694,6 +5706,10 @@ msgstr "各巻の終わりにも尋ねる"
 msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "全体でもブロック中: {inheritedBlocked}"
 
+#: src/components/discover/hopLens.ts
+msgid "Also by {author}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Also delete detached files from disk"
@@ -5708,6 +5724,10 @@ msgstr "ディスク上のファイルも削除"
 #, fuzzy
 msgid "Also delete the downloaded files"
 msgstr "ダウンロードしたファイルも削除"
+
+#: src/components/discover/hopLens.ts
+msgid "Also finished"
+msgstr ""
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -5758,6 +5778,10 @@ msgstr "ファイルも削除"
 #, fuzzy
 msgid "Also remove the files to free {size}"
 msgstr "ファイルも削除して{size}を空ける"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Also seen"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -6590,6 +6614,7 @@ msgstr "AVIF"
 msgid "Avoided"
 msgstr "回避"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
@@ -6623,6 +6648,14 @@ msgstr "候補に復帰"
 #, fuzzy
 msgid "Back to {0}"
 msgstr "{0}に戻る"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {previousTitle}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {title} in your library"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -9877,6 +9910,14 @@ msgstr "辞退したリリース"
 msgid "Deeper"
 msgstr "より深い"
 
+#: src/components/discover/hopLens.ts
+msgid "Deeper cut"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Deeper cuts"
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -11683,6 +11724,10 @@ msgstr "その他すべて"
 msgid "Everything is passing"
 msgstr "すべて通過しています。"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Everything on this trail is already on your shortlist."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Everything saves as you go."
@@ -12996,6 +13041,10 @@ msgstr "そのまま進める"
 #, fuzzy
 msgid "Go back"
 msgstr "戻る"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Go to {title}"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -15481,6 +15530,10 @@ msgstr "ライセンス, 掲載終了, 削除済み, 章の欠落, ソースな�
 msgid "Light"
 msgstr "ライト"
 
+#: src/components/discover/hopLens.ts
+msgid "Like {from}, less known"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -16948,6 +17001,7 @@ msgstr "1巻あたりの欠落許容章数"
 msgid "Missing posters"
 msgstr "不足しているポスター"
 
+#: src/components/discover/WhereNext.tsx
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
 msgid "Mixed"
@@ -17050,6 +17104,10 @@ msgstr "{chapterLbl}のその他の操作"
 msgid "More actions for {title}"
 msgstr "{title}のその他の操作"
 
+#: src/components/discover/hopLens.ts
+msgid "More by {author}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "More download options"
@@ -17074,6 +17132,10 @@ msgstr "{label}のその他"
 #, fuzzy
 msgid "More from these"
 msgstr "これらの作品をさらに"
+
+#: src/components/discover/DiscoverDetailModal.tsx
+msgid "More like {origin}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -22386,6 +22448,10 @@ msgstr "読みやすいフォント, ディスレクシア, 読みやすさ, Atk
 msgid "Reader"
 msgstr "リーダー"
 
+#: src/components/discover/hopLens.ts
+msgid "Reader pick"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -22406,6 +22472,10 @@ msgstr "リーダーのサムネイル"
 #, fuzzy
 msgid "Reader, OPDS, Komga and KOReader"
 msgstr "リーダー、OPDS、Komga、KOReader"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers also finished"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -22432,6 +22502,18 @@ msgstr "あなたと同じ読者もこれを推薦しています"
 #, fuzzy
 msgid "Readers like you finished this"
 msgstr "あなたに似た読者が読了した作品"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} also finished this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} recommend this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers recommend"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -23219,6 +23301,7 @@ msgstr "この端末から{seriesTitle}を削除"
 msgid "Remove {text}"
 msgstr "{text}を削除"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -24703,6 +24786,14 @@ msgstr "白黒と同じ"
 msgid "same author"
 msgstr "同じ著者"
 
+#: src/components/discover/hopLens.ts
+msgid "Same author"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same author as {from}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Same bytes as before"
@@ -24712,6 +24803,14 @@ msgstr "以前と同じバイト列"
 #, fuzzy
 msgid "Same copy as the file on disk"
 msgstr "ディスク上のファイルと同じコピーです"
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel as {from}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26411,10 +26510,15 @@ msgstr ""
 msgid "Shortlist"
 msgstr "ショートリスト"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Shortlist {title}"
 msgstr "{title}をショートリストに追加"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Shortlist trail ({count})"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -27483,6 +27587,7 @@ msgstr "ここから始める"
 msgid "Start now"
 msgstr "今すぐ開始"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
 msgid "Start over"
@@ -27671,6 +27776,14 @@ msgstr "停止"
 msgid "Stop {jobLabel}"
 msgstr "{jobLabel}を停止"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stop} of {total}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stopNumber}: {title}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -27808,6 +27921,10 @@ msgstr "Super"
 #, fuzzy
 msgid "Supernatural"
 msgstr "超自然"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Surprise hop"
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -29531,6 +29648,10 @@ msgstr "1～2分かかり、スナップショットごとに1回だけ実行さ
 msgid "this title only"
 msgstr "このタイトルのみ"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "This trail"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "This upgrade was already reverted"
@@ -30037,6 +30158,10 @@ msgstr "接続済みのトラッカーも更新されます。"
 msgid "Tragedy"
 msgstr "悲劇"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Trail"
+msgstr ""
+
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Translations are machine-made and may be incomplete."
@@ -30352,6 +30477,7 @@ msgstr "リンクに下線, リンク, 下線"
 msgid "Underscore (_)"
 msgstr "アンダースコア（_）"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/discover/shortlistActions.tsx
 #: src/components/DiscoverPresets.tsx
@@ -31893,6 +32019,12 @@ msgstr "どこで読みますか?"
 msgid "Where it appears"
 msgstr "表示される場所"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/WhereNext.tsx
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Where next"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Where should pages be upscaled?"
@@ -31902,6 +32034,10 @@ msgstr "ページの拡大処理はどこで行いますか？"
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
 msgstr "ディスク上のファイルの取得元。リンクがなくなった後も残る場合があります"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Where the picks come from"
+msgstr ""
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy

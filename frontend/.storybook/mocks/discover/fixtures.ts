@@ -1,3 +1,4 @@
+import type { HopLens, RabbitHole } from '../../../src/api/rabbitHole'
 import { READER_COHORT_FEED } from '../../../src/api/hooks'
 import type {
   BehaviourSeries,
@@ -977,3 +978,31 @@ export const creatorWorks = (): RecommendationItem[] => [
 ]
 
 export { SEEDS as seedTitles }
+
+/**
+ * "Where next" for one series: each lane takes catalogue items in turn, skipping the series itself
+ * and anything named as visited, and the mixed row draws one from each lane.
+ */
+export function rabbitHoleFor(id: string, visited: readonly string[] = []): RabbitHole {
+  const skip = new Set([id, ...visited])
+  const pool = Array.from({ length: 24 }, (_, n) => catalogueItem(n)).filter(
+    (item, i, all) => !skip.has(item.providerId) && all.findIndex((o) => o.providerId === item.providerId) === i,
+  )
+  const lanes: HopLens[] = ['feel', 'votes', 'finished', 'deeper', 'author']
+  const laneItems = lanes.map((lens, l) => ({
+    lens,
+    items: pool
+      .filter((_, i) => (i + l) % 2 === 0)
+      .slice(0, 6)
+      .map((item) => ({ ...item, matchedGenres: [], matchedTags: item.matchedTags.slice(0, 1) })),
+  }))
+  const order: HopLens[] = ['votes', 'feel', 'finished', 'feel', 'deeper', 'votes', 'author']
+  const used = new Set<string>()
+  const mixed = order.flatMap((lens) => {
+    const item = laneItems.find((l) => l.lens === lens)?.items.find((i) => !used.has(i.providerId))
+    if (!item) return []
+    used.add(item.providerId)
+    return [{ lens, item }]
+  })
+  return { lanes: laneItems.filter((l) => l.items.length > 0), mixed, author: 'Mio Tachibana' }
+}

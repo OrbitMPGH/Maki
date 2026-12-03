@@ -73,7 +73,7 @@ public class ShortlistService(
 
     private static readonly HashSet<string> PlainSources = new(StringComparer.Ordinal)
     {
-        "search", "catalogue", "creator", "series", "anime", FromImportList, FromOther,
+        "search", "catalogue", "creator", "series", "anime", "wherenext", FromImportList, FromOther,
     };
 
     private sealed record Visible(ShortlistEntry Entry, long CanonicalId, MangaBakaShortlistRow Row)

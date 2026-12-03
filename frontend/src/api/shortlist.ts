@@ -18,6 +18,7 @@ export const SEARCH_SOURCE: ShortlistSource = { savedFrom: 'search' }
 export const CATALOGUE_SOURCE: ShortlistSource = { savedFrom: 'catalogue' }
 export const SERIES_SOURCE: ShortlistSource = { savedFrom: 'series' }
 export const ANIME_SOURCE: ShortlistSource = { savedFrom: 'anime' }
+export const WHERE_NEXT_SOURCE: ShortlistSource = { savedFrom: 'wherenext' }
 
 const SECTION_SOURCES = new Map<string, ShortlistSource>(
   DISCOVER_SECTIONS.map((key) => [key, { savedFrom: `rail:${key}` }]),
@@ -173,6 +174,44 @@ export function useSaveToShortlist() {
       return { wasSaved }
     },
     onError: (_error, { id }, context) => patchIds(client, id, context?.wasSaved ?? false),
+    onSettled: () => invalidateShortlist(client),
+  })
+}
+
+/**
+ * Saves several titles in one go (the trail's "Shortlist trail") and resolves to the ids that were
+ * new, which is what an Undo removes again. One refetch at the end rather than one per title.
+ */
+export function useSaveManyToShortlist() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ ids, source }: { ids: number[]; source: ShortlistSource }) => {
+      const saved = client.getQueryData<ShortlistIdsResponse>(IDS_KEY)?.ids ?? []
+      const added: number[] = []
+      for (const id of ids.filter((x) => !saved.includes(x))) {
+        await api<void>(`/shortlist/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ savedFrom: source.savedFrom, savedFromDetail: source.savedFromDetail ?? undefined }),
+        })
+        patchIds(client, id, true)
+        added.push(id)
+      }
+      return added
+    },
+    onSettled: () => invalidateShortlist(client),
+  })
+}
+
+/** Removes several titles, for undoing {@link useSaveManyToShortlist}. */
+export function useRemoveManyFromShortlist() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: number[]) => {
+      for (const id of ids) {
+        await api<RemovedShortlistEntry | undefined>(`/shortlist/${id}`, { method: 'DELETE' })
+        patchIds(client, id, false)
+      }
+    },
     onSettled: () => invalidateShortlist(client),
   })
 }

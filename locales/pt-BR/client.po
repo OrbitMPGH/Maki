@@ -1054,6 +1054,10 @@ msgstr "{active, plural, one {Atividade, # download em andamento} many {Atividad
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, one {Filtros, # ativo} many {Filtros, # ativos} other {Filtros, # ativos}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
@@ -1529,6 +1533,10 @@ msgstr "{count, plural, one {# regra, {active} ativa} many {# regras, {active} a
 msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, one {# salvo} many {# salvos} other {# salvos}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# seen} other {# seen}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
@@ -1543,6 +1551,10 @@ msgstr "{count, plural, one {# série está falhando ao atualizar a partir da fo
 #, fuzzy
 msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, one {# série correspondente} many {# séries correspondentes} other {# séries correspondentes}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -5693,6 +5705,10 @@ msgstr "Perguntar também ao fim de cada volume"
 msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "Também bloqueado em todos os lugares: {inheritedBlocked}"
 
+#: src/components/discover/hopLens.ts
+msgid "Also by {author}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Also delete detached files from disk"
@@ -5707,6 +5723,10 @@ msgstr "Excluir também arquivos do disco"
 #, fuzzy
 msgid "Also delete the downloaded files"
 msgstr "Excluir também os arquivos baixados"
+
+#: src/components/discover/hopLens.ts
+msgid "Also finished"
+msgstr ""
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -5757,6 +5777,10 @@ msgstr "Remover também os arquivos"
 #, fuzzy
 msgid "Also remove the files to free {size}"
 msgstr "Remover também os arquivos para liberar {size}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Also seen"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -6589,6 +6613,7 @@ msgstr "AVIF"
 msgid "Avoided"
 msgstr "Evitado"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
@@ -6622,6 +6647,14 @@ msgstr "de volta à disputa"
 #, fuzzy
 msgid "Back to {0}"
 msgstr "Voltar para {0}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {previousTitle}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {title} in your library"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -9876,6 +9909,14 @@ msgstr "Lançamentos recusados"
 msgid "Deeper"
 msgstr "Mais fundo"
 
+#: src/components/discover/hopLens.ts
+msgid "Deeper cut"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Deeper cuts"
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -11682,6 +11723,10 @@ msgstr "Todo o resto"
 msgid "Everything is passing"
 msgstr "Tudo aprovado"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Everything on this trail is already on your shortlist."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Everything saves as you go."
@@ -12995,6 +13040,10 @@ msgstr "Continuar mesmo assim"
 #, fuzzy
 msgid "Go back"
 msgstr "Voltar"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Go to {title}"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -15479,6 +15528,10 @@ msgstr "licenciado, removido do catálogo, retirado do ar, capítulos ausentes, 
 msgid "Light"
 msgstr "Claro"
 
+#: src/components/discover/hopLens.ts
+msgid "Like {from}, less known"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -16946,6 +16999,7 @@ msgstr "Capítulos faltando permitidos por volume"
 msgid "Missing posters"
 msgstr "Pôsteres ausentes"
 
+#: src/components/discover/WhereNext.tsx
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
 msgid "Mixed"
@@ -17048,6 +17102,10 @@ msgstr "Mais ações para {chapterLbl}"
 msgid "More actions for {title}"
 msgstr "Mais ações para {title}"
 
+#: src/components/discover/hopLens.ts
+msgid "More by {author}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "More download options"
@@ -17072,6 +17130,10 @@ msgstr "Mais de {label}"
 #, fuzzy
 msgid "More from these"
 msgstr "Mais destes"
+
+#: src/components/discover/DiscoverDetailModal.tsx
+msgid "More like {origin}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -22384,6 +22446,10 @@ msgstr "fonte legível, dislexia, legível, atkinson hyperlegible, tipografia, f
 msgid "Reader"
 msgstr "Leitor"
 
+#: src/components/discover/hopLens.ts
+msgid "Reader pick"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -22404,6 +22470,10 @@ msgstr "Miniaturas do leitor"
 #, fuzzy
 msgid "Reader, OPDS, Komga and KOReader"
 msgstr "Leitor, OPDS, Komga e KOReader"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers also finished"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -22430,6 +22500,18 @@ msgstr "Leitores como você também recomendaram isto"
 #, fuzzy
 msgid "Readers like you finished this"
 msgstr "Leitores como você concluíram isto"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} also finished this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} recommend this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers recommend"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -23217,6 +23299,7 @@ msgstr "Remover {seriesTitle} deste dispositivo"
 msgid "Remove {text}"
 msgstr "Remover {text}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -24701,6 +24784,14 @@ msgstr "Igual ao preto e branco"
 msgid "same author"
 msgstr "mesmo autor"
 
+#: src/components/discover/hopLens.ts
+msgid "Same author"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same author as {from}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Same bytes as before"
@@ -24710,6 +24801,14 @@ msgstr "Mesmos bytes de antes"
 #, fuzzy
 msgid "Same copy as the file on disk"
 msgstr "Mesma cópia do arquivo no disco"
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel as {from}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26409,10 +26508,15 @@ msgstr ""
 msgid "Shortlist"
 msgstr "Lista de interesse"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Shortlist {title}"
 msgstr "Lista de interesse: {title}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Shortlist trail ({count})"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -27481,6 +27585,7 @@ msgstr "Comece aqui"
 msgid "Start now"
 msgstr "Iniciar agora"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
 msgid "Start over"
@@ -27669,6 +27774,14 @@ msgstr "Parar"
 msgid "Stop {jobLabel}"
 msgstr "Parar {jobLabel}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stop} of {total}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stopNumber}: {title}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -27806,6 +27919,10 @@ msgstr "Super"
 #, fuzzy
 msgid "Supernatural"
 msgstr "Sobrenatural"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Surprise hop"
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -29529,6 +29646,10 @@ msgstr "Isto leva um ou dois minutos e só acontece uma vez por snapshot."
 msgid "this title only"
 msgstr "somente este título"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "This trail"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "This upgrade was already reverted"
@@ -30035,6 +30156,10 @@ msgstr "Os trackers que você conectou também são atualizados."
 msgid "Tragedy"
 msgstr "Tragédia"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Trail"
+msgstr ""
+
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Translations are machine-made and may be incomplete."
@@ -30350,6 +30475,7 @@ msgstr "sublinhar links, links, sublinhado"
 msgid "Underscore (_)"
 msgstr "Sublinhado (_)"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/discover/shortlistActions.tsx
 #: src/components/DiscoverPresets.tsx
@@ -31891,6 +32017,12 @@ msgstr "Onde você lê?"
 msgid "Where it appears"
 msgstr "Onde aparece"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/WhereNext.tsx
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Where next"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Where should pages be upscaled?"
@@ -31900,6 +32032,10 @@ msgstr "Onde as páginas devem ser ampliadas?"
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
 msgstr "De onde vieram os arquivos do disco, o que pode sobreviver ao vínculo"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Where the picks come from"
+msgstr ""
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy

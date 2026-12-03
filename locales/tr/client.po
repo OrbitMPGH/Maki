@@ -1054,6 +1054,10 @@ msgstr "{active, plural, one {Etkinlik, # indirme sürüyor} other {Etkinlik, # 
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, one {Filtreler, # etkin} other {Filtreler, # etkin}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
@@ -1529,6 +1533,10 @@ msgstr "{count, plural, one {# kural, {active} açık} other {# kural, {active} 
 msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, one {# kaydedildi} other {# kaydedildi}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# seen} other {# seen}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
@@ -1543,6 +1551,10 @@ msgstr "{count, plural, one {# serinin kaynağından yenilenmesi başarısız ol
 #, fuzzy
 msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, one {# seri eşleşmesi} other {# seri eşleşmesi}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -5694,6 +5706,10 @@ msgstr "Her cildin sonunda da sor"
 msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "Ayrıca her yerde engelli: {inheritedBlocked}"
 
+#: src/components/discover/hopLens.ts
+msgid "Also by {author}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Also delete detached files from disk"
@@ -5708,6 +5724,10 @@ msgstr "Diskteki dosyaları da sil"
 #, fuzzy
 msgid "Also delete the downloaded files"
 msgstr "İndirilen dosyaları da sil"
+
+#: src/components/discover/hopLens.ts
+msgid "Also finished"
+msgstr ""
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -5758,6 +5778,10 @@ msgstr "Dosyaları da kaldır"
 #, fuzzy
 msgid "Also remove the files to free {size}"
 msgstr "{size} yer açmak için dosyaları da kaldır"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Also seen"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -6590,6 +6614,7 @@ msgstr "AVIF"
 msgid "Avoided"
 msgstr "Kaçınıldı"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
@@ -6623,6 +6648,14 @@ msgstr "yeniden adaylar arasında"
 #, fuzzy
 msgid "Back to {0}"
 msgstr "{0} konumuna dön"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {previousTitle}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {title} in your library"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -9877,6 +9910,14 @@ msgstr "Reddedilen sürümler"
 msgid "Deeper"
 msgstr "Daha derin"
 
+#: src/components/discover/hopLens.ts
+msgid "Deeper cut"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Deeper cuts"
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -11683,6 +11724,10 @@ msgstr "Diğer her şey"
 msgid "Everything is passing"
 msgstr "Her şey başarılı"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Everything on this trail is already on your shortlist."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Everything saves as you go."
@@ -12996,6 +13041,10 @@ msgstr "Yine de devam et"
 #, fuzzy
 msgid "Go back"
 msgstr "Geri dön"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Go to {title}"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -15481,6 +15530,10 @@ msgstr "lisanslı, listeden kaldırıldı, yayından kaldırıldı, eksik bölü
 msgid "Light"
 msgstr "Açık"
 
+#: src/components/discover/hopLens.ts
+msgid "Like {from}, less known"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -16948,6 +17001,7 @@ msgstr "Cilt başına izin verilen eksik bölüm"
 msgid "Missing posters"
 msgstr "Eksik posterler"
 
+#: src/components/discover/WhereNext.tsx
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
 msgid "Mixed"
@@ -17050,6 +17104,10 @@ msgstr "{chapterLbl} için diğer işlemler"
 msgid "More actions for {title}"
 msgstr "{title} için daha fazla işlem"
 
+#: src/components/discover/hopLens.ts
+msgid "More by {author}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "More download options"
@@ -17074,6 +17132,10 @@ msgstr "{label} için daha fazla"
 #, fuzzy
 msgid "More from these"
 msgstr "Bunlardan daha fazlası"
+
+#: src/components/discover/DiscoverDetailModal.tsx
+msgid "More like {origin}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -22386,6 +22448,10 @@ msgstr "okunabilir yazı tipi, disleksi, okunaklı, atkinson hyperlegible, yazı
 msgid "Reader"
 msgstr "Okuyucu"
 
+#: src/components/discover/hopLens.ts
+msgid "Reader pick"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -22406,6 +22472,10 @@ msgstr "Okuyucu küçük resimleri"
 #, fuzzy
 msgid "Reader, OPDS, Komga and KOReader"
 msgstr "Okuyucu, OPDS, Komga ve KOReader"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers also finished"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -22432,6 +22502,18 @@ msgstr "Sizin gibi okuyucular bunu da önerdi"
 #, fuzzy
 msgid "Readers like you finished this"
 msgstr "Sizin gibi okuyucular bunu bitirdi"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} also finished this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} recommend this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers recommend"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -23219,6 +23301,7 @@ msgstr "{seriesTitle} bu cihazdan kaldır"
 msgid "Remove {text}"
 msgstr "{text} kaldır"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -24703,6 +24786,14 @@ msgstr "Siyah beyazla aynı"
 msgid "same author"
 msgstr "aynı yazar"
 
+#: src/components/discover/hopLens.ts
+msgid "Same author"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same author as {from}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Same bytes as before"
@@ -24712,6 +24803,14 @@ msgstr "Öncekiyle aynı baytlar"
 #, fuzzy
 msgid "Same copy as the file on disk"
 msgstr "Diskteki dosyayla aynı kopya"
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel as {from}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26411,10 +26510,15 @@ msgstr ""
 msgid "Shortlist"
 msgstr "Kısa liste"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Shortlist {title}"
 msgstr "{title} kısa listeye ekle"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Shortlist trail ({count})"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -27483,6 +27587,7 @@ msgstr "Buradan başla"
 msgid "Start now"
 msgstr "Şimdi başlat"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
 msgid "Start over"
@@ -27671,6 +27776,14 @@ msgstr "Durdur"
 msgid "Stop {jobLabel}"
 msgstr "{jobLabel} durdur"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stop} of {total}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stopNumber}: {title}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -27808,6 +27921,10 @@ msgstr "Super"
 #, fuzzy
 msgid "Supernatural"
 msgstr "Doğaüstü"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Surprise hop"
+msgstr ""
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -29531,6 +29648,10 @@ msgstr "Bu bir iki dakika sürer ve her anlık görüntü için yalnızca bir ke
 msgid "this title only"
 msgstr "yalnızca bu başlık"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "This trail"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "This upgrade was already reverted"
@@ -30037,6 +30158,10 @@ msgstr "Bağladığınız takipçiler de güncellenir."
 msgid "Tragedy"
 msgstr "Trajedi"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Trail"
+msgstr ""
+
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Translations are machine-made and may be incomplete."
@@ -30352,6 +30477,7 @@ msgstr "bağlantıların altı çizili, bağlantılar, altı çizili"
 msgid "Underscore (_)"
 msgstr "Alt çizgi (_)"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/discover/shortlistActions.tsx
 #: src/components/DiscoverPresets.tsx
@@ -31893,6 +32019,12 @@ msgstr "Nerede okuyorsunuz?"
 msgid "Where it appears"
 msgstr "Nerede görünür"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/WhereNext.tsx
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Where next"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Where should pages be upscaled?"
@@ -31902,6 +32034,10 @@ msgstr "Sayfalar nerede büyütülsün?"
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
 msgstr "Diskteki dosyaların nereden geldiği, bu bağlantıdan daha uzun ömürlü olabilir"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Where the picks come from"
+msgstr ""
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
