@@ -525,7 +525,10 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
                     // moved it after the keep set was read. Its entry is saved before the move, so
                     // asking again now cannot miss it. Asked by the name's random tag rather than
                     // the whole path, which a filesystem may hand back in another Unicode form.
-                    if (!inBin || !await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct))
+                    var named = inBin
+                        ? await RecycleBin.TaggedAsync(db, Path.GetFileName(full), ct)
+                        : await NamedByHistoryAsync(Path.GetFileName(full), ct) || UpgradeTrash.IsSwapping(full);
+                    if (!named)
                     {
                         File.Delete(file);
                         purged++;
@@ -557,6 +560,21 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         }
 
         return purged;
+    }
+
+    /// <summary>
+    /// Whether a history row names a trash file of this name now. A swap that committed after the keep set was read
+    /// and could not stamp its hardlinked copy would otherwise lose it. Asked by name in both Unicode forms, since the
+    /// filesystem may hand the name back in another one; a name shared across series only keeps more.
+    /// </summary>
+    private async Task<bool> NamedByHistoryAsync(string name, CancellationToken ct)
+    {
+        var composed = "/" + name.Normalize(System.Text.NormalizationForm.FormC);
+        var decomposed = "/" + name.Normalize(System.Text.NormalizationForm.FormD);
+        return await db.UpgradeHistory.IgnoreQueryFilters().AnyAsync(h => h.TrashPath != null &&
+                   (h.TrashPath.EndsWith(composed) || h.TrashPath.EndsWith(decomposed)), ct) ||
+               await db.PageConversionHistory.IgnoreQueryFilters().AnyAsync(h => h.TrashPath != null &&
+                   (h.TrashPath.EndsWith(composed) || h.TrashPath.EndsWith(decomposed)), ct);
     }
 
     /// <summary>Deletes bin entries older than <paramref name="cutoff"/>: the file first, the entry only once it is gone.</summary>
