@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { adaptiveDebug } from './adaptiveDebug'
 
 /**
@@ -6,6 +7,7 @@ import { adaptiveDebug } from './adaptiveDebug'
  * Enabled with `localStorage['maki-adaptive-debug'] = '1'` or `?debugScroll=1`.
  */
 export default function AdaptiveDebugHud() {
+  const { t } = useLingui()
   const state = useSyncExternalStore(adaptiveDebug.subscribe, adaptiveDebug.getSnapshot, adaptiveDebug.getSnapshot)
   const [copied, setCopied] = useState(false)
 
@@ -72,15 +74,26 @@ export default function AdaptiveDebugHud() {
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <span>
-          Scroll debug · {state.turns.length} turns
-          {state.debouncedCount > 0 ? ` · ${state.debouncedCount} debounced` : ''}
-          {state.flaggedCount > 0 ? ` · ${state.flaggedCount} flagged` : ''}
+          <Plural value={state.turns.length} one="Scroll debug · # turn" other="Scroll debug · # turns" />
+          {state.debouncedCount > 0 && (
+            <>
+              {' · '}
+              <Plural value={state.debouncedCount} one="# debounced" other="# debounced" />
+            </>
+          )}
+          {state.flaggedCount > 0 && (
+            <>
+              {' · '}
+              <Plural value={state.flaggedCount} one="# flagged" other="# flagged" />
+            </>
+          )}
         </span>
         <button
           type="button"
           onClick={() => adaptiveDebug.setEnabled(false)}
           style={btnStyle}
-          title="Hide debug overlay"
+          title={t`Hide debug overlay`}
+          aria-label={t`Hide debug overlay`}
         >
           ×
         </button>
@@ -100,9 +113,9 @@ export default function AdaptiveDebugHud() {
             handleMarkAndCopy()
           }}
           style={primaryBtnStyle}
-          title="Shortcut: Alt+Shift+D"
+          title={t`Shortcut: Alt+Shift+D`}
         >
-          {copied ? 'Copied log' : 'Flag skip + Copy'}
+          {copied ? <Trans>Copied log</Trans> : <Trans>Flag skip and copy</Trans>}
         </button>
         <button
           type="button"
@@ -112,7 +125,7 @@ export default function AdaptiveDebugHud() {
           }}
           style={btnStyle}
         >
-          Download JSON
+          <Trans>Download JSON</Trans>
         </button>
         <button
           type="button"
@@ -122,7 +135,7 @@ export default function AdaptiveDebugHud() {
           }}
           style={btnStyle}
         >
-          Clear
+          <Trans>Clear</Trans>
         </button>
       </div>
     </div>
