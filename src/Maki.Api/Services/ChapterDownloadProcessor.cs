@@ -1041,6 +1041,7 @@ public class ChapterDownloadProcessor(
 
         // The swap is done; from here on nothing may stop the rows describing it from being written.
         var now = DateTime.UtcNow;
+        var currentBefore = db.Entry(current).CurrentValues.Clone();
         current.Tier = tier;
         current.Group = group;
         current.SourceName = mapping.SourceName;
@@ -1104,8 +1105,34 @@ public class ChapterDownloadProcessor(
             (item.UpgradeInfoJson, item.Status, item.CompletedAt, item.NextAttempt) =
                 (infoBefore, statusBefore, completedBefore, nextBefore);
             (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage) = (errorKeyBefore, errorParamsBefore, errorMessageBefore);
+
+            // The tracked rows go back to what the rollback left, so the failure path's save writes neither a
+            // file row nor a history row the rest of the commit did not.
+            var file = db.Entry(current);
+            file.CurrentValues.SetValues(currentBefore);
+            file.OriginalValues.SetValues(currentBefore);
+            file.State = EntityState.Unchanged;
+            db.Entry(history).State = EntityState.Detached;
+
+            // No history row names the trash copy, so the purge ages it by its write time.
+            try
+            {
+                if (SameVolumeMove.Occupied(trashPath))
+                {
+                    File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not stamp {Path} with its trash time", trashPath);
+            }
+
+            logger.LogWarning(
+                "Upgraded {Path} is in place but its rows did not commit; its file row still describes the original, which stays in {Trash} until the trash purge",
+                finalPath, trashPath);
             throw;
         }
+
         if (queueConversion)
         {
             PageConversionWorker.Signal();

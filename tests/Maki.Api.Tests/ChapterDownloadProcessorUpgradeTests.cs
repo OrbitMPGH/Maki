@@ -214,8 +214,11 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         AssertApplied(itemId);
     }
 
-    /// <summary>Fails the save that completes the queue row, once the history row has been written.</summary>
-    private sealed class FailCompletion : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    /// <summary>
+    /// Fails the save that completes the queue row, once the history row has been written, or with
+    /// <paramref name="atHistory"/> the save that writes the history row, once.
+    /// </summary>
+    private sealed class FailCompletion(bool atHistory = false) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
     {
         private bool _historyWritten;
 
@@ -228,6 +231,12 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         {
             if (command.CommandText.Contains("INSERT INTO \"UpgradeHistory\"", StringComparison.Ordinal))
             {
+                if (atHistory && !Fired)
+                {
+                    Fired = true;
+                    throw new IOException("the process died here");
+                }
+
                 _historyWritten = true;
             }
             else if (_historyWritten && command.CommandText.Contains("UPDATE \"DownloadQueue\"", StringComparison.Ordinal))
@@ -241,12 +250,14 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task The_history_row_and_the_completed_queue_row_commit_together()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_history_row_and_the_completed_queue_row_commit_together(bool atHistory)
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
         var itemId = QueueUpgrade();
-        var failure = new FailCompletion();
+        var failure = new FailCompletion(atHistory);
 
         try
         {
@@ -265,6 +276,16 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         var info = UpgradeInfo.Parse(item.UpgradeInfoJson);
         Assert.NotEqual(UpgradeOutcomes.Applied, info?.Outcome);
         Assert.Null(info?.HistoryId);
+
+        // The upgraded file is in place; its row still describes the original, kept in the trash and stamped.
+        Assert.NotEqual(_original, File.ReadAllBytes(_path));
+        var file = db.ChapterFiles.Single(f => f.Id == _fileId);
+        Assert.Equal(_original.Length, file.Size);
+        Assert.Equal(4, file.PageCount);
+        Assert.Null(file.ReplacedAtUtc);
+        var trashed = Assert.Single(Directory.GetFiles(TrashDir));
+        Assert.Equal(_original, File.ReadAllBytes(trashed));
+        Assert.True(File.GetLastWriteTimeUtc(trashed) > DateTime.UtcNow.AddMinutes(-5));
     }
 
     [Fact]
