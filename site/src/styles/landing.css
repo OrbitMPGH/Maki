@@ -67,6 +67,7 @@ img { display: block; max-width: 100%; height: auto; }
 
 .skip { position: absolute; left: 12px; top: -48px; z-index: 100; padding: 8px 14px; border-radius: var(--radius-md); background: var(--surface); color: var(--ink-hi); border: 1px solid var(--border-strong); font-weight: 600; text-decoration: none; }
 .skip:focus { top: 12px; }
+#top { scroll-margin-top: var(--head-h); }
 .wrap { max-width: 1320px; margin: 0 auto; padding: 0 var(--gutter); }
 .tnum { font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--font-mono); }

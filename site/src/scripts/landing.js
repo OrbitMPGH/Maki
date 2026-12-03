@@ -77,6 +77,7 @@
         p = Math.min(78, p + 0.55);
         head.style.left = p + '%';
         rows.forEach(r => { if (p >= +r.dataset.at) r.classList.remove('hidden'); });
+        if (p >= 78) clearTimers();
       }, 30);
     },
     () => { // download
@@ -100,6 +101,7 @@
     },
     () => { // packed: open the cbz, type the values
       openCbz(true);
+      $$('#xml .caret').forEach(c => c.remove());
       const lines = $$('#xml .ln[data-note]'), note = $('#fieldNote');
       const vals = lines.map(l => l.querySelector('.val'));
       if (reduce) { vals.forEach(v => v.textContent = v.dataset.v); return; }
