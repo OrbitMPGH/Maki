@@ -2775,6 +2775,10 @@ msgstr "{selectedCount, plural, one {Mark # series read or unread} other {Mark #
 msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, one {Move # series} other {Move # series}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
+msgstr "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
+
 #: src/pages/ImportPage.tsx
 msgid "{selectedCount, plural, one {Preview # selected} other {Preview # selected}}"
 msgstr "{selectedCount, plural, one {Preview # selected} other {Preview # selected}}"
@@ -2810,10 +2814,6 @@ msgstr "{selectedCount, plural, one {Set reading status for # series} other {Set
 #: src/pages/LibraryPage.tsx
 msgid "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
 msgstr "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
-
-#: src/pages/SeriesDetailPage.tsx
-msgid "{selectedCount, plural, one {This permanently removes # chapter row, not just its file link, along with everyone's read history for it.} other {This permanently removes # chapter rows, not just their file link, along with everyone's read history for them.}}"
-msgstr "{selectedCount, plural, one {This permanently removes # chapter row, not just its file link, along with everyone's read history for it.} other {This permanently removes # chapter rows, not just their file link, along with everyone's read history for them.}}"
 
 #. placeholder {0}: plan.files.length
 #: src/components/ImportReviewModal.tsx
@@ -3233,10 +3233,6 @@ msgstr "{totalChapters, plural, one {You set the total to # chapter.} other {You
 #: src/pages/discover/ShortlistTab.tsx
 msgid "{totalChapters} ch."
 msgstr "{totalChapters} ch."
-
-#: src/pages/HealthPage.tsx
-msgid "{totalChecks, plural, one {Turn on Show passing to see the # check.} other {Turn on Show passing to see all # checks.}}"
-msgstr "{totalChecks, plural, one {Turn on Show passing to see the # check.} other {Turn on Show passing to see all # checks.}}"
 
 #: src/pages/LibraryPage.tsx
 msgid "{totalCount, plural, one {{visibleCount} of # series match} other {{visibleCount} of # series match}}"
@@ -3892,10 +3888,6 @@ msgstr "A series that has been downloaded into or read since cannot be undone. C
 msgid "A series with a download in progress, or with two chapters that would get the same name, is skipped."
 msgstr "A series with a download in progress, or with two chapters that would get the same name, is skipped."
 
-#: src/components/rails/CustomRailEditor.tsx
-msgid "A shelf of titles you define once and pin to Home or Discover."
-msgstr "A shelf of titles you define once and pin to Home or Discover."
-
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "A show you scored well nudges recommendations toward similar manga. A low score or a dropped show pushes them away. Finishing one can also suggest where to start reading its manga."
 msgstr "A show you scored well nudges recommendations toward similar manga. A low score or a dropped show pushes them away. Finishing one can also suggest where to start reading its manga."
@@ -4329,10 +4321,6 @@ msgstr "Added by"
 msgid "Added by you"
 msgstr "Added by you"
 
-#: src/pages/stats/sections/RhythmSection.tsx
-msgid "Added in {windowLabel}"
-msgstr "Added in {windowLabel}"
-
 #: src/components/SourceMappingsSection.tsx
 msgid "Added manually"
 msgstr "Added manually"
@@ -4352,10 +4340,6 @@ msgstr "Adding files"
 #: src/api/upgrades.ts
 msgid "Adds chapters you don't have yet"
 msgstr "Adds chapters you don't have yet"
-
-#: src/pages/settings/IntegrationCards.tsx
-msgid "Adds series from your tracker lists."
-msgstr "Adds series from your tracker lists."
 
 #: src/pages/RequestsPage.tsx
 msgid "Adjusted by {editedBy}, asked for {askedFor}"
@@ -4926,10 +4910,6 @@ msgstr "Anyone with the feed URL can read everything your account can."
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "Anyone your provider signs in gets an account, with no library access."
 
-#: src/components/rails/CustomRailEditor.tsx
-msgid "Anything in the MangaBaka catalogue that matches these filters."
-msgstr "Anything in the MangaBaka catalogue that matches these filters."
-
 #: src/pages/SeriesDetailPage.tsx
 msgid "Anything Relink can't place you can link by hand."
 msgstr "Anything Relink can't place you can link by hand."
@@ -5137,8 +5117,8 @@ msgstr "Archived, but your rating didn't save"
 
 #: src/pages/LibraryPage.tsx
 msgctxt "series"
-msgid "Archiving a finished series stops Maki checking its sources and keeps your reading history and rating. Archived series show up here."
-msgstr "Archiving a finished series stops Maki checking its sources and keeps your reading history and rating. Archived series show up here."
+msgid "Archiving stops source checks and keeps your reading history and rating."
+msgstr "Archiving stops source checks and keeps your reading history and rating."
 
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
@@ -5161,10 +5141,6 @@ msgstr "As owned"
 #: src/pages/LibraryPage.tsx
 msgid "Ascending"
 msgstr "Ascending"
-
-#: src/pages/AddSeriesPage.tsx
-msgid "Ask an admin for a series or a chapter range."
-msgstr "Ask an admin for a series or a chapter range."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 msgid "Ask for this"
@@ -6833,10 +6809,6 @@ msgstr "Cleared the record"
 msgid "Clearing cached images..."
 msgstr "Clearing cached images..."
 
-#: src/components/import/ManualImport.tsx
-msgid "Click a file to import just that one."
-msgstr "Click a file to import just that one."
-
 #: src/components/CatalogueRules.tsx
 msgid "Click a genre once to require it, twice to exclude it."
 msgstr "Click a genre once to require it, twice to exclude it."
@@ -6844,10 +6816,6 @@ msgstr "Click a genre once to require it, twice to exclude it."
 #: src/pages/SeriesDetailPage.tsx
 msgid "Click a row to select, shift-click for a range"
 msgstr "Click a row to select, shift-click for a range"
-
-#: src/components/NamingTokenModal.tsx
-msgid "Click a token to insert it."
-msgstr "Click a token to insert it."
 
 #: src/components/RelinkFilesModal.tsx
 msgid "click one to keep it where it is"
@@ -7158,10 +7126,6 @@ msgstr "Confirm password"
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Confirm the name before giving it to chapters."
 msgstr "Confirm the name before giving it to chapters."
-
-#: src/pages/settings/ReadingCards.tsx
-msgid "Confirm your password to continue."
-msgstr "Confirm your password to continue."
 
 #: src/components/settings/AccountSection.tsx
 msgid "Confirm your password to link"
@@ -7782,10 +7746,6 @@ msgstr "CPU engine for upscaling"
 msgid "CPU for now"
 msgstr "CPU for now"
 
-#: src/pages/settings/UpscalingSection.tsx
-msgid "CPU threads used for one page."
-msgstr "CPU threads used for one page."
-
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -7812,10 +7772,6 @@ msgstr "Create an API client at anilist.co/settings/developer with redirect URL 
 #: src/pages/settings/IntegrationCards.tsx
 msgid "Create an API client at myanimelist.net/apiconfig (App Type: web) with redirect URL <0/>"
 msgstr "Create an API client at myanimelist.net/apiconfig (App Type: web) with redirect URL <0/>"
-
-#: src/pages/LibraryPage.tsx
-msgid "Create new tags from \"Manage tags\"."
-msgstr "Create new tags from \"Manage tags\"."
 
 #: src/pages/SetupAccountPage.tsx
 msgid "Create your account"
@@ -8426,10 +8382,6 @@ msgstr "Details for {sourceName}"
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Device"
 msgstr "Device"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-msgid "Devoured"
-msgstr "Devoured"
 
 #: src/api/upgrades.ts
 msgid "Didn't score higher than the current file"
@@ -9492,10 +9444,6 @@ msgstr "Every section is switched off"
 msgid "Every series"
 msgstr "Every series"
 
-#: src/components/SetupWizard.tsx
-msgid "Every series folder ends up named the same way."
-msgstr "Every series folder ends up named the same way."
-
 #: src/components/settings/KeyboardShortcutsSection.tsx
 msgid "Every shortcut is back to its default keys"
 msgstr "Every shortcut is back to its default keys"
@@ -9794,6 +9742,10 @@ msgstr "Faster animations"
 #: src/pages/reader/enhanceMethods.ts
 msgid "Fastest"
 msgstr "Fastest"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Fastest pace"
+msgstr "Fastest pace"
 
 #: src/components/settings/LogViewerModal.tsx
 msgctxt "log level"
@@ -10161,10 +10113,6 @@ msgstr "Finished"
 msgid "Finished by them far more than by most readers"
 msgstr "Finished by them far more than by most readers"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-msgid "Finished in a rush"
-msgstr "Finished in a rush"
-
 #: src/components/discover/DiscoverCohortColumns.tsx
 msgid "Finished it"
 msgstr "Finished it"
@@ -10332,10 +10280,6 @@ msgstr "Follow the rules"
 msgid "Following"
 msgstr "Following"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-msgid "Follows {windowLabel}."
-msgstr "Follows {windowLabel}."
-
 #: src/pages/settings/SystemCards.tsx
 msgid "Follows the backup freshness set on the Health page."
 msgstr "Follows the backup freshness set on the Health page."
@@ -10364,14 +10308,6 @@ msgstr "For a re-mounted share or a library moved to new storage. Files are not 
 #: src/pages/settings/ReadingCards.tsx
 msgid "For apps that only connect to Komga, like Tachimanga."
 msgstr "For apps that only connect to Komga, like Tachimanga."
-
-#: src/components/settings/RootFolderRulesModal.tsx
-msgid "For example, send every manhwa and manhua to a webtoon folder."
-msgstr "For example, send every manhwa and manhua to a webtoon folder."
-
-#: src/components/settings/AutoTagRulesModal.tsx
-msgid "For example, tag every manhwa from an import list."
-msgstr "For example, tag every manhwa from an import list."
 
 #: src/pages/settings/ReadingCards.tsx
 msgid "For reading apps like Panels, KOReader and Mihon."
@@ -10736,10 +10672,6 @@ msgstr "gpu, graphics card, intel arc, upscaling, notification"
 #: src/components/upgrades/TorrentProposalCard.tsx
 msgid "Grab"
 msgstr "Grab"
-
-#: src/components/ReleaseSearchModal.tsx
-msgid "Grab sends a release to your download client."
-msgstr "Grab sends a release to your download client."
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Grabbed from {indexer}"
@@ -11194,10 +11126,6 @@ msgstr "How a two-page spread shows in the Single layout."
 #: src/pages/discover/taste/TasteReach.tsx
 msgid "How deep you go"
 msgstr "How deep you go"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-msgid "How far through a series you were when it stalled."
-msgstr "How far through a series you were when it stalled."
 
 #: src/components/pageconversion/RuleEditor.tsx
 msgid "How hard the pages are compressed. A low number means a small, heavily compressed file."
@@ -12581,10 +12509,6 @@ msgstr "Let the daily scan upgrade this profile's series"
 msgid "Lets Discover learn from your anime list as well as your manga list."
 msgstr "Lets Discover learn from your anime list as well as your manga list."
 
-#: src/components/SetupWizard.tsx
-msgid "Lets Discover recommend by feel and search by plot."
-msgstr "Lets Discover recommend by feel and search by plot."
-
 #: src/pages/stats/sections/ProgressSection.tsx
 msgid "Level"
 msgstr "Level"
@@ -13253,10 +13177,6 @@ msgstr "Maki merges split chapters into the whole chapter once their pages match
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
 msgstr "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
 
-#: src/pages/rewind/slides.tsx
-msgid "Maki Rewind"
-msgstr "Maki Rewind"
-
 #: src/components/ReleaseSearchModal.tsx
 msgid "Maki searches releases through Prowlarr or Jackett."
 msgstr "Maki searches releases through Prowlarr or Jackett."
@@ -13513,19 +13433,11 @@ msgstr "Match for {title}"
 msgid "Match mode for {label}"
 msgstr "Match mode for {label}"
 
-#: src/pages/settings/SuwayomiCards.tsx
-msgid "Match Suwayomi's own auth mode setting."
-msgstr "Match Suwayomi's own auth mode setting."
-
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
 msgid "Match system"
 msgstr "Match system"
-
-#: src/components/SetupWizard.tsx
-msgid "Match the series already in your library folders."
-msgstr "Match the series already in your library folders."
 
 #: src/components/import/MihonReview.tsx
 msgid "Matched"
@@ -13548,8 +13460,8 @@ msgid "Matches a series with any of these tags."
 msgstr "Matches a series with any of these tags."
 
 #: src/components/CatalogueBrowser.tsx
-msgid "Matches by meaning, description, and vibe. Falls back to title search on instances with no recommendation index."
-msgstr "Matches by meaning, description, and vibe. Falls back to title search on instances with no recommendation index."
+msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
+msgstr "Matches by synopsis and themes. Falls back to title search without a recommendation index."
 
 #: src/components/RenameSeriesModal.tsx
 msgid "Matches your naming formats. Only the highlighted parts change."
@@ -14997,6 +14909,7 @@ msgstr "No match found."
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
+#: src/pages/CreatorPage.tsx
 #: src/pages/DiscoverPage.tsx
 #: src/pages/LibraryPage.tsx
 msgid "No matches"
@@ -15375,10 +15288,6 @@ msgstr "None linked"
 msgid "None of the removed chapters are still wanted, so nothing would be downloaded."
 msgstr "None of the removed chapters are still wanted, so nothing would be downloaded."
 
-#: src/pages/CreatorPage.tsx
-msgid "None of their titles match these filters."
-msgstr "None of their titles match these filters."
-
 #: src/pages/SeriesDetailPage.tsx
 msgid "None of these chapters has a file on disk."
 msgstr "None of these chapters has a file on disk."
@@ -15524,6 +15433,10 @@ msgstr "Not enough space on this device"
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "Not enough timed chapters yet."
 msgstr "Not enough timed chapters yet."
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Not enough timed reading yet."
+msgstr "Not enough timed reading yet."
 
 #: src/components/SourceCompareModal.tsx
 msgid "Not every source carries chapter {chapterNumber}, so some columns are showing their own first chapter instead. Each column says which one it got."
@@ -15827,10 +15740,6 @@ msgstr "Nothing downloading right now"
 msgid "Nothing enabled."
 msgstr "Nothing enabled."
 
-#: src/pages/stats/sections/HabitsSection.tsx
-msgid "Nothing fast enough to call a rush yet."
-msgstr "Nothing fast enough to call a rush yet."
-
 #: src/components/import/ImportMatchFinder.tsx
 msgid "Nothing found for that title."
 msgstr "Nothing found for that title."
@@ -15839,14 +15748,14 @@ msgstr "Nothing found for that title."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "Nothing from this series. Admins still get download failures."
 
-#: src/components/import/ImportPlanModal.tsx
-msgid "Nothing has been changed yet."
-msgstr "Nothing has been changed yet."
-
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/RequestsPage.tsx
 msgid "Nothing here"
 msgstr "Nothing here"
+
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Nothing here is downloaded or counted in your taste until you add it."
+msgstr "Nothing here is downloaded or counted in your taste until you add it."
 
 #: src/components/import/ManualImport.tsx
 msgid "Nothing here."
@@ -15883,10 +15792,6 @@ msgstr "Nothing in the queue"
 #: src/pages/HomePage.tsx
 msgid "Nothing in your library yet"
 msgstr "Nothing in your library yet"
-
-#: src/components/SetupWizard.tsx
-msgid "Nothing is renamed and everything stays in the folder you had."
-msgstr "Nothing is renamed and everything stays in the folder you had."
 
 #: src/components/settings/OfflineReadingSection.tsx
 msgid "Nothing is saved on this device yet"
@@ -15958,8 +15863,8 @@ msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "Nothing queued: {displayName} doesn't list those chapters."
 
 #: src/pages/stats/sections/TasteSection.tsx
-msgid "Nothing read in this window. Pick a wider range to see your taste."
-msgstr "Nothing read in this window. Pick a wider range to see your taste."
+msgid "Nothing read in this window."
+msgstr "Nothing read in this window."
 
 #: src/components/DiscoverPresets.tsx
 msgid "Nothing saved yet."
@@ -15972,10 +15877,6 @@ msgstr "Nothing selected searches them all."
 #: src/pages/stats/sections/ReadingSection.tsx
 msgid "Nothing sits half read right now."
 msgstr "Nothing sits half read right now."
-
-#: src/pages/stats/sections/HabitsSection.tsx
-msgid "Nothing slow enough to call savoured yet."
-msgstr "Nothing slow enough to call savoured yet."
 
 #: src/pages/discover/taste/TasteReach.tsx
 msgid "Nothing stands out against your shelf or the catalogue yet."
@@ -16606,10 +16507,6 @@ msgstr "Open {title}"
 #: src/pages/stats/SeriesLink.tsx
 msgid "Open {title} in Discover"
 msgstr "Open {title} in Discover"
-
-#: src/components/TagBrowserModal.tsx
-msgid "Open a group to see its subtags."
-msgstr "Open a group to see its subtags."
 
 #: src/pages/HealthPage.tsx
 msgid "Open activity"
@@ -17391,10 +17288,6 @@ msgstr "Pick languages"
 msgid "Pick one file"
 msgstr "Pick one file"
 
-#: src/components/LinkChaptersModal.tsx
-msgid "Pick the file in the series folder these chapters are contained in."
-msgstr "Pick the file in the series folder these chapters are contained in."
-
 #: src/components/SourceCompareModal.tsx
 msgid "Pick the one that looks best and Maki downloads it again from there."
 msgstr "Pick the one that looks best and Maki downloads it again from there."
@@ -17491,10 +17384,6 @@ msgstr "popular"
 #: src/pages/DiscoverPage.tsx
 msgid "Popular in {genre}"
 msgstr "Popular in {genre}"
-
-#: src/components/discover/discoverSectionDefs.ts
-msgid "Popular, new and top rated titles, with the catalogue filter."
-msgstr "Popular, new and top rated titles, with the catalogue filter."
 
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
@@ -18276,10 +18165,6 @@ msgstr "Read on {daysRead} of the last {daysSoFar} days."
 #: src/components/series/ChapterTableRows.tsx
 msgid "Read or watched"
 msgstr "Read or watched"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-msgid "Read slowly over a long span"
-msgstr "Read slowly over a long span"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Read the seed limits from {clientName}"
@@ -19380,10 +19265,6 @@ msgstr "Replaced files"
 msgid "Replacement"
 msgstr "Replacement"
 
-#: src/pages/settings/DownloadCards.tsx
-msgid "Replaces downloaded files with better releases for each series' quality profile."
-msgstr "Replaces downloaded files with better releases for each series' quality profile."
-
 #: src/api/inbox.ts
 msgid "Replies to your notes"
 msgstr "Replies to your notes"
@@ -19478,10 +19359,6 @@ msgstr "Requested, an admin will see it on the Requests page"
 #: src/pages/RequestsPage.tsx
 msgid "Requests"
 msgstr "Requests"
-
-#: src/pages/RequestsPage.tsx
-msgid "Requests from users show up here."
-msgstr "Requests from users show up here."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -20513,10 +20390,6 @@ msgstr "Saving for offline failed. Try again from the chapter's menu."
 msgid "Saving on this device for offline reading"
 msgstr "Saving on this device for offline reading"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-msgid "Savoured"
-msgstr "Savoured"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Scale"
@@ -20819,10 +20692,6 @@ msgstr "Search for"
 msgid "Search for “{typed}”"
 msgstr "Search for “{typed}”"
 
-#: src/pages/RequestsPage.tsx
-msgid "Search for a series and request it."
-msgstr "Search for a series and request it."
-
 #: src/components/CatalogueRules.tsx
 msgid "Search genres and tags"
 msgstr "Search genres and tags"
@@ -20842,10 +20711,6 @@ msgstr "Search logs"
 #: src/pages/SeriesDetailPage.tsx
 msgid "Search MangaBaka"
 msgstr "Search MangaBaka"
-
-#: src/pages/LibraryPage.tsx
-msgid "Search MangaBaka and add your first series."
-msgstr "Search MangaBaka and add your first series."
 
 #: src/pages/LibraryPage.tsx
 msgid "Search missing"
@@ -20950,8 +20815,8 @@ msgid "searched as “{hint}” from series.json"
 msgstr "searched as “{hint}” from series.json"
 
 #: src/components/ReleaseSearchModal.tsx
-msgid "Searched for {triedList}. Try a shorter or alternative query."
-msgstr "Searched for {triedList}. Try a shorter or alternative query."
+msgid "Searched for {triedList}."
+msgstr "Searched for {triedList}."
 
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -21126,10 +20991,6 @@ msgstr "Selected"
 #: src/pages/SeriesDetailPage.tsx
 msgid "Selected chapters"
 msgstr "Selected chapters"
-
-#: src/components/auth/AuthFrame.tsx
-msgid "Self-hosted manga library and downloader."
-msgstr "Self-hosted manga library and downloader."
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
@@ -21366,10 +21227,6 @@ msgstr "Series with their own setting"
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Series without a year drop out once one is set."
 msgstr "Series without a year drop out once one is set."
-
-#: src/components/rails/CustomRailEditor.tsx
-msgid "Series you already have that match these filters."
-msgstr "Series you already have that match these filters."
 
 #: src/components/home/homeSectionDefs.ts
 msgid "Series you read most recently."
@@ -22134,6 +21991,10 @@ msgstr "Slower"
 msgid "Slower requests are logged as warnings."
 msgstr "Slower requests are logged as warnings."
 
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Slowest pace"
+msgstr "Slowest pace"
+
 #: src/components/pageconversion/TargetSheet.tsx
 msgid "Smaller"
 msgstr "Smaller"
@@ -22475,10 +22336,6 @@ msgstr "Start"
 #: src/components/home/ContinueHero.tsx
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "Start {seriesTitle}, {chapterLabel}"
-
-#: src/pages/ActivityPage.tsx
-msgid "Start a download from a series page or the library."
-msgstr "Start a download from a series page or the library."
 
 #: src/pages/HealthPage.tsx
 msgid "Start building"
@@ -22879,17 +22736,9 @@ msgstr "Table view"
 msgid "Tag"
 msgstr "Tag"
 
-#: src/components/TagManagerModal.tsx
-msgid "Tag a series from its page, or add one here."
-msgstr "Tag a series from its page, or add one here."
-
 #: src/components/settings/AutoTagRulesModal.tsx
 msgid "Tag a series when it is added and matches every condition of a rule, or of one of its alternatives."
 msgstr "Tag a series when it is added and matches every condition of a rule, or of one of its alternatives."
-
-#: src/pages/settings/LibraryCards.tsx
-msgid "Tag new series by genre, type, rating, folder or source."
-msgstr "Tag new series by genre, type, rating, folder or source."
 
 #: src/components/settings/AutoTagRulesModal.tsx
 msgid "Tag them"
@@ -23101,10 +22950,6 @@ msgstr "That source is rate-limited right now"
 #: src/api/upgrades.ts
 msgid "That source's tier isn't allowed by the profile"
 msgstr "That source's tier isn't allowed by the profile"
-
-#: src/pages/rewind/slides.tsx
-msgid "That was your {label}"
-msgstr "That was your {label}"
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 msgid "That's the end of a volume. How is it so far?"
@@ -23583,10 +23428,6 @@ msgstr "The proxy reached {name}. Maki could not tell whether it refuses private
 msgid "The push service did not accept the test notification."
 msgstr "The push service did not accept the test notification."
 
-#: src/components/settings/KeyboardShortcutsSection.tsx
-msgid "The reader's keys and the search shortcut."
-msgstr "The reader's keys and the search shortcut."
-
 #: src/pages/HealthPage.tsx
 msgid "The record of the missing archive was removed."
 msgstr "The record of the missing archive was removed."
@@ -23647,10 +23488,6 @@ msgstr "The saved Library filter this rail showed was deleted. Edit the rail to 
 #: src/components/rails/CustomRailEditor.tsx
 msgid "The saved Library filter this rail used was deleted. Pick another, or use the filters below."
 msgstr "The saved Library filter this rail used was deleted. Pick another, or use the filters below."
-
-#: src/components/import/IgnoredFoldersModal.tsx
-msgid "The scan skips these folders without searching for them."
-msgstr "The scan skips these folders without searching for them."
 
 #: src/pages/LibraryPage.tsx
 msgid "The selected series will be removed from Maki and stop being monitored."
@@ -23779,10 +23616,6 @@ msgstr "The title might be a different series"
 msgid "The title names a related series, not this one"
 msgstr "The title names a related series, not this one"
 
-#: src/components/discover/discoverSectionDefs.ts
-msgid "The titles climbing fastest in popularity right now."
-msgstr "The titles climbing fastest in popularity right now."
-
 #: src/components/NotificationsSection.tsx
 msgid "The token @BotFather gave you."
 msgstr "The token @BotFather gave you."
@@ -23844,10 +23677,6 @@ msgstr "Their second factor is turned off and the authenticator reset, so a pass
 #: src/pages/settings/registry.ts
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
-
-#: src/components/settings/SecuritySection.tsx
-msgid "Then they can try again."
-msgstr "Then they can try again."
 
 #: src/pages/HealthPage.tsx
 msgid "These are long-strip pages and the two releases cut them at different points, so page {page} on the left is not page {page} on the right. Stacked height is the comparable number: one of them has not been scanned, so it cannot be measured yet."
@@ -24190,8 +24019,8 @@ msgid "Those series are already being matched."
 msgstr "Those series are already being matched."
 
 #: src/pages/settings/UpscalingSection.tsx
-msgid "Threads"
-msgstr "Threads"
+msgid "Threads per page"
+msgstr "Threads per page"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Threads, the engine and the device can be changed by hand later under Advanced."
@@ -24241,10 +24070,6 @@ msgstr "Thumbs up / down"
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
 msgstr "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
-
-#: src/pages/discover/FeedbackLab.tsx
-msgid "Thumbs, hide or dismiss a recommendation and it shows up here."
-msgstr "Thumbs, hide or dismiss a recommendation and it shows up here."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Tick at least one model."
@@ -24394,10 +24219,6 @@ msgstr "Titles from"
 msgid "Titles on the shelf"
 msgstr "Titles on the shelf"
 
-#: src/pages/discover/ShortlistTab.tsx
-msgid "Titles you want to come back to. Nothing here is downloaded or counted in your taste until you add it."
-msgstr "Titles you want to come back to. Nothing here is downloaded or counted in your taste until you add it."
-
 #: src/components/series/MetadataHistoryModal.tsx
 msgid "to"
 msgstr "to"
@@ -24456,10 +24277,6 @@ msgstr "Too few or too old to trust yet, so upgrade scans still sample this sour
 #: src/api/queue.ts
 msgid "Took too long to find a source"
 msgstr "Took too long to find a source"
-
-#: src/components/SetupWizard.tsx
-msgid "Tools you already run"
-msgstr "Tools you already run"
 
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
@@ -24642,10 +24459,6 @@ msgstr "Trust this device for 30 days"
 msgid "Trusted proxies"
 msgstr "Trusted proxies"
 
-#: src/components/ReleaseSearchModal.tsx
-msgid "Try a shorter or alternative query."
-msgstr "Try a shorter or alternative query."
-
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/home/OfflineHome.tsx
@@ -24673,10 +24486,6 @@ msgstr "Try again in a moment. If it keeps failing, the details help with a bug 
 #: src/components/settings/RootFolderPathModal.tsx
 msgid "Try again once it has finished."
 msgstr "Try again once it has finished."
-
-#: src/components/settings/RecycleBinModal.tsx
-msgid "Try clearing the filters."
-msgstr "Try clearing the filters."
 
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Try downloading {name} again"
@@ -24717,10 +24526,6 @@ msgstr "Turn on the OPDS catalogue first. KOReader signs in with its token."
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Turn on upscaling"
 msgstr "Turn on upscaling"
-
-#: src/pages/HomePage.tsx
-msgid "Turn sections back on in the layout editor, or switch Home off in Settings."
-msgstr "Turn sections back on in the layout editor, or switch Home off in Settings."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Turned off"
@@ -25111,10 +24916,6 @@ msgstr "Until: {end}"
 #: src/components/layout/SectionSettings.tsx
 msgid "Up"
 msgstr "Up"
-
-#: src/pages/reader/ChapterEnd.tsx
-msgid "Up next"
-msgstr "Up next"
 
 #: src/components/settings/FolderBrowserModal.tsx
 msgid "Up one folder"
@@ -26151,10 +25952,6 @@ msgstr "Where you stop in series you did not finish"
 msgid "Where your file naming format uses the group, Maki renames these files on disk."
 msgstr "Where your file naming format uses the group, Maki renames these files on disk."
 
-#: src/components/SetupWizard.tsx
-msgid "Where your manga lives"
-msgstr "Where your manga lives"
-
 #: src/pages/discover/TasteTab.tsx
 msgid "Where your taste has moved"
 msgstr "Where your taste has moved"
@@ -26578,10 +26375,6 @@ msgstr "Your device asks for reduced motion, so these stay off."
 #: src/api/upgrades.ts
 msgid "Your files are in more than one language, needs your call"
 msgstr "Your files are in more than one language, needs your call"
-
-#: src/components/SetupWizard.tsx
-msgid "Your folder is left alone. New chapters go into a folder Maki names."
-msgstr "Your folder is left alone. New chapters go into a folder Maki names."
 
 #: src/components/home/homeSectionDefs.ts
 msgid "Your last five weeks"

@@ -52,12 +52,6 @@ function BigNumber({ value, suffix }: { value: number; suffix: ReactNode }) {
   )
 }
 
-const eyebrow = (text: ReactNode) => (
-  <Text className="rewind-eyebrow">
-    {text}
-  </Text>
-)
-
 /** Genre names are wire values matched against the central `GENRE_LABELS` table; a tag has no such
  * table and is rendered as-is, same split as `TasteTab`'s composition cards. */
 function GenreLabel({ name }: { name: string }) {
@@ -144,7 +138,6 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
               <IconBrandMark />
             </span>
           </Reveal>
-          <Reveal>{eyebrow(<Trans>Maki Rewind</Trans>)}</Reveal>
           <Reveal delay={0.25}>
             <h2 className="auth-wordmark">
               <Trans>Your {label}</Trans>
@@ -438,8 +431,7 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     key: 'summary',
     node: (
       <Stack align="center" gap="lg">
-        <Reveal>{eyebrow(<Trans>That was your {label}</Trans>)}</Reveal>
-        <Reveal delay={0.3}>
+        <Reveal>
           <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
             {(
               [

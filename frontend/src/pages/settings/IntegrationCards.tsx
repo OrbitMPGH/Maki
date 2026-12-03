@@ -425,9 +425,6 @@ function ImportListSettingsCard({ form }: { form?: ReturnType<typeof useImportLi
     <SettingsSection
       id="import-lists"
       title={<Trans>Import lists</Trans>}
-      description={
-        <Trans>Adds series from your tracker lists.</Trans>
-      }
       dirty={form?.dirty}
       saving={form?.saving}
       onDiscard={form?.reset}

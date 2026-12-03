@@ -175,7 +175,6 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
 
           <Panel p="md">
             <PanelTitle icon={IconChartHistogram}>{t`Where you stop`}</PanelTitle>
-            {stopPointPct && <p className="stats-panel-sub">{t`How far through a series you were when it stalled.`}</p>}
             {stopPointHistogram.some((n) => n > 0) ? (
               <StopHistogram buckets={stopPointHistogram} medianFraction={medianStopPoint} />
             ) : (
@@ -187,10 +186,9 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
         {!emptyLists && (
           <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
             <Panel p="md">
-              <PanelTitle>{t`Savoured`}</PanelTitle>
-              <p className="stats-panel-sub">{t`Read slowly over a long span`}</p>
+              <PanelTitle>{t`Slowest pace`}</PanelTitle>
               {behaviour.savoured.length === 0 ? (
-                <EmptyState compact mood="asleep" title={t`Nothing slow enough to call savoured yet.`} />
+                <EmptyState compact mood="asleep" title={t`Not enough timed reading yet.`} />
               ) : (
                 <ul className="stats-rows">
                   {behaviour.savoured.map((item) => (
@@ -210,10 +208,9 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             </Panel>
 
             <Panel p="md">
-              <PanelTitle>{t`Devoured`}</PanelTitle>
-              <p className="stats-panel-sub">{t`Finished in a rush`}</p>
+              <PanelTitle>{t`Fastest pace`}</PanelTitle>
               {behaviour.devoured.length === 0 ? (
-                <EmptyState compact mood="asleep" title={t`Nothing fast enough to call a rush yet.`} />
+                <EmptyState compact mood="asleep" title={t`Not enough timed reading yet.`} />
               ) : (
                 <ul className="stats-rows">
                   {behaviour.devoured.map((item) => (

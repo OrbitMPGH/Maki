@@ -112,7 +112,6 @@ export function NamingTokenModal({
       title={
         <ModalHeading
           title={t`Naming tokens`}
-          description={<Trans>Click a token to insert it.</Trans>}
         />
       }
     >

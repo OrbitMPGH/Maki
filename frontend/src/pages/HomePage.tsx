@@ -491,7 +491,6 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       {visible.length === 0 && !editing ? (
         <EmptyState
           title={t`Every section is switched off`}
-          description={t`Turn sections back on in the layout editor, or switch Home off in Settings.`}
           actionLabel={t`Edit layout`}
           onAction={enterEditing}
         />

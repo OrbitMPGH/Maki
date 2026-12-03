@@ -192,6 +192,6 @@ export const ReaderResolvedRequests: Story = {
 export const ReaderNoRequests: Story = {
   parameters: { auth: 'reader', msw: [noRequests] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Search for a series and request it.')).toBeVisible()
+    await expect(await canvas.findByText('No pending requests')).toBeVisible()
   },
 }

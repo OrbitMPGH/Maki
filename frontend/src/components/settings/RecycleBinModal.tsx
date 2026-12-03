@@ -250,7 +250,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
           </div>
 
           {groups.length === 0 ? (
-            <EmptyState compact mood="asking" title={t`Nothing matches`} description={t`Try clearing the filters.`} />
+            <EmptyState compact mood="asking" title={t`Nothing matches`} />
           ) : (
             <div className="recycle-bin-list">
               {groups.map((group) => (

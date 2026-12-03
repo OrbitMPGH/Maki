@@ -50,12 +50,10 @@ export const DISCOVER_SECTION_DEFS: SectionRegistry = {
   trending: {
     icon: IconFlame,
     label: DISCOVER_SECTION_LABELS.trending,
-    description: msg`The titles climbing fastest in popularity right now.`,
   },
   catalogue: {
     icon: IconCompass,
     label: DISCOVER_SECTION_LABELS.catalogue,
-    description: msg`Popular, new and top rated titles, with the catalogue filter.`,
   },
   genres: {
     icon: IconLayoutGrid,

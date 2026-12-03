@@ -23,7 +23,7 @@ function daySeconds(secondsByWeekdayHour: number[], day: number): number {
   return sum
 }
 
-export default function RhythmSection({ userId, range, windowLabel }: StatsSectionProps) {
+export default function RhythmSection({ userId, range }: StatsSectionProps) {
   const { t, i18n } = useLingui()
 
   const { data: activity } = useActivityStats(range.from, range.to, userId)
@@ -122,7 +122,6 @@ export default function RhythmSection({ userId, range, windowLabel }: StatsSecti
   const bookmarksPanel = (
     <Panel p="md">
       <PanelTitle>{t`Bookmarks`}</PanelTitle>
-      <p className="stats-panel-sub">{t`Added in ${windowLabel}`}</p>
       <span className="figure" style={{ fontSize: '2rem', color: 'var(--ink-hi)' }}>
         {formatNumber(bookmarksAdded)}
       </span>

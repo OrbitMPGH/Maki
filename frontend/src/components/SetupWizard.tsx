@@ -287,42 +287,27 @@ function LibraryStep() {
         >
           <Stack gap={0}>
             <Radio.Card value="rename" className="setup-choice">
-              <Group wrap="nowrap" align="flex-start" gap="sm">
+              <Group wrap="nowrap" align="center" gap="sm">
                 <Radio.Indicator />
-                <div>
-                  <Text className="setup-choice-title">
-                    <Trans>Rename to the Maki standard</Trans>
-                  </Text>
-                  <Text className="setup-choice-description">
-                    <Trans>Every series folder ends up named the same way.</Trans>
-                  </Text>
-                </div>
+                <Text className="setup-choice-title">
+                  <Trans>Rename to the Maki standard</Trans>
+                </Text>
               </Group>
             </Radio.Card>
             <Radio.Card value="keep-new-standard" className="setup-choice">
-              <Group wrap="nowrap" align="flex-start" gap="sm">
+              <Group wrap="nowrap" align="center" gap="sm">
                 <Radio.Indicator />
-                <div>
-                  <Text className="setup-choice-title">
-                    <Trans>Keep the name, download into a new standard folder</Trans>
-                  </Text>
-                  <Text className="setup-choice-description">
-                    <Trans>Your folder is left alone. New chapters go into a folder Maki names.</Trans>
-                  </Text>
-                </div>
+                <Text className="setup-choice-title">
+                  <Trans>Keep the name, download into a new standard folder</Trans>
+                </Text>
               </Group>
             </Radio.Card>
             <Radio.Card value="keep-original" className="setup-choice">
-              <Group wrap="nowrap" align="flex-start" gap="sm">
+              <Group wrap="nowrap" align="center" gap="sm">
                 <Radio.Indicator />
-                <div>
-                  <Text className="setup-choice-title">
-                    <Trans>Keep the name, download into it too</Trans>
-                  </Text>
-                  <Text className="setup-choice-description">
-                    <Trans>Nothing is renamed and everything stays in the folder you had.</Trans>
-                  </Text>
-                </div>
+                <Text className="setup-choice-title">
+                  <Trans>Keep the name, download into it too</Trans>
+                </Text>
               </Group>
             </Radio.Card>
           </Stack>
@@ -380,9 +365,6 @@ function DiscoveryStep() {
 
       <SettingRow
         label={<Trans>Recommendations and search by description</Trans>}
-        description={
-          <Trans>Lets Discover recommend by feel and search by plot.</Trans>
-        }
       >
         <RecommendationModelSwitch
           status={recIndex}
@@ -674,9 +656,6 @@ function FinishStep({
           <Text className="setup-row-label">
             <Trans>Import what you have</Trans>
           </Text>
-          <Text className="setup-row-description">
-            <Trans>Match the series already in your library folders.</Trans>
-          </Text>
         </UnstyledButton>
         <UnstyledButton
           className="setup-next-card"
@@ -738,7 +717,7 @@ function useSteps(): StepMeta[] {
     {
       id: 'library',
       label: t`Library`,
-      title: t`Where your manga lives`,
+      title: t`Library`,
       hint: rootFolders
         ? folderCount > 0
           ? plural(folderCount, { one: '# folder', other: '# folders' })
@@ -769,7 +748,7 @@ function useSteps(): StepMeta[] {
     {
       id: 'connections',
       label: t`Connections`,
-      title: t`Tools you already run`,
+      title: t`Connections`,
       lead: t`All optional. Maki downloads from its own sources without them.`,
       hint:
         connectedCount > 0

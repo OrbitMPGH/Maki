@@ -21,7 +21,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByRole('dialog', { name: '2026 Rewind' })).toBeVisible()
-    await expect(await body.findByText('Maki Rewind')).toBeVisible()
+    await expect(await body.findByText('Your 2026')).toBeVisible()
   },
 }
 
@@ -44,11 +44,11 @@ export const Pausing: Story = {
 export const ArrowKeysMoveBetweenSlides: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await body.findByText('Maki Rewind')
+    await body.findByText('Your 2026')
     await userEvent.keyboard('{ArrowRight}')
     await waitFor(() => expect(body.getByText('chapters read')).toBeVisible(), { timeout: 4000 })
     await userEvent.keyboard('{ArrowLeft}')
-    await waitFor(() => expect(body.getByText('Maki Rewind')).toBeVisible(), { timeout: 4000 })
+    await waitFor(() => expect(body.getByText('Your 2026')).toBeVisible(), { timeout: 4000 })
   },
 }
 
@@ -74,9 +74,9 @@ export const QuietYear: Story = {
   args: { stats: activityFor('2026-01-01', '2026-12-31', 'untracked') },
   play: async ({ canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await body.findByText('Maki Rewind')
+    await body.findByText('Your 2026')
     await userEvent.keyboard('{ArrowRight}')
-    await waitFor(() => expect(body.getByText('That was your 2026')).toBeVisible(), { timeout: 4000 })
+    await waitFor(() => expect(canvasElement.ownerDocument.body.querySelector('.rewind-summary-grid')).not.toBeNull(), { timeout: 4000 })
     // The last slide has nothing left to pause.
     await expect(body.queryByRole('button', { name: 'Pause Rewind' })).toBeNull()
   },
