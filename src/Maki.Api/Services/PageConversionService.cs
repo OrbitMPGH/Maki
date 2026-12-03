@@ -249,8 +249,14 @@ public class PageConversionService(
                 .OrderBy(c => c.Id)
                 .Select(c => (int?)c.Id)
                 .FirstOrDefaultAsync(ct);
-            var trashRelative = keepOriginal ? Swap(row.Root, current, path, tmp, hardlinks) : null;
-            if (keepOriginal ? trashRelative is null : !Replace(path, tmp))
+            var trashRelative = keepOriginal ? NewTrashPath(row.Root, current, path) : null;
+            // Until the history row names it, the purge's orphan sweep must not read the trash copy as old.
+            using var keptAside = trashRelative is null
+                ? null
+                : UpgradeTrash.KeepWhileSwapping(LibraryPaths.Resolve(row.Root, trashRelative)!);
+            if (keepOriginal
+                    ? !Swap(row.Root, trashRelative!, path, tmp, hardlinks, (length, written))
+                    : !Replace(path, tmp))
             {
                 LeaveCold();
                 return new FileConversion(FileConversionStatus.Failed);
@@ -347,55 +353,109 @@ public class PageConversionService(
         return new FileConversion(FileConversionStatus.Converted, result.SavedBytes, result.Outcome);
     }
 
+    private static string NewTrashPath(string root, ChapterFile file, string path)
+    {
+        UpgradeTrash.EnsureFolder(root, file.SeriesId);
+        return UpgradeTrash.NewRelativePath(root, file.SeriesId,
+            $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path));
+    }
+
     /// <summary>
     /// Puts the original into the trash and the converted copy at its path: a hardlink (or, where the
     /// probe found none that hold up, a copy) into the trash first, then a rename over the original, so the
     /// library path holds a whole archive at every step. Moving the original out instead would leave
-    /// the path empty whenever moving a file back in failed too. Returns the trash copy's root-relative
-    /// path, or null when the file was left as it was.
+    /// the path empty whenever moving a file back in failed too. False when the file was left as it was;
+    /// a library file the failed rename changed is put back from the trash, and when that fails too the
+    /// trash copy stays.
     /// </summary>
-    private string? Swap(string root, ChapterFile file, string path, string converted, bool hardlinks)
+    private bool Swap(string root, string trashRelative, string path, string converted, bool hardlinks,
+        (long Length, DateTime Written) original)
     {
-        UpgradeTrash.EnsureFolder(root, file.SeriesId);
-        var trashRelative = UpgradeTrash.NewRelativePath(root, file.SeriesId,
-            $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path));
         var trash = LibraryPaths.Resolve(root, trashRelative)!;
+        if (UpgradeTrash.StampOf(converted) is not { } stamp)
+        {
+            logger.LogWarning("Could not replace {Path}: its converted copy {Converted} is gone", path, converted);
+            return false;
+        }
+
         try
         {
             if (!hardlinks || !Hardlink(path, trash))
             {
                 File.Copy(path, trash);
-            }
-
-            try
-            {
-                MoveOver(converted, path);
-            }
-            // A share can report a failure for a rename that happened (an NFS retransmit).
-            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && SameVolumeMove.Landed(converted, path))
-            {
-                logger.LogDebug(ex, "Replacing {Path} reported a failure but the converted copy is in place", path);
+                // A copy is its own file, so it takes its trash time now; a hardlink waits for the rename.
+                StampTrash(trash);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             TryDelete(trash);
-            logger.LogWarning(ex, "Could not replace {Path} with its converted copy; left as it was", path);
-            return null;
+            logger.LogWarning(ex, "Could not keep {Path} in the trash; left as it was", path);
+            return false;
         }
 
         try
         {
-            File.SetLastWriteTimeUtc(trash, DateTime.UtcNow);
+            MoveOver(converted, path);
+        }
+        // A share can report a failure for a rename that happened (an NFS retransmit).
+        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(converted, path, stamp))
+        {
+            logger.LogDebug(ex, "Replacing {Path} reported a failure but the converted copy is in place", path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (UpgradeTrash.StampOf(path) == original)
+            {
+                TryDelete(trash);
+                logger.LogWarning(ex, "Could not replace {Path} with its converted copy; left as it was", path);
+                return false;
+            }
+
+            logger.LogError(ex, "Replacing {Path} failed and left it changed; putting the original back from {Trash}", path, trash);
+            if (UpgradeTrash.StampOf(trash) is { } kept)
+            {
+                try
+                {
+                    MoveOver(trash, path);
+                    return false;
+                }
+                catch (Exception back) when ((back is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(trash, path, kept))
+                {
+                    return false;
+                }
+                catch (Exception back) when (back is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogDebug(back, "Putting {Trash} back failed", trash);
+                }
+            }
+
+            StampTrash(trash);
+            logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trash, path);
+            return false;
+        }
+
+        // Stamped only now: before the rename a hardlinked copy carried the library file's write time too.
+        StampTrash(trash);
+
+        // The original, the same inode when hardlinked, is only read again by an undo.
+        DropCache(trash);
+        return true;
+    }
+
+    private void StampTrash(string trash)
+    {
+        try
+        {
+            if (SameVolumeMove.Occupied(trash))
+            {
+                File.SetLastWriteTimeUtc(trash, DateTime.UtcNow);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trash);
         }
-
-        // The original, the same inode when hardlinked, is only read again by an undo.
-        DropCache(trash);
-        return trashRelative;
     }
 
     /// <summary>
@@ -423,12 +483,18 @@ public class PageConversionService(
     /// <summary>Renames the converted copy over the original, which is not kept. False when the file was left as it was.</summary>
     private bool Replace(string path, string converted)
     {
+        if (UpgradeTrash.StampOf(converted) is not { } stamp)
+        {
+            logger.LogWarning("Could not replace {Path}: its converted copy {Converted} is gone", path, converted);
+            return false;
+        }
+
         try
         {
             MoveOver(converted, path);
             return true;
         }
-        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && SameVolumeMove.Landed(converted, path))
+        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(converted, path, stamp))
         {
             logger.LogDebug(ex, "Replacing {Path} reported a failure but the converted copy is in place", path);
             return true;

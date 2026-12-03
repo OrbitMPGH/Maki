@@ -974,6 +974,114 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.Empty(TmpFiles());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_converted_copy_that_vanished_mid_rename_is_not_taken_for_a_landed_swap(bool hardlinks)
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, hardlink: hardlinks ? null : (_, _) => false, moveOver: (from, _) =>
+            {
+                File.Delete(from);
+                throw new FileNotFoundException("quarantined", from);
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Empty(TrashedOriginals());
+        Assert.Null(Row(fileId).ConversionCheckedAtUtc);
+        using var check = _world.Db.NewContext();
+        Assert.Empty(check.PageConversionHistory);
+    }
+
+    [Fact]
+    public async Task A_queued_download_whose_converted_copy_vanished_is_not_recorded_as_converted()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        using (var db = _world.Db.NewContext())
+        {
+            db.ChapterFiles.Single(f => f.Id == fileId).SourceChapterId = "s1";
+            db.SaveChanges();
+        }
+
+        var originalHash = Hash(path);
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, moveOver: (from, _) =>
+            {
+                File.Delete(from);
+                throw new FileNotFoundException("quarantined", from);
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, PageConversionPlan.For(Webp),
+                new PageConversionPassCache(), CancellationToken.None, queued: true)).Status);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Null(Row(fileId).ConversionCheckedAtUtc);
+    }
+
+    [Fact]
+    public async Task A_rename_that_changed_the_library_file_puts_the_original_back_from_the_trash()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, hardlink: (_, _) => false, moveOver: (from, to) =>
+            {
+                if (from == Path.Combine(_world.Library, ".maki", "tmp", $"{PageConversionService.TrashPrefix}{fileId}.cbz"))
+                {
+                    File.WriteAllBytes(to, [0x50, 0x4B]);
+                    throw new IOException("no space left on device");
+                }
+
+                UpgradeTrash.ReplaceFile(from, to);
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        Assert.Equal(originalHash, Hash(path));
+        Assert.Empty(TrashedOriginals());
+    }
+
+    [Fact]
+    public async Task The_trash_purge_running_mid_swap_keeps_the_original_no_row_names_yet()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+        var swept = false;
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, moveOver: (from, to) =>
+            {
+                var trashed = Assert.Single(TrashedOriginals());
+                File.SetLastWriteTimeUtc(trashed, DateTime.UtcNow.AddDays(-60));
+                using (var purgeDb = _world.Db.NewContext())
+                {
+                    new UpgradeTrashService(purgeDb, _world.Settings, NullLogger<UpgradeTrashService>.Instance)
+                        .PurgeAsync(CancellationToken.None).GetAwaiter().GetResult();
+                }
+
+                Assert.True(File.Exists(trashed));
+                swept = true;
+                UpgradeTrash.ReplaceFile(from, to);
+            });
+            Assert.Equal(FileConversionStatus.Converted, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        Assert.True(swept);
+        var kept = Assert.Single(TrashedOriginals());
+        Assert.Equal(originalHash, Hash(kept));
+        Assert.False(UpgradeTrash.IsSwapping(kept));
+    }
+
     [Fact]
     public async Task A_rename_that_reports_a_failure_but_happened_is_recorded_as_converted()
     {
