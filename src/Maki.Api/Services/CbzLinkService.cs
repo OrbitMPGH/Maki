@@ -556,7 +556,7 @@ public class CbzLinkService(
     /// </summary>
     private async Task<bool> TryBackfillChapterVolumesAsync(Series series, List<Chapter> chapters, CancellationToken ct)
     {
-        if (!chapters.Any(c => c.Volume == null && c.Number != null))
+        if (!chapters.Any(c => c.Volume == null && c.Number != null && c.EditedAt == null))
         {
             return false;
         }
@@ -577,7 +577,7 @@ public class CbzLinkService(
             {
                 var volumeByNumber = await volumeSource.GetChapterVolumesAsync(mapping.SourceSeriesId, ct);
                 var filled = 0;
-                foreach (var chapter in chapters.Where(c => c.Volume == null && c.Number != null))
+                foreach (var chapter in chapters.Where(c => c.Volume == null && c.Number != null && c.EditedAt == null))
                 {
                     if (volumeByNumber.TryGetValue(chapter.Number!.Value, out var volume))
                     {
@@ -974,11 +974,11 @@ public class CbzLinkService(
     /// and the volume column can see it for a series no source maps to volumes. A chapter that
     /// already has one keeps it: the provider's assignment outranks a scene release's. A
     /// multi-volume compilation is skipped, since it says nothing about which of its volumes any
-    /// one chapter belongs to.
+    /// one chapter belongs to, and so is a chapter whose volume the user set (or cleared) by hand.
     /// </summary>
     private static void AdoptParsedVolume(Chapter chapter, ParsedReleaseFile parsed)
     {
-        if (parsed.VolumeEnd is null && parsed.Volume is int volume)
+        if (parsed.VolumeEnd is null && parsed.Volume is int volume && chapter.EditedAt is null)
         {
             chapter.Volume ??= volume;
         }

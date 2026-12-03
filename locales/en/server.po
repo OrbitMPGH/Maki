@@ -248,6 +248,26 @@ msgstr "Chapter is already queued"
 msgid "error.chapter.differentSeries"
 msgstr "Chapters belong to different series"
 
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.numberTaken"
+msgstr "{label} is already a chapter of this series"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.numberInvalid"
+msgstr "A chapter number can't be negative"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.volumeInvalid"
+msgstr "A volume number can't be negative"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.oneShotNeedsTitle"
+msgstr "A chapter with no number or volume needs a title"
+
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.nothingToChange"
+msgstr "Choose a shift or a volume to change"
+
 #. The cause is in the server log.
 #: src/Maki.Api/Controllers/ChapterController.cs
 msgid "error.chapter.enqueueFailed"

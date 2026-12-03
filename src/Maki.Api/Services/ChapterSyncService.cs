@@ -19,7 +19,9 @@ namespace Maki.Api.Services;
 /// are matched by (Number, Language) — or title for one-shots. Volume is a
 /// wildcard: sources disagree on whether chapters carry volume info, so a
 /// null volume on either side still matches, and volume-aware sources
-/// backfill the volume onto chapters first seen without one.
+/// backfill the volume onto chapters first seen without one. A chapter the user renumbered
+/// (<see cref="Chapter.EditedAt"/>) is matched through its link first (<see cref="EditedClaims"/>)
+/// and keeps the number, volume and title the user gave it.
 /// </summary>
 public class ChapterSyncService(
     MakiDbContext db,
@@ -233,12 +235,16 @@ public class ChapterSyncService(
                 }
 
                 var snapshotLinks = new Dictionary<Chapter, SourceChapter>();
+                var claims = EditedClaims(existing, sourceChapters, mapping.Id);
+                var claimed = claims.Values.ToHashSet();
 
                 foreach (var sc in sourceChapters)
                 {
-                    var match = existing.FirstOrDefault(c => ChapterIdentity.Matches(c, sc))
+                    var claim = claims.GetValueOrDefault(sc);
+                    var match = claim
+                                ?? existing.FirstOrDefault(c => !claimed.Contains(c) && ChapterIdentity.Matches(c, sc))
                                 ?? UntitledOneShot(existing, sc, mapping);
-                    if (PromotableOneShot(existing, sc) is { } unnumbered &&
+                    if (claim is null && PromotableOneShot(existing, sc) is { } unnumbered &&
                         (match is null || await reads.CanMergeAsync(match, unnumbered, ct)))
                     {
                         // Stored as a one-shot titled by its label back when the parser could not
@@ -258,7 +264,12 @@ public class ChapterSyncService(
                     {
                         // Enrich rather than duplicate: a volume-aware source fills in
                         // what a volume-less source couldn't provide.
-                        match.Volume ??= sc.Volume;
+                        if (match.EditedAt is null)
+                        {
+                            match.Volume ??= sc.Volume;
+                            match.Title ??= sc.Title;
+                        }
+
                         if (!string.Equals(match.Language, sc.Language, StringComparison.Ordinal))
                         {
                             // Same language under an older spelling: neighbour and repair queries
@@ -266,7 +277,6 @@ public class ChapterSyncService(
                             match.Language = SourceLanguages.Canonical(sc.Language);
                         }
 
-                        match.Title ??= sc.Title;
                         match.ReleaseDate ??= sc.ReleaseDate;
                     }
                     else
@@ -828,6 +838,59 @@ public class ChapterSyncService(
     }
 
     /// <summary>
+    /// Which listed chapter each renumbered chapter stands for on this mapping: the one its link
+    /// names by upload id, else the one listed under the number and volume the link recorded. A source
+    /// that numbers a series its own way (restarting at 1 each volume) keeps landing on the row the
+    /// user renumbered instead of on a row with the source's number.
+    /// </summary>
+    internal static Dictionary<SourceChapter, Chapter> EditedClaims(
+        IEnumerable<Chapter> existing, IReadOnlyList<SourceChapter> listed, int mappingId)
+    {
+        var claims = new Dictionary<SourceChapter, Chapter>(ReferenceEqualityComparer.Instance);
+        foreach (var chapter in existing.Where(c => c.EditedAt is not null))
+        {
+            if (chapter.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mappingId) is not { } link)
+            {
+                continue;
+            }
+
+            var candidates = listed
+                .Where(sc => !claims.ContainsKey(sc) && SourceLanguages.Same(chapter.Language, sc.Language))
+                .ToList();
+            var hit = (link.SourceChapterId.Length > 0
+                          ? candidates.FirstOrDefault(sc => sc.SourceChapterId == link.SourceChapterId)
+                          : null)
+                      ?? candidates.FirstOrDefault(sc => ListedAs(link, sc));
+            if (hit is not null)
+            {
+                claims[hit] = chapter;
+            }
+        }
+
+        return claims;
+    }
+
+    /// <summary>Whether <paramref name="sc"/> carries the number and volume <paramref name="link"/> recorded.</summary>
+    internal static bool ListedAs(ChapterSourceLink link, SourceChapter sc) =>
+        !string.IsNullOrWhiteSpace(link.NumberRaw) &&
+        string.Equals(link.NumberRaw.Trim(), sc.NumberRaw?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        link.Volume == sc.Volume;
+
+    /// <summary>
+    /// Merges rows sharing a number and language, for a caller already holding the series lock
+    /// (a renumber that lands a chapter on another row's number). Saves.
+    /// </summary>
+    public async Task HealDuplicatesUnderLockAsync(int seriesId, CancellationToken ct)
+    {
+        var existing = await db.Chapters
+            .Where(c => c.SeriesId == seriesId)
+            .Include(c => c.SourceLinks)
+            .ToListAsync(ct);
+        await MergeDuplicatesAsync(existing, new ReadRows(db, seriesId), ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
     /// Heals duplicates created before volume became a wildcard in matching:
     /// the same chapter synced once with a volume ("Vol.4 Ch.27") and once
     /// without ("Ch.27"). Keeps the richest copy and deletes the rest.
@@ -856,6 +919,13 @@ public class ChapterSyncService(
         {
             // Two different explicit volumes means per-volume numbering, not a duplicate.
             if (group.Select(c => c.Volume).OfType<int>().Distinct().Count() > 1)
+            {
+                continue;
+            }
+
+            // A renumbered row beside a row one of the same mapping's listings landed on: two chapters of
+            // that source sharing a number until the user renumbers the other one too.
+            if (group.Any(c => c.EditedAt is not null) && SharesMapping(group))
             {
                 continue;
             }
@@ -900,6 +970,7 @@ public class ChapterSyncService(
                 }
 
                 keeper.DelistedAt ??= dup.DelistedAt;
+                keeper.EditedAt ??= dup.EditedAt;
 
                 keeper.Wanted |= dup.Wanted;
                 await reads.MoveAsync(dup, keeper, ct);
@@ -947,6 +1018,14 @@ public class ChapterSyncService(
             }
         }
     }
+
+    private bool SharesMapping(IEnumerable<Chapter> rows) =>
+        rows.SelectMany(c => c.SourceLinks
+                .Where(l => db.Entry(l).State != EntityState.Deleted)
+                .Select(l => l.SourceMappingId)
+                .Distinct())
+            .GroupBy(id => id)
+            .Any(g => g.Count() > 1);
 
     /// <summary>
     /// Locked and preview rows synced before sources stopped listing them (Suwayomi's 🔒, 💴 and
