@@ -20,6 +20,7 @@ import { NewSettingPill } from '../../components/settings/NewSettingPill'
 import { useMotionPref } from '../../lib/motionPrefs'
 import { setA11yPref, useA11yPref, useReduceMotion } from '../../lib/a11yPrefs'
 import { useFullWidthSeriesPage } from '../../lib/seriesPageWidth'
+import { glossaryAvailable, useGlossaryEnabled } from '../../lib/glossary/useGlossary'
 import { useNewControlMark } from './newSettings'
 
 export function DiscoverSection() {
@@ -105,7 +106,9 @@ function StartPageSelect() {
  * first paint does not have to wait for the settings round trip.
  */
 export function LanguageSection() {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
+  const [glossary, setGlossary] = useGlossaryEnabled()
+  const glossaryMark = useNewControlMark('manga-terms')
   const { data: ui } = useUiSettings()
   const options = useLanguageOptions()
   const apply = useApplyLanguage()
@@ -127,6 +130,22 @@ export function LanguageSection() {
       <Text size="xs" c="var(--ink-3)" mt="sm">
         <Trans>Translations are machine-made and may be incomplete.</Trans>
       </Text>
+      {glossaryAvailable(i18n.locale) && (
+        <div id="setting-manga-terms" {...glossaryMark}>
+          <Switch
+            mt="md"
+            label={
+              <>
+                {t`Explain manga terms`}
+                <NewSettingPill id="manga-terms" />
+              </>
+            }
+            description={t`Hover or tap a dotted word in tags and synopses to see what it means.`}
+            checked={glossary}
+            onChange={(e) => setGlossary(e.currentTarget.checked)}
+          />
+        </div>
+      )}
     </SettingsSection>
   )
 }

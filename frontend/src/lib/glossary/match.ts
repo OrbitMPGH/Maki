@@ -1,0 +1,154 @@
+import { cleanSynopsis } from '../synopsis'
+import { GLOSSARY, type GlossaryEntry } from './terms'
+
+export interface GlossaryMatch {
+  start: number
+  end: number
+  entry: GlossaryEntry
+}
+
+export interface GlossaryOptions {
+  allowExplicit: boolean
+}
+
+const TOKEN = /[\p{L}\p{N}'’]+/gu
+const URL_TOKEN = /\S+:\/\/\S+/gu
+const MAX_WORDS = 3
+
+const tokenKey = (text: string) => (text.toLowerCase().replace(/’/g, "'").match(TOKEN) ?? []).join(' ')
+
+const PHRASES = new Map<string, GlossaryEntry>()
+const SUFFIXES = new Map<string, GlossaryEntry>()
+for (const entry of GLOSSARY) {
+  for (const alias of entry.aliases) {
+    if (alias.startsWith('-')) SUFFIXES.set(alias.slice(1), entry)
+    else PHRASES.set(tokenKey(alias), entry)
+  }
+}
+
+const BY_TERM = new Map(GLOSSARY.map((entry) => [entry.term, entry]))
+
+export function glossaryEntry(term: string): GlossaryEntry | undefined {
+  return BY_TERM.get(term)
+}
+
+interface Token {
+  word: string
+  start: number
+  end: number
+}
+
+/**
+ * Every glossary word in `text`, longest phrase first, so "mahou shoujo" wins over "shoujo". A
+ * name suffix (`Tanaka-kun`) only counts when the hyphen joins it straight onto the word before.
+ */
+function scan(text: string): GlossaryMatch[] {
+  const tokens: Token[] = []
+  for (const m of text.matchAll(TOKEN)) {
+    tokens.push({ word: m[0].toLowerCase().replace(/’/g, "'"), start: m.index, end: m.index + m[0].length })
+  }
+
+  const found: GlossaryMatch[] = []
+  let i = 0
+  while (i < tokens.length) {
+    let matched = false
+    for (let n = Math.min(MAX_WORDS, tokens.length - i); n >= 1; n--) {
+      const key = tokens.slice(i, i + n).map((t) => t.word).join(' ')
+      const entry = PHRASES.get(key)
+      if (entry) {
+        found.push({ start: tokens[i].start, end: tokens[i + n - 1].end, entry })
+        i += n
+        matched = true
+        break
+      }
+    }
+    if (matched) continue
+
+    const token = tokens[i]
+    const suffix = SUFFIXES.get(token.word)
+    const prev = tokens[i - 1]
+    if (suffix && prev && prev.end === token.start - 1 && text[token.start - 1] === '-') {
+      found.push({ start: token.start - 1, end: token.end, entry: suffix })
+    }
+    i++
+  }
+  return found
+}
+
+const allowed = (entry: GlossaryEntry, options: GlossaryOptions) => options.allowExplicit || !entry.explicit
+
+/**
+ * The glossary words inside one tag or genre name. Case does not matter in a tag, and a word that
+ * is only explained on tags (`Go`) must be the whole name, so "Go-Kart Racing" is left alone.
+ */
+export function matchTag(name: string, options: GlossaryOptions): GlossaryMatch[] {
+  const whole = tokenKey(name)
+  return scan(name).filter(
+    (m) => allowed(m.entry, options) && (!m.entry.tagsOnly || m.entry.aliases.some((a) => tokenKey(a) === whole)),
+  )
+}
+
+export interface SynopsisContext {
+  /** The series' tag names, for terms that are only explained in a matching kind of story. */
+  tags: readonly string[]
+  /** Raw text that was bold in the source: almost always a romanized title, so never explained. */
+  titles?: readonly string[]
+}
+
+const isAcronym = (entry: GlossaryEntry) => entry.term.length <= 3 && entry.term === entry.term.toUpperCase()
+
+function rangesOf(text: string, needles: readonly string[]): [number, number][] {
+  const ranges: [number, number][] = []
+  for (const needle of needles) {
+    if (!needle.trim()) continue
+    let at = text.indexOf(needle)
+    while (at !== -1) {
+      ranges.push([at, at + needle.length])
+      at = text.indexOf(needle, at + needle.length)
+    }
+  }
+  for (const m of text.matchAll(URL_TOKEN)) ranges.push([m.index, m.index + m[0].length])
+  return ranges
+}
+
+/**
+ * The glossary words worth explaining in a synopsis, each term once at its first use.
+ *
+ * Synopses are full of romanized titles ("Ojou-sama Hajimemasita") and character names ("Shota
+ * Aikawa", "Amane Miko"), and both are capitalised. So a word only counts in lowercase: "a ronin",
+ * "his hoobae". Acronyms count in capitals, proper nouns either way, and era names only before
+ * "period", "era" or "dynasty", which keeps "Ritsu Sengoku" a person.
+ */
+export function matchSynopsis(text: string, context: SynopsisContext, options: GlossaryOptions): GlossaryMatch[] {
+  const skip = rangesOf(text, context.titles ?? [])
+  const tags = new Set(context.tags)
+  const seen = new Set<string>()
+  const out: GlossaryMatch[] = []
+
+  for (const m of scan(text)) {
+    const { entry } = m
+    if (seen.has(entry.term) || entry.tagsOnly || !allowed(entry, options)) continue
+    if (entry.context && !entry.context.some((tag) => tags.has(tag))) continue
+
+    const raw = text.slice(m.start, m.end)
+    if (!entry.proper) {
+      const expected = isAcronym(entry) ? raw.toUpperCase() : raw.toLowerCase()
+      if (raw !== expected) continue
+    }
+    if (entry.follow) {
+      const next = /^[\s-]+([\p{L}]+)/u.exec(text.slice(m.end, m.end + 24))
+      if (!next || !entry.follow.includes(next[1].toLowerCase())) continue
+    }
+    if (skip.some(([a, b]) => m.start < b && m.end > a)) continue
+
+    seen.add(entry.term)
+    out.push(m)
+  }
+  return out
+}
+
+/** The text that was bold in a raw Markdown synopsis. */
+export function boldTitles(raw: string | null | undefined): string[] {
+  if (!raw) return []
+  return [...raw.matchAll(/\*\*([\s\S]+?)\*\*|__([^_\n]+)__/g)].map((m) => cleanSynopsis(m[1] ?? m[2]) ?? '')
+}
