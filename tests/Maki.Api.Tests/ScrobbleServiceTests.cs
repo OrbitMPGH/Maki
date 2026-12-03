@@ -296,6 +296,41 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
+    public async Task NativePassAsync_SkipsAnUpToDateSeriesAndATrackerWithReadingOff()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var synced = db.SeedSeries("Synced", configure: s => { s.MangaBakaId = 100; s.MalId = 10; });
+        var behind = db.SeedSeries("Behind", configure: s => { s.MangaBakaId = 200; s.MalId = 20; });
+        SeedReading(db, user, synced, 5);
+        SeedReading(db, user, behind, 7);
+        using (var seed = db.NewContext())
+        {
+            seed.SeriesScrobbleStates.Add(new SeriesScrobbleState
+            {
+                UserId = user, SeriesId = synced, Service = "mangabaka", Chapter = 5, Status = "reading",
+                SyncedAt = DateTime.UtcNow,
+            });
+            seed.SaveChanges();
+        }
+
+        var userSettings = new FakeUserSettingsStore(db);
+        await userSettings.SetAsync(user, SettingKeys.ScrobbleReadingKey("mal"), "false");
+        var mangaBaka = new FakeScrobbleTracker();
+        var mal = new FakeScrobbleTracker { TrackerName = "mal" };
+
+        var counts = await BuildService(db, userSettings)
+            .NativePassAsync(user, [mangaBaka, mal], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(new ScrobbleService.PassCounts(1, 1, 0), counts);
+        var push = Assert.Single(mangaBaka.Pushes);
+        Assert.Equal(("200", 7), (push.RemoteId, push.Chapter));
+        Assert.Equal(0, mal.Reads);
+        using var read = db.NewContext();
+        Assert.Equal(7, read.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == behind).Chapter);
+    }
+
+    [Fact]
     public async Task NativePassAsync_FlushesABatchTrackerWhenItsBatchIsFull()
     {
         using var db = new TestDb();

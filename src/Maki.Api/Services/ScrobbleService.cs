@@ -473,25 +473,14 @@ public class ScrobbleService(
 
         int updates = 0, errors = 0, skipped = 0, noProgress = 0;
         var batcher = new WriteBatcher(userId, MaxBatchWait, logger, ct);
-
-        // The toggles are read once and refreshed every 30 s, so switching one off mid-pass stops
-        // its pushes within that window without a settings read per series.
-        var readingEnabled = new Dictionary<string, bool>();
-        var readingReadAt = DateTime.MinValue;
+        var readingEnabled = new ReadingToggles(this, userId, trackers);
+        var states = await LoadStatesAsync(userId, kavita: true, ct);
 
         foreach (var series in seriesList)
         {
             ct.ThrowIfCancellationRequested();
             await batcher.FlushStaleAsync();
-            if (DateTime.UtcNow - readingReadAt > ReadingToggleRefresh)
-            {
-                foreach (var tracker in trackers)
-                {
-                    readingEnabled[tracker.Name] = await SyncReadingEnabledAsync(userId, tracker.Name, ct);
-                }
-
-                readingReadAt = DateTime.UtcNow;
-            }
+            await readingEnabled.RefreshAsync(ct);
 
             if (libraryFilter.Count > 0 && !libraryFilter.Contains(series.LibraryId))
             {
@@ -633,12 +622,12 @@ public class ScrobbleService(
             {
                 // Per-tracker "scrobble reading" toggle — skip pushing progress to a tracker the
                 // user turned reading off for (local Rewind stats above are unaffected).
-                if (!readingEnabled[tracker.Name] || blocked.Contains(tracker.Name))
+                if (!readingEnabled.Enabled(tracker.Name) || blocked.Contains(tracker.Name))
                 {
                     continue;
                 }
 
-                var state = await GetSyncStateAsync(userId, series.Id, tracker.Name, ct);
+                var state = states.Kavita.GetValueOrDefault((series.Id, tracker.Name));
                 if (state is not null && string.IsNullOrEmpty(state.Error) &&
                     state.Chapter >= (finished ? Math.Max(chapter, 1) : chapter) && state.Volume >= volume &&
                     HeldSettled(state.Status, held))
@@ -687,7 +676,7 @@ public class ScrobbleService(
                     continue;
                 }
 
-                var target = new PushTarget(series.Id, localSeries?.Id, title);
+                var target = new PushTarget(series.Id, localSeries?.Id, title, states);
                 async Task FailedAsync(Exception e)
                 {
                     if (e is TrackerEntryNotFoundException)
@@ -695,6 +684,7 @@ public class ScrobbleService(
                         // The remote id is dead (AniList entry deleted/merged). Drop the stale mapping so
                         // the next sync re-matches by title, instead of hard-erroring on it every pass.
                         await DeleteMappingAsync(userId, series.Id, tracker.Name, ct);
+                        states.Kavita.Remove((series.Id, tracker.Name));
                         await AddKeyedLogAsync(userId, "info", tracker.Name, title,
                             "scrobble.log.remoteEntryGone", new { remote = remoteId }, ct);
                         logger.LogInformation(
@@ -840,6 +830,9 @@ public class ScrobbleService(
 
         int updates = 0, errors = 0, skipped = 0;
         var batcher = new WriteBatcher(userId, MaxBatchWait, logger, ct);
+        var pass = new NativePass(
+            trackers, blocked, batcher, new ReadingToggles(this, userId, trackers),
+            await LoadStatesAsync(userId, kavita: false, ct));
 
         foreach (var row in rows)
         {
@@ -848,7 +841,7 @@ public class ScrobbleService(
             var chapter = (int)Math.Floor(row.MaxChapter);
             var volume = (int)Math.Floor(row.MaxVolume);
             var finished = oneShots.TryGetValue(row.SeriesId, out var completedLocally);
-            await PushNativeRowAsync(userId, row, chapter, volume, null, trackers, blocked, batcher, ct, Counters,
+            await PushNativeRowAsync(userId, row, chapter, volume, null, pass, ct, Counters,
                 finished, completedLocally, held.GetValueOrDefault(row.SeriesId));
         }
 
@@ -862,13 +855,13 @@ public class ScrobbleService(
             if (oneShots.TryGetValue(row.SeriesId, out var completedLocally))
             {
                 await PushNativeRowAsync(
-                    userId, row, 0, 0, planToReadRow ? ScrobbleStatus.PlanToRead : null, trackers, blocked, batcher,
-                    ct, Counters, finished: true, completedLocally);
+                    userId, row, 0, 0, planToReadRow ? ScrobbleStatus.PlanToRead : null, pass, ct, Counters,
+                    finished: true, completedLocally);
             }
             else if (planToReadRow)
             {
                 await PushNativeRowAsync(
-                    userId, row, 0, 0, ScrobbleStatus.PlanToRead, trackers, blocked, batcher, ct, Counters);
+                    userId, row, 0, 0, ScrobbleStatus.PlanToRead, pass, ct, Counters);
             }
         }
 
@@ -886,12 +879,14 @@ public class ScrobbleService(
     /// <summary>Pushes one native-pass row to every eligible tracker; reports outcomes via <paramref name="report"/>.</summary>
     private async Task PushNativeRowAsync(
         int userId, NativeProgress row, int chapter, int volume, ScrobbleStatus? fallbackStatus,
-        List<IScrobbleTracker> trackers, HashSet<string> blocked, WriteBatcher batcher, CancellationToken ct,
-        Action<bool, bool, bool> report, bool finished = false, bool completedLocally = false, ScrobbleStatus? held = null)
+        NativePass pass, CancellationToken ct, Action<bool, bool, bool> report, bool finished = false,
+        bool completedLocally = false, ScrobbleStatus? held = null)
     {
+        var (trackers, blocked, batcher, toggles, states) = pass;
+        await toggles.RefreshAsync(ct);
         foreach (var tracker in trackers)
         {
-            if (blocked.Contains(tracker.Name) || !await SyncReadingEnabledAsync(userId, tracker.Name, ct))
+            if (blocked.Contains(tracker.Name) || !toggles.Enabled(tracker.Name))
             {
                 continue;
             }
@@ -910,7 +905,7 @@ public class ScrobbleService(
                 continue;
             }
 
-            var state = await GetSeriesScrobbleStateAsync(userId, row.SeriesId, tracker.Name, ct);
+            var state = states.Native.GetValueOrDefault((row.SeriesId, tracker.Name));
             if (state?.Error == RemoteGonePrefix + remoteId)
             {
                 continue;
@@ -924,7 +919,7 @@ public class ScrobbleService(
                 continue;
             }
 
-            var target = new PushTarget(null, row.SeriesId, row.Title);
+            var target = new PushTarget(null, row.SeriesId, row.Title, states);
             async Task FailedAsync(Exception e)
             {
                 if (e is TrackerBackOffException)
@@ -940,7 +935,7 @@ public class ScrobbleService(
                 report(false, false, true);
                 if (e is TrackerEntryNotFoundException)
                 {
-                    await MarkRemoteGoneAsync(userId, row, tracker, remoteId, ct);
+                    await MarkRemoteGoneAsync(userId, target, tracker, remoteId, ct);
                     return;
                 }
 
@@ -1017,13 +1012,73 @@ public class ScrobbleService(
         int SeriesId, string Title, double MaxChapter, double MaxVolume,
         int? MalId, int? AniListId, int? MangaBakaId, int? KitsuId, string? MangaUpdatesId);
 
+    private sealed record NativePass(
+        List<IScrobbleTracker> Trackers, HashSet<string> Blocked, WriteBatcher Batcher, ReadingToggles Toggles,
+        PassStates States);
+
+    /// <summary>
+    /// The per-tracker "scrobble reading" switches, read once and refreshed every 30 s, so switching one
+    /// off mid-pass stops its pushes within that window without a settings read per series.
+    /// </summary>
+    private sealed class ReadingToggles(ScrobbleService owner, int userId, IReadOnlyList<IScrobbleTracker> trackers)
+    {
+        private readonly Dictionary<string, bool> _enabled = [];
+        private DateTime _readAt = DateTime.MinValue;
+
+        public async Task RefreshAsync(CancellationToken ct)
+        {
+            if (DateTime.UtcNow - _readAt <= ReadingToggleRefresh)
+            {
+                return;
+            }
+
+            foreach (var tracker in trackers)
+            {
+                _enabled[tracker.Name] = await owner.SyncReadingEnabledAsync(userId, tracker.Name, ct);
+            }
+
+            _readAt = DateTime.UtcNow;
+        }
+
+        public bool Enabled(string service) => _enabled[service];
+    }
+
+    /// <summary>
+    /// A pass's copy of the user's recorded sync states, read in one query before the loop and kept in
+    /// step by every save that names it, so the per-series check costs no query.
+    /// </summary>
+    private sealed class PassStates
+    {
+        public Dictionary<(int KavitaSeriesId, string Service), ScrobbleSyncState> Kavita { get; init; } = [];
+        public Dictionary<(int SeriesId, string Service), SeriesScrobbleState> Native { get; init; } = [];
+    }
+
+    private async Task<PassStates> LoadStatesAsync(int userId, bool kavita, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        return kavita
+            ? new PassStates
+            {
+                Kavita = await db.ScrobbleSyncStates.AsNoTracking()
+                    .Where(s => s.UserId == userId)
+                    .ToDictionaryAsync(s => (s.KavitaSeriesId, s.Service), ct),
+            }
+            : new PassStates
+            {
+                Native = await db.SeriesScrobbleStates.AsNoTracking()
+                    .Where(s => s.UserId == userId)
+                    .ToDictionaryAsync(s => (s.SeriesId, s.Service), ct),
+            };
+    }
+
     /// <summary>
     /// Where a push records its result. A Kavita-driven push writes the Kavita-keyed
     /// <see cref="ScrobbleSyncState"/>; a reader-driven one writes <see cref="SeriesScrobbleState"/>.
     /// Kept as two tables because the Kavita key space is shared with ScrobbleMapping and
     /// ScrobbleUnmatched and is reverse-derived by title elsewhere.
     /// </summary>
-    private readonly record struct PushTarget(int? KavitaSeriesId, int? SeriesId, string Title);
+    private readonly record struct PushTarget(int? KavitaSeriesId, int? SeriesId, string Title, PassStates? States = null);
 
     /// <summary>Forward-only update of one tracker. Returns true when a write happened.</summary>
     private async Task<bool> PushAsync(
@@ -2074,25 +2129,6 @@ public class ScrobbleService(
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<ScrobbleSyncState?> GetSyncStateAsync(
-        int userId, int kavitaSeriesId, string service, CancellationToken ct)
-    {
-        using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        return await db.ScrobbleSyncStates.AsNoTracking()
-            .FirstOrDefaultAsync(
-                s => s.UserId == userId && s.KavitaSeriesId == kavitaSeriesId && s.Service == service, ct);
-    }
-
-    private async Task<SeriesScrobbleState?> GetSeriesScrobbleStateAsync(
-        int userId, int seriesId, string service, CancellationToken ct)
-    {
-        using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        return await db.SeriesScrobbleStates.AsNoTracking()
-            .FirstOrDefaultAsync(s => s.UserId == userId && s.SeriesId == seriesId && s.Service == service, ct);
-    }
-
     /// <summary>
     /// Stored in a sync row's error column when the tracker is backing off. The status endpoint
     /// swaps it for the translated sentence, and the client adds the live countdown.
@@ -2119,19 +2155,20 @@ public class ScrobbleService(
     /// progress, so the reader pass stops asking for it until the series is matched to another entry.
     /// </summary>
     private async Task MarkRemoteGoneAsync(
-        int userId, NativeProgress row, IScrobbleTracker tracker, string remoteId, CancellationToken ct)
+        int userId, PushTarget target, IScrobbleTracker tracker, string remoteId, CancellationToken ct)
     {
+        var seriesId = target.SeriesId!.Value;
         using (var scope = scopeFactory.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
             var existing = await db.SeriesScrobbleStates.FirstOrDefaultAsync(
-                s => s.UserId == userId && s.SeriesId == row.SeriesId && s.Service == tracker.Name, ct);
+                s => s.UserId == userId && s.SeriesId == seriesId && s.Service == tracker.Name, ct);
             if (existing is null)
             {
                 db.SeriesScrobbleStates.Add(existing = new SeriesScrobbleState
                 {
                     UserId = userId,
-                    SeriesId = row.SeriesId,
+                    SeriesId = seriesId,
                     Service = tracker.Name,
                 });
             }
@@ -2139,11 +2176,12 @@ public class ScrobbleService(
             existing.Error = RemoteGonePrefix + remoteId;
             existing.SyncedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
+            target.States?.Native[(seriesId, tracker.Name)] = existing;
         }
 
         logger.LogInformation("{Service} has no entry {RemoteId} for '{Title}'; skipped until the series is matched again",
-            tracker.Name, remoteId, row.Title);
-        await AddKeyedLogAsync(userId, "error", tracker.Name, row.Title, RemoteGoneErrorKey,
+            tracker.Name, remoteId, target.Title);
+        await AddKeyedLogAsync(userId, "error", tracker.Name, target.Title, RemoteGoneErrorKey,
             new { service = tracker.Label, remote = remoteId }, ct);
     }
 
@@ -2192,28 +2230,22 @@ public class ScrobbleService(
                     s => s.UserId == userId && s.KavitaSeriesId == kavitaSeriesId && s.Service == service, ct);
             if (existing is null)
             {
-                db.ScrobbleSyncStates.Add(new ScrobbleSyncState
+                db.ScrobbleSyncStates.Add(existing = new ScrobbleSyncState
                 {
                     UserId = userId,
                     KavitaSeriesId = kavitaSeriesId,
                     Service = service,
-                    Chapter = chapter,
-                    Volume = volume,
-                    Status = status,
-                    Title = target.Title,
-                    SyncedAt = DateTime.UtcNow,
-                    Error = error,
                 });
             }
-            else
-            {
-                existing.Chapter = chapter;
-                existing.Volume = volume;
-                existing.Status = status;
-                existing.Title = target.Title;
-                existing.SyncedAt = DateTime.UtcNow;
-                existing.Error = error;
-            }
+
+            existing.Chapter = chapter;
+            existing.Volume = volume;
+            existing.Status = status;
+            existing.Title = target.Title;
+            existing.SyncedAt = DateTime.UtcNow;
+            existing.Error = error;
+            await db.SaveChangesAsync(ct);
+            target.States?.Kavita[(kavitaSeriesId, service)] = existing;
         }
         else if (target.SeriesId is int seriesId)
         {
@@ -2221,29 +2253,22 @@ public class ScrobbleService(
                 .FirstOrDefaultAsync(s => s.UserId == userId && s.SeriesId == seriesId && s.Service == service, ct);
             if (existing is null)
             {
-                db.SeriesScrobbleStates.Add(new SeriesScrobbleState
+                db.SeriesScrobbleStates.Add(existing = new SeriesScrobbleState
                 {
                     UserId = userId,
                     SeriesId = seriesId,
                     Service = service,
-                    Chapter = chapter,
-                    Volume = volume,
-                    Status = status,
-                    SyncedAt = DateTime.UtcNow,
-                    Error = error,
                 });
             }
-            else
-            {
-                existing.Chapter = chapter;
-                existing.Volume = volume;
-                existing.Status = status;
-                existing.SyncedAt = DateTime.UtcNow;
-                existing.Error = error;
-            }
-        }
 
-        await db.SaveChangesAsync(ct);
+            existing.Chapter = chapter;
+            existing.Volume = volume;
+            existing.Status = status;
+            existing.SyncedAt = DateTime.UtcNow;
+            existing.Error = error;
+            await db.SaveChangesAsync(ct);
+            target.States?.Native[(seriesId, service)] = existing;
+        }
     }
 
     /// <summary>Deletes the mapping and sync state so the series re-matches from scratch.</summary>
