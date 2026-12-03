@@ -248,6 +248,27 @@ public static class UpgradeTrash
         }
     }
 
+    /// <summary>
+    /// A file's length and write time, or null when it is not there. A rename keeps both, so a move that reported a
+    /// failure landed when its source is gone and the target carries the source's stamp.
+    /// </summary>
+    public static (long Length, DateTime Written)? StampOf(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? (info.Length, info.LastWriteTimeUtc) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether a move from <paramref name="from"/> stamped <paramref name="stamp"/> reached <paramref name="to"/>.</summary>
+    public static bool LandedAs(string from, string to, (long Length, DateTime Written) stamp) =>
+        !SameVolumeMove.Occupied(from) && StampOf(to) == stamp;
+
     /// <summary>Only an archive can be replaced by the zip the downloader packages; a PDF cannot.</summary>
     public static bool IsReplaceable(string relativePath) =>
         Path.GetExtension(relativePath).ToLowerInvariant() is ".cbz" or ".zip";

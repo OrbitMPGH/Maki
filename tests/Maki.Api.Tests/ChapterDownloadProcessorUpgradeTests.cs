@@ -323,6 +323,62 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_hardlinked_original_that_cannot_be_put_back_survives_the_next_purge()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow.AddDays(-60));
+        _world.MoveOver = (_, to) =>
+        {
+            // A rename that took the library name away and then reported a failure.
+            if (File.Exists(to))
+            {
+                File.Delete(to);
+            }
+
+            throw new IOException("the share went away");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        var trashed = Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz");
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, Assert.Single(_world.Inbox.Raised).Type);
+        Assert.False(UpgradeTrash.IsSwapping(trashed));
+        using (var db = _world.Db.NewContext())
+        {
+            await new UpgradeTrashService(db, _world.Settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpgradeTrashService>.Instance)
+                .PurgeAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(_original, File.ReadAllBytes(trashed));
+    }
+
+    [Fact]
+    public async Task A_trash_copy_that_vanished_is_not_taken_for_a_restore()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Hardlink = (_, _) => false;
+        var itemId = QueueUpgrade();
+        _world.MoveOver = (from, to) =>
+        {
+            if (from == TmpPath(itemId))
+            {
+                File.WriteAllBytes(to, [0x50, 0x4B]);
+            }
+            else if (File.Exists(from))
+            {
+                File.Delete(from);
+            }
+
+            throw new IOException("the share went away");
+        };
+
+        await RunAsync(itemId);
+
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, Assert.Single(_world.Inbox.Raised).Type);
+    }
+
+    [Fact]
     public async Task The_trash_purge_running_mid_swap_keeps_the_original_no_row_names_yet()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);

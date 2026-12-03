@@ -1179,7 +1179,7 @@ public class ChapterDownloadProcessor(
 
         // A rename keeps the file's length and write time, so the packaged copy's stamp at the library path,
         // with the copy itself gone, is what a move that reported a failure but happened looks like.
-        if (await MoveOverAsync(tmpCbz, finalPath, () => !SameVolumeMove.Occupied(tmpCbz) && StampOf(finalPath) == packaged))
+        if (await MoveOverAsync(tmpCbz, finalPath, () => UpgradeTrash.LandedAs(tmpCbz, finalPath, packaged)))
         {
             // The purge ages trash by its write time. Stamped only now: before the rename it was the library file's too.
             try
@@ -1204,9 +1204,24 @@ public class ChapterDownloadProcessor(
         // Changed or gone, though the copy did not land: put the original back from the trash.
         logger.LogError("Placing upgraded {Path} failed and left it changed; putting the original back from {Trash}",
             finalPath, trashPath);
-        if (await MoveOverAsync(trashPath, finalPath, () => SameVolumeMove.Landed(trashPath, finalPath)))
+        // A trash copy that vanished is not a restore, whatever now sits at the library path.
+        if (StampOf(trashPath) is { } kept &&
+            await MoveOverAsync(trashPath, finalPath, () => UpgradeTrash.LandedAs(trashPath, finalPath, kept)))
         {
             return "error.download.upgradeMoveFailed";
+        }
+
+        // A hardlinked copy still has the library file's old write time, which the purge would read as expired.
+        try
+        {
+            if (SameVolumeMove.Occupied(trashPath))
+            {
+                File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trashPath);
         }
 
         logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trashPath, finalPath);
@@ -1257,18 +1272,7 @@ public class ChapterDownloadProcessor(
         }
     }
 
-    private static (long Length, DateTime Written)? StampOf(string path)
-    {
-        try
-        {
-            var info = new FileInfo(path);
-            return info.Exists ? (info.Length, info.LastWriteTimeUtc) : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    private static (long Length, DateTime Written)? StampOf(string path) => UpgradeTrash.StampOf(path);
 
     /// <summary>
     /// Why a forced replacement may not go ahead, or null. A shared file would take other chapters'
