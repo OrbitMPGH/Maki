@@ -607,4 +607,227 @@ export const MIHON = [
   { method: 'POST', match: /^\/api\/v1\/mihonimport\/resolve$/, respond: (d) => withCovers(d, mihon(d).resolve) },
 ]
 
+// ---- v0.39.0 ----
+
+// Server upscaling on an Intel Arc A310 beside the CPU's integrated graphics. Nothing here measures,
+// downloads a runtime or a model: setup's writes are answered from here.
+const ARC = 'Intel(R) Arc(TM) A310 LP Graphics (dGPU)'
+const UHD = 'Intel(R) UHD Graphics 770 (iGPU)'
+const GPUS = [
+  { kind: 'discrete', name: ARC, problem: null, pci: '0000:03:00.0' },
+  { kind: 'integrated', name: UHD, problem: null, pci: '0000:00:02.0' },
+]
+const RUNTIME_INSTALLED = { state: 'installed', percent: null, version: '26.44.40734.8-igc2.43.9', source: 'download', bytes: 429_194_781, problem: null }
+const SETUP_NONE = { state: 'none', device: null, engine: null, seconds: null, ratio: null, openVinoFailed: false, pending: false, gpuName: null, defaultModel: null, measure: null }
+const engineWith = (extra) => ({ openVino: true, forced: null, gpus: GPUS, gpuRuntime: null, models: [], calibration: 'idle', platform: 'linux', ...extra })
+const modelId = (catalog, re, fallback) => catalog.find((m) => re.test(m.id))?.id ?? fallback
+
+// The run id the wizard started its measure under; the answer has to carry it back.
+let upscaleRun = null
+function measured(b) {
+  const step = (id, extra = {}) => ({ id, state: 'done', percent: null, seconds: null, bytes: null, detail: null, ...extra })
+  return {
+    id: upscaleRun,
+    device: 'gpu:discrete',
+    state: 'done',
+    steps: [step('runtime', { detail: 'installed', bytes: 429_194_781 }), step('test'), step('compare'), step('time', { seconds: 0.31 })],
+    failedStep: null,
+    problem: null,
+    result: { device: 'gpu:discrete', engine: null, seconds: 0.31, ratio: null, openVinoFailed: false, pending: false, gpuName: ARC },
+  }
+}
+const beforeSetup = (b) => ({
+  ...b,
+  settings: { ...b.settings, enabled: false, device: 'auto' },
+  catalog: (b.catalog ?? []).map((m) => (m.bundled ? m : { ...m, status: 'missing', error: null })),
+  cache: { bytes: 0, files: 0 },
+  queue: { pending: 0, working: 0 },
+  engine: engineWith({ gpuRuntime: { state: 'notNeeded', percent: null, version: null, source: null, bytes: null, problem: null } }),
+  setup: { ...SETUP_NONE, measure: upscaleRun ? measured(b) : null },
+})
+
+export const UPSCALING_SETUP = [
+  {
+    match: /^\/api\/v1\/upscaling$/,
+    apply: (b) => beforeSetup(b),
+  },
+  {
+    method: 'POST',
+    match: /^\/api\/v1\/upscaling\/setup\/measure$/,
+    respond: async (d) => {
+      upscaleRun = d.body?.runId ?? 'docshots'
+      const b = await d.api('/upscaling')
+      return beforeSetup(b)
+    },
+  },
+  { method: 'POST', match: /^\/api\/v1\/upscaling\/setup\/rescan$/, respond: async (d) => beforeSetup(await d.api('/upscaling')) },
+]
+
+export const UPSCALING_DONE = [
+  {
+    match: /^\/api\/v1\/upscaling$/,
+    apply: (b) => {
+      const catalog = b.catalog ?? []
+      const maki = modelId(catalog, /^maki/, 'maki-2x')
+      const esrgan = modelId(catalog, /esrgan/, 'realesrgan-av3')
+      const onGpu = (model) => ({ model, engine: 'openvino-gpu', device: ARC, streams: null, pinned: null, measured: null })
+      return {
+        ...b,
+        settings: { ...b.settings, enabled: true, models: [maki, esrgan], device: 'gpu:discrete', cpuEngine: 'auto' },
+        catalog: catalog.map((m) => ([maki, esrgan].includes(m.id) ? { ...m, status: 'ready', error: null } : m)),
+        cache: { bytes: 851_443_712, files: 784 },
+        queue: { pending: 0, working: 0 },
+        engine: engineWith({ gpuRuntime: RUNTIME_INSTALLED, models: [onGpu(maki), onGpu(esrgan)] }),
+        setup: { ...SETUP_NONE, state: 'done', device: 'gpu:discrete', seconds: 0.31, gpuName: ARC, defaultModel: esrgan },
+      }
+    },
+  },
+]
+
+// Watermark removal on, with the scan partway through the library.
+export const WATERMARKS = [
+  {
+    match: /^\/api\/v1\/settings\/watermarks$/,
+    respond: () => ({
+      enabled: true,
+      series: 6,
+      files: 412,
+      searched: 1286,
+      total: 2140,
+      working: { series: 'Kaguya-sama: Love is War', phase: 'searching', file: 37, files: 112, holding: false },
+      idle: false,
+    }),
+  },
+  {
+    match: /^\/api\/v1\/health\/running$/,
+    apply: (b) => ({
+      ...b,
+      process: { ...(b.process ?? {}), cpuPercent: 7 },
+      items: [
+        { kind: 'watermarkScan', done: 1286, total: 2140, detail: 'Kaguya-sama: Love is War', phase: 'searching', startedAtUtc: ago(26), control: null },
+        ...(b.items ?? []).filter((i) => i.kind !== 'watermarkScan'),
+      ],
+    }),
+  },
+]
+
+// The log viewer: a quiet morning on a home server.
+function logLines() {
+  const lines = [
+    [330, 'INF', 'Startup', 'Maki 0.39.0 started on port 8990 (Docker, linux-x64)'],
+    [329.5, 'INF', 'Database', 'Migrations are up to date'],
+    [329, 'INF', 'MetadataDump', 'Catalogue snapshot is current (refreshed 2 days ago)'],
+    [328, 'INF', 'CatalogueIndexCache', 'Loaded the catalogue indexes from their snapshot in 0.30s'],
+    [300, 'INF', 'RefreshSeriesJob', 'Refreshed 42 series in 18.4s: 6 new chapters'],
+    [299, 'INF', 'MonitorService', "Frieren: Beyond Journey's End: 1 wanted chapter queued from MangaDex"],
+    [298, 'INF', 'DownloadWorker', "Frieren: Beyond Journey's End Ch. 64 downloaded from MangaDex (18 pages, 6.1 MB)"],
+    [240, 'INF', 'UpscaleCalibration', 'Maki 2x on the GPU: 0.31 s a page on Intel Arc A310 LP'],
+    [180, 'WRN', 'SourceClient', 'weebcentral answered 429 Too Many Requests, retrying in 30 s'],
+    [179, 'INF', 'SourceClient', 'weebcentral answered after a retry'],
+    [150, 'INF', 'WatermarkScanWorker', 'Learned the stamp on Kaguya-sama: Love is War from 24 pages'],
+    [120, 'INF', 'Http', 'GET /api/v1/series responded 200 in 38 ms'],
+    [110, 'INF', 'ImportListJob', 'AniList list synced: 3 new series to review'],
+    [100, 'INF', 'RefreshSeriesJob', 'Refreshed 42 series in 16.9s: 2 new chapters'],
+    [95, 'ERR', 'ScrobbleService', 'AniList sync failed for 1 series, trying again at the next sync', 'System.Net.Http.HttpRequestException: Response status code does not indicate success: 502 (Bad Gateway).\n   at System.Net.Http.HttpResponseMessage.EnsureSuccessStatusCode()\n   at Maki.Api.Scrobbling.AniListClient.SaveProgressAsync(Int32 mediaId, Int32 progress, CancellationToken ct)\n   at Maki.Api.Scrobbling.ScrobbleService.SyncSeriesAsync(Series series, CancellationToken ct)'],
+    [60, 'INF', 'HealthMonitor', 'Health check finished: 14 passed, 0 warnings'],
+    [32, 'INF', 'BackupJob', 'Backup written (12.4 MB), keeping the last 7'],
+    [12, 'INF', 'Http', 'GET /api/v1/reader/chapter/2210 responded 200 in 21 ms'],
+    [11, 'INF', 'ReaderService', "Maki finished Frieren: Beyond Journey's End Ch. 63"],
+    [10, 'INF', 'UpscaleWorker', "Upscaled 18 pages of Frieren: Beyond Journey's End Ch. 64 on Intel Arc A310 LP in 5.6s"],
+    [8, 'INF', 'SmartDownload', "Frieren: Beyond Journey's End: 2 chapters ahead of the reader queued"],
+    [7, 'INF', 'DownloadWorker', "Frieren: Beyond Journey's End Ch. 65 downloaded from MangaDex (19 pages, 6.4 MB)"],
+    [6, 'INF', 'DownloadBatchNotifier', "Frieren: Beyond Journey's End: 20 chapters ready to read (stacked 3)"],
+    [5, 'WRN', 'Http', 'GET /api/v1/recommendations/discover/genres responded 200 in 1709 ms'],
+    [4, 'INF', 'DiscoverService', 'Computed 19 Discover genre rails in 1.7s'],
+    [2, 'INF', 'WatermarkScanWorker', 'Kaguya-sama: Love is War: file 37 of 112 searched'],
+  ]
+  return lines.map(([min, level, component, message, exception], i) => ({ id: i + 1, time: ago(min), level, component, message, exception: exception ?? null }))
+}
+export const LOGS = [
+  { match: /^\/api\/v1\/logs\/settings$/, apply: (b) => ({ ...b, logDir: '/config/logs' }) },
+  {
+    match: /^\/api\/v1\/logs\/live/,
+    respond: (d) => {
+      const all = logLines()
+      const after = Number(d.url.searchParams.get('after') ?? 0)
+      const entries = after > 0 ? [] : all
+      return { entries, latestId: all.length, total: entries.length, components: [...new Set(all.map((e) => e.component))].sort(), runId: 'docshots', truncated: false }
+    },
+  },
+  {
+    match: /^\/api\/v1\/logs\/files$/,
+    respond: () => [
+      { name: 'maki-20261203.log', size: 1_843_200, modified: ago(2), main: true },
+      { name: 'maki-20261202.log', size: 4_620_288, modified: ago(DAY), main: false },
+      { name: 'maki-20261201.log', size: 3_981_312, modified: ago(2 * DAY), main: false },
+    ],
+  },
+]
+
+// Continuous with Fit width, a column cap and Adaptive scrolling on.
+export const READER_CONTINUOUS = [
+  { match: /^\/api\/v1\/reader\/chapter\/\d+$/, apply: (b) => ({ ...b, prefs: { ...(b.prefs ?? {}), mode: 'vertical', fit: 'width', maxWidth: 900, adaptiveScroll: true } }) },
+]
+
+// The series' groups as MangaDex would list them, without asking MangaDex.
+export const SCANLATION_GROUPS = [
+  {
+    match: /^\/api\/v1\/scanlationgroups\/series\/\d+$/,
+    respond: () => ({
+      preferred: [],
+      blocked: ['Fast Raws MTL'],
+      global: { preferred: [], blocked: [] },
+      seen: [
+        { name: 'Frieren Fan Translations', chapters: 118 },
+        { name: 'Elf Ear Scans', chapters: 31 },
+        { name: 'Frieren Fan Translations, Elf Ear Scans', chapters: 4 },
+        { name: 'Fast Raws MTL', chapters: 22, machineTranslation: true },
+      ],
+      sources: ['mangadex'],
+      unreachable: [],
+      taken: {
+        groups: [
+          { name: 'Frieren Fan Translations', chapters: 112, preferred: false, mainGroup: true, machineTranslation: false },
+          { name: 'Elf Ear Scans', chapters: 9, preferred: false, mainGroup: false, machineTranslation: false },
+          { name: 'Frieren Fan Translations, Elf Ear Scans', chapters: 4, preferred: false, mainGroup: true, machineTranslation: false },
+        ],
+        kept: 3,
+        incomplete: 2,
+        machine: 6,
+      },
+    }),
+  },
+]
+
+// The series on Manual priority, so its Sources table has the drag handles.
+export const SOURCE_ORDER_MANUAL = [
+  { match: /^\/api\/v1\/sourcemapping\/quality\?seriesId=/, apply: (b) => ({ ...b, seriesMode: 'manual', mode: 'manual' }) },
+]
+
+export const UPGRADES_UNREAD_ONLY = [{ match: /^\/api\/v1\/settings\/upgrades$/, apply: (b) => ({ ...b, enabled: true, unreadOnly: true }) }]
+
+// Smart Download's downloads for one series stacked in a single unread notification.
+function stacked(d) {
+  const F = d.series.frieren
+  return {
+    id: 990001,
+    type: 'chapterDownloaded',
+    level: 'info',
+    title: "Frieren: Beyond Journey's End",
+    body: '20 chapters ready to read',
+    seriesId: F,
+    chapterId: null,
+    url: `/series/${F}`,
+    coverUrl: `/api/v1/mediacover/${F}/cover.jpg`,
+    createdAt: ago(6),
+    read: false,
+    badge: null,
+    repeatCount: 3,
+  }
+}
+export const STACKED_NOTIFICATION = [
+  { match: /^\/api\/v1\/inbox(\?|$)/, apply: (b, d) => (d.url.searchParams.get('before') ? b : { ...b, items: [stacked(d), ...(b.items ?? [])], unread: (b.unread ?? 0) + 1 }) },
+  { match: /^\/api\/v1\/inbox\/unread-count$/, apply: (b) => ({ ...b, count: (b.count ?? 0) + 1 }) },
+]
+
 export { json, seriesId }
