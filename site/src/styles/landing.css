@@ -180,6 +180,7 @@ img { display: block; max-width: 100%; height: auto; }
 /* plates */
 .plate { margin: 0; }
 .plate-mount {
+  text-decoration: none;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -296,11 +297,12 @@ img { display: block; max-width: 100%; height: auto; }
 .panes { position: absolute; inset: 41px 0 0 0; }
 .pane {
   position: absolute; inset: 0; padding: clamp(18px, 2.4vw, 32px);
-  opacity: 0; transform: translateY(14px); pointer-events: none;
-  transition: opacity .45s var(--ease), transform .55s var(--ease);
+  transition: opacity .45s var(--ease), transform .55s var(--ease), visibility 0s .55s;
   display: flex; flex-direction: column; justify-content: center; gap: 16px;
 }
-.pane.on { opacity: 1; transform: none; pointer-events: auto; }
+html:not(.js) .pane:not([data-pane="0"]) { display: none; }
+.js .pane { opacity: 0; visibility: hidden; transform: translateY(14px); pointer-events: none; }
+.js .pane.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity .45s var(--ease), transform .55s var(--ease), visibility 0s; }
 .pane-cap { font-size: 0.8125rem; color: var(--ink-3); }
 
 .card {
@@ -485,7 +487,7 @@ img { display: block; max-width: 100%; height: auto; }
 .g-reader .plate-mount img { aspect-ratio: 720 / 1000; object-fit: cover; object-position: center; }
 .g-scrobble { grid-column: 2 / span 7; }
 .g-home .plate-mount img, .g-scrobble .plate-mount img { aspect-ratio: 16 / 10; object-fit: cover; object-position: top; }
-.g-note { grid-column: 9 / span 4; align-self: center; font-size: 0.9375rem; color: var(--ink-2); border-left: 2px solid var(--brand); padding-left: 16px; }
+.g-note { grid-column: 9 / span 4; align-self: center; font-size: 0.9375rem; color: var(--ink-2); border-top: 1px solid var(--ink-hi); padding-top: 14px; margin: 0; }
 .g-note a { display: inline-block; margin-top: 8px; color: var(--brand-fg); font-weight: 600; text-decoration: none; }
 .g-note a:hover { text-decoration: underline; }
 .g-note b { font-family: var(--font-display); color: var(--ink-hi); font-size: 1.15rem; display: block; margin-bottom: 4px; letter-spacing: -0.02em; }
@@ -530,9 +532,10 @@ img { display: block; max-width: 100%; height: auto; }
   background: var(--brand); color: var(--brand-on); box-shadow: 0 2px 0 #8f2f4f;
 }
 .compare-knob svg { width: 22px; height: 22px; }
+.compare { cursor: ew-resize; touch-action: pan-y; }
 .compare input {
   position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0;
-  cursor: ew-resize; touch-action: pan-y; -webkit-appearance: none; appearance: none; background: transparent;
+  pointer-events: none; touch-action: pan-y; -webkit-appearance: none; appearance: none; background: transparent;
 }
 .compare input::-webkit-slider-thumb { -webkit-appearance: none; width: 1px; height: 100vh; }
 .compare input::-moz-range-thumb { width: 1px; height: 100vh; border: 0; }
@@ -606,7 +609,7 @@ dialog.lightbox p { margin: 0 2px; color: #f4ecd8; font-size: 0.875rem; }
   .story { display: flex; flex-direction: column; }
   .figure-col { order: -1; }
   .figure-col { position: sticky; top: var(--head-h); z-index: 5; background-color: var(--app-bg); background-image: var(--paper-grain); padding: 10px 0 12px; margin: 0 calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter); border-bottom: 1px solid var(--border-strong); }
-  .sticky { position: static; height: 420px; min-height: 0; }
+  .sticky { position: static; height: min(420px, 52svh); min-height: 0; }
   .steps { padding-bottom: 10vh; }
   .step { min-height: 70vh; justify-content: flex-start; padding-top: 32px; }
   .step:first-child { min-height: 60vh; padding-top: 32px; }
@@ -621,6 +624,9 @@ dialog.lightbox p { margin: 0 2px; color: #f4ecd8; font-size: 0.875rem; }
   .foot-big, .foot-links { grid-column: 1 / -1; }
   .foot-links { margin-top: 28px; }
 }
+@media (max-width: 900px) and (max-height: 560px) {
+  .figure-col { position: static; }
+}
 @media (max-width: 600px) {
   :root { --head-h: 52px; }
   .runhead nav a.hide-sm { display: none; }
@@ -628,7 +634,7 @@ dialog.lightbox p { margin: 0 2px; color: #f4ecd8; font-size: 0.875rem; }
   .figures { grid-template-columns: 1fr 1fr; }
   .figures > div:nth-child(3) { border-left: 0; padding-left: 0; border-top: 1px solid var(--border-strong); }
   .figures > div:nth-child(4) { border-top: 1px solid var(--border-strong); }
-  .sticky { height: 372px; }
+  .sticky { height: min(372px, 52svh); }
   .src-langs, .ch-list li:nth-child(n+4), .field-note, .q-row.dim { display: none; }
   .pane { overflow: hidden; }
   .tree { font-size: 0.75rem; line-height: 1.6; padding: 12px 14px; }

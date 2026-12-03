@@ -17,7 +17,7 @@ const full = await getImage({ src, format: 'webp', width: Math.min(src.width, 24
 ---
 
 <figure class:list={['plate', className]}>
-  <button type="button" class="plate-mount" data-full={full.src} data-cap={`${label}. ${caption}`} aria-label={`Open ${label} full size: ${alt}`}>
+  <a class="plate-mount" href={full.src} data-full={full.src} data-cap={`${label}. ${caption}`} aria-label={`Open ${label} full size: ${alt}`}>
     <Image
       src={src}
       alt={alt}
@@ -27,6 +27,6 @@ const full = await getImage({ src, format: 'webp', width: Math.min(src.width, 24
       loading={eager ? 'eager' : 'lazy'}
       fetchpriority={eager ? 'high' : undefined}
     />
-  </button>
+  </a>
   <figcaption><b>{label}</b><span>{caption}</span></figcaption>
 </figure>

@@ -54,7 +54,7 @@ const discoverTabs = [
 const more = [
   {
     title: 'Cleaner pages',
-    text: 'Aggregator watermarks come off pages as they are served, and the reader leaves out scanlator credit pages. Webtoon recaps get a Skip button. The files on disk stay as they are.',
+    text: 'Maki can take aggregator watermarks off pages as they are served, and the reader can leave out scanlator credit pages. Webtoon recaps get a Skip button. The files on disk stay as they are.',
     href: 'features/reader/',
     link: 'The reader',
   },
@@ -104,7 +104,7 @@ const description = 'Add a series once and Maki keeps it complete. A self-hosted
     <meta property="og:type" content="website" />
     <meta name="theme-color" content="#efe9dd" />
     <link rel="icon" href={docs('favicon.svg')} type="image/svg+xml" />
-    <script is:inline>document.documentElement.classList.add('js');</script>
+    <script is:inline>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__makiReady)document.documentElement.classList.remove('js')},3000);</script>
   </head>
   <body>
     <a class="skip" href="#top">Skip to content</a>
@@ -328,9 +328,8 @@ const description = 'Add a series once and Maki keeps it complete. A self-hosted
                         <ul>
                           <li class="dir">/library</li>
                           <li><ul>
-                            <li class="dir">Ember Court/</li>
+                            <li class="dir">Ember Court (2021)/</li>
                             <li><ul>
-                              <li>cover.jpg</li>
                               <li>Ember Court Vol.5 Ch.39.cbz</li>
                               <li>Ember Court Vol.5 Ch.40.cbz</li>
                               <li><button type="button" class="cbz" id="cbzBtn" aria-expanded="false"><span class="car">&#9656;</span>Ember Court Vol.5 Ch.41.cbz</button>
@@ -437,7 +436,7 @@ const description = 'Add a series once and Maki keeps it complete. A self-hosted
               ))}
             </div>
             {discoverTabs.map((t, i) => (
-              <div class="tab-panel" role="tabpanel" id={`tp-${t.id}`} aria-labelledby={`tb-${t.id}`} hidden={i !== 0}>
+              <div class="tab-panel" role="tabpanel" id={`tp-${t.id}`} aria-labelledby={`tb-${t.id}`} >
                 <Plate src={t.src} alt={t.alt} label={t.tab} caption={t.caption} sizes="(max-width: 1080px) 100vw, 720px" />
               </div>
             ))}

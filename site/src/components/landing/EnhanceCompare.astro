@@ -24,6 +24,18 @@ const after = await getImage({ src: upscaled, format: 'webp', quality: 92 });
     const input = el.querySelector<HTMLInputElement>('input')!;
     const update = () => el.style.setProperty('--pos', `${input.value}%`);
     input.addEventListener('input', update);
+    const moveTo = (x: number) => {
+      const r = el.getBoundingClientRect();
+      input.value = String(Math.round(Math.min(100, Math.max(0, ((x - r.left) / r.width) * 100))));
+      update();
+    };
+    el.addEventListener('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId);
+      moveTo(e.clientX);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (el.hasPointerCapture(e.pointerId)) moveTo(e.clientX);
+    });
     update();
   });
 </script>

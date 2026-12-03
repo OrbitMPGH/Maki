@@ -1,4 +1,5 @@
 (() => {
+  window.__makiReady = true;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -157,7 +158,7 @@
     if (i === cur) return;
     cur = i; clearTimers();
     steps.forEach((s, k) => s.classList.toggle('active', k === i));
-    panes.forEach((p, k) => p.classList.toggle('on', k === i));
+    panes.forEach((p, k) => { p.classList.toggle('on', k === i); p.inert = k !== i; });
     dots.forEach((d, k) => {
       d.classList.toggle('done', k < i); d.classList.toggle('cur', k === i);
       if (k === i) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current');
@@ -167,15 +168,21 @@
     run[i]();
   }
 
-  const stepIo = new IntersectionObserver(es => {
-    es.forEach(e => { if (e.isIntersecting) activate(+e.target.dataset.step); });
-  }, { rootMargin: matchMedia('(max-width: 900px)').matches ? '-68% 0px -28% 0px' : '-45% 0px -45% 0px' });
-  steps.forEach(s => stepIo.observe(s));
+  const narrowMq = matchMedia('(max-width: 900px)');
+  let stepIo;
+  const watchSteps = () => {
+    stepIo?.disconnect();
+    stepIo = new IntersectionObserver(es => {
+      es.forEach(e => { if (e.isIntersecting) activate(+e.target.dataset.step); });
+    }, { rootMargin: narrowMq.matches ? '-68% 0px -28% 0px' : '-45% 0px -45% 0px' });
+    steps.forEach(s => stepIo.observe(s));
+  };
+  watchSteps();
+  narrowMq.addEventListener('change', watchSteps);
   activate(0);
   dots.forEach(d => d.addEventListener('click', () => {
     const s = steps[+d.dataset.go];
-    const narrow = matchMedia('(max-width: 900px)').matches;
-    const above = narrow ? $('.runhead').offsetHeight + $('.figure-col').offsetHeight + 16 : innerHeight * 0.35;
+    const above = narrowMq.matches && getComputedStyle($('.figure-col')).position === 'sticky' ? $('.runhead').offsetHeight + $('.figure-col').offsetHeight + 16 : innerHeight * 0.35;
     const y = s.getBoundingClientRect().top + scrollY - above;
     scrollTo({ top: y, behavior: reduce ? 'auto' : 'smooth' });
   }));
@@ -197,6 +204,7 @@
       document.getElementById(x.getAttribute('aria-controls')).hidden = !on;
     });
   };
+  pick(tabs[0]);
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => pick(t));
     t.addEventListener('keydown', e => {
@@ -208,7 +216,8 @@
 
   /* ---------- lightbox ---------- */
   const lb = $('#lightbox');
-  $$('.plate-mount').forEach(b => b.addEventListener('click', () => {
+  $$('.plate-mount').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault();
     $('#lbImg').src = b.dataset.full; $('#lbImg').alt = b.querySelector('img').alt;
     $('#lbCap').textContent = b.dataset.cap;
     lb.showModal();
