@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Maki.Api.Hubs;
+using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Inbox;
@@ -249,6 +250,46 @@ public class InboxStackingTests : IDisposable
         }
 
         Assert.Equal(2, Rows().Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Opening_or_dismissing_a_row_a_repeat_just_replaced_acts_on_the_replacement(bool dismiss)
+    {
+        await Queued(_series, 3);
+        var seen = Assert.Single(Rows()).Id;
+        _clock.Now = T0.AddMinutes(5);
+        await Queued(_series, 2);
+        _clock.Now = T0.AddMinutes(6);
+        await Queued(_series, 1);
+        Assert.NotEqual(seen, Assert.Single(Rows()).Id);
+
+        var db = _db.NewContext(_reader);
+        var user = new TestCurrentUser(_reader, "reader", MakiPermission.None);
+        var controller = new Maki.Api.Controllers.InboxController(
+            db, new UserSettingsService(db, user), user, new InboxRenderer(new TestLocalizer()),
+            new TestRequestLocale(), _clock, new TestLocalizer(), _inbox);
+
+        var result = dismiss ? await controller.Dismiss(seen, default) : await controller.MarkRead(seen, default);
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.NoContentResult>(result);
+        if (dismiss)
+        {
+            Assert.Empty(Rows());
+        }
+        else
+        {
+            Assert.NotNull(Assert.Single(Rows()).ReadAt);
+        }
+
+        var stranger = _db.SeedUser("stranger", MakiPermission.None);
+        var theirs = _db.NewContext(stranger);
+        var them = new TestCurrentUser(stranger, "stranger", MakiPermission.None);
+        await Queued(_series, 1);
+        Assert.IsType<Microsoft.AspNetCore.Mvc.NotFoundResult>(await new Maki.Api.Controllers.InboxController(
+            theirs, new UserSettingsService(theirs, them), them, new InboxRenderer(new TestLocalizer()),
+            new TestRequestLocale(), _clock, new TestLocalizer(), _inbox).Dismiss(seen, default));
     }
 
     private Task QueuedFor(InboxAudience audience, int count) =>

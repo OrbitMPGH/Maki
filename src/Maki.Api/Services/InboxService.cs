@@ -1,4 +1,5 @@
-﻿using Maki.Api.Hubs;
+﻿using System.Collections.Concurrent;
+using Maki.Api.Hubs;
 using Maki.Api.Localization;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -33,6 +34,43 @@ public class InboxService(
     ILogger<InboxService> logger)
 {
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+
+    /// <summary>How long a stacked row's old id still leads to the row that replaced it.</summary>
+    internal static readonly TimeSpan ReplacementMemory = TimeSpan.FromHours(1);
+
+    private readonly ConcurrentDictionary<int, (int NewId, DateTime At)> _replacements = new();
+
+    /// <summary>
+    /// The row that replaced <paramref name="id"/> when a repeat stacked onto it, followed through later
+    /// repeats, or null. Lets a reader who opened or dismissed the row just as a repeat landed act on its
+    /// replacement instead of getting a 404 and leaving it unread. Kept in memory: the race lasts seconds.
+    /// </summary>
+    public int? ReplacementOf(int id)
+    {
+        int? found = null;
+        for (var hops = 0; hops < 64 && _replacements.TryGetValue(id, out var next); hops++)
+        {
+            found = id = next.NewId;
+        }
+
+        return found;
+    }
+
+    private void RememberReplacements(List<(int OldId, UserNotification Row)> replaced, DateTime now)
+    {
+        foreach (var (oldId, row) in replaced)
+        {
+            _replacements[oldId] = (row.Id, now);
+        }
+
+        foreach (var (oldId, entry) in _replacements)
+        {
+            if (now - entry.At > ReplacementMemory)
+            {
+                _replacements.TryRemove(oldId, out _);
+            }
+        }
+    }
 
     /// <summary>
     /// Fire-and-forget raise for hot paths (the download loop, jobs). Detached from the caller's
@@ -205,6 +243,7 @@ public class InboxService(
         // the same row and one count is lost, or both find none and the stack splits in two.
         await _writeGate.WaitAsync(ct);
         var rows = new List<UserNotification>();
+        var replaced = new List<(int OldId, UserNotification Row)>();
         try
         {
             var stacks = await FindStacksAsync(db, type, message, wanted, paramsJson, now, renderer, seriesTitle, ct);
@@ -220,6 +259,7 @@ public class InboxService(
                         .ExecuteDeleteAsync(ct) == 1)
                 {
                     rows.Add(stack.Row);
+                    replaced.Add((stack.ReplacesId, stack.Row));
                     continue;
                 }
 
@@ -246,6 +286,8 @@ public class InboxService(
             {
                 await transaction.CommitAsync(ct);
             }
+
+            RememberReplacements(replaced, now);
         }
         finally
         {
