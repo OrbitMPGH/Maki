@@ -647,6 +647,25 @@ export const SetupMeasureFailed: Story = {
   },
 }
 
+/** A start the server refused leaves the step on Try again instead of Starting, and Back still leads out. */
+export const SetupMeasureCouldNotStart: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/upscaling'), () => HttpResponse.json(setupCpuMeasured)),
+      http.post(api('/upscaling/setup/measure'), () => HttpResponse.json({ error: 'Something went wrong' }, { status: 500 })),
+      http.delete(api('/upscaling/setup/measure'), () => HttpResponse.json(setupCpuMeasured)),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const wizard = await openWizard(canvas, userEvent)
+    await next(wizard, userEvent)
+    await expect(await wizard.findByText('Measuring could not start')).toBeVisible()
+    await expect(wizard.getByRole('button', { name: 'Try again' })).toBeEnabled()
+    await userEvent.click(wizard.getByRole('button', { name: 'Back' }))
+    await expect(await wizard.findByText('Where should pages be upscaled?')).toBeVisible()
+  },
+}
+
 export const SetupModelsOnCpu: Story = {
   ...wizardStory(setupCpuMeasured),
   play: async ({ canvas, userEvent }) => {
