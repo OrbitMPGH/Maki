@@ -425,7 +425,15 @@ export const tagOptions: TagOption[] = [
   { name: 'Seaside', path: 'Locations', count: 150, hasSubtags: false },
   { name: 'Coming of Age', path: 'Themes', count: 1200, hasSubtags: false },
   { name: 'Mecha', path: 'Themes', count: 330, hasSubtags: false },
+  { name: 'Romance', path: 'Themes', count: 19715, hasSubtags: false },
+  { name: 'Magical Girl', path: 'Themes > Magic', count: 294, hasSubtags: false },
+  { name: 'Magic School', path: 'Themes > Magic', count: 187, hasSubtags: false },
+  { name: 'Gore', path: 'Content', count: 412, hasSubtags: false },
 ]
+
+/** Per-level counts for the tag page: any mention, defining or core, core. */
+export const tagLevels = (name: string) =>
+  name.toLowerCase() === 'romance' ? { any: 19715, defining: 13657, core: 8 } : { any: 581, defining: 332, core: 148 }
 
 export const hiddenContent: HiddenContent = {
   terms: [

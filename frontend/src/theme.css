@@ -8120,14 +8120,12 @@ button.site-chip:hover {
   background: var(--brand);
 }
 /* Filter chips and pills carry a tone: required reads green, excluded reads red and struck. */
-.term-chip[data-state='include'],
-.term-pill[data-state='include'] {
+.term-chip[data-state='include'] {
   border-color: var(--ok);
   background: var(--ok-soft);
   color: var(--ink-hi);
 }
-.term-chip[data-state='exclude'],
-.term-pill[data-state='exclude'] {
+.term-chip[data-state='exclude'] {
   border-color: var(--danger);
   background: var(--danger-soft);
   color: var(--ink-hi);
@@ -8141,8 +8139,7 @@ button.site-chip:hover {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 22%, var(--danger-soft));
 }
-.term-chip[data-state='exclude'] .tag-chip-body,
-.term-pill[data-state='exclude'] .mantine-Pill-label {
+.term-chip[data-state='exclude'] .tag-chip-body {
   text-decoration: line-through;
 }
 /* --- Catalogue filter bar ----------------------------------------------- */
@@ -8408,14 +8405,373 @@ button.site-chip:hover {
   white-space: nowrap;
 }
 
-.term-pill {
-  border: 1px solid transparent;
+/* Picked genres and tags in a filter: one row each with its strength on the row, the rest one
+   page in (CatalogueRules.tsx). Under 26rem a row shows its strength as text and its page holds
+   every control. */
+.term-section-head {
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+.term-section-count {
+  margin-inline-start: 6px;
+  color: var(--ink-4);
+  font-weight: var(--fw-medium);
+}
+.term-rows {
+  container-type: inline-size;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface-2);
+}
+.term-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 4px 6px 8px;
+}
+.term-row + .term-row {
+  border-top: 1px solid var(--border);
+}
+.term-row-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.term-row-chip {
+  min-width: 0;
+}
+.term-row-chip > .tag-chip-body {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.term-row-badge {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  line-height: 1.7;
+}
+.term-row-sub {
+  flex-shrink: 0;
+  color: var(--brand-fg);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+}
+.term-row-level {
+  flex-shrink: 0;
+}
+.term-row-value {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.term-row-spacer {
+  flex-shrink: 0;
+  width: 28px;
+}
+@container (max-width: 26rem) {
+  .term-row-level,
+  .term-row-subtags,
+  .term-row[data-kind='tag'] .term-row-remove {
+    display: none;
+  }
+  .term-row-value {
+    display: inline-flex;
+  }
+}
+.term-level-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.term-tier-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--neutral);
+}
+.term-tier-dot[data-level='core'] {
+  background: var(--danger);
+}
+.term-tier-dot[data-level='defining'] {
+  background: var(--anime);
+}
+.filter-bar-term {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.filter-bar-term > .term-tier-dot {
+  width: 6px;
+  height: 6px;
+}
+.filter-bar-term-mark {
+  flex-shrink: 0;
+}
+/* The tag search's matches open under it in the panel's flow, never over the rows. */
+.term-results {
+  margin-top: 6px;
+  max-height: 18rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface-2);
+}
+.term-results > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.term-result {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-end: 4px;
+}
+.term-result + .term-result {
+  border-top: 1px solid var(--border);
+}
+.term-result-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px 6px 10px;
+}
+.term-result-main:hover,
+.term-result-main:focus-visible,
+.term-search:focus-within .term-result[data-first] > .term-result-main:not(:focus-visible) {
+  background: var(--surface-hover);
+}
+.term-result-main:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.term-result-text {
+  flex: 1;
+  min-width: 0;
+}
+.term-result-name,
+.term-result-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-result-name {
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-medium);
+}
+.term-result-path {
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+}
+.term-result-count {
+  flex-shrink: 0;
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+  font-variant-numeric: tabular-nums;
+}
+.term-result-include {
+  flex-shrink: 0;
+  color: var(--ok);
+}
+.term-result-exclude {
+  flex-shrink: 0;
+  color: var(--danger);
+}
+.term-results-empty {
+  padding: 10px 12px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+/* One tag's page: strength with counts, subtags, then the actions. */
+.term-page .drill-choice-text {
+  flex: 1;
+}
+.term-page-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.term-page-path {
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-regular);
+}
+.term-level-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.term-level-count {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+.term-page-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+.term-page-switch {
+  padding: 6px 10px;
+}
+.drill-row.term-page-danger,
+.drill-row.term-page-danger .drill-row-icon {
+  color: var(--danger-fg);
+}
+/* Browse tags (TagBrowserModal): one frame of fixed height that each level slides through, so the
+   window never resizes; the trail above it keeps the whole path one click away. */
+.tag-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tag-browser-trail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.tag-browser-back[data-disabled] {
+  background: transparent;
+  color: var(--brand);
+}
+.tag-browser-crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.tag-browser-crumb {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+}
+.tag-browser-crumb[data-link] {
+  flex-shrink: 1;
+  min-width: 2.5em;
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+.tag-browser-crumb[aria-current] {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+.tag-browser-crumb[data-link]:hover {
+  color: var(--ink-hi);
+  text-decoration: underline;
+}
+.tag-browser-crumb-sep,
+.tag-browser-crumb-fold {
+  flex-shrink: 0;
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+}
+.tag-browser-trail-count {
+  flex-shrink: 0;
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+  font-variant-numeric: tabular-nums;
+}
+.tag-browser-frame {
+  container-type: inline-size;
+  height: min(26rem, 55vh);
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--surface-2);
+}
+.tag-browser-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: calc(min(26rem, 55vh) - 2px);
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tag-browser-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 6px;
+}
+@container (max-width: 30rem) {
+  .tag-browser-grid {
+    grid-template-columns: 1fr;
+  }
+  .tag-browser-open-word {
+    display: none;
+  }
+}
+.tag-browser-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--radius-control);
+}
+.tag-browser-tile:hover {
+  background: var(--surface-hover);
+}
+.tag-browser-tile:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.tag-browser-tile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-browser-tile-count {
+  flex-shrink: 0;
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+  font-variant-numeric: tabular-nums;
+}
+.tag-browser-tile-chevron {
+  flex-shrink: 0;
+  color: var(--neutral);
+}
+.tag-browser-folder {
+  flex-shrink: 0;
+  color: var(--brand);
 }
 .tag-browser-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 4px 2px 8px;
+  min-height: 40px;
+  padding: 1px 4px 1px 8px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
 }
@@ -8430,6 +8786,23 @@ button.site-chip:hover {
   border-color: var(--danger);
   background: var(--danger-soft);
 }
+.tag-browser-row[data-state='exclude'] .tag-browser-label-name {
+  text-decoration: line-through;
+}
+.tag-browser-row[data-self] {
+  margin-bottom: 4px;
+  border-bottom-color: var(--border);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+}
+.tag-browser-row[data-revealed] {
+  animation: tag-browser-reveal 1.6s var(--ease);
+}
+@keyframes tag-browser-reveal {
+  0%,
+  35% {
+    background: var(--brand-soft);
+  }
+}
 .tag-browser-name {
   display: flex;
   flex: 1;
@@ -8439,12 +8812,148 @@ button.site-chip:hover {
   padding: 6px 0;
   color: var(--ink-2);
 }
-.tag-browser-name:disabled {
-  cursor: default;
+.tag-browser-label {
+  flex: 1;
+  min-width: 0;
+}
+.tag-browser-label-name,
+.tag-browser-label-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-browser-label-name {
+  font-size: var(--type-meta);
+}
+.tag-browser-label-name[data-group] {
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.tag-browser-label-path {
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+}
+.tag-browser-count {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+.tag-browser-self {
+  flex-shrink: 0;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  line-height: 1.7;
+}
+.tag-browser-inside {
+  flex-shrink: 0;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  line-height: 1.7;
+}
+.tag-browser[data-tone='exclude'] .tag-browser-inside {
+  background: var(--danger-soft);
+  color: var(--danger-fg);
+}
+.tag-browser-open {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  white-space: nowrap;
+}
+.tag-browser-open:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+.tag-browser-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 .tag-browser-spacer {
   flex-shrink: 0;
   width: 20px;
+}
+.tag-browser-section {
+  padding: 8px 8px 2px;
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+}
+.tag-browser-empty {
+  padding: 20px 12px;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-align: center;
+}
+/* Picks in the footer: one line that scrolls sideways, so a pick never changes the window's height.
+   The status shrinks instead of wrapping Done onto a second line on a phone. */
+.tag-browser .modal-footer-status {
+  flex-basis: 0;
+}
+/* Picks in the footer: one line that scrolls sideways, so a pick never changes the window's height. */
+.tag-browser-picks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.tag-browser-picks-count {
+  flex-shrink: 0;
+  margin-inline-end: 4px;
+  white-space: nowrap;
+}
+.tag-browser-pick {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--ok);
+  border-radius: var(--radius-chip);
+  background: var(--ok-soft);
+  color: var(--ink-hi);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.tag-browser-pick[data-state='exclude'] {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.tag-browser-pick[data-state='exclude'] .tag-browser-pick-name {
+  text-decoration: line-through;
+}
+.tag-browser-pick-remove {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--ink-2);
+}
+.tag-browser-pick-remove:hover {
+  background: var(--surface-hover);
 }
 .spoiler-tag > .spoiler-tag-glyph {
   flex-shrink: 0;

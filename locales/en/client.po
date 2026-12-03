@@ -373,7 +373,9 @@ msgid "{0, plural, one {# manga in your Mihon library.} other {# manga in your M
 msgstr "{0, plural, one {# manga in your Mihon library.} other {# manga in your Mihon library.}}"
 
 #. placeholder {0}: items.length
+#. placeholder {0}: results.length
 #: src/components/CatalogueBrowser.tsx
+#: src/components/TagBrowserModal.tsx
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, one {# match} other {# matches}}"
 
@@ -414,8 +416,9 @@ msgstr "{0, plural, one {# result} other {# results}}"
 msgid "{0, plural, one {# season} other {# seasons}}"
 msgstr "{0, plural, one {# season} other {# seasons}}"
 
+#. placeholder {0}: 0
+#. placeholder {0}: pickedTerms.length
 #. placeholder {0}: selected.size
-#. placeholder {0}: value.length
 #: src/components/SeriesFilesSection.tsx
 #: src/components/TagBrowserModal.tsx
 msgid "{0, plural, one {# selected} other {# selected}}"
@@ -758,6 +761,11 @@ msgstr "{0, plural, one {Spoiler tag. Click to hide it again.} other {Spoiler ta
 msgid "{0, plural, one {Spoiler tag. Click to reveal it.} other {Spoiler tags. Click to reveal them.}}"
 msgstr "{0, plural, one {Spoiler tag. Click to reveal it.} other {Spoiler tags. Click to reveal them.}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {subtag} other {subtags}}"
+msgstr "{0, plural, one {subtag} other {subtags}}"
+
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 msgid "{0, plural, one {This backup has no manga in the library. # manga that is not in the library was skipped.} other {This backup has no manga in the library. # manga that are not in the library were skipped.}}"
@@ -1008,6 +1016,10 @@ msgstr "{binged} of {total}"
 #: src/components/SourceCompareModal.tsx
 msgid "{bpp} bits per pixel, JPG equivalent."
 msgstr "{bpp} bits per pixel, JPG equivalent."
+
+#: src/components/TagBrowserModal.tsx
+msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
+msgstr "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
 
 #: src/components/import/ImportPlanModal.tsx
 msgid "{built, plural, one {# CBZ built} other {# CBZs built}}"
@@ -1828,6 +1840,10 @@ msgstr "{inCount} in, {outCount} out"
 msgid "{inLibraryCount, plural, one {Show # series already in the library} other {Show # series already in the library}}"
 msgstr "{inLibraryCount, plural, one {Show # series already in the library} other {Show # series already in the library}}"
 
+#: src/components/TagBrowserModal.tsx
+msgid "{inside, plural, one {# picked} other {# picked}}"
+msgstr "{inside, plural, one {# picked} other {# picked}}"
+
 #: src/pages/settings/SuwayomiCards.tsx
 msgid "{installed, plural, =0 {No Suwayomi sources yet.} one {# Suwayomi source, {inUse} switched on.} other {# Suwayomi sources, {inUse} switched on.}}"
 msgstr "{installed, plural, =0 {No Suwayomi sources yet.} one {# Suwayomi source, {inUse} switched on.} other {# Suwayomi sources, {inUse} switched on.}}"
@@ -2002,6 +2018,14 @@ msgstr "{left, plural, one {# left} other {# left}}, about {eta}"
 #: src/pages/reader/ChapterEnd.tsx
 msgid "{leftOut, plural, one {You've read every chapter you kept. # chapter was left out. Done with this series?} other {You've read every chapter you kept. # chapters were left out. Done with this series?}}"
 msgstr "{leftOut, plural, one {You've read every chapter you kept. # chapter was left out. Done with this series?} other {You've read every chapter you kept. # chapters were left out. Done with this series?}}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "{levelCount, plural, one {# group} other {# groups}}"
+msgstr "{levelCount, plural, one {# group} other {# groups}}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "{levelCount, plural, one {# tag} other {# tags}}"
+msgstr "{levelCount, plural, one {# tag} other {# tags}}"
 
 #: src/pages/reader/ReaderSettings.tsx
 msgid "{levelName}, {methodName}"
@@ -2894,10 +2918,6 @@ msgstr "{shelfPct} of your shelf is in the catalogue's top {top1000}. Of what yo
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
 msgstr "{shown, plural, one {Relink it} other {Relink all #}}"
 
-#: src/components/TagBrowserModal.tsx
-msgid "{shown, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
-msgstr "{shown, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
-
 #: src/components/import/ImportPlanModal.tsx
 msgid "{shown} +{more} more"
 msgstr "{shown} +{more} more"
@@ -3031,9 +3051,9 @@ msgstr "{stop} in"
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 
-#: src/components/TagBrowserModal.tsx
-msgid "{subtags, plural, one {# subtag} other {# subtags}}"
-msgstr "{subtags, plural, one {# subtag} other {# subtags}}"
+#: src/components/CatalogueRules.tsx
+msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
+msgstr "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
 
 #: src/pages/discover/FeedbackLab.tsx
 msgid "{support} of {pushedDown} pushed down, {positiveSupport} of {shelfCount} on your shelf"
@@ -5203,10 +5223,6 @@ msgstr "Also known as"
 msgid "Also make this my default order"
 msgstr "Also make this my default order"
 
-#: src/components/CatalogueRules.tsx
-msgid "Also match every tag filed under this one"
-msgstr "Also match every tag filed under this one"
-
 #: src/pages/settings/DownloadCards.tsx
 msgid "Also needs the daily scan on."
 msgstr "Also needs the daily scan on."
@@ -5465,6 +5481,11 @@ msgstr "any"
 msgid "Any"
 msgstr "Any"
 
+#: src/components/CatalogueRules.tsx
+msgctxt "tag strength"
+msgid "Any"
+msgstr "Any"
+
 #: src/components/pageconversion/RuleEditor.tsx
 msgid "Any format"
 msgstr "Any format"
@@ -5484,6 +5505,10 @@ msgstr "Any provider"
 #: src/components/settings/NotificationPrefsSection.tsx
 msgid "Any series can be set differently from its own page."
 msgstr "Any series can be set differently from its own page."
+
+#: src/components/CatalogueRules.tsx
+msgid "Any strength"
+msgstr "Any strength"
 
 #: src/components/pageconversion/RuleEditor.tsx
 msgid "Any tags"
@@ -5953,6 +5978,7 @@ msgstr "Avoided"
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
+#: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillPanel.tsx
 #: src/lib/navHistory.tsx
 #: src/pages/reader/TapZoneOverlay.tsx
@@ -6398,10 +6424,12 @@ msgstr "Browse library"
 msgid "Browse tags"
 msgstr "Browse tags"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 msgid "Browse tags to exclude"
 msgstr "Browse tags to exclude"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 msgid "Browse tags to include"
 msgstr "Browse tags to include"
@@ -6643,10 +6671,6 @@ msgstr "CBZ built from {kind}, the original stays"
 #: src/components/import/ImportPlanModal.tsx
 msgid "CBZs built"
 msgstr "CBZs built"
-
-#: src/components/CatalogueRules.tsx
-msgid "Central only"
-msgstr "Central only"
 
 #: src/pages/stats/ActivityFeed.tsx
 msgid "ch {maxChapter}"
@@ -8082,6 +8106,7 @@ msgstr "Copy to Discover"
 msgid "Copy to Home"
 msgstr "Copy to Home"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 msgid "Core"
 msgstr "Core"
@@ -8742,9 +8767,14 @@ msgstr "Default profile"
 msgid "Default source order updated"
 msgstr "Default source order updated"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 msgid "Defining"
 msgstr "Defining"
+
+#: src/components/CatalogueRules.tsx
+msgid "Defining or core"
+msgstr "Defining or core"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 msgid "Definition"
@@ -10221,6 +10251,10 @@ msgstr "Everything you started, you kept reading."
 msgid "Everything, no filter"
 msgstr "Everything, no filter"
 
+#: src/components/TagBrowserModal.tsx
+msgid "Everywhere else"
+msgstr "Everywhere else"
+
 #: src/components/NamingTokenModal.tsx
 msgid "Example"
 msgstr "Example"
@@ -10239,6 +10273,7 @@ msgctxt "score"
 msgid "Exceptional"
 msgstr "Exceptional"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Exclude"
 msgstr "Exclude"
@@ -10246,6 +10281,10 @@ msgstr "Exclude"
 #: src/components/TagBrowserModal.tsx
 msgid "Exclude {label}"
 msgstr "Exclude {label}"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude {match}"
+msgstr "Exclude {match}"
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 msgid "Exclude {selectedTitle} from taste"
@@ -10255,6 +10294,10 @@ msgstr "Exclude {selectedTitle} from taste"
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 msgid "Exclude from taste"
 msgstr "Exclude from taste"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude instead"
+msgstr "Exclude instead"
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -11194,6 +11237,7 @@ msgid "General"
 msgstr "General"
 
 #: src/api/autoTagRules.ts
+#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 msgid "Genre"
 msgstr "Genre"
@@ -11203,7 +11247,6 @@ msgid "Genre and tag counts in Stats"
 msgstr "Genre and tag counts in Stats"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -11903,6 +11946,10 @@ msgstr "How much they count"
 msgid "How signals work"
 msgstr "How signals work"
 
+#: src/components/CatalogueRules.tsx
+msgid "How strongly {name} must apply"
+msgstr "How strongly {name} must apply"
+
 #: src/pages/discover/ShortlistTab.tsx
 msgid "How the shortlist differs from your library"
 msgstr "How the shortlist differs from your library"
@@ -12230,6 +12277,10 @@ msgstr "Importing…"
 msgid "Imports can be undone for 30 days."
 msgstr "Imports can be undone for 30 days."
 
+#: src/components/TagBrowserModal.tsx
+msgid "In {groupName}"
+msgstr "In {groupName}"
+
 #. On the New tab of Settings: links to the tab where this card normally lives.
 #: src/pages/SettingsPage.tsx
 msgid "In {tabName}"
@@ -12304,6 +12355,7 @@ msgstr "Inaccessible"
 msgid "Incidental"
 msgstr "Incidental"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 msgid "Include"
 msgstr "Include"
@@ -12313,8 +12365,20 @@ msgid "Include {label}"
 msgstr "Include {label}"
 
 #: src/components/CatalogueRules.tsx
+msgid "Include {match}"
+msgstr "Include {match}"
+
+#: src/components/CatalogueRules.tsx
+msgid "Include instead"
+msgstr "Include instead"
+
+#: src/components/CatalogueRules.tsx
 msgid "Include subtags"
 msgstr "Include subtags"
+
+#: src/components/CatalogueRules.tsx
+msgid "Include subtags of {name}"
+msgstr "Include subtags of {name}"
 
 #: src/components/TagBrowserModal.tsx
 msgid "Include subtags when adding"
@@ -12334,8 +12398,8 @@ msgid "Included with Maki"
 msgstr "Included with Maki"
 
 #: src/components/CatalogueRules.tsx
-msgid "Includes subtags"
-msgstr "Includes subtags"
+msgid "Includes series with no grade"
+msgstr "Includes series with no grade"
 
 #: src/pages/LibraryPage.tsx
 msgid "Includes the search, sort and every filter."
@@ -14245,6 +14309,10 @@ msgstr "Match for {title}"
 msgid "Match mode for {label}"
 msgstr "Match mode for {label}"
 
+#: src/components/CatalogueRules.tsx
+msgid "Match series where this tag is"
+msgstr "Match series where this tag is"
+
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
@@ -14723,6 +14791,10 @@ msgstr "More of this"
 #: src/components/ui/viewPrefs.tsx
 msgid "More options"
 msgstr "More options"
+
+#: src/components/CatalogueRules.tsx
+msgid "More options for {name}"
+msgstr "More options for {name}"
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -17273,10 +17345,6 @@ msgstr "Only this source is tried. Nothing falls back to another one, so the req
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "Only turn this on once Maki is behind TLS."
 
-#: src/components/CatalogueRules.tsx
-msgid "Only where it is central"
-msgstr "Only where it is central"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Only where the container may use every core."
 msgstr "Only where the container may use every core."
@@ -17894,6 +17962,7 @@ msgstr "Paste id or URL"
 msgid "Paste series URL or id…"
 msgstr "Paste series URL or id…"
 
+#: src/components/TagBrowserModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/LibraryCards.tsx
 msgid "Path"
@@ -19686,6 +19755,7 @@ msgstr "Remove {label}"
 msgid "Remove {label} from this device"
 msgstr "Remove {label} from this device"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/settings/DownloadCards.tsx
 msgid "Remove {name}"
 msgstr "Remove {name}"
@@ -19693,6 +19763,10 @@ msgstr "Remove {name}"
 #: src/components/ScanlationGroupsModal.tsx
 msgid "Remove {name} from the preferred groups"
 msgstr "Remove {name} from the preferred groups"
+
+#: src/components/TagBrowserModal.tsx
+msgid "Remove {pickName}"
+msgstr "Remove {pickName}"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "Remove {removingSourceName}?"
@@ -19786,6 +19860,10 @@ msgstr "Remove folder"
 #: src/components/home/ReadingCardMenu.tsx
 msgid "Remove from Continue reading"
 msgstr "Remove from Continue reading"
+
+#: src/components/CatalogueRules.tsx
+msgid "Remove from filter"
+msgstr "Remove from filter"
 
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "Remove from library"
@@ -22021,6 +22099,10 @@ msgstr "Series Maki keeps checking for new chapters."
 msgid "Series moved"
 msgstr "Series moved"
 
+#: src/components/CatalogueRules.tsx
+msgid "Series need all of these tags, or any one"
+msgstr "Series need all of these tags, or any one"
+
 #: src/api/upgrades.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -22421,6 +22503,10 @@ msgstr "Show"
 msgid "Show {label}"
 msgstr "Show {label}"
 
+#: src/components/TagBrowserModal.tsx
+msgid "Show {label} in the tree"
+msgstr "Show {label} in the tree"
+
 #: src/components/settings/NotificationPrefsSection.tsx
 msgid "Show a popup when a notification arrives"
 msgstr "Show a popup when a notification arrives"
@@ -22816,10 +22902,6 @@ msgstr "Skip recap"
 #: src/pages/reader/ReaderSettings.tsx
 msgid "Skip recaps"
 msgstr "Skip recaps"
-
-#: src/components/CatalogueRules.tsx
-msgid "Skip series where it is only a passing element"
-msgstr "Skip series where it is only a passing element"
 
 #: src/components/SetupWizard.tsx
 msgid "Skip setup"
@@ -23730,14 +23812,6 @@ msgstr "Tags appear once the recommendation index is built"
 #: src/pages/stats/sections/TasteSection.tsx
 msgid "Tags that keep showing up"
 msgstr "Tags that keep showing up"
-
-#: src/components/CatalogueRules.tsx
-msgid "Tags to exclude"
-msgstr "Tags to exclude"
-
-#: src/components/CatalogueRules.tsx
-msgid "Tags to include"
-msgstr "Tags to include"
 
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Taken from chapters that already carry this group."
@@ -25090,9 +25164,9 @@ msgstr "This source needs FlareSolverr. Check it is set up in Settings."
 msgid "This source's images don't match the others, usually a different edition or scanlation. Its pages are shown as served, so the rows don't line up with the other columns."
 msgstr "This source's images don't match the others, usually a different edition or scanlation. Its pages are shown as served, so the rows don't line up with the other columns."
 
-#: src/components/CatalogueRules.tsx
-msgid "This tag has no subtags"
-msgstr "This tag has no subtags"
+#: src/components/TagBrowserModal.tsx
+msgid "This tag"
+msgstr "This tag"
 
 #: src/components/MetadataDumpProgress.tsx
 msgid "This takes a minute or two and only happens once per snapshot."
@@ -27217,6 +27291,10 @@ msgstr "With no series picked, your whole library is used."
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "With no target, torrents stay in the client after import."
 msgstr "With no target, torrents stay in the client after import."
+
+#: src/components/CatalogueFilterBar.tsx
+msgid "with subtags"
+msgstr "with subtags"
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Within the same tier."

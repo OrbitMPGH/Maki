@@ -191,6 +191,27 @@ public static class TagMath
         return true;
     }
 
+    /// <summary>The highest class among the blob's entries in <paramref name="sortedIds"/>, or -1.</summary>
+    public static int MaxClassOf(ReadOnlySpan<byte> blob, int[] sortedIds)
+    {
+        if (blob.Length % EntrySize != 0)
+        {
+            return -1;
+        }
+
+        var best = -1;
+        for (var i = 0; i + EntrySize <= blob.Length; i += EntrySize)
+        {
+            if (blob[i + 4] > best &&
+                Array.BinarySearch(sortedIds, BinaryPrimitives.ReadInt32LittleEndian(blob[i..])) >= 0)
+            {
+                best = blob[i + 4];
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>
     /// True when the packed blob carries any of <paramref name="sortedIds"/> at
     /// <paramref name="minClass"/> or above. The ids must be sorted; a subtree can run to hundreds.

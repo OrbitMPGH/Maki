@@ -441,7 +441,9 @@ msgid "{0, plural, one {# manga in your Mihon library.} other {# manga in your M
 msgstr "{0, plural, other {Mihon 资料库中共 # 部漫画。}}"
 
 #. placeholder {0}: items.length
+#. placeholder {0}: results.length
 #: src/components/CatalogueBrowser.tsx
+#: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, other {# 个匹配结果}}"
@@ -490,8 +492,9 @@ msgstr "{0, plural, other {# 个结果}}"
 msgid "{0, plural, one {# season} other {# seasons}}"
 msgstr "{0, plural, other {# 季}}"
 
+#. placeholder {0}: 0
+#. placeholder {0}: pickedTerms.length
 #. placeholder {0}: selected.size
-#. placeholder {0}: value.length
 #: src/components/SeriesFilesSection.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -899,6 +902,11 @@ msgstr "{0, plural, other {剧透标签。点击可重新隐藏。}}"
 msgid "{0, plural, one {Spoiler tag. Click to reveal it.} other {Spoiler tags. Click to reveal them.}}"
 msgstr "{0, plural, other {剧透标签。点击显示。}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {subtag} other {subtags}}"
+msgstr ""
+
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 #, fuzzy
@@ -1206,6 +1214,10 @@ msgstr "{binged}/{total}"
 #, fuzzy
 msgid "{bpp} bits per pixel, JPG equivalent."
 msgstr "每像素 {bpp} 位，按 JPG 折算。"
+
+#: src/components/TagBrowserModal.tsx
+msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -2228,6 +2240,10 @@ msgstr "{inCount} 个在内，{outCount} 个在外"
 msgid "{inLibraryCount, plural, one {Show # series already in the library} other {Show # series already in the library}}"
 msgstr "{inLibraryCount, plural, other {显示资料库中已有的 # 个系列}}"
 
+#: src/components/TagBrowserModal.tsx
+msgid "{inside, plural, one {# picked} other {# picked}}"
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "{installed, plural, =0 {No Suwayomi sources yet.} one {# Suwayomi source, {inUse} switched on.} other {# Suwayomi sources, {inUse} switched on.}}"
@@ -2444,6 +2460,14 @@ msgstr "{left, plural, other {剩余 #}}，约 {eta}"
 #, fuzzy
 msgid "{leftOut, plural, one {You've read every chapter you kept. # chapter was left out. Done with this series?} other {You've read every chapter you kept. # chapters were left out. Done with this series?}}"
 msgstr "{leftOut, plural, other {你已读完所有保留的章节。另有 # 章被排除在外。这个系列看完了吗？}}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "{levelCount, plural, one {# group} other {# groups}}"
+msgstr ""
+
+#: src/components/TagBrowserModal.tsx
+msgid "{levelCount, plural, one {# tag} other {# tags}}"
+msgstr ""
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -3552,11 +3576,6 @@ msgstr "你书架上有 {shelfPct} 进入目录前 {top1000}，你读过的作�
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
 msgstr "{shown, plural, other {全部重新关联 #}}"
 
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "{shown, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
-msgstr "{shown, plural, other {显示前 # 条结果。搜索以缩小范围。}}"
-
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
 msgid "{shown} +{more} more"
@@ -3723,10 +3742,9 @@ msgstr "读到 {stop}"
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {你通常会在系列前段停下，大约读到 {stopPointPct}。} midway {你通常会在系列中途停下，大约读到 {stopPointPct}。} late {你通常会在系列后段停下，大约读到 {stopPointPct}。} other {}}"
 
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "{subtags, plural, one {# subtag} other {# subtags}}"
-msgstr "{subtags, plural, other {# 个子标签}}"
+#: src/components/CatalogueRules.tsx
+msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
+msgstr ""
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -6279,11 +6297,6 @@ msgstr "又称"
 msgid "Also make this my default order"
 msgstr "同时将此设为我的默认顺序"
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Also match every tag filed under this one"
-msgstr "同时匹配归在此项下的所有标签"
-
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Also needs the daily scan on."
@@ -6592,6 +6605,11 @@ msgstr "任意"
 msgid "Any"
 msgstr "任意"
 
+#: src/components/CatalogueRules.tsx
+msgctxt "tag strength"
+msgid "Any"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
 msgid "Any format"
@@ -6616,6 +6634,10 @@ msgstr "任意提供方"
 #, fuzzy
 msgid "Any series can be set differently from its own page."
 msgstr "每个系列都可以在它自己的页面上单独设置。"
+
+#: src/components/CatalogueRules.tsx
+msgid "Any strength"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -7188,6 +7210,7 @@ msgstr "已避开"
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
+#: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillPanel.tsx
 #: src/lib/navHistory.tsx
 #: src/pages/reader/TapZoneOverlay.tsx
@@ -7731,11 +7754,13 @@ msgstr "浏览资料库"
 msgid "Browse tags"
 msgstr "浏览标签"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to exclude"
 msgstr "浏览要排除的标签"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Browse tags to include"
@@ -8025,11 +8050,6 @@ msgstr "已从 {kind} 生成 CBZ，原文件保留"
 #, fuzzy
 msgid "CBZs built"
 msgstr "已生成的 CBZ"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Central only"
-msgstr "仅限核心内容"
 
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
@@ -9775,6 +9795,7 @@ msgstr "复制到“发现”"
 msgid "Copy to Home"
 msgstr "复制到“首页”"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "Core"
@@ -10588,10 +10609,15 @@ msgstr "默认配置"
 msgid "Default source order updated"
 msgstr "默认来源顺序已更新"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "Defining"
 msgstr "定义中"
+
+#: src/components/CatalogueRules.tsx
+msgid "Defining or core"
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -12399,6 +12425,10 @@ msgstr "你开始阅读的内容都坚持读下去了。"
 msgid "Everything, no filter"
 msgstr "全部内容，不筛选"
 
+#: src/components/TagBrowserModal.tsx
+msgid "Everywhere else"
+msgstr ""
+
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Example"
@@ -12421,6 +12451,7 @@ msgctxt "score"
 msgid "Exceptional"
 msgstr "出色"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Exclude"
@@ -12430,6 +12461,10 @@ msgstr "排除"
 #, fuzzy
 msgid "Exclude {label}"
 msgstr "排除 {label}"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude {match}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
@@ -12441,6 +12476,10 @@ msgstr "将 {selectedTitle} 排除在品味之外"
 #, fuzzy
 msgid "Exclude from taste"
 msgstr "从品味中排除"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude instead"
+msgstr ""
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -13591,6 +13630,7 @@ msgid "General"
 msgstr "常规"
 
 #: src/api/autoTagRules.ts
+#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #, fuzzy
 msgid "Genre"
@@ -13602,7 +13642,6 @@ msgid "Genre and tag counts in Stats"
 msgstr "类型与标签统计，见统计页"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -14454,6 +14493,10 @@ msgstr "它们的权重"
 msgid "How signals work"
 msgstr "信号的工作方式"
 
+#: src/components/CatalogueRules.tsx
+msgid "How strongly {name} must apply"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "How the shortlist differs from your library"
@@ -14858,6 +14901,10 @@ msgstr "正在导入…"
 msgid "Imports can be undone for 30 days."
 msgstr "导入可在 30 天内撤销。"
 
+#: src/components/TagBrowserModal.tsx
+msgid "In {groupName}"
+msgstr ""
+
 #. On the New tab of Settings: links to the tab where this card normally lives.
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -14949,6 +14996,7 @@ msgstr "无法访问"
 msgid "Incidental"
 msgstr "附带"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Include"
@@ -14960,9 +15008,21 @@ msgid "Include {label}"
 msgstr "包含 {label}"
 
 #: src/components/CatalogueRules.tsx
+msgid "Include {match}"
+msgstr ""
+
+#: src/components/CatalogueRules.tsx
+msgid "Include instead"
+msgstr ""
+
+#: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Include subtags"
 msgstr "包含子标签"
+
+#: src/components/CatalogueRules.tsx
+msgid "Include subtags of {name}"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -14985,9 +15045,8 @@ msgid "Included with Maki"
 msgstr "随 Maki 附带"
 
 #: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Includes subtags"
-msgstr "包含子标签"
+msgid "Includes series with no grade"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -17318,6 +17377,10 @@ msgstr "{title} 的匹配项"
 msgid "Match mode for {label}"
 msgstr "{label} 的匹配模式"
 
+#: src/components/CatalogueRules.tsx
+msgid "Match series where this tag is"
+msgstr ""
+
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
@@ -17905,6 +17968,10 @@ msgstr "更多此类内容"
 #, fuzzy
 msgid "More options"
 msgstr "更多选项"
+
+#: src/components/CatalogueRules.tsx
+msgid "More options for {name}"
+msgstr ""
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -21043,11 +21110,6 @@ msgstr "只会尝试此来源。不会退回到其他来源，因此请求会失
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "只有在 Maki 位于 TLS 之后时才开启此项。"
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Only where it is central"
-msgstr "仅限核心内容"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Only where the container may use every core."
@@ -21805,6 +21867,7 @@ msgstr "粘贴 ID 或 URL"
 msgid "Paste series URL or id…"
 msgstr "粘贴系列链接或 ID…"
 
+#: src/components/TagBrowserModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -24006,6 +24069,7 @@ msgstr "移除 {label}"
 msgid "Remove {label} from this device"
 msgstr "从此设备移除 {label}"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Remove {name}"
@@ -24015,6 +24079,10 @@ msgstr "移除 {name}"
 #, fuzzy
 msgid "Remove {name} from the preferred groups"
 msgstr "从优先组中移除 {name}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "Remove {pickName}"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -24130,6 +24198,10 @@ msgstr "移除文件夹"
 #, fuzzy
 msgid "Remove from Continue reading"
 msgstr "从“继续阅读”中移除"
+
+#: src/components/CatalogueRules.tsx
+msgid "Remove from filter"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -26858,6 +26930,10 @@ msgstr "Maki 会持续检查新章节的系列。"
 msgid "Series moved"
 msgstr "系列已移动"
 
+#: src/components/CatalogueRules.tsx
+msgid "Series need all of these tags, or any one"
+msgstr ""
+
 #: src/api/upgrades.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -27340,6 +27416,10 @@ msgstr "显示"
 #, fuzzy
 msgid "Show {label}"
 msgstr "显示 {label}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "Show {label} in the tree"
+msgstr ""
 
 #: src/components/settings/NotificationPrefsSection.tsx
 #, fuzzy
@@ -27827,11 +27907,6 @@ msgstr "跳过前情回顾"
 #, fuzzy
 msgid "Skip recaps"
 msgstr "跳过前情回顾"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Skip series where it is only a passing element"
-msgstr "跳过仅作为次要元素出现的作品"
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -28935,16 +29010,6 @@ msgstr "建立推荐索引后会显示标签"
 #, fuzzy
 msgid "Tags that keep showing up"
 msgstr "频繁出现的标签"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Tags to exclude"
-msgstr "要排除的标签"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Tags to include"
-msgstr "要包含的标签"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -30590,10 +30655,9 @@ msgstr "此来源需要 FlareSolverr。请在“设置”中检查是否已配�
 msgid "This source's images don't match the others, usually a different edition or scanlation. Its pages are shown as served, so the rows don't line up with the other columns."
 msgstr "此来源的图像与其他来源不匹配，通常是因为版本或扫图不同。页面会按来源提供的样子显示，因此行不会与其他列对齐。"
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "This tag has no subtags"
-msgstr "此标签没有子标签"
+#: src/components/TagBrowserModal.tsx
+msgid "This tag"
+msgstr ""
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -33194,6 +33258,10 @@ msgstr "未选择系列时，将使用整个资料库。"
 #, fuzzy
 msgid "With no target, torrents stay in the client after import."
 msgstr "没有目标时，种子在导入后会留在客户端中。"
+
+#: src/components/CatalogueFilterBar.tsx
+msgid "with subtags"
+msgstr ""
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
