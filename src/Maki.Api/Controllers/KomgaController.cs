@@ -78,8 +78,8 @@ public class KomgaController(
         [FromQuery] bool unpaged = false,
         CancellationToken ct = default) =>
         Ok(await catalog.SeriesAsync(
-            new KomgaSeriesQuery(search, Ids(libraryId), Values(readStatus), Values(status), Values(genre),
-                Values(tag), Values(publisher), author, sort?.FirstOrDefault()),
+            new KomgaSeriesQuery(search, Ids(libraryId), Values(readStatus), Values(status), Group(Values(genre)),
+                Group(Values(tag)), Values(publisher), Group(author?.ToList()), sort?.FirstOrDefault()),
             PageNumber(page), PageSize(size, unpaged), ct));
 
     /// <summary>Komga 1.19's list API, which the Mihon extension browses and searches through from 1.6.76.</summary>
@@ -594,6 +594,9 @@ public class KomgaController(
             ? null
             : raw.SelectMany(v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 .ToList();
+
+    private static List<IReadOnlyCollection<string>>? Group(List<string>? values) =>
+        values is { Count: > 0 } ? [values] : null;
 
     private static List<int>? Ids(string[]? raw) =>
         Values(raw)?.Select(v => int.TryParse(v, out var id) ? id : -1).ToList();

@@ -266,6 +266,47 @@ public sealed class KomgaControllerTests : IDisposable
         Assert.Empty(Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(deleted, null))).Content);
     }
 
+    [Fact]
+    public async Task The_book_list_filters_by_series_and_all_of_needs_every_term()
+    {
+        var first = SeedSeries("Epsilon", 1m, 2m);
+        var second = SeedSeries("Zeta", 1m);
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == first.SeriesId).Tags = ["Fantasy", "Adventure"];
+            db.Series.Single(s => s.Id == second.SeriesId).Tags = ["Fantasy"];
+            db.SaveChanges();
+        }
+
+        var controller = Controller(SeedReader().UserId);
+
+        var oneSeries = Body($$$"""
+            {"condition":{"allOf":[{"seriesId":{"operator":"is","value":"{{{second.SeriesId}}}"}}]}}
+            """);
+        var books = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(oneSeries, null)));
+        Assert.Equal([second.Chapters[0].ToString()], books.Content.Select(b => b.Id));
+
+        var unknown = Body("""{"condition":{"seriesId":{"operator":"is","value":"nope"}}}""");
+        Assert.Empty(Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(unknown, null))).Content);
+
+        var bothSeries = Body($$$"""
+            {"condition":{"allOf":[{"seriesId":{"operator":"is","value":"{{{first.SeriesId}}}"}},
+                                   {"seriesId":{"operator":"is","value":"{{{second.SeriesId}}}"}}]}}
+            """);
+        Assert.Empty(Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(bothSeries, null))).Content);
+
+        var bothTags = Body("""
+            {"condition":{"allOf":[{"tag":{"operator":"is","value":"Fantasy"}},{"tag":{"operator":"is","value":"Adventure"}}]}}
+            """);
+        var tagged = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(bothTags, null)));
+        Assert.Equal([first.SeriesId.ToString()], tagged.Content.Select(s => s.Id));
+
+        var eitherTag = Body("""
+            {"condition":{"anyOf":[{"tag":{"operator":"is","value":"Fantasy"}},{"tag":{"operator":"is","value":"Adventure"}}]}}
+            """);
+        Assert.Equal(2, Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(eitherTag, null))).TotalElements);
+    }
+
     private static KomgaSearch Body(string json) =>
         JsonSerializer.Deserialize<KomgaSearch>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
