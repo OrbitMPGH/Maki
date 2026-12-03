@@ -32,6 +32,7 @@ public static class SameVolumeMove
 
     // Linux errno values.
     private const int Eperm = 1;
+    private const int Enoent = 2;
     private const int Eexist = 17;
     private const int Exdev = 18;
     private const int Einval = 22;
@@ -195,7 +196,7 @@ public static class SameVolumeMove
             }
 
             var unlinkErrno = Marshal.GetLastPInvokeError();
-            return AfterFailedUnlink(source, target, unlinkErrno, Occupied, path => unlink(path));
+            return AfterFailedUnlink(source, target, unlinkErrno, LstatErrno, Occupied, path => unlink(path));
         }
         catch (EntryPointNotFoundException)
         {
@@ -205,19 +206,40 @@ public static class SameVolumeMove
 
     /// <summary>
     /// The source's unlink reported a failure after the link was made. A remote filesystem can report one for
-    /// an unlink that happened (a lost acknowledgement): with the source gone the target is the only name left
-    /// and the move has landed. Only while the source is still there is the target link taken back.
+    /// an unlink that happened (a lost acknowledgement): with the source verifiably gone (<c>ENOENT</c>) and the
+    /// target there, the move has landed. Only while the source is verifiably still there is the target link
+    /// taken back. When the source cannot be looked at (<c>EIO</c>, <c>ESTALE</c>) both names stay, since the
+    /// target may be the last one left.
     /// </summary>
-    internal static MoveOutcome AfterFailedUnlink(
-        string source, string target, int errno, Func<string, bool> occupied, Action<string> removeTarget)
+    /// <param name="lstatErrno">0 when the path can be looked at, else the errno looking at it gave.</param>
+    internal static MoveOutcome AfterFailedUnlink(string source, string target, int errno, Func<string, int> lstatErrno,
+        Func<string, bool> occupied, Action<string> removeTarget)
     {
-        if (!occupied(source))
+        var probe = lstatErrno(source);
+        if (probe == Enoent)
         {
-            return new MoveOutcome(MoveResult.Moved);
+            return occupied(target) ? new MoveOutcome(MoveResult.Moved) : FromErrno(errno, "unlink");
         }
 
-        removeTarget(target);
-        return FromErrno(errno, "unlink");
+        if (probe == 0)
+        {
+            removeTarget(target);
+            return FromErrno(errno, "unlink");
+        }
+
+        return FromErrno(probe, "lstat");
+    }
+
+    private static int LstatErrno(string path)
+    {
+        try
+        {
+            return lstat(path, new byte[256]) == 0 ? 0 : Marshal.GetLastPInvokeError();
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return Occupied(path) ? 0 : Enoent;
+        }
     }
 
     private static MoveOutcome CheckThenRename(string source, string target)

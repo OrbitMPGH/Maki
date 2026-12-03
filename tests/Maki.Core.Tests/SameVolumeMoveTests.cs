@@ -40,13 +40,40 @@ public sealed class SameVolumeMoveTests : IDisposable
     {
         var removed = new List<string>();
 
-        var landed = SameVolumeMove.AfterFailedUnlink("from", "to", 5, _ => false, removed.Add);
+        const int enoent = 2, eio = 5;
+
+        var landed = SameVolumeMove.AfterFailedUnlink("from", "to", eio, _ => enoent, path => path == "to", removed.Add);
         Assert.Equal(MoveResult.Moved, landed.Result);
         Assert.Empty(removed);
 
-        var failed = SameVolumeMove.AfterFailedUnlink("from", "to", 5, path => path == "from", removed.Add);
+        var failed = SameVolumeMove.AfterFailedUnlink("from", "to", eio, _ => 0, _ => true, removed.Add);
         Assert.Equal(MoveResult.Failed, failed.Result);
         Assert.Equal(["to"], removed);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(116)]
+    public void A_source_that_cannot_be_looked_at_keeps_the_target(int lstatErrno)
+    {
+        var removed = new List<string>();
+
+        var outcome = SameVolumeMove.AfterFailedUnlink("from", "to", 5, _ => lstatErrno, _ => false, removed.Add);
+
+        Assert.Equal(MoveResult.Failed, outcome.Result);
+        Assert.Contains($"errno {lstatErrno}", outcome.Error!.Message);
+        Assert.Empty(removed);
+    }
+
+    [Fact]
+    public void A_source_and_target_both_gone_is_not_a_landed_move()
+    {
+        var removed = new List<string>();
+
+        var outcome = SameVolumeMove.AfterFailedUnlink("from", "to", 5, _ => 2, _ => false, removed.Add);
+
+        Assert.Equal(MoveResult.Failed, outcome.Result);
+        Assert.Empty(removed);
     }
 
     [Fact]
