@@ -122,6 +122,7 @@ public class HealthScanService(MakiDbContext db)
                 if (scan.SeriesId == null && selected.Length == 0)
                     foreach (var path in HealthPaths.Archives(root.Path))
                     {
+                        ct.ThrowIfCancellationRequested();
                         var key = LibraryPaths.ComparisonKey(Path.GetRelativePath(root.Path, path));
                         paths.Add(key);
                         enumerated.Add(key);
