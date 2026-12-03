@@ -65,4 +65,16 @@ public class SeriesMetadataRefreshServiceTests
         await Refresh(series, new SeriesMetadata { ProviderId = "42", Title = "Frieren" });
         Assert.Equal(2020, series.Year);
     }
+
+    [Fact]
+    public async Task A_refresh_fills_the_mangaupdates_id_and_keeps_a_known_one()
+    {
+        var series = Existing();
+
+        await Refresh(series, new SeriesMetadata { ProviderId = "42", Title = "Frieren", MangaUpdatesId = "pb8uwds" });
+        Assert.Equal("pb8uwds", series.MangaUpdatesId);
+
+        await Refresh(series, new SeriesMetadata { ProviderId = "42", Title = "Frieren" });
+        Assert.Equal("pb8uwds", series.MangaUpdatesId);
+    }
 }
