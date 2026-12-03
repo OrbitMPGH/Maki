@@ -157,16 +157,36 @@ export const IgnoringAMatch: Story = {
 
 /** The OAuth round trip lands back here with the result in the query string, shown once and then cleared. */
 export const OAuthConnected: Story = {
-  parameters: { router: { initialEntries: ['/scrobble?connected=AniList'] }, msw: scrobbleHandlers() },
+  parameters: { router: { initialEntries: ['/scrobble?connected=anilist'] }, msw: scrobbleHandlers() },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement.ownerDocument.body).findByText('AniList connected')).toBeVisible()
   },
 }
 
 export const OAuthFailed: Story = {
-  parameters: { router: { initialEntries: ['/scrobble?error=access_denied'] }, msw: scrobbleHandlers() },
+  parameters: { router: { initialEntries: ['/scrobble?error=stateMismatch'] }, msw: scrobbleHandlers() },
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement.ownerDocument.body).findByText('access_denied')).toBeVisible()
+    await expect(await within(canvasElement.ownerDocument.body).findByText('The tracker sign-in expired. Connect again.')).toBeVisible()
+  },
+}
+
+/** The OAuth redirect carries a code; text put in the URL never reaches the toast. */
+export const OAuthErrorShowsOnlyKnownWording: Story = {
+  parameters: { router: { initialEntries: ['/scrobble?error=Your%20account%20is%20locked'] } },
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole('heading', { name: 'Scrobble' })
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByText('Could not connect the tracker')).toBeVisible()
+    await expect(body.queryByText(/account is locked/)).toBeNull()
+  },
+}
+
+export const OAuthConnectedIgnoresUnknownText: Story = {
+  parameters: { router: { initialEntries: ['/scrobble?connected=Free%20prize%2C%20claim%20it'] } },
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole('heading', { name: 'Scrobble' })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(within(canvasElement.ownerDocument.body).queryByText(/Free prize/)).toBeNull()
   },
 }
 

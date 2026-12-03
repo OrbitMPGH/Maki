@@ -9088,6 +9088,10 @@ msgstr "не удалось прочитать, архив повреждён и
 msgid "Could not build a plan for this series."
 msgstr "Не удалось составить план для этой серии."
 
+#: src/api/scrobbleOAuth.ts
+msgid "Could not connect the tracker"
+msgstr ""
+
 #: src/components/settings/LogViewerModal.tsx
 msgid "Could not copy"
 msgstr ""
@@ -28086,6 +28090,10 @@ msgstr "Этот источник сейчас ограничивает част
 msgid "That source's tier isn't allowed by the profile"
 msgstr "Уровень этого источника не разрешён профилем"
 
+#: src/api/scrobbleOAuth.ts
+msgid "That tracker is not supported"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "That was your {label}"
@@ -28955,6 +28963,18 @@ msgstr "Торрент не продвинулся в пределах лими�
 msgid "The torrent never appeared in the download client"
 msgstr "Торрент так и не появился в клиенте загрузки"
 
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in expired. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "The trashed copy is gone"
@@ -29140,6 +29160,10 @@ msgstr "Эта глава не сохранена на этом устройст
 #, fuzzy
 msgid "This chapter was added or upgraded too recently"
 msgstr "Эта глава была добавлена или улучшена слишком недавно"
+
+#: src/api/scrobbleOAuth.ts
+msgid "This connection was started from another account. Sign in as that account and connect again"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy

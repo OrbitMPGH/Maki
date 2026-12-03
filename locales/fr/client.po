@@ -9088,6 +9088,10 @@ msgstr "n'a pas pu être lu, l'archive est corrompue ou tronquée"
 msgid "Could not build a plan for this series."
 msgstr "Impossible de créer un plan pour cette série."
 
+#: src/api/scrobbleOAuth.ts
+msgid "Could not connect the tracker"
+msgstr ""
+
 #: src/components/settings/LogViewerModal.tsx
 msgid "Could not copy"
 msgstr ""
@@ -28086,6 +28090,10 @@ msgstr "Cette source est limitée en débit pour le moment"
 msgid "That source's tier isn't allowed by the profile"
 msgstr "Le palier de cette source n'est pas autorisé par le profil"
 
+#: src/api/scrobbleOAuth.ts
+msgid "That tracker is not supported"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "That was your {label}"
@@ -28955,6 +28963,18 @@ msgstr "Le torrent n'a fait aucun progrès dans le délai d'inactivité"
 msgid "The torrent never appeared in the download client"
 msgstr "Le torrent n'est jamais apparu dans le client de téléchargement"
 
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in expired. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "The trashed copy is gone"
@@ -29140,6 +29160,10 @@ msgstr "Ce chapitre n'est pas enregistré sur cet appareil."
 #, fuzzy
 msgid "This chapter was added or upgraded too recently"
 msgstr "Ce chapitre a été ajouté ou mis à niveau trop récemment"
+
+#: src/api/scrobbleOAuth.ts
+msgid "This connection was started from another account. Sign in as that account and connect again"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
