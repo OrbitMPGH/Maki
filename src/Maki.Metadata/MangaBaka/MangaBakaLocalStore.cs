@@ -10,6 +10,7 @@ using Maki.Metadata.Catalogue;
 using Maki.Metadata.Embedding;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using Maki.Core.Text;
 
 namespace Maki.Metadata.MangaBaka;
 
@@ -186,7 +187,7 @@ public class MangaBakaLocalStore(
             return new TitleSearchOutcome(works, null, credits.Credits);
         }
 
-        var match = BuildMatchExpression(text);
+        var match = BuildScriptMatchExpression(text);
         if (match is null)
         {
             return TitleSearchOutcome.Empty with { Credits = credits.Credits };
@@ -422,6 +423,17 @@ public class MangaBakaLocalStore(
     /// filters to these candidate ids before returning them. Independent of lexical result limits.
     /// </summary>
     internal async Task<IReadOnlySet<long>> GetExactTitleIdsAsync(string query, CancellationToken ct = default)
+    {
+        var ids = new HashSet<long>();
+        foreach (var variant in ChineseScript.Variants(query))
+        {
+            ids.UnionWith(await ExactTitleIdsAsync(variant, ct));
+        }
+
+        return ids;
+    }
+
+    private async Task<HashSet<long>> ExactTitleIdsAsync(string query, CancellationToken ct)
     {
         var normalized = CatalogueText.Normalize(query);
         var ids = new HashSet<long>();
@@ -2728,6 +2740,21 @@ public class MangaBakaLocalStore(
     }
 
     /// <summary>Turns free text into an FTS5 expression: each token quoted, last token as prefix.</summary>
+    /// <summary>
+    /// <see cref="BuildMatchExpression"/> for the query as typed, OR'd with its Simplified and
+    /// Traditional Chinese forms, since the index holds each title in the script it was written in.
+    /// </summary>
+    internal static string? BuildScriptMatchExpression(string query)
+    {
+        var expressions = ChineseScript.Variants(query).Select(BuildMatchExpression).OfType<string>().ToList();
+        return expressions.Count switch
+        {
+            0 => null,
+            1 => expressions[0],
+            _ => string.Join(" OR ", expressions.Select(e => $"({e})")),
+        };
+    }
+
     internal static string? BuildMatchExpression(string query)
     {
         var tokens = SplitTokens(query);
