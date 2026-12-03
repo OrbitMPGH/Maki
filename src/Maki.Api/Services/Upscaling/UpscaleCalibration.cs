@@ -202,6 +202,20 @@ public sealed class UpscaleCalibration : IDisposable
     }
 
     /// <summary>
+    /// Setup saved a CPU result still pending while Maki 2x already has a valid measurement, which nothing runs again:
+    /// that measurement settles it.
+    /// </summary>
+    public async Task SettleSetupAsync(UpscaleOptions options, CancellationToken ct)
+    {
+        if (options.Enabled && ModelFingerprint.Of(_pathOf(UpscaleModelId.Maki2x)) is { } file
+            && _state.Calibration(UpscaleModelId.Maki2x) is { } entry
+            && UpscaleEngines.IsValid(entry, options.Threads, file, DateTimeOffset.UtcNow))
+        {
+            await UpscaleSetup.SettlePendingAsync(_settings, entry, DateTimeOffset.MaxValue, ct);
+        }
+    }
+
+    /// <summary>
     /// The upscaling settings were saved. Turning the tier off stops a running child and drops every due model; a
     /// change to what the calibration depends on (threads, the CPU engine, the models) stops it and queues the stale
     /// models again under a new revision.
@@ -369,11 +383,16 @@ public sealed class UpscaleCalibration : IDisposable
                 }
 
                 errors = 0;
+                var measuringFrom = DateTimeOffset.UtcNow;
                 try
                 {
                     if (await CalibrateAsync(model, options, revision, running.Token))
                     {
                         Done(model, revision);
+                        if (model == UpscaleModelId.Maki2x)
+                        {
+                            await UpscaleSetup.SettlePendingAsync(_settings, _state.Calibration(model), measuringFrom, stop);
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (!stop.IsCancellationRequested)
