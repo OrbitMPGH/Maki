@@ -354,6 +354,31 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task An_original_whose_trash_copy_vanished_is_not_reported_as_kept_in_the_trash()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Hardlink = (_, _) => false;
+        _world.MoveOver = (_, to) =>
+        {
+            File.WriteAllBytes(to, [0x50, 0x4B]);
+            foreach (var trashed in Directory.GetFiles(TrashDir))
+            {
+                File.Delete(trashed);
+            }
+
+            throw new IOException("the share went away");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal("inbox.upgrade.restoreFailedGone", raised.Message.Key);
+        Assert.False(raised.Message.Params!.ContainsKey("trashPath"));
+    }
+
+    [Fact]
     public async Task A_hardlinked_original_that_cannot_be_put_back_survives_the_next_purge()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);

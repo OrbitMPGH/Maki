@@ -4785,6 +4785,17 @@ msgstr "업그레이드 후 파일이 없는 챕터가 생겼습니다"
 msgid "inbox.upgrade.restoreFailed.body"
 msgstr "{series}: 챕터 {chapter}을(를) 교체하거나 되돌리지 못했습니다. 원본 파일은 {trashPath}에 있습니다"
 
+#. English: Upgrade left a chapter without its file
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.title"
+msgstr ""
+
+#. Admins only. The original file could not be put back, and its copy in the trash is gone too.
+#. English: {series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.body"
+msgstr ""
+
 #. English: Page conversion left a file changed
 #: src/Maki.Api/Services/PageConversionService.cs
 msgid "inbox.conversion.restoreFailed.title"

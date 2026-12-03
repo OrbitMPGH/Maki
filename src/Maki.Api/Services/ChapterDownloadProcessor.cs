@@ -1252,26 +1252,34 @@ public class ChapterDownloadProcessor(
         }
 
         // A hardlinked copy still has the library file's old write time, which the purge would read as expired.
+        var inTrash = SameVolumeMove.Occupied(trashPath);
         try
         {
-            if (SameVolumeMove.Occupied(trashPath))
+            if (inTrash)
             {
                 File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trashPath);
+            logger.LogWarning(ex, "Could not stamp {Path} with its trash time", trashPath);
         }
 
-        logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trashPath, finalPath);
+        var label = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? chapter.Title;
+        if (inTrash)
+        {
+            logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trashPath, finalPath);
+        }
+        else
+        {
+            logger.LogError("Could not put the original back at {Path}: its trash copy {Trash} is gone", finalPath, trashPath);
+        }
+
         inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
-            Key: InboxEventTypes.UpgradeRestoreFailedKey,
-            Params: InboxMessage.Args(new
-            {
-                chapter = chapter.Number?.ToString("0.###", CultureInfo.InvariantCulture) ?? chapter.Title,
-                trashPath = trashRelative,
-            }),
+            Key: inTrash ? InboxEventTypes.UpgradeRestoreFailedKey : "inbox.upgrade.restoreFailedGone",
+            Params: inTrash
+                ? InboxMessage.Args(new { chapter = label, trashPath = trashRelative })
+                : InboxMessage.Args(new { chapter = label }),
             Level: NotificationLevel.Error,
             SeriesId: seriesId,
             ChapterId: chapter.Id,
