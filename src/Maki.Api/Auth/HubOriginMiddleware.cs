@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace Maki.Api.Auth;
 
 /// <summary>
@@ -65,9 +68,12 @@ public sealed class HubOriginMiddleware(RequestDelegate next)
             return false;
         }
 
+        // HttpRequest.Host turns punycode labels into Unicode while browsers send them as ASCII, so
+        // both sides are compared in ASCII.
         var host = context.Request.Host;
         if (!host.HasValue ||
-            !string.Equals(Unbracket(origin.Host), Unbracket(host.Host), StringComparison.OrdinalIgnoreCase))
+            AsciiHost(host.Host) is not { } requestHost ||
+            !string.Equals(Unbracket(origin.IdnHost), requestHost, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -76,6 +82,24 @@ public sealed class HubOriginMiddleware(RequestDelegate next)
         // by the scheme the browser used, not the one the request arrived with.
         var expectedPort = host.Port ?? (origin.Scheme == Uri.UriSchemeHttps ? 443 : 80);
         return origin.Port == expectedPort;
+    }
+
+    private static string? AsciiHost(string host)
+    {
+        host = Unbracket(host);
+        if (Ascii.IsValid(host))
+        {
+            return host;
+        }
+
+        try
+        {
+            return new IdnMapping().GetAscii(host);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static string Unbracket(string host) =>

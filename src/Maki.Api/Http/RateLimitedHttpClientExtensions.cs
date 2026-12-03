@@ -7,7 +7,8 @@ namespace Maki.Api.Http;
 /// Rate limits a source client without letting the wait for a permit spend the request's time
 /// budget. <see cref="HttpClient.Timeout"/> would cover the queue too, so the client gets none: an
 /// outer <see cref="RequestTimeoutHandler"/> caps the queue, and an inner one times each request,
-/// body included, once it holds a permit.
+/// body included, once it holds a permit. The <see cref="RateLimitDetectingHandler"/> sits inside
+/// that timer so a 429 or 503 reaches the cooldown from its headers, before any body is buffered.
 /// </summary>
 public static class RateLimitedHttpClientExtensions
 {
@@ -23,6 +24,6 @@ public static class RateLimitedHttpClientExtensions
             .ConfigureHttpClient(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .AddHttpMessageHandler(() => new RequestTimeoutHandler(QueueTimeout))
             .AddHttpMessageHandler(limiter)
-            .AddHttpMessageHandler(() => new RateLimitDetectingHandler(treat503AsRateLimit))
-            .AddHttpMessageHandler(() => new RequestTimeoutHandler(requestTimeout, bufferBody: true));
+            .AddHttpMessageHandler(() => new RequestTimeoutHandler(requestTimeout, bufferBody: true))
+            .AddHttpMessageHandler(() => new RateLimitDetectingHandler(treat503AsRateLimit));
 }

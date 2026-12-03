@@ -14,6 +14,8 @@ namespace Maki.Core.Http;
 /// </param>
 public sealed class RequestTimeoutHandler(TimeSpan timeout, TimeProvider? time = null, bool bufferBody = false) : DelegatingHandler
 {
+    public bool BuffersBody => bufferBody;
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         using var timer = new CancellationTokenSource(timeout, time ?? TimeProvider.System);

@@ -58,6 +58,9 @@ public class HubOriginTests
     [InlineData("maki.example.com", false, "http://maki.example.com:80")]
     [InlineData("maki.example.com", true, "https://maki.example.com:443")]
     [InlineData("maki.example.com:443", true, "https://maki.example.com")]
+    [InlineData("bücher.example", true, "https://xn--bcher-kva.example")]
+    [InlineData("xn--bcher-kva.example", true, "https://xn--bcher-kva.example")]
+    [InlineData("BÜCHER.example:8990", false, "http://xn--bcher-kva.example:8990")]
     public void TheSameOriginIsAllowed(string host, bool https, string origin)
     {
         Assert.True(HubOriginMiddleware.IsAllowedOrigin(Context(host, https, origin), new AuthRuntimeOptions()));
@@ -81,6 +84,7 @@ public class HubOriginTests
     [InlineData("maki.example.com", false, "ws://maki.example.com")]
     [InlineData("maki.example.com", false, " http://maki.example.com")]
     [InlineData("[::1]:8990", false, "http://[::2]:8990")]
+    [InlineData("bücher.example", true, "https://bucher.example")]
     public void AnythingElseIsRefused(string host, bool https, string origin)
     {
         Assert.False(HubOriginMiddleware.IsAllowedOrigin(Context(host, https, origin), new AuthRuntimeOptions()));
