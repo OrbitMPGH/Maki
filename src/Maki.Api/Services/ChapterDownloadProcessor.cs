@@ -1078,8 +1078,14 @@ public class ChapterDownloadProcessor(
 
         // One commit for the file row, its history and the item's completion: a restart between two of them
         // left a Completed-less row that the recovery requeued, upgrading the new file again.
-        await using (var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        // A rollback must not leave the item claiming an applied upgrade and a history row that does not exist,
+        // which a later save of the item (the failure path) would write.
+        var (infoBefore, statusBefore, completedBefore, nextBefore) =
+            (item.UpgradeInfoJson, item.Status, item.CompletedAt, item.NextAttempt);
+        var (errorKeyBefore, errorParamsBefore, errorMessageBefore) = (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage);
+        try
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
             await db.SaveChangesAsync(CancellationToken.None);
             info.Outcome = UpgradeOutcomes.Applied;
             info.Reason = null;
@@ -1092,6 +1098,13 @@ public class ChapterDownloadProcessor(
             item.ClearError();
             await db.SaveChangesAsync(CancellationToken.None);
             await transaction.CommitAsync(CancellationToken.None);
+        }
+        catch
+        {
+            (item.UpgradeInfoJson, item.Status, item.CompletedAt, item.NextAttempt) =
+                (infoBefore, statusBefore, completedBefore, nextBefore);
+            (item.ErrorKey, item.ErrorParamsJson, item.ErrorMessage) = (errorKeyBefore, errorParamsBefore, errorMessageBefore);
+            throw;
         }
         if (queueConversion)
         {

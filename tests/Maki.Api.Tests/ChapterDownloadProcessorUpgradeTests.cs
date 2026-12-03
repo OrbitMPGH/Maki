@@ -219,6 +219,8 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     {
         private bool _historyWritten;
 
+        public bool Fired { get; private set; }
+
         public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
             System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
             Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
@@ -231,6 +233,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
             else if (_historyWritten && command.CommandText.Contains("UPDATE \"DownloadQueue\"", StringComparison.Ordinal))
             {
                 _historyWritten = false;
+                Fired = true;
                 throw new IOException("the process died here");
             }
 
@@ -243,18 +246,25 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
         var itemId = QueueUpgrade();
+        var failure = new FailCompletion();
 
         try
         {
-            await _world.ProcessAsync(itemId, interceptor: new FailCompletion());
+            await _world.ProcessAsync(itemId, interceptor: failure);
         }
         catch (IOException)
         {
         }
 
+        Assert.True(failure.Fired);
         using var db = _world.Db.NewContext();
         Assert.Empty(db.UpgradeHistory);
-        Assert.NotEqual(QueueStatus.Completed, db.DownloadQueue.Single(q => q.Id == itemId).Status);
+        var item = db.DownloadQueue.Single(q => q.Id == itemId);
+        Assert.NotEqual(QueueStatus.Completed, item.Status);
+        Assert.Null(item.CompletedAt);
+        var info = UpgradeInfo.Parse(item.UpgradeInfoJson);
+        Assert.NotEqual(UpgradeOutcomes.Applied, info?.Outcome);
+        Assert.Null(info?.HistoryId);
     }
 
     [Fact]
