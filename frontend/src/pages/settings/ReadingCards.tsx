@@ -328,7 +328,6 @@ export function OpdsSection() {
         title={
           <ModalHeading
             title={t`Enable the OPDS catalogue`}
-            description={mint.needsPassword ? <Trans>Confirm your password to continue.</Trans> : undefined}
           />
         }
       >

@@ -99,7 +99,6 @@ export function ReleaseSearchModal({
       title={
         <ModalHeading
           title={<Trans>Search releases</Trans>}
-          description={<Trans>Grab sends a release to your download client.</Trans>}
         />
       }
     >
@@ -166,13 +165,7 @@ export function ReleaseSearchModal({
               compact
               mood="asleep"
               title={t`No releases found`}
-              description={
-                tried.length > 1 ? (
-                  <Trans>Searched for {triedList}. Try a shorter or alternative query.</Trans>
-                ) : (
-                  <Trans>Try a shorter or alternative query.</Trans>
-                )
-              }
+              description={tried.length > 1 ? <Trans>Searched for {triedList}.</Trans> : undefined}
             />
           )}
 

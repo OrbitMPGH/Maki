@@ -346,7 +346,7 @@ export function CatalogueBrowser({
                     value: 'smart',
                     label: (
                       <Tooltip
-                        label={t`Matches by meaning, description, and vibe. Falls back to title search on instances with no recommendation index.`}
+                        label={t`Matches by synopsis and themes. Falls back to title search without a recommendation index.`}
                         withArrow
                         multiline
                         w={240}

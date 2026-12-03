@@ -249,7 +249,6 @@ export function ManualImport({ initialPath = null }: { initialPath?: string | nu
           framed
           mood="asking"
           title={t`Pick a path and a series`}
-          description={t`Click a file to import just that one.`}
         />
       ) : plan.isLoading ? (
         <Loader size="sm" />

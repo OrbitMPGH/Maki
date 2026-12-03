@@ -5821,7 +5821,7 @@ msgstr "Następny nieprzeczytany rozdział z serii, które są aktualnie czytane
 msgid "opds.recent.title"
 msgstr "Ostatnio dodane"
 
-#. English: Chapters that arrived in the library most recently.
+#. English: Latest chapters.
 #: src/Maki.Api/Services/OpdsCatalogService.cs
 #, fuzzy
 msgid "opds.recent.description"
@@ -7443,12 +7443,6 @@ msgstr "Popularne manhwa"
 #, fuzzy
 msgid "discover.rail.readerCohorts"
 msgstr "Czytelnicy podobni do Ciebie też ukończyli"
-
-#. English: From readers whose finished series look like yours.
-#: src/Maki.Api/Services/ReaderCohortRailService.cs
-#, fuzzy
-msgid "discover.rail.readerCohortsSubtitle"
-msgstr "Na podstawie czytelników, których ukończone serie są podobne do Twoich."
 
 #. English: Based on your recent activity
 #: src/Maki.Api/Services/RecentActivityRailService.cs

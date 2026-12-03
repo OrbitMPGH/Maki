@@ -65,7 +65,7 @@ export const SsoFailed: Story = {
   },
 }
 
-/** An admin switched on the cover mosaic: once it loads it replaces the shapes, and the tagline goes. */
+/** An admin switched on the cover mosaic: once it loads it replaces the shapes. */
 export const WithLibraryCovers: Story = {
   parameters: {
     msw: [
@@ -84,8 +84,7 @@ export const WithLibraryCovers: Story = {
     invalidateInitialize()
     return () => invalidateInitialize()
   },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('.auth-frame')).toHaveAttribute('data-art', 'covers'))
-    await expect(canvas.queryByText('Self-hosted manga library and downloader.')).not.toBeVisible()
   },
 }

@@ -3747,8 +3747,8 @@ function SeriesDetailBody() {
                 <Text size="sm" c="var(--ink-3)">
                   <Plural
                     value={selectedCount}
-                    one="This permanently removes # chapter row, not just its file link, along with everyone's read history for it."
-                    other="This permanently removes # chapter rows, not just their file link, along with everyone's read history for them."
+                    one="Permanently removes # chapter row and everyone's read history for it."
+                    other="Permanently removes # chapter rows and everyone's read history for them."
                   />{' '}
                   <Plural
                     value={binDays}

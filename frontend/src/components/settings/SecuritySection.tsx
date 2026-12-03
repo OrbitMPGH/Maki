@@ -105,7 +105,6 @@ export function SecuritySection() {
         />
         <SettingsNumberInput
           label={t`Lockout duration (minutes)`}
-          description={t`Then they can try again.`}
           min={1}
           max={10080}
           value={draft.lockoutMinutes}

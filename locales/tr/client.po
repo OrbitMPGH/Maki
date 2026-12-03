@@ -3405,6 +3405,10 @@ msgstr "{selectedCount, plural, one {# seriyi okundu veya okunmadı olarak işar
 msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, one {# seriyi taşı} other {# seriyi taşı}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {Preview # selected} other {Preview # selected}}"
@@ -3449,11 +3453,6 @@ msgstr "{selectedCount, plural, one {# seri için okuma durumunu ayarla} other {
 #, fuzzy
 msgid "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
 msgstr "{selectedCount, plural, one {# seriye etiket ekle} other {# seriye etiket ekle}}"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {This permanently removes # chapter row, not just its file link, along with everyone's read history for it.} other {This permanently removes # chapter rows, not just their file link, along with everyone's read history for them.}}"
-msgstr "{selectedCount, plural, one {Bu işlem # bölüm kaydını, yalnızca dosya bağlantısını değil, herkesin o bölüm için okuma geçmişiyle birlikte kalıcı olarak kaldırır.} other {Bu işlem # bölüm kaydını, yalnızca dosya bağlantılarını değil, herkesin bu bölümler için okuma geçmişiyle birlikte kalıcı olarak kaldırır.}}"
 
 #. placeholder {0}: plan.files.length
 #: src/components/ImportReviewModal.tsx
@@ -3976,11 +3975,6 @@ msgstr "{totalChapters, plural, one {Toplamı # bölüm olarak ayarladınız.} o
 #, fuzzy
 msgid "{totalChapters} ch."
 msgstr "{totalChapters} bl."
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{totalChecks, plural, one {Turn on Show passing to see the # check.} other {Turn on Show passing to see all # checks.}}"
-msgstr "{totalChecks, plural, one {Geçenleri göster seçeneğini açarak # kontrolü görün.} other {Geçenleri göster seçeneğini açarak tüm # kontrolü görün.}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -4797,11 +4791,6 @@ msgstr "Bu işlemden sonra bir seriye indirme yapılmış veya seri okunmuşsa g
 msgid "A series with a download in progress, or with two chapters that would get the same name, is skipped."
 msgstr "Devam eden bir indirmesi olan veya aynı adı alacak iki bölümü olan seri atlanır."
 
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "A shelf of titles you define once and pin to Home or Discover."
-msgstr "Bir kez tanımlayıp Ana Sayfa'ya veya Keşfet'e sabitleyebileceğiniz bir başlık rafı."
-
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "A show you scored well nudges recommendations toward similar manga. A low score or a dropped show pushes them away. Finishing one can also suggest where to start reading its manga."
@@ -5333,11 +5322,6 @@ msgstr "Ekleyen"
 msgid "Added by you"
 msgstr "Sizin eklediğiniz"
 
-#: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Added in {windowLabel}"
-msgstr "{windowLabel} içinde eklendi"
-
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Added manually"
@@ -5362,11 +5346,6 @@ msgstr "Dosya ekleniyor"
 #, fuzzy
 msgid "Adds chapters you don't have yet"
 msgstr "Henüz sahip olmadığınız bölümleri ekler"
-
-#: src/pages/settings/IntegrationCards.tsx
-#, fuzzy
-msgid "Adds series from your tracker lists."
-msgstr "Takip listelerinizdeki serileri ekler."
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -6068,11 +6047,6 @@ msgstr "Akış URL'sini bilen herkes hesabınızın erişebildiği her şeyi oku
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "Sağlayıcınızın oturum açtığı herkes, kitaplığa erişimi olmayan bir hesap alır."
 
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "Anything in the MangaBaka catalogue that matches these filters."
-msgstr "MangaBaka kataloğunda bu filtrelerle eşleşen her şey."
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Anything Relink can't place you can link by hand."
@@ -6324,10 +6298,9 @@ msgid "Archived, but your rating didn't save"
 msgstr "Arşivlendi, ama puanınız kaydedilmedi"
 
 #: src/pages/LibraryPage.tsx
-#, fuzzy
 msgctxt "series"
-msgid "Archiving a finished series stops Maki checking its sources and keeps your reading history and rating. Archived series show up here."
-msgstr "Bitmiş bir seriyi arşivlemek, Maki'nin kaynaklarını kontrol etmesini durdurur ve okuma geçmişinizi ile puanınızı korur. Arşivlenmiş seriler burada görünür."
+msgid "Archiving stops source checks and keeps your reading history and rating."
+msgstr ""
 
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
@@ -6354,11 +6327,6 @@ msgstr "Sahip olunduğu gibi"
 #, fuzzy
 msgid "Ascending"
 msgstr "Artan"
-
-#: src/pages/AddSeriesPage.tsx
-#, fuzzy
-msgid "Ask an admin for a series or a chapter range."
-msgstr "Bir seri ya da bölüm aralığı için bir yöneticiye sorun."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -7027,9 +6995,8 @@ msgid "Bookmark this page"
 msgstr "Bu sayfayı yer imlerine ekle"
 
 #: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Bookmarks"
-msgstr "Yer imleri"
+msgid "Bookmarks added"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -8406,11 +8373,6 @@ msgstr "Kayıt temizlendi"
 msgid "Clearing cached images..."
 msgstr "Önbelleğe alınan görüntüler temizleniyor..."
 
-#: src/components/import/ManualImport.tsx
-#, fuzzy
-msgid "Click a file to import just that one."
-msgstr "Yalnızca birini içe aktarmak için bir dosyaya tıklayın."
-
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Click a genre once to require it, twice to exclude it."
@@ -8420,11 +8382,6 @@ msgstr "Bir türü zorunlu tutmak için bir kez, hariç tutmak için iki kez tı
 #, fuzzy
 msgid "Click a row to select, shift-click for a range"
 msgstr "Seçmek için bir satıra tıklayın, aralık için shift-tıklayın"
-
-#: src/components/NamingTokenModal.tsx
-#, fuzzy
-msgid "Click a token to insert it."
-msgstr "Eklemek için bir belirteçe tıklayın."
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -8801,11 +8758,6 @@ msgstr "Parolayı onayla"
 #, fuzzy
 msgid "Confirm the name before giving it to chapters."
 msgstr "Bölümlere vermeden önce adı onaylayın."
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Confirm your password to continue."
-msgstr "Devam etmek için parolanızı onaylayın."
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -9566,11 +9518,6 @@ msgstr "Büyütme için CPU motoru"
 msgid "CPU for now"
 msgstr "Şimdilik CPU"
 
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "CPU threads used for one page."
-msgstr "Bir sayfa için kullanılan işlemci iş parçacığı sayısı."
-
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -9603,11 +9550,6 @@ msgstr "anilist.co/settings/developer adresinde bir API istemcisi oluşturun, y�
 #, fuzzy
 msgid "Create an API client at myanimelist.net/apiconfig (App Type: web) with redirect URL <0/>"
 msgstr "myanimelist.net/apiconfig adresinde bir API istemcisi oluşturun (Uygulama türü: web), yönlendirme adresi: <0/>"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "Create new tags from \"Manage tags\"."
-msgstr "\"Etiketleri yönet\"ten yeni etiketler oluşturun."
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -10357,11 +10299,6 @@ msgstr "{sourceName} ayrıntıları"
 #, fuzzy
 msgid "Device"
 msgstr "Cihaz"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Devoured"
-msgstr "Bir solukta okundu"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -11663,11 +11600,6 @@ msgstr "Her bölüm kapatılmış"
 msgid "Every series"
 msgstr "Her seri"
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Every series folder ends up named the same way."
-msgstr "Tüm seri klasörleri aynı adlandırma biçimini kullanır."
-
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Every shortcut is back to its default keys"
@@ -12036,6 +11968,10 @@ msgstr "Daha hızlı animasyonlar"
 #, fuzzy
 msgid "Fastest"
 msgstr "En hızlı"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Fastest pace"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -12487,11 +12423,6 @@ msgstr "Bitirildi"
 msgid "Finished by them far more than by most readers"
 msgstr "Çoğu okuyucudan çok daha fazla onlar tarafından bitirildi"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Finished in a rush"
-msgstr "Aceleyle bitirildi"
-
 #: src/components/discover/DiscoverCohortColumns.tsx
 #, fuzzy
 msgid "Finished it"
@@ -12696,11 +12627,6 @@ msgstr "Kuralları takip et"
 msgid "Following"
 msgstr "Takip ediliyor"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Follows {windowLabel}."
-msgstr "{windowLabel} takip ediliyor."
-
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Follows the backup freshness set on the Health page."
@@ -12736,16 +12662,6 @@ msgstr "Yeniden bağlanan bir paylaşım veya yeni depolamaya taşınmış bir k
 #, fuzzy
 msgid "For apps that only connect to Komga, like Tachimanga."
 msgstr "Yalnızca Komga'ya bağlanan Tachimanga gibi uygulamalar için."
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "For example, send every manhwa and manhua to a webtoon folder."
-msgstr "Örneğin her manhwa ve manhuayı bir webtoon klasörüne gönderin."
-
-#: src/components/settings/AutoTagRulesModal.tsx
-#, fuzzy
-msgid "For example, tag every manhwa from an import list."
-msgstr "Örneğin bir içe aktarma listesindeki her manhwayı etiketleyin."
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -13193,11 +13109,6 @@ msgstr "gpu, ekran kartı, intel arc, büyütme, bildirim"
 #, fuzzy
 msgid "Grab"
 msgstr "Al"
-
-#: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Grab sends a release to your download client."
-msgstr "Al, bir yayın sürümünü indirme istemcinize gönderir."
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -13757,11 +13668,6 @@ msgstr "İki sayfalık açılımın Tek sayfa düzeninde nasıl göründüğü."
 #, fuzzy
 msgid "How deep you go"
 msgstr "Ne kadar derine indiğiniz"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "How far through a series you were when it stalled."
-msgstr "Takılmadan önce seride ne kadar ilerlediğiniz."
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -15467,11 +15373,6 @@ msgstr "Günlük tarama bu profilin serilerini yükseltsin"
 msgid "Lets Discover learn from your anime list as well as your manga list."
 msgstr "Keşfet, manga listenizin yanında anime listenizden de öğrensin."
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Lets Discover recommend by feel and search by plot."
-msgstr "Keşfet'in öneriyi hisse göre yapmasına ve olay örgüsüne göre aramasına izin verir."
-
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Level"
@@ -16294,11 +16195,6 @@ msgstr "Maki, sayfaları eşleşen bölünmüş bölümleri tek bir bölümde bi
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
 msgstr "Maki, bir torrenti iki hedeften hangisine önce ulaşırsa onu kaldırır. Hedef istemiyorsanız bir alanı boş bırakın."
 
-#: src/pages/rewind/slides.tsx
-#, fuzzy
-msgid "Maki Rewind"
-msgstr "Maki Rewind"
-
 #: src/components/ReleaseSearchModal.tsx
 #, fuzzy
 msgid "Maki searches releases through Prowlarr or Jackett."
@@ -16610,22 +16506,12 @@ msgstr "{title} için eşleşme"
 msgid "Match mode for {label}"
 msgstr "{label} için eşleştirme modu"
 
-#: src/pages/settings/SuwayomiCards.tsx
-#, fuzzy
-msgid "Match Suwayomi's own auth mode setting."
-msgstr "Suwayomi'nin kendi kimlik doğrulama modu ayarını kullan."
-
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Match system"
 msgstr "Sistemle eşleştir"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Match the series already in your library folders."
-msgstr "Kitaplık klasörlerinizde zaten bulunan serileri eşleştirin."
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -16653,9 +16539,8 @@ msgid "Matches a series with any of these tags."
 msgstr "Bu etiketlerden biri olan bir seriyle eşleşir."
 
 #: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Matches by meaning, description, and vibe. Falls back to title search on instances with no recommendation index."
-msgstr "Anlama, açıklamaya ve hisse göre eşleştirir. Öneri dizini olmayan kurulumlarda başlık aramasına döner."
+msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -17624,6 +17509,10 @@ msgstr "Bir istemci kimliği gerekli"
 msgid "Needs a newer Maki"
 msgstr "Daha yeni bir Maki gerekiyor"
 
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Needs a second timed series."
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Needs an indexer and a download client."
@@ -18438,6 +18327,7 @@ msgstr "Eşleşme bulunamadı."
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
+#: src/pages/CreatorPage.tsx
 #: src/pages/DiscoverPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18907,11 +18797,6 @@ msgstr "Hiçbiri bağlı değil"
 msgid "None of the removed chapters are still wanted, so nothing would be downloaded."
 msgstr "Kaldırılan bölümlerin hiçbiri artık istenmiyor, bu yüzden hiçbir şey indirilmez."
 
-#: src/pages/CreatorPage.tsx
-#, fuzzy
-msgid "None of their titles match these filters."
-msgstr "Hiçbir başlıkları bu filtrelerle eşleşmiyor."
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "None of these chapters has a file on disk."
@@ -19091,6 +18976,10 @@ msgstr "Bu cihazda yeterli alan yok"
 #, fuzzy
 msgid "Not enough timed chapters yet."
 msgstr "Henüz süresi ölçülen yeterli bölüm yok."
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Not enough timed reading yet."
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -19463,11 +19352,6 @@ msgstr "Şu anda indirilen bir şey yok"
 msgid "Nothing enabled."
 msgstr "Hiçbir şey etkinleştirilmedi."
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Nothing fast enough to call a rush yet."
-msgstr "Henüz aceleyle okunmuş sayılacak kadar hızlı bir okuma yok."
-
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
 msgid "Nothing found for that title."
@@ -19478,16 +19362,15 @@ msgstr "Bu eser için bir şey bulunamadı."
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "Bu seriden hiçbir şey gelmez. Yöneticiler yine de indirme hatalarını görür."
 
-#: src/components/import/ImportPlanModal.tsx
-#, fuzzy
-msgid "Nothing has been changed yet."
-msgstr "Henüz hiçbir şey değiştirilmedi."
-
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Nothing here"
 msgstr "Burada bir şey yok"
+
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Nothing here is downloaded or counted in your taste until you add it."
+msgstr ""
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -19533,11 +19416,6 @@ msgstr "Kuyrukta bir şey yok"
 #, fuzzy
 msgid "Nothing in your library yet"
 msgstr "Kitaplığınızda henüz bir şey yok"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Nothing is renamed and everything stays in the folder you had."
-msgstr "Hiçbir şeyin adı değiştirilmez ve her şey mevcut klasörünüzde kalır."
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -19626,9 +19504,8 @@ msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "Hiçbir şey kuyruğa alınmadı: {displayName} bu bölümleri listelemiyor."
 
 #: src/pages/stats/sections/TasteSection.tsx
-#, fuzzy
-msgid "Nothing read in this window. Pick a wider range to see your taste."
-msgstr "Bu pencerede okunan bir şey yok. Zevkinizi görmek için daha geniş bir aralık seçin."
+msgid "Nothing read in this window."
+msgstr ""
 
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
@@ -19644,11 +19521,6 @@ msgstr "Hiçbiri seçilmezse hepsinde aranır."
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "Şu anda yarım kalmış seri yok."
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Nothing slow enough to call savoured yet."
-msgstr "Henüz tadını çıkararak okunmuş sayılacak kadar yavaş bir okuma yok."
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -20421,11 +20293,6 @@ msgstr "{title} adlı seriyi aç"
 #, fuzzy
 msgid "Open {title} in Discover"
 msgstr "{title} adlı seriyi Keşfet'te aç"
-
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "Open a group to see its subtags."
-msgstr "Alt etiketlerini görmek için bir grubu açın."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21386,11 +21253,6 @@ msgstr "Diller seçin"
 msgid "Pick one file"
 msgstr "Bir dosya seçin"
 
-#: src/components/LinkChaptersModal.tsx
-#, fuzzy
-msgid "Pick the file in the series folder these chapters are contained in."
-msgstr "Bu bölümlerin içinde bulunduğu dosyayı seri klasöründe seçin."
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Pick the one that looks best and Maki downloads it again from there."
@@ -21511,11 +21373,6 @@ msgstr "popüler"
 #, fuzzy
 msgid "Popular in {genre}"
 msgstr "{genre} türünde popüler"
-
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "Popular, new and top rated titles, with the catalogue filter."
-msgstr "Katalog filtresiyle popüler, yeni ve en yüksek puanlı başlıklar."
 
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
@@ -22473,11 +22330,6 @@ msgstr "Son {daysSoFar} günün {daysRead} tanesinde okundu."
 #, fuzzy
 msgid "Read or watched"
 msgstr "Okundu veya izlendi"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Read slowly over a long span"
-msgstr "Uzun zamana yayarak yavaş oku"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -23835,11 +23687,6 @@ msgstr "Değiştirilen dosyalar"
 msgid "Replacement"
 msgstr "Değiştirme"
 
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Replaces downloaded files with better releases for each series' quality profile."
-msgstr "İndirilen dosyaları, her serinin kalite profiline göre daha iyi sürümlerle değiştirir."
-
 #: src/api/inbox.ts
 #, fuzzy
 msgid "Replies to your notes"
@@ -23955,11 +23802,6 @@ msgstr "İstendi, bir yönetici bunu İstekler sayfasında görecek"
 #, fuzzy
 msgid "Requests"
 msgstr "İstekler"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Requests from users show up here."
-msgstr "Kullanıcıların istekleri burada görünür."
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -25213,11 +25055,6 @@ msgstr "Çevrimdışı için kaydetme başarısız oldu. Bölümün menüsünden
 msgid "Saving on this device for offline reading"
 msgstr "Çevrimdışı okuma için bu cihaza kaydediliyor"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Savoured"
-msgstr "Tadını çıkararak okundu"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -25590,11 +25427,6 @@ msgstr "Şunu ara"
 msgid "Search for “{typed}”"
 msgstr "“{typed}” için ara"
 
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Search for a series and request it."
-msgstr "Bir seri arayıp isteyin."
-
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Search genres and tags"
@@ -25619,11 +25451,6 @@ msgstr "Günlüklerde ara"
 #, fuzzy
 msgid "Search MangaBaka"
 msgstr "MangaBaka'da ara"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "Search MangaBaka and add your first series."
-msgstr "MangaBaka'da arayın ve ilk serinizi ekleyin."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -25753,9 +25580,8 @@ msgid "searched as “{hint}” from series.json"
 msgstr "series.json içinden “{hint}” olarak arandı"
 
 #: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Searched for {triedList}. Try a shorter or alternative query."
-msgstr "{triedList} için arandı. Daha kısa ya da farklı bir sorgu deneyin."
+msgid "Searched for {triedList}."
+msgstr ""
 
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -25970,11 +25796,6 @@ msgstr "Seçildi"
 #, fuzzy
 msgid "Selected chapters"
 msgstr "Seçilen bölümler"
-
-#: src/components/auth/AuthFrame.tsx
-#, fuzzy
-msgid "Self-hosted manga library and downloader."
-msgstr "Kendi sunucunuzda barındırılan manga kitaplığı ve indirici."
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
@@ -26264,11 +26085,6 @@ msgstr "Kendi ayarı olan seriler"
 #, fuzzy
 msgid "Series without a year drop out once one is set."
 msgstr "Bir yıl ayarlandığında, yılı olmayan seriler listeden çıkar."
-
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "Series you already have that match these filters."
-msgstr "Bu filtrelerle eşleşen ve zaten kitaplığınızda bulunan seriler."
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
@@ -27210,6 +27026,10 @@ msgstr "Daha yavaş"
 msgid "Slower requests are logged as warnings."
 msgstr "Daha yavaş istekler uyarı olarak günlüğe yazılır."
 
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Slowest pace"
+msgstr ""
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Smaller"
@@ -27628,11 +27448,6 @@ msgstr "Başlat"
 #, fuzzy
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "Başlat: {seriesTitle}, {chapterLabel}"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Start a download from a series page or the library."
-msgstr "Bir indirmeyi seri sayfasından ya da kitaplıktan başlatın."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -28123,20 +27938,10 @@ msgstr "Tablo görünümü"
 msgid "Tag"
 msgstr "Etiket"
 
-#: src/components/TagManagerModal.tsx
-#, fuzzy
-msgid "Tag a series from its page, or add one here."
-msgstr "Bir seriyi sayfasından etiketleyin ya da burada bir etiket ekleyin."
-
 #: src/components/settings/AutoTagRulesModal.tsx
 #, fuzzy
 msgid "Tag a series when it is added and matches every condition of a rule, or of one of its alternatives."
 msgstr "Bir kuralın ya da alternatiflerinden birinin her koşuluyla eşleşen seri eklendiğinde etiketlenir."
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Tag new series by genre, type, rating, folder or source."
-msgstr "Yeni serileri türe, tipe, derecelendirmeye, klasöre ya da kaynağa göre etiketleyin."
 
 #: src/components/settings/AutoTagRulesModal.tsx
 #, fuzzy
@@ -28396,11 +28201,6 @@ msgstr "Bu kaynak şu anda hız sınırında"
 #, fuzzy
 msgid "That source's tier isn't allowed by the profile"
 msgstr "Bu kaynağın kademesine profil izin vermiyor"
-
-#: src/pages/rewind/slides.tsx
-#, fuzzy
-msgid "That was your {label}"
-msgstr "İşte {label}"
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy
@@ -28996,11 +28796,6 @@ msgstr "Proxy {name} sitesine ulaştı. Maki, özel adresleri reddedip reddetmed
 msgid "The push service did not accept the test notification."
 msgstr "Push hizmeti test bildirimini kabul etmedi."
 
-#: src/components/settings/KeyboardShortcutsSection.tsx
-#, fuzzy
-msgid "The reader's keys and the search shortcut."
-msgstr "Okuyucunun tuşları ve arama kısayolu."
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "The record of the missing archive was removed."
@@ -29076,11 +28871,6 @@ msgstr "Bu rafın gösterdiği kaydedilmiş Kitaplık filtresi silindi. Başka b
 #, fuzzy
 msgid "The saved Library filter this rail used was deleted. Pick another, or use the filters below."
 msgstr "Bu rafın kullandığı kaydedilmiş Kitaplık filtresi silindi. Başka birini seçin ya da aşağıdaki filtreleri kullanın."
-
-#: src/components/import/IgnoredFoldersModal.tsx
-#, fuzzy
-msgid "The scan skips these folders without searching for them."
-msgstr "Tarama bu klasörleri arama yapmadan atlar."
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -29240,11 +29030,6 @@ msgstr "Başlık farklı bir seri olabilir"
 msgid "The title names a related series, not this one"
 msgstr "Başlık bu seriyi değil, ilişkili bir seriyi adlandırıyor"
 
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "The titles climbing fastest in popularity right now."
-msgstr "Şu anda popülerliği en hızlı artan başlıklar."
-
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "The token @BotFather gave you."
@@ -29321,11 +29106,6 @@ msgstr "İkinci faktörleri kapatıldı ve kimlik doğrulayıcı sıfırlandı; 
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "tema, koyu mod, açık mod, vurgu rengi, renk, sistemle eşleştir, otomatik, sistemi izle, hareket, animasyon, geçişler, sayfa geçişleri, hareket eden kapaklar, daha hızlı animasyonlar, hız, hareketi azalt"
-
-#: src/components/settings/SecuritySection.tsx
-#, fuzzy
-msgid "Then they can try again."
-msgstr "Bundan sonra yeniden deneyebilirler."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -29751,9 +29531,8 @@ msgid "Those series are already being matched."
 msgstr "Bu seriler zaten eşleştiriliyor."
 
 #: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "Threads"
-msgstr "İş parçacığı"
+msgid "Threads per page"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29815,11 +29594,6 @@ msgstr "Beğen / beğenme"
 #, fuzzy
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
 msgstr "Beğendim. Bu başlık artık önerilerinizi yönlendiriyor ve size tekrar önerilmeyecek."
-
-#: src/pages/discover/FeedbackLab.tsx
-#, fuzzy
-msgid "Thumbs, hide or dismiss a recommendation and it shows up here."
-msgstr "Bir öneriyi beğenin, gizleyin veya kapatın, burada görünür."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -30002,11 +29776,6 @@ msgstr "Başlıklar:"
 msgid "Titles on the shelf"
 msgstr "Rafta olan başlıklar"
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Titles you want to come back to. Nothing here is downloaded or counted in your taste until you add it."
-msgstr "Dönmek istediğiniz başlıklar. Buradakiler, siz eklemeden indirilmez ve zevkinize sayılmaz."
-
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "to"
@@ -30078,11 +29847,6 @@ msgstr "Henüz güvenmek için çok az veya çok eski, bu yüzden yükseltme tar
 #, fuzzy
 msgid "Took too long to find a source"
 msgstr "Kaynak bulmak çok uzun sürdü"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Tools you already run"
-msgstr "Zaten kullandığınız araçlar"
 
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
@@ -30307,11 +30071,6 @@ msgstr "Bu cihaza 30 gün güven"
 msgid "Trusted proxies"
 msgstr "Güvenilen proxy'ler"
 
-#: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Try a shorter or alternative query."
-msgstr "Daha kısa veya alternatif bir sorgu deneyin."
-
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/home/OfflineHome.tsx
@@ -30342,11 +30101,6 @@ msgstr "Biraz sonra yeniden deneyin. Sorun sürerse ayrıntılar bir hata bildir
 #, fuzzy
 msgid "Try again once it has finished."
 msgstr "Bittikten sonra yeniden deneyin."
-
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "Try clearing the filters."
-msgstr "Filtreleri temizlemeyi deneyin."
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -30397,11 +30151,6 @@ msgstr "Önce OPDS kataloğunu açın. KOReader jetonuyla oturum açar."
 #, fuzzy
 msgid "Turn on upscaling"
 msgstr "Büyütmeyi aç"
-
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Turn sections back on in the layout editor, or switch Home off in Settings."
-msgstr "Bölümleri düzen düzenleyicisinde yeniden açın ya da Ayarlar'dan Ana Sayfa'yı kapatın."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -30881,11 +30630,6 @@ msgstr "Bitiş: {end}"
 #, fuzzy
 msgid "Up"
 msgstr "Yukarı"
-
-#: src/pages/reader/ChapterEnd.tsx
-#, fuzzy
-msgid "Up next"
-msgstr "Sırada"
 
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
@@ -32161,11 +31905,6 @@ msgstr "Bitirmediğiniz serilerde durduğunuz yer"
 msgid "Where your file naming format uses the group, Maki renames these files on disk."
 msgstr "Dosya adlandırma biçiminiz grubu kullanıyorsa, Maki bu dosyaları diskte yeniden adlandırır."
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Where your manga lives"
-msgstr "Manganızın bulunduğu yer"
-
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
 msgid "Where your taste has moved"
@@ -32689,11 +32428,6 @@ msgstr "Cihazınız azaltılmış hareket istiyor, bu yüzden bunlar kapalı kal
 #, fuzzy
 msgid "Your files are in more than one language, needs your call"
 msgstr "Dosyalarınız birden fazla dilde, sizin kararınız gerekiyor"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Your folder is left alone. New chapters go into a folder Maki names."
-msgstr "Klasörünüz olduğu gibi kalır. Yeni bölümler Maki'nin adlandırdığı bir klasöre gider."
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy

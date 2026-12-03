@@ -5820,7 +5820,7 @@ msgstr "O próximo capítulo não lido do que você tem lido."
 msgid "opds.recent.title"
 msgstr "Adicionados recentemente"
 
-#. English: Chapters that arrived in the library most recently.
+#. English: Latest chapters.
 #: src/Maki.Api/Services/OpdsCatalogService.cs
 #, fuzzy
 msgid "opds.recent.description"
@@ -7441,12 +7441,6 @@ msgstr "Manhwa populares"
 #, fuzzy
 msgid "discover.rail.readerCohorts"
 msgstr "Leitores como você também terminaram"
-
-#. English: From readers whose finished series look like yours.
-#: src/Maki.Api/Services/ReaderCohortRailService.cs
-#, fuzzy
-msgid "discover.rail.readerCohortsSubtitle"
-msgstr "De leitores cujas séries concluídas se parecem com as suas."
 
 #. English: Based on your recent activity
 #: src/Maki.Api/Services/RecentActivityRailService.cs

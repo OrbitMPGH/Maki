@@ -1601,10 +1601,6 @@ function ChecksPanel({
                 compact
                 mood="pleased"
                 title={t`Everything is passing`}
-                description={plural(totalChecks, {
-                  one: 'Turn on Show passing to see the # check.',
-                  other: 'Turn on Show passing to see all # checks.',
-                })}
               />
             )}
 

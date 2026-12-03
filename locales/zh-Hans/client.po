@@ -3405,6 +3405,10 @@ msgstr "{selectedCount, plural, other {将 # 个系列标记为已读或未读}}
 msgid "{selectedCount, plural, one {Move # series} other {Move # series}}"
 msgstr "{selectedCount, plural, other {移动 # 个系列}}"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "{selectedCount, plural, one {Permanently removes # chapter row and everyone's read history for it.} other {Permanently removes # chapter rows and everyone's read history for them.}}"
+msgstr ""
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "{selectedCount, plural, one {Preview # selected} other {Preview # selected}}"
@@ -3449,11 +3453,6 @@ msgstr "{selectedCount, plural, other {为 # 个系列设置阅读状态}}"
 #, fuzzy
 msgid "{selectedCount, plural, one {Tag # series} other {Tag # series}}"
 msgstr "{selectedCount, plural, other {为 # 个系列添加标签}}"
-
-#: src/pages/SeriesDetailPage.tsx
-#, fuzzy
-msgid "{selectedCount, plural, one {This permanently removes # chapter row, not just its file link, along with everyone's read history for it.} other {This permanently removes # chapter rows, not just their file link, along with everyone's read history for them.}}"
-msgstr "{selectedCount, plural, other {此操作将永久移除 # 条章节记录（不只是文件链接），并一并删除所有人对这些章节的阅读记录。}}"
 
 #. placeholder {0}: plan.files.length
 #: src/components/ImportReviewModal.tsx
@@ -3976,11 +3975,6 @@ msgstr "{totalChapters, plural, other {你设置的总数为 # 章。}}"
 #, fuzzy
 msgid "{totalChapters} ch."
 msgstr "{totalChapters} 章"
-
-#: src/pages/HealthPage.tsx
-#, fuzzy
-msgid "{totalChecks, plural, one {Turn on Show passing to see the # check.} other {Turn on Show passing to see all # checks.}}"
-msgstr "{totalChecks, plural, other {开启「显示通过项」即可查看全部 # 项检查。}}"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -4797,11 +4791,6 @@ msgstr "已下载过或阅读过的系列无法撤销。Maki 写入你自有 CBZ
 msgid "A series with a download in progress, or with two chapters that would get the same name, is skipped."
 msgstr "正在下载的系列，或有两个章节会得到相同名称的系列，将被跳过。"
 
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "A shelf of titles you define once and pin to Home or Discover."
-msgstr "你自定义的作品书架，可固定到首页或发现页面。"
-
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "A show you scored well nudges recommendations toward similar manga. A low score or a dropped show pushes them away. Finishing one can also suggest where to start reading its manga."
@@ -5333,11 +5322,6 @@ msgstr "添加者"
 msgid "Added by you"
 msgstr "由你添加"
 
-#: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Added in {windowLabel}"
-msgstr "{windowLabel}新增"
-
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Added manually"
@@ -5362,11 +5346,6 @@ msgstr "添加文件"
 #, fuzzy
 msgid "Adds chapters you don't have yet"
 msgstr "包含你还没有的章节"
-
-#: src/pages/settings/IntegrationCards.tsx
-#, fuzzy
-msgid "Adds series from your tracker lists."
-msgstr "从你的追踪器列表中添加系列。"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -6068,11 +6047,6 @@ msgstr "拥有订阅地址的人都能读取你账户能读取的全部内容。
 msgid "Anyone your provider signs in gets an account, with no library access."
 msgstr "你的登录提供方允许登录的任何人都会获得账户，但无法访问资料库。"
 
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "Anything in the MangaBaka catalogue that matches these filters."
-msgstr "MangaBaka 目录中符合这些筛选条件的所有内容。"
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Anything Relink can't place you can link by hand."
@@ -6324,10 +6298,9 @@ msgid "Archived, but your rating didn't save"
 msgstr "已归档，但你的评分未能保存"
 
 #: src/pages/LibraryPage.tsx
-#, fuzzy
 msgctxt "series"
-msgid "Archiving a finished series stops Maki checking its sources and keeps your reading history and rating. Archived series show up here."
-msgstr "归档已完结的系列会停止 Maki 检查其来源，同时保留你的阅读历史和评分。已归档的系列会显示在这里。"
+msgid "Archiving stops source checks and keeps your reading history and rating."
+msgstr ""
 
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
@@ -6354,11 +6327,6 @@ msgstr "按已拥有"
 #, fuzzy
 msgid "Ascending"
 msgstr "升序"
-
-#: src/pages/AddSeriesPage.tsx
-#, fuzzy
-msgid "Ask an admin for a series or a chapter range."
-msgstr "向管理员请求一个系列或一段章节范围。"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -7027,9 +6995,8 @@ msgid "Bookmark this page"
 msgstr "为此页添加书签"
 
 #: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Bookmarks"
-msgstr "书签"
+msgid "Bookmarks added"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -8406,11 +8373,6 @@ msgstr "已清除记录"
 msgid "Clearing cached images..."
 msgstr "正在清除缓存图像……"
 
-#: src/components/import/ManualImport.tsx
-#, fuzzy
-msgid "Click a file to import just that one."
-msgstr "点击文件即可只导入该文件。"
-
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Click a genre once to require it, twice to exclude it."
@@ -8420,11 +8382,6 @@ msgstr "点击一次可设为必需，点击两次可排除。"
 #, fuzzy
 msgid "Click a row to select, shift-click for a range"
 msgstr "点击一行进行选择，按住 Shift 点击可选择范围"
-
-#: src/components/NamingTokenModal.tsx
-#, fuzzy
-msgid "Click a token to insert it."
-msgstr "点击标记即可插入。"
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -8801,11 +8758,6 @@ msgstr "确认密码"
 #, fuzzy
 msgid "Confirm the name before giving it to chapters."
 msgstr "在赋予章节之前确认名称。"
-
-#: src/pages/settings/ReadingCards.tsx
-#, fuzzy
-msgid "Confirm your password to continue."
-msgstr "请输入密码以继续。"
 
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
@@ -9566,11 +9518,6 @@ msgstr "放大所用的 CPU 引擎"
 msgid "CPU for now"
 msgstr "暂时使用 CPU"
 
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "CPU threads used for one page."
-msgstr "处理一页使用的 CPU 线程数。"
-
 #: src/components/settings/AccountSection.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -9603,11 +9550,6 @@ msgstr "在 anilist.co/settings/developer 创建 API 客户端，回调地址填
 #, fuzzy
 msgid "Create an API client at myanimelist.net/apiconfig (App Type: web) with redirect URL <0/>"
 msgstr "在 myanimelist.net/apiconfig 创建 API 客户端（应用类型：web），回调地址填写 <0/>"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "Create new tags from \"Manage tags\"."
-msgstr "从“管理标签”创建新标签。"
 
 #: src/pages/SetupAccountPage.tsx
 #, fuzzy
@@ -10357,11 +10299,6 @@ msgstr "{sourceName} 的详情"
 #, fuzzy
 msgid "Device"
 msgstr "设备"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Devoured"
-msgstr "一口气读完"
 
 #: src/api/upgrades.ts
 #, fuzzy
@@ -11663,11 +11600,6 @@ msgstr "所有部分都已关闭"
 msgid "Every series"
 msgstr "每个系列"
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Every series folder ends up named the same way."
-msgstr "所有作品文件夹最终都会采用相同的命名方式。"
-
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
 msgid "Every shortcut is back to its default keys"
@@ -12036,6 +11968,10 @@ msgstr "加快动画"
 #, fuzzy
 msgid "Fastest"
 msgstr "最快"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Fastest pace"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -12487,11 +12423,6 @@ msgstr "已完成"
 msgid "Finished by them far more than by most readers"
 msgstr "他们读完的比例远高于大多数读者"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Finished in a rush"
-msgstr "快速读完"
-
 #: src/components/discover/DiscoverCohortColumns.tsx
 #, fuzzy
 msgid "Finished it"
@@ -12696,11 +12627,6 @@ msgstr "遵循规则"
 msgid "Following"
 msgstr "已关注"
 
-#: src/pages/stats/sections/LibrarySection.tsx
-#, fuzzy
-msgid "Follows {windowLabel}."
-msgstr "跟随 {windowLabel}。"
-
 #: src/pages/settings/SystemCards.tsx
 #, fuzzy
 msgid "Follows the backup freshness set on the Health page."
@@ -12736,16 +12662,6 @@ msgstr "用于重新挂载的共享或迁移到新存储的资料库。不会移
 #, fuzzy
 msgid "For apps that only connect to Komga, like Tachimanga."
 msgstr "适用于只连接 Komga 的应用，例如 Tachimanga。"
-
-#: src/components/settings/RootFolderRulesModal.tsx
-#, fuzzy
-msgid "For example, send every manhwa and manhua to a webtoon folder."
-msgstr "例如，把所有韩漫和国漫发送到条漫文件夹。"
-
-#: src/components/settings/AutoTagRulesModal.tsx
-#, fuzzy
-msgid "For example, tag every manhwa from an import list."
-msgstr "例如，为导入列表中的每部韩漫加上标签。"
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -13193,11 +13109,6 @@ msgstr "GPU, 显卡, intel arc, 放大, 通知"
 #, fuzzy
 msgid "Grab"
 msgstr "抓取"
-
-#: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Grab sends a release to your download client."
-msgstr "抓取会把发布版本发送到你的下载客户端。"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -13757,11 +13668,6 @@ msgstr "双页跨页在单页布局中如何显示。"
 #, fuzzy
 msgid "How deep you go"
 msgstr "你的探索深度"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "How far through a series you were when it stalled."
-msgstr "系列停滞时你读到的位置。"
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -15467,11 +15373,6 @@ msgstr "让每日扫描升级此配置覆盖的系列"
 msgid "Lets Discover learn from your anime list as well as your manga list."
 msgstr "让「发现」在学习时同时参考你的动画列表和漫画列表。"
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Lets Discover recommend by feel and search by plot."
-msgstr "让「发现」按感觉推荐，并按剧情搜索。"
-
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Level"
@@ -16294,11 +16195,6 @@ msgstr "页面匹配后，Maki 会将拆分的章节合并为完整章节，因�
 msgid "Maki removes a torrent once it reaches either target, whichever comes first. Leave a field empty for no target."
 msgstr "任一目标先达到时，Maki 就会移除种子。留空表示没有该目标。"
 
-#: src/pages/rewind/slides.tsx
-#, fuzzy
-msgid "Maki Rewind"
-msgstr "Maki Rewind"
-
 #: src/components/ReleaseSearchModal.tsx
 #, fuzzy
 msgid "Maki searches releases through Prowlarr or Jackett."
@@ -16610,22 +16506,12 @@ msgstr "{title} 的匹配项"
 msgid "Match mode for {label}"
 msgstr "{label} 的匹配模式"
 
-#: src/pages/settings/SuwayomiCards.tsx
-#, fuzzy
-msgid "Match Suwayomi's own auth mode setting."
-msgstr "与 Suwayomi 自身的认证模式设置保持一致。"
-
 #: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Match system"
 msgstr "跟随系统"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Match the series already in your library folders."
-msgstr "匹配资料库文件夹中的现有作品。"
 
 #: src/components/import/MihonReview.tsx
 #, fuzzy
@@ -16653,9 +16539,8 @@ msgid "Matches a series with any of these tags."
 msgstr "匹配带有以下任一标签的系列。"
 
 #: src/components/CatalogueBrowser.tsx
-#, fuzzy
-msgid "Matches by meaning, description, and vibe. Falls back to title search on instances with no recommendation index."
-msgstr "按含义、描述和氛围匹配。在没有推荐索引的实例上会退回标题搜索。"
+msgid "Matches by synopsis and themes. Falls back to title search without a recommendation index."
+msgstr ""
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -17624,6 +17509,10 @@ msgstr "需要客户端 ID"
 msgid "Needs a newer Maki"
 msgstr "需要更新版本的 Maki"
 
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Needs a second timed series."
+msgstr ""
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Needs an indexer and a download client."
@@ -18438,6 +18327,7 @@ msgstr "未找到匹配项。"
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/TagBrowserModal.tsx
+#: src/pages/CreatorPage.tsx
 #: src/pages/DiscoverPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18907,11 +18797,6 @@ msgstr "未关联任何内容"
 msgid "None of the removed chapters are still wanted, so nothing would be downloaded."
 msgstr "已移除的章节都不再处于想要状态，因此不会下载任何内容。"
 
-#: src/pages/CreatorPage.tsx
-#, fuzzy
-msgid "None of their titles match these filters."
-msgstr "他们的作品均不符合这些筛选条件。"
-
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "None of these chapters has a file on disk."
@@ -19091,6 +18976,10 @@ msgstr "此设备空间不足"
 #, fuzzy
 msgid "Not enough timed chapters yet."
 msgstr "有阅读时间记录的章节还不够多。"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Not enough timed reading yet."
+msgstr ""
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -19463,11 +19352,6 @@ msgstr "目前没有正在下载的内容"
 msgid "Nothing enabled."
 msgstr "未启用任何内容。"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Nothing fast enough to call a rush yet."
-msgstr "还没有读得足够快、称得上快速读完的系列。"
-
 #: src/components/import/ImportMatchFinder.tsx
 #, fuzzy
 msgid "Nothing found for that title."
@@ -19478,16 +19362,15 @@ msgstr "未找到该条目。"
 msgid "Nothing from this series. Admins still get download failures."
 msgstr "不接收此系列的任何内容。管理员仍会收到下载失败通知。"
 
-#: src/components/import/ImportPlanModal.tsx
-#, fuzzy
-msgid "Nothing has been changed yet."
-msgstr "尚未进行任何更改。"
-
 #: src/components/CatalogueBrowser.tsx
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Nothing here"
 msgstr "这里没有内容"
+
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Nothing here is downloaded or counted in your taste until you add it."
+msgstr ""
 
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -19533,11 +19416,6 @@ msgstr "队列中没有内容"
 #, fuzzy
 msgid "Nothing in your library yet"
 msgstr "你的资料库中暂无内容"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Nothing is renamed and everything stays in the folder you had."
-msgstr "不会重命名任何内容，所有文件仍留在原文件夹中。"
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -19626,9 +19504,8 @@ msgid "Nothing queued: {displayName} doesn't list those chapters."
 msgstr "没有加入队列的内容：{displayName} 未列出这些章节。"
 
 #: src/pages/stats/sections/TasteSection.tsx
-#, fuzzy
-msgid "Nothing read in this window. Pick a wider range to see your taste."
-msgstr "这个时间段内没有阅读记录。请选择更宽的范围以查看你的口味。"
+msgid "Nothing read in this window."
+msgstr ""
 
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
@@ -19644,11 +19521,6 @@ msgstr "未选择任何项时会搜索全部。"
 #, fuzzy
 msgid "Nothing sits half read right now."
 msgstr "目前没有读到一半的系列。"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Nothing slow enough to call savoured yet."
-msgstr "还没有读得足够慢、称得上慢慢品读的系列。"
 
 #: src/pages/discover/taste/TasteReach.tsx
 #, fuzzy
@@ -20421,11 +20293,6 @@ msgstr "打开 {title}"
 #, fuzzy
 msgid "Open {title} in Discover"
 msgstr "在发现中打开 {title}"
-
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "Open a group to see its subtags."
-msgstr "打开一个组即可查看其子标签。"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21386,11 +21253,6 @@ msgstr "选择语言"
 msgid "Pick one file"
 msgstr "选择一个文件"
 
-#: src/components/LinkChaptersModal.tsx
-#, fuzzy
-msgid "Pick the file in the series folder these chapters are contained in."
-msgstr "选择包含这些章节的系列文件夹中的文件。"
-
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
 msgid "Pick the one that looks best and Maki downloads it again from there."
@@ -21511,11 +21373,6 @@ msgstr "热门"
 #, fuzzy
 msgid "Popular in {genre}"
 msgstr "{genre} 中的热门作品"
-
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "Popular, new and top rated titles, with the catalogue filter."
-msgstr "使用目录筛选器查看热门、新作和高评分作品。"
 
 #: src/api/hooks.ts
 #: src/components/ui/status.tsx
@@ -22473,11 +22330,6 @@ msgstr "最近 {daysSoFar} 天中有 {daysRead} 天在阅读。"
 #, fuzzy
 msgid "Read or watched"
 msgstr "已读或已看"
-
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Read slowly over a long span"
-msgstr "长期慢慢阅读"
 
 #: src/components/settings/TorrentLifecycleFields.tsx
 #, fuzzy
@@ -23835,11 +23687,6 @@ msgstr "已替换的文件"
 msgid "Replacement"
 msgstr "替换"
 
-#: src/pages/settings/DownloadCards.tsx
-#, fuzzy
-msgid "Replaces downloaded files with better releases for each series' quality profile."
-msgstr "根据每个系列的质量配置，用更好的发布版本替换已下载的文件。"
-
 #: src/api/inbox.ts
 #, fuzzy
 msgid "Replies to your notes"
@@ -23955,11 +23802,6 @@ msgstr "已请求，管理员会在请求页面看到它"
 #, fuzzy
 msgid "Requests"
 msgstr "请求"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Requests from users show up here."
-msgstr "用户的请求会显示在这里。"
 
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
@@ -25213,11 +25055,6 @@ msgstr "离线保存失败。请从章节菜单中重试。"
 msgid "Saving on this device for offline reading"
 msgstr "正在保存到此设备以供离线阅读"
 
-#: src/pages/stats/sections/HabitsSection.tsx
-#, fuzzy
-msgid "Savoured"
-msgstr "慢慢品读"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -25590,11 +25427,6 @@ msgstr "搜索"
 msgid "Search for “{typed}”"
 msgstr "搜索“{typed}”"
 
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Search for a series and request it."
-msgstr "搜索一个系列并提交请求。"
-
 #: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Search genres and tags"
@@ -25619,11 +25451,6 @@ msgstr "搜索日志"
 #, fuzzy
 msgid "Search MangaBaka"
 msgstr "搜索 MangaBaka"
-
-#: src/pages/LibraryPage.tsx
-#, fuzzy
-msgid "Search MangaBaka and add your first series."
-msgstr "搜索 MangaBaka 并添加你的第一个系列。"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -25753,9 +25580,8 @@ msgid "searched as “{hint}” from series.json"
 msgstr "已按 series.json 中的“{hint}”搜索"
 
 #: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Searched for {triedList}. Try a shorter or alternative query."
-msgstr "已搜索 {triedList}。请尝试更短或其他的关键词。"
+msgid "Searched for {triedList}."
+msgstr ""
 
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -25970,11 +25796,6 @@ msgstr "已选择"
 #, fuzzy
 msgid "Selected chapters"
 msgstr "已选章节"
-
-#: src/components/auth/AuthFrame.tsx
-#, fuzzy
-msgid "Self-hosted manga library and downloader."
-msgstr "自托管的漫画资料库和下载器。"
 
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
@@ -26264,11 +26085,6 @@ msgstr "有独立设置的系列"
 #, fuzzy
 msgid "Series without a year drop out once one is set."
 msgstr "没有年份的系列在设置年份后会被排除。"
-
-#: src/components/rails/CustomRailEditor.tsx
-#, fuzzy
-msgid "Series you already have that match these filters."
-msgstr "资料库中符合这些筛选条件的作品。"
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy
@@ -27210,6 +27026,10 @@ msgstr "减慢"
 msgid "Slower requests are logged as warnings."
 msgstr "较慢的请求会以警告形式记录。"
 
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Slowest pace"
+msgstr ""
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Smaller"
@@ -27628,11 +27448,6 @@ msgstr "开始"
 #, fuzzy
 msgid "Start {seriesTitle}, {chapterLabel}"
 msgstr "开始阅读 {seriesTitle}，{chapterLabel}"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Start a download from a series page or the library."
-msgstr "从系列页面或资料库开始下载。"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -28123,20 +27938,10 @@ msgstr "表格视图"
 msgid "Tag"
 msgstr "标签"
 
-#: src/components/TagManagerModal.tsx
-#, fuzzy
-msgid "Tag a series from its page, or add one here."
-msgstr "在系列页面为系列加标签，或在此处添加。"
-
 #: src/components/settings/AutoTagRulesModal.tsx
 #, fuzzy
 msgid "Tag a series when it is added and matches every condition of a rule, or of one of its alternatives."
 msgstr "系列添加时若符合某条规则的全部条件（或其备选条件之一），就为其加标签。"
-
-#: src/pages/settings/LibraryCards.tsx
-#, fuzzy
-msgid "Tag new series by genre, type, rating, folder or source."
-msgstr "按类型、分类、评分、文件夹或来源为新系列加标签。"
 
 #: src/components/settings/AutoTagRulesModal.tsx
 #, fuzzy
@@ -28396,11 +28201,6 @@ msgstr "该来源目前受到速率限制"
 #, fuzzy
 msgid "That source's tier isn't allowed by the profile"
 msgstr "该来源的层级不被此配置允许"
-
-#: src/pages/rewind/slides.tsx
-#, fuzzy
-msgid "That was your {label}"
-msgstr "那就是你的 {label}"
 
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy
@@ -28996,11 +28796,6 @@ msgstr "代理已连接到 {name}。Maki 无法判断它是否拒绝私有地址
 msgid "The push service did not accept the test notification."
 msgstr "推送服务未接受此测试通知。"
 
-#: src/components/settings/KeyboardShortcutsSection.tsx
-#, fuzzy
-msgid "The reader's keys and the search shortcut."
-msgstr "阅读器按键和搜索快捷键。"
-
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "The record of the missing archive was removed."
@@ -29076,11 +28871,6 @@ msgstr "此轨道所显示的已保存资料库筛选器已被删除。请编辑
 #, fuzzy
 msgid "The saved Library filter this rail used was deleted. Pick another, or use the filters below."
 msgstr "此轨道所用的已保存资料库筛选器已被删除。请选择另一个，或使用下方的筛选器。"
-
-#: src/components/import/IgnoredFoldersModal.tsx
-#, fuzzy
-msgid "The scan skips these folders without searching for them."
-msgstr "扫描会跳过这些文件夹，不会对其进行搜索。"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -29240,11 +29030,6 @@ msgstr "标题可能属于另一个系列"
 msgid "The title names a related series, not this one"
 msgstr "此标题指向相关系列，而非当前系列"
 
-#: src/components/discover/discoverSectionDefs.ts
-#, fuzzy
-msgid "The titles climbing fastest in popularity right now."
-msgstr "当前人气上升最快的作品。"
-
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "The token @BotFather gave you."
@@ -29321,11 +29106,6 @@ msgstr "他们的第二因素已关闭，验证器也已重置，因此在他们
 #, fuzzy
 msgid "theme, dark mode, light mode, accent colour, accent color, colour, match system, auto, follow system, motion, animation, transitions, page transitions, moving covers, faster animations, speed, reduce motion"
 msgstr "主题, 深色模式, 浅色模式, 强调色, 颜色, 跟随系统, 自动, 动效, 动画, 过渡, 页面过渡, 封面动效, 加快动画, 速度, 减少动效"
-
-#: src/components/settings/SecuritySection.tsx
-#, fuzzy
-msgid "Then they can try again."
-msgstr "之后他们可以再试一次。"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -29751,9 +29531,8 @@ msgid "Those series are already being matched."
 msgstr "这些系列已经在匹配中。"
 
 #: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "Threads"
-msgstr "线程"
+msgid "Threads per page"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -29815,11 +29594,6 @@ msgstr "喜欢 / 不喜欢"
 #, fuzzy
 msgid "Thumbs up. This title now steers your recommendations, and it will not be recommended back to you."
 msgstr "点赞。此标题现在会影响你的推荐，也不会再次推荐给你。"
-
-#: src/pages/discover/FeedbackLab.tsx
-#, fuzzy
-msgid "Thumbs, hide or dismiss a recommendation and it shows up here."
-msgstr "对推荐进行点赞、隐藏或忽略后，内容会显示在这里。"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -30002,11 +29776,6 @@ msgstr "作品来源"
 msgid "Titles on the shelf"
 msgstr "书架上的标题"
 
-#: src/pages/discover/ShortlistTab.tsx
-#, fuzzy
-msgid "Titles you want to come back to. Nothing here is downloaded or counted in your taste until you add it."
-msgstr "你想再回来看的标题。在你添加之前，这里的内容不会被下载，也不会计入你的品味。"
-
 #: src/components/series/MetadataHistoryModal.tsx
 #, fuzzy
 msgid "to"
@@ -30078,11 +29847,6 @@ msgstr "样本太少或太旧，暂不可信，因此升级扫描仍会优先对
 #, fuzzy
 msgid "Took too long to find a source"
 msgstr "查找来源耗时过长"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Tools you already run"
-msgstr "你已在运行的工具"
 
 #: src/components/import/ManualImport.tsx
 #: src/components/layout/SectionSettings.tsx
@@ -30307,11 +30071,6 @@ msgstr "信任此设备 30 天"
 msgid "Trusted proxies"
 msgstr "受信任的代理"
 
-#: src/components/ReleaseSearchModal.tsx
-#, fuzzy
-msgid "Try a shorter or alternative query."
-msgstr "尝试更短或不同的查询。"
-
 #: src/auth/OfflineStartPage.tsx
 #: src/components/discover/PreviewChapterButton.tsx
 #: src/components/home/OfflineHome.tsx
@@ -30342,11 +30101,6 @@ msgstr "请稍后再试。如果仍然失败，详细信息有助于提交错误
 #, fuzzy
 msgid "Try again once it has finished."
 msgstr "待其完成后再试。"
-
-#: src/components/settings/RecycleBinModal.tsx
-#, fuzzy
-msgid "Try clearing the filters."
-msgstr "尝试清除筛选条件。"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -30397,11 +30151,6 @@ msgstr "请先开启 OPDS 目录。KOReader 使用其令牌登录。"
 #, fuzzy
 msgid "Turn on upscaling"
 msgstr "开启放大"
-
-#: src/pages/HomePage.tsx
-#, fuzzy
-msgid "Turn sections back on in the layout editor, or switch Home off in Settings."
-msgstr "请在布局编辑器中重新开启各区块，或在“设置”中关闭首页。"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -30881,11 +30630,6 @@ msgstr "结束：{end}"
 #, fuzzy
 msgid "Up"
 msgstr "上移"
-
-#: src/pages/reader/ChapterEnd.tsx
-#, fuzzy
-msgid "Up next"
-msgstr "接下来"
 
 #: src/components/settings/FolderBrowserModal.tsx
 #, fuzzy
@@ -32161,11 +31905,6 @@ msgstr "未读完的系列，你通常停在哪里"
 msgid "Where your file naming format uses the group, Maki renames these files on disk."
 msgstr "如果你的文件命名格式使用了组，Maki 会在磁盘上重命名这些文件。"
 
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Where your manga lives"
-msgstr "漫画存放位置"
-
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
 msgid "Where your taste has moved"
@@ -32689,11 +32428,6 @@ msgstr "你的设备已请求减少动效，因此这些选项保持关闭。"
 #, fuzzy
 msgid "Your files are in more than one language, needs your call"
 msgstr "你的文件使用了多种语言，需要你来判断"
-
-#: src/components/SetupWizard.tsx
-#, fuzzy
-msgid "Your folder is left alone. New chapters go into a folder Maki names."
-msgstr "保留现有文件夹。新章节会存入由 Maki 命名的文件夹。"
 
 #: src/components/home/homeSectionDefs.ts
 #, fuzzy

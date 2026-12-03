@@ -4104,7 +4104,7 @@ msgstr "Recently added"
 
 #: src/Maki.Api/Services/OpdsCatalogService.cs
 msgid "opds.recent.description"
-msgstr "Chapters that arrived in the library most recently."
+msgstr "Latest chapters."
 
 #. {query} is what the reader typed. Shown as the title of a results feed.
 #: src/Maki.Api/Services/OpdsCatalogService.cs
@@ -5229,10 +5229,6 @@ msgstr "Popular manhwa"
 #: src/Maki.Api/Services/ReaderCohortRailService.cs
 msgid "discover.rail.readerCohorts"
 msgstr "Readers like you also finished"
-
-#: src/Maki.Api/Services/ReaderCohortRailService.cs
-msgid "discover.rail.readerCohortsSubtitle"
-msgstr "From readers whose finished series look like yours."
 
 #: src/Maki.Api/Services/RecentActivityRailService.cs
 msgid "discover.rail.recentActivity"

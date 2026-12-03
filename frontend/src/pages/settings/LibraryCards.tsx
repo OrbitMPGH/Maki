@@ -919,7 +919,6 @@ export function AutoTagRulesSection() {
     <SettingsSection
       id="auto-tag-rules"
       title={<Trans>Auto-tag rules</Trans>}
-      description={<Trans>Tag new series by genre, type, rating, folder or source.</Trans>}
     >
       <SettingsSummaryRow
         label={<Trans>Rules</Trans>}
