@@ -210,7 +210,11 @@ export default function HabitsSection({ userId, range }: StatsSectionProps) {
             <Panel p="md">
               <PanelTitle>{t`Fastest pace`}</PanelTitle>
               {behaviour.devoured.length === 0 ? (
-                <EmptyState compact mood="asleep" title={t`Not enough timed reading yet.`} />
+                <EmptyState
+                  compact
+                  mood="asleep"
+                  title={behaviour.savoured.length > 0 ? t`Needs a second timed series.` : t`Not enough timed reading yet.`}
+                />
               ) : (
                 <ul className="stats-rows">
                   {behaviour.devoured.map((item) => (

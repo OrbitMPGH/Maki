@@ -6994,9 +6994,8 @@ msgid "Bookmark this page"
 msgstr "이 페이지 북마크"
 
 #: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Bookmarks"
-msgstr "책갈피"
+msgid "Bookmarks added"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -17508,6 +17507,10 @@ msgstr "클라이언트 ID가 필요함"
 #, fuzzy
 msgid "Needs a newer Maki"
 msgstr "더 새로운 Maki가 필요합니다"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Needs a second timed series."
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

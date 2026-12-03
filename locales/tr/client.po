@@ -6995,9 +6995,8 @@ msgid "Bookmark this page"
 msgstr "Bu sayfayı yer imlerine ekle"
 
 #: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Bookmarks"
-msgstr "Yer imleri"
+msgid "Bookmarks added"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -17509,6 +17508,10 @@ msgstr "Bir istemci kimliği gerekli"
 #, fuzzy
 msgid "Needs a newer Maki"
 msgstr "Daha yeni bir Maki gerekiyor"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Needs a second timed series."
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

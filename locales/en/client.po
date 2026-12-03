@@ -5684,8 +5684,8 @@ msgid "Bookmark this page"
 msgstr "Bookmark this page"
 
 #: src/pages/stats/sections/RhythmSection.tsx
-msgid "Bookmarks"
-msgstr "Bookmarks"
+msgid "Bookmarks added"
+msgstr "Bookmarks added"
 
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Bookmarks need a connection"
@@ -14249,6 +14249,10 @@ msgstr "Needs a client ID"
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 msgid "Needs a newer Maki"
 msgstr "Needs a newer Maki"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Needs a second timed series."
+msgstr "Needs a second timed series."
 
 #: src/pages/settings/DownloadCards.tsx
 msgid "Needs an indexer and a download client."

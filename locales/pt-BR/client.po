@@ -6994,9 +6994,8 @@ msgid "Bookmark this page"
 msgstr "Adicionar esta página aos favoritos"
 
 #: src/pages/stats/sections/RhythmSection.tsx
-#, fuzzy
-msgid "Bookmarks"
-msgstr "Favoritos"
+msgid "Bookmarks added"
+msgstr ""
 
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -17507,6 +17506,10 @@ msgstr "Precisa de um ID de cliente"
 #, fuzzy
 msgid "Needs a newer Maki"
 msgstr "Precisa de um Maki mais novo"
+
+#: src/pages/stats/sections/HabitsSection.tsx
+msgid "Needs a second timed series."
+msgstr ""
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy

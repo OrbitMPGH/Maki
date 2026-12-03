@@ -121,7 +121,7 @@ export default function RhythmSection({ userId, range }: StatsSectionProps) {
 
   const bookmarksPanel = (
     <Panel p="md">
-      <PanelTitle>{t`Bookmarks`}</PanelTitle>
+      <PanelTitle>{t`Bookmarks added`}</PanelTitle>
       <span className="figure" style={{ fontSize: '2rem', color: 'var(--ink-hi)' }}>
         {formatNumber(bookmarksAdded)}
       </span>

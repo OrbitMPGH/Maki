@@ -69,14 +69,15 @@ export const CloseButton: Story = {
   },
 }
 
-/** A year with no timed reading, no growth and nothing finished is just the title and the summary. */
+/** A year with nothing to count is only the title: there is no empty summary slide after it. */
 export const QuietYear: Story = {
   args: { stats: activityFor('2026-01-01', '2026-12-31', 'untracked') },
   play: async ({ canvasElement, userEvent }) => {
     const body = within(canvasElement.ownerDocument.body)
     await body.findByText('Your 2026')
     await userEvent.keyboard('{ArrowRight}')
-    await waitFor(() => expect(canvasElement.ownerDocument.body.querySelector('.rewind-summary-grid')).not.toBeNull(), { timeout: 4000 })
+    await expect(body.getByText('Your 2026')).toBeVisible()
+    await expect(canvasElement.ownerDocument.body.querySelector('.rewind-summary-grid')).toBeNull()
     // The last slide has nothing left to pause.
     await expect(body.queryByRole('button', { name: 'Pause Rewind' })).toBeNull()
   },

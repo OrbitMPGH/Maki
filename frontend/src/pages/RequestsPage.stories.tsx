@@ -193,5 +193,7 @@ export const ReaderNoRequests: Story = {
   parameters: { auth: 'reader', msw: [noRequests] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No pending requests')).toBeVisible()
+    // The approval note is for admins only.
+    await expect(canvas.queryByText('Approving adds the series and queues the chapters.')).toBeNull()
   },
 }

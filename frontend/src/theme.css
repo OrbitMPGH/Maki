@@ -6285,7 +6285,7 @@ button.site-chip:hover {
   padding-bottom: 6px;
   transition: opacity var(--dur-slow) var(--ease);
 }
-/* Until the art is known the mascot and tagline are not drawn: the two modes size them
+/* Until the art is known the mascot and wordmark are not drawn: the two modes size them
    differently, and the card sits at the bottom, so it does not move when they appear. */
 .auth-frame[data-art='pending'] .auth-identity {
   opacity: 0;
