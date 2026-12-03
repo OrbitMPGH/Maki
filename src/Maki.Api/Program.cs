@@ -2223,6 +2223,9 @@ try
     // whose account has since been disabled or deleted.
     app.UseMiddleware<CurrentUserMiddleware>();
     app.UseAuthorization();
+    // After authorization so a signed-out caller still gets its 401, and before antiforgery so a
+    // refused cross-origin hub request is never handed an XSRF cookie.
+    app.UseMiddleware<HubOriginMiddleware>();
     app.UseMiddleware<AntiforgeryTokenMiddleware>();
 
     // Swagger documents every endpoint in the app including the ones that replace config.json and
@@ -2235,7 +2238,7 @@ try
     }
 
     app.MapControllers();
-    app.MapHub<EventsHub>("/signalr/events");
+    app.MapHub<EventsHub>(HubOriginMiddleware.HubPath);
 
     // Pre-authentication bootstrap for the SPA. Carries no secret: it used to hand the instance API
     // key to any anonymous caller, which made the key check decorative — anyone who could reach the
