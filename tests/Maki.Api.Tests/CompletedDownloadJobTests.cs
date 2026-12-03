@@ -568,6 +568,82 @@ public class CompletedDownloadJobTests : IDisposable
     }
 
     [Fact]
+    public async Task An_imported_row_removed_while_the_poll_imports_another_stays_completed()
+    {
+        var library = Path.Combine(Path.GetTempPath(), "maki-job-" + Guid.NewGuid().ToString("N")[..8]);
+        var first = Path.Combine(library, "dl-a");
+        var second = Path.Combine(library, "dl-b");
+        Directory.CreateDirectory(first);
+        Directory.CreateDirectory(second);
+        try
+        {
+            foreach (var (folder, volume) in new[] { (first, 1), (second, 2) })
+            {
+                using var archive = ZipFile.Open(Path.Combine(folder, $"Berserk v0{volume} (Digital).cbz"), ZipArchiveMode.Create);
+                using var writer = new StreamWriter(archive.CreateEntry($"Berserk - c00{volume} - p001 [Oak].png").Open());
+                writer.Write("page");
+            }
+
+            using (var db = _db.NewContext())
+            {
+                db.RootFolders.Single(r => r.Id == db.Series.Single(x => x.Id == _seriesId).RootFolderId).Path = library;
+                db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 1, Volume = 1, Language = "en" });
+                db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 2, Volume = 2, Language = "en" });
+                db.SaveChanges();
+            }
+
+            var a = SeedItem(QueueStatus.Downloading, "aaa111", DateTime.UtcNow.AddHours(-1));
+            var b = SeedItem(QueueStatus.Downloading, "bbb222", DateTime.UtcNow.AddHours(-1), title: "Berserk v02");
+            _client.Torrents.Add(new ClientTorrent(
+                "aaa111", "Berserk v01 (Digital)", 1.0, true, first, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+            _client.Torrents.Add(new ClientTorrent(
+                "bbb222", "Berserk v02 (Digital)", 1.0, true, second, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+
+            // The user removes A once its import has ended, while B's is still planning.
+            var queue = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+            RowCancellation? removed = null;
+            var remove = new DuringImport(
+                () => !TorrentImportService.IsImportRunning(a) && TorrentImportService.IsImportRunning(b),
+                async ct =>
+                {
+                    using var other = _db.NewContext();
+                    removed = await QueueItemCancellation.RemoveOrCancelAsync(other, queue, a, ct, spareImporting: true);
+                });
+
+            await RunAsync(interceptor: remove);
+
+            Assert.Equal(RowCancellation.Settled, removed);
+            Assert.Equal(QueueStatus.Completed, Reload(a).Status);
+            Assert.Equal(QueueStatus.Completed, Reload(b).Status);
+            using var check = _db.NewContext();
+            Assert.Empty(check.TorrentProposals);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    /// <summary>Runs <paramref name="action"/> once, before the first read outside a transaction while <paramref name="when"/> holds.</summary>
+    private sealed class DuringImport(Func<bool> when, Func<CancellationToken, Task> action) : DbCommandInterceptor
+    {
+        private bool _fired;
+
+        public override async ValueTask<InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!_fired && command.Transaction is null && when())
+            {
+                _fired = true;
+                await action(cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
     public async Task A_row_cleared_while_its_import_was_planned_is_not_parked_or_announced()
     {
         var library = Path.Combine(Path.GetTempPath(), "maki-job-" + Guid.NewGuid().ToString("N")[..8]);

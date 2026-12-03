@@ -94,9 +94,6 @@ public class CompletedDownloadJob(
     /// <summary>Rows to broadcast once the poll's save has written them; a row that lost to the user is skipped.</summary>
     private readonly List<DownloadQueueItem> _changed = [];
 
-    /// <summary>Imports whose files are renamed once the poll's save has written them Completed.</summary>
-    private readonly List<(DownloadQueueItem Item, IReadOnlyList<string> Paths, bool Imported)> _imported = [];
-
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
@@ -392,12 +389,6 @@ public class CompletedDownloadJob(
         foreach (var item in _changed.Distinct().Where(i => db.Entry(i).State != EntityState.Detached))
         {
             await BroadcastAsync(item);
-        }
-
-        // Only now: the rename's in-flight check reads the row, which the save above wrote Completed.
-        foreach (var (item, paths, imported) in _imported.Where(i => db.Entry(i.Item).State != EntityState.Detached))
-        {
-            await ApplyNamingAsync(item, paths, imported, ct);
         }
 
         // A row the user removed or cancelled meanwhile kept their outcome, and nothing below acts on it.
@@ -841,7 +832,8 @@ public class CompletedDownloadJob(
     /// Plans and imports in a scope of its own. The importer, the linker and the rename save their own context,
     /// and on this poll's context they would flush the other rows' changes unconditionally, over a cancel the
     /// user made meanwhile; here those changes wait for <see cref="SaveAsync"/>. The row itself is this poll's
-    /// copy, so what the import sets on it is saved the same way.
+    /// copy: a failure or a park is saved the same way, and a successful import writes the row itself
+    /// (<see cref="SettleImportedAsync"/>) before it lets go of it.
     /// </summary>
     private async Task ImportRegisteredAsync(DownloadQueueItem item, string? contentPath, CancellationToken ct)
     {
@@ -938,8 +930,59 @@ public class CompletedDownloadJob(
         item.PagesDone = item.PagesTotal;
         await importer.MarkForClientRemovalAsync(item, outcome, settledByUser: false, ct);
 
-        // Torrent files keep their release name until the rename after the poll's save.
-        _imported.Add((item, outcome.ImportedPaths, outcome.Imported > 0));
+        // Written now, while the import still holds the row: once it lets go, Remove, Clear and the orphan
+        // release read a row still Importing as one a restart lost, and a crash would park it for the user.
+        if (!await SettleImportedAsync(item, ct))
+        {
+            return;
+        }
+
+        if (item.ClientRemovalPendingAt is not null)
+        {
+            pollState?.RemovalMarked();
+        }
+
+        await BroadcastAsync(item);
+
+        // Torrent files keep their release name until now: the rename's in-flight check reads the row.
+        await ApplyNamingAsync(item, outcome.ImportedPaths, outcome.Imported > 0, ct);
+    }
+
+    /// <summary>
+    /// Writes an imported row's settled state over the Importing this import claimed, and marks the tracked copy
+    /// saved. A row that no longer reads Importing (an archive cancelled it) keeps that and is let go.
+    /// </summary>
+    private async Task<bool> SettleImportedAsync(DownloadQueueItem item, CancellationToken ct)
+    {
+        var written = await db.DownloadQueue
+            .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(q => q.Status, item.Status)
+                .SetProperty(q => q.CompletedAt, item.CompletedAt)
+                .SetProperty(q => q.PagesTotal, item.PagesTotal)
+                .SetProperty(q => q.PagesDone, item.PagesDone)
+                .SetProperty(q => q.ErrorKey, item.ErrorKey)
+                .SetProperty(q => q.ErrorParamsJson, item.ErrorParamsJson)
+                .SetProperty(q => q.ErrorMessage, item.ErrorMessage)
+                .SetProperty(q => q.ReleaseInfoJson, item.ReleaseInfoJson)
+                .SetProperty(q => q.UpgradeInfoJson, item.UpgradeInfoJson)
+                .SetProperty(q => q.LastProgressAt, item.LastProgressAt)
+                .SetProperty(q => q.LastPeerSeenAt, item.LastPeerSeenAt)
+                .SetProperty(q => q.ClientRemovalPendingAt, item.ClientRemovalPendingAt)
+                .SetProperty(q => q.ClientRemovalMode, item.ClientRemovalMode)
+                .SetProperty(q => q.ClientRemovalDeleteData, item.ClientRemovalDeleteData)
+                .SetProperty(q => q.ClientRemovalClient, item.ClientRemovalClient), ct);
+        if (written == 0)
+        {
+            logger.LogInformation("Imported torrent '{Title}', but its queue item was changed meanwhile; leaving it as it is", item.Title);
+            db.Entry(item).State = EntityState.Detached;
+            return false;
+        }
+
+        var entry = db.Entry(item);
+        entry.OriginalValues.SetValues(entry.CurrentValues);
+        entry.State = EntityState.Unchanged;
+        return true;
     }
 
     /// <summary>
