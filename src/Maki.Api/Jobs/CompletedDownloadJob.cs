@@ -832,8 +832,8 @@ public class CompletedDownloadJob(
     /// Plans and imports in a scope of its own. The importer, the linker and the rename save their own context,
     /// and on this poll's context they would flush the other rows' changes unconditionally, over a cancel the
     /// user made meanwhile; here those changes wait for <see cref="SaveAsync"/>. The row itself is this poll's
-    /// copy: a failure or a park is saved the same way, and a successful import writes the row itself
-    /// (<see cref="SettleImportedAsync"/>) before it lets go of it.
+    /// copy: a failure or a park before the claim is saved the same way, and from the claim on the import writes
+    /// the row itself (<see cref="SettleClaimedAsync"/>) before it lets go of it.
     /// </summary>
     private async Task ImportRegisteredAsync(DownloadQueueItem item, string? contentPath, CancellationToken ct)
     {
@@ -886,8 +886,21 @@ public class CompletedDownloadJob(
         // The plan just built, handed over rather than left to be rebuilt: PlanAsync reads the page
         // names out of every volume archive in the download, and the answer cannot have changed
         // between the conflict check above and this line.
-        var outcome = await importer.ImportAsync(
-            item, series, contentPath, TorrentImportMode.Replace, ct, plan, skipFiles);
+        TorrentImportOutcome outcome;
+        try
+        {
+            outcome = await importer.ImportAsync(
+                item, series, contentPath, TorrentImportMode.Replace, ct, plan, skipFiles);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Could not import torrent '{Title}'", item.Title);
+            item.Status = QueueStatus.Failed;
+            item.SetRawError(ex.Message);
+            await SettleClaimedAsync(item);
+            return;
+        }
+
         if (outcome.ErrorKey == TorrentImportService.NoLongerImportingKey)
         {
             // Settled by something else while this waited on the series lock; that outcome stands.
@@ -897,16 +910,10 @@ public class CompletedDownloadJob(
 
         if (outcome.ErrorKey == TorrentImportService.SeriesChangedKey)
         {
-            // Deleted: the row went with the series. Moved: the next poll loads the series afresh.
-            if (await db.DownloadQueue.IgnoreQueryFilters().AnyAsync(q => q.Id == item.Id, ct))
-            {
-                item.Status = statusBefore;
-            }
-            else
-            {
-                db.Entry(item).State = EntityState.Detached;
-            }
-
+            // Deleted: the row went with the series and the write finds nothing. Moved: the next poll loads the
+            // series afresh.
+            item.Status = statusBefore;
+            await SettleClaimedAsync(item);
             return;
         }
 
@@ -922,17 +929,16 @@ public class CompletedDownloadJob(
             item.Status = QueueStatus.Failed;
             if (outcome.ErrorKey is not null) item.SetError(outcome.ErrorKey, outcome.ErrorArgs, outcome.Error);
             else item.SetRawError(outcome.Error);
+            await SettleClaimedAsync(item);
             return;
         }
 
         item.Status = QueueStatus.Completed;
         item.CompletedAt = DateTime.UtcNow;
         item.PagesDone = item.PagesTotal;
-        await importer.MarkForClientRemovalAsync(item, outcome, settledByUser: false, ct);
+        await importer.TryMarkForClientRemovalAsync(item, outcome, settledByUser: false);
 
-        // Written now, while the import still holds the row: once it lets go, Remove, Clear and the orphan
-        // release read a row still Importing as one a restart lost, and a crash would park it for the user.
-        if (!await SettleImportedAsync(item, ct))
+        if (!await SettleClaimedAsync(item))
         {
             return;
         }
@@ -949,11 +955,15 @@ public class CompletedDownloadJob(
     }
 
     /// <summary>
-    /// Writes an imported row's settled state over the Importing this import claimed, and marks the tracked copy
-    /// saved. A row that no longer reads Importing (an archive cancelled it) keeps that and is let go.
+    /// Writes a claimed row's outcome over the Importing this import set, and marks the tracked copy saved.
+    /// Written now, while the import still holds the row: once it lets go, Remove, Clear and the orphan release
+    /// read a row still Importing as one a restart lost, so a tick that fails before its save, or a crash, would
+    /// park it for the user. Never cancelled, since the files may already be in the library. A row that no
+    /// longer reads Importing (an archive cancelled it, or it went with its series) keeps that and is let go.
     /// </summary>
-    private async Task<bool> SettleImportedAsync(DownloadQueueItem item, CancellationToken ct)
+    private async Task<bool> SettleClaimedAsync(DownloadQueueItem item)
     {
+        var ct = CancellationToken.None;
         var written = await db.DownloadQueue
             .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
             .ExecuteUpdateAsync(s => s
@@ -974,7 +984,8 @@ public class CompletedDownloadJob(
                 .SetProperty(q => q.ClientRemovalClient, item.ClientRemovalClient), ct);
         if (written == 0)
         {
-            logger.LogInformation("Imported torrent '{Title}', but its queue item was changed meanwhile; leaving it as it is", item.Title);
+            logger.LogInformation("Torrent '{Title}' was imported or attempted, but its queue item was changed meanwhile; leaving it as it is",
+                item.Title);
             db.Entry(item).State = EntityState.Detached;
             return false;
         }

@@ -94,25 +94,27 @@ public class CompletedDownloadJobTests : IDisposable
         services.AddScoped(_ => interceptor is null
             ? _db.NewContext()
             : new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(interceptor).Options));
-        services.AddScoped(sp =>
-        {
-            var db = sp.GetRequiredService<MakiDbContext>();
-            var scans = new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), settings, _db.ScopeFactory(),
-                NullLogger<KavitaScanService>.Instance);
-            var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
-            var registry = new SourceRegistry([]);
-            var linker = new CbzLinkService(db, registry, scans, new StatsEventService(db), archives,
-                new SourceAvailability(settings, registry), TestQuality.Create(registry), settings, NullLogger<CbzLinkService>.Instance);
-            var rename = new SeriesRenameService(db, new NamingService(settings), scans, new TestLocalizer(),
-                NullLogger<SeriesRenameService>.Instance);
-            return new TorrentImportService(db, null!, null!, linker, rename, archives, settings,
-                new UpgradeEvaluationService(db, TestQuality.Create(registry)), new RecordingInbox(),
-                NullLogger<TorrentImportService>.Instance);
-        });
+        services.AddScoped(sp => Importer(sp.GetRequiredService<MakiDbContext>(), settings));
         return services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
     }
 
-    private async Task RunAsync(bool withSettings = false, IInterceptor? interceptor = null)
+    /// <summary>The importer with a real linker and rename on <paramref name="db"/>.</summary>
+    private TorrentImportService Importer(MakiDbContext db, SettingsService settings, ReleaseService? releases = null)
+    {
+        var scans = new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), settings, _db.ScopeFactory(),
+            NullLogger<KavitaScanService>.Instance);
+        var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
+        var registry = new SourceRegistry([]);
+        var linker = new CbzLinkService(db, registry, scans, new StatsEventService(db), archives,
+            new SourceAvailability(settings, registry), TestQuality.Create(registry), settings, NullLogger<CbzLinkService>.Instance);
+        var rename = new SeriesRenameService(db, new NamingService(settings), scans, new TestLocalizer(),
+            NullLogger<SeriesRenameService>.Instance);
+        return new TorrentImportService(db, releases!, releases is null ? null! : _client.Registry(), linker, rename, archives,
+            settings, new UpgradeEvaluationService(db, TestQuality.Create(registry)), new RecordingInbox(),
+            NullLogger<TorrentImportService>.Instance);
+    }
+
+    private async Task RunAsync(bool withSettings = false, IInterceptor? interceptor = null, CancellationToken ct = default)
     {
         using var db = interceptor is null
             ? _db.NewContext()
@@ -124,7 +126,7 @@ public class CompletedDownloadJobTests : IDisposable
             db, releases, _client.Registry(), ImportScopes(settings, interceptor), new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()),
             null!, _notifications, _inbox, new TestLocalizer(), new TestUserLocaleResolver(),
             NullLogger<CompletedDownloadJob>.Instance, settings: withSettings ? settings : null, research: _research);
-        await job.Execute(new TestJobContext());
+        await job.Execute(new TestJobContext(ct: ct));
     }
 
     private string ReleaseGuidOf(int id)
@@ -1073,5 +1075,187 @@ public class CompletedDownloadJobTests : IDisposable
         Assert.Null(Reload(held).LastProgressAt);
         Assert.False(CompletedDownloadJob.ProgressSeen.ContainsKey(held));
         Assert.NotNull(Reload(fresh).LastPeerSeenAt);
+    }
+
+    /// <summary>
+    /// A library folder holding a finished download of volume 1 in <c>downloads</c>, with the series rooted there
+    /// and chapter 1 waiting for a file. Deleted by the caller.
+    /// </summary>
+    private (string Library, string Content) FinishedDownload()
+    {
+        var library = Path.Combine(Path.GetTempPath(), "maki-job-" + Guid.NewGuid().ToString("N")[..8]);
+        var content = Path.Combine(library, "downloads");
+        Directory.CreateDirectory(content);
+        using (var archive = ZipFile.Open(Path.Combine(content, "Berserk v01 (Digital).cbz"), ZipArchiveMode.Create))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("Berserk - c001 - p001 [Oak].png").Open());
+            writer.Write("page");
+        }
+
+        using var db = _db.NewContext();
+        db.RootFolders.Single(r => r.Id == db.Series.Single(x => x.Id == _seriesId).RootFolderId).Path = library;
+        db.Chapters.Add(new Chapter { SeriesId = _seriesId, Number = 1, Volume = 1, Language = "en" });
+        db.SaveChanges();
+        return (library, content);
+    }
+
+    private static bool WritesOutcome(string text) =>
+        text.TrimStart().StartsWith("UPDATE \"DownloadQueue\"", StringComparison.Ordinal) &&
+        text.Contains("\"CompletedAt\"", StringComparison.Ordinal);
+
+    /// <summary>Cancels <paramref name="cts"/> once, just before the first command whose text <paramref name="matches"/>.</summary>
+    private sealed class CancelBefore(Func<string, bool> matches, CancellationTokenSource cts) : DbCommandInterceptor
+    {
+        public bool Fired { get; private set; }
+
+        public override ValueTask<InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Cancel(command);
+            return ValueTask.FromResult(result);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            Cancel(command);
+            return ValueTask.FromResult(result);
+        }
+
+        private void Cancel(System.Data.Common.DbCommand command)
+        {
+            if (!Fired && matches(command.CommandText))
+            {
+                Fired = true;
+                cts.Cancel();
+            }
+        }
+    }
+
+    /// <summary>Fails the first transaction the poll begins: its save, when nothing else in the tick uses one.</summary>
+    private sealed class FailFirstTransaction : DbTransactionInterceptor
+    {
+        public bool Fired { get; private set; }
+
+        public override ValueTask<InterceptionResult<System.Data.Common.DbTransaction>> TransactionStartingAsync(
+            System.Data.Common.DbConnection connection, TransactionStartingEventData eventData,
+            InterceptionResult<System.Data.Common.DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (!Fired)
+            {
+                Fired = true;
+                throw new InvalidOperationException("database is locked");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [Fact]
+    public async Task A_shutdown_once_the_files_are_placed_still_leaves_the_row_completed()
+    {
+        var (library, content) = FinishedDownload();
+        try
+        {
+            var id = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+            using var cts = new CancellationTokenSource();
+            var shutdown = new CancelBefore(WritesOutcome, cts);
+
+            try
+            {
+                await RunAsync(interceptor: shutdown, ct: cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                // The naming step after it honours the shutdown.
+            }
+
+            Assert.True(shutdown.Fired);
+            Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+
+            // The next poll must not hand it back to the user as a release still to import.
+            await RunAsync();
+            Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+            using var check = _db.NewContext();
+            Assert.NotNull(check.Chapters.Single(c => c.SeriesId == _seriesId).ChapterFileId);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_failed_import_stays_failed_when_the_poll_fails_before_its_save()
+    {
+        var (library, content) = FinishedDownload();
+        try
+        {
+            // A folder where the file has to go, so the copy fails once the row is claimed.
+            Directory.CreateDirectory(Path.Combine(library, "Berserk", "Berserk v01 (Digital).cbz"));
+            var id = SeedItem(QueueStatus.Downloading, "abc123", DateTime.UtcNow.AddHours(-1));
+            _client.Torrents.Add(new ClientTorrent(
+                "abc123", "Berserk v01 (Digital)", 1.0, true, content, DateTimeOffset.UtcNow.AddHours(-1), false, null));
+            var locked = new FailFirstTransaction();
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(interceptor: locked));
+            Assert.True(locked.Fired);
+
+            await RunAsync();
+            var item = Reload(id);
+            Assert.Equal(QueueStatus.Failed, item.Status);
+            Assert.Equal("error.torrentImport.copyFailed", item.ErrorKey);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_reviewed_import_whose_request_drops_once_the_files_are_placed_still_completes()
+    {
+        var (library, content) = FinishedDownload();
+        try
+        {
+            var id = SeedItem(QueueStatus.AwaitingImport, "abc123", DateTime.UtcNow.AddHours(-1), contentPath: content);
+            using var cts = new CancellationTokenSource();
+            var dropped = new CancelBefore(WritesOutcome, cts);
+            var settings = new SettingsService(_db.ScopeFactory());
+            using (var db = new MakiDbContext(
+                       new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(dropped).Options))
+            {
+                var releases = new ReleaseService(
+                    db, TestIndexers.Registry(new StubHttpClientFactory("[]")), _client.Registry(), settings,
+                    NullLogger<ReleaseService>.Instance);
+                var controller = new Maki.Api.Controllers.QueueController(
+                    new TestLocalizer(), db, null!, null!, null!, null!, Importer(db, settings, releases),
+                    new EventBroadcaster(new NoopHubContext(), _db.ScopeFactory()), null!,
+                    NullLogger<Maki.Api.Controllers.QueueController>.Instance);
+
+                try
+                {
+                    await controller.Import(id, new Maki.Api.Dtos.ImportDecisionDto(Maki.Api.Dtos.ImportDecision.Replace), cts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // The naming step after it honours the dropped request.
+                }
+            }
+
+            Assert.True(dropped.Fired);
+            Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+
+            await RunAsync();
+            Assert.Equal(QueueStatus.Completed, Reload(id).Status);
+        }
+        finally
+        {
+            Directory.Delete(library, recursive: true);
+        }
     }
 }

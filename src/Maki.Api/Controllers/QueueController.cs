@@ -628,22 +628,24 @@ public class QueueController(
                 : outcome.Error;
             if (outcome.ErrorKey is not null) item.SetError(outcome.ErrorKey, outcome.ErrorArgs, outcome.Error);
             else item.SetRawError(outcome.Error);
-            await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(CancellationToken.None);
             await Broadcast(item);
             return Conflict(new { error = rendered });
         }
 
+        // The files are in the library. A dropped request must not leave the row reading Importing, which the
+        // poll hands back to the user as a release still to import.
         item.Status = QueueStatus.Completed;
         item.CompletedAt = DateTime.UtcNow;
         item.PagesDone = item.PagesTotal;
         item.ClearError();
-        await importer.MarkForClientRemovalAsync(item, outcome, settledByUser: true, ct);
+        await importer.TryMarkForClientRemovalAsync(item, outcome, settledByUser: true);
 
         // Saved before the rename: its active-download check re-queries this row, and an item still
         // reading as in-flight makes it refuse to name the files it just imported.
-        await db.SaveChangesAsync(ct);
-        await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, ct);
+        await db.SaveChangesAsync(CancellationToken.None);
         await Broadcast(item);
+        await importer.ApplyNamingAsync(item.Series!, outcome.ImportedPaths, ct);
         if (outcome.Imported > 0)
         {
             await ChapterFileMeasureJob.TriggerAsync(schedulerFactory, logger);
