@@ -181,7 +181,7 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                         var rootId = scan.RootFolderId
                             ?? await db.Series.Where(s => s.Id == scan.SeriesId).Select(s => (int?)s.RootFolderId).FirstOrDefaultAsync(stoppingToken);
                         var relinked = scan.SeriesId != null && rootId == null ? 0
-                            : await scope.ServiceProvider.GetRequiredService<HealthOperationService>().RelinkFoundMovesAsync(rootId, stoppingToken);
+                            : await scope.ServiceProvider.GetRequiredService<HealthOperationService>().RelinkFoundMovesAsync(rootId, stoppingToken, scan.SeriesId);
                         if (relinked > 0) logger.LogInformation("Relinked {Count} missing files found at a new path", relinked);
                     }
                     var found = await db.HealthFindings.CountAsync(f => f.Id > before && f.State == "open", stoppingToken);

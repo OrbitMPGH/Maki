@@ -1778,6 +1778,7 @@ msgid "error.series.rootFolderNotFound"
 msgstr "Root folder not found"
 
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 msgid "error.series.rootUnavailable"
 msgstr "The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan."
 

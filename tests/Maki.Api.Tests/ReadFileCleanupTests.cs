@@ -280,6 +280,67 @@ public sealed class ReadFileCleanupTests : IDisposable
         new TestCurrentUser(1),
         NullLogger<ChapterController>.Instance);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_unreachable_root_lets_go_of_nothing(bool emptyMountPoint)
+    {
+        _db.SetConfig((SettingKeys.ReadFileCleanupEnabled, "true"), (SettingKeys.ReadFileCleanupDays, "7"),
+            (SettingKeys.ReadFileCleanupKeepLast, "false"));
+        var (seriesId, ch) = Seed(ReadFileCleanup.Default, [1m], [2m]);
+        Finish(1, seriesId, ch[1m], daysAgo: 8);
+        Finish(1, seriesId, ch[2m], daysAgo: 8);
+        Directory.Delete(_root, recursive: true);
+        if (emptyMountPoint)
+        {
+            Directory.CreateDirectory(_root);
+        }
+
+        using (var db = _db.NewContext())
+        {
+            Assert.Equal(0, await Service(db).RunAsync(default));
+        }
+
+        using var check = _db.NewContext();
+        Assert.Equal(2, await check.ChapterFiles.CountAsync());
+        Assert.All(await check.Chapters.ToListAsync(), c =>
+        {
+            Assert.NotNull(c.ChapterFileId);
+            Assert.Null(c.FileRemovedAt);
+            Assert.False(c.FileAutoRemoved);
+            Assert.True(c.Wanted);
+        });
+    }
+
+    [Fact]
+    public async Task A_file_already_gone_counts_as_deleted_only_while_its_folder_is_there()
+    {
+        var (seriesId, ch) = Seed(ReadFileCleanup.Default, [1m], [2m]);
+        using (var db = _db.NewContext())
+        {
+            var moved = await db.ChapterFiles.SingleAsync(f => f.RelativePath.EndsWith("f1.cbz"));
+            moved.RelativePath = Path.Combine("Gone", "f1.cbz");
+            await db.SaveChangesAsync();
+        }
+
+        File.Delete(Path.Combine(_root, "Series", "f0.cbz"));
+
+        using (var db = _db.NewContext())
+        {
+            var series = await db.Series.Include(s => s.RootFolder).SingleAsync(s => s.Id == seriesId);
+            var files = await db.ChapterFiles.ToListAsync();
+            var deletion = new ChapterFileDeletion(db, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
+                new StoppedClock(Now), TestRecycleBin.For(db), NullLogger<ChapterFileDeletion>.Instance);
+            var result = await deletion.DeleteAsync(series, files, default, automatic: true);
+            Assert.Equal(1, result.Deleted);
+            Assert.Equal(1, result.Failed);
+        }
+
+        using var check = _db.NewContext();
+        Assert.Null((await check.Chapters.SingleAsync(c => c.Id == ch[1m])).ChapterFileId);
+        Assert.NotNull((await check.Chapters.SingleAsync(c => c.Id == ch[2m])).ChapterFileId);
+    }
+
     [Fact]
     public async Task Run_leaves_a_file_not_yet_due()
     {
