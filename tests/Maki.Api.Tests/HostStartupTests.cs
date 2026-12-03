@@ -253,9 +253,14 @@ public class HostStartupTests : IDisposable
                 problems.Add($"{name}: client timeout {client.Timeout} also covers the wait for a permit");
             }
 
-            if (inner < limiter || inner < detector)
+            if (inner < limiter)
             {
                 problems.Add($"{name}: no RequestTimeoutHandler after the limiter");
+            }
+
+            if (detector >= 0 && inner > detector && ((Maki.Core.Http.RequestTimeoutHandler)chain[inner]).BuffersBody)
+            {
+                problems.Add($"{name}: RateLimitDetectingHandler sees a 429 only after its body is buffered");
             }
 
             if (outer < 0 || outer > limiter)
