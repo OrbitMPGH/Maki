@@ -31,19 +31,26 @@ public class RecommendationRabbitHoleController(
     public async Task<IActionResult> Get(long id, [FromQuery] string? visited, CancellationToken ct)
     {
         var stops = ParseIds(visited);
-        // Through the scoped query filter, so a series in a root folder this caller cannot see is
-        // not "owned" to them.
-        var owned = await db.Series
-            .Where(s => s.MangaBakaId != null)
-            .Select(s => (long)s.MangaBakaId!.Value)
-            .ToListAsync(ct);
-        var excluded = new HashSet<long>(owned);
-        excluded.UnionWith(await feedback.SuppressedAsync(currentUser.UserId, ct));
-
         var result = await rabbitHole.GetAsync(
-            id, excluded, stops, ContentRating.Allowed(currentUser.MaxContentRating),
+            id, stops, ContentRating.Allowed(currentUser.MaxContentRating), ExcludedAsync,
             (candidates, token) => hidden.PredicateAsync(candidates, token), ct);
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Of the candidates, the ones in the caller's library or dismissed by them. Ownership is asked
+    /// for these ids only, through the scoped query filter, so a series in a root folder this caller
+    /// cannot see is not "owned" to them.
+    /// </summary>
+    private async Task<IReadOnlySet<long>> ExcludedAsync(IReadOnlyCollection<long> candidates, CancellationToken ct)
+    {
+        var ids = candidates.Where(c => c is > 0 and <= int.MaxValue).Select(c => (int)c).ToList();
+        var excluded = new HashSet<long>(await db.Series
+            .Where(s => s.MangaBakaId != null && ids.Contains(s.MangaBakaId.Value))
+            .Select(s => (long)s.MangaBakaId!.Value)
+            .ToListAsync(ct));
+        excluded.UnionWith(await feedback.SuppressedAsync(currentUser.UserId, ct));
+        return excluded;
     }
 
     internal static IReadOnlyList<long> ParseIds(string? csv) =>

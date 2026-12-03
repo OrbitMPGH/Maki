@@ -1416,7 +1416,7 @@ public class MangaBakaLocalStore(
         using var conn = Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
-            SELECT id, {DisplayTitleSql("series")}, native_title, authors, artists, tags_v2
+            SELECT id, {DisplayTitleSql("series")}, native_title, authors, artists, tags_v2, content_rating
             FROM series
             WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
             """;
@@ -1430,7 +1430,8 @@ public class MangaBakaLocalStore(
                 GetString(reader, 2),
                 ParseStringArray(GetString(reader, 3)),
                 ParseStringArray(GetString(reader, 4)),
-                ParseHopTags(GetString(reader, 5)));
+                ParseHopTags(GetString(reader, 5)),
+                GetString(reader, 6));
         }
 
         return facts;
@@ -1471,7 +1472,10 @@ public class MangaBakaLocalStore(
                         : null),
                     element.TryGetProperty("is_spoiler", out var sp) && sp.ValueKind == JsonValueKind.True,
                     separator > 0 ? path![..separator] : path,
-                    element.TryGetProperty("series_count", out var c) && c.TryGetInt32(out var count) ? count : int.MaxValue));
+                    element.TryGetProperty("series_count", out var c) && c.ValueKind == JsonValueKind.Number &&
+                        c.TryGetInt32(out var count)
+                        ? count
+                        : int.MaxValue));
             }
 
             return tags;

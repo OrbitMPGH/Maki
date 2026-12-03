@@ -14,7 +14,7 @@ public class RabbitHoleServiceTests
     private static HopFacts Facts(string title, string? native = null) => new(title, native, [], [], []);
 
     [Fact]
-    public void The_chip_is_one_shared_defining_story_tag_and_the_rarest_one()
+    public void The_chip_is_the_shared_story_tag_both_weight_highest_and_rarity_breaks_a_tie()
     {
         var stop = new[]
         {
@@ -30,6 +30,24 @@ public class RabbitHoleServiceTests
         };
 
         Assert.Equal("Art School", RabbitHoleService.SharedChip(stop, pick));
+    }
+
+    [Fact]
+    public void Weight_beats_rarity_for_the_chip()
+    {
+        // "Smoking" is rarer, but both series mark "Coming of Age" Core and "Smoking" only Defining.
+        var stop = new[]
+        {
+            Tag("Smoking", TagMath.Defining, count: 40),
+            Tag("Coming of Age", TagMath.Core, count: 4000),
+        };
+        var pick = new[]
+        {
+            Tag("Smoking", TagMath.Defining, count: 40),
+            Tag("Coming of Age", TagMath.Core, count: 4000),
+        };
+
+        Assert.Equal("Coming of Age", RabbitHoleService.SharedChip(stop, pick));
     }
 
     [Fact]
@@ -112,12 +130,59 @@ public class RabbitHoleServiceTests
             [5] = Facts("Blank Canvas", "かくかくしかじか"),
             [6] = Facts("Kakukaku Shikajika (Shinsoban)", "かくかくしかじか"),
             [7] = Facts("Witchcraft Works"),
+            [8] = Facts("Arte Short Stories"),
         };
         var stops = new[] { Facts("Witch Hat Atelier") };
 
-        var kept = RabbitHoleService.Distinct([1, 2, 3, 4, 5, 6, 7], facts, stops, id => id == 4 ? 9 : null).ToList();
+        // 4 and 8 are one franchise: the second member is dropped.
+        var kept = RabbitHoleService.Distinct(
+            [1, 2, 3, 4, 5, 6, 7, 8], facts, stops, id => id is 4 or 8 ? 9 : null).ToList();
 
         Assert.Equal([1L, 4L, 5L, 7L], kept);
+    }
+
+    [Fact]
+    public void A_pick_dropped_as_an_edition_does_not_block_a_later_member_of_its_franchise()
+    {
+        var facts = new Dictionary<long, HopFacts>
+        {
+            [1] = Facts("Witch Hat Atelier Kitchen"),
+            [2] = Facts("Witch Hat Atelier Gaiden"),
+        };
+        var stops = new[] { Facts("Witch Hat Atelier") };
+
+        // 1 is a title extension of the stop; its franchise must not then block 3.
+        var kept = RabbitHoleService.Distinct([1, 3], facts, stops, id => id is 1 or 3 ? 5 : null).ToList();
+
+        Assert.Equal([3L], kept);
+    }
+
+    [Fact]
+    public void Mixed_never_repeats_an_edition_from_another_lane()
+    {
+        var lanes = new Dictionary<string, IReadOnlyList<long>>
+        {
+            [RabbitHoleLens.Votes] = [1, 4],
+            [RabbitHoleLens.Feel] = [2, 3],
+        };
+        var facts = new Dictionary<long, HopFacts>
+        {
+            [1] = Facts("Blank Canvas", "かくかくしかじか"),
+            [2] = Facts("Kakukaku Shikajika", "かくかくしかじか"),
+            [3] = Facts("Blue Giant Supreme"),
+            [4] = Facts("Blue Giant"),
+        };
+
+        var mixed = RabbitHoleService.Mix(lanes, _ => null, facts);
+
+        Assert.Equal([(RabbitHoleLens.Votes, 1L), (RabbitHoleLens.Feel, 3L)], mixed);
+    }
+
+    [Fact]
+    public void A_one_word_title_extends_nothing()
+    {
+        Assert.False(RabbitHoleService.ExtendsTitle("monster", "monster musume"));
+        Assert.False(RabbitHoleService.ExtendsTitle("blue lock", "blue"));
     }
 
     [Fact]
@@ -125,6 +190,7 @@ public class RabbitHoleServiceTests
     {
         Assert.True(RabbitHoleService.ExtendsTitle("nude model", "nude model and other stories"));
         Assert.False(RabbitHoleService.ExtendsTitle("witch", "witchcraft works"));
+        Assert.True(RabbitHoleService.ExtendsTitle("monster", "monster"));
         Assert.Equal("blue period", RabbitHoleService.NormalizeTitle("  Blue  Period! "));
     }
 
@@ -154,6 +220,15 @@ public class RabbitHoleServiceTests
             RecoGraphTuning.Default);
 
         Assert.Equal([2L, 1L], ranked);
+    }
+
+    [Fact]
+    public void A_series_count_that_is_not_a_number_reads_as_unknown()
+    {
+        var tags = MangaBakaLocalStore.ParseHopTags(
+            """[{"name":"Art School","weight":"core","series_count":"many"},{"name":"Music","series_count":12}]""");
+
+        Assert.Equal([int.MaxValue, 12], tags.Select(t => t.SeriesCount));
     }
 
     [Fact]

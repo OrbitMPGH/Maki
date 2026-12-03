@@ -6,7 +6,8 @@ public sealed record HopFacts(
     string? NativeTitle,
     IReadOnlyList<string> Authors,
     IReadOnlyList<string> Artists,
-    IReadOnlyList<HopTag> Tags);
+    IReadOnlyList<HopTag> Tags,
+    string? ContentRating = null);
 
 /// <summary>
 /// One entry of a series' <c>tags_v2</c>. <see cref="Class"/> is <see cref="Embedding.TagMath.ClassOf"/>,
