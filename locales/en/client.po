@@ -182,6 +182,11 @@ msgstr "{0, plural, one {# creator} other {# creators}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# day} other {# days}}"
 
+#. placeholder {0}: state.debouncedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# debounced} other {# debounced}}"
+msgstr "{0, plural, one {# debounced} other {# debounced}}"
+
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
@@ -326,6 +331,11 @@ msgstr "{0, plural, one {# file, {size}} other {# files, {size}}}"
 #: src/pages/ActivityPage.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# file} other {# files}}"
+
+#. placeholder {0}: state.flaggedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# flagged} other {# flagged}}"
+msgstr "{0, plural, one {# flagged} other {# flagged}}"
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -702,6 +712,11 @@ msgstr "{0, plural, one {Restored and linked to # chapter} other {Restored and l
 #: src/components/settings/RecycleBinModal.tsx
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
+
+#. placeholder {0}: state.turns.length
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
+msgstr "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -6727,6 +6742,7 @@ msgstr "Clean up read files"
 #: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Clear"
@@ -7386,6 +7402,10 @@ msgstr "Converts scanlator chapters at Lossless, so no pixel changes."
 #: src/components/ui/MonoValue.tsx
 msgid "Copied"
 msgstr "Copied"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Copied log"
+msgstr "Copied log"
 
 #: src/pages/settings/DropFolderSection.tsx
 msgid "Copy"
@@ -8710,6 +8730,10 @@ msgstr "Download Intel's GPU runtime"
 #: src/pages/HealthPage.tsx
 msgid "Download it again"
 msgstr "Download it again"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Download JSON"
+msgstr "Download JSON"
 
 #: src/pages/SeriesDetailPage.tsx
 msgid "Download next chapters"
@@ -10222,6 +10246,10 @@ msgstr "Fix or remove the source mapping first, or a refresh will bring them rig
 msgid "Fixed once saved."
 msgstr "Fixed once saved."
 
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Flag skip and copy"
+msgstr "Flag skip and copy"
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
 msgid "FlareSolverr"
@@ -11008,6 +11036,10 @@ msgstr "Hide affected series"
 #: src/pages/settings/registry.ts
 msgid "Hide credit pages"
 msgstr "Hide credit pages"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Hide debug overlay"
+msgstr "Hide debug overlay"
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -13616,6 +13648,10 @@ msgstr "Measured quality"
 #: src/components/SourceMeasurePanel.tsx
 msgid "Measuring {done}/{planned}"
 msgstr "Measuring {done}/{planned}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring could not start"
+msgstr "Measuring could not start"
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Measuring failed"
@@ -21580,6 +21616,10 @@ msgstr "Short and finished"
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "Short, finished series"
 msgstr "Short, finished series"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Shortcut: Alt+Shift+D"
+msgstr "Shortcut: Alt+Shift+D"
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx

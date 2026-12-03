@@ -215,6 +215,11 @@ msgstr "{0, plural, other {작가 #명}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, other {#일}}"
 
+#. placeholder {0}: state.debouncedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# debounced} other {# debounced}}"
+msgstr ""
+
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -387,6 +392,11 @@ msgstr "{0, plural, other {파일 #개, {size}}}"
 #, fuzzy
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {#개 파일}}"
+
+#. placeholder {0}: state.flaggedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# flagged} other {# flagged}}"
+msgstr ""
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -835,6 +845,11 @@ msgstr "{0, plural, other {복원하고 챕터 #개에 연결함}}"
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, other {복원했습니다. 연결되지 않은 파일 #개가 돌아왔습니다. 상태에서 가져올 수 있습니다.}}"
+
+#. placeholder {0}: state.turns.length
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
+msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -8278,6 +8293,7 @@ msgstr "읽은 파일 정리"
 #: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -9080,6 +9096,10 @@ msgstr "스캔레이션 챕터는 Lossless로 변환하므로 픽셀이 바뀌�
 #, fuzzy
 msgid "Copied"
 msgstr "복사됨"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Copied log"
+msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -10704,6 +10724,10 @@ msgstr "Intel GPU 런타임 다운로드"
 #, fuzzy
 msgid "Download it again"
 msgstr "다시 다운로드"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Download JSON"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -12567,6 +12591,10 @@ msgstr "먼저 소스 매핑을 수정하거나 제거하세요. 그렇지 않�
 msgid "Fixed once saved."
 msgstr "저장하면 고정됩니다."
 
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Flag skip and copy"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -13535,6 +13563,10 @@ msgstr "영향을 받는 시리즈 숨기기"
 #, fuzzy
 msgid "Hide credit pages"
 msgstr "크레딧 페이지 숨기기"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Hide debug overlay"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -16744,6 +16776,10 @@ msgstr "측정된 품질"
 #, fuzzy
 msgid "Measuring {done}/{planned}"
 msgstr "측정 중 {done}/{planned}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring could not start"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -26537,6 +26573,10 @@ msgstr "짧고 완결됨"
 #, fuzzy
 msgid "Short, finished series"
 msgstr "짧은 완결 시리즈"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Shortcut: Alt+Shift+D"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx

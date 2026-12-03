@@ -215,6 +215,11 @@ msgstr "{0, plural, one {# yaratıcı} other {# yaratıcı}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# gün} other {# gün}}"
 
+#. placeholder {0}: state.debouncedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# debounced} other {# debounced}}"
+msgstr ""
+
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -387,6 +392,11 @@ msgstr "{0, plural, one {# dosya, {size}} other {# dosya, {size}}}"
 #, fuzzy
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# dosya} other {# dosya}}"
+
+#. placeholder {0}: state.flaggedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# flagged} other {# flagged}}"
+msgstr ""
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -835,6 +845,11 @@ msgstr "{0, plural, one {Geri yüklendi ve # bölüme bağlandı} other {Geri y�
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Geri yüklendi. # dosya bağlantısız geri geldi, Sağlık bunları içe aktarabilir.} other {Geri yüklendi. # dosya bağlantısız geri geldi, Sağlık bunları içe aktarabilir.}}"
+
+#. placeholder {0}: state.turns.length
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
+msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -8279,6 +8294,7 @@ msgstr "Okunmuş dosyaları temizle"
 #: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -9081,6 +9097,10 @@ msgstr "Scanlator bölümlerini Kayıpsız kalitede dönüştürür, bu yüzden 
 #, fuzzy
 msgid "Copied"
 msgstr "Kopyalandı"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Copied log"
+msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -10705,6 +10725,10 @@ msgstr "Intel'in GPU çalışma zamanını indir"
 #, fuzzy
 msgid "Download it again"
 msgstr "Yeniden indir"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Download JSON"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -12568,6 +12592,10 @@ msgstr "Önce kaynak eşlemesini düzeltin veya kaldırın, aksi halde bir yenil
 msgid "Fixed once saved."
 msgstr "Kaydedildikten sonra düzeltilir."
 
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Flag skip and copy"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -13536,6 +13564,10 @@ msgstr "Etkilenen serileri gizle"
 #, fuzzy
 msgid "Hide credit pages"
 msgstr "Katkı sayfalarını gizle"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Hide debug overlay"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -16745,6 +16777,10 @@ msgstr "Ölçülen kalite"
 #, fuzzy
 msgid "Measuring {done}/{planned}"
 msgstr "Ölçülüyor {done}/{planned}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring could not start"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -26538,6 +26574,10 @@ msgstr "Kısa ve bitmiş"
 #, fuzzy
 msgid "Short, finished series"
 msgstr "Kısa, bitmiş seriler"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Shortcut: Alt+Shift+D"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx

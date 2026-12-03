@@ -215,6 +215,11 @@ msgstr "{0, plural, one {# автор} few {# автора} many {# авторо
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# день} few {# дня} many {# дней} other {# дня}}"
 
+#. placeholder {0}: state.debouncedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# debounced} other {# debounced}}"
+msgstr ""
+
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -387,6 +392,11 @@ msgstr "{0, plural, one {# файл, {size}} few {# файла, {size}} many {# 
 #, fuzzy
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+
+#. placeholder {0}: state.flaggedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# flagged} other {# flagged}}"
+msgstr ""
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -835,6 +845,11 @@ msgstr "{0, plural, one {Восстановлен и привязан к # гл�
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Восстановлено. # файл вернулся без привязки, Здоровье сможет его импортировать.} few {Восстановлено. # файла вернулись без привязки, Здоровье сможет их импортировать.} many {Восстановлено. # файлов вернулись без привязки, Здоровье сможет их импортировать.} other {Восстановлено. # файла вернулись без привязки, Здоровье сможет их импортировать.}}"
+
+#. placeholder {0}: state.turns.length
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
+msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -8278,6 +8293,7 @@ msgstr "Очистить прочитанные файлы"
 #: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -9080,6 +9096,10 @@ msgstr "Преобразует главы сканлейтеров без пот
 #, fuzzy
 msgid "Copied"
 msgstr "Скопировано"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Copied log"
+msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -10704,6 +10724,10 @@ msgstr "Загрузить среду выполнения GPU от Intel"
 #, fuzzy
 msgid "Download it again"
 msgstr "Загрузить снова"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Download JSON"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -12567,6 +12591,10 @@ msgstr "Сначала исправьте или удалите сопостав
 msgid "Fixed once saved."
 msgstr "Зафиксируется после сохранения."
 
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Flag skip and copy"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -13535,6 +13563,10 @@ msgstr "Скрыть затронутые серии"
 #, fuzzy
 msgid "Hide credit pages"
 msgstr "Скрывать страницы с титрами"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Hide debug overlay"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -16744,6 +16776,10 @@ msgstr "Измеренное качество"
 #, fuzzy
 msgid "Measuring {done}/{planned}"
 msgstr "Измерение {done}/{planned}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring could not start"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -26537,6 +26573,10 @@ msgstr "Короткие и завершённые"
 #, fuzzy
 msgid "Short, finished series"
 msgstr "Короткие завершённые серии"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Shortcut: Alt+Shift+D"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx

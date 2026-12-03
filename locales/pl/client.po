@@ -215,6 +215,11 @@ msgstr "{0, plural, one {# twórca} few {# twórcy} many {# twórców} other {# 
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}"
 
+#. placeholder {0}: state.debouncedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# debounced} other {# debounced}}"
+msgstr ""
+
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -387,6 +392,11 @@ msgstr "{0, plural, one {# plik, {size}} few {# pliki, {size}} many {# plików, 
 #, fuzzy
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}"
+
+#. placeholder {0}: state.flaggedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# flagged} other {# flagged}}"
+msgstr ""
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -835,6 +845,11 @@ msgstr "{0, plural, one {Przywrócono i powiązano z # rozdziałem} few {Przywr�
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Przywrócono. # plik wrócił bez powiązania, Kondycja może go zaimportować.} few {Przywrócono. # pliki wróciły bez powiązania, Kondycja może je zaimportować.} many {Przywrócono. # plików wróciło bez powiązania, Kondycja może je zaimportować.} other {Przywrócono. # pliku wrócił bez powiązania, Kondycja może go zaimportować.}}"
+
+#. placeholder {0}: state.turns.length
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
+msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -8278,6 +8293,7 @@ msgstr "Porządkuj przeczytane pliki"
 #: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -9080,6 +9096,10 @@ msgstr "Konwertuje rozdziały od skanlatorów na poziomie Bezstratny, więc piks
 #, fuzzy
 msgid "Copied"
 msgstr "Skopiowano"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Copied log"
+msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -10704,6 +10724,10 @@ msgstr "Pobierz środowisko GPU Intel"
 #, fuzzy
 msgid "Download it again"
 msgstr "Pobierz go ponownie"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Download JSON"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -12567,6 +12591,10 @@ msgstr "Najpierw napraw lub usuń mapowanie źródła, inaczej odświeżenie prz
 msgid "Fixed once saved."
 msgstr "Po zapisaniu zostaje na stałe."
 
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Flag skip and copy"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -13534,6 +13562,10 @@ msgstr "Ukryj serie, których dotyczy problem"
 #, fuzzy
 msgid "Hide credit pages"
 msgstr "Ukrywaj strony z creditami"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Hide debug overlay"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -16743,6 +16775,10 @@ msgstr "Zmierzona jakość"
 #, fuzzy
 msgid "Measuring {done}/{planned}"
 msgstr "Mierzenie {done}/{planned}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring could not start"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -26536,6 +26572,10 @@ msgstr "Krótkie i ukończone"
 #, fuzzy
 msgid "Short, finished series"
 msgstr "Krótkie, ukończone serie"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Shortcut: Alt+Shift+D"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx

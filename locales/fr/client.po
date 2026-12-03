@@ -215,6 +215,11 @@ msgstr "{0, plural, one {# auteur} many {# auteurs} other {# auteurs}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# jour} many {# jours} other {# jours}}"
 
+#. placeholder {0}: state.debouncedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# debounced} other {# debounced}}"
+msgstr ""
+
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -387,6 +392,11 @@ msgstr "{0, plural, one {# fichier, {size}} many {# fichiers, {size}} other {# f
 #, fuzzy
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# fichier} many {# fichiers} other {# fichiers}}"
+
+#. placeholder {0}: state.flaggedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# flagged} other {# flagged}}"
+msgstr ""
 
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
@@ -835,6 +845,11 @@ msgstr "{0, plural, one {Restauré et lié à # chapitre} many {Restauré et li�
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Restauré. # fichier est revenu sans lien, Intégrité peut l'importer.} many {Restaurés. # fichiers sont revenus sans lien, Intégrité peut les importer.} other {Restaurés. # fichiers sont revenus sans lien, Intégrité peut les importer.}}"
+
+#. placeholder {0}: state.turns.length
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
+msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -8278,6 +8293,7 @@ msgstr "Nettoyer les fichiers lus"
 #: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -9080,6 +9096,10 @@ msgstr "Convertit les chapitres des scantrads en Sans perte, donc aucun pixel ne
 #, fuzzy
 msgid "Copied"
 msgstr "Copié"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Copied log"
+msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -10704,6 +10724,10 @@ msgstr "Télécharger le runtime GPU d'Intel"
 #, fuzzy
 msgid "Download it again"
 msgstr "Le télécharger à nouveau"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Download JSON"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -12567,6 +12591,10 @@ msgstr "Corrigez ou supprimez d'abord la correspondance de source, sinon une act
 msgid "Fixed once saved."
 msgstr "Corrigé une fois enregistré."
 
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Flag skip and copy"
+msgstr ""
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -13535,6 +13563,10 @@ msgstr "Masquer les séries concernées"
 #, fuzzy
 msgid "Hide credit pages"
 msgstr "Masquer les pages de crédits"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Hide debug overlay"
+msgstr ""
 
 #: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -16744,6 +16776,10 @@ msgstr "Qualité mesurée"
 #, fuzzy
 msgid "Measuring {done}/{planned}"
 msgstr "Mesure {done}/{planned}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring could not start"
+msgstr ""
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -26537,6 +26573,10 @@ msgstr "Courtes et terminées"
 #, fuzzy
 msgid "Short, finished series"
 msgstr "Séries courtes et terminées"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Shortcut: Alt+Shift+D"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx
