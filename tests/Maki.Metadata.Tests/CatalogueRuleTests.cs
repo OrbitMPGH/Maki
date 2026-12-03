@@ -58,6 +58,49 @@ public class CatalogueRuleTests
     }
 
     [Fact]
+    public void Core_level_keeps_only_core_weights_and_applies_to_exclusions()
+    {
+        var core = new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true, Level: CatalogueRules.Core);
+        Assert.Equal([100, 101], Match(new CatalogueRule(CatalogueRules.All, [core])));
+        Assert.Equal([102, 103, 104], Match(new CatalogueRule(CatalogueRules.None, [core])));
+
+        var defining = new CatalogueTerm(CatalogueRules.Tag, "Primarily Adult Cast", Level: CatalogueRules.Defining);
+        Assert.Equal([100], Match(new CatalogueRule(CatalogueRules.All, [defining])));
+        Assert.Empty(Match(new CatalogueRule(CatalogueRules.All, [defining with { Level = CatalogueRules.Core }])));
+    }
+
+    [Fact]
+    public void Level_counts_tally_the_strongest_weight_per_series()
+    {
+        var counts = BuildIndex().LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true));
+
+        Assert.Equal(new TermLevelCounts(4, 2, 2), counts);
+        Assert.Equal(
+            new TermLevelCounts(2, 1, 1),
+            BuildIndex().LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core)));
+        Assert.Null(BuildIndex().LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "Nope")));
+    }
+
+    [Fact]
+    public void Legacy_central_normalizes_to_the_defining_level()
+    {
+        var terms = CatalogueRules.NormalizeTerms(
+        [
+            new CatalogueTerm(CatalogueRules.Tag, "College", Central: true),
+            new CatalogueTerm(CatalogueRules.Tag, "School", Level: "CORE"),
+            new CatalogueTerm(CatalogueRules.Tag, "Adult", Level: "loud"),
+        ]);
+
+        Assert.NotNull(terms);
+        Assert.Equal((CatalogueRules.Defining, true), (terms[0].Level, terms[0].Central));
+        Assert.Equal((CatalogueRules.Core, true), (terms[1].Level, terms[1].Central));
+        Assert.Equal(((string?)null, false), (terms[2].Level, terms[2].Central));
+        Assert.Equal(
+            CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Central: true)]),
+            CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Defining)]));
+    }
+
+    [Fact]
     public void Unknown_names_sink_all_rules_and_drop_out_of_any_and_none()
     {
         var index = BuildIndex();

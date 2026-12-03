@@ -645,7 +645,7 @@ public class MangaBakaLocalStore(
             return genres.Contains(term.Name, StringComparer.OrdinalIgnoreCase);
         }
 
-        var minClass = term.Central ? TagMath.Defining : TagMath.Unweighted;
+        var minClass = VectorIndex.MinClassOf(term);
         return tags.Any(t => t.Class >= minClass &&
             (string.Equals(t.Name, term.Name, StringComparison.OrdinalIgnoreCase) ||
              (term.Subtags && t.NamePath.Split(" > ").Contains(term.Name, StringComparer.OrdinalIgnoreCase))));
