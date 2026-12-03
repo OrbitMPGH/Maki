@@ -13,7 +13,11 @@ public enum MoveResult
 }
 
 /// <param name="Racy">Moved by a check followed by a plain rename, which could have replaced a file that appeared in between.</param>
-public readonly record struct MoveOutcome(MoveResult Result, Exception? Error = null, bool Racy = false);
+/// <param name="Indeterminate">
+/// Failed with no way to tell whether the source is still there, so both names may be left. A later look that finds the
+/// source gone is no proof the move landed: the same outage can hide it.
+/// </param>
+public readonly record struct MoveOutcome(MoveResult Result, Exception? Error = null, bool Racy = false, bool Indeterminate = false);
 
 /// <summary>
 /// A rename that never becomes a copy and never replaces the target. <see cref="File.Move(string, string)"/>
@@ -95,6 +99,10 @@ public static class SameVolumeMove
 
     /// <summary>The source is gone and the target is there: the move happened whatever was reported.</summary>
     public static bool Landed(string source, string target) => !Occupied(source) && Occupied(target);
+
+    /// <summary>Whether a move with this outcome happened: moved, or reported failed and <see cref="Landed"/>, unless it was indeterminate.</summary>
+    public static bool Done(MoveOutcome outcome, string source, string target) =>
+        outcome.Result == MoveResult.Moved || (!outcome.Indeterminate && Landed(source, target));
 
     public static bool Occupied(string path) =>
         File.Exists(path) || Directory.Exists(path) || new FileInfo(path).LinkTarget is not null;
@@ -211,6 +219,7 @@ public static class SameVolumeMove
     /// taken back. When the source cannot be looked at (<c>EIO</c>, <c>ESTALE</c>) both names stay, since the
     /// target may be the last one left; it is stamped with the current time, so a trash purge that finds it with
     /// no record (the caller reads the move as failed) gives it a full retention period instead of its old write time.
+    /// That outcome is <see cref="MoveOutcome.Indeterminate"/>, so a caller does not read it as landed from a second look.
     /// </summary>
     /// <param name="lstatErrno">0 when the path can be looked at, else the errno looking at it gave.</param>
     internal static MoveOutcome AfterFailedUnlink(string source, string target, int errno, Func<string, int> lstatErrno,
@@ -229,7 +238,7 @@ public static class SameVolumeMove
         }
 
         stampTarget(target);
-        return FromErrno(probe, "lstat");
+        return new MoveOutcome(MoveResult.Failed, new IOException($"lstat failed with errno {probe}"), Indeterminate: true);
     }
 
     private static void StampNow(string path)

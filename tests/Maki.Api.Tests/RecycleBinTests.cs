@@ -648,6 +648,33 @@ public class RecycleBinTests : IDisposable
     }
 
     [Fact]
+    public async Task A_move_that_could_not_tell_whether_the_source_went_is_not_counted_as_binned()
+    {
+        var s = Seed();
+        var mover = new ScriptedMover((source, target) =>
+        {
+            if (Path.GetFileName(source).StartsWith(".maki-bin-probe", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            // The link was made and the outage that failed the unlink also hides the source from a second look.
+            File.Move(source, target);
+            return new MoveOutcome(MoveResult.Failed, new IOException("lstat failed with errno 5"), Indeterminate: true);
+        });
+
+        using (var db = _db.NewContext())
+        {
+            var result = Assert.IsType<OkObjectResult>(await Chapters(db).DeleteFiles([s.ChapterId], Deletion(db, mover), default));
+            Assert.Equal(0, Assert.IsType<ChapterFileDeletion.Result>(result.Value).Deleted);
+        }
+
+        using var check = _db.NewContext();
+        Assert.Empty(check.RecycleBin);
+        Assert.Single(check.ChapterFiles);
+    }
+
+    [Fact]
     public async Task The_orphan_sweep_keeps_a_bin_file_whose_entry_spells_its_path_differently()
     {
         var s = Seed();

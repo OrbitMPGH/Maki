@@ -718,7 +718,7 @@ public class TorrentImportService(
     internal static void MoveInto(string source, string target, bool allowLinkFallback = true)
     {
         var outcome = SameVolumeMove.Move(source, target, allowLinkFallback);
-        if (outcome.Result == MoveResult.Moved || SameVolumeMove.Landed(source, target))
+        if (SameVolumeMove.Done(outcome, source, target))
         {
             return;
         }

@@ -49,6 +49,7 @@ public sealed class SameVolumeMoveTests : IDisposable
 
         var failed = SameVolumeMove.AfterFailedUnlink("from", "to", eio, _ => 0, _ => true, removed.Add, stamped.Add);
         Assert.Equal(MoveResult.Failed, failed.Result);
+        Assert.False(failed.Indeterminate);
         Assert.Equal(["to"], removed);
         Assert.Empty(stamped);
     }
@@ -64,9 +65,22 @@ public sealed class SameVolumeMoveTests : IDisposable
         var outcome = SameVolumeMove.AfterFailedUnlink("from", "to", 5, _ => lstatErrno, _ => false, removed.Add, stamped.Add);
 
         Assert.Equal(MoveResult.Failed, outcome.Result);
+        Assert.True(outcome.Indeterminate);
         Assert.Contains($"errno {lstatErrno}", outcome.Error!.Message);
         Assert.Empty(removed);
         Assert.Equal(["to"], stamped);
+    }
+
+    [Fact]
+    public void An_indeterminate_move_is_not_done_even_when_the_source_looks_gone()
+    {
+        var a = Path.Combine(_dir, "a.cbz");
+        var b = Path.Combine(_dir, "b.cbz");
+        File.WriteAllText(b, "a");
+
+        Assert.False(SameVolumeMove.Done(new MoveOutcome(MoveResult.Failed, Indeterminate: true), a, b));
+        Assert.True(SameVolumeMove.Done(new MoveOutcome(MoveResult.Failed), a, b));
+        Assert.True(SameVolumeMove.Done(new MoveOutcome(MoveResult.Moved), a, b));
     }
 
     [Fact]

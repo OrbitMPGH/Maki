@@ -306,7 +306,7 @@ public class PageConversionUndoService(
     private bool Move(string from, string to, bool allowLinkFallback)
     {
         var outcome = SameVolumeMove.Move(from, to, allowLinkFallback);
-        if (outcome.Result == MoveResult.Moved || SameVolumeMove.Landed(from, to))
+        if (SameVolumeMove.Done(outcome, from, to))
         {
             return true;
         }

@@ -325,12 +325,13 @@ public class RecycleBinService(
             }
 
             // A share can report a failure for a rename that happened (an NFS retransmit).
-            if (outcome.Result != MoveResult.Moved && SameVolumeMove.Landed(from, to))
+            if (outcome.Result != MoveResult.Moved && SameVolumeMove.Done(outcome, from, to))
             {
                 return new MoveOutcome(MoveResult.Moved);
             }
 
-            if (outcome.Result != MoveResult.Failed || attempt >= UpgradeTrash.MoveBackoff.Length || !SameVolumeMove.Occupied(from))
+            // An indeterminate move left the target linked, so another try would only meet it as TargetExists.
+            if (outcome.Result != MoveResult.Failed || outcome.Indeterminate || attempt >= UpgradeTrash.MoveBackoff.Length || !SameVolumeMove.Occupied(from))
             {
                 return outcome;
             }
