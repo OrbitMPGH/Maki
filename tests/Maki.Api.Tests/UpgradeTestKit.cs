@@ -8,6 +8,7 @@ using Maki.Core.Entities;
 using Maki.Core.Kavita;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
+using Maki.Core.Storage;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -93,7 +94,7 @@ internal sealed class UpgradeWorld : IDisposable
             Sources.Resolver(Registry, Availability), NullLogger<DownloadQueueService>.Instance);
     }
 
-    public TestDb Db { get; } = new();
+    public TestDb Db { get; } = new TestDb().WithDistinctSeriesIds();
     public AppPaths Paths { get; }
     public FakeAppSettings Settings { get; } = new();
     public string Root { get; }
@@ -240,7 +241,17 @@ internal sealed class UpgradeWorld : IDisposable
             Db.ScopeFactory(), NullLogger<KavitaScanService>.Instance),
         Queue, Inbox, stats ?? new StatsEventService(db), Notifications, batches,
         Availability, Archives, new NamingService(Settings), TestQuality.Create(Registry), new TestLocalizer(),
-        new TestUserLocaleResolver(), Settings, NullLogger<ChapterDownloadProcessor>.Instance);
+        new TestUserLocaleResolver(), Settings, NullLogger<ChapterDownloadProcessor>.Instance)
+    {
+        Hardlink = Hardlink, MoveOver = MoveOver, FreeSpace = FreeSpace
+    };
+
+    /// <summary>What the processor's upgrade swap links, renames over and reads free space with.</summary>
+    public Func<string, string, bool> Hardlink { get; set; } = FileLinker.TryHardlink;
+
+    public Action<string, string> MoveOver { get; set; } = UpgradeTrash.ReplaceFile;
+
+    public Func<string, long?> FreeSpace { get; set; } = DiskSpace.AvailableFor;
 
     /// <summary>An upgrade row for the chapter's file from "official", as the scan would queue it.</summary>
     public int QueueUpgrade(int chapterId, int fileId, string sourceChapterId = "o1", bool requested = false)
@@ -286,9 +297,12 @@ internal sealed class UpgradeWorld : IDisposable
         return item.Id;
     }
 
-    public async Task<DownloadOutcome> ProcessAsync(int itemId, StatsEventService? stats = null)
+    public async Task<DownloadOutcome> ProcessAsync(
+        int itemId, StatsEventService? stats = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor = null)
     {
-        using var db = Db.NewContext();
+        using var db = interceptor is null
+            ? Db.NewContext()
+            : new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(Db.Options).AddInterceptors(interceptor).Options);
         using var batches = Batches();
         return await Processor(db, batches, stats).ProcessAsync(itemId, CancellationToken.None);
     }

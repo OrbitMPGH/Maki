@@ -9128,6 +9128,10 @@ msgstr "nie można odczytać, archiwum jest uszkodzone lub obcięte"
 msgid "Could not build a plan for this series."
 msgstr "Nie udało się utworzyć planu dla tej serii."
 
+#: src/api/scrobbleOAuth.ts
+msgid "Could not connect the tracker"
+msgstr ""
+
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
 msgid "Could not copy"
@@ -9346,6 +9350,7 @@ msgstr "Nie udało się wczytać tej sekcji"
 
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Couldn't load this section"
@@ -24227,6 +24232,7 @@ msgstr "Ponowne próby"
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
@@ -24262,6 +24268,7 @@ msgstr "Ponów nieudane"
 msgid "Retry failed downloads"
 msgstr "Ponów nieudane pobrania"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -25349,6 +25356,7 @@ msgid "Scroll webtoon chapters"
 msgstr "Przewijaj rozdziały webtoonów"
 
 #: src/components/CommandPalette.tsx
+#: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
@@ -28200,6 +28208,10 @@ msgstr "To źródło jest teraz ograniczone limitem zapytań"
 msgid "That source's tier isn't allowed by the profile"
 msgstr "Poziom tego źródła nie jest dozwolony przez profil"
 
+#: src/api/scrobbleOAuth.ts
+msgid "That tracker is not supported"
+msgstr ""
+
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy
 msgid "That's the end of a volume. How is it so far?"
@@ -29059,6 +29071,18 @@ msgstr "Torrent nie zrobił postępu w obrębie limitu zastoju"
 msgid "The torrent never appeared in the download client"
 msgstr "Torrent nigdy nie pojawił się w kliencie pobierania"
 
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in expired. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "The trashed copy is gone"
@@ -29241,6 +29265,10 @@ msgstr "Tego rozdziału nie ma zapisanego na tym urządzeniu."
 #, fuzzy
 msgid "This chapter was added or upgraded too recently"
 msgstr "Ten rozdział został dodany lub ulepszony zbyt niedawno"
+
+#: src/api/scrobbleOAuth.ts
+msgid "This connection was started from another account. Sign in as that account and connect again."
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy

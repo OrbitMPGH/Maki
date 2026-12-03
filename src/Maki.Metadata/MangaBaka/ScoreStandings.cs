@@ -1,4 +1,5 @@
 using System.Globalization;
+using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
 
 namespace Maki.Metadata.MangaBaka;
@@ -53,6 +54,8 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     private readonly SemaphoreSlim _lock = new(1, 1);
     private Snapshot? _snapshot;
 
+    internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
+
     public virtual async Task<ScoreStanding?> GetAsync(string? type, double? rating, CancellationToken ct = default)
     {
         if (rating is not double score)
@@ -76,8 +79,12 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return new ScoreStanding(group, sorted.Length, 100.0 * below / sorted.Length, snapshot.Histograms[group]);
     }
 
-    /// <summary>Builds the snapshot ahead of the first detail card; a no-op while it is current.</summary>
-    public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct);
+    /// <summary>
+    /// Builds the snapshot ahead of the first detail card; a no-op while it is current. A build here
+    /// drops the dump from the page cache afterwards, since no search is reading it at startup or
+    /// after an install; an on-demand build keeps the pages a search session is using.
+    /// </summary>
+    public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct, dropAfterBuild: true);
 
     public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default)
     {
@@ -96,7 +103,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return new ScoreShares(sorted.Length, shares);
     }
 
-    private async Task<Snapshot?> LoadAsync(CancellationToken ct)
+    private async Task<Snapshot?> LoadAsync(CancellationToken ct, bool dropAfterBuild = false)
     {
         var info = new FileInfo(options.DatabasePath);
         if (!info.Exists)
@@ -123,9 +130,19 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                 return raced;
             }
 
-            var built = await Task.Run(() => Build(info), ct);
-            _snapshot = built;
-            return built;
+            try
+            {
+                var built = await Task.Run(() => Build(info), ct);
+                _snapshot = built;
+                return built;
+            }
+            finally
+            {
+                if (dropAfterBuild)
+                {
+                    DropCache(options.DatabasePath);
+                }
+            }
         }
         finally
         {

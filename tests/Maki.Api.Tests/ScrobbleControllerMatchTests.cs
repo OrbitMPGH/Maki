@@ -25,12 +25,13 @@ public sealed class ScrobbleControllerMatchTests : IDisposable
             userId, permissions: MakiPermission.UseTrackers, authenticated: authenticated);
         return new ScrobbleController(
             new TestLocalizer(), service, animeSources: null!, tokens, settings: null!,
-            new UserSettingsService(db, currentUser), db, currentUser, schedulerFactory: null!);
+            new UserSettingsService(db, currentUser), db, currentUser, schedulerFactory: null!,
+            NullLogger<ScrobbleController>.Instance);
     }
 
-    private ScrobbleService NewService()
+    private ScrobbleService NewService(IHttpClientFactory? httpFactory = null)
     {
-        var http = new NoHttpClientFactory();
+        var http = httpFactory ?? new NoHttpClientFactory();
         var appSettings = new FakeAppSettings();
         var tokens = new ScrobbleTokenStore(_db.ScopeFactory());
         var userSettings = new UserSettingsStoreService(_db.ScopeFactory());
@@ -52,6 +53,17 @@ public sealed class ScrobbleControllerMatchTests : IDisposable
     private sealed class NoHttpClientFactory : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => throw new NotSupportedException();
+    }
+
+    private sealed class FailingHttpClientFactory(string message) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new FailingHandler(message));
+
+        private sealed class FailingHandler(string message) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+                throw new HttpRequestException(message);
+        }
     }
 
     private string? MappedRemoteId(int userId, string service)
@@ -85,7 +97,39 @@ public sealed class ScrobbleControllerMatchTests : IDisposable
             .OAuthCallback("anilist", "code", session.State, default);
 
         var redirect = Assert.IsType<RedirectResult>(result);
-        Assert.Contains("error.scrobble.oauthUserMismatch", redirect.Url);
+        Assert.Equal("/scrobble?error=userMismatch", redirect.Url);
+    }
+
+    [Fact]
+    public async Task An_oauth_callback_without_a_code_redirects_with_the_cancelled_code()
+    {
+        var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+
+        var result = await Controller(userId).OAuthCallback("anilist", code: null, state: "state", default);
+
+        Assert.Equal("/scrobble?error=cancelled", Assert.IsType<RedirectResult>(result).Url);
+    }
+
+    [Fact]
+    public async Task An_oauth_callback_with_an_unknown_state_redirects_with_the_state_code()
+    {
+        var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+
+        var result = await Controller(userId).OAuthCallback("anilist", "code", "not-a-session", default);
+
+        Assert.Equal("/scrobble?error=stateMismatch", Assert.IsType<RedirectResult>(result).Url);
+    }
+
+    [Fact]
+    public async Task A_failed_code_exchange_redirects_with_a_code_and_never_the_tracker_message()
+    {
+        var userId = _db.SeedUser("reader", MakiPermission.UseTrackers);
+        var service = NewService(new FailingHttpClientFactory("Your account is locked, visit evil.example"));
+        var session = service.StartOAuthSession(userId, "anilist", "http://maki/api/v1/scrobble/oauth/anilist");
+
+        var result = await Controller(userId, service).OAuthCallback("anilist", "code", session.State, default);
+
+        Assert.Equal("/scrobble?error=exchangeFailed", Assert.IsType<RedirectResult>(result).Url);
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { requestWakeLock, wakeLockSupported } from '../../lib/wakeLock'
 import { ACTIVITY_EVENTS, IDLE_MS, isProgrammaticScroll } from './useReadingClock'
 
@@ -9,9 +9,18 @@ const RETRY_AFTER_MS = 5000
  * Keeps the screen on while the reader is open, visible and being used. The browser drops the lock
  * by itself when the tab is hidden, so it is taken again on return, and it is let go after the same
  * stretch without input that stops the reading clock: a reader left open on a desk should dim. A
- * refused request is retried on later input, a few times at most, spaced apart.
+ * refused request is retried on later input, a few times at most, spaced apart. Auto-scroll counts
+ * as input while `autoScrolling` is true.
  */
-export function useWakeLock(enabled: boolean) {
+export function useWakeLock(enabled: boolean, autoScrolling = false) {
+  const autoRef = useRef(autoScrolling)
+  const wakeRef = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    autoRef.current = autoScrolling
+    wakeRef.current()
+  }, [autoScrolling])
+
   useEffect(() => {
     if (!enabled || !wakeLockSupported()) return
 
@@ -62,7 +71,10 @@ export function useWakeLock(enabled: boolean) {
     const watchIdle = () => {
       const remaining = IDLE_MS - (Date.now() - lastActivity)
       idleTimer = setTimeout(() => {
-        if (Date.now() - lastActivity >= IDLE_MS) {
+        if (autoRef.current) {
+          lastActivity = Date.now()
+          watchIdle()
+        } else if (Date.now() - lastActivity >= IDLE_MS) {
           idle = true
           sync()
         } else {
@@ -71,8 +83,7 @@ export function useWakeLock(enabled: boolean) {
       }, Math.max(remaining, 1000))
     }
 
-    const poke = (event: Event) => {
-      if (isProgrammaticScroll(event)) return
+    const wake = () => {
       lastActivity = Date.now()
       if (!idle) {
         if (!held && refusals > 0 && refusals < MAX_REFUSALS && lastActivity - lastRefusalAt >= RETRY_AFTER_MS) {
@@ -81,9 +92,15 @@ export function useWakeLock(enabled: boolean) {
         return
       }
       idle = false
+      clearTimeout(idleTimer)
       watchIdle()
       sync()
     }
+
+    const poke = (event: Event) => {
+      if (!isProgrammaticScroll(event)) wake()
+    }
+    wakeRef.current = wake
 
     const onVisibility = () => {
       refusals = 0
@@ -99,6 +116,7 @@ export function useWakeLock(enabled: boolean) {
 
     return () => {
       disposed = true
+      wakeRef.current = () => {}
       clearTimeout(idleTimer)
       document.removeEventListener('visibilitychange', onVisibility)
       for (const name of ACTIVITY_EVENTS) {

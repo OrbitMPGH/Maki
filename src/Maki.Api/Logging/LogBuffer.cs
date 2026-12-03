@@ -19,21 +19,30 @@ public sealed record LogEntry(
 /// <para>
 /// Process-wide rather than per logger, so the events written before <c>config.json</c> was read
 /// (the bootstrap logger) are still there after <see cref="MakiLogging.Configure"/> rebuilds the
-/// pipeline. Bounded in count and in exception length so a burst of failures cannot grow it.
+/// pipeline. Bounded in count, in each message's and exception's length, and in the text held in
+/// total, so a burst of failures or of huge messages cannot grow it. Over the total, the oldest
+/// entries lose their exception first and keep their message; if messages alone are still over it,
+/// the oldest entries go. The log files still hold all of it.
 /// </para>
 /// </summary>
-public sealed class LogBuffer : ILogEventSink
+public sealed class LogBuffer(int textBudget = LogBuffer.TextBudget) : ILogEventSink
 {
     public const int Capacity = 3000;
-    private const int MaxExceptionChars = 16_000;
+    internal const int MaxMessageChars = 4_000;
+    internal const int MaxExceptionChars = 16_000;
+    internal const int TextBudget = 1_500_000;
+    internal const char CutMarker = '…';
 
     private static readonly MessageTemplateTextFormatter MessageFormatter = new("{Message:lj}", CultureInfo.InvariantCulture);
 
-    private readonly LogEntry[] ring = new LogEntry[Capacity];
+    private readonly LogEntry?[] ring = new LogEntry?[Capacity];
     private readonly Lock gate = new();
     private long nextId = 1;
     private int start;
     private int count;
+    private long messageChars;
+    private long exceptionChars;
+    private long strippedThroughId;
 
     public static LogBuffer Shared { get; } = new();
 
@@ -44,24 +53,84 @@ public sealed class LogBuffer : ILogEventSink
         var component = logEvent.Properties.TryGetValue("Component", out var value) && value is ScalarValue { Value: string c }
             ? c
             : "Maki";
-        var exception = logEvent.Exception?.ToString();
-        if (exception is { Length: > MaxExceptionChars })
-        {
-            exception = exception[..MaxExceptionChars];
-        }
+        var message = Cut(writer.ToString(), MaxMessageChars);
+        var exception = logEvent.Exception is { } e ? Cut(e.ToString(), MaxExceptionChars) : null;
 
         lock (gate)
         {
-            var entry = new LogEntry(nextId++, logEvent.Timestamp, LevelCode(logEvent.Level), component, writer.ToString(), exception);
-            if (count < Capacity)
+            var entry = new LogEntry(nextId++, logEvent.Timestamp, LevelCode(logEvent.Level), component, message, exception);
+            if (count == Capacity)
             {
-                ring[(start + count) % Capacity] = entry;
-                count++;
+                DropOldest();
             }
-            else
+
+            ring[(start + count) % Capacity] = entry;
+            count++;
+            messageChars += message.Length;
+            exceptionChars += exception?.Length ?? 0;
+            StripOldestExceptions();
+            while (messageChars + exceptionChars > textBudget && count > 1)
             {
-                ring[start] = entry;
-                start = (start + 1) % Capacity;
+                DropOldest();
+            }
+        }
+    }
+
+    /// <summary>Text cut to <paramref name="max"/> characters, the last one a marker that it was cut.</summary>
+    internal static string Cut(string text, int max) =>
+        text.Length <= max ? text : string.Concat(text.AsSpan(0, max - 1), [CutMarker]);
+
+    private void DropOldest()
+    {
+        var oldest = ring[start]!;
+        messageChars -= oldest.Message.Length;
+        exceptionChars -= oldest.Exception?.Length ?? 0;
+        ring[start] = null;
+        start = (start + 1) % Capacity;
+        count--;
+    }
+
+    /// <summary>The exception text the buffer holds now, in characters.</summary>
+    internal long ExceptionChars
+    {
+        get
+        {
+            lock (gate)
+            {
+                return exceptionChars;
+            }
+        }
+    }
+
+    /// <summary>All the text the buffer holds now, messages and exceptions, in characters.</summary>
+    internal long TextChars
+    {
+        get
+        {
+            lock (gate)
+            {
+                return messageChars + exceptionChars;
+            }
+        }
+    }
+
+    private void StripOldestExceptions()
+    {
+        if (messageChars + exceptionChars <= textBudget)
+        {
+            return;
+        }
+
+        var firstId = ring[start]!.Id;
+        for (var i = (int)Math.Max(0, strippedThroughId - firstId + 1); i < count - 1 && messageChars + exceptionChars > textBudget; i++)
+        {
+            var index = (start + i) % Capacity;
+            var entry = ring[index]!;
+            strippedThroughId = entry.Id;
+            if (entry.Exception is { } text)
+            {
+                exceptionChars -= text.Length;
+                ring[index] = entry with { Exception = null };
             }
         }
     }
@@ -77,7 +146,7 @@ public sealed class LogBuffer : ILogEventSink
             var result = new List<LogEntry>();
             for (var i = 0; i < count; i++)
             {
-                var entry = ring[(start + i) % Capacity];
+                var entry = ring[(start + i) % Capacity]!;
                 if (entry.Id > afterId)
                 {
                     result.Add(entry);

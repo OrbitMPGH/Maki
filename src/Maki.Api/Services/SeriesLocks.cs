@@ -43,10 +43,11 @@ public static class SeriesLocks
     /// <summary>
     /// Queue items a worker is holding right now. Queued, resolving and parked items are not in it:
     /// nothing has claimed them, and they cascade away with their series or chapter. A torrent sits
-    /// in Downloading inside the client for as long as it takes, so only its import counts; an
-    /// unattended import never writes Importing, so it is read from the importer's own registry, as
-    /// long as the row has not been settled: a hung import must not block a delete once the user has
-    /// removed its row.
+    /// in Downloading inside the client for as long as it takes, so only its import counts. An
+    /// unattended import's row reads Importing only once it is claimed, right before the files move, so
+    /// from planning on it is also read from the importer's own registry, as long as the row has not
+    /// been settled: a hung import must not block a delete once the user has removed its row. A row left
+    /// reading Importing by a restart counts until the poll hands it back, first thing in its next tick.
     /// </summary>
     public static IQueryable<DownloadQueueItem> InFlight(IQueryable<DownloadQueueItem> queue)
     {

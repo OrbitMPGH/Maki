@@ -129,8 +129,9 @@ public record QueueHistoryEntryDto(IReadOnlyList<QueueItemDto> Items);
 public record QueueHistoryGroupsDto(
     IReadOnlyList<QueueHistoryEntryDto> Entries, int Total, int ItemTotal, int Page, int PageSize);
 
-/// <param name="Active">Items still working: everything not settled, failed or parked for an import decision.</param>
-public record QueueSummaryDto(int Active, int AwaitingImport, int Failed);
+/// <param name="Active">Items still working: everything not settled, failed, waiting out early access or parked for an import decision.</param>
+/// <param name="Waiting">Items waiting out early access: claimable again once their time comes, so the queue is not idle.</param>
+public record QueueSummaryDto(int Active, int AwaitingImport, int Failed, int Waiting);
 
 /// <summary>What to do with a download parked as <see cref="QueueStatus.AwaitingImport"/>.</summary>
 public enum ImportDecision

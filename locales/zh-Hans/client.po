@@ -9129,6 +9129,10 @@ msgstr "无法读取，压缩包已损坏或不完整"
 msgid "Could not build a plan for this series."
 msgstr "无法为此系列生成重新关联方案。"
 
+#: src/api/scrobbleOAuth.ts
+msgid "Could not connect the tracker"
+msgstr ""
+
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
 msgid "Could not copy"
@@ -9347,6 +9351,7 @@ msgstr "无法加载此横栏"
 
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Couldn't load this section"
@@ -24229,6 +24234,7 @@ msgstr "重试次数"
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
@@ -24264,6 +24270,7 @@ msgstr "重试失败项"
 msgid "Retry failed downloads"
 msgstr "重试失败的下载"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -25351,6 +25358,7 @@ msgid "Scroll webtoon chapters"
 msgstr "滚动条漫章节"
 
 #: src/components/CommandPalette.tsx
+#: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
@@ -28202,6 +28210,10 @@ msgstr "该来源目前受到速率限制"
 msgid "That source's tier isn't allowed by the profile"
 msgstr "该来源的层级不被此配置允许"
 
+#: src/api/scrobbleOAuth.ts
+msgid "That tracker is not supported"
+msgstr ""
+
 #: src/components/series/RatingCheckpointPrompt.tsx
 #, fuzzy
 msgid "That's the end of a volume. How is it so far?"
@@ -29061,6 +29073,18 @@ msgstr "种子在停滞时限内没有进展"
 msgid "The torrent never appeared in the download client"
 msgstr "种子从未出现在下载客户端中"
 
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in expired. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "The trashed copy is gone"
@@ -29243,6 +29267,10 @@ msgstr "此章节未保存在此设备上。"
 #, fuzzy
 msgid "This chapter was added or upgraded too recently"
 msgstr "此章节是最近才添加或升级的"
+
+#: src/api/scrobbleOAuth.ts
+msgid "This connection was started from another account. Sign in as that account and connect again."
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy

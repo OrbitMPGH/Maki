@@ -79,6 +79,7 @@ public class MangaBakaLocalStore(
     /// </summary>
     public bool DropScanCacheIfIdle(TimeSpan idleFor)
     {
+        ForgetRatingsIfIdle(idleFor);
         if (Volatile.Read(ref _openedSinceDrop) == 0 || (idleFor > TimeSpan.Zero && _lastOpened.Idle < idleFor))
         {
             return false;
@@ -1691,24 +1692,100 @@ public class MangaBakaLocalStore(
             return ratings;
         }
 
-        using var conn = Open();
-        foreach (var chunk in ids.Chunk(MaxInlineIds))
+        _ratingsUsed.Touch();
+        var stamp = DumpStamp();
+        var missing = new HashSet<long>();
+        lock (_ratingsLock)
         {
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = $"""
-                SELECT id, rating FROM series
-                WHERE id IN ({string.Join(",", chunk.Select(id => id.ToString(CultureInfo.InvariantCulture)))})
-                  AND rating IS NOT NULL
-                """;
-            cmd.CommandTimeout = 600;
-            using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
+            if (_ratingsStamp != stamp)
             {
-                ratings[reader.GetInt64(0)] = reader.GetDouble(1);
+                _ratings.Clear();
+                _ratingsStamp = stamp;
+            }
+
+            foreach (var id in ids)
+            {
+                if (!_ratings.TryGetValue(id, out var known))
+                {
+                    missing.Add(id);
+                }
+                else if (known is { } score)
+                {
+                    ratings[id] = score;
+                }
+            }
+        }
+
+        if (missing.Count == 0)
+        {
+            return ratings;
+        }
+
+        var read = missing.ToDictionary(id => id, _ => (double?)null);
+        using (var conn = Open())
+        {
+            var source = MangaBakaDumpService.BrowseSource(conn);
+            foreach (var chunk in missing.Chunk(MaxInlineIds))
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = $"""
+                    SELECT id, rating FROM {source}
+                    WHERE id IN ({string.Join(",", chunk.Select(id => id.ToString(CultureInfo.InvariantCulture)))})
+                      AND rating IS NOT NULL
+                    """;
+                cmd.CommandTimeout = 600;
+                using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    var (id, score) = (reader.GetInt64(0), reader.GetDouble(1));
+                    ratings[id] = score;
+                    read[id] = score;
+                }
+            }
+        }
+
+        lock (_ratingsLock)
+        {
+            if (_ratingsStamp == stamp)
+            {
+                if (_ratings.Count + read.Count > MaxCachedRatings)
+                {
+                    _ratings.Clear();
+                }
+
+                foreach (var (id, score) in read)
+                {
+                    _ratings[id] = score;
+                }
             }
         }
 
         return ratings;
+    }
+
+    /// <summary>
+    /// Scores <see cref="GetRatingsAsync"/> has looked up, null for an id the dump lacks or holds unscored,
+    /// for the dump file <see cref="_ratingsStamp"/> names. Only the ids asked about, never the whole dump.
+    /// </summary>
+    private readonly Dictionary<long, double?> _ratings = [];
+    private readonly Lock _ratingsLock = new();
+    private readonly IdleStamp _ratingsUsed = new();
+    private string? _ratingsStamp;
+    private const int MaxCachedRatings = 50_000;
+
+    private void ForgetRatingsIfIdle(TimeSpan idleFor)
+    {
+        if (idleFor > TimeSpan.Zero && _ratingsUsed.Idle < idleFor)
+        {
+            return;
+        }
+
+        lock (_ratingsLock)
+        {
+            _ratings.Clear();
+            _ratings.TrimExcess();
+            _ratingsStamp = null;
+        }
     }
 
     /// <summary>

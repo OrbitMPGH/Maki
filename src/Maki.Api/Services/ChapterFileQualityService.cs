@@ -75,8 +75,9 @@ public class ChapterFileQualityService(
     /// unknown format, so the backfill never retries the same bad file forever.
     /// </summary>
     /// <param name="sampleSize">Pages to decode; 0 reads every page.</param>
+    /// <param name="headerBuffer">A buffer a caller stamping many files reuses (see <see cref="ChapterFileMeasurer.MeasureArchive"/>).</param>
     public void Stamp(ChapterFile file, string absolutePath, SourceKind? sourceKind, string? group,
-        int sampleSize, CancellationToken ct)
+        int sampleSize, CancellationToken ct, byte[]? headerBuffer = null)
     {
         StampTierOnly(file, sourceKind, group);
 
@@ -89,7 +90,7 @@ public class ChapterFileQualityService(
         ChapterFileMeasurement measurement;
         try
         {
-            measurement = ChapterFileMeasurer.MeasureArchive(absolutePath, sampleSize, ct);
+            measurement = ChapterFileMeasurer.MeasureArchive(absolutePath, sampleSize, ct, headerBuffer);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

@@ -19,7 +19,7 @@ public record EaseOptions(string DatabasePath, string? StagingDirectory = null);
 /// <para>
 /// Mirrors <see cref="CoRead.CoReadCache"/> on purpose, because the file arrives the same way: a
 /// downloaded artifact replaced whole under a running process. That includes the idle unload, the
-/// swap under the load lock and the memory-mapped snapshot, which turns a ~1 s, 24 MB rebuild from
+/// swap under the load lock and the memory-mapped snapshot, which turns a ~1 s, 12 MB rebuild from
 /// SQLite into a near-instant reload whose pages live in the file rather than on the heap.
 /// </para>
 ///
@@ -41,7 +41,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// <summary>Moves on every swap or invalidation, so a recommendation pool built on the old table is not served.</summary>
     public int Generation => Volatile.Read(ref _generation);
 
-    private const ulong SnapshotMagic = 0x3145534145434B4D; // "MKCEASE1"
+    private const ulong SnapshotMagic = 0x3245534145434B4D; // "MKCEASE2"
 
     public string DatabasePath => options.DatabasePath;
 
@@ -238,7 +238,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
-            var table = EaseTable.Build(ReadWeights(conn), ReadGeneratedAt(conn));
+            var table = EaseTable.Build(ReadWeights(conn), ReadGeneratedAt(conn), CountWeights(conn));
             if (table.Count == 0)
             {
                 return null;
@@ -271,6 +271,15 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             yield return (reader.GetInt64(0), reader.GetInt64(1), reader.IsDBNull(2) ? 0 : reader.GetFloat(2));
         }
+    }
+
+    /// <summary>The row count, so the build sizes its arrays once instead of growing them.</summary>
+    private static int CountWeights(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM weight";
+        cmd.CommandTimeout = 120;
+        return (int)Math.Min(int.MaxValue, Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture));
     }
 
     private static DateTime? ReadGeneratedAt(SqliteConnection conn)

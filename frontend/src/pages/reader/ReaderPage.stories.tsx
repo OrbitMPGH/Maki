@@ -982,6 +982,43 @@ export const HandPickedLayoutStaysWithTheSeries: Story = {
   },
 }
 
+const offsetWrites: { pageIndex: number; pageOffset?: number }[] = []
+
+/** Pauses while scrolling down one tall page are not writes of their own; reaching the next page is. */
+export const ScrollingWithinATallPageWaitsToSave: Story = {
+  parameters: {
+    ...open(7790),
+    msw: [
+      withManifest({
+        ...chapters[3040],
+        chapterId: 7790,
+        prefs: { ...chapters[3040].prefs, fit: 'width', maxWidth: 900, pageGap: 0, adaptiveScroll: false },
+      }),
+      http.put(api('/reader/chapter/:id/progress'), async ({ request }) => {
+        offsetWrites.push((await request.json()) as { pageIndex: number; pageOffset?: number })
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ],
+  },
+  beforeEach: () => {
+    offsetWrites.length = 0
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const image = await canvas.findByRole('img', { name: 'Chapter 40 - page 1' })
+    await waitFor(() => expect(image).toHaveAttribute('data-loaded', 'true'))
+    const surface = canvasElement.querySelector<HTMLElement>('.reader-surface')!
+    await waitFor(() => expect(image.getBoundingClientRect().height).toBeGreaterThan(surface.clientHeight * 1.3))
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 2400))
+    surface.scrollTop = 150
+    await pause()
+    surface.scrollTop = 300
+    await pause()
+    await expect(offsetWrites).toHaveLength(0)
+    surface.scrollTop += image.getBoundingClientRect().height
+    await waitFor(() => expect(offsetWrites.some((write) => write.pageIndex === 1)).toBe(true), { timeout: 3000 })
+  },
+}
+
 const progressWrites: { pageIndex: number; completed?: boolean }[] = []
 
 /** The first half of a wide last page is not the end: the chapter completes on the second half. */

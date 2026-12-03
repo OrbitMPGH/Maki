@@ -1163,6 +1163,10 @@ msgid "error.push.noSubscription"
 msgstr "No device has push notifications turned on for this account"
 
 #: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr "This download is being imported. Try again once the import finishes."
+
+#: src/Maki.Api/Controllers/QueueController.cs
 msgid "error.queue.noChapterToResolve"
 msgstr "Item has no chapter to resolve"
 
@@ -1583,20 +1587,6 @@ msgstr "expected a numeric id or a series URL for that service"
 msgid "error.scrobble.malNotConfigured"
 msgstr "Set the MyAnimeList client id/secret in Settings first"
 
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-msgid "error.scrobble.oauthCancelled"
-msgstr "OAuth was cancelled or returned no code"
-
-#. Original English used an em dash ("... expired — retry the connection"); replaced with a comma per house style.
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-msgid "error.scrobble.oauthStateMismatch"
-msgstr "OAuth state mismatch or session expired, retry the connection"
-
-#. The OAuth callback reached a browser signed in to a different Maki account (or none) than the one that started the connection.
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-msgid "error.scrobble.oauthUserMismatch"
-msgstr "This connection was started from another account. Sign in as that account and connect again"
-
 #. Reused for every "no such tracker/service name" case on the scrobble endpoints (Match, SetPreferences, StartRatingImport, AuthStart, the OAuth callback, Disconnect).
 #: src/Maki.Api/Controllers/ScrobbleController.cs
 msgid "error.scrobble.unknownService"
@@ -1774,6 +1764,7 @@ msgid "error.series.rootFolderNotFound"
 msgstr "Root folder not found"
 
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 msgid "error.series.rootUnavailable"
 msgstr "The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan."
 
@@ -3353,6 +3344,35 @@ msgid "inbox.upgrade.restoreFailed.body"
 msgstr ""
 "{series}: chapter {chapter} could not be replaced or put back. The original file is at {trashPath}"
 
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.title"
+msgstr "Upgrade left a chapter without its file"
+
+#. Admins only. The original file could not be put back, and its copy in the trash is gone too.
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.body"
+msgstr "{series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash"
+
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.title"
+msgstr "Page conversion left a file changed"
+
+#. Admins only. {file} and {trashPath} are paths inside the root folder, shown as they are. The original
+#. file is still in the trash and has to be moved back by hand. The file is not converted again until then.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.body"
+msgstr "{series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}"
+
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.title"
+msgstr "Page conversion left a file changed"
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. The original could not be put back,
+#. and its copy in the trash is gone too.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.body"
+msgstr "{series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash"
+
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.upgrade.batch.title"
 msgstr "Chapters upgraded"
@@ -4161,6 +4181,11 @@ msgstr "Could not match this series: {detail}"
 #: src/Maki.Api/Services/ScrobbleService.cs
 msgid "scrobble.error.backedOff"
 msgstr "{service} is rate limiting or blocking requests, so syncing to it is paused."
+
+#. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.error.remoteGone"
+msgstr "{service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry."
 
 #. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #: src/Maki.Api/Services/ScrobbleService.cs

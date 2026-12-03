@@ -44,7 +44,8 @@ public class RecycleBinTests : IDisposable
 
     private sealed class ScriptedMover(Func<string, string, MoveOutcome?> script) : RecycleBinMover
     {
-        public override MoveOutcome Move(string source, string target) => script(source, target) ?? base.Move(source, target);
+        public override MoveOutcome Move(string source, string target, bool allowLinkFallback) =>
+            script(source, target) ?? base.Move(source, target, allowLinkFallback);
     }
 
     private static RecycleBinMover CrossVolume() => new ScriptedMover((_, _) => new MoveOutcome(MoveResult.CrossVolume));
@@ -142,6 +143,40 @@ public class RecycleBinTests : IDisposable
 
     private static string? Code(IActionResult result) =>
         (result as ObjectResult)?.Value?.GetType().GetProperty("code")?.GetValue(((ObjectResult)result).Value) as string;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Moves_link_then_unlink_only_where_the_roots_tmp_probe_says_hardlinks_hold_up(bool holdUp)
+    {
+        var s = Seed();
+        if (!holdUp)
+        {
+            // A file where .maki should be: the probe cannot make its scratch folder and says no.
+            File.WriteAllText(Path.Combine(_root, ".maki"), "");
+        }
+
+        var fallbacks = new List<(string Source, bool Allowed)>();
+        var mover = new RecordingMover(fallbacks);
+        using (var db = _db.NewContext())
+        {
+            Assert.IsType<OkObjectResult>(await Chapters(db).DeleteFiles([s.ChapterId], Deletion(db, mover), default));
+        }
+
+        Assert.False(File.Exists(s.Absolute));
+        Assert.Contains((s.Absolute, holdUp), fallbacks);
+        Assert.All(fallbacks, f => Assert.Equal(holdUp, f.Allowed));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, "Berserk")));
+    }
+
+    private sealed class RecordingMover(List<(string Source, bool Allowed)> calls) : RecycleBinMover
+    {
+        public override MoveOutcome Move(string source, string target, bool allowLinkFallback)
+        {
+            calls.Add((source, allowLinkFallback));
+            return base.Move(source, target, allowLinkFallback);
+        }
+    }
 
     [Fact]
     public async Task Delete_file_moves_the_file_into_the_bin_and_records_it()
@@ -610,6 +645,33 @@ public class RecycleBinTests : IDisposable
         using var check = _db.NewContext();
         Assert.True(File.Exists(BinFile(Assert.Single(check.RecycleBin))));
         Assert.Empty(check.ChapterFiles);
+    }
+
+    [Fact]
+    public async Task A_move_that_could_not_tell_whether_the_source_went_is_not_counted_as_binned()
+    {
+        var s = Seed();
+        var mover = new ScriptedMover((source, target) =>
+        {
+            if (Path.GetFileName(source).StartsWith(".maki-bin-probe", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            // The link was made and the outage that failed the unlink also hides the source from a second look.
+            File.Move(source, target);
+            return new MoveOutcome(MoveResult.Failed, new IOException("lstat failed with errno 5"), Indeterminate: true);
+        });
+
+        using (var db = _db.NewContext())
+        {
+            var result = Assert.IsType<OkObjectResult>(await Chapters(db).DeleteFiles([s.ChapterId], Deletion(db, mover), default));
+            Assert.Equal(0, Assert.IsType<ChapterFileDeletion.Result>(result.Value).Deleted);
+        }
+
+        using var check = _db.NewContext();
+        Assert.Empty(check.RecycleBin);
+        Assert.Single(check.ChapterFiles);
     }
 
     [Fact]

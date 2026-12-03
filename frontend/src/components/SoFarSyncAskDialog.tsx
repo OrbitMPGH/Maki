@@ -28,6 +28,8 @@ export function SoFarSyncAskDialog() {
     <Modal
       opened={ask != null}
       onClose={() => closeSoFarSyncAsk(false)}
+      // Asked after a score saved at the end of a chapter too, where the reader sits above Mantine's modals.
+      zIndex="var(--reader-overlay-z-index)"
       title={
         <ModalHeading
           title={t`Send "so far" scores to ${trackers} too?`}

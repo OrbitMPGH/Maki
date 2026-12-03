@@ -43,6 +43,9 @@ public enum InboxEventType
     FollowedCreatorRelease = 17,
 
     ChapterUpgraded = 18,
+
+    /// <summary>An upgrade's overwrite failed and left the library file changed, and the original could not be
+    /// put back from the trash, where it is kept (<see cref="InboxEventTypes.UpgradeRestoreFailedKey"/>).</summary>
     UpgradeRestoreFailed = 19,
     TorrentProposalPending = 20,
     VolumeUpgraded = 21,
@@ -75,6 +78,9 @@ public enum InboxEventType
 /// </summary>
 public static class InboxEventTypes
 {
+    /// <summary>The message key <see cref="InboxEventType.UpgradeRestoreFailed"/> rows are raised with.</summary>
+    public const string UpgradeRestoreFailedKey = "inbox.upgrade.restoreFailed";
+
     public static readonly InboxEventType[] All = Enum.GetValues<InboxEventType>()
         .Where(t => t != InboxEventType.Unknown)
         .ToArray();

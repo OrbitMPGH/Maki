@@ -965,6 +965,21 @@ public class TorrentUpgradeServiceTests : IDisposable
     }
 
     [Fact]
+    public void Expired_volume_maps_are_swept_and_fresh_ones_kept()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var stale = ("sweep-test", Guid.NewGuid().ToString("N"));
+        var fresh = ("sweep-test", Guid.NewGuid().ToString("N"));
+        TorrentUpgradeService.VolumeMaps[stale] = (now - TimeSpan.FromHours(13), new Dictionary<decimal, int>());
+        TorrentUpgradeService.VolumeMaps[fresh] = (now - TimeSpan.FromHours(1), new Dictionary<decimal, int>());
+
+        Assert.True(TorrentUpgradeService.DropExpiredVolumeMaps(now) >= 1);
+
+        Assert.False(TorrentUpgradeService.VolumeMaps.ContainsKey(stale));
+        Assert.True(TorrentUpgradeService.VolumeMaps.TryRemove(fresh, out _));
+    }
+
+    [Fact]
     public async Task The_sweep_approves_a_bounded_number_per_run()
     {
         Chapter(1, 1);

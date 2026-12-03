@@ -47,12 +47,13 @@ public static class EaseScorer
                     continue;
                 }
 
-                if (seeds.Contains(targets[i]))
+                var target = targets[i];
+                if (seeds.Contains(target))
                 {
                     continue;
                 }
 
-                scores[targets[i]] = scores.GetValueOrDefault(targets[i]) + (seedWeight * weights[i]);
+                scores[target] = scores.GetValueOrDefault(target) + (seedWeight * weights[i]);
             }
         }
 

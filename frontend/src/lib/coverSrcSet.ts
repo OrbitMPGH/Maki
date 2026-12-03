@@ -9,3 +9,6 @@ export function coverSrcSet(url: string): string | undefined {
 }
 
 export const COVER_CARD_SIZES = '180px'
+
+/** Home's rails: `.discover-rail-item` is 150 px (132 px in the Continue tray), up to 188 px on a phone. */
+export const RAIL_CARD_SIZES = '(max-width: 47.9375em) 188px, 150px'

@@ -7431,6 +7431,10 @@ msgstr "could not be read, the archive is corrupt or truncated"
 msgid "Could not build a plan for this series."
 msgstr "Could not build a plan for this series."
 
+#: src/api/scrobbleOAuth.ts
+msgid "Could not connect the tracker"
+msgstr "Could not connect the tracker"
+
 #: src/components/settings/LogViewerModal.tsx
 msgid "Could not copy"
 msgstr "Could not copy"
@@ -7607,6 +7611,7 @@ msgstr "Couldn't load this rail"
 
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 msgid "Couldn't load this section"
 msgstr "Couldn't load this section"
@@ -19714,6 +19719,7 @@ msgstr "Retries"
 #: src/components/releases/UpcomingView.tsx
 #: src/components/SectionErrorBoundary.tsx
 #: src/components/settings/CreditGroupsModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/RecycleBinModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/CreatorPage.tsx
@@ -19744,6 +19750,7 @@ msgstr "Retry failed"
 msgid "Retry failed downloads"
 msgstr "Retry failed downloads"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/RequestsPage.tsx
@@ -20634,6 +20641,7 @@ msgid "Scroll webtoon chapters"
 msgstr "Scroll webtoon chapters"
 
 #: src/components/CommandPalette.tsx
+#: src/components/CommandPaletteTrigger.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
@@ -22955,6 +22963,10 @@ msgstr "That source is rate-limited right now"
 msgid "That source's tier isn't allowed by the profile"
 msgstr "That source's tier isn't allowed by the profile"
 
+#: src/api/scrobbleOAuth.ts
+msgid "That tracker is not supported"
+msgstr "That tracker is not supported"
+
 #: src/components/series/RatingCheckpointPrompt.tsx
 msgid "That's the end of a volume. How is it so far?"
 msgstr "That's the end of a volume. How is it so far?"
@@ -23645,6 +23657,18 @@ msgstr "The torrent made no progress within the stall limit"
 msgid "The torrent never appeared in the download client"
 msgstr "The torrent never appeared in the download client"
 
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr "The tracker did not accept the sign-in. Connect again."
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in expired. Connect again."
+msgstr "The tracker sign-in expired. Connect again."
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr "The tracker sign-in was cancelled or returned no code"
+
 #: src/pages/ActivityPage.tsx
 msgid "The trashed copy is gone"
 msgstr "The trashed copy is gone"
@@ -23791,6 +23815,10 @@ msgstr "This chapter isn't saved on this device."
 #: src/api/upgrades.ts
 msgid "This chapter was added or upgraded too recently"
 msgstr "This chapter was added or upgraded too recently"
+
+#: src/api/scrobbleOAuth.ts
+msgid "This connection was started from another account. Sign in as that account and connect again."
+msgstr "This connection was started from another account. Sign in as that account and connect again."
 
 #: src/components/series/SeriesActionsMenu.tsx
 msgid "This device"

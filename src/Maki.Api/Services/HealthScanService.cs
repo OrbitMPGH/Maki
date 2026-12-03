@@ -31,6 +31,23 @@ public class HealthScanService(MakiDbContext db)
             stored?.Pages ?? [], stored?.Problems ?? [], stored?.Verified ?? false);
     }
 
+    /// <summary>
+    /// Full paths of every tracked file, per root, for "does another root claim this file?" (nested
+    /// roots). Stored paths are keyed by <see cref="LibraryPaths.ComparisonKey"/>: a row written under
+    /// Docker holds "/" where a Windows scan builds "\", and the two are one file.
+    /// </summary>
+    private async Task<Dictionary<int, HashSet<string>>> TrackedFullPathsAsync(
+        Dictionary<int, string> rootPathById, IEqualityComparer<string> comparer, CancellationToken ct)
+    {
+        var trackedLocations = await db.ChapterFiles.Join(db.Series, f => f.SeriesId, s => s.Id, (f, s) => new { s.RootFolderId, f.RelativePath }).ToListAsync(ct);
+        return trackedLocations
+            .Where(t => rootPathById.ContainsKey(t.RootFolderId))
+            .GroupBy(t => t.RootFolderId)
+            .ToDictionary(g => g.Key, g => g
+                .Select(t => Path.GetFullPath(Path.Combine(rootPathById[g.Key], LibraryPaths.ComparisonKey(t.RelativePath))))
+                .ToHashSet(comparer));
+    }
+
     public async Task RunAsync(HealthScan scan, CancellationToken ct, int workers = 0)
     {
         scan.Status = "running";
@@ -40,17 +57,15 @@ public class HealthScanService(MakiDbContext db)
         var selected = JsonSerializer.Deserialize<int[]>(scan.FileIdsJson) ?? [];
         var roots = await db.RootFolders.OrderBy(r => r.Id).ToListAsync(ct);
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        var trackedLocations = await db.ChapterFiles.Join(db.Series, f => f.SeriesId, s => s.Id, (f, s) => new { s.RootFolderId, f.RelativePath }).ToListAsync(ct);
-        // Full paths of every tracked file, per root, for "does another root claim this file?"
-        // (nested roots). Stored paths are keyed by LibraryPaths.ComparisonKey throughout: a row
-        // written under Docker holds "/" where a Windows scan builds "\", and the two are one file.
         var rootPathById = roots.ToDictionary(r => r.Id, r => r.Path);
-        var trackedFullPaths = trackedLocations
-            .Where(t => rootPathById.ContainsKey(t.RootFolderId))
-            .GroupBy(t => t.RootFolderId)
-            .ToDictionary(g => g.Key, g => g
-                .Select(t => Path.GetFullPath(Path.Combine(rootPathById[g.Key], LibraryPaths.ComparisonKey(t.RelativePath))))
-                .ToHashSet(seen.Comparer));
+        // Built on first use: only a path no record of this root names asks it, and a series scan
+        // rarely has one, so it does not read every tracked path in the library for nothing.
+        Dictionary<int, HashSet<string>>? trackedFullPaths = null;
+        // A series lives in one root, so a series scan visits only that one. An unrelated root that
+        // is offline says nothing about this series and must not mark its scan partial.
+        var seriesRootId = scan.SeriesId == null
+            ? null
+            : await db.Series.Where(s => s.Id == scan.SeriesId).Select(s => (int?)s.RootFolderId).FirstOrDefaultAsync(ct);
         var files = new List<HealthFile>();
         var retired = new List<int>();
         // Rows of a deleted root are never enumerated below, and left live their hashes read as duplicates.
@@ -59,6 +74,7 @@ public class HealthScanService(MakiDbContext db)
         foreach (var root in roots)
         {
             if (scan.RootFolderId != null && root.Id != scan.RootFolderId) continue;
+            if (seriesRootId != null && root.Id != seriesRootId) continue;
             try
             {
                 HealthPaths.Resolve(root.Path, ".maki-health-check");
@@ -106,6 +122,7 @@ public class HealthScanService(MakiDbContext db)
                 if (scan.SeriesId == null && selected.Length == 0)
                     foreach (var path in HealthPaths.Archives(root.Path))
                     {
+                        ct.ThrowIfCancellationRequested();
                         var key = LibraryPaths.ComparisonKey(Path.GetRelativePath(root.Path, path));
                         paths.Add(key);
                         enumerated.Add(key);
@@ -125,7 +142,11 @@ public class HealthScanService(MakiDbContext db)
                             if (!row.Removed) { row.Removed = true; retired.Add(row.Id); }
                         continue;
                     }
-                    if (trackedFile == null && trackedFullPaths.Any(t => t.Key != root.Id && t.Value.Contains(absolute))) continue;
+                    if (trackedFile == null)
+                    {
+                        trackedFullPaths ??= await TrackedFullPathsAsync(rootPathById, seen.Comparer, ct);
+                        if (trackedFullPaths.Any(t => t.Key != root.Id && t.Value.Contains(absolute))) continue;
+                    }
                     if (!seen.Add(absolute)) continue;
                     var sameFile = knownByKey.GetValueOrDefault(key);
                     var file = sameFile?[0];

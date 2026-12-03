@@ -480,11 +480,9 @@ try
         {
             client.BaseAddress = new Uri("https://api.mangadex.org/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/Maki)");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("mangadex")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaDexLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(mangaDexLimiter, TimeSpan.FromSeconds(30));
 
     // Page and image clients fetch URLs the scraped site chose, so they may only reach public
     // addresses (SSRF). Never give this handler to FlareSolverr, Kavita, the download client or the indexer.
@@ -530,11 +528,9 @@ try
             {
                 client.BaseAddress = new Uri(baseUrl);
                 client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-                client.Timeout = TimeSpan.FromSeconds(30);
             })
             .ForSource(source)
-            .AddHttpMessageHandler(() => new RateLimitingHandler(limiter))
-            .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+            .RateLimited(limiter, TimeSpan.FromSeconds(30));
     }
 
     // MangaDenizi fetches its scrambled page images through this client (absolute URLs, so no
@@ -543,12 +539,10 @@ try
     builder.Services.AddHttpClient(MangaDeniziSource.ImageHttpClientName, client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("mangadenizi", PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaDeniziImageLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(mangaDeniziImageLimiter, TimeSpan.FromSeconds(30));
 
     // GigaViewer page images: fetched and descrambled one at a time inside GetPagesAsync
     // (Data hatch), so a slightly higher rate than the 1 req/s HTML clients is fine. One client per
@@ -559,12 +553,10 @@ try
         builder.Services.AddHttpClient(GigaViewerSource.ImageClientNameFor(site), client =>
             {
                 client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-                client.Timeout = TimeSpan.FromSeconds(30);
             })
             .ForSource(site.Name, PublicAddressGuard.CreateManualRedirectHandler)
             .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-            .AddHttpMessageHandler(() => new RateLimitingHandler(gigaViewerImageLimiter))
-            .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+            .RateLimited(gigaViewerImageLimiter, TimeSpan.FromSeconds(30));
     }
 
     // Shinigami: the website (numbered subdomain) is Cloudflare-challenged, but its JSON API
@@ -579,11 +571,9 @@ try
             client.BaseAddress = new Uri($"{shinigamiApiUrl}/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("shinigami")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(shinigamiLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(shinigamiLimiter, TimeSpan.FromSeconds(30));
 
     var topManhuaLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
     builder.Services.AddHttpClient(TopManhuaSource.HttpClientName, client =>
@@ -591,11 +581,9 @@ try
         client.BaseAddress = new Uri("https://www.topmanhua.fan/");
         client.DefaultRequestHeaders.Referrer = new Uri("https://www.topmanhua.fan/");
         client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-        client.Timeout = TimeSpan.FromSeconds(30);
     })
     .ForSource("topmanhua")
-    .AddHttpMessageHandler(() => new RateLimitingHandler(topManhuaLimiter))
-    .AddHttpMessageHandler(() =>  new RateLimitDetectingHandler());
+    .RateLimited(topManhuaLimiter, TimeSpan.FromSeconds(30));
 
     // WEBTOON — plain HTML. Episode lists page 10 at a time with no bulk endpoint, so a
     // long series is dozens of requests; 2/s keeps a full chapter sync tolerable. The
@@ -609,11 +597,9 @@ try
             client.DefaultRequestHeaders.Referrer = new Uri("https://www.webtoons.com/");
             client.DefaultRequestHeaders.TryAddWithoutValidation(
                 "Cookie", "needGDPR=false; needCCPA=false; needCOPPA=false; ageGatePass=true");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("webtoons")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(webtoonsLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(webtoonsLimiter, TimeSpan.FromSeconds(30));
 
     // TCB Scans — plain HTML, English-only; wants a Referer on every request.
     // The domain rotates on DMCA takedowns, so MAKI_SOURCE_TCBSCANS_BASEURL overrides it.
@@ -624,11 +610,9 @@ try
             client.BaseAddress = new Uri(tcbBaseUrl);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.Referrer = new Uri(tcbBaseUrl);
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("tcbscans")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(tcbLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(tcbLimiter, TimeSpan.FromSeconds(30));
 
     // Asura Scans — JSON API; the API checks Origin/Referer against the site.
     var asuraLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
@@ -638,11 +622,9 @@ try
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://asurascans.com");
             client.DefaultRequestHeaders.Referrer = new Uri("https://asurascans.com/");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("asura")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(asuraLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(asuraLimiter, TimeSpan.FromSeconds(30));
 
     // MangaTaro: WordPress with its own JSON endpoints; they answer XHR-style requests from the site.
     var mangaTaroLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
@@ -653,11 +635,9 @@ try
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangataro.org");
             client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
             client.DefaultRequestHeaders.Referrer = new Uri("https://mangataro.org/");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("mangataro")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaTaroLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(mangaTaroLimiter, TimeSpan.FromSeconds(30));
 
     // Voyce.me: official webcomics over a public Hasura GraphQL endpoint (POST only).
     var voyceMeLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
@@ -667,11 +647,9 @@ try
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://www.voyce.me");
             client.DefaultRequestHeaders.Referrer = new Uri("https://www.voyce.me/");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("voyceme")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(voyceMeLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(voyceMeLimiter, TimeSpan.FromSeconds(30));
 
     // Tapas: HTML pages plus a JSON episodes endpoint. The birth date cookies pass the age gate
     // on mature episodes, as Webtoons' ageGatePass does. Redirects are followed by the guard hop by
@@ -684,13 +662,11 @@ try
             client.DefaultRequestHeaders.Referrer = new Uri("https://tapas.io/");
             client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "birthDate=1990-01-01; adjustedBirthDate=1990-01-01");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("tapas", PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
         .AddHttpMessageHandler(() => new SameSiteRedirectHandler())
-        .AddHttpMessageHandler(() => new RateLimitingHandler(tapasLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(tapasLimiter, TimeSpan.FromSeconds(30));
 
     // Sen Manga — Japanese raw scans; a client-rendered SPA whose own JSON API is called directly.
     var senMangaLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
@@ -699,11 +675,9 @@ try
             client.BaseAddress = new Uri("https://raw.senmanga.com/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.Referrer = new Uri("https://raw.senmanga.com/");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("senmanga")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(senMangaLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(senMangaLimiter, TimeSpan.FromSeconds(30));
 
     // Baozi Manhua — Simplified Chinese manhua, plain SSR/AMP HTML, no Cloudflare.
     var baoziLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
@@ -712,11 +686,9 @@ try
             client.BaseAddress = new Uri("https://cn.baozimh.com/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.Referrer = new Uri("https://cn.baozimh.com/");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("baozimanhua")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(baoziLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(baoziLimiter, TimeSpan.FromSeconds(30));
 
     // Manga Livre, Brazilian Portuguese, WordPress/Madara search with a customised chapter markup, no Cloudflare.
     var mangaLivreLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
@@ -725,11 +697,9 @@ try
             client.BaseAddress = new Uri("https://mangalivre.to/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.Referrer = new Uri("https://mangalivre.to/");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("mangalivre")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaLivreLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(mangaLivreLimiter, TimeSpan.FromSeconds(30));
 
     // Naver Webtoon — official Korean platform, plain JSON API for search/detail/chapters,
     // plain HTML for pages. The chapter list pages 20 at a time, so a long-running title costs
@@ -739,11 +709,9 @@ try
         {
             client.BaseAddress = new Uri("https://comic.naver.com/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("naverwebtoon")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(naverWebtoonLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(naverWebtoonLimiter, TimeSpan.FromSeconds(30));
 
     // Atsumaru — JSON API behind the site's own origin (/api), no challenge to solve. Its
     // search index is Typesense and answers straight from this client too.
@@ -753,11 +721,9 @@ try
             client.BaseAddress = new Uri("https://atsu.moe/api/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
             client.DefaultRequestHeaders.Referrer = new Uri("https://atsu.moe/");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("atsumaru")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(atsumaruLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(atsumaruLimiter, TimeSpan.FromSeconds(30));
 
     // MANGA Plus — the protobuf API the site's own SPA calls (?format=json now 403s at the
     // edge). Without a SESSION-TOKEN header it answers 200 with an "Account Banned" popup; the
@@ -772,11 +738,9 @@ try
             client.DefaultRequestHeaders.TryAddWithoutValidation("SESSION-TOKEN", mangaPlusToken);
             client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangaplus.shueisha.co.jp");
             client.DefaultRequestHeaders.Referrer = new Uri("https://mangaplus.shueisha.co.jp/");
-            client.Timeout = TimeSpan.FromSeconds(60);
         })
         .ForSource("mangaplus")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaPlusLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(mangaPlusLimiter, TimeSpan.FromSeconds(60));
 
     // MangaLib (LibGroup): JSON API behind DDoS-Guard, not Cloudflare; answers a plain client
     // 200 as long as every request carries a mangalib Referer (403 without it). The API host
@@ -790,11 +754,9 @@ try
             client.DefaultRequestHeaders.Referrer = new Uri("https://mangalib.me/");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Site-Id", "1");
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("mangalib")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaLibLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(mangaLibLimiter, TimeSpan.FromSeconds(30));
 
     // Manhuagui — Simplified Chinese manhua/manga aggregator, plain HTTP, no Cloudflare. Bans IPs
     // on bulk reads, hence a standalone, stricter-than-usual limiter (1 req/2s) rather than a slot
@@ -812,11 +774,9 @@ try
             client.DefaultRequestHeaders.Referrer = new Uri(manhuaguiBaseUrl);
             client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN,zh;q=0.9");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "isAdult=1");
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("manhuagui")
-        .AddHttpMessageHandler(() => new RateLimitingHandler(manhuaguiLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(manhuaguiLimiter, TimeSpan.FromSeconds(30));
 
     // Manga-Tube, plain JSON API, but every request (API included) is first answered with a
     // home-grown arithmetic challenge unless it carries a valid __mtbpass cookie, and that pass
@@ -828,7 +788,6 @@ try
         {
             client.BaseAddress = new Uri("https://manga-tube.me/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("mangatube", proxy => new SocketsHttpHandler
         {
@@ -837,21 +796,18 @@ try
             Proxy = proxy is null ? null : new WebProxy(proxy),
             UseProxy = true,
         })
-        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaTubeLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(mangaTubeLimiter, TimeSpan.FromSeconds(30));
 
     var challengeLimiters = new HostRateLimiters(() => RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2));
     builder.Services.AddHttpClient(ChallengeAwareFetcher.HttpClientName, client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         // The source-bound fetchers put their source's route on every request (IHtmlFetcher.For).
         .RoutesByProxy()
-        .AddHttpMessageHandler(() => new PerHostRateLimitingHandler(challengeLimiters))
         // 429 only: Cloudflare answers challenges with 503, and ChallengeAwareFetcher must still
         // see that itself to hand off to FlareSolverr.
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler(treat503AsRateLimit: false));
+        .RateLimited(() => new PerHostRateLimitingHandler(challengeLimiters), TimeSpan.FromSeconds(30), treat503AsRateLimit: false);
 
     // Custom sources fetch hosts an admin typed, so unlike the shared challenge client above these
     // two only connect to public addresses (checked at connect time, redirects included). Spacing is
@@ -895,12 +851,10 @@ try
     builder.Services.AddHttpClient(CuuTruyenSource.HttpClientName, client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.Timeout = TimeSpan.FromSeconds(60);
         })
         .ForSource("cuutruyen", PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-        .AddHttpMessageHandler(() => new RateLimitingHandler(cuuTruyenLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(cuuTruyenLimiter, TimeSpan.FromSeconds(60));
 
     // Taiyo: no BaseAddress, since the source calls three hosts with absolute URLs
     // (taiyo.moe for tRPC, meilisearch.taiyo.moe for search, cdn.taiyo.moe for images).
@@ -908,12 +862,10 @@ try
     builder.Services.AddHttpClient(TaiyoSource.HttpClientName, client =>
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
-            client.Timeout = TimeSpan.FromSeconds(30);
         })
         .ForSource("taiyo", PublicAddressGuard.CreateManualRedirectHandler)
         .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
-        .AddHttpMessageHandler(() => new RateLimitingHandler(taiyoLimiter))
-        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+        .RateLimited(taiyoLimiter, TimeSpan.FromSeconds(30));
 
     builder.Services.AddSingleton<SettingsService>();
     builder.Services.AddSingleton<IAppSettings>(sp => sp.GetRequiredService<SettingsService>());
@@ -959,7 +911,13 @@ try
         client.Timeout = TimeSpan.FromMinutes(30);
     });
     builder.Services.AddSingleton<BrowserInstaller>();
-    builder.Services.AddSingleton<HeadlessBrowserLauncher>();
+    builder.Services.AddSingleton(sp => new HeadlessBrowserLauncher(sp.GetRequiredService<BrowserInstaller>())
+    {
+        ReleaseOthersIdleFor = Maki.Api.Jobs.BrowserIdleShutdownJob.Resolve(
+            Environment.GetEnvironmentVariable(Maki.Api.Jobs.BrowserIdleShutdownJob.IdleMinutesVariable)) > 0
+            ? HeadlessBrowserLauncher.DefaultReleaseOthersIdleFor
+            : null,
+    });
     builder.Services.AddSingleton<MangaFireBrowser>();
     builder.Services.AddSingleton(sp => new TopManhuaImageBrowser(
         sp.GetRequiredService<ChallengeAwareFetcher>(),
@@ -2217,6 +2175,9 @@ try
     // whose account has since been disabled or deleted.
     app.UseMiddleware<CurrentUserMiddleware>();
     app.UseAuthorization();
+    // After authorization so a signed-out caller still gets its 401, and before antiforgery so a
+    // refused cross-origin hub request is never handed an XSRF cookie.
+    app.UseMiddleware<HubOriginMiddleware>();
     app.UseMiddleware<AntiforgeryTokenMiddleware>();
 
     // Swagger documents every endpoint in the app including the ones that replace config.json and
@@ -2229,7 +2190,7 @@ try
     }
 
     app.MapControllers();
-    app.MapHub<EventsHub>("/signalr/events");
+    app.MapHub<EventsHub>(HubOriginMiddleware.HubPath);
 
     // Pre-authentication bootstrap for the SPA. Carries no secret: it used to hand the instance API
     // key to any anonymous caller, which made the key check decorative — anyone who could reach the

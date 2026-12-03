@@ -596,11 +596,53 @@ public class ReaderService(
     private async Task<bool> SaveProgressCoreAsync(ChapterSlice slice, int pageIndex, bool? completed,
         TimeReport time, DateTime? clientTime, string? opId, double? pageOffset, CancellationToken ct)
     {
+        if (await WriteProgressAsync(slice, pageIndex, completed, time, clientTime, opId, pageOffset, ct)
+            is not { } written)
+        {
+            return false;
+        }
+
+        var chapter = slice.Chapter;
+        if (!written.Stale)
+        {
+            queueBump?.Notify(chapter.SeriesId, chapter.Id);
+        }
+
+        // Only the save that flipped the row gets here, and only once its write has committed.
+        if (written.JustCompleted)
+        {
+            await OnChapterCompletedAsync(slice.Series, chapter, written.At, CancellationToken.None);
+            await ArmRatingCheckpointAsync(slice.Series, chapter);
+            prepareAhead?.Nudge();
+        }
+
+        return written.JustCompleted;
+    }
+
+    private readonly record struct WrittenProgress(DateTime At, bool Stale, bool JustCompleted);
+
+    /// <summary>
+    /// Reads, changes and commits the progress row in one write transaction. Null when the op id was
+    /// already applied.
+    /// <para>
+    /// BEGIN IMMEDIATE takes SQLite's write lock before the read, so two saves of one chapter (the
+    /// reader's tab-hide flush next to a write still in flight) run one after the other: the second
+    /// reads what the first committed, and only one of them sees the chapter complete. A deferred
+    /// transaction would fail the read-to-write upgrade with SQLITE_BUSY instead of waiting.
+    /// </para>
+    /// </summary>
+    private async Task<WrittenProgress?> WriteProgressAsync(ChapterSlice slice, int pageIndex, bool? completed,
+        TimeReport time, DateTime? clientTime, string? opId, double? pageOffset, CancellationToken ct)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct)
+            : null;
+
         var chapter = slice.Chapter;
         var row = await db.ChapterProgress.FirstOrDefaultAsync(p => p.ChapterId == chapter.Id, ct);
         if (row is not null && opId is not null && HasOpId(row, opId))
         {
-            return false;
+            return null;
         }
 
         var at = clientTime is { } claimed ? ClampClientTime(claimed, DateTime.UtcNow) : DateTime.UtcNow;
@@ -673,6 +715,15 @@ public class ReaderService(
             row.CompletedAt = at;
         }
 
+        // A one-shot has no number to raise the high-water mark to, so nothing absorbs a second
+        // completion: CountedAt is the never-cleared token that it was counted once, and it commits
+        // with its event so no later completion (after a mark-unread) can count it again.
+        if (justCompleted && chapter.Number is null && row.CountedAt is null)
+        {
+            db.StatsEvents.Add(await progress.UnnumberedReadEventAsync(UserId, slice.Series.Id, slice.Series.Title, at, ct));
+            row.CountedAt = DateTime.UtcNow;
+        }
+
         var reportedSeconds = Math.Clamp(time.Seconds, 0, MaxSecondsPerReport);
         row.ReadSeconds += reportedSeconds;
         RememberOpId(row, opId);
@@ -690,20 +741,12 @@ public class ReaderService(
 
         var sessionStaged = await StageSessionAsync(slice.Series, reportedSeconds, justCompleted, at, ct);
         await SaveWithSessionAsync(sessionStaged, ct);
-
-        if (!stale)
+        if (transaction is not null)
         {
-            queueBump?.Notify(chapter.SeriesId, chapter.Id);
+            await transaction.CommitAsync(ct);
         }
 
-        if (justCompleted)
-        {
-            await OnChapterCompletedAsync(slice.Series, chapter, row, at, CancellationToken.None);
-            await ArmRatingCheckpointAsync(slice.Series, chapter);
-            prepareAhead?.Nudge();
-        }
-
-        return justCompleted;
+        return new WrittenProgress(at, stale, justCompleted);
     }
 
     // Never fatal: a sitting is a side stat, so a failure here must not cost the progress write
@@ -1102,8 +1145,7 @@ public class ReaderService(
     // The completion is already committed by the time this runs, so a failure here (the progress
     // gate timing out under a long Kavita pass, say) must not turn a saved read into an error, and
     // a client that hangs up mid-wait must not lose the event.
-    private async Task OnChapterCompletedAsync(Series series, Chapter chapter, ChapterProgress row, DateTime at,
-        CancellationToken ct)
+    private async Task OnChapterCompletedAsync(Series series, Chapter chapter, DateTime at, CancellationToken ct)
     {
         try
         {
@@ -1112,19 +1154,10 @@ public class ReaderService(
                 kavitaPush.QueuePush(UserId, series.Id, chapter.Number);
             }
 
+            // A one-shot's read was counted with the progress write; see ReadingProgressService.
+            // RecordUnnumberedReadAsync for why it never moves the mark.
             if (chapter.Number is null)
             {
-                // A one-shot has no number to raise the high-water mark to, so nothing absorbs a
-                // second completion: CountedAt is the never-cleared token that it was counted once.
-                // See ReadingProgressService.RecordUnnumberedReadAsync for why inventing a number
-                // is wrong.
-                if (row.CountedAt is null)
-                {
-                    await progress.RecordUnnumberedReadAsync(UserId, series.Id, series.Title, ct, at);
-                    row.CountedAt = DateTime.UtcNow;
-                    await db.SaveChangesAsync(ct);
-                }
-
                 return;
             }
 

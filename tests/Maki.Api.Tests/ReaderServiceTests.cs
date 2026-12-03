@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.IO.Compression;
 using Maki.Api.Services;
 using Maki.Core.Entities;
@@ -7,6 +8,7 @@ using Maki.Core.Security;
 using Maki.Data;
 using Maki.Data.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -21,7 +23,7 @@ public sealed class ReaderServiceTests : IDisposable
     /// <summary>Whose reading these tests record. Non-zero, or the query filters hide every row.</summary>
     private const int TestUser = 1;
 
-    private readonly TestDb _db = new();
+    private TestDb _db = new();
     private readonly ReadingProgressGate _gate = new();
     private readonly ReaderArchiveCache _archives = new(NullLogger<ReaderArchiveCache>.Instance);
     private readonly string _root = Path.Combine(Path.GetTempPath(), "maki-reader-tests", Guid.NewGuid().ToString("N"));
@@ -1726,6 +1728,209 @@ public sealed class ReaderServiceTests : IDisposable
         using var db = _db.NewContext(TestUser);
         Assert.Equal(2, ReadCounts.Read(db).Count(p => p.SeriesId == seriesId));
         Assert.Equal(1, ReadCounts.ReadFor(db, TestUser).Count(p => p.SeriesId == seriesId));
+    }
+
+    // ---- concurrent saves ----
+
+    /// <summary>
+    /// Holds each racing save just after it has read its progress row until the other one has read
+    /// too, or <see cref="Wait"/> has passed. Without a write lock both read the same row; with one,
+    /// the second cannot read until the first commits, so the first's wait runs out and they go in turn.
+    /// </summary>
+    private sealed class ReadBarrier
+    {
+        private static readonly TimeSpan Wait = TimeSpan.FromSeconds(1);
+        private readonly TaskCompletionSource _both = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _arrived;
+
+        private async Task ArriveAsync()
+        {
+            if (Interlocked.Increment(ref _arrived) >= 2)
+            {
+                _both.TrySetResult();
+            }
+
+            await Task.WhenAny(_both.Task, Task.Delay(Wait));
+        }
+
+        public sealed class Lane(ReadBarrier barrier) : DbCommandInterceptor
+        {
+            public bool Armed { get; set; }
+
+            public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command,
+                CommandExecutedEventData eventData, DbDataReader result, CancellationToken cancellationToken = default)
+            {
+                if (Armed && command.CommandText.Contains("FROM \"ChapterProgress\"", StringComparison.Ordinal))
+                {
+                    Armed = false;
+                    await barrier.ArriveAsync();
+                }
+
+                return result;
+            }
+        }
+    }
+
+    /// <summary>Moves this test onto a WAL database file, so each racing save can have its own connection.</summary>
+    private string UseFileDb()
+    {
+        _db.Dispose();
+        var file = Path.Combine(_root, "race.db");
+        _db = new TestDb(file);
+        using var db = _db.NewContext();
+        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+        return file;
+    }
+
+    /// <summary>Runs the saves at once, each through its own reader, context and connection.</summary>
+    private async Task<bool[]> RaceAsync(string file, int chapterId, InertKavitaPusher pusher,
+        params Func<ReaderService, ReaderService.ChapterSlice, Task<bool>>[] saves)
+    {
+        var barrier = new ReadBarrier();
+        var lanes = saves.Select(_ => new ReadBarrier.Lane(barrier)).ToList();
+        var contexts = lanes.Select(lane =>
+        {
+            var scope = new DataScope();
+            scope.SetUser(TestUser, allRootFolders: true);
+            return new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>()
+                .UseSqlite($"Data Source={file};Pooling=False")
+                .AddInterceptors(lane)
+                .Options, scope);
+        }).ToList();
+
+        try
+        {
+            var readers = contexts.Select(c => Reader(pusher: pusher, scoped: c)).ToList();
+            var slices = new List<ReaderService.ChapterSlice>();
+            foreach (var reader in readers)
+            {
+                slices.Add((await reader.SliceAsync(chapterId, None))!);
+            }
+
+            lanes.ForEach(lane => lane.Armed = true);
+            return await Task.WhenAll(saves.Select((save, i) => Task.Run(() => save(readers[i], slices[i]))));
+        }
+        finally
+        {
+            contexts.ForEach(c => c.Dispose());
+        }
+    }
+
+    private ChapterProgress RowFor(int chapterId)
+    {
+        using var db = _db.NewContext(TestUser);
+        return db.ChapterProgress.Single(p => p.ChapterId == chapterId);
+    }
+
+    private int ChaptersCompletedInSittings()
+    {
+        using var db = _db.NewContext();
+        return db.ReadingSessions.IgnoreQueryFilters().Sum(s => s.ChaptersCompleted);
+    }
+
+    /// <summary>The tab-hide flush racing the write still in flight, both finishing a one-shot.</summary>
+    [Fact]
+    public async Task TwoFinishingSavesOfAnOpenOneShotCountItOnce()
+    {
+        var file = UseFileDb();
+        var (reader, chapterId, slice) = await OneShotAsync("race-oneshot.cbz");
+        await reader.SaveProgressAsync(slice, 0, false, new(40, false), None, opId: "open");
+        var pusher = InertKavitaPusher.For(_db.ScopeFactory());
+
+        var won = await RaceAsync(file, chapterId, pusher,
+            (r, s) => r.SaveProgressAsync(s, 0, true, new(60, true), None, opId: "queued"),
+            (r, s) => r.SaveProgressAsync(s, 0, true, new(30, true), None, opId: "flush"));
+
+        Assert.Single(won, w => w);
+        var events = Events();
+        Assert.Single(events, e => e.Type == StatsEventType.ChaptersRead);
+        Assert.Equal(130, events.Where(e => e.Type == StatsEventType.ReadingTime).Sum(e => e.Value));
+        var row = RowFor(chapterId);
+        Assert.True(row.Completed);
+        Assert.NotNull(row.CountedAt);
+        Assert.Equal(130, row.ReadSeconds);
+        Assert.Equal(130, row.ReportedSeconds);
+        Assert.Equal(["flush", "open", "queued"], row.RecentOpIds!.Split(' ').Order());
+        Assert.Equal(1, ChaptersCompletedInSittings());
+        Assert.Single(pusher.Pushes);
+    }
+
+    [Fact]
+    public async Task TwoSavesFinishingAWatchedChapterReadItOnce()
+    {
+        var file = UseFileDb();
+        var (_, chapters) = SeedFromCbz("race-watched.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
+        await Reader().MarkWatchedAsync([chapters[1m]], None);
+        var pusher = InertKavitaPusher.For(_db.ScopeFactory());
+
+        var won = await RaceAsync(file, chapters[1m], pusher,
+            (r, s) => r.SaveProgressAsync(s, 1, null, new(20, true), None, opId: "a"),
+            (r, s) => r.SaveProgressAsync(s, 1, true, new(10, true), None, opId: "b"));
+
+        Assert.Single(won, w => w);
+        var row = RowFor(chapters[1m]);
+        Assert.True(row.Completed);
+        Assert.False(row.Watched);
+        Assert.Equal(30, row.ReadSeconds);
+        Assert.Equal(1, ChaptersCompletedInSittings());
+        Assert.Single(pusher.Pushes);
+    }
+
+    [Fact]
+    public async Task RacingSavesOfACompletedChapterRunNoCompletionEffects()
+    {
+        var file = UseFileDb();
+        var (reader, chapterId, slice) = await OneShotAsync("race-done.cbz");
+        await reader.SaveProgressAsync(slice, 0, true, ReaderService.TimeReport.None, None);
+        var before = Events().Count;
+        var pusher = InertKavitaPusher.For(_db.ScopeFactory());
+
+        var won = await RaceAsync(file, chapterId, pusher,
+            (r, s) => r.SaveProgressAsync(s, 0, true, ReaderService.TimeReport.None, None, opId: "a"),
+            (r, s) => r.SaveProgressAsync(s, 0, true, ReaderService.TimeReport.None, None, opId: "b"));
+
+        Assert.All(won, Assert.False);
+        Assert.Equal(before, Events().Count);
+        Assert.Empty(pusher.Pushes);
+    }
+
+    [Fact]
+    public async Task RacingRereadsOfAOneShotMarkedUnreadWinOnceAndCountNothingMore()
+    {
+        var file = UseFileDb();
+        var (reader, chapterId, slice) = await OneShotAsync("race-reread.cbz");
+        await reader.SaveProgressAsync(slice, 0, true, ReaderService.TimeReport.None, None);
+        await reader.ClearProgressAsync(chapterId, None);
+        var pusher = InertKavitaPusher.For(_db.ScopeFactory());
+
+        var won = await RaceAsync(file, chapterId, pusher,
+            (r, s) => r.SaveProgressAsync(s, 0, true, ReaderService.TimeReport.None, None, opId: "a"),
+            (r, s) => r.SaveProgressAsync(s, 0, true, ReaderService.TimeReport.None, None, opId: "b"));
+
+        Assert.Single(won, w => w);
+        Assert.Single(Events(), e => e.Type == StatsEventType.ChaptersRead);
+        Assert.True(RowFor(chapterId).Completed);
+        Assert.Single(pusher.Pushes);
+    }
+
+    [Fact]
+    public async Task RacingCopiesOfOneOpIdAddTheirTimeOnce()
+    {
+        var file = UseFileDb();
+        var (_, chapters) = SeedFromCbz("race-replay.cbz", ["001.jpg", "002.jpg", "003.jpg"], [(1m, null)]);
+        var reader = Reader();
+        var slice = (await reader.SliceAsync(chapters[1m], None))!;
+        await reader.SaveProgressAsync(slice, 0, null, new(10, false), None, opId: "open");
+        var pusher = InertKavitaPusher.For(_db.ScopeFactory());
+
+        await RaceAsync(file, chapters[1m], pusher,
+            (r, s) => r.SaveProgressAsync(s, 1, null, new(60, true), None, opId: "q"),
+            (r, s) => r.SaveProgressAsync(s, 1, null, new(60, true), None, opId: "q"));
+
+        var row = RowFor(chapters[1m]);
+        Assert.Equal(70, row.ReadSeconds);
+        Assert.Equal("open q", row.RecentOpIds);
+        Assert.Equal(70, Events().Where(e => e.Type == StatsEventType.ReadingTime).Sum(e => e.Value));
     }
 
     // ---- seeding ----

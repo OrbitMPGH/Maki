@@ -430,7 +430,7 @@ public sealed partial class MangaFireBrowser(
                 args.Add($"--host-resolver-rules={resolverRules}");
             }
 
-            _browser = await launcher.LaunchAsync(args, ct);
+            _browser = await launcher.LaunchAsync(args, ct, this);
         }
 
         var context = await _browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));

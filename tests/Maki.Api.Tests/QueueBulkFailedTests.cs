@@ -196,6 +196,7 @@ public class QueueBulkFailedTests : IDisposable
             await Controller().Summary(CancellationToken.None)).Value);
         Assert.Equal(1, summary.Failed);
         Assert.Equal(0, summary.Active);
+        Assert.Equal(1, summary.Waiting);
 
         Assert.Equal(1, Affected(await Controller().RetryFailed(null, CancellationToken.None)));
         Assert.Equal(QueueStatus.Waiting, StatusOf(waiting));

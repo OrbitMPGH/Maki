@@ -20,8 +20,11 @@ startup.
 - **New accounts start with no library access.** Grant a root folder under **Settings → Users**.
 - **Linking.** An account is identified by the provider's `sub` claim, so upstream renames do not
   strand anyone. The first time an unknown subject signs in, Maki links it to a local account with
-  the same email if the provider marks the address as verified and exactly one account has it.
-  Otherwise it creates an account (if allowed) or refuses.
+  the same email only when the provider marks the address as verified, exactly one account holds
+  that address as verified, and that account has no single sign-on login from the current provider
+  yet. Otherwise it creates an account (if allowed) or refuses. Maki stores an email from the
+  provider only when it is marked as verified. After changing the provider URL, accounts re-link
+  this way on their next sign-in.
 - **Claim mapping is all-or-nothing.** With both claim fields empty, the provider only says *who*
   someone is and permissions stay as set on the Users page. Fill either one in and the provider
   becomes the authority: permissions are recomputed on every sign-in, and edits on the Users page

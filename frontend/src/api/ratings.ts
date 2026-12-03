@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
 import { api } from './client'
-import { optimisticMerge } from './optimistic'
+import { optimistic, optimisticMerge } from './optimistic'
 import type { SeriesDto } from './types'
 import { formatRating, type RatingCategory, type RatingPrecision } from '../lib/rating'
 import { ratingWordFor } from '../lib/ratingWords'
@@ -110,10 +110,13 @@ export function useSetRatingBreakdown() {
       }),
     // Written ahead of the request, since each save replaces the whole map: a panel reopened before
     // the answer must start from these scores, not the ones the series loaded with.
-    onMutate: ({ seriesId, scores }) => {
-      const ratingBreakdown = Object.keys(scores).length ? scores : null
-      queryClient.setQueryData<SeriesDto>(['series', seriesId], (old) => (old ? { ...old, ratingBreakdown } : old))
-    },
+    ...optimistic(queryClient, ({ seriesId, scores }: { seriesId: number; scores: Record<string, number> }) => [
+      {
+        key: ['series', seriesId],
+        refetchOnSuccess: false,
+        update: (old: SeriesDto) => ({ ...old, ratingBreakdown: Object.keys(scores).length ? scores : null }),
+      },
+    ]),
     onSuccess: ({ ratingBreakdown }, { seriesId }) => {
       queryClient.setQueryData<SeriesDto>(['series', seriesId], (old) => (old ? { ...old, ratingBreakdown } : old))
     },

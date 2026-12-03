@@ -1,4 +1,5 @@
-﻿using Maki.Api.Localization;
+﻿using System.Globalization;
+using Maki.Api.Localization;
 using System.Text.Json;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -121,13 +122,13 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                     baselineText = DateTime.UtcNow.ToString("O");
                     await settings.SetAsync(SettingKeys.HealthIncrementalSince, baselineText, stoppingToken);
                 }
-                var baseline = DateTime.Parse(baselineText, null, System.Globalization.DateTimeStyles.RoundtripKind);
+                var baseline = DateTime.Parse(baselineText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
                 var arrivals = false;
                 if (options.AutomaticScanning)
                 {
                     var zone = ResolveZone(options.TimeZone);
                     var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone);
-                    var date = local.ToString("yyyy-MM-dd");
+                    var date = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                     if (local.Hour >= options.ScanHour && await settings.GetAsync(SettingKeys.HealthLastScheduled, stoppingToken) != date)
                     {
                         db.HealthScans.Add(new());
@@ -180,7 +181,7 @@ public class HealthWorker(IServiceScopeFactory scopes, ILogger<HealthWorker> log
                         var rootId = scan.RootFolderId
                             ?? await db.Series.Where(s => s.Id == scan.SeriesId).Select(s => (int?)s.RootFolderId).FirstOrDefaultAsync(stoppingToken);
                         var relinked = scan.SeriesId != null && rootId == null ? 0
-                            : await scope.ServiceProvider.GetRequiredService<HealthOperationService>().RelinkFoundMovesAsync(rootId, stoppingToken);
+                            : await scope.ServiceProvider.GetRequiredService<HealthOperationService>().RelinkFoundMovesAsync(rootId, stoppingToken, scan.SeriesId);
                         if (relinked > 0) logger.LogInformation("Relinked {Count} missing files found at a new path", relinked);
                     }
                     var found = await db.HealthFindings.CountAsync(f => f.Id > before && f.State == "open", stoppingToken);

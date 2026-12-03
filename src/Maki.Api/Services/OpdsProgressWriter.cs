@@ -15,9 +15,10 @@ namespace Maki.Api.Services;
 /// <para>
 /// Folding must not change what completes a chapter. <see cref="OpdsProgressPolicy"/> refuses to
 /// complete from a last-page fetch when no progress row exists yet, because readers prefetch that
-/// page to size their page bar. Written one at a time, a last-page fetch that followed any earlier
-/// fetch found the row that fetch created, so the folded entry remembers that case and the write
-/// treats it as though the row existed.
+/// page to size their page bar. Written one at a time, a last-page fetch that followed an earlier
+/// page's fetch found the row that fetch created, so the folded entry remembers that case and the
+/// write treats it as though the row existed. A last-page fetch writes no row of its own (except in
+/// a one-page chapter), so two of them folded together do not count.
 /// </para>
 /// </summary>
 public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<OpdsProgressWriter> logger)
@@ -29,6 +30,7 @@ public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<Opds
     {
         public int Page { get; set; }
         public bool AllRootFolders { get; set; }
+        public int? EarlierPage { get; set; }
         public bool LastPageAfterEarlierFetch { get; set; }
     }
 
@@ -40,17 +42,25 @@ public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<Opds
     public void Enqueue(int userId, bool allRootFolders, int chapterId, int page, int pageCount)
     {
         var key = new Key(userId, chapterId);
+        var lastPage = page >= pageCount - 1;
         lock (_lock)
         {
             if (_pending.TryGetValue(key, out var pending))
             {
-                pending.LastPageAfterEarlierFetch |= page >= pageCount - 1;
+                // Only a fetch that wrote a row makes the next one count: an earlier page does, a
+                // last page does only in a one-page chapter.
+                pending.LastPageAfterEarlierFetch |= lastPage && (pending.EarlierPage is not null || pageCount == 1);
+                if (!lastPage)
+                {
+                    pending.EarlierPage = Math.Max(pending.EarlierPage ?? 0, page);
+                }
+
                 pending.Page = Math.Max(pending.Page, page);
                 pending.AllRootFolders = allRootFolders;
                 return;
             }
 
-            _pending[key] = new Pending { Page = page, AllRootFolders = allRootFolders };
+            _pending[key] = new Pending { Page = page, AllRootFolders = allRootFolders, EarlierPage = lastPage ? null : page };
         }
 
         _ready.Writer.TryWrite(key);
@@ -107,21 +117,30 @@ public sealed class OpdsProgressWriter(IServiceScopeFactory scopes, ILogger<Opds
                 return;
             }
 
+            // A row a mark-unread left behind is not an earlier fetch, so a last-page prefetch after it
+            // must not complete the chapter again.
             var existing = await reader.ProgressAsync(key.ChapterId, ct);
             var completed = OpdsProgressPolicy.CompletionFor(
-                existing is { Watched: false } || pending.LastPageAfterEarlierFetch, pending.Page, slice.PageCount);
+                existing is { Watched: false, UnreadAt: null } || pending.LastPageAfterEarlierFetch, pending.Page, slice.PageCount);
             // A lone last-page prefetch writes nothing: a row would make the next prefetch complete
             // the chapter, and would resume Continue at the last page. A one-page chapter still gets
             // its row, since its first page is also its last and the next fetch has to be able to
-            // finish it.
+            // finish it. An earlier page folded in after the prefetch is still saved on its own.
+            var page = pending.Page;
             if (completed == false && slice.PageCount > 1)
             {
-                return;
+                if (pending.EarlierPage is not { } earlier)
+                {
+                    return;
+                }
+
+                page = earlier;
+                completed = null;
             }
 
             // No reading time: a page fetch says a page was asked for, not that anybody was
             // looking at it, and readers that prefetch would bill a whole chapter in one burst.
-            await reader.SaveProgressAsync(slice, pending.Page, completed, ReaderService.TimeReport.None, ct);
+            await reader.SaveProgressAsync(slice, page, completed, ReaderService.TimeReport.None, ct);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

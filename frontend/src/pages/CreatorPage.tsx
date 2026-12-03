@@ -26,7 +26,8 @@ import {
   useCatalogueFilters,
   useLiveApply,
 } from '../components/CatalogueFilters'
-import { NextPageSkeleton, PosterSkeletons, Results } from '../components/CatalogueBrowser'
+import { Results } from '../components/CatalogueBrowser'
+import { NextPageSkeleton, PosterSkeletons } from '../components/PosterSkeletons'
 import type { ShortlistSource } from '../api/shortlist'
 import { CREDIT_ROLE_LABELS } from '../components/CreditPicker'
 import { PresetMenu } from '../components/DiscoverPresets'

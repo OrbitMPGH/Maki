@@ -1672,6 +1672,11 @@ msgstr "Das Push-Abo dieses Browsers ist ungültig"
 msgid "error.push.noSubscription"
 msgstr "Auf keinem Gerät sind Push-Benachrichtigungen für dieses Konto eingeschaltet"
 
+#. English: This download is being imported. Try again once the import finishes.
+#: src/Maki.Api/Controllers/QueueController.cs
+msgid "error.queue.importInProgress"
+msgstr ""
+
 #. English: Item has no chapter to resolve
 #: src/Maki.Api/Controllers/QueueController.cs
 #, fuzzy
@@ -2283,26 +2288,6 @@ msgstr "Eine numerische ID oder eine Serien-URL für diesen Dienst wurde erwarte
 msgid "error.scrobble.malNotConfigured"
 msgstr "Lege zuerst die MyAnimeList-Client-ID und das Client-Geheimnis in den Einstellungen fest"
 
-#. English: OAuth was cancelled or returned no code
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthCancelled"
-msgstr "OAuth wurde abgebrochen oder hat keinen Code zurückgegeben"
-
-#. Original English used an em dash ("... expired — retry the connection"); replaced with a comma per house style.
-#. English: OAuth state mismatch or session expired, retry the connection
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthStateMismatch"
-msgstr "Der OAuth-Status stimmt nicht überein oder die Sitzung ist abgelaufen. Versuche die Verbindung erneut"
-
-#. The OAuth callback reached a browser signed in to a different Maki account (or none) than the one that started the connection.
-#. English: This connection was started from another account. Sign in as that account and connect again
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthUserMismatch"
-msgstr "Diese Verbindung wurde von einem anderen Konto aus gestartet. Melde dich mit diesem Konto an und verbinde dich erneut"
-
 #. Reused for every "no such tracker/service name" case on the scrobble endpoints (Match, SetPreferences, StartRatingImport, AuthStart, the OAuth callback, Disconnect).
 #. English: unknown service
 #: src/Maki.Api/Controllers/ScrobbleController.cs
@@ -2561,6 +2546,7 @@ msgstr "Stammordner nicht gefunden"
 
 #. English: The series' root folder could not be read, so nothing was changed. Check that it is mounted, then rescan.
 #: src/Maki.Api/Controllers/SeriesController.cs
+#: src/Maki.Api/Services/SeriesRenameService.cs
 #, fuzzy
 msgid "error.series.rootUnavailable"
 msgstr "Der Stammordner der Serie konnte nicht gelesen werden, deshalb wurde nichts geändert. Prüfe, ob er eingehängt ist, und scanne dann erneut."
@@ -4785,6 +4771,41 @@ msgstr "Upgrade hat ein Kapitel ohne Datei hinterlassen"
 msgid "inbox.upgrade.restoreFailed.body"
 msgstr "{series}: Kapitel {chapter} konnte weder ersetzt noch wiederhergestellt werden. Die Originaldatei liegt unter {trashPath}"
 
+#. English: Upgrade left a chapter without its file
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.title"
+msgstr ""
+
+#. Admins only. The original file could not be put back, and its copy in the trash is gone too.
+#. English: {series}: chapter {chapter} could not be replaced or put back, and the original is no longer in the trash
+#: src/Maki.Api/Services/ChapterDownloadProcessor.cs
+msgid "inbox.upgrade.restoreFailedGone.body"
+msgstr ""
+
+#. English: Page conversion left a file changed
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.title"
+msgstr ""
+
+#. Admins only. {file} and {trashPath} are paths inside the root folder, shown as they are. The original
+#. file is still in the trash and has to be moved back by hand. The file is not converted again until then.
+#. English: {series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.body"
+msgstr ""
+
+#. English: Page conversion left a file changed
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.title"
+msgstr ""
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. The original could not be put back,
+#. and its copy in the trash is gone too.
+#. English: {series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.body"
+msgstr ""
+
 #. English: Chapters upgraded
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 #, fuzzy
@@ -5896,6 +5917,12 @@ msgstr "Diese Serie konnte nicht zugeordnet werden: {detail}"
 #, fuzzy
 msgid "scrobble.error.backedOff"
 msgstr "{service} begrenzt Anfragen oder blockiert sie, daher ist die Synchronisierung dorthin pausiert."
+
+#. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
+#. English: {service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.error.remoteGone"
+msgstr ""
 
 #. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: Entry {remote} is gone from the tracker. The link was cleared and will be matched again next sync.

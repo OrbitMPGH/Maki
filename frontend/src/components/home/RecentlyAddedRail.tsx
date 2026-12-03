@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { IconBookFilled } from '../../lib/icons'
 import type { HomeRecentSeriesItem } from '../../api/hooks'
 import { Rail } from '../ui/Rail'
+import { coverSrcSet, RAIL_CARD_SIZES } from '../../lib/coverSrcSet'
 import { coverChapterLabel } from '../../lib/chapterLabel'
 import { relativeTime } from '../ui/time'
 import { useLingui } from '@lingui/react/macro'
@@ -54,7 +55,14 @@ const RecentCard = memo(function RecentCard({ item }: { item: HomeRecentSeriesIt
     <Link to={`/series/${item.seriesId}`} className="cover-card">
       <div className="cover-poster">
         {item.coverUrl ? (
-          <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />
+          <img
+            src={item.coverUrl}
+            srcSet={coverSrcSet(item.coverUrl)}
+            sizes={RAIL_CARD_SIZES}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
         ) : (
           <div className="cover-placeholder" aria-hidden>{item.seriesTitle}</div>
         )}
