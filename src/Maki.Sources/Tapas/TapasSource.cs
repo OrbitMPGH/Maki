@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
+using Maki.Core.Parsing;
 using Maki.Core.Sources;
 using Maki.Sources.Common;
 
@@ -15,22 +17,13 @@ namespace Maki.Sources.Tapas;
 /// about an hour and are read from the episode page at download time. Follows the Keiyoushi Tapastic
 /// extension and zzyil/AIO-Webtoon-Downloader (both GPLv3).
 /// </summary>
-public class TapasSource(IHttpClientFactory httpClientFactory) : ISource
+public partial class TapasSource(IHttpClientFactory httpClientFactory) : ISource
 {
     public const string HttpClientName = "source-tapas";
 
     /// <summary>The episodes endpoint answers an HTML error page for any page size above its default.</summary>
     private const int EpisodePageSize = 20;
     private const int MaxEpisodePages = 200;
-
-    /// <summary>
-    /// The numbering scheme is decided on the oldest episodes only, so new releases never switch it
-    /// and renumber the episodes already linked.
-    /// </summary>
-    internal const int NumberingWindow = 20;
-
-    /// <summary>Share of the window whose titles must carry distinct numbers before titles are trusted over the sequence.</summary>
-    private const double NumberedTitleShare = 0.8;
 
     private static readonly HtmlParser Parser = new();
 
@@ -186,7 +179,7 @@ public class TapasSource(IHttpClientFactory httpClientFactory) : ISource
         return new ChapterPages(pages);
     }
 
-    private sealed record Episode(string Id, string Title, int Scene, DateTime? Published, bool Locked);
+    private sealed record Episode(string Id, string? Title, int Scene, DateTime? Published, bool Locked);
 
     private static Episode? EpisodeOf(JsonElement row)
     {
@@ -203,26 +196,30 @@ public class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             ? date
             : null;
         var open = Flag(row, "free") || Flag(row, "unlocked") || Flag(row, "free_access");
-        return new Episode(id, string.IsNullOrEmpty(title) ? $"Episode {scene}" : WebUtility.HtmlDecode(title), scene, published, !open);
+        return new Episode(id, string.IsNullOrEmpty(title) ? null : WebUtility.HtmlDecode(title), scene, published, !open);
     }
 
     /// <summary>
-    /// Chapter numbers come from the titles ("Episode 12") when nearly every title in the oldest
-    /// <see cref="NumberingWindow"/> episodes carries a distinct number, since the site's <c>scene</c>
-    /// sequence counts prologues and extras and so runs ahead of the real numbers. Deciding on that fixed
-    /// window keeps the choice stable as episodes are added. A season that restarts its numbers inside
-    /// the window repeats numbers, which do not count, so such a series uses <c>scene</c>. A title that
-    /// repeats an earlier number later on is left unnumbered under its title.
+    /// Chapter numbers come from the titles ("Episode 12") when the oldest episode that is not an
+    /// extra ("Prologue", "Notice") carries one, since the site's <c>scene</c> sequence counts prologues
+    /// and extras and so runs ahead of the real numbers (Solo Leveling's "Episode 1" is scene 2).
+    /// Otherwise they come from <c>scene</c>, counted from that episode. Only that one episode decides
+    /// and nothing later changes an earlier episode's number, so a growing series is never renumbered
+    /// under the episodes already linked. Extras ahead of it stay unnumbered under either scheme. A
+    /// title that repeats an earlier number, a season restarting without saying so included, is left
+    /// unnumbered under its title.
     /// </summary>
     private List<SourceChapter> Chapters(string sourceSeriesId, List<Episode> episodes)
     {
-        var fromTitles = EpisodeTitles.Numbers(episodes.Select(e => e.Title).ToList());
-        var window = Math.Min(episodes.Count, NumberingWindow);
-        var useTitles = window > 0 && fromTitles.Take(window).Count(n => n.Number is not null) >= window * NumberedTitleShare;
+        var fromTitles = EpisodeTitles.Numbers(episodes.Select(e => e.Title ?? string.Empty).ToList());
+        var lead = episodes.FindIndex(e => !IsExtra(e.Title));
+        var useTitles = lead < 0 || fromTitles[lead].Number is not null;
+        var leadScene = lead < 0 ? 0 : episodes[lead].Scene;
 
         var rows = episodes.Select((e, i) => useTitles
-                ? (fromTitles[i].Number, Volume: fromTitles[i].Season, e.Title)
-                : (Number: e.Scene > 0 ? (decimal?)e.Scene : null, Volume: (int?)null, e.Title))
+                ? (fromTitles[i].Number, Volume: fromTitles[i].Season, Title: e.Title ?? string.Empty)
+                : (Number: i >= lead && leadScene > 0 && e.Scene >= leadScene ? e.Scene - leadScene + 1 : (decimal?)null,
+                    Volume: (int?)null, Title: e.Title ?? string.Empty))
             .ToList();
         var titles = EpisodeTitles.DistinctUnnumbered(rows);
 
@@ -230,15 +227,23 @@ public class TapasSource(IHttpClientFactory httpClientFactory) : ISource
             Name,
             sourceSeriesId,
             e.Id,
-            e.Title,
+            e.Title ?? e.Scene.ToString(CultureInfo.InvariantCulture),
             rows[i].Number,
             rows[i].Volume,
-            titles[i],
+            e.Title is null ? null : titles[i],
             "en",
             e.Published,
             $"{BaseUrl}/episode/{e.Id}",
             Locked: e.Locked)).ToList();
     }
+
+    /// <summary>A prologue, notice or teaser ahead of the first episode, which carries no number.</summary>
+    private static bool IsExtra(string? title) =>
+        title is not null && ExtraTitle().IsMatch(title) && ChapterNumberParser.Parse(title).NumberWithPart is null;
+
+    [GeneratedRegex(@"\b(?:prologue|teaser|trailer|preview|intro|introduction|announcement|notice|hiatus|q\s*&\s*a)\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex ExtraTitle();
 
     private static bool Flag(JsonElement row, string name) =>
         row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
