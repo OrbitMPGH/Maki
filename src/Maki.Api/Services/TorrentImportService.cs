@@ -718,7 +718,7 @@ public class TorrentImportService(
     internal static void MoveInto(string source, string target, bool allowLinkFallback = true)
     {
         var outcome = SameVolumeMove.Move(source, target, allowLinkFallback);
-        if (outcome.Result == MoveResult.Moved || SameVolumeMove.Landed(source, target))
+        if (SameVolumeMove.Done(outcome, source, target))
         {
             return;
         }
@@ -901,8 +901,8 @@ public class TorrentImportService(
             }
 
             UpgradeTrash.EnsureFolder(rootPath, series.Id);
-            var trashRelative = UpgradeTrash.NewRelativePath(rootPath, series.Id,
-                row.Id.ToString(CultureInfo.InvariantCulture), Path.GetFileName(row.RelativePath));
+            var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootPath, series.Id,
+                row.Id.ToString(CultureInfo.InvariantCulture), Path.GetFileName(row.RelativePath), CancellationToken.None);
             var trashPath = LibraryPaths.Resolve(rootPath, trashRelative)!;
 
             var carried = await KoreaderDocumentIndexer.CarryAsync(db, row.Id, CancellationToken.None);

@@ -1011,7 +1011,8 @@ public class ChapterDownloadProcessor(
         }
 
         var beforeSnapshot = UpgradeEvaluator.Snapshot(current, before?.Score ?? 0);
-        var trashRelative = UpgradeTrash.NewRelativePath(rootFolder.Path, series.Id, current.Id.ToString(CultureInfo.InvariantCulture), fileName);
+        var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootFolder.Path, series.Id,
+            current.Id.ToString(CultureInfo.InvariantCulture), fileName, ct);
         var trashPath = LibraryPaths.Resolve(rootFolder.Path, trashRelative)!;
         UpgradeTrash.EnsureFolder(rootFolder.Path, series.Id);
         var trashBytes = new FileInfo(finalPath).Length;
@@ -1124,22 +1125,12 @@ public class ChapterDownloadProcessor(
             file.State = EntityState.Unchanged;
             db.Entry(history).State = EntityState.Detached;
 
-            // No history row names the trash copy, so the purge ages it by its write time.
-            try
-            {
-                if (SameVolumeMove.Occupied(trashPath))
-                {
-                    File.SetLastWriteTimeUtc(trashPath, DateTime.UtcNow);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(ex, "Could not stamp {Path} with its trash time", trashPath);
-            }
-
-            logger.LogWarning(
-                "Upgraded {Path} is in place but its rows did not commit; its file row still describes the original, which stays in {Trash} until the trash purge",
+            // The file row describes the original again, so the original goes back too. No history row names the
+            // trash copy, so where that fails it is stamped for the purge and an admin is told where it is.
+            logger.LogError("The rows of upgraded {Path} did not commit; putting the original back from {Trash}",
                 finalPath, trashPath);
+            await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, series.Id);
+            archives.Invalidate(current.Id);
             throw;
         }
 
@@ -1254,11 +1245,22 @@ public class ChapterDownloadProcessor(
         // Changed or gone, though the copy did not land: put the original back from the trash.
         logger.LogError("Placing upgraded {Path} failed and left it changed; putting the original back from {Trash}",
             finalPath, trashPath);
+        await PutOriginalBackAsync(finalPath, trashPath, trashRelative, chapter, seriesId);
+        return "error.download.upgradeMoveFailed";
+    }
+
+    /// <summary>
+    /// Moves the trash copy back over the library file. When that fails it stays in the trash, stamped so the purge
+    /// gives it a full retention period, and the admins are told where. False when the original is not back.
+    /// </summary>
+    private async Task<bool> PutOriginalBackAsync(string finalPath, string trashPath, string trashRelative,
+        Chapter chapter, int seriesId)
+    {
         // A trash copy that vanished is not a restore, whatever now sits at the library path.
         if (StampOf(trashPath) is { } kept &&
             await MoveOverAsync(trashPath, finalPath, () => UpgradeTrash.LandedAs(trashPath, finalPath, kept)))
         {
-            return "error.download.upgradeMoveFailed";
+            return true;
         }
 
         // A hardlinked copy still has the library file's old write time, which the purge would read as expired.
@@ -1294,7 +1296,7 @@ public class ChapterDownloadProcessor(
             SeriesId: seriesId,
             ChapterId: chapter.Id,
             Url: $"/series/{seriesId}"), InboxAudience.Admins);
-        return "error.download.upgradeMoveFailed";
+        return false;
     }
 
     /// <summary>

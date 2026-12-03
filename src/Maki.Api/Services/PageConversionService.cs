@@ -251,7 +251,7 @@ public class PageConversionService(
                 .OrderBy(c => c.Id)
                 .Select(c => (int?)c.Id)
                 .FirstOrDefaultAsync(ct);
-            var trashRelative = keepOriginal ? NewTrashPath(row.Root, current, path) : null;
+            var trashRelative = keepOriginal ? await NewTrashPathAsync(row.Root, current, path, ct) : null;
             // Until the history row names it, the purge's orphan sweep must not read the trash copy as old.
             using var keptAside = trashRelative is null
                 ? null
@@ -277,6 +277,7 @@ public class PageConversionService(
 
             // The bytes have changed: from here the row has to be saved whatever happens.
             archives.Invalidate(current.Id);
+            var (pathBefore, sizeBefore) = (current.RelativePath, current.Size);
             try
             {
                 await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
@@ -342,8 +343,14 @@ public class PageConversionService(
             }
             catch when (trashRelative is not null)
             {
-                PutOriginalBack(row.Root, trashRelative, path);
+                var back = PutOriginalBack(row.Root, trashRelative, path);
                 archives.Invalidate(current.Id);
+                if (back is SwapResult.OriginalInTrash or SwapResult.OriginalGone)
+                {
+                    await HardSkipAfterFailedCommitAsync(current.Id, pathBefore, sizeBefore, path);
+                    RaiseRestoreFailed(current, chapterId, trashRelative, back == SwapResult.OriginalInTrash);
+                }
+
                 throw;
             }
         }
@@ -364,11 +371,11 @@ public class PageConversionService(
         return new FileConversion(FileConversionStatus.Converted, result.SavedBytes, result.Outcome);
     }
 
-    private static string NewTrashPath(string root, ChapterFile file, string path)
+    private Task<string> NewTrashPathAsync(string root, ChapterFile file, string path, CancellationToken ct)
     {
         UpgradeTrash.EnsureFolder(root, file.SeriesId);
-        return UpgradeTrash.NewRelativePath(root, file.SeriesId,
-            $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path));
+        return UpgradeTrash.NewRelativePathAsync(db, root, file.SeriesId,
+            $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path), ct);
     }
 
     private enum SwapResult
@@ -496,24 +503,37 @@ public class PageConversionService(
 
     /// <summary>
     /// The rows could not be saved after the swap: the trash copy goes back over the converted one, so
-    /// the file matches the progress, notes and history the rollback kept.
+    /// the file matches the progress, notes and history the rollback kept. Otherwise as a failed rename in
+    /// <see cref="Swap"/>: the trash copy stays, stamped, and the result says whether it is there.
     /// </summary>
-    private void PutOriginalBack(string root, string trashRelative, string path)
+    private SwapResult PutOriginalBack(string root, string trashRelative, string path)
     {
-        if (LibraryPaths.Resolve(root, trashRelative) is not { } trash)
+        var trash = LibraryPaths.Resolve(root, trashRelative)!;
+        if (UpgradeTrash.StampOf(trash) is not { } kept)
         {
-            return;
+            logger.LogError("Could not save the conversion of {Path} or put the original back: its trash copy {Trash} is gone",
+                path, trash);
+            return SwapResult.OriginalGone;
         }
 
         try
         {
             MoveOver(trash, path);
             logger.LogWarning("Could not save the conversion of {Path}; put the original back", path);
+            return SwapResult.LeftAsItWas;
+        }
+        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(trash, path, kept))
+        {
+            logger.LogWarning(ex, "Could not save the conversion of {Path}; put the original back", path);
+            return SwapResult.LeftAsItWas;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogError(ex, "Could not save the conversion of {Path} or put the original back from {Trash}", path, trash);
         }
+
+        StampTrash(trash, LogLevel.Warning);
+        return SwapResult.OriginalInTrash;
     }
 
     /// <summary>Renames the converted copy over the original, which is not kept. False when the file was left as it was.</summary>
@@ -629,6 +649,28 @@ public class PageConversionService(
             .ExecuteUpdateAsync(set => set
                 .SetProperty(f => f.ConversionCheckedAtUtc, DateTime.UtcNow)
                 .SetProperty(f => f.CheckedWith, checkedWith), ct);
+
+    /// <summary>
+    /// <see cref="MarkCheckedAsync"/> with <see cref="PlanAction.HardSkipName"/> after a commit that failed, matched on
+    /// the row as the rollback left it, since the tracked one already holds the converted values. Best effort: the
+    /// database may be what failed.
+    /// </summary>
+    private async Task HardSkipAfterFailedCommitAsync(int fileId, string relativePath, long size, string path)
+    {
+        try
+        {
+            await db.ChapterFiles.IgnoreQueryFilters()
+                .Where(f => f.Id == fileId && f.RelativePath == relativePath && f.Size == size &&
+                            f.ConversionCheckedAtUtc == null)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(f => f.ConversionCheckedAtUtc, DateTime.UtcNow)
+                    .SetProperty(f => f.CheckedWith, PlanAction.HardSkipName), CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or DbUpdateException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "Could not mark {Path} so no pass converts it again", path);
+        }
+    }
 
     private static void TryDelete(string path)
     {

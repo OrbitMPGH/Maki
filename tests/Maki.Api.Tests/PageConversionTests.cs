@@ -1102,6 +1102,50 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.Empty(check.PageConversionHistory);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rows_that_did_not_commit_put_the_original_back_from_the_trash(bool backFails)
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+        var converted = Path.Combine(_world.Library, ".maki", "tmp", $"{PageConversionService.TrashPrefix}{fileId}.cbz");
+
+        using (var db = new MakiDbContext(new DbContextOptionsBuilder<MakiDbContext>(_world.Db.Options)
+                   .AddInterceptors(new FailingSave(fileId)).Options))
+        {
+            var service = Service(db, hardlink: (_, _) => false, moveOver: (from, to) =>
+            {
+                if (from != converted && backFails)
+                {
+                    throw new IOException("the share went away");
+                }
+
+                UpgradeTrash.ReplaceFile(from, to);
+            });
+            await Assert.ThrowsAsync<DbUpdateException>(() => service.ConvertAsync(fileId, Webp, CancellationToken.None));
+        }
+
+        var row = Row(fileId);
+        if (backFails)
+        {
+            Assert.Equal(PlanAction.HardSkipName, row.CheckedWith);
+            var raised = Assert.Single(_world.Inbox.Raised);
+            Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+            Assert.Equal("inbox.conversion.restoreFailed", raised.Message.Key);
+            var trashed = Assert.Single(TrashedOriginals());
+            Assert.Equal(originalHash, Hash(trashed));
+            Assert.True(File.GetLastWriteTimeUtc(trashed) > DateTime.UtcNow.AddMinutes(-5));
+        }
+        else
+        {
+            Assert.Equal(originalHash, Hash(path));
+            Assert.Null(row.ConversionCheckedAtUtc);
+            Assert.Empty(_world.Inbox.Raised);
+            Assert.Empty(TrashedOriginals());
+        }
+    }
+
     [Fact]
     public async Task The_trash_purge_running_mid_swap_keeps_the_original_no_row_names_yet()
     {

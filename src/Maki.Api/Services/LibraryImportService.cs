@@ -1338,7 +1338,7 @@ public class LibraryImportService(
             var from = Path.Combine(rootPath, file);
             var to = Path.Combine(dir, file);
             var outcome = SameVolumeMove.Move(from, to, allowLinkFallback);
-            if (outcome.Result != MoveResult.Moved && !SameVolumeMove.Landed(from, to))
+            if (!SameVolumeMove.Done(outcome, from, to))
             {
                 throw new IOException($"Could not move {file} into {Path.GetFileName(dir)}", outcome.Error);
             }
