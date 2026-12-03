@@ -233,6 +233,25 @@ public class TorrentImportService(
 
     public static bool IsAutomaticImportRunning(int queueItemId) => AutomaticImports.ContainsKey(queueItemId);
 
+    // Every claim of a torrent row to Importing, and every "no import holds this Importing row" check together
+    // with the write that settles the row, run under this one gate. Between a check and its write an import
+    // could otherwise end, a new one register and claim the row again, and lose it to the write.
+    private static readonly SemaphoreSlim ImportGate = new(1, 1);
+
+    /// <summary>Runs <paramref name="action"/> under the gate shared by import claims and orphan checks.</summary>
+    public static async Task<T> UnderImportGateAsync<T>(Func<Task<T>> action, CancellationToken ct)
+    {
+        await ImportGate.WaitAsync(ct);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            ImportGate.Release();
+        }
+    }
+
     /// <summary>Whether a request or the poll job is importing this queue row right now.</summary>
     public static bool IsImportRunning(int queueItemId) =>
         IsManualImportRunning(queueItemId) || IsAutomaticImportRunning(queueItemId);

@@ -68,10 +68,29 @@ internal static class QueueItemCancellation
                 return RowCancellation.Settled;
             }
 
-            // Read as Importing before asking: an import registers itself before it claims the row.
-            if (spareImporting && status == QueueStatus.Importing && TorrentImportService.IsImportRunning(id))
+            // Read as Importing before asking: an import registers itself before it claims the row. The check and
+            // the write share the claims' gate, so an import claiming the row again in between cannot lose it.
+            if (spareImporting && status == QueueStatus.Importing)
             {
-                return RowCancellation.Importing;
+                var outcome = await TorrentImportService.UnderImportGateAsync(async () =>
+                {
+                    if (TorrentImportService.IsImportRunning(id))
+                    {
+                        return RowCancellation.Importing;
+                    }
+
+                    queue.CancelWork(id);
+                    return await db.DownloadQueue.Where(q => q.Id == id && q.Status == QueueStatus.Importing)
+                        .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct) > 0
+                        ? RowCancellation.Cancelled
+                        : RowCancellation.Settled;
+                }, ct);
+                if (outcome != RowCancellation.Settled)
+                {
+                    return outcome;
+                }
+
+                continue;
             }
 
             queue.CancelWork(id);

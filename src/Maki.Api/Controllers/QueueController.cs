@@ -532,9 +532,9 @@ public class QueueController(
 
             // Conditional, so a second click or the poll job cannot take the same parked row: only
             // one caller moves it out of AwaitingImport.
-            var claimed = await db.DownloadQueue
+            var claimed = await TorrentImportService.UnderImportGateAsync(() => db.DownloadQueue
                 .Where(q => q.Id == id && q.Status == QueueStatus.AwaitingImport)
-                .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Importing), ct);
+                .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Importing), ct), ct);
             if (claimed == 0)
             {
                 return this.Conflict(localizer, "error.queue.notAwaitingImport");
@@ -843,11 +843,10 @@ public class QueueController(
                          .Select(q => q.Id)
                          .ToListAsync(ct))
             {
-                if (!TorrentImportService.IsImportRunning(orphan))
-                {
+                await TorrentImportService.UnderImportGateAsync(async () =>
+                    !TorrentImportService.IsImportRunning(orphan) &&
                     await db.DownloadQueue.Where(q => q.Id == orphan && q.Status == QueueStatus.Importing)
-                        .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct);
-                }
+                        .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Cancelled), ct) > 0, ct);
             }
         }
 

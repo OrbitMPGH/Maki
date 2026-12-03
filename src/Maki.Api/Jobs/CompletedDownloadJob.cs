@@ -953,10 +953,11 @@ public class CompletedDownloadJob(
     {
         foreach (var item in pending.Where(q => q.Status == QueueStatus.Importing))
         {
-            if (!TorrentImportService.IsImportRunning(item.Id) &&
-                await db.DownloadQueue
-                    .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
-                    .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct) > 0)
+            if (await TorrentImportService.UnderImportGateAsync(async () =>
+                    !TorrentImportService.IsImportRunning(item.Id) &&
+                    await db.DownloadQueue
+                        .Where(q => q.Id == item.Id && q.Status == QueueStatus.Importing)
+                        .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.AwaitingImport), ct) > 0, ct))
             {
                 db.Entry(item).Property(q => q.Status).OriginalValue = QueueStatus.AwaitingImport;
                 item.Status = QueueStatus.AwaitingImport;
@@ -972,9 +973,9 @@ public class CompletedDownloadJob(
     private async Task<bool> ClaimAsync(DownloadQueueItem item, CancellationToken ct)
     {
         var read = db.Entry(item).Property(q => q.Status).OriginalValue;
-        var claimed = await db.DownloadQueue
+        var claimed = await TorrentImportService.UnderImportGateAsync(() => db.DownloadQueue
             .Where(q => q.Id == item.Id && q.Status == read)
-            .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Importing), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(q => q.Status, QueueStatus.Importing), ct), ct);
         if (claimed == 0)
         {
             logger.LogInformation("Not importing torrent '{Title}': its queue item was removed or changed meanwhile", item.Title);
