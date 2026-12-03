@@ -559,6 +559,7 @@ public class ReaderController(
 
         var cap = request.WholeChapter ? UpscaleQueue.MaxChapterPages : UpscaleQueue.MaxPendingPerUser;
         var pages = (request.Pages ?? []).Distinct().Take(cap).ToList();
+        var marks = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
         var states = new string[pages.Count];
         var wanted = new List<(int Index, UpscaleRequestItem Item)>();
         for (var i = 0; i < pages.Count; i++)
@@ -570,7 +571,7 @@ public class ReaderController(
                 continue;
             }
 
-            var key = new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model.Value);
+            var key = UpscaleWorkKey.Of(slice, page, model.Value, marks);
             if (cache.TryGet(key) is not null)
             {
                 states[i] = "ready";
@@ -599,12 +600,13 @@ public class ReaderController(
         {
             // Two chapters served from one whole archive share keys; the page asked for as this chapter's keeps its waiter.
             var asked = items.Select(item => item.Key).ToHashSet();
+            var nextMarks = watermarks?.Suffix(next.ChapterFileId, next.ArchiveSize);
             items.AddRange((request.NextPages ?? [])
                 .Concat(request.WholeChapter ? Enumerable.Range(0, next.PageCount) : [])
                 .Distinct()
                 .Where(page => page >= 0 && page < next.PageCount)
                 .Select(page => new UpscaleRequestItem(
-                    new UpscaleWorkKey(next.ChapterFileId, next.ArchiveVersion, next.StartPage + page, model.Value),
+                    UpscaleWorkKey.Of(next, page, model.Value, nextMarks),
                     new UpscaleTarget(nextId, page), next))
                 .Where(item => !asked.Contains(item.Key) && cache.TryGet(item.Key) is null && queue.RecentOutcome(item.Key) is null)
                 .Take(room));
@@ -612,7 +614,7 @@ public class ReaderController(
 
         var plain = (request.NotWanted ?? [])
             .Where(page => page >= 0 && page < slice.PageCount && !pages.Contains(page))
-            .Select(page => new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model.Value))
+            .Select(page => UpscaleWorkKey.Of(slice, page, model.Value, marks))
             .ToHashSet();
         int? window = request.WholeChapter && request.Window is { } shown ? wanted.Count(w => w.Index < shown) : null;
         var queued = queue.Replace(
@@ -682,7 +684,8 @@ public class ReaderController(
             return NotFound();
         }
 
-        var key = new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, modelId.Value);
+        // The cached file is found by the watermark state read here, and the ETag names the same one.
+        var key = UpscaleWorkKey.Of(slice, page, modelId.Value, watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize));
         var cached = cache.TryGet(key);
         if (cached is null)
         {
@@ -691,10 +694,9 @@ public class ReaderController(
 
         var convert = UpscaleCache.IsJpegXl(cached) && jxl != "1";
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
-        var suffix = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
         var etag = new EntityTagHeaderValue(
-            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{suffix}{representation}\"");
-        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{suffix}");
+            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{key.Marks}{representation}\"");
+        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{key.Marks}");
         // A pipeline change raises the generation; a URL without the current one must not be kept for a year.
         if (Request.Query["g"] != UpscaleCache.Generation)
         {

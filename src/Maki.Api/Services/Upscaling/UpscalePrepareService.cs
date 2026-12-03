@@ -167,6 +167,7 @@ public sealed class UpscalePrepareService(
         using (var scope = scopes.CreateScope())
         {
             var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
+            var watermarks = scope.ServiceProvider.GetService<Watermarks.WatermarkPages>();
             foreach (var target in ordered)
             {
                 var slice = await reader.PageSliceAsync(target.ChapterId, ct);
@@ -176,8 +177,9 @@ public sealed class UpscalePrepareService(
                 }
 
                 var from = Math.Clamp(target.FromPage, 0, slice.PageCount - 1);
+                var marks = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
                 var all = Enumerable.Range(from, slice.PageCount - from)
-                    .Select(page => new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, target.Model))
+                    .Select(page => UpscaleWorkKey.Of(slice, page, target.Model, marks))
                     .ToList();
                 var keys = all.Where(key => !held.Contains(key)).ToList();
                 var sizes = keys.Select(key => cache.SizeOf(key)).ToList();

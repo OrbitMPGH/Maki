@@ -37,6 +37,24 @@ public sealed class UpscaleCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task A_page_made_under_one_watermark_scan_is_never_found_under_another()
+    {
+        var cache = NewCache();
+        var marked = Key(3, fileId: 12) with { Marks = "-w65f1a2b0" };
+
+        var path = await cache.WriteAsync(marked, [1, 2, 3], "webp", default);
+
+        Assert.Equal(Path.Combine(_configDir, "cache", "upscale", "12", "1000-5-w65f1a2b0-3.span-s.g8.webp"), path);
+        Assert.Null(cache.TryGet(Key(3, fileId: 12)));
+        Assert.Null(cache.TryGet(marked with { Marks = "-w65f1a2c0" }));
+        Assert.Equal(path, cache.TryGet(marked));
+
+        var fresh = NewCache();
+        await fresh.EnsureSeededAsync();
+        Assert.Equal((3L, 1), fresh.Stats());
+    }
+
+    [Fact]
     public async Task Eviction_takes_the_least_recently_read_page_first()
     {
         var cache = NewCache(capBytes: 300);

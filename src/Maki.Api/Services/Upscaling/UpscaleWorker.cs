@@ -39,7 +39,7 @@ public sealed class UpscaleWorker(
 {
     /// <summary>
     /// A page as the reader is served it: with any aggregator stamp taken out, so the upscaler never sharpens one.
-    /// <c>Marks</c> names the watermark state it was read under; the result is cached only while that still holds.
+    /// <c>Marks</c> names the watermark state it was read under; the result is cached only under a key naming that state.
     /// </summary>
     private async Task<(byte[]? Page, string Marks)> ReadAsync(ReaderService.PageSlice slice, int absIndex, CancellationToken ct)
     {
@@ -54,7 +54,6 @@ public sealed class UpscaleWorker(
         return (cleaned?.Bytes ?? page, marks.Suffix);
     }
 
-    private string MarksOf(UpscaleJob job) => watermarks?.Suffix(job.Slice.ChapterFileId, job.Slice.ArchiveSize) ?? string.Empty;
 
     private static readonly TimeSpan IdleWait = TimeSpan.FromMinutes(1);
 
@@ -368,7 +367,7 @@ public sealed class UpscaleWorker(
         try
         {
             if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks)
-                && marks == MarksOf(job))
+                && marks == job.Key.Marks)
             {
                 PrefetchUsed?.Invoke(job.Key);
                 return (await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token), marks);
@@ -600,22 +599,16 @@ public sealed class UpscaleWorker(
             return (UpscaleOutcome.Failed, UpscaleReasons.ModelUnavailable);
         }
 
-        // The watermark state changed while this page ran (the switch, or a scan of its file): its source is
-        // no longer what the reader is served. Checked again after the write, since the change deletes the
-        // file's pages and could land between the check and the write.
-        if (marks != MarksOf(job))
+        // The page was read under another watermark state than its key names (the switch flipped, or its file
+        // was scanned again, after the reader asked): its bytes do not belong under that name.
+        if (marks != job.Key.Marks)
         {
             return (UpscaleOutcome.Failed, UpscaleReasons.Abandoned);
         }
 
         try
         {
-            var written = await cache.WriteAsync(job.Key, bytes, extension, ct);
-            if (marks != MarksOf(job))
-            {
-                cache.Discard(written);
-                return (UpscaleOutcome.Failed, UpscaleReasons.Abandoned);
-            }
+            await cache.WriteAsync(job.Key, bytes, extension, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
