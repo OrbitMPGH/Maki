@@ -132,4 +132,75 @@ public sealed class ReadingSessionBackfillTests : IDisposable
         Assert.Equal(T0.AddDays(1), Assert.Single(Sessions(a)).StartedAt);
         Assert.Single(Sessions(b));
     }
+
+    private void Event(int userId, int seriesId, StatsEventType type, DateTime at, int value)
+    {
+        using var db = _db.NewContext();
+        db.StatsEvents.Add(new StatsEvent
+        {
+            Type = type, UserId = userId, Timestamp = at, SeriesId = seriesId, SeriesKey = $"key-{seriesId}",
+            SeriesTitle = "S", Value = value
+        });
+        db.SaveChanges();
+    }
+
+    private void Legacy(int userId, DateTime start, DateTime end, int seconds, int chapters)
+    {
+        using var db = _db.NewContext();
+        db.ReadingSessions.Add(new ReadingSession
+        {
+            UserId = userId, StartedAt = start, EndedAt = end, ActiveSeconds = seconds, ChaptersCompleted = chapters
+        });
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task OlderSittingsTakeTheSeriesTheirEventsNameSoFullIncognitoHidesThem()
+    {
+        var a = _db.SeedUser("a");
+        var open = _db.SeedSeries("Open");
+        var hidden = _db.SeedSeries("Hidden", configure: s => s.Incognito = IncognitoMode.Full);
+
+        // One series only: the row keeps its numbers.
+        Legacy(a, T0, T0.AddMinutes(20), 1200, 2);
+        Event(a, hidden, StatsEventType.ReadingTime, T0.AddMinutes(10), 600);
+        Event(a, hidden, StatsEventType.ChaptersRead, T0.AddMinutes(12), 1);
+
+        // Two series in one sitting: split by reading time, chapters where they were finished.
+        var later = T0.AddHours(3);
+        Legacy(a, later, later.AddMinutes(30), 1800, 3);
+        Event(a, open, StatsEventType.ReadingTime, later.AddMinutes(10), 600);
+        Event(a, hidden, StatsEventType.ReadingTime, later.AddMinutes(30), 300);
+        Event(a, hidden, StatsEventType.ChaptersRead, later.AddMinutes(29), 3);
+
+        // No event inside it: nothing to go on, so it stays visible.
+        Legacy(a, T0.AddDays(1), T0.AddDays(1).AddMinutes(3), 180, 0);
+
+        await Run();
+
+        var sittings = Sessions(a);
+        var first = Assert.Single(sittings, s => s.StartedAt == T0);
+        Assert.Equal((hidden, $"key-{hidden}", 1200, 2), (first.SeriesId, first.SeriesKey, first.ActiveSeconds, first.ChaptersCompleted));
+
+        var openPart = Assert.Single(sittings, s => s.SeriesId == open);
+        var hiddenPart = Assert.Single(sittings, s => s.SeriesId == hidden && s.StartedAt >= later);
+        Assert.Equal((1200, 0), (openPart.ActiveSeconds, openPart.ChaptersCompleted));
+        Assert.Equal((600, 3), (hiddenPart.ActiveSeconds, hiddenPart.ChaptersCompleted));
+        Assert.Equal(later, openPart.StartedAt);
+        Assert.Equal(later.AddMinutes(30), hiddenPart.EndedAt);
+
+        Assert.Null(Assert.Single(sittings, s => s.StartedAt == T0.AddDays(1)).SeriesId);
+
+        using var check = _db.NewContext();
+        Assert.Equal([open, null],
+            check.VisibleReadingSessions().Where(s => s.UserId == a).OrderBy(s => s.StartedAt).Select(s => s.SeriesId));
+        Assert.Single(check.AppConfig, c => c.Key == ReadingSessionBackfillService.AttributionMarkerKey);
+    }
+
+    [Theory]
+    [InlineData(10, new[] { 1, 1, 1 }, new[] { 4, 3, 3 })]
+    [InlineData(5, new[] { 0, 0 }, new[] { 5, 0 })]
+    [InlineData(3, new[] { 600, 300 }, new[] { 2, 1 })]
+    public void SharesAddUpToTheTotal(int total, int[] weights, int[] expected) =>
+        Assert.Equal(expected, ReadingSessionBackfillService.Shares(total, weights));
 }
