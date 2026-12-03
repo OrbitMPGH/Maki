@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Maki.Api.Localization;
 using Maki.Core.Entities;
+using Maki.Core.Paths;
 using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Data;
@@ -289,13 +290,25 @@ public class SeriesRenameService(
         }
 
         var root = series.RootFolder.Path;
+
+        // An unmounted share has no folder to move and no files to rename, and repointing the rows
+        // at the new layout anyway would have the next rescan drop every one of them.
+        if (!LibraryPaths.RootListable(root) &&
+            (!Directory.Exists(root) || await db.ChapterFiles.AnyAsync(f => f.SeriesId == series.Id, ct)))
+        {
+            logger.LogWarning("Not renaming '{Title}': root folder {Root} is not reachable", series.Title, root);
+            const string rootUnavailable = "error.series.rootUnavailable";
+            return new SeriesRenameResult(plan, false, localizer.Get(rootUnavailable), [], rootUnavailable);
+        }
+
         var oldFolder = Path.Combine(root, plan.FolderFrom);
         var newFolder = Path.Combine(root, plan.FolderTo);
         var warnings = new List<string>();
         var occupied = new OccupiedNames();
         var moves = new List<Move>();
+        var folderMissing = plan.FolderChanged && !Directory.Exists(oldFolder);
 
-        if (plan.FolderChanged && Directory.Exists(oldFolder))
+        if (plan.FolderChanged && !folderMissing)
         {
             if (occupied.Taken(newFolder) && !SamePathIgnoringCase(oldFolder, newFolder))
             {
@@ -353,6 +366,16 @@ public class SeriesRenameService(
             var from = sources[file.ChapterFileId];
             var original = SourceAfterFolderMove(root, plan, file.From);
             var to = Path.Combine(root, file.To);
+
+            if (!System.IO.File.Exists(from) && folderMissing)
+            {
+                // No folder moved, so a file missing here was not carried anywhere: the row keeps
+                // the path it had rather than one nothing answers to.
+                logger.LogWarning("Left {File} of {Title} where it was: neither it nor the series folder is on disk",
+                    file.From, series.Title);
+                warnings.Add(localizer.Get("error.seriesRename.fileFailed", new { file = Path.GetFileName(file.From) }));
+                continue;
+            }
 
             if (string.Equals(from, to, StringComparison.Ordinal))
             {
@@ -421,6 +444,11 @@ public class SeriesRenameService(
                 if (TailUnder(plan.FolderFrom, file.RelativePath) is { } tail)
                 {
                     var to = Path.Combine(plan.FolderTo, tail);
+                    if (folderMissing && !System.IO.File.Exists(Path.Combine(root, to)))
+                    {
+                        continue;
+                    }
+
                     byId[file.Id] = to;
                     renamed.Add(new SeriesRenameFile(file.Id, file.RelativePath, to));
                 }
@@ -453,8 +481,9 @@ public class SeriesRenameService(
                 .Where(f => !string.Equals(f.From, f.To, StringComparison.Ordinal))
                 .GroupBy(f => f.From, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First().To, StringComparer.Ordinal);
+            var folderMoved = plan.FolderChanged && !folderMissing;
             retiredHashes = await HealthInventory.RepathAsync(db, series.RootFolderId,
-                repathed, plan.FolderChanged ? plan.FolderFrom : null, plan.FolderChanged ? plan.FolderTo : null, saveToken);
+                repathed, folderMoved ? plan.FolderFrom : null, folderMoved ? plan.FolderTo : null, saveToken);
             await db.SaveChangesAsync(saveToken);
         }
         catch (Exception ex)
