@@ -86,7 +86,9 @@ export const MartialArtsSeries: Story = {
 }
 
 function Edges() {
-  const raw = "He reads **senpai** stories and greets his senpai's friend. Not mahou. shoujo manga is fine."
+  const raw =
+    "He reads **senpai** stories and greets his senpai's friend. Not mahou. shoujo manga is fine. " +
+    'Set **in** a ronin town, it is a boys-love story.'
   return (
     <Text size="sm">
       <GlossaryText text={raw.replace(/\*\*/g, '')} tags={[]} raw={raw} />
@@ -94,10 +96,13 @@ function Edges() {
   )
 }
 
-/** A bold word skips only that occurrence, a possessive still matches, and no phrase spans a full stop. */
+/**
+ * A bold word skips only that occurrence and only as a whole word, a possessive still matches, no
+ * phrase spans a full stop, and a spelled-out acronym matches in lowercase.
+ */
 export const MatcherEdges: StoryObj<typeof Edges> = {
   render: () => <Edges />,
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(underlined(canvasElement)).toEqual(['senpai', 'shoujo']))
+    await waitFor(() => expect(underlined(canvasElement)).toEqual(['senpai', 'shoujo', 'ronin', 'boys-love']))
   },
 }

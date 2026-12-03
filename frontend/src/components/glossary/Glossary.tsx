@@ -51,9 +51,10 @@ export function GlossaryCard({ entries, note }: { entries: readonly GlossaryEntr
   )
 }
 
-function useDescription(entries: readonly GlossaryEntry[]) {
+function useDescription(entries: readonly GlossaryEntry[], note?: string | null) {
   const label = useLabel()
-  return entries.map((e) => `${e.term}: ${label(e.definition)}`).join(' ')
+  const meanings = entries.map((e) => `${e.term}: ${label(e.definition)}`)
+  return (note ? [note, ...meanings] : meanings).join(' ')
 }
 
 const OPEN_DELAY = 250
@@ -75,7 +76,7 @@ export function GlossaryTip({
   note?: string | null
   children: ReactElement
 }) {
-  const description = useDescription(entries)
+  const description = useDescription(entries, note)
   const [opened, setOpened] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   const pointer = useRef('mouse')

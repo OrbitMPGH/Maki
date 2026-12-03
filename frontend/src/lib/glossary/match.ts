@@ -113,13 +113,25 @@ export interface BoldTitle {
 
 const isAcronym = (entry: GlossaryEntry) => entry.term.length <= 3 && entry.term === entry.term.toUpperCase()
 
+const WORD_CHAR = /[\p{L}\p{N}]/u
+
+/** Where `needle` stands as whole words in `text`, so a bold "in" never stands for part of "ronin". */
+function wholeWordsAt(text: string, needle: string): number[] {
+  const found: number[] = []
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+    const before = at > 0 ? text[at - 1] : ''
+    const after = text[at + needle.length] ?? ''
+    if (!WORD_CHAR.test(before) && !WORD_CHAR.test(after)) found.push(at)
+  }
+  return found
+}
+
 function rangesOf(text: string, titles: readonly BoldTitle[]): [number, number][] {
   const ranges: [number, number][] = []
   for (const { text: needle, nth } of titles) {
     if (!needle.trim()) continue
-    let at = text.indexOf(needle)
-    for (let k = 0; k < nth && at !== -1; k++) at = text.indexOf(needle, at + needle.length)
-    if (at !== -1) ranges.push([at, at + needle.length])
+    const at = wholeWordsAt(text, needle)[nth]
+    if (at !== undefined) ranges.push([at, at + needle.length])
   }
   for (const m of text.matchAll(URL_TOKEN)) ranges.push([m.index, m.index + m[0].length])
   return ranges
@@ -146,7 +158,8 @@ export function matchSynopsis(text: string, context: SynopsisContext, options: G
 
     const raw = text.slice(m.start, m.end)
     if (!entry.proper) {
-      const expected = isAcronym(entry) ? raw.toUpperCase() : raw.toLowerCase()
+      // Capitals only for the acronym itself; "boys love" spelled out is ordinary lowercase.
+      const expected = isAcronym(entry) && raw.length <= 3 ? raw.toUpperCase() : raw.toLowerCase()
       if (raw !== expected) continue
     }
     if (entry.follow) {
@@ -163,12 +176,6 @@ export function matchSynopsis(text: string, context: SynopsisContext, options: G
 
 const BOLD = /\*\*([\s\S]+?)\*\*|__([^_\n]+)__/g
 
-function occurrences(text: string, needle: string): number {
-  let count = 0
-  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) count++
-  return count
-}
-
 /**
  * The stretches that were bold in a raw Markdown synopsis, each pinned to its own occurrence, so a
  * bold "senpai" skips that one and the plain "senpai" later in the text is still explained.
@@ -178,6 +185,6 @@ export function boldTitles(raw: string | null | undefined): BoldTitle[] {
   return [...raw.matchAll(BOLD)].map((m) => {
     const text = cleanSynopsis(m[1] ?? m[2]) ?? ''
     const before = cleanSynopsis(raw.slice(0, m.index).replace(/\*\*|__/g, '')) ?? ''
-    return { text, nth: text ? occurrences(before, text) : 0 }
+    return { text, nth: text ? wholeWordsAt(before, text).length : 0 }
   })
 }

@@ -144,15 +144,15 @@ def rewrite(entry: Entry, translation: str) -> str:
     return '\n'.join(lines)
 
 
-def msgids_at(ref: str, locale: str = 'en') -> set[str]:
-    """Every msgid in a catalogue at a git ref; none when the file did not exist there yet."""
+def msgids_at(ref: str, locale: str = 'en') -> set[tuple[str | None, str]]:
+    """Every (msgctxt, msgid) in a catalogue at a git ref; none when the file did not exist there yet."""
     done = subprocess.run(['git', 'show', f'{ref}:locales/{locale}/client.po'], cwd=ROOT, capture_output=True,
                           text=True, encoding='utf-8')
     if done.returncode != 0:
         if locale == 'en':
             raise SystemExit(f'Cannot read locales/en/client.po at {ref}: {done.stderr.strip()}')
         return set()
-    return {e.msgid for e in read_entries(done.stdout.replace('\r\n', '\n'))}
+    return {e.key for e in read_entries(done.stdout.replace('\r\n', '\n'))}
 
 
 def problems(english: str, translated: str) -> list[str]:
@@ -265,6 +265,7 @@ SCHEMA = {
 def translate_chunk(client, locale: str, chunk: list[Entry]) -> tuple[dict[int, str], str | None]:
     payload = [
         {'id': i, 'english': e.msgid, 'notes': [c for c in e.comments if c], 'used_in': e.references[:3]}
+        | ({'context': e.msgctxt} if e.msgctxt else {})
         for i, e in enumerate(chunk)
     ]
     with client.messages.stream(
@@ -332,6 +333,12 @@ def main() -> int:
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
 
+    locales = [l.strip() for l in args.locales.split(',') if l.strip()]
+    unknown = [l for l in locales if l not in LANGUAGE_NAMES]
+    if unknown:
+        # English is the source and is never machine-written.
+        parser.error(f'not a target language: {", ".join(unknown)}')
+
     source_known = msgids_at(args.new_since) if args.new_since else None
     client = None
     if not args.dry_run:
@@ -339,7 +346,7 @@ def main() -> int:
         client = anthropic.Anthropic()
 
     failed = 0
-    for locale in [l.strip() for l in args.locales.split(',') if l.strip()]:
+    for locale in locales:
         path = LOCALES / locale / 'client.po'
         # New means new to this language too: a string the catalogue already carried at that ref
         # (an English entry that was dropped and has come back) keeps the translation it had.
@@ -349,7 +356,7 @@ def main() -> int:
         pending = [
             e for e in read_entries(text)
             if eligible(e, args.retranslate)
-            and (known is None or e.msgid not in known)
+            and (known is None or e.key not in known)
             and (not args.ref or any(r.startswith(p) for r in e.references for p in args.ref))
         ]
         print(f'{locale}: {len(pending)} to translate')
