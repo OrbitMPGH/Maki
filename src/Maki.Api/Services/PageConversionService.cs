@@ -251,7 +251,7 @@ public class PageConversionService(
                 .OrderBy(c => c.Id)
                 .Select(c => (int?)c.Id)
                 .FirstOrDefaultAsync(ct);
-            var trashRelative = keepOriginal ? NewTrashPath(row.Root, current, path) : null;
+            var trashRelative = keepOriginal ? await NewTrashPathAsync(row.Root, current, path, ct) : null;
             // Until the history row names it, the purge's orphan sweep must not read the trash copy as old.
             using var keptAside = trashRelative is null
                 ? null
@@ -364,11 +364,11 @@ public class PageConversionService(
         return new FileConversion(FileConversionStatus.Converted, result.SavedBytes, result.Outcome);
     }
 
-    private static string NewTrashPath(string root, ChapterFile file, string path)
+    private Task<string> NewTrashPathAsync(string root, ChapterFile file, string path, CancellationToken ct)
     {
         UpgradeTrash.EnsureFolder(root, file.SeriesId);
-        return UpgradeTrash.NewRelativePath(root, file.SeriesId,
-            $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path));
+        return UpgradeTrash.NewRelativePathAsync(db, root, file.SeriesId,
+            $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path), ct);
     }
 
     private enum SwapResult

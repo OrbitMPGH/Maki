@@ -38,17 +38,38 @@ public static class UpgradeTrash
         }
     }
 
-    /// <summary><c>.maki-trash/&lt;seriesId&gt;/&lt;prefix&gt;-&lt;name&gt;</c>, numbered when a file upgraded twice would collide.</summary>
-    public static string NewRelativePath(string rootPath, int seriesId, string prefix, string name)
+    /// <summary>
+    /// <c>.maki-trash/&lt;seriesId&gt;/&lt;prefix&gt;-&lt;name&gt;</c>, numbered when a file upgraded twice would collide:
+    /// with a file on disk, a path a history row still names, or one a swap holds. A trash file removed by hand
+    /// leaves its row, and that row's purge would take a new copy that reused the name.
+    /// </summary>
+    public static async Task<string> NewRelativePathAsync(MakiDbContext db, string rootPath, int seriesId, string prefix,
+        string name, CancellationToken ct)
     {
         var folder = $"{FolderName}/{seriesId.ToString(CultureInfo.InvariantCulture)}";
+        var under = folder + "/";
+        var named = (await db.UpgradeHistory.IgnoreQueryFilters()
+                .Where(h => h.TrashPath != null && h.TrashPath.StartsWith(under))
+                .Select(h => h.TrashPath!)
+                .ToListAsync(ct))
+            .Concat(await db.PageConversionHistory.IgnoreQueryFilters()
+                .Where(h => h.TrashPath != null && h.TrashPath.StartsWith(under))
+                .Select(h => h.TrashPath!)
+                .ToListAsync(ct))
+            .Select(p => p.Normalize(System.Text.NormalizationForm.FormC))
+            .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
         var candidate = $"{folder}/{prefix}-{name}";
-        for (var n = 2; File.Exists(LibraryPaths.Resolve(rootPath, candidate)); n++)
+        for (var n = 2; Taken(candidate); n++)
         {
             candidate = $"{folder}/{prefix}-{n.ToString(CultureInfo.InvariantCulture)}-{name}";
         }
 
         return candidate;
+
+        bool Taken(string relative) =>
+            named.Contains(relative.Normalize(System.Text.NormalizationForm.FormC)) ||
+            (LibraryPaths.Resolve(rootPath, relative) is { } path && (SameVolumeMove.Occupied(path) || IsSwapping(path)));
     }
 
     /// <summary>
@@ -421,6 +442,23 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
         var roots = await db.Series.IgnoreQueryFilters()
             .Select(s => new { s.Id, s.RootFolder!.Path })
             .ToDictionaryAsync(s => s.Id, s => s.Path, ct);
+        // A path an expired row names may since have been given to a newer copy (its file was removed by hand), so
+        // what a live row names or a swap holds stays, and only the expired row lets go of it.
+        var live = (await db.UpgradeHistory.IgnoreQueryFilters()
+                .Where(h => h.TrashPath != null && (h.RevertedAtUtc ?? h.CreatedAtUtc) >= cutoff)
+                .Select(h => new { h.SeriesId, h.TrashPath })
+                .ToListAsync(ct))
+            .Concat(await db.PageConversionHistory.IgnoreQueryFilters()
+                .Where(h => h.TrashPath != null && h.CreatedAtUtc >= cutoff)
+                .Select(h => new { h.SeriesId, h.TrashPath })
+                .ToListAsync(ct))
+            .Where(r => roots.ContainsKey(r.SeriesId))
+            .Select(r => LibraryPaths.Resolve(roots[r.SeriesId], r.TrashPath!))
+            .OfType<string>()
+            .Select(Path.GetFullPath)
+            .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        bool Held(string path) => live.Contains(Path.GetFullPath(path)) || UpgradeTrash.IsSwapping(path);
+
         var expired = await db.UpgradeHistory.IgnoreQueryFilters()
             .Where(h => h.TrashPath != null && (h.RevertedAtUtc ?? h.CreatedAtUtc) < cutoff)
             .ToListAsync(ct);
@@ -431,7 +469,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             {
                 try
                 {
-                    if (File.Exists(path))
+                    if (File.Exists(path) && !Held(path))
                     {
                         File.Delete(path);
                         purged++;
@@ -458,7 +496,7 @@ public class UpgradeTrashService(MakiDbContext db, IAppSettings settings, ILogge
             {
                 try
                 {
-                    if (File.Exists(path))
+                    if (File.Exists(path) && !Held(path))
                     {
                         File.Delete(path);
                         purged++;

@@ -901,8 +901,8 @@ public class TorrentImportService(
             }
 
             UpgradeTrash.EnsureFolder(rootPath, series.Id);
-            var trashRelative = UpgradeTrash.NewRelativePath(rootPath, series.Id,
-                row.Id.ToString(CultureInfo.InvariantCulture), Path.GetFileName(row.RelativePath));
+            var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootPath, series.Id,
+                row.Id.ToString(CultureInfo.InvariantCulture), Path.GetFileName(row.RelativePath), CancellationToken.None);
             var trashPath = LibraryPaths.Resolve(rootPath, trashRelative)!;
 
             var carried = await KoreaderDocumentIndexer.CarryAsync(db, row.Id, CancellationToken.None);

@@ -290,6 +290,36 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_trash_name_an_older_row_still_names_is_not_reused_after_its_file_was_removed_by_hand()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var stale = $".maki-trash/{_world.SeriesId}/{_fileId}-Series 001.cbz";
+        using (var db = _world.Db.NewContext())
+        {
+            var chapterId = db.Chapters.First(c => c.ChapterFileId == _fileId).Id;
+            db.UpgradeHistory.Add(new UpgradeHistory
+            {
+                SeriesId = _world.SeriesId, ChapterId = chapterId, ChapterFileId = _fileId, TrashPath = stale,
+                TrashBytes = 10, CreatedAtUtc = DateTime.UtcNow.AddDays(-60)
+            });
+            db.SaveChanges();
+        }
+
+        var itemId = QueueUpgrade();
+        await RunAsync(itemId);
+
+        using (var db = _world.Db.NewContext())
+        {
+            var newest = db.UpgradeHistory.Where(h => h.QueueItemId == itemId).Single();
+            Assert.NotEqual(stale, newest.TrashPath);
+            await new UpgradeTrashService(db, _world.Settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpgradeTrashService>.Instance)
+                .PurgeAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(_original, File.ReadAllBytes(Assert.Single(Directory.GetFiles(TrashDir))));
+    }
+
+    [Fact]
     public async Task A_packaged_copy_that_vanished_mid_swap_is_not_taken_for_a_landed_overwrite()
     {
         _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);

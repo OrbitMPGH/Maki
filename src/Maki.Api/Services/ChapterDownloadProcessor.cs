@@ -1011,7 +1011,8 @@ public class ChapterDownloadProcessor(
         }
 
         var beforeSnapshot = UpgradeEvaluator.Snapshot(current, before?.Score ?? 0);
-        var trashRelative = UpgradeTrash.NewRelativePath(rootFolder.Path, series.Id, current.Id.ToString(CultureInfo.InvariantCulture), fileName);
+        var trashRelative = await UpgradeTrash.NewRelativePathAsync(db, rootFolder.Path, series.Id,
+            current.Id.ToString(CultureInfo.InvariantCulture), fileName, ct);
         var trashPath = LibraryPaths.Resolve(rootFolder.Path, trashRelative)!;
         UpgradeTrash.EnsureFolder(rootFolder.Path, series.Id);
         var trashBytes = new FileInfo(finalPath).Length;
