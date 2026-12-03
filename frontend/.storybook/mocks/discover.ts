@@ -46,6 +46,7 @@ import {
   seedTitles,
   sideInterestRails,
   signalOverrides,
+  tagLevels,
   tagOptions,
   tasteInsights,
   tasteProfile,
@@ -182,6 +183,9 @@ export const discoverHandlers: HttpHandler[] = [
     )
   }),
   http.get(api('/recommendations/tags'), () => HttpResponse.json(tagOptions)),
+  http.get(api('/recommendations/tags/levels'), ({ request }) =>
+    HttpResponse.json({ counts: tagLevels(new URL(request.url).searchParams.get('name') ?? '') }),
+  ),
   http.get(api('/recommendations/detail/:id'), ({ params }) => HttpResponse.json(detailFor(String(params.id)))),
   http.get(api('/recommendations/reviews'), () => HttpResponse.json(seriesReviews)),
   http.get(api('/recommendations/reviews/:id'), () => HttpResponse.json(seriesReviews)),

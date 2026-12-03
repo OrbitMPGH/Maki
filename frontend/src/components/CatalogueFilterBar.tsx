@@ -14,6 +14,7 @@ import {
   IconPlus,
   IconRuler,
   IconShield,
+  IconSitemap,
   IconStar,
   IconTag,
   IconUsers,
@@ -25,12 +26,13 @@ import {
   useMetadataSearch,
   useSeries,
   type CatalogueRule,
+  type CatalogueTerm,
 } from '../api/hooks'
 import { useLibraryCoverLookup } from '../api/seriesLookup'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
 import { formatFixedDecimal } from '../format'
-import { liveRules, TermFilters } from './CatalogueRules'
+import { levelOf, liveRules, TermFilters, TermPageNest, TierDot, useLevelLabels } from './CatalogueRules'
 import { CreditPicker } from './CreditPicker'
 import { HiddenContentMenuItem, HiddenContentModal } from './DiscoverPresets'
 import { MinRatingSlider } from './MinRatingSlider'
@@ -370,6 +372,7 @@ function AddFilterButton({
     [slots],
   )
   const drill = useDrillPages<string>('root', parents)
+  const [termPage, setTermPage] = useState(false)
   const current = slots.find((s) => s.id === drill.page)
   const close = () => {
     onClose()
@@ -409,8 +412,11 @@ function AddFilterButton({
         <DrillPanes page={drill.page} depth={drill.depth}>
           {current ? (
             <div>
-              <DrillBack ref={drill.backRef} title={current.title ?? current.label} onBack={drill.back} />
-              <div className="filter-bar-pop-body">{current.editor}</div>
+              {/* A tag page inside the editor has its own back header, one level further down. */}
+              {!termPage && <DrillBack ref={drill.backRef} title={current.title ?? current.label} onBack={drill.back} />}
+              <div className="filter-bar-pop-body">
+                <TermPageNest.Provider value={setTermPage}>{current.editor}</TermPageNest.Provider>
+              </div>
             </div>
           ) : (
             <div className="filter-bar-drill-rows">
@@ -633,24 +639,61 @@ const STATUS_VISUAL: Record<string, string> = {
 /** The genre-and-tag rules as button text: required names, then excluded ones struck through. */
 function TermsValue({ rules, renderGenre }: { rules: CatalogueRule[]; renderGenre: (name: string) => string }) {
   const { t } = useLingui()
-  const names = (rule: CatalogueRule) =>
-    rule.terms.map((term) => (term.kind === 'genre' ? renderGenre(term.name) : term.name))
-  const kept = rules.filter((r) => r.mode !== 'none')
-  const dropped = rules.filter((r) => r.mode === 'none')
+  const levels = useLevelLabels()
+  const label = (term: CatalogueTerm) => (term.kind === 'genre' ? renderGenre(term.name) : term.name)
+
+  // A genre and the tag of the same name are one filter in the simple view: name it once per
+  // side, keeping the tag so its level and subtags still show. Include and exclude never merge.
+  const side = (terms: { term: CatalogueTerm; any: boolean }[]) => {
+    const byName = new Map<string, { term: CatalogueTerm; any: boolean }>()
+    for (const entry of terms) {
+      const key = entry.term.name.toLowerCase()
+      const seen = byName.get(key)
+      if (!seen || (seen.term.kind === 'genre' && entry.term.kind === 'tag')) byName.set(key, { ...entry, any: seen?.any ?? entry.any })
+    }
+    return [...byName.values()]
+  }
+  const flat = (mode: (m: CatalogueRule['mode']) => boolean) =>
+    rules.filter((r) => mode(r.mode)).flatMap((r) => r.terms.map((term, i) => ({ term, any: r.mode === 'any' && i > 0 })))
+  const kept = side(flat((m) => m !== 'none'))
+  const dropped = side(flat((m) => m === 'none'))
+
+  const marks = (term: CatalogueTerm) => {
+    if (term.kind !== 'tag') return null
+    const level = levelOf(term)
+    const spoken = [level === 'any' ? null : levels[level], term.subtags ? t`with subtags` : null].filter(Boolean).join(', ')
+    return (
+      <>
+        <TierDot level={level} />
+        {term.subtags && <IconSitemap size={12} aria-hidden className="filter-bar-term-mark" />}
+        {spoken && <VisuallyHidden> ({spoken})</VisuallyHidden>}
+      </>
+    )
+  }
+  const excluded = dropped.map((d) => label(d.term)).join(', ')
   return (
     <>
-      {kept.map((r) => names(r).join(r.mode === 'any' ? ' / ' : ', ')).join(', ')}
-      {dropped.map((r, i) => {
-        const excluded = names(r).join(', ')
-        return (
-          <span key={i}>
-            <s className="filter-bar-excluded" aria-hidden>
-              {excluded}
-            </s>
-            <VisuallyHidden>{t`not ${excluded}`}</VisuallyHidden>
+      {kept.map(({ term, any }, i) => (
+        <span key={`in:${term.kind}:${term.name}`} className="filter-bar-term">
+          {i > 0 && (any ? ' / ' : ', ')}
+          {label(term)}
+          {marks(term)}
+        </span>
+      ))}
+      {dropped.length > 0 && (
+        <span>
+          <span aria-hidden>
+            {dropped.map(({ term }, i) => (
+              <span key={`out:${term.kind}:${term.name}`} className="filter-bar-term">
+                {i > 0 && ', '}
+                <s className="filter-bar-excluded">{label(term)}</s>
+                <TierDot level={term.kind === 'tag' ? levelOf(term) : 'any'} />
+              </span>
+            ))}
           </span>
-        )
-      })}
+          <VisuallyHidden>{t`not ${excluded}`}</VisuallyHidden>
+        </span>
+      )}
     </>
   )
 }
