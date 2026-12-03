@@ -9088,6 +9088,10 @@ msgstr "읽을 수 없습니다. 아카이브가 손상되었거나 잘렸습니
 msgid "Could not build a plan for this series."
 msgstr "이 시리즈의 계획을 만들지 못했습니다."
 
+#: src/api/scrobbleOAuth.ts
+msgid "Could not connect the tracker"
+msgstr ""
+
 #: src/components/settings/LogViewerModal.tsx
 msgid "Could not copy"
 msgstr ""
@@ -28086,6 +28090,10 @@ msgstr "지금 해당 소스는 요청 제한에 걸려 있습니다"
 msgid "That source's tier isn't allowed by the profile"
 msgstr "해당 소스의 티어는 프로필에서 허용되지 않습니다"
 
+#: src/api/scrobbleOAuth.ts
+msgid "That tracker is not supported"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "That was your {label}"
@@ -28955,6 +28963,18 @@ msgstr "정체 한도 안에 토렌트가 진행되지 않았습니다"
 msgid "The torrent never appeared in the download client"
 msgstr "토렌트가 다운로드 클라이언트에 나타나지 않았습니다"
 
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in expired. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "The trashed copy is gone"
@@ -29140,6 +29160,10 @@ msgstr "이 챕터는 이 기기에 저장되어 있지 않습니다."
 #, fuzzy
 msgid "This chapter was added or upgraded too recently"
 msgstr "이 챕터는 추가되었거나 업그레이드된 지 얼마 되지 않았습니다"
+
+#: src/api/scrobbleOAuth.ts
+msgid "This connection was started from another account. Sign in as that account and connect again"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy

@@ -47,14 +47,17 @@ export interface ReadingClock {
  *
  * `paused` stops the count without ending the sitting, for a sheet that covers the page (typing a
  * note counts as activity, but nobody is looking at a page).
+ *
+ * `autoScrolling` counts as activity for as long as it is true: hands-free reading sends no input.
  */
-export function useReadingClock(enabled: boolean, paused = false): ReadingClock {
+export function useReadingClock(enabled: boolean, paused = false, autoScrolling = false): ReadingClock {
   const millis = useRef(0)
   const lastActivity = useRef(Date.now())
   const lastAccrual = useRef(Date.now())
   const running = useRef(false)
   const active = useRef(false)
   const pausedRef = useRef(paused)
+  const autoRef = useRef(autoScrolling)
 
   /**
    * Credits the stretch since the last accrual, if it was spent reading. Both the timer and the
@@ -73,7 +76,7 @@ export function useReadingClock(enabled: boolean, paused = false): ReadingClock 
       running.current &&
       active.current &&
       !pausedRef.current &&
-      now - lastActivity.current < IDLE_MS
+      (autoRef.current || now - lastActivity.current < IDLE_MS)
     ) {
       millis.current += Math.min(elapsed, TICK_MS)
     }
@@ -86,6 +89,14 @@ export function useReadingClock(enabled: boolean, paused = false): ReadingClock 
     pausedRef.current = paused
     lastAccrual.current = Date.now()
   }, [paused, accrue])
+
+  // The idle stretch starts when auto-scroll stops, not at the last input before it started.
+  useEffect(() => {
+    if (autoRef.current === autoScrolling) return
+    accrue()
+    autoRef.current = autoScrolling
+    lastActivity.current = Date.now()
+  }, [autoScrolling, accrue])
 
   useEffect(() => {
     if (!enabled) return

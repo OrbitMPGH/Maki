@@ -9088,6 +9088,10 @@ msgstr "无法读取，压缩包已损坏或不完整"
 msgid "Could not build a plan for this series."
 msgstr "无法为此系列生成重新关联方案。"
 
+#: src/api/scrobbleOAuth.ts
+msgid "Could not connect the tracker"
+msgstr ""
+
 #: src/components/settings/LogViewerModal.tsx
 msgid "Could not copy"
 msgstr ""
@@ -28085,6 +28089,10 @@ msgstr "该来源目前受到速率限制"
 msgid "That source's tier isn't allowed by the profile"
 msgstr "该来源的层级不被此配置允许"
 
+#: src/api/scrobbleOAuth.ts
+msgid "That tracker is not supported"
+msgstr ""
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "That was your {label}"
@@ -28954,6 +28962,18 @@ msgstr "种子在停滞时限内没有进展"
 msgid "The torrent never appeared in the download client"
 msgstr "种子从未出现在下载客户端中"
 
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker did not accept the sign-in. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in expired. Connect again."
+msgstr ""
+
+#: src/api/scrobbleOAuth.ts
+msgid "The tracker sign-in was cancelled or returned no code"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "The trashed copy is gone"
@@ -29139,6 +29159,10 @@ msgstr "此章节未保存在此设备上。"
 #, fuzzy
 msgid "This chapter was added or upgraded too recently"
 msgstr "此章节是最近才添加或升级的"
+
+#: src/api/scrobbleOAuth.ts
+msgid "This connection was started from another account. Sign in as that account and connect again"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy

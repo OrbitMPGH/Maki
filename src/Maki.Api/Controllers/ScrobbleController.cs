@@ -31,7 +31,8 @@ public class ScrobbleController(
     IUserSettings userSettings,
     MakiDbContext db,
     ICurrentUser currentUser,
-    ISchedulerFactory schedulerFactory) : ControllerBase
+    ISchedulerFactory schedulerFactory,
+    ILogger<ScrobbleController> logger) : ControllerBase
 {
     /// <summary>
     /// Everything here acts for the signed-in caller: their tokens, their mappings, their toggles.
@@ -573,23 +574,20 @@ public class ScrobbleController(
     {
         if (string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
         {
-            return Redirect("/scrobble?error=" + Uri.EscapeDataString(
-                localizer.Get("error.scrobble.oauthCancelled")));
+            return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.Cancelled));
         }
 
         var session = scrobbler.TakeOAuthSession(service, state);
         if (session is null)
         {
-            return Redirect("/scrobble?error=" + Uri.EscapeDataString(
-                localizer.Get("error.scrobble.oauthStateMismatch")));
+            return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.StateMismatch));
         }
 
         // The state proves which flow this is, not which browser finished it. The session cookie
         // rides this top-level GET under Lax, so only the account that started the flow may end it.
         if (!currentUser.IsAuthenticated || currentUser.UserId != session.UserId)
         {
-            return Redirect("/scrobble?error=" + Uri.EscapeDataString(
-                localizer.Get("error.scrobble.oauthUserMismatch")));
+            return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.UserMismatch));
         }
 
         try
@@ -604,16 +602,16 @@ public class ScrobbleController(
                         session.UserId, code, session.CodeVerifier, session.RedirectUri, ct);
                     break;
                 default:
-                    return Redirect("/scrobble?error=" + Uri.EscapeDataString(
-                        localizer.Get("error.scrobble.unknownService")));
+                    return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.UnknownService));
             }
         }
         catch (TrackerException e)
         {
-            return Redirect("/scrobble?error=" + Uri.EscapeDataString(e.Message));
+            logger.LogWarning(e, "Connecting {Service} failed while exchanging the OAuth code", service);
+            return Redirect(ScrobbleOAuthCodes.ErrorUrl(ScrobbleOAuthCodes.ExchangeFailed));
         }
 
-        return Redirect($"/scrobble?connected={service}");
+        return Redirect(ScrobbleOAuthCodes.ConnectedUrl(service));
     }
 
     [HttpPost("auth/{service}/disconnect")]

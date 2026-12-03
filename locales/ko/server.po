@@ -2285,26 +2285,6 @@ msgstr "해당 서비스에는 숫자 ID 또는 시리즈 URL이 필요합니다
 msgid "error.scrobble.malNotConfigured"
 msgstr "먼저 설정에서 MyAnimeList client id/secret을 설정하세요"
 
-#. English: OAuth was cancelled or returned no code
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthCancelled"
-msgstr "OAuth가 취소되었거나 코드를 반환하지 않았습니다"
-
-#. Original English used an em dash ("... expired — retry the connection"); replaced with a comma per house style.
-#. English: OAuth state mismatch or session expired, retry the connection
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthStateMismatch"
-msgstr "OAuth 상태가 일치하지 않거나 세션이 만료되었습니다. 연결을 다시 시도하세요"
-
-#. The OAuth callback reached a browser signed in to a different Maki account (or none) than the one that started the connection.
-#. English: This connection was started from another account. Sign in as that account and connect again
-#: src/Maki.Api/Controllers/ScrobbleController.cs
-#, fuzzy
-msgid "error.scrobble.oauthUserMismatch"
-msgstr "이 연결은 다른 계정에서 시작되었습니다. 그 계정으로 로그인한 뒤 다시 연결하세요."
-
 #. Reused for every "no such tracker/service name" case on the scrobble endpoints (Match, SetPreferences, StartRatingImport, AuthStart, the OAuth callback, Disconnect).
 #. English: unknown service
 #: src/Maki.Api/Controllers/ScrobbleController.cs
