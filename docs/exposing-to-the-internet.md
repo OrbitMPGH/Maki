@@ -10,11 +10,15 @@ public address:
    Until you do, Maki ignores `X-Forwarded-For` and attributes every failed sign-in to the proxy.
    Trusting the header from any address would let a client forge the audit log and get around
    rate limiting and lockout.
-3. **Turn on two-factor authentication** under **Settings → Account → Sign-in**.
-4. **Give each reader their own account.** A new account starts with OPDS and tracker access, no
+3. **Keep the public `Host` header.** The proxy must pass on the host (and port, if it is not 80
+   or 443) the browser used. Live updates refuse a connection whose page origin does not match
+   it, so a proxy that rewrites `Host` to Maki's internal address leaves the app without live
+   updates. Nginx needs `proxy_set_header Host $http_host;`; Caddy and Traefik keep it by default.
+4. **Turn on two-factor authentication** under **Settings → Account → Sign-in**.
+5. **Give each reader their own account.** A new account starts with OPDS and tracker access, no
    root folders, and no admin. If you run an identity provider, use
    [single sign-on](single-sign-on.md) instead of handing out passwords.
-5. **Consider CrowdSec or fail2ban.** Turn on the access log and use the rules Maki ships to ban
+6. **Consider CrowdSec or fail2ban.** Turn on the access log and use the rules Maki ships to ban
    addresses that keep failing to sign in. See [Access log and CrowdSec](crowdsec.md).
 
 Security settings are read at startup, so **restart Maki after changing them**.
