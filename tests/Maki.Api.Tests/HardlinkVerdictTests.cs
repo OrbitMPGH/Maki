@@ -83,6 +83,11 @@ public sealed class HardlinkVerdictTests : IDisposable
         device = 2;
         Assert.True(UpgradeTrash.HardlinksHoldUpCached(_root, Link, NullLogger.Instance, () => 0, _ => device));
         Assert.Equal(2, probes);
+
+        // One verdict per root: the first mount's is not kept beside the second's, so going back probes again.
+        device = 1;
+        Assert.False(UpgradeTrash.HardlinksHoldUpCached(_root, Link, NullLogger.Instance, () => 0, _ => device));
+        Assert.Equal(3, probes);
     }
 
     [Fact]

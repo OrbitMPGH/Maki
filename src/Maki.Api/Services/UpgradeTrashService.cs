@@ -107,7 +107,8 @@ public static class UpgradeTrash
     /// </summary>
     public static readonly TimeSpan HardlinkVerdictLifetime = TimeSpan.FromMinutes(10);
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Root, ulong? Device), (bool HoldUp, long At)> HardlinkVerdicts = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (ulong? Device, bool HoldUp, long At)> HardlinkVerdicts =
+        new(StringComparer.Ordinal);
 
     // The probe's scratch name is fixed per root, so two probes of one root at once would delete each other's
     // file. One gate per root, so a share that hangs holds up only its own root.
@@ -132,8 +133,8 @@ public static class UpgradeTrash
         Func<long> clock, Func<string, ulong?>? deviceOf = null)
     {
         var root = Path.TrimEndingDirectorySeparator(rootPath);
-        var key = (root, deviceOf?.Invoke(rootPath));
-        if (Fresh(key, clock(), out var known))
+        var device = deviceOf?.Invoke(rootPath);
+        if (Fresh(root, device, clock(), out var known))
         {
             return known;
         }
@@ -141,20 +142,20 @@ public static class UpgradeTrash
         lock (ProbeGates.GetOrAdd(root, _ => new Lock()))
         {
             var now = clock();
-            if (Fresh(key, now, out known))
+            if (Fresh(root, device, now, out known))
             {
                 return known;
             }
 
             var holdUp = HardlinksHoldUp(rootPath, hardlink, logger);
-            HardlinkVerdicts[key] = (holdUp, now);
+            HardlinkVerdicts[root] = (device, holdUp, now);
             return holdUp;
         }
 
-        static bool Fresh((string, ulong?) key, long now, out bool holdUp)
+        static bool Fresh(string root, ulong? device, long now, out bool holdUp)
         {
             holdUp = false;
-            if (HardlinkVerdicts.TryGetValue(key, out var verdict) &&
+            if (HardlinkVerdicts.TryGetValue(root, out var verdict) && verdict.Device == device &&
                 now - verdict.At < (long)HardlinkVerdictLifetime.TotalMilliseconds)
             {
                 holdUp = verdict.HoldUp;
