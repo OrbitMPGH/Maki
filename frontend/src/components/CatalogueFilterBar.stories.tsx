@@ -69,6 +69,30 @@ export const WithActiveFilters: Story = {
 }
 
 /** A preset saved at 5.0, from before the uneven stops, keeps its value until the slider moves. */
+/** Picked tags as rows with their levels; the button names each once with its level's dot. */
+export const TagLevelsOpen: Story = {
+  parameters: {
+    initial: {
+      rules: [
+        {
+          mode: 'all',
+          terms: [
+            { kind: 'tag', name: 'Romance', level: 'defining' },
+            { kind: 'tag', name: 'Revenge', level: 'core' },
+            { kind: 'tag', name: 'Magic', subtags: true },
+          ],
+        },
+        { mode: 'none', terms: [{ kind: 'tag', name: 'Gore', level: 'defining' }] },
+      ],
+    } satisfies RecommendationFilters,
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Genres:/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('radiogroup', { name: 'How strongly Revenge must apply' })).toBeVisible()
+  },
+}
+
 export const RatingStops: Story = {
   parameters: { initial: { minRating: 50 } satisfies RecommendationFilters },
   play: async ({ canvas, canvasElement, userEvent }) => {

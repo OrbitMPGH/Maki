@@ -441,7 +441,9 @@ msgid "{0, plural, one {# manga in your Mihon library.} other {# manga in your M
 msgstr "{0, plural, one {# manga dans votre bibliothèque Mihon.} many {# manga dans votre bibliothèque Mihon.} other {# manga dans votre bibliothèque Mihon.}}"
 
 #. placeholder {0}: items.length
+#. placeholder {0}: results.length
 #: src/components/CatalogueBrowser.tsx
+#: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, one {# correspondance} many {# correspondances} other {# correspondances}}"
@@ -490,8 +492,9 @@ msgstr "{0, plural, one {# résultat} many {# résultats} other {# résultats}}"
 msgid "{0, plural, one {# season} other {# seasons}}"
 msgstr "{0, plural, one {# saison} many {# saisons} other {# saisons}}"
 
+#. placeholder {0}: 0
+#. placeholder {0}: pickedTerms.length
 #. placeholder {0}: selected.size
-#. placeholder {0}: value.length
 #: src/components/SeriesFilesSection.tsx
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -899,6 +902,11 @@ msgstr "{0, plural, one {Balise spoiler. Cliquez pour la masquer à nouveau.} ma
 msgid "{0, plural, one {Spoiler tag. Click to reveal it.} other {Spoiler tags. Click to reveal them.}}"
 msgstr "{0, plural, one {Balise spoiler. Cliquez pour la révéler.} many {Balises spoiler. Cliquez pour les révéler.} other {Balises spoiler. Cliquez pour les révéler.}}"
 
+#. placeholder {0}: row.children
+#: src/components/TagBrowserModal.tsx
+msgid "{0, plural, one {subtag} other {subtags}}"
+msgstr ""
+
 #. placeholder {0}: parsed.skippedNonLibrary
 #: src/components/import/MihonImport.tsx
 #, fuzzy
@@ -1206,6 +1214,10 @@ msgstr "{binged} sur {total}"
 #, fuzzy
 msgid "{bpp} bits per pixel, JPG equivalent."
 msgstr "{bpp} bits par pixel, équivalent JPG."
+
+#: src/components/TagBrowserModal.tsx
+msgid "{BROWSE_LIMIT, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
+msgstr ""
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -2228,6 +2240,10 @@ msgstr "{inCount} inclus, {outCount} exclus"
 msgid "{inLibraryCount, plural, one {Show # series already in the library} other {Show # series already in the library}}"
 msgstr "{inLibraryCount, plural, one {Afficher la série déjà présente dans la bibliothèque (#)} many {Afficher les séries déjà présentes dans la bibliothèque (#)} other {Afficher les séries déjà présentes dans la bibliothèque (#)}}"
 
+#: src/components/TagBrowserModal.tsx
+msgid "{inside, plural, one {# picked} other {# picked}}"
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "{installed, plural, =0 {No Suwayomi sources yet.} one {# Suwayomi source, {inUse} switched on.} other {# Suwayomi sources, {inUse} switched on.}}"
@@ -2444,6 +2460,14 @@ msgstr "{left, plural, one {# restant} many {# restants} other {# restants}}, en
 #, fuzzy
 msgid "{leftOut, plural, one {You've read every chapter you kept. # chapter was left out. Done with this series?} other {You've read every chapter you kept. # chapters were left out. Done with this series?}}"
 msgstr "{leftOut, plural, one {Vous avez lu chaque chapitre que vous avez gardé. # chapitre a été laissé de côté. Terminer cette série ?} many {Vous avez lu chaque chapitre que vous avez gardé. # chapitres ont été laissés de côté. Terminer cette série ?} other {Vous avez lu chaque chapitre que vous avez gardé. # chapitres ont été laissés de côté. Terminer cette série ?}}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "{levelCount, plural, one {# group} other {# groups}}"
+msgstr ""
+
+#: src/components/TagBrowserModal.tsx
+msgid "{levelCount, plural, one {# tag} other {# tags}}"
+msgstr ""
 
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -3553,11 +3577,6 @@ msgstr "{shelfPct} de votre étagère figure dans le top {top1000} du catalogue.
 msgid "{shown, plural, one {Relink it} other {Relink all #}}"
 msgstr "{shown, plural, one {Le réassocier} many {Réassocier les #} other {Réassocier les #}}"
 
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "{shown, plural, one {Showing the first # result. Search to narrow it down.} other {Showing the first # results. Search to narrow it down.}}"
-msgstr "{shown, plural, one {Affichage du premier résultat (#). Recherchez pour affiner.} many {Affichage des # premiers résultats. Recherchez pour affiner.} other {Affichage des # premiers résultats. Recherchez pour affiner.}}"
-
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
 msgid "{shown} +{more} more"
@@ -3724,10 +3743,9 @@ msgstr "{stop} dans"
 msgid "{stopKind, select, early {When you stop, it is usually early in, around {stopPointPct} of the way through.} midway {When you stop, it is usually midway in, around {stopPointPct} of the way through.} late {When you stop, it is usually late in, around {stopPointPct} of the way through.} other {}}"
 msgstr "{stopKind, select, early {Quand vous vous arrêtez, c'est généralement tôt dans la série, vers {stopPointPct} de son avancement.} midway {Quand vous vous arrêtez, c'est généralement à mi-parcours, vers {stopPointPct} de son avancement.} late {Quand vous vous arrêtez, c'est généralement tard dans la série, vers {stopPointPct} de son avancement.} other {}}"
 
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "{subtags, plural, one {# subtag} other {# subtags}}"
-msgstr "{subtags, plural, one {# sous-tag} many {# sous-tags} other {# sous-tags}}"
+#: src/components/CatalogueRules.tsx
+msgid "{subtags, plural, one {# tag under {name}} other {# tags under {name}}}"
+msgstr ""
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -5749,11 +5767,6 @@ msgstr "Aussi appelé"
 msgid "Also make this my default order"
 msgstr "Utiliser aussi ceci comme ordre par défaut"
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Also match every tag filed under this one"
-msgstr "Inclure aussi tous les tags associés à celui-ci"
-
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Also needs the daily scan on."
@@ -6017,6 +6030,11 @@ msgstr "n'importe lequel"
 msgid "Any"
 msgstr "N'importe lequel"
 
+#: src/components/CatalogueRules.tsx
+msgctxt "tag strength"
+msgid "Any"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
 msgid "Any format"
@@ -6041,6 +6059,10 @@ msgstr "Tous les fournisseurs"
 #, fuzzy
 msgid "Any series can be set differently from its own page."
 msgstr "Chaque série peut avoir un réglage différent depuis sa propre page."
+
+#: src/components/CatalogueRules.tsx
+msgid "Any strength"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
@@ -6624,6 +6646,7 @@ msgstr "Évité"
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
+#: src/components/TagBrowserModal.tsx
 #: src/components/ui/DrillPanel.tsx
 #: src/lib/navHistory.tsx
 #: src/pages/reader/TapZoneOverlay.tsx
@@ -7442,11 +7465,6 @@ msgstr "CBZ créé à partir de {kind}, l'original est conservé"
 #, fuzzy
 msgid "CBZs built"
 msgstr "CBZ créés"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Central only"
-msgstr "Uniquement central"
 
 #: src/pages/stats/ActivityFeed.tsx
 #, fuzzy
@@ -9151,6 +9169,7 @@ msgstr "Copier vers Découvrir"
 msgid "Copy to Home"
 msgstr "Copier vers Accueil"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "Core"
@@ -9969,10 +9988,15 @@ msgstr "Profil par défaut"
 msgid "Default source order updated"
 msgstr "Ordre des sources par défaut mis à jour"
 
+#: src/components/CatalogueRules.tsx
 #: src/components/TagBuckets.tsx
 #, fuzzy
 msgid "Defining"
 msgstr "Définition"
+
+#: src/components/CatalogueRules.tsx
+msgid "Defining or core"
+msgstr ""
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -11780,6 +11804,10 @@ msgstr "Tout ce que vous avez commencé, vous avez continué à le lire."
 msgid "Everything, no filter"
 msgstr "Tout, sans filtre"
 
+#: src/components/TagBrowserModal.tsx
+msgid "Everywhere else"
+msgstr ""
+
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
 msgid "Example"
@@ -11802,10 +11830,16 @@ msgctxt "score"
 msgid "Exceptional"
 msgstr "Exceptionnel"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Exclude"
 msgstr "Exclure"
+
+#. placeholder {0}: result.label
+#: src/components/CatalogueRules.tsx
+msgid "Exclude {0}"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -11822,6 +11856,10 @@ msgstr "Exclure {selectedTitle} des goûts"
 #, fuzzy
 msgid "Exclude from taste"
 msgstr "Exclure des goûts"
+
+#: src/components/CatalogueRules.tsx
+msgid "Exclude instead"
+msgstr ""
 
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -12973,6 +13011,7 @@ msgid "General"
 msgstr "Général"
 
 #: src/api/autoTagRules.ts
+#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #, fuzzy
 msgid "Genre"
@@ -12984,7 +13023,6 @@ msgid "Genre and tag counts in Stats"
 msgstr "Nombre par genre et par tag dans Statistiques"
 
 #: src/components/CatalogueFilterBar.tsx
-#: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -13807,6 +13845,10 @@ msgstr "Combien ils comptent"
 msgid "How signals work"
 msgstr "Comment fonctionnent les signaux"
 
+#: src/components/CatalogueRules.tsx
+msgid "How strongly {name} must apply"
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "How the shortlist differs from your library"
@@ -14211,6 +14253,11 @@ msgstr "Import en cours…"
 msgid "Imports can be undone for 30 days."
 msgstr "Les imports peuvent être annulés pendant 30 jours."
 
+#. placeholder {0}: current!.name
+#: src/components/TagBrowserModal.tsx
+msgid "In {0}"
+msgstr ""
+
 #. On the New tab of Settings: links to the tab where this card normally lives.
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -14302,10 +14349,16 @@ msgstr "Inaccessible"
 msgid "Incidental"
 msgstr "Incident"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "Include"
 msgstr "Inclure"
+
+#. placeholder {0}: result.label
+#: src/components/CatalogueRules.tsx
+msgid "Include {0}"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -14313,9 +14366,17 @@ msgid "Include {label}"
 msgstr "Inclure {label}"
 
 #: src/components/CatalogueRules.tsx
+msgid "Include instead"
+msgstr ""
+
+#: src/components/CatalogueRules.tsx
 #, fuzzy
 msgid "Include subtags"
 msgstr "Inclure les sous-tags"
+
+#: src/components/CatalogueRules.tsx
+msgid "Include subtags of {name}"
+msgstr ""
 
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
@@ -14338,9 +14399,8 @@ msgid "Included with Maki"
 msgstr "Inclus avec Maki"
 
 #: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Includes subtags"
-msgstr "Inclut les sous-tags"
+msgid "Includes series with no grade"
+msgstr ""
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16609,6 +16669,10 @@ msgstr "Association pour {title}"
 msgid "Match mode for {label}"
 msgstr "Mode de correspondance pour {label}"
 
+#: src/components/CatalogueRules.tsx
+msgid "Match series where this tag is"
+msgstr ""
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "Match Suwayomi's own auth mode setting."
@@ -17207,6 +17271,10 @@ msgstr "Davantage de ce contenu"
 #, fuzzy
 msgid "More options"
 msgstr "Plus d'options"
+
+#: src/components/CatalogueRules.tsx
+msgid "More options for {name}"
+msgstr ""
 
 #: src/components/home/AnimeResumeRail.tsx
 #: src/components/home/ReadingCardMenu.tsx
@@ -20358,11 +20426,6 @@ msgstr "Seule cette source est essayée. Rien ne revient à une autre source, la
 msgid "Only turn this on once Maki is behind TLS."
 msgstr "N'activez cela qu'une fois Maki derrière TLS."
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Only where it is central"
-msgstr "Uniquement lorsqu'il s'agit d'un élément central"
-
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Only where the container may use every core."
@@ -20406,6 +20469,11 @@ msgstr "Catalogue OPDS"
 msgid "Open"
 msgstr "Ouvrir"
 
+#. placeholder {0}: row.label
+#: src/components/TagBrowserModal.tsx
+msgid "Open {0}"
+msgstr ""
+
 #: src/components/TagBrowserModal.tsx
 #, fuzzy
 msgid "Open {label}"
@@ -20420,11 +20488,6 @@ msgstr "Ouvrir {title}"
 #, fuzzy
 msgid "Open {title} in Discover"
 msgstr "Ouvrir {title} dans Découvrir"
-
-#: src/components/TagBrowserModal.tsx
-#, fuzzy
-msgid "Open a group to see its subtags."
-msgstr "Ouvrez un groupe pour voir ses sous-tags."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -21120,6 +21183,7 @@ msgstr "Collez un identifiant ou une URL"
 msgid "Paste series URL or id…"
 msgstr "Collez l'URL ou l'identifiant de la série…"
 
+#: src/components/TagBrowserModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -23305,6 +23369,11 @@ msgstr "Suppression en attente"
 msgid "Remove"
 msgstr "Retirer"
 
+#. placeholder {0}: term.name
+#: src/components/TagBrowserModal.tsx
+msgid "Remove {0}"
+msgstr ""
+
 #. placeholder {0}: repository.name
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #, fuzzy
@@ -23331,6 +23400,7 @@ msgstr "Supprimer {label}"
 msgid "Remove {label} from this device"
 msgstr "Retirer {label} de cet appareil"
 
+#: src/components/CatalogueRules.tsx
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Remove {name}"
@@ -23455,6 +23525,10 @@ msgstr "Retirer le dossier"
 #, fuzzy
 msgid "Remove from Continue reading"
 msgstr "Retirer de Continuer la lecture"
+
+#: src/components/CatalogueRules.tsx
+msgid "Remove from filter"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -26171,6 +26245,10 @@ msgstr "Séries que Maki continue de vérifier pour les nouveaux chapitres."
 msgid "Series moved"
 msgstr "Série déplacée"
 
+#: src/components/CatalogueRules.tsx
+msgid "Series need all of these tags, or any one"
+msgstr ""
+
 #: src/api/upgrades.ts
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -26618,6 +26696,10 @@ msgstr "Afficher"
 #, fuzzy
 msgid "Show {label}"
 msgstr "Afficher {label}"
+
+#: src/components/TagBrowserModal.tsx
+msgid "Show {label} in the tree"
+msgstr ""
 
 #: src/components/settings/NotificationPrefsSection.tsx
 #, fuzzy
@@ -27105,11 +27187,6 @@ msgstr "Passer le récapitulatif"
 #, fuzzy
 msgid "Skip recaps"
 msgstr "Passer les récapitulatifs"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Skip series where it is only a passing element"
-msgstr "Ignorer les séries où ce n'est qu'un élément secondaire"
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -28172,16 +28249,6 @@ msgstr "Les tags apparaissent une fois l'index de recommandations créé"
 #, fuzzy
 msgid "Tags that keep showing up"
 msgstr "Tags récurrents"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Tags to exclude"
-msgstr "Tags à exclure"
-
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "Tags to include"
-msgstr "Tags à inclure"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -29707,10 +29774,9 @@ msgstr "Cette source nécessite FlareSolverr. Vérifiez qu'il est configuré dan
 msgid "This source's images don't match the others, usually a different edition or scanlation. Its pages are shown as served, so the rows don't line up with the other columns."
 msgstr "Les images de cette source ne correspondent pas aux autres, généralement parce qu'il s'agit d'une édition ou d'un scanlation différent. Ses pages sont affichées telles qu'elles ont été fournies, les lignes ne correspondent donc pas à celles des autres colonnes."
 
-#: src/components/CatalogueRules.tsx
-#, fuzzy
-msgid "This tag has no subtags"
-msgstr "Ce tag n'a pas de sous-tags"
+#: src/components/TagBrowserModal.tsx
+msgid "This tag"
+msgstr ""
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy

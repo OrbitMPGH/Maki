@@ -1,36 +1,56 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
   ActionIcon,
   Button,
-  Checkbox,
-  Combobox,
   Group,
   Loader,
-  Pill,
-  PillsInput,
-  Popover,
   SegmentedControl,
   Select,
   Stack,
   Text,
+  TextInput,
   Tooltip,
-  useCombobox,
+  UnstyledButton,
 } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { IconEyeOff, IconListTree, IconPlus, IconSitemap, IconTarget, IconTrash } from '../lib/icons'
+import {
+  IconChevronRight,
+  IconEyeOff,
+  IconListTree,
+  IconMinus,
+  IconPlus,
+  IconSearch,
+  IconSitemap,
+  IconTrash,
+  IconX,
+} from '../lib/icons'
 import { usePageState } from '../lib/pageState'
 import {
   useDiscoverCount,
   useHiddenContent,
   useRecommendationTags,
   useSaveHiddenContent,
+  useTagLevels,
   type CatalogueRule,
   type CatalogueTerm,
   type RecommendationFilters,
   type RuleMode,
   type TagOption,
 } from '../api/hooks'
+import { DrillBack, DrillChoices, type DrillChoice } from './ui/DrillPanel'
+import { DrillPanes } from './ui/DrillPanes'
+import { DrillSwitch } from './ui/DrillControls'
 import { useGenreOptions } from './CatalogueFilters'
 import { TagBrowserModal } from './TagBrowserModal'
 import { rankTagMatches } from '../lib/tagTree'
@@ -167,15 +187,129 @@ function useModeLabels(): Record<RuleMode, string> {
   return { all: t`Has all of`, any: t`Has any of`, none: t`Has none of` }
 }
 
+/** How strongly a series must carry a tag: any mention, defining or core, or core only. */
+export type TermLevel = 'any' | 'defining' | 'core'
+
+const LEVELS: TermLevel[] = ['any', 'defining', 'core']
+
+/** A tag term's level, reading the older `central` flag as defining. */
+export function levelOf(term: CatalogueTerm): TermLevel {
+  if (term.level === 'core') return 'core'
+  return term.level === 'defining' || term.central ? 'defining' : 'any'
+}
+
+function withLevel(term: CatalogueTerm, level: TermLevel): CatalogueTerm {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { central: _central, level: _level, ...rest } = term
+  return level === 'any' ? rest : { ...rest, level }
+}
+
+function useLevelLabels(): Record<TermLevel, string> {
+  const { t } = useLingui()
+  return {
+    any: t({ message: 'Any', context: 'tag strength' }),
+    defining: t`Defining`,
+    core: t`Core`,
+  }
+}
+
+/** The level's colour, the one the series page's tag buckets use. Nothing for any mention. */
+export function TierDot({ level }: { level: TermLevel }) {
+  if (level === 'any') return null
+  return <span className="term-tier-dot" data-level={level} aria-hidden />
+}
+
 /**
- * The genre and tag editor: tri-state chips and two tag pickers, or the rule builder. `heading`
- * off drops the "Genres and tags" label for a host that already titles the section.
+ * Set by a host that already shows the editor one page deep (the filter bar's "Add filter" list),
+ * so it can hide its own back header while a tag page is open and the two read as one stack.
+ */
+export const TermPageNest = createContext<((open: boolean) => void) | null>(null)
+
+/** Which list a picked term sits in: the simple view's include or exclude rows, or a rule. */
+type TermGroup = 'in' | 'out' | number
+
+const termKey = (group: TermGroup, name: string) => `${group}:${name.toLowerCase()}`
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+/**
+ * The open tag page, if any. Opening one moves focus to its back header; going back returns it to
+ * the chevron that opened it. `nested` reports the page to a `TermPageNest` host.
+ */
+function useTermPage(nested: boolean) {
+  const [open, setOpen] = useState<{ group: TermGroup; name: string } | null>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const backRef = useRef<HTMLButtonElement>(null)
+  const from = useRef<string | null>(null)
+  const nest = useContext(TermPageNest)
+  const key = open ? termKey(open.group, open.name) : null
+
+  useEffect(() => {
+    if (nested) nest?.(key != null)
+  }, [key, nest, nested])
+  useEffect(() => () => {
+    if (nested) nest?.(false)
+  }, [nest, nested])
+  useEffect(() => {
+    if (key) {
+      backRef.current?.focus({ preventScroll: true })
+    } else if (from.current) {
+      containerRef.current
+        ?.querySelector<HTMLElement>(`[data-term-open="${CSS.escape(from.current)}"]`)
+        ?.focus({ preventScroll: true })
+    }
+  }, [key])
+
+  return {
+    open,
+    key,
+    containerRef,
+    backRef,
+    show: (group: TermGroup, name: string) => {
+      from.current = termKey(group, name)
+      setOpen({ group, name })
+    },
+    /** The open term moved to another list ("Exclude instead"); the page stays on it. */
+    move: (group: TermGroup) => {
+      if (!open) return
+      from.current = termKey(group, open.name)
+      setOpen({ ...open, group })
+    },
+    close: () => setOpen(null),
+  }
+}
+
+/** The editor and, one page in, the open tag's page, sliding like every drill panel. */
+function TermPages({
+  pageKey,
+  containerRef,
+  main,
+  tagPage,
+}: {
+  pageKey: string | null
+  containerRef: RefObject<HTMLDivElement | null>
+  main: ReactNode
+  tagPage: ReactNode
+}) {
+  return (
+    <div ref={containerRef}>
+      <DrillPanes page={pageKey ?? ''} depth={pageKey ? 1 : 0} bleed={4}>
+        {pageKey ? tagPage : main}
+      </DrillPanes>
+    </div>
+  )
+}
+
+/**
+ * The genre and tag editor: tri-state chips and the tag rows, or the rule builder, with a page per
+ * picked tag for its strength, subtags and the rest. `heading` off drops the "Genres and tags"
+ * label for a host that already titles the section.
  */
 export function TermFilters({ controls, heading = true }: { controls: TermFilterControls; heading?: boolean }) {
   const { t } = useLingui()
   const { state, setState } = controls
   const simpleShape = state.view === 'rules' ? toSimple(state.rules) : null
   const canSimplify = state.view === 'simple' || simpleShape != null
+  const page = useTermPage(true)
 
   const switchView = (view: string) => {
     if (view === state.view) return
@@ -186,7 +320,56 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
     }
   }
 
-  return (
+  const termsOf = (group: TermGroup) =>
+    group === 'in' ? state.tagsIn : group === 'out' ? state.tagsOut : (state.rules[group]?.terms ?? [])
+  const withTerms = (group: TermGroup, terms: CatalogueTerm[]): TermFilterState =>
+    group === 'in'
+      ? { ...state, tagsIn: terms }
+      : group === 'out'
+        ? { ...state, tagsOut: terms }
+        : { ...state, rules: state.rules.map((r, i) => (i === group ? { ...r, terms } : r)) }
+
+  const opened = page.open
+  const openTerm = opened
+    ? termsOf(opened.group).find((term) => term.kind === 'tag' && sameName(term.name, opened.name))
+    : undefined
+  // Cleared from the header while its page was open: back to the editor.
+  if (opened && !openTerm) page.close()
+
+  let tagPage: ReactNode = null
+  if (opened && openTerm) {
+    const group = opened.group
+    const terms = termsOf(group)
+    const tone =
+      group === 'out' || (typeof group === 'number' && state.rules[group]?.mode === 'none') ? 'exclude' : 'include'
+    const flipTo = group === 'in' ? 'out' : group === 'out' ? 'in' : null
+    tagPage = (
+      <TagPage
+        backRef={page.backRef}
+        term={openTerm}
+        tone={tone}
+        allowHide
+        onBack={page.close}
+        onChange={(next) => setState(withTerms(group, terms.map((term) => (term === openTerm ? next : term))))}
+        onRemove={() => {
+          setState(withTerms(group, terms.filter((term) => term !== openTerm)))
+          page.close()
+        }}
+        onFlip={
+          flipTo
+            ? () => {
+                const moved = withTerms(group, terms.filter((term) => term !== openTerm))
+                const target = flipTo === 'in' ? 'tagsIn' : 'tagsOut'
+                setState({ ...moved, [target]: [...moved[target], openTerm] })
+                page.move(flipTo)
+              }
+            : undefined
+        }
+      />
+    )
+  }
+
+  const main = (
     <Stack gap="sm">
       <Group justify={heading ? 'space-between' : 'flex-end'} wrap="nowrap">
         {heading && (
@@ -212,17 +395,28 @@ export function TermFilters({ controls, heading = true }: { controls: TermFilter
         </Tooltip>
       </Group>
       {state.view === 'simple' ? (
-        <SimpleTerms state={state} setState={setState} />
+        <SimpleTerms state={state} setState={setState} onOpen={page.show} />
       ) : (
-        <RuleBuilder rules={state.rules} onChange={(rules) => setState({ ...state, rules })} />
+        <RuleBuilder
+          rules={state.rules}
+          onChange={(rules) => setState({ ...state, rules })}
+          onOpen={page.show}
+        />
       )}
     </Stack>
   )
+
+  return <TermPages pageKey={openTerm ? page.key : null} containerRef={page.containerRef} main={main} tagPage={tagPage} />
 }
 
-function SimpleTerms({ state, setState }: TermFilterControls) {
+function SimpleTerms({
+  state,
+  setState,
+  onOpen,
+}: TermFilterControls & { onOpen: (group: 'in' | 'out', name: string) => void }) {
   const { t } = useLingui()
   const curated = useGenreOptions()
+  const tagInfo = useTagInfo()
   // A carried filter (the taste page, an old default) can name a genre outside the curated list.
   // It still has to be visible, or it would narrow the results with no chip to clear it.
   const genreOptions = useMemo(() => {
@@ -233,7 +427,33 @@ function SimpleTerms({ state, setState }: TermFilterControls) {
     return [...curated, ...extra]
   }, [curated, state.genres])
 
+  const indexIn = (list: CatalogueTerm[], name: string) =>
+    list.findIndex((term) => term.kind === 'tag' && sameName(term.name, name))
+
+  const chipState = (name: string): GenreState | undefined =>
+    state.genres[name] ??
+    (indexIn(state.tagsIn, name) >= 0 ? 'include' : indexIn(state.tagsOut, name) >= 0 ? 'exclude' : undefined)
+
+  // A genre that is also a tag is picked as that tag, at Defining, so one row carries both and
+  // its level can widen or narrow it. A genre already set the old way keeps cycling as a genre.
   const cycle = (name: string) => {
+    const linked = state.genres[name] === undefined ? tagInfo.get(name) : undefined
+    if (linked) {
+      const inAt = indexIn(state.tagsIn, name)
+      const outAt = indexIn(state.tagsOut, name)
+      if (inAt >= 0) {
+        setState({
+          ...state,
+          tagsIn: state.tagsIn.filter((_, i) => i !== inAt),
+          tagsOut: [...state.tagsOut, state.tagsIn[inAt]],
+        })
+      } else if (outAt >= 0) {
+        setState({ ...state, tagsOut: state.tagsOut.filter((_, i) => i !== outAt) })
+      } else {
+        setState({ ...state, tagsIn: [...state.tagsIn, { kind: 'tag', name: linked.option.name, level: 'defining' }] })
+      }
+      return
+    }
     const next = { ...state.genres }
     const current = next[name]
     if (current === undefined) next[name] = 'include'
@@ -250,7 +470,7 @@ function SimpleTerms({ state, setState }: TermFilterControls) {
         </Text>
         <div className="tag-chips">
           {genreOptions.map(({ value, label }) => {
-            const mode = state.genres[value]
+            const mode = chipState(value)
             return (
               <button
                 key={value}
@@ -277,36 +497,72 @@ function SimpleTerms({ state, setState }: TermFilterControls) {
           })}
         </div>
       </div>
-      <TermPicker
-        label={
-          <Group gap="xs" wrap="nowrap">
-            <span>
-              <Trans>Tags to include</Trans>
-            </span>
-            <SegmentedControl
-              aria-label={t`Tags to include`}
-              size="xs"
-              value={state.tagMode}
-              onChange={(v) => setState({ ...state, tagMode: v as 'all' | 'any' })}
-              data={[
-                { value: 'all', label: t`All` },
-                { value: 'any', label: t`Any` },
-              ]}
-            />
+      <div>
+        <Text component="div" size="sm" fw={600} mb={6}>
+          <Trans>Tags</Trans>
+        </Text>
+        <TermSearch
+          kinds={['tag']}
+          value={[...state.tagsIn, ...state.tagsOut]}
+          allowExclude
+          onPick={(term, tone) =>
+            setState(
+              tone === 'exclude'
+                ? { ...state, tagsOut: [...state.tagsOut, term] }
+                : { ...state, tagsIn: [...state.tagsIn, term] },
+            )
+          }
+          browse={{ tone: 'include', value: state.tagsIn, onChange: (tagsIn) => setState({ ...state, tagsIn }) }}
+        />
+      </div>
+      {state.tagsIn.length > 0 && (
+        <div>
+          <Group className="term-section-head" justify="space-between" wrap="nowrap">
+            <Text component="div" size="sm" fw={600}>
+              <Trans>Include</Trans>
+              <span className="term-section-count">{formatNumber(state.tagsIn.length)}</span>
+            </Text>
+            {state.tagsIn.length > 1 && (
+              <SegmentedControl
+                aria-label={t`Series need all of these tags, or any one`}
+                size="xs"
+                value={state.tagMode}
+                onChange={(v) => setState({ ...state, tagMode: v as 'all' | 'any' })}
+                data={[
+                  { value: 'all', label: t`All` },
+                  { value: 'any', label: t`Any` },
+                ]}
+              />
+            )}
           </Group>
-        }
-        kinds={['tag']}
-        tone="include"
-        value={state.tagsIn}
-        onChange={(tagsIn) => setState({ ...state, tagsIn })}
-      />
-      <TermPicker
-        label={<Trans>Tags to exclude</Trans>}
-        kinds={['tag']}
-        tone="exclude"
-        value={state.tagsOut}
-        onChange={(tagsOut) => setState({ ...state, tagsOut })}
-      />
+          <TermRows
+            group="in"
+            tone="include"
+            terms={state.tagsIn}
+            markGenres
+            onChange={(tagsIn) => setState({ ...state, tagsIn })}
+            onOpen={(name) => onOpen('in', name)}
+          />
+        </div>
+      )}
+      {state.tagsOut.length > 0 && (
+        <div>
+          <Group className="term-section-head" wrap="nowrap">
+            <Text component="div" size="sm" fw={600}>
+              <Trans>Exclude</Trans>
+              <span className="term-section-count">{formatNumber(state.tagsOut.length)}</span>
+            </Text>
+          </Group>
+          <TermRows
+            group="out"
+            tone="exclude"
+            terms={state.tagsOut}
+            markGenres
+            onChange={(tagsOut) => setState({ ...state, tagsOut })}
+            onOpen={(name) => onOpen('out', name)}
+          />
+        </div>
+      )}
     </Stack>
   )
 }
@@ -314,9 +570,11 @@ function SimpleTerms({ state, setState }: TermFilterControls) {
 function RuleBuilder({
   rules,
   onChange,
+  onOpen,
 }: {
   rules: CatalogueRule[]
   onChange: (rules: CatalogueRule[]) => void
+  onOpen: (group: number, name: string) => void
 }) {
   const { t } = useLingui()
   const modes = useModeLabels()
@@ -354,6 +612,8 @@ function RuleBuilder({
               tone={rule.mode === 'none' ? 'exclude' : 'include'}
               value={rule.terms}
               onChange={(terms) => update(i, { ...rule, terms })}
+              group={i}
+              onOpen={(name) => onOpen(i, name)}
             />
           </div>
           <ActionIcon
@@ -384,12 +644,13 @@ function RuleBuilder({
   )
 }
 
-const OPTION_LIMIT = 60
-
 /**
- * A searchable picker over genres and tags. Each tag is listed with its place in the tag tree,
- * because the names alone mislead ("Adult" is a sexual-content intensity, not an age). A picked
- * tag opens its options on click: subtags, central only, and hiding it everywhere.
+ * A searchable list of picked genres and tags, one row each. Each tag is listed with its place in
+ * the tag tree, because the names alone mislead ("Adult" is a sexual-content intensity, not an
+ * age). A row sets the tag's strength in place; its chevron opens the rest on a page of its own.
+ *
+ * @param onOpen Opens a row's page in a host that has one (the filter panel). Without it the picker
+ *   pages by itself.
  */
 export function TermPicker({
   label,
@@ -399,6 +660,8 @@ export function TermPicker({
   onChange,
   placeholder,
   allowHide = true,
+  group = 0,
+  onOpen,
 }: {
   label?: ReactNode
   kinds: ('genre' | 'tag')[]
@@ -407,311 +670,542 @@ export function TermPicker({
   onChange: (terms: CatalogueTerm[]) => void
   placeholder?: string
   allowHide?: boolean
+  group?: number
+  onOpen?: (name: string) => void
+}) {
+  const page = useTermPage(false)
+
+  const main = (
+    <Stack gap={6}>
+      {label && (
+        <Text component="div" size="sm" fw={600}>
+          {label}
+        </Text>
+      )}
+      <TermSearch
+        kinds={kinds}
+        value={value}
+        placeholder={placeholder}
+        onPick={(term) => onChange([...value, term])}
+        browse={{ tone, value, onChange }}
+      />
+      {value.length > 0 && (
+        <TermRows
+          group={group}
+          tone={tone}
+          terms={value}
+          onChange={onChange}
+          onOpen={onOpen ?? ((name) => page.show(group, name))}
+        />
+      )}
+    </Stack>
+  )
+  if (onOpen) return main
+
+  const opened = page.open
+  const openTerm = opened ? value.find((term) => term.kind === 'tag' && sameName(term.name, opened.name)) : undefined
+  if (opened && !openTerm) page.close()
+
+  return (
+    <TermPages
+      pageKey={openTerm ? page.key : null}
+      containerRef={page.containerRef}
+      main={main}
+      tagPage={
+        openTerm && (
+          <TagPage
+            backRef={page.backRef}
+            term={openTerm}
+            tone={tone}
+            allowHide={allowHide}
+            onBack={page.close}
+            onChange={(next) => onChange(value.map((term) => (term === openTerm ? next : term)))}
+            onRemove={() => {
+              onChange(value.filter((term) => term !== openTerm))
+              page.close()
+            }}
+          />
+        )
+      }
+    />
+  )
+}
+
+const RESULT_LIMIT = 8
+
+interface SearchResult {
+  term: CatalogueTerm
+  label: string
+  path?: string
+  count?: number
+}
+
+/**
+ * The search over genres and tags. Its matches open under it in the panel's own flow, so nothing
+ * floats over the rows. Enter takes the first match, Shift+Enter excludes it; the arrow keys walk
+ * the list.
+ */
+function TermSearch({
+  kinds,
+  value,
+  onPick,
+  allowExclude = false,
+  placeholder,
+  browse,
+}: {
+  kinds: ('genre' | 'tag')[]
+  /** Every term already picked, which the matches leave out. */
+  value: CatalogueTerm[]
+  onPick: (term: CatalogueTerm, tone: 'include' | 'exclude') => void
+  allowExclude?: boolean
+  placeholder?: string
+  browse: { tone: 'include' | 'exclude'; value: CatalogueTerm[]; onChange: (terms: CatalogueTerm[]) => void }
 }) {
   const { t } = useLingui()
-  const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() })
-  const fieldName = typeof label === 'string' ? label : kinds.includes('genre') ? t`Search genres and tags` : t`Search tags`
+  const fieldName = kinds.includes('genre') ? t`Search genres and tags` : t`Search tags`
   const [search, setSearch] = useState('')
+  const [browsing, setBrowsing] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
   const { data: tagOptions, isLoading } = useRecommendationTags()
   const genreOptions = useGenreOptions()
-  const tagInfo = useTagInfo()
+  const canBrowse = kinds.includes('tag')
 
   const picked = useMemo(
     () => new Set(value.map((term) => `${term.kind}:${term.name.toLowerCase()}`)),
     [value],
   )
-
   const needle = search.trim().toLowerCase()
-  const [tagNeedle] = useDebouncedValue(needle, 100)
-  const genres = kinds.includes('genre')
-    ? genreOptions.filter(
-        (g) => !picked.has(`genre:${g.value.toLowerCase()}`) && (!needle || g.label.toLowerCase().includes(needle)),
-      )
-    : []
-  const tags = useMemo(() => {
-    if (!kinds.includes('tag')) return []
-    const skip = (option: TagOption) => picked.has(`tag:${option.name.toLowerCase()}`)
-    if (tagNeedle) return rankTagMatches(tagOptions ?? [], tagNeedle, OPTION_LIMIT, skip).items
-    const out: TagOption[] = []
-    for (const option of tagOptions ?? []) {
-      if (skip(option)) continue
-      out.push(option)
-      if (out.length >= OPTION_LIMIT) break
+  // Not debounced: Enter right after typing has to take the match for what was typed.
+  const results = useMemo(() => {
+    if (!needle) return []
+    const out: SearchResult[] = []
+    if (kinds.includes('genre')) {
+      for (const g of genreOptions) {
+        if (!picked.has(`genre:${g.value.toLowerCase()}`) && g.label.toLowerCase().includes(needle)) {
+          out.push({ term: { kind: 'genre', name: g.value }, label: g.label })
+        }
+      }
     }
-    return out
-  }, [kinds, tagOptions, picked, tagNeedle])
-  const [browsing, setBrowsing] = useState(false)
-  const canBrowse = kinds.includes('tag')
-
-  const add = (term: CatalogueTerm) => {
-    onChange([...value, term])
-    setSearch('')
-  }
-
-  const onSubmit = (key: string) => {
-    const [kind, ...rest] = key.split(':')
-    add({ kind: kind as 'genre' | 'tag', name: rest.join(':') })
-  }
-
+    if (kinds.includes('tag')) {
+      const skip = (option: TagOption) => picked.has(`tag:${option.name.toLowerCase()}`)
+      for (const option of rankTagMatches(tagOptions ?? [], needle, RESULT_LIMIT, skip).items) {
+        out.push({ term: { kind: 'tag', name: option.name }, label: option.name, path: option.path, count: option.count })
+      }
+    }
+    return out.slice(0, RESULT_LIMIT)
+  }, [needle, kinds, genreOptions, tagOptions, picked])
   const noTags = kinds.includes('tag') && !isLoading && (tagOptions?.length ?? 0) === 0
 
-  // Enter takes the best match without an arrow press first, which is what typing a name expects.
-  useEffect(() => {
-    if (tagNeedle) combobox.selectFirstOption()
-    // `combobox` is a fresh object each render; only a new search should move the selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tagNeedle])
+  const pick = (result: SearchResult, tone: 'include' | 'exclude') => {
+    onPick(result.term, tone)
+    setSearch('')
+    inputRef.current?.focus()
+  }
+
+  const buttons = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>('[data-term-result]') ?? [])]
+  const step = (from: number, by: number) => {
+    const all = buttons()
+    const next = from + by
+    if (next < 0) inputRef.current?.focus()
+    else all[Math.min(next, all.length - 1)]?.focus()
+  }
 
   return (
-    <>
-      <Combobox store={combobox} onOptionSubmit={onSubmit} withinPortal>
-        <Combobox.DropdownTarget>
-          <PillsInput
-            label={label}
-            onClick={() => combobox.openDropdown()}
-            size="sm"
-            rightSectionPointerEvents="all"
-            rightSection={
-              canBrowse ? (
-                <Tooltip label={t`Browse tags`} withArrow openDelay={300}>
-                  <ActionIcon
-                    variant="subtle"
-                    color="var(--neutral)"
-                    aria-label={t`Browse tags`}
-                    // The input would take focus and reopen its dropdown under the modal.
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      combobox.closeDropdown()
-                      setBrowsing(true)
+    <div className="term-search">
+      <TextInput
+        ref={inputRef}
+        size="sm"
+        value={search}
+        aria-label={fieldName}
+        placeholder={placeholder ?? fieldName}
+        leftSection={<IconSearch size={16} aria-hidden />}
+        rightSectionPointerEvents="all"
+        rightSection={
+          canBrowse ? (
+            <Tooltip label={t`Browse tags`} withArrow openDelay={300}>
+              <ActionIcon
+                variant="subtle"
+                color="var(--neutral)"
+                aria-label={t`Browse tags`}
+                onClick={() => setBrowsing(true)}
+              >
+                <IconListTree size={16} />
+              </ActionIcon>
+            </Tooltip>
+          ) : undefined
+        }
+        onChange={(e) => setSearch(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && results.length > 0) {
+            e.preventDefault()
+            step(-1, 1)
+          } else if (e.key === 'Enter' && results.length > 0) {
+            e.preventDefault()
+            pick(results[0], allowExclude && e.shiftKey ? 'exclude' : 'include')
+          } else if (e.key === 'Escape' && search) {
+            e.preventDefault()
+            setSearch('')
+          }
+        }}
+      />
+      {needle && (
+        <div className="term-results">
+          {results.length > 0 ? (
+            <ul ref={listRef} aria-label={fieldName}>
+              {results.map((result, i) => (
+                <li key={`${result.term.kind}:${result.term.name}`} className="term-result" data-first={i === 0 || undefined}>
+                  <UnstyledButton
+                    className="term-result-main"
+                    data-term-result=""
+                    aria-label={t`Include ${result.label}`}
+                    onClick={() => pick(result, 'include')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        step(i, e.key === 'ArrowDown' ? 1 : -1)
+                      } else if (e.key === 'Enter' && e.shiftKey && allowExclude) {
+                        e.preventDefault()
+                        pick(result, 'exclude')
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault()
+                        inputRef.current?.focus()
+                      }
                     }}
                   >
-                    <IconListTree size={16} />
-                  </ActionIcon>
-                </Tooltip>
-              ) : undefined
-            }
-          >
-            <Pill.Group>
-              {value.map((term, i) => (
-                <TermPill
-                  key={`${term.kind}:${term.name}`}
-                  term={term}
-                  tone={tone}
-                  info={tagInfo.get(term.name.toLowerCase())}
-                  allowHide={allowHide}
-                  onOpenOptions={() => combobox.closeDropdown()}
-                  onChange={(next) => onChange(value.map((v, j) => (j === i ? next : v)))}
-                  onRemove={() => onChange(value.filter((_, j) => j !== i))}
-                />
+                    <span className="term-result-text">
+                      <span className="term-result-name">{result.label}</span>
+                      {result.path && <span className="term-result-path">{result.path}</span>}
+                    </span>
+                    {result.count != null && <span className="term-result-count">{formatNumber(result.count)}</span>}
+                    <IconPlus size={16} className="term-result-include" aria-hidden />
+                  </UnstyledButton>
+                  {allowExclude && (
+                    <ActionIcon
+                      variant="subtle"
+                      color="var(--danger)"
+                      tabIndex={-1}
+                      aria-label={t`Exclude ${result.label}`}
+                      onClick={() => pick(result, 'exclude')}
+                    >
+                      <IconMinus size={16} />
+                    </ActionIcon>
+                  )}
+                </li>
               ))}
-              <Combobox.EventsTarget>
-                <PillsInput.Field
-                  aria-label={fieldName}
-                  value={search}
-                  placeholder={value.length ? undefined : (placeholder ?? (kinds.includes('genre') ? t`Search genres and tags` : t`Search tags`))}
-                  onFocus={() => combobox.openDropdown()}
-                  onBlur={() => combobox.closeDropdown()}
-                  onChange={(e) => {
-                    combobox.openDropdown()
-                    combobox.updateSelectedOptionIndex()
-                    setSearch(e.currentTarget.value)
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Backspace' && search.length === 0 && value.length > 0) {
-                      e.preventDefault()
-                      onChange(value.slice(0, -1))
-                    }
-                  }}
-                />
-              </Combobox.EventsTarget>
-            </Pill.Group>
-          </PillsInput>
-        </Combobox.DropdownTarget>
-
-        <Combobox.Dropdown>
-          <Combobox.Options mah={300} style={{ overflowY: 'auto' }} aria-label={fieldName}>
-            {genres.length > 0 && (
-              <Combobox.Group label={t`Genres`}>
-                {genres.map((g) => (
-                  <Combobox.Option value={`genre:${g.value}`} key={g.value}>
-                    {g.label}
-                  </Combobox.Option>
-                ))}
-              </Combobox.Group>
-            )}
-            {tags.length > 0 && (
-              <Combobox.Group label={kinds.includes('genre') ? t`Tags` : undefined}>
-                {tags.map((option) => (
-                  <Combobox.Option value={`tag:${option.name}`} key={option.name}>
-                    <Group justify="space-between" gap="xs" wrap="nowrap">
-                      <div style={{ minWidth: 0 }}>
-                        <Text size="sm" truncate>
-                          {option.name}
-                        </Text>
-                        {option.path && (
-                          <Text size="xs" c="var(--ink-3)" truncate>
-                            {option.path}
-                          </Text>
-                        )}
-                      </div>
-                      <Text size="xs" c="var(--ink-4)">
-                        {formatNumber(option.count)}
-                      </Text>
-                    </Group>
-                  </Combobox.Option>
-                ))}
-              </Combobox.Group>
-            )}
-            {isLoading && kinds.includes('tag') && (
-              <Combobox.Empty>
+            </ul>
+          ) : (
+            <div className="term-results-empty">
+              {isLoading && kinds.includes('tag') ? (
                 <Loader size="xs" />
-              </Combobox.Empty>
-            )}
-            {!isLoading && genres.length === 0 && tags.length === 0 && (
-              <Combobox.Empty>
-                {noTags && !kinds.includes('genre')
-                  ? t`Tags appear once the recommendation index is built`
-                  : t`No matches`}
-              </Combobox.Empty>
-            )}
-          </Combobox.Options>
-        </Combobox.Dropdown>
-      </Combobox>
+              ) : noTags && !kinds.includes('genre') ? (
+                t`Tags appear once the recommendation index is built`
+              ) : (
+                t`No matches`
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {canBrowse && (
         <TagBrowserModal
           opened={browsing}
           onClose={() => setBrowsing(false)}
           kinds={kinds}
-          tone={tone}
-          value={value}
-          onChange={onChange}
+          tone={browse.tone}
+          value={browse.value}
+          onChange={browse.onChange}
         />
       )}
-    </>
+    </div>
   )
 }
 
-/** Tag name (lower-cased) to its option, for pills that need the path and subtag flag. */
+/**
+ * Tag name (lower-cased) to its option, and how many tags sit under it in the tree, for rows that
+ * need the path, the subtag count and whether subtags exist at all.
+ */
 function useTagInfo() {
   const { data } = useRecommendationTags()
-  return useMemo(() => new Map((data ?? []).map((option) => [option.name.toLowerCase(), option])), [data])
+  return useMemo(() => {
+    const byName = new Map<string, TagOption>()
+    const under = new Map<string, number>()
+    for (const option of data ?? []) {
+      byName.set(option.name.toLowerCase(), option)
+      if (!option.path) continue
+      const parts = option.path.split(' > ')
+      for (let i = 1; i <= parts.length; i++) {
+        const ancestor = parts.slice(0, i).join(' > ').toLowerCase()
+        under.set(ancestor, (under.get(ancestor) ?? 0) + 1)
+      }
+    }
+    return {
+      get: (name: string) => {
+        const option = byName.get(name.toLowerCase())
+        if (!option) return undefined
+        const full = option.path ? `${option.path} > ${option.name}` : option.name
+        return { option, subtags: under.get(full.toLowerCase()) ?? 0 }
+      },
+    }
+  }, [data])
 }
 
-function TermPill({
+function TermRows({
+  group,
+  tone,
+  terms,
+  markGenres = false,
+  onChange,
+  onOpen,
+}: {
+  group: TermGroup
+  tone: 'include' | 'exclude'
+  terms: CatalogueTerm[]
+  /** Marks a tag that is also a genre chip, which the simple view treats as one filter. */
+  markGenres?: boolean
+  onChange: (terms: CatalogueTerm[]) => void
+  onOpen: (name: string) => void
+}) {
+  const tagInfo = useTagInfo()
+  const genres = useGenreOptions()
+  const genreNames = useMemo(() => new Set(genres.map((g) => g.value.toLowerCase())), [genres])
+  return (
+    <div className="term-rows">
+      {terms.map((term, i) => (
+        <TermRow
+          key={`${term.kind}:${term.name}`}
+          term={term}
+          tone={tone}
+          info={term.kind === 'tag' ? tagInfo.get(term.name) : undefined}
+          genre={markGenres && term.kind === 'tag' && genreNames.has(term.name.toLowerCase())}
+          openKey={termKey(group, term.name)}
+          onChange={(next) => onChange(terms.map((v, j) => (j === i ? next : v)))}
+          onRemove={() => onChange(terms.filter((_, j) => j !== i))}
+          onOpen={() => onOpen(term.name)}
+        />
+      ))}
+    </div>
+  )
+}
+
+function TermRow({
   term,
   tone,
   info,
-  allowHide,
-  onOpenOptions,
+  genre,
+  openKey,
   onChange,
   onRemove,
+  onOpen,
 }: {
   term: CatalogueTerm
   tone: 'include' | 'exclude'
-  info?: TagOption
-  allowHide: boolean
-  onOpenOptions: () => void
+  info?: { option: TagOption; subtags: number }
+  genre: boolean
+  openKey: string
   onChange: (term: CatalogueTerm) => void
   onRemove: () => void
+  onOpen: () => void
 }) {
   const { t } = useLingui()
-  const [opened, setOpened] = useState(false)
+  const labels = useLevelLabels()
   const renderGenre = useGenreLabel()
-  const hideEverywhere = useHideEverywhere()
-  const name = term.kind === 'genre' ? renderGenre(term.name) : term.name
-
-  const pill = (
-    <Pill
-      withRemoveButton
-      onRemove={onRemove}
-      className="term-pill"
-      data-state={tone}
-      // The input around the pill focuses its field and opens the picker's dropdown on click;
-      // a tag's options would open on top of it.
-      onMouseDown={
-        term.kind === 'tag'
-          ? (e) => {
-              e.preventDefault()
-              e.stopPropagation()
-            }
-          : undefined
-      }
-      onClick={
-        term.kind === 'tag'
-          ? (e) => {
-              e.stopPropagation()
-              onOpenOptions()
-              setOpened((o) => !o)
-            }
-          : undefined
-      }
-      style={term.kind === 'tag' ? { cursor: 'pointer' } : undefined}
-      title={info?.path ? `${info.path} > ${term.name}` : undefined}
-    >
-      {term.subtags && <IconSitemap size={11} style={{ marginRight: 3, verticalAlign: -1 }} aria-label={t`Includes subtags`} />}
-      {term.central && <IconTarget size={11} style={{ marginRight: 3, verticalAlign: -1 }} aria-label={t`Central only`} />}
-      {name}
-    </Pill>
-  )
-
-  if (term.kind === 'genre') return pill
+  const isTag = term.kind === 'tag'
+  const name = isTag ? term.name : renderGenre(term.name)
+  const level = levelOf(term)
+  const canSubtag = isTag && (info?.option.hasSubtags || term.subtags)
 
   return (
-    <Popover
-      opened={opened}
-      onChange={setOpened}
-      position="bottom-start"
-      withArrow
-      shadow="md"
-      width={260}
-      withRoles={false}
+    <div className="term-row" data-kind={term.kind}>
+      <div className="term-row-name">
+        <span className="tag-chip term-chip term-row-chip" data-state={tone} title={info?.option.path ? `${info.option.path} > ${name}` : undefined}>
+          <span className="tag-chip-body">{name}</span>
+        </span>
+        {genre && <span className="term-row-badge">{t`Genre`}</span>}
+        {term.subtags && (info?.subtags ?? 0) > 0 && (
+          <span className="term-row-sub">+{formatNumber(info!.subtags)}</span>
+        )}
+      </div>
+      {isTag && (
+        <>
+          <SegmentedControl
+            className="term-row-level"
+            size="xs"
+            aria-label={t`How strongly ${name} must apply`}
+            value={level}
+            onChange={(v) => onChange(withLevel(term, v as TermLevel))}
+            data={LEVELS.map((value) => ({
+              value,
+              label: (
+                <span className="term-level-name">
+                  <TierDot level={value} />
+                  {labels[value]}
+                </span>
+              ),
+            }))}
+          />
+          <span className="term-row-value">
+            <TierDot level={level} />
+            {labels[level]}
+          </span>
+          {canSubtag ? (
+            <Tooltip label={t`Include subtags`} withArrow openDelay={300}>
+              <ActionIcon
+                className="term-row-subtags"
+                variant={term.subtags ? 'light' : 'subtle'}
+                color={term.subtags ? 'var(--brand)' : 'var(--neutral)'}
+                aria-pressed={!!term.subtags}
+                aria-label={t`Include subtags of ${name}`}
+                onClick={() => onChange({ ...term, subtags: !term.subtags })}
+              >
+                <IconSitemap size={16} />
+              </ActionIcon>
+            </Tooltip>
+          ) : (
+            <span className="term-row-subtags term-row-spacer" aria-hidden />
+          )}
+          <ActionIcon
+            variant="subtle"
+            color="var(--neutral)"
+            data-term-open={openKey}
+            aria-label={t`More options for ${name}`}
+            onClick={onOpen}
+          >
+            <IconChevronRight size={16} />
+          </ActionIcon>
+        </>
+      )}
+      <ActionIcon
+        className="term-row-remove"
+        variant="subtle"
+        color="var(--neutral)"
+        aria-label={t`Remove ${name}`}
+        onClick={onRemove}
+      >
+        <IconX size={16} />
+      </ActionIcon>
+    </div>
+  )
+}
+
+/**
+ * One picked tag's page: its strength with a count for each choice, subtags, moving it to the
+ * other list, removing it, and hiding it everywhere. It sits in the panel, not over it.
+ */
+function TagPage({
+  backRef,
+  term,
+  tone,
+  allowHide,
+  onBack,
+  onChange,
+  onRemove,
+  onFlip,
+}: {
+  backRef: RefObject<HTMLButtonElement | null>
+  term: CatalogueTerm
+  tone: 'include' | 'exclude'
+  allowHide: boolean
+  onBack: () => void
+  onChange: (term: CatalogueTerm) => void
+  onRemove: () => void
+  onFlip?: () => void
+}) {
+  const { t } = useLingui()
+  const info = useTagInfo().get(term.name)
+  const { data } = useTagLevels(term.name, !!term.subtags)
+  const counts = data?.counts
+  const hideEverywhere = useHideEverywhere()
+  const name = term.name
+  const subtags = info?.subtags ?? 0
+
+  const choice = (value: TermLevel, label: string, count: number | undefined, hint?: string): DrillChoice => ({
+    value,
+    hint,
+    label: (
+      <span className="term-level-choice">
+        <span className="term-level-name">
+          <TierDot level={value} />
+          {label}
+        </span>
+        {count != null && <span className="term-level-count">{formatNumber(count)}</span>}
+      </span>
+    ),
+  })
+
+  return (
+    <div
+      className="term-page"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.defaultPrevented) {
+          e.preventDefault()
+          onBack()
+        }
+      }}
     >
-      <Popover.Target>{pill}</Popover.Target>
-      <Popover.Dropdown>
-        <Stack gap="xs">
-          {info?.path && (
-            <Text size="xs" c="var(--ink-3)">
-              {info.path}
-            </Text>
-          )}
-          <Checkbox
-            size="xs"
+      <DrillBack
+        ref={backRef}
+        onBack={onBack}
+        title={
+          <span className="term-page-title">
+            <span>{name}</span>
+            {info?.option.path && <span className="term-page-path">{info.option.path.replaceAll(' > ', ' › ')}</span>}
+          </span>
+        }
+      />
+      <DrillChoices
+        label={t`Match series where this tag is`}
+        heading={t`Match series where this tag is`}
+        value={levelOf(term)}
+        onPick={(v) => onChange(withLevel(term, v as TermLevel))}
+        options={[
+          choice('any', t`Any strength`, counts?.any, t`Includes series with no grade`),
+          choice('defining', t`Defining or core`, counts?.defining),
+          choice('core', t`Core`, counts?.core),
+        ]}
+      />
+      <div className="term-page-sep" />
+      {(info?.option.hasSubtags || term.subtags) && (
+        <div className="term-page-switch">
+          <DrillSwitch
             label={t`Include subtags`}
-            description={info?.hasSubtags ? t`Also match every tag filed under this one` : t`This tag has no subtags`}
-            disabled={!info?.hasSubtags && !term.subtags}
+            hint={subtags > 0 ? <Plural value={subtags} one={`# tag under ${name}`} other={`# tags under ${name}`} /> : undefined}
             checked={!!term.subtags}
-            onChange={(e) => onChange({ ...term, subtags: e.currentTarget.checked })}
+            onChange={(on) => onChange({ ...term, subtags: on })}
           />
-          <Checkbox
-            size="xs"
-            label={t`Only where it is central`}
-            description={t`Skip series where it is only a passing element`}
-            checked={!!term.central}
-            onChange={(e) => onChange({ ...term, central: e.currentTarget.checked })}
-          />
-          {allowHide && (
-            <Button
-              size="xs"
-              variant="subtle"
-              color="var(--danger)"
-              leftSection={<IconEyeOff size={16} />}
-              loading={hideEverywhere.isPending}
-              disabled={!hideEverywhere.ready}
-              onClick={() => {
-                hideEverywhere.hide({ kind: 'tag', name: term.name })
-                setOpened(false)
-              }}
-            >
-              <Trans>Hide everywhere on Discover</Trans>
-            </Button>
+        </div>
+      )}
+      {onFlip && (
+        <UnstyledButton className="drill-row" onClick={onFlip}>
+          {tone === 'include' ? (
+            <IconMinus size={16} className="drill-row-icon" aria-hidden />
+          ) : (
+            <IconPlus size={16} className="drill-row-icon" aria-hidden />
           )}
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+          <span className="drill-row-label">{tone === 'include' ? t`Exclude instead` : t`Include instead`}</span>
+        </UnstyledButton>
+      )}
+      <UnstyledButton className="drill-row" onClick={onRemove}>
+        <IconX size={16} className="drill-row-icon" aria-hidden />
+        <span className="drill-row-label">{t`Remove from filter`}</span>
+      </UnstyledButton>
+      {allowHide && (
+        <>
+          <div className="term-page-sep" />
+          <UnstyledButton
+            className="drill-row term-page-danger"
+            disabled={!hideEverywhere.ready || hideEverywhere.isPending}
+            onClick={() => {
+              hideEverywhere.hide({ kind: 'tag', name })
+              onRemove()
+            }}
+          >
+            <IconEyeOff size={16} className="drill-row-icon" aria-hidden />
+            <span className="drill-row-label">{t`Hide everywhere on Discover`}</span>
+          </UnstyledButton>
+        </>
+      )}
+    </div>
   )
 }
 

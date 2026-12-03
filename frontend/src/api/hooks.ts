@@ -351,14 +351,15 @@ export interface CatalogueCredit {
 
 /**
  * One genre or tag in a rule. `subtags` widens a tag to everything under it in MangaBaka's tag
- * tree ("School" covers "College"); `central` only counts it where it is core or defining for the
- * series. Both are ignored on a genre.
+ * tree ("School" covers "College"); `level` only counts it where MangaBaka grades it defining or
+ * above, or core. `central` is the older form of `level: 'defining'`. All are ignored on a genre.
  */
 export interface CatalogueTerm {
   kind: 'genre' | 'tag'
   name: string
   subtags?: boolean
   central?: boolean
+  level?: 'defining' | 'core' | null
 }
 
 export type RuleMode = 'all' | 'any' | 'none'
@@ -1519,6 +1520,26 @@ export function useRecommendationTags() {
     queryKey: ['recommendation-tags-v2'],
     queryFn: () => api<TagOption[]>('/recommendations/tags'),
     staleTime: 12 * 60 * 60 * 1000,
+  })
+}
+
+/** Series counts for one tag at each filter level; each count includes the next. */
+export interface TagLevelCounts {
+  any: number
+  defining: number
+  core: number
+}
+
+/** How many series carry a tag at each level, for the tag page. Null while the index is not built. */
+export function useTagLevels(name: string | null, subtags: boolean) {
+  return useQuery({
+    queryKey: ['recommendation-tag-levels', name?.toLowerCase(), subtags],
+    queryFn: () =>
+      api<{ counts: TagLevelCounts | null }>(
+        `/recommendations/tags/levels?name=${encodeURIComponent(name!)}&subtags=${subtags}`,
+      ),
+    enabled: !!name,
+    staleTime: 60 * 60 * 1000,
   })
 }
 
