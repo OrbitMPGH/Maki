@@ -342,24 +342,29 @@ public class ReadingProgressService(
         DateTime? at = null) =>
         await WithGateAsync(async () =>
         {
-            var now = at ?? DateTime.UtcNow;
-            // Same stable pick as everywhere else — see PickAsync.
-            var kavitaSeriesId = (await PickAsync(userId, seriesId, ct))?.KavitaSeriesId;
-
-            db.StatsEvents.Add(new StatsEvent
-            {
-                Type = StatsEventType.ChaptersRead,
-                UserId = userId,
-                Timestamp = now,
-                SeriesId = seriesId,
-                KavitaSeriesId = kavitaSeriesId,
-                SeriesKey = await SeriesKeyAsync(seriesId, title, ct),
-                SeriesTitle = title,
-                Value = 1
-            });
+            db.StatsEvents.Add(await UnnumberedReadEventAsync(userId, seriesId, title, at ?? DateTime.UtcNow, ct));
             await db.SaveChangesAsync(ct);
             return true;
         }, ct);
+
+    /// <summary>
+    /// The event <see cref="RecordUnnumberedReadAsync"/> saves, built but not added, for the reader to
+    /// commit in the same transaction as the progress row's <see cref="ChapterProgress.CountedAt"/>.
+    /// </summary>
+    public async Task<StatsEvent> UnnumberedReadEventAsync(int userId, int seriesId, string title,
+        DateTime at, CancellationToken ct) =>
+        new()
+        {
+            Type = StatsEventType.ChaptersRead,
+            UserId = userId,
+            Timestamp = at,
+            SeriesId = seriesId,
+            // Same stable pick as everywhere else: see PickAsync.
+            KavitaSeriesId = (await PickAsync(userId, seriesId, ct))?.KavitaSeriesId,
+            SeriesKey = await SeriesKeyAsync(seriesId, title, ct),
+            SeriesTitle = title,
+            Value = 1
+        };
 
     /// <summary>
     /// The one row to treat as a series' reading state, when more than one exists.

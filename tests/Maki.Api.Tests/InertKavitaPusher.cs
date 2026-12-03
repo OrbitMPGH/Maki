@@ -34,6 +34,11 @@ internal sealed class InertKavitaPusher : KavitaProgressPusher
 
     public List<(int SeriesId, decimal? Number)> Pushes { get; } = [];
 
-    public override void QueuePush(int userId, int seriesId, decimal? chapterNumber) =>
-        Pushes.Add((seriesId, chapterNumber));
+    public override void QueuePush(int userId, int seriesId, decimal? chapterNumber)
+    {
+        lock (Pushes)
+        {
+            Pushes.Add((seriesId, chapterNumber));
+        }
+    }
 }
