@@ -124,7 +124,8 @@ export const PreviewSelected: Story = {
     await scan(canvas, body, userEvent)
     await userEvent.click(await canvas.findByRole('button', { name: 'Preview 3 selected' }))
     const dialog = await body.findByRole('dialog', { name: 'Import preview' })
-    await waitFor(() => expect(within(dialog).getAllByText('Nothing has been changed yet.')).toHaveLength(1))
+    await expect(await within(dialog).findByText('The folder holds no readable comic files.')).toBeVisible()
+    await expect(body.getAllByRole('dialog', { name: 'Import preview' })).toHaveLength(1)
   },
 }
 

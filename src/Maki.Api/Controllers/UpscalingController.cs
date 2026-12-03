@@ -243,6 +243,10 @@ public class UpscalingController(
         // Measures the CPU engines for Maki 2x in the background when this machine has no valid result yet. A run
         // measuring under the old settings, or with the tier now off, stops.
         calibration?.SettingsSaved(before, after);
+        if (calibration is not null)
+        {
+            await calibration.SettleSetupAsync(after, ct);
+        }
 
         // Downloads Intel's GPU runtime in the background when a GPU would now be used and none is installed.
         engines?.SettingsSaved(after);

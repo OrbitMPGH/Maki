@@ -141,7 +141,6 @@ function RuleList({
         <EmptyState
           compact
           title={t`No rules yet`}
-          description={t`For example, send every manhwa and manhua to a webtoon folder.`}
         />
       ) : (
         list.map((rule, index) => {

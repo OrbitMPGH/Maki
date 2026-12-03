@@ -52,12 +52,6 @@ function BigNumber({ value, suffix }: { value: number; suffix: ReactNode }) {
   )
 }
 
-const eyebrow = (text: ReactNode) => (
-  <Text className="rewind-eyebrow">
-    {text}
-  </Text>
-)
-
 /** Genre names are wire values matched against the central `GENRE_LABELS` table; a tag has no such
  * table and is rendered as-is, same split as `TasteTab`'s composition cards. */
 function GenreLabel({ name }: { name: string }) {
@@ -144,7 +138,6 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
               <IconBrandMark />
             </span>
           </Reveal>
-          <Reveal>{eyebrow(<Trans>Maki Rewind</Trans>)}</Reveal>
           <Reveal delay={0.25}>
             <h2 className="auth-wordmark">
               <Trans>Your {label}</Trans>
@@ -434,32 +427,33 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
     })
   }
 
-  slides.push({
-    key: 'summary',
-    node: (
-      <Stack align="center" gap="lg">
-        <Reveal>{eyebrow(<Trans>That was your {label}</Trans>)}</Reveal>
-        <Reveal delay={0.3}>
-          <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
-            {(
-              [
-                // `shown` overrides the plain number for figures that are not counts. `id` is the
-                // stable key: `label` below renders as translated markup and must never be one.
-                { id: 'chapters-read', value: t.chaptersRead },
-                { id: 'volumes-read', value: t.volumesRead },
-                {
-                  id: 'in-the-reader',
-                  value: t.readingSeconds,
-                  shown: formatTimeSpent(t.readingSeconds),
-                },
-                { id: 'downloaded', value: t.chaptersDownloaded },
-                { id: 'series-added', value: t.seriesAdded },
-                { id: 'finished', value: t.seriesFinished },
-                { id: 'dropped', value: t.seriesDropped },
-              ] as const
-            )
-              .filter((entry) => entry.value > 0)
-              .map((entry) => (
+  const summary = (
+    [
+      // `shown` overrides the plain number for figures that are not counts. `id` is the
+      // stable key: `label` below renders as translated markup and must never be one.
+      { id: 'chapters-read', value: t.chaptersRead },
+      { id: 'volumes-read', value: t.volumesRead },
+      {
+        id: 'in-the-reader',
+        value: t.readingSeconds,
+        shown: formatTimeSpent(t.readingSeconds),
+      },
+      { id: 'downloaded', value: t.chaptersDownloaded },
+      { id: 'series-added', value: t.seriesAdded },
+      { id: 'finished', value: t.seriesFinished },
+      { id: 'dropped', value: t.seriesDropped },
+    ] as const
+  ).filter((entry) => entry.value > 0)
+
+  // A year whose only activity was removing series has no figure to show, so it ends on the title.
+  if (summary.length > 0) {
+    slides.push({
+      key: 'summary',
+      node: (
+        <Stack align="center" gap="lg">
+          <Reveal>
+            <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xl" className="rewind-summary-grid">
+              {summary.map((entry) => (
                 <div key={entry.id}>
                   <Text className="rewind-summary-number tnum">
                     {'shown' in entry ? entry.shown : formatNumber(entry.value)}
@@ -469,11 +463,12 @@ export function buildSlides(stats: ActivityStats, label: string): RewindSlide[] 
                   </Text>
                 </div>
               ))}
-          </SimpleGrid>
-        </Reveal>
-      </Stack>
-    ),
-  })
+            </SimpleGrid>
+          </Reveal>
+        </Stack>
+      ),
+    })
+  }
 
   return slides
 }

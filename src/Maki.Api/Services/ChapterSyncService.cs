@@ -148,6 +148,8 @@ public class ChapterSyncService(
             }
 
             (string Id, string Url)? movedFrom = null;
+            Dictionary<int, string>? fileGroups = null;
+            var addedHere = new List<Chapter>();
             try
             {
                 // Read before the snapshot changes: what the mapping listed until now decides which
@@ -284,6 +286,7 @@ public class ChapterSyncService(
                         db.Chapters.Add(match);
                         existing.Add(match);
                         newChapters.Add(match);
+                        addedHere.Add(match);
                     }
 
                     // Some sites publish several releases for the same number and language. The
@@ -292,11 +295,12 @@ public class ChapterSyncService(
                     snapshotLinks.TryAdd(match, sc);
                 }
 
-                var fileGroups = ReplaceSnapshot(
+                // Nothing after this may throw: the catch below puts a moved mapping's old id back, and
+                // links already rewritten to the new id's uploads would then be saved under it.
+                fileGroups = ReplaceSnapshot(
                     mapping, snapshotLinks, ChapterFileQualityService.SiteGroup(source),
                     firstSnapshot || firstSinceRestore ? null : listedUpTo ?? decimal.MinValue,
                     removeUnlisted: listing.Complete, folded.Parts);
-                await BackfillFileGroupsAsync(mapping.SourceName, fileGroups, ct);
 
                 if (idsBeforeMove is not null)
                 {
@@ -319,7 +323,7 @@ public class ChapterSyncService(
             }
             catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter))
             {
-                UndoMove(mapping, movedFrom);
+                UndoMove(mapping, movedFrom, addedHere, existing, newChapters);
                 // The source is throttling us, and it doesn't care which subsystem is asking — so
                 // back that source's download queue cooldown off too rather than letting it walk
                 // into the same 429s seconds later. The sync itself still just records the error
@@ -337,10 +341,23 @@ public class ChapterSyncService(
             }
             catch (Exception ex)
             {
-                UndoMove(mapping, movedFrom);
+                UndoMove(mapping, movedFrom, addedHere, existing, newChapters);
                 logger.LogWarning(ex, "Chapter sync failed for {Source} mapping of series {SeriesId}",
                     mapping.SourceName, seriesId);
                 mapping.LastError = ex.Message;
+            }
+
+            if (fileGroups is not null)
+            {
+                try
+                {
+                    await BackfillFileGroupsAsync(mapping.SourceName, fileGroups, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Could not fill in file groups from {Source} for series {SeriesId}",
+                        mapping.SourceName, seriesId);
+                }
             }
         }
 
@@ -526,12 +543,24 @@ public class ChapterSyncService(
         }
     }
 
-    /// <summary>A move is kept only with the sync that made it, or links would point at the old id's uploads.</summary>
-    private static void UndoMove(SourceMapping mapping, (string Id, string Url)? movedFrom)
+    /// <summary>
+    /// A move is kept only with the sync that made it, or links would point at the old id's uploads.
+    /// Chapters the new id's listing added go with it, since the old id never listed them.
+    /// </summary>
+    private void UndoMove(SourceMapping mapping, (string Id, string Url)? movedFrom, List<Chapter> added,
+        List<Chapter> existing, List<Chapter> newChapters)
     {
-        if (movedFrom is { } from)
+        if (movedFrom is not { } from)
         {
-            (mapping.SourceSeriesId, mapping.Url) = from;
+            return;
+        }
+
+        (mapping.SourceSeriesId, mapping.Url) = from;
+        foreach (var chapter in added)
+        {
+            db.Entry(chapter).State = EntityState.Detached;
+            existing.Remove(chapter);
+            newChapters.Remove(chapter);
         }
     }
 

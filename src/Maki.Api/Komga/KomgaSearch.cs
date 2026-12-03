@@ -14,6 +14,7 @@ public sealed record KomgaCondition(
     List<KomgaCondition>? AnyOf = null,
     KomgaOperator<string>? Deleted = null,
     KomgaOperator<string>? LibraryId = null,
+    KomgaOperator<string>? SeriesId = null,
     KomgaOperator<string>? CollectionId = null,
     KomgaOperator<string>? ReadListId = null,
     KomgaOperator<string>? ReadStatus = null,
@@ -30,12 +31,14 @@ public sealed record KomgaAuthorMatch(string? Name = null, string? Role = null);
 /// <summary>
 /// Turns a list API search into the flat filters the <c>GET</c> lists take: every <c>allOf</c> term
 /// narrows, and an <c>anyOf</c> over one field is that field's list of accepted values, which is
-/// the shape the Mihon extension sends. Terms with no flat form (an <c>anyOf</c> across fields, an
-/// operator other than <c>is</c>) are left out, so the result is wider rather than wrongly empty.
+/// the shape the Mihon extension sends. Terms over the same field are kept apart, so two tags under
+/// <c>allOf</c> need both. Terms with no flat form (an <c>anyOf</c> across fields, an operator other
+/// than <c>is</c>) are left out, so the result is wider rather than wrongly empty.
 /// </summary>
 public static partial class KomgaSearchQuery
 {
     private const string LibraryKey = "libraryId";
+    private const string SeriesKey = "seriesId";
     private const string ReadStatusKey = "readStatus";
     private const string StatusKey = "seriesStatus";
     private const string GenreKey = "genre";
@@ -46,15 +49,20 @@ public static partial class KomgaSearchQuery
     public static KomgaSeriesQuery Series(KomgaSearch? search, string? sort)
     {
         var terms = Collect(search?.Condition);
+        var readStatus = terms.OneOf(ReadStatusKey);
+        var status = terms.OneOf(StatusKey);
+        var publishers = terms.OneOf(PublisherKey);
         return new KomgaSeriesQuery(
-            Text(search?.FullTextSearch), terms.Libraries, terms[ReadStatusKey], terms[StatusKey], terms[GenreKey],
-            terms[TagKey], terms[PublisherKey], terms[AuthorKey], sort);
+            Text(search?.FullTextSearch), terms.Ids(LibraryKey), readStatus, status, terms.AllOf(GenreKey),
+            terms.AllOf(TagKey), publishers, terms.AllOf(AuthorKey), sort);
     }
 
     public static KomgaBookQuery Books(KomgaSearch? search, string? sort)
     {
         var terms = Collect(search?.Condition);
-        return new KomgaBookQuery(Text(search?.FullTextSearch), terms.Libraries, terms[ReadStatusKey], sort);
+        var readStatus = terms.OneOf(ReadStatusKey);
+        var series = terms.Ids(SeriesKey);
+        return new KomgaBookQuery(Text(search?.FullTextSearch), terms.Ids(LibraryKey), readStatus, sort, series);
     }
 
     /// <summary>Komga's full text search is Lucene, so clients escape its syntax; Maki matches the plain text.</summary>
@@ -84,10 +92,7 @@ public static partial class KomgaSearchQuery
             var leaves = alternatives.Select(Leaf).ToList();
             if (leaves.All(l => l is not null) && leaves.Select(l => l!.Value.Key).Distinct().Count() == 1)
             {
-                foreach (var (key, value) in leaves.Select(l => l!.Value))
-                {
-                    terms.Add(key, value);
-                }
+                terms.Require(leaves[0]!.Value.Key, leaves.Select(l => l!.Value.Value));
             }
         }
 
@@ -100,7 +105,7 @@ public static partial class KomgaSearchQuery
 
         if (Leaf(condition) is { } leaf)
         {
-            terms.Add(leaf.Key, leaf.Value);
+            terms.Require(leaf.Key, [leaf.Value]);
         }
     }
 
@@ -116,14 +121,16 @@ public static partial class KomgaSearchQuery
             return (AuthorKey, $"{name},{author.Role}");
         }
 
-        return (Is(c.LibraryId), Is(c.ReadStatus), Is(c.SeriesStatus), Is(c.Genre), Is(c.Tag), Is(c.Publisher)) switch
+        return (Is(c.LibraryId), Is(c.SeriesId), Is(c.ReadStatus), Is(c.SeriesStatus), Is(c.Genre), Is(c.Tag),
+                Is(c.Publisher)) switch
         {
-            ({ } v, _, _, _, _, _) => (LibraryKey, v),
-            (_, { } v, _, _, _, _) => (ReadStatusKey, v),
-            (_, _, { } v, _, _, _) => (StatusKey, v),
-            (_, _, _, { } v, _, _) => (GenreKey, v),
-            (_, _, _, _, { } v, _) => (TagKey, v),
-            (_, _, _, _, _, { } v) => (PublisherKey, v),
+            ({ } v, _, _, _, _, _, _) => (LibraryKey, v),
+            (_, { } v, _, _, _, _, _) => (SeriesKey, v),
+            (_, _, { } v, _, _, _, _) => (ReadStatusKey, v),
+            (_, _, _, { } v, _, _, _) => (StatusKey, v),
+            (_, _, _, _, { } v, _, _) => (GenreKey, v),
+            (_, _, _, _, _, { } v, _) => (TagKey, v),
+            (_, _, _, _, _, _, { } v) => (PublisherKey, v),
             _ => null,
         };
     }
@@ -134,27 +141,63 @@ public static partial class KomgaSearchQuery
     [GeneratedRegex(@"\\(.)")]
     private static partial Regex LuceneEscape();
 
+    /// <summary>Each field's terms, one group per conjunct; a group holds the values it accepts.</summary>
     private sealed class Terms
     {
-        private readonly Dictionary<string, List<string>> _values = [];
+        private readonly Dictionary<string, List<List<string>>> _groups = [];
 
         public bool MatchesNothing { get; set; }
 
-        public List<string>? this[string key] => _values.GetValueOrDefault(key);
-
-        /// <summary>An id no library has stands in for "nothing matches", as an unparseable one already does.</summary>
-        public List<int>? Libraries => MatchesNothing
-            ? [-1]
-            : this[LibraryKey]?.Select(v => int.TryParse(v, out var id) ? id : -1).ToList();
-
-        public void Add(string key, string value)
+        public void Require(string key, IEnumerable<string> anyOf)
         {
-            if (!_values.TryGetValue(key, out var list))
+            if (!_groups.TryGetValue(key, out var groups))
             {
-                _values[key] = list = [];
+                _groups[key] = groups = [];
             }
 
-            list.Add(value);
+            groups.Add(anyOf.ToList());
+        }
+
+        /// <summary>
+        /// For a field a row has one value of: the values every group accepts. None left means
+        /// nothing can match.
+        /// </summary>
+        public List<string>? OneOf(string key)
+        {
+            if (!_groups.TryGetValue(key, out var groups))
+            {
+                return null;
+            }
+
+            var accepted = groups.Skip(1).Aggregate(
+                new HashSet<string>(groups[0], StringComparer.OrdinalIgnoreCase),
+                (set, group) =>
+                {
+                    set.IntersectWith(group);
+                    return set;
+                });
+            if (accepted.Count == 0)
+            {
+                MatchesNothing = true;
+            }
+
+            return groups[0].Where(accepted.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>For a field a row can have many values of: every group has to match.</summary>
+        public List<IReadOnlyCollection<string>>? AllOf(string key) =>
+            _groups.TryGetValue(key, out var groups) ? [.. groups] : null;
+
+        /// <summary>An id no row has stands in for "nothing matches", as an unparseable one already does.</summary>
+        public List<int>? Ids(string key)
+        {
+            var values = OneOf(key);
+            if (MatchesNothing)
+            {
+                return [-1];
+            }
+
+            return values?.Select(v => int.TryParse(v, out var id) ? id : -1).ToList();
         }
     }
 }

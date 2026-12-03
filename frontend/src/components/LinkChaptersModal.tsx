@@ -84,7 +84,6 @@ export function LinkChaptersModal({
       title={
         <ModalHeading
           title={t`Link ${chapterPhrase} to a file`}
-          description={<Trans>Pick the file in the series folder these chapters are contained in.</Trans>}
         />
       }
       size={MODAL_SIZE.default}

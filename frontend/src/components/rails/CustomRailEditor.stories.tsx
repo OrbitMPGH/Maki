@@ -124,7 +124,6 @@ export const SwitchSourceToCatalogue: Story = {
     await waitFor(() => expect(catalogue).toBeEnabled())
     await userEvent.click(catalogue)
     await expect(await within(modal).findByLabelText('Leave out series in your library')).toBeInTheDocument()
-    await expect(await within(modal).findByText(/Anything in the MangaBaka catalogue/)).toBeVisible()
   },
 }
 
@@ -153,7 +152,7 @@ export const SavedLibraryFilterDeleted: Story = {
   play: async ({ canvasElement }) => {
     const modal = await dialog(canvasElement, 'Edit rail')
     await expect(await within(modal).findByText(/saved Library filter this rail used was deleted/)).toBeVisible()
-    await expect(await within(modal).findByText('Series you already have that match these filters.')).toBeVisible()
+    await expect(await within(modal).findByRole('combobox', { name: 'Sort by' })).toBeVisible()
   },
 }
 

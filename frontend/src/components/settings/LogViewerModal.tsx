@@ -76,6 +76,10 @@ async function copyLines(entries: LogEntry[]) {
   notifications.show({ message: ok ? now`Copied` : now`Could not copy`, color: ok ? 'var(--ok)' : 'var(--danger)' })
 }
 
+function download(name?: string) {
+  void downloadLogs(name).catch((e: Error) => notifications.show({ message: e.message, color: 'var(--danger)' }))
+}
+
 export function LogViewerModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
   const phone = useMediaQuery('(max-width: 48em)')
@@ -217,11 +221,11 @@ function LogViewer() {
                 <Trans>Copy shown lines</Trans>
               </Menu.Item>
               {source !== LIVE && (
-                <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => void downloadLogs(source)}>
+                <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => download(source)}>
                   <Trans>Download this file</Trans>
                 </Menu.Item>
               )}
-              <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => void downloadLogs()}>
+              <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => download()}>
                 <Trans>Download every log file (zip)</Trans>
               </Menu.Item>
             </Menu.Dropdown>

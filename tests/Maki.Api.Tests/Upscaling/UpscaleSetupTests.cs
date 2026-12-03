@@ -77,6 +77,28 @@ public sealed class UpscaleSetupTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pending_cpu_setup_is_settled_by_the_calibration_that_ran_after_it()
+    {
+        var ort = new UpscaleCalibrationEntry(4, "m", UpscaleEngines.OrtKey,
+            new Dictionary<string, double> { [UpscaleEngines.OrtKey] = 100, ["ovcpu|s4|pin"] = 90 }, Now);
+        var openVino = ort with { Winner = "ovcpu|s4|pin", TilesPerSecond = new Dictionary<string, double> { [UpscaleEngines.OrtKey] = 100, ["ovcpu|s4|pin"] = 150 } };
+
+        var onOrt = UpscaleSetup.Settled(Record(pending: true), ort, Now.AddMinutes(1))!;
+        Assert.Equal((false, "onnxruntime", (double?)null, false), (onOrt.Pending, onOrt.Engine, onOrt.Ratio, onOrt.OpenVinoFailed));
+        var onOv = UpscaleSetup.Settled(Record(pending: true), openVino, Now.AddMinutes(1))!;
+        Assert.Equal((false, "openvino", (double?)1.5), (onOv.Pending, onOv.Engine, onOv.Ratio));
+
+        Assert.Null(UpscaleSetup.Settled(Record(pending: true), ort, Now.AddMinutes(-1)));
+        Assert.Null(UpscaleSetup.Settled(Record(pending: false), ort, Now.AddMinutes(1)));
+        Assert.Null(UpscaleSetup.Settled(Record("gpu:integrated", pending: true), ort, Now.AddMinutes(1)));
+        Assert.Null(UpscaleSetup.Settled(Record(pending: true), ort with { RetryAfter = Now.AddHours(1) }, Now.AddMinutes(1)));
+
+        _settings.Set(SettingKeys.UpscalingSetup, Record(pending: true).Serialize());
+        await UpscaleSetup.SettlePendingAsync(_settings, openVino, Now.AddMinutes(1), default);
+        Assert.False(UpscaleSetupRecord.Parse(await _settings.GetAsync(SettingKeys.UpscalingSetup, default))!.Pending);
+    }
+
+    [Fact]
     public async Task An_existing_install_keeps_its_settings_and_reads_as_not_run()
     {
         var settings = new FakeAppSettings()

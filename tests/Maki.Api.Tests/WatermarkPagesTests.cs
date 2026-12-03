@@ -492,5 +492,9 @@ public class WatermarkPagesTests : IDisposable
         Assert.True(pages.Applies(file, FileSize, 5));
         pages.Update(new WatermarkScan { ChapterFileId = file, FileSize = FileSize, Version = WatermarkScanWorker.Version, Hits = "", ScannedAtUtc = DateTime.UtcNow });
         Assert.False(pages.Applies(file, FileSize, 3));
+
+        pages.Update(new WatermarkScan { ChapterFileId = file, FileSize = FileSize, Version = WatermarkScanWorker.Version, Hits = text, ScannedAtUtc = DateTime.UtcNow });
+        pages.Forget([file]);
+        Assert.Equal("", pages.Suffix(file, FileSize));
     }
 }

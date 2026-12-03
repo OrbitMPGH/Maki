@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Text, Title } from '@mantine/core'
-import { useLingui } from '@lingui/react/macro'
 import { getInitialize } from '../../api/client'
 import { IconBrandMark, type BrandMood } from '../IconBrandMark'
 
@@ -128,8 +127,8 @@ export function AuthBandShapes() {
  * By default the band is Maki's own art (cover shapes in the accent colour) and the mascot is drawn
  * at size: nobody is signed in, and fetching covers anonymously would show what the instance holds
  * to anyone who can reach the form. An admin can opt in to a mosaic of Safe-rated covers, which the
- * server blurs into one image; it replaces the shapes once it has loaded, and the tagline goes,
- * since the covers say it. Until the mode is known (see {@link useAuthArt}) neither is painted.
+ * server blurs into one image; it replaces the shapes once it has loaded. Until the mode is known
+ * (see {@link useAuthArt}) neither is painted.
  */
 export function AuthFrame({
   title,
@@ -148,7 +147,6 @@ export function AuthFrame({
   /** The mascot's face: asking while the form shows an error, pleased on the way in. */
   mood?: BrandMood
 }) {
-  const { t } = useLingui()
   const { mode, mosaicUrl, onCoversLoad, onCoversError } = useAuthArt()
 
   return (
@@ -173,7 +171,6 @@ export function AuthFrame({
         <div className="auth-identity">
           <MoodMark mood={mood} />
           <h1 className="auth-wordmark">Maki</h1>
-          <Text className="auth-tagline">{t`Self-hosted manga library and downloader.`}</Text>
         </div>
 
         <div className="auth-column">

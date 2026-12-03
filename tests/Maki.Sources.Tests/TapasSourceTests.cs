@@ -172,13 +172,58 @@ public class TapasSourceTests
     }
 
     [Fact]
-    public async Task A_season_that_restarts_its_numbers_uses_the_sequence()
+    public async Task A_season_that_restarts_its_numbers_without_saying_so_lists_the_repeats_unnumbered()
     {
         var episodes = Enumerable.Range(1, 12).Select(i => (i, $"Episode {(i - 1) % 6 + 1}")).ToList();
 
         var chapters = await SourceFor(new() { ["episodes"] = Episodes(episodes) }).ListChaptersAsync("1");
 
-        Assert.Equal(Enumerable.Range(1, 12).Select(i => (decimal)i), chapters.Select(c => c.Number!.Value));
+        Assert.Equal(Enumerable.Range(1, 6).Select(i => (decimal?)i).Concat(Enumerable.Repeat((decimal?)null, 6)),
+            chapters.OrderBy(c => int.Parse(c.SourceChapterId)).Select(c => c.Number));
+    }
+
+    [Theory]
+    [InlineData("Episode 1", "Episode 2")]
+    [InlineData("The Beginning", "A Storm")]
+    public async Task A_young_series_keeps_every_number_as_it_grows(string first, string second)
+    {
+        var all = new List<(int, string)> { (1, "Prologue"), (2, first), (3, second), (4, "Notice"), (5, "Interlude") }
+            .Concat(Enumerable.Range(6, 30).Select(i => (i, i % 3 == 0 ? $"Side Story {i}" : $"Day {(char)('A' + i % 26)}")))
+            .ToList();
+        IReadOnlyList<SourceChapter>? earlier = null;
+        for (var count = 1; count <= all.Count; count++)
+        {
+            var listed = await SourceFor(new() { ["episodes"] = Episodes(all.Take(count)) }).ListChaptersAsync("1");
+            foreach (var chapter in earlier ?? [])
+            {
+                var same = listed.Single(c => c.SourceChapterId == chapter.SourceChapterId);
+                Assert.Equal((chapter.Number, chapter.Volume, chapter.Title), (same.Number, same.Volume, same.Title));
+            }
+
+            earlier = listed;
+        }
+
+        Assert.Null(earlier!.Single(c => c.SourceChapterId == "1").Number);
+        Assert.Equal(1m, earlier!.Single(c => c.SourceChapterId == "2").Number);
+        Assert.Equal(2m, earlier!.Single(c => c.SourceChapterId == "3").Number);
+    }
+
+    [Fact]
+    public async Task An_episode_without_a_title_is_listed_untitled()
+    {
+        var source = SourceFor(new()
+        {
+            ["episodes"] = """
+                {"data":{"pagination":{"has_next":false},"episodes":[
+                  {"id":1,"title":"","scene":1,"free":true},
+                  {"id":2,"scene":2,"free":true}]}}
+                """
+        });
+
+        var chapters = await source.ListChaptersAsync("1");
+
+        Assert.Equal([1m, 2m], chapters.Select(c => c.Number!.Value));
+        Assert.All(chapters, c => Assert.Null(c.Title));
     }
 
     [Fact]

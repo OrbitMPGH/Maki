@@ -936,6 +936,16 @@ public class ChapterDownloadProcessor(
                 remember: false);
         }
 
+        // The scan holds read chapters back under upgrades.unreadOnly; this catches one read while the
+        // item waited. A user's own pick or "Upgrade now" asked for this chapter, read or not.
+        if (!info.Force && !info.Requested &&
+            (await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct)).Contains(chapter.Id))
+        {
+            return await RejectUpgradeAsync(item, chapter, series, mapping, sourceChapterId, tmpCbz, workingDir, info,
+                UpgradeReasons.AlreadyRead, after: null, info.ProfileId, info.ProfileVersion, null, null, null, ct,
+                remember: false);
+        }
+
         await SourceQualitySamples.RecordAsync(db, mapping, chapter.Id, SourceQualityOrigin.Download,
             measurement.PageCount, measurement.MedianWidth, measurement.MedianHeight, size, measurement.ImageFormat,
             DateTime.UtcNow, ct, upscaleFactor);

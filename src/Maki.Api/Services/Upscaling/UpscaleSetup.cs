@@ -239,6 +239,49 @@ public sealed partial class UpscaleSetup : IDisposable
         return (before, await UpscaleOptions.LoadAsync(settings, ct));
     }
 
+    /// <summary>
+    /// A CPU setup continued before measuring finished, settled by the background calibration of Maki 2x that ran after
+    /// it: the engine it picked, OpenVINO's lead when OpenVINO won. Null when there is nothing to settle: no pending CPU
+    /// record, a record saved after <paramref name="measuringFrom"/> (a newer setup, which measures on its own), or a
+    /// calibration that could not measure ONNX Runtime.
+    /// </summary>
+    internal static UpscaleSetupRecord? Settled(UpscaleSetupRecord? record, UpscaleCalibrationEntry? entry, DateTimeOffset measuringFrom)
+    {
+        if (record is not { Pending: true, Device: "cpu" } || record.At > measuringFrom || entry is not { RetryAfter: null })
+        {
+            return null;
+        }
+
+        var scores = entry.TilesPerSecond;
+        var ort = scores.GetValueOrDefault(UpscaleEngines.OrtKey);
+        var won = entry.Winner != UpscaleEngines.OrtKey && scores.ContainsKey(entry.Winner);
+        return record with
+        {
+            Pending = false,
+            Engine = won ? UpscaleOptions.OpenVinoEngine : UpscaleOptions.OnnxRuntimeEngine,
+            Ratio = won && ort > 0 ? Math.Round(scores[entry.Winner] / ort, 1) : null,
+            OpenVinoFailed = !scores.Keys.Any(k => k != UpscaleEngines.OrtKey),
+        };
+    }
+
+    /// <summary><see cref="Settled"/> on the stored record, saved under <see cref="UpscaleOptions.WriteGate"/> so a setup applied meanwhile is never overwritten.</summary>
+    internal static async Task SettlePendingAsync(
+        IAppSettings settings, UpscaleCalibrationEntry? entry, DateTimeOffset measuringFrom, CancellationToken ct)
+    {
+        await UpscaleOptions.WriteGate.WaitAsync(ct);
+        try
+        {
+            if (Settled(UpscaleSetupRecord.Parse(await settings.GetAsync(SettingKeys.UpscalingSetup, ct)), entry, measuringFrom) is { } settled)
+            {
+                await settings.SetAsync(SettingKeys.UpscalingSetup, settled.Serialize(), ct);
+            }
+        }
+        finally
+        {
+            UpscaleOptions.WriteGate.Release();
+        }
+    }
+
     /// <summary>A PCI address as sysfs writes it, such as <c>0000:03:00.0</c>.</summary>
     [GeneratedRegex(@"^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$")]
     internal static partial Regex PciAddress();

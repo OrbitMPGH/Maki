@@ -780,7 +780,6 @@ export default function ActivityPage() {
           framed
           mood="asleep"
           title={t`Nothing in the queue`}
-          description={t`Start a download from a series page or the library.`}
           actionLabel={t`Open library`}
           actionTo="/library"
         />

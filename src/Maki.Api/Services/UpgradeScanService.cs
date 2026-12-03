@@ -598,6 +598,7 @@ public class UpgradeScanService(
                 AttemptId = attempt.Id,
                 ProfileId = profile.Id,
                 ProfileVersion = profile.Version,
+                Requested = run.OnlyChapter is not null,
                 Before = UpgradeEvaluator.Snapshot(s.File, s.Current.Score),
                 Predicted = new QualitySnapshot
                 {

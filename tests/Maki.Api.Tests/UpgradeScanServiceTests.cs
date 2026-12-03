@@ -248,6 +248,7 @@ public class UpgradeScanServiceTests : IDisposable
         var result = await ScanChapterAsync(read);
 
         Assert.Equal(1, result.Enqueued);
+        Assert.True(UpgradeInfo.Parse(Assert.Single(Queue()).UpgradeInfoJson)!.Requested);
     }
 
     [Fact]

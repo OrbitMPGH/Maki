@@ -97,6 +97,15 @@ public sealed class WatermarkPages(
         }
     }
 
+    /// <summary>Drops these files' hits, after their scans were deleted to search them again.</summary>
+    public void Forget(IEnumerable<int> chapterFileIds)
+    {
+        foreach (var id in chapterFileIds)
+        {
+            _files.TryRemove(id, out _);
+        }
+    }
+
     /// <summary>Drops cached templates, after the scan learned or replaced a series' stamps.</summary>
     public void ForgetTemplates() => _templates.Clear();
 

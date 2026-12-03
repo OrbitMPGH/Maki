@@ -261,11 +261,6 @@ export default function RequestsPage() {
           framed
           mood="asleep"
           title={filter === 'pending' ? t`No pending requests` : t`Nothing here`}
-          description={
-            isAdmin
-              ? t`Requests from users show up here.`
-              : t`Search for a series and request it.`
-          }
         />
       ) : (
         <Stack gap="xs">

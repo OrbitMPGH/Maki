@@ -43,7 +43,7 @@ export const Default: Story = {
 export const WithoutHeatmap: Story = {
   parameters: { msw: [progressSummaryHandler(progressSummaryOff)] },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Bookmarks')).toBeVisible()
+    await expect(await canvas.findByText('Bookmarks added')).toBeVisible()
     await expect(canvas.queryByText('Reading days')).toBeNull()
   },
 }

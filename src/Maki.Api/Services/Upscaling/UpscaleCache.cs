@@ -6,7 +6,7 @@ using Maki.Core.Configuration;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// Upscaled pages on disk at <c>{ConfigDir}/cache/upscale/{ChapterFileId}/{ArchiveVersion}-{absIndex}.{model}.{webp|jxl|jpg}</c>,
+/// Upscaled pages on disk at <c>{ConfigDir}/cache/upscale/{ChapterFileId}/{ArchiveVersion}{Marks}-{absIndex}.{model}.{webp|jxl|jpg}</c>,
 /// a root of its own so the reader cache prune never sees them. Eviction is by last access as this
 /// index records it (filesystem atime is not updated on read on NTFS or under relatime), seeded from
 /// each file's write time by a walk off the request path. Pages <see cref="Hold"/> names (chapters being
@@ -37,7 +37,7 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
     /// </summary>
     internal const string Generation = "g8";
 
-    [GeneratedRegex(@"^(\d+)-(\d+)-(\d+)\.([a-z0-9-]+)\.g8\.(webp|jxl|jpg)$")]
+    [GeneratedRegex(@"^(\d+)-(\d+)(?:-w[0-9a-f]+)?-(\d+)\.([a-z0-9-]+)\.g8\.(webp|jxl|jpg)$")]
     internal static partial Regex FileName();
 
     public string Root { get; } = Path.GetFullPath(Path.Combine(paths.CacheDir, "upscale"));
@@ -47,12 +47,12 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
 
     public string PathFor(UpscaleWorkKey key, string extension) => Path.Combine(
         Root, key.ChapterFileId.ToString(CultureInfo.InvariantCulture),
-        $"{key.ArchiveVersion}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}.{extension}");
+        $"{key.ArchiveVersion}{key.Marks}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}.{extension}");
 
     /// <summary>A page's path without its extension, which is what a hold names.</summary>
     private string Stem(UpscaleWorkKey key) => Path.Combine(
         Root, key.ChapterFileId.ToString(CultureInfo.InvariantCulture),
-        $"{key.ArchiveVersion}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}");
+        $"{key.ArchiveVersion}{key.Marks}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}");
 
     private bool IsHeld(string path) => _held.Contains(path[..path.LastIndexOf('.')]);
 

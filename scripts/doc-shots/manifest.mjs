@@ -177,6 +177,17 @@ const frierenChapters = (d) => `/series/${d.series.frieren}?tab=chapters`
 const reader = (d) => `/read/${d.chapters.reader}`
 const settings = (id) => ({ path: `/settings?s=${id}`, capture: { css: `#setting-${id}` }, settleMs: 1800 })
 
+// The server upscaling wizard, opened by switching upscaling on before setup ever ran.
+const UPSCALING_WIZARD = {
+  path: '/settings?s=upscaling',
+  rewrites: FAKE.UPSCALING_SETUP,
+  steps: [{ wait: 1500 }, { click: { css: '#setting-upscaling input[role=switch]' } }, { waitFor: '.mantine-Modal-content' }, { wait: 1000 }],
+  capture: { css: '.mantine-Modal-content' },
+  pad: 0,
+  note: 'Faked: an Intel Arc and integrated graphics; nothing measured',
+}
+const WIZARD_NEXT = [{ click: { css: '.mantine-Modal-content button', text: 'Next' } }, { wait: 1200 }]
+
 // Shows the reader bars, which start hidden.
 // They hide again after four seconds unless the pointer rests on one, hence the hover.
 const SHOW_READER_BARS = [{ waitFor: '.reader-bar-bottom' }, { wait: 1200 }, { tap: [0.5, 0.5] }, { wait: 600, settle: 0 }, { hover: '.reader-bar-top' }]
@@ -238,7 +249,7 @@ export const SHOTS = [
   { name: 'series/anime-notice', viewport: { width: 1000 }, path: frieren, capture: { css: '.callout[data-tone="anime"]' } },
   { name: 'series/anime-coverage', path: frieren, capture: { heading: 'Anime coverage' } },
   { name: 'series/your-reading', path: frieren, capture: { panel: 'Your reading' } },
-  { name: 'series/sources', path: frieren, capture: { panel: 'Sources' } },
+  { name: 'series/sources', path: frieren, rewrites: FAKE.SOURCE_ORDER_MANUAL, capture: { panel: 'Sources' }, note: 'Faked: Manual priority' },
   {
     name: 'series/sources-matching',
     path: frieren,
@@ -323,6 +334,7 @@ export const SHOTS = [
     'home-screen',
     'series-page',
     'reader',
+    'accessibility',
     'keyboard-shortcuts',
     'ratings',
     'offline-reading',
@@ -330,7 +342,6 @@ export const SHOTS = [
     'root-folders',
     'naming',
     'page-conversion',
-    'upscaling',
     'monitoring',
     'downloads',
     'languages',
@@ -435,7 +446,7 @@ export const SHOTS = [
   { name: 'pages/page-conversion-setup', path: '/settings/page-conversion', steps: [{ click: { label: 'Convert pages' } }, { wait: 2500 }], capture: 'full', note: 'Conversion switched on, not saved' },
 
   { name: 'series/link-source', path: frieren, steps: [{ click: 'Link source' }, { waitFor: '.mantine-Modal-content' }, { wait: 600 }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
-  { name: 'series/remove-source', path: frieren, steps: [{ click: { label: 'Remove mapping' } }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
+  { name: 'series/remove-source', path: frieren, steps: [{ click: { css: '[aria-label^="Remove mapping"]' } }, { waitFor: '.mantine-Modal-content' }], capture: { css: '.mantine-Modal-content' }, pad: 0 },
   { name: 'series/more-actions', path: frieren, steps: [{ click: { css: '.series-hero [aria-label="More actions"]' } }, { waitFor: '.mantine-Menu-dropdown' }], capture: { css: '.mantine-Menu-dropdown' } },
   {
     name: 'series/automation',
@@ -622,6 +633,100 @@ export const SHOTS = [
     ],
     capture: 'full',
     note: 'Faked backup contents',
+  },
+
+  // v0.39.0
+  ...['', '-measured', '-models', '-finish'].map((suffix, nexts) => ({
+    name: `settings/upscaling-setup${suffix}`,
+    ...UPSCALING_WIZARD,
+    steps: [...UPSCALING_WIZARD.steps, ...Array.from({ length: nexts }, () => WIZARD_NEXT).flat()],
+  })),
+  { name: 'settings/upscaling', ...settings('upscaling'), rewrites: FAKE.UPSCALING_DONE, note: 'Faked: setup ran on an Intel Arc' },
+  { name: 'settings/watermarks', ...settings('watermarks'), rewrites: FAKE.WATERMARKS, note: 'Faked: scan partway through' },
+  { name: 'health/running-now-watermarks', path: '/health', rewrites: FAKE.WATERMARKS, capture: { rail: 'Running now' }, note: 'Faked watermark scan row' },
+  { name: 'settings/logs', ...settings('logs'), rewrites: FAKE.LOGS },
+  {
+    name: 'settings/log-viewer',
+    path: '/settings?s=logs',
+    rewrites: FAKE.LOGS,
+    steps: [{ wait: 1500 }, { click: 'Open log viewer' }, { waitFor: '.log-viewer-lines' }, { wait: 1200 }, { click: { css: '.log-line[data-level="ERR"] .log-line-more' } }, { wait: 600 }],
+    capture: { css: '.mantine-Modal-content' },
+    pad: 0,
+    note: 'Faked log lines',
+  },
+  {
+    name: 'reader/settings-continuous',
+    path: reader,
+    rewrites: FAKE.READER_CONTINUOUS,
+    steps: [...SHOW_READER_BARS, { click: { label: 'Reader settings' } }, { waitFor: '.reader-settings' }, { wait: 600 }],
+    capture: { css: '.reader-settings' },
+    pad: 0,
+    note: 'Faked: Continuous, Fit width, 900 px cap, Adaptive scrolling on',
+  },
+  {
+    name: 'reader/settings-while-reading',
+    path: reader,
+    rewrites: FAKE.READER_CONTINUOUS,
+    steps: [
+      ...SHOW_READER_BARS,
+      { click: { label: 'Reader settings' } },
+      { waitFor: '.reader-settings' },
+      { click: { css: '.reader-settings button, .reader-settings [role=button]', text: 'While reading' } },
+      { wait: 800 },
+    ],
+    capture: { css: '.reader-settings' },
+    pad: 0,
+    note: 'Faked: Continuous with Adaptive scrolling on',
+  },
+  {
+    name: 'series/scanlation-groups',
+    path: frieren,
+    rewrites: FAKE.SCANLATION_GROUPS,
+    steps: [
+      { click: { css: '.series-hero [aria-label="More actions"]' } },
+      { waitFor: '.mantine-Menu-dropdown' },
+      { click: { css: '.mantine-Menu-dropdown *', text: 'Automation' } },
+      { wait: 500 },
+      { click: { css: '.mantine-Menu-dropdown [role=menuitem]', text: 'Scanlation groups' } },
+      { waitFor: '.mantine-Modal-content' },
+      { wait: 1000 },
+    ],
+    capture: { css: '.mantine-Modal-content' },
+    pad: 0,
+    note: 'Faked MangaDex groups',
+  },
+  {
+    name: 'notifications/stacked',
+    path: '/home',
+    rewrites: FAKE.STACKED_NOTIFICATION,
+    steps: [{ click: { css: '.notification-bell' } }, { waitFor: '.inbox-row' }, { wait: 600 }],
+    capture: { css: '.mantine-Popover-dropdown' },
+    pad: 0,
+    note: 'Faked: three downloads stacked into one notification',
+  },
+  { name: 'pages/notifications-stacked', path: '/notifications', rewrites: FAKE.STACKED_NOTIFICATION, note: 'Faked stacked notification' },
+  { name: 'settings/upgrade-read-chapters', ...settings('upgrades'), rewrites: FAKE.UPGRADES_UNREAD_ONLY, note: 'Faked: Read chapters skipped' },
+
+  // Whole screens for the v0.39.0 release notes
+  { name: 'release/upscaling-setup', ...UPSCALING_WIZARD, steps: [...UPSCALING_WIZARD.steps, ...WIZARD_NEXT, ...WIZARD_NEXT], capture: 'viewport' },
+  {
+    name: 'release/accessibility',
+    path: '/settings?tab=preferences',
+    steps: [{ wait: 1200 }, { eval: () => { const el = document.querySelector('#setting-accessibility'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 100) } }, { wait: 800 }],
+  },
+  {
+    name: 'release/log-viewer',
+    path: '/settings?s=logs',
+    rewrites: FAKE.LOGS,
+    steps: [{ wait: 1500 }, { click: 'Open log viewer' }, { waitFor: '.log-viewer-lines' }, { wait: 1200 }, { click: { css: '.log-line[data-level="ERR"] .log-line-more' } }, { wait: 600 }],
+    note: 'Faked log lines',
+  },
+  {
+    name: 'release/reader-continuous',
+    path: reader,
+    rewrites: FAKE.READER_CONTINUOUS,
+    steps: [...SHOW_READER_BARS, { click: { label: 'Reader settings' } }, { waitFor: '.reader-settings' }, { wait: 800 }],
+    note: 'Faked: Continuous, Fit width, 900 px cap',
   },
 
   // Screen-height versions of tall pages, for the feature overviews

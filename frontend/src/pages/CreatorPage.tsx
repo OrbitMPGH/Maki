@@ -317,10 +317,10 @@ export default function CreatorPage() {
 
       {data && items.length === 0 && (
         <EmptyState
-          title={t`Nothing to show`}
+          title={appliedCount > 0 ? t`No matches` : t`Nothing to show`}
           description={
             appliedCount > 0
-              ? t`None of their titles match these filters.`
+              ? undefined
               : t`Nothing of theirs is in the searchable part of the catalogue.`
           }
         />

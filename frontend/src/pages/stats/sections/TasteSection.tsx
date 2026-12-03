@@ -141,7 +141,7 @@ export default function TasteSection({ userId, range }: StatsSectionProps) {
       <StatsInsight>
         <span className="stats-insight-dim">
           {hasHistory ? (
-            <Trans>Nothing read in this window. Pick a wider range to see your taste.</Trans>
+            <Trans>Nothing read in this window.</Trans>
           ) : (
             <Trans>Not enough reading yet to say what your taste is. This fills in after a few series.</Trans>
           )}

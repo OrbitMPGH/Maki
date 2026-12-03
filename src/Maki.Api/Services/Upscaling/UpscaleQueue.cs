@@ -3,7 +3,16 @@ using Maki.Core.Images.Upscaling;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>One page of one archive version through one model, whoever asked for it.</summary>
-public readonly record struct UpscaleWorkKey(int ChapterFileId, string ArchiveVersion, int AbsIndex, string Model);
+/// <param name="Marks">
+/// The watermark state the page is cleaned under (<see cref="Watermarks.WatermarkPages.Suffix"/>), so a
+/// page made before a scan or a switch flip can never be served under the version that followed.
+/// </param>
+public readonly record struct UpscaleWorkKey(int ChapterFileId, string ArchiveVersion, int AbsIndex, string Model, string Marks = "")
+{
+    /// <summary>The key for a page of <paramref name="slice"/> under <paramref name="marks"/>, read once per request.</summary>
+    public static UpscaleWorkKey Of(ReaderService.PageSlice slice, int page, string model, string? marks) =>
+        new(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model, marks ?? string.Empty);
+}
 
 /// <summary>The chapter and page index a reader used to ask, which is what the push names back to them.</summary>
 public readonly record struct UpscaleTarget(int ChapterId, int Page);

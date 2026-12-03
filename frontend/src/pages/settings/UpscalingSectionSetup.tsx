@@ -189,7 +189,13 @@ export function UpscalingSetupWizard({
     step === 0 ? (
       <DeviceStep state={state} value={device} onChange={setDevice} />
     ) : step === 1 ? (
-      <MeasureStep state={state} measure={measure} onRetry={() => goMeasure(device)} onUseCpu={() => goMeasure('cpu')} />
+      <MeasureStep
+        state={state}
+        measure={measure}
+        startFailed={start.isError && !measure}
+        onRetry={() => goMeasure(device)}
+        onUseCpu={() => goMeasure('cpu')}
+      />
     ) : step === 2 && result ? (
       <ModelsStep state={state} result={result} recommended={recommended} ticked={ticked} onChange={setModels} />
     ) : result ? (
@@ -544,11 +550,13 @@ function MeasureRow({ step, label, detail, result }: { step: UpscaleMeasureStep;
 function MeasureStep({
   state,
   measure,
+  startFailed,
   onRetry,
   onUseCpu,
 }: {
   state: UpscalingState
   measure: UpscaleMeasure | null
+  startFailed: boolean
   onRetry: () => void
   onUseCpu: () => void
 }) {
@@ -559,6 +567,23 @@ function MeasureStep({
   const device = measure?.device ?? 'cpu'
   const gpu = device !== 'cpu'
   const gpuName = useMeasureGpuName(state, device, measure?.result)
+  if (!measure && startFailed) {
+    // The request's own error is already a toast; this keeps the step from waiting forever.
+    return (
+      <Callout
+        tone="danger"
+        title={<Trans>Measuring could not start</Trans>}
+        role="alert"
+        actions={
+          <Button size="xs" onClick={onRetry}>
+            <Trans>Try again</Trans>
+          </Button>
+        }
+      >
+        {null}
+      </Callout>
+    )
+  }
   if (!measure) {
     return (
       <Group gap="sm">

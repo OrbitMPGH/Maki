@@ -29,7 +29,7 @@ on, Maki times both once in the background and uses OpenVINO for Maki 2x
 only when it is at least 5% faster. The other models always use ONNX Runtime. There is no GPU option. A page takes several
 seconds of CPU, and a few times longer on a NAS.
 
-- **Threads** sets how many CPU threads one page uses, up to the number of cores (the default is half
+- **Threads per page** sets how many CPU threads one page uses, up to the number of cores (the default is half
   the cores, at most 4). A page is split into small tiles, and each thread works on one tile at a
   time.
 - **JPEG XL for colour pages**, on by default, saves upscaled colour pages as JPEG XL, so dark

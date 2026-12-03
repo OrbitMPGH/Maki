@@ -17,7 +17,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const SLIDES: (string | RegExp)[] = [
-  'Maki Rewind',
+  'Your 2026',
   'chapters read',
   'spent in the reader',
   'was your busiest month',
@@ -26,7 +26,7 @@ const SLIDES: (string | RegExp)[] = [
   'series added',
   /series finished/,
   /series dropped/,
-  'That was your 2026',
+  'in the reader',
 ]
 
 /** Steps through every slide in order with the arrow key. */

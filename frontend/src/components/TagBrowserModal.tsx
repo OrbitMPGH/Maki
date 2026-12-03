@@ -188,7 +188,6 @@ export function TagBrowserModal({
       title={
         <ModalHeading
           title={tone === 'include' ? t`Browse tags to include` : t`Browse tags to exclude`}
-          description={<Trans>Open a group to see its subtags.</Trans>}
         />
       }
       closeButtonProps={{ 'aria-label': t`Close` }}

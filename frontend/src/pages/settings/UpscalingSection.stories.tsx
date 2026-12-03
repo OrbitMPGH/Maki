@@ -200,7 +200,7 @@ export const SummarySetupNotRun: Story = {
 export const AdvancedModal: Story = {
   play: async ({ canvas, userEvent }) => {
     const advanced = await openAdvanced(canvas, userEvent)
-    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads' })).toHaveValue('2'))
+    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads per page' })).toHaveValue('2'))
     await waitFor(() => expect(advanced.getByLabelText(/^CPU engine/)).toHaveValue('Automatic'))
     await expect(advanced.getByRole('switch', { name: /JPEG XL for colour pages/ })).toBeChecked()
     await expect(advanced.getByRole('button', { name: 'Run setup again' })).toBeVisible()
@@ -394,7 +394,7 @@ export const WithoutOpenVino: Story = {
   parameters: withStatus(upscalingNoOpenVino),
   play: async ({ canvas, userEvent }) => {
     const advanced = await openAdvanced(canvas, userEvent)
-    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads' })).toHaveValue('2'))
+    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads per page' })).toHaveValue('2'))
     await expect(advanced.queryByLabelText(/^CPU engine/)).toBeNull()
     await expect(advanced.queryByLabelText(/^Runs on/)).toBeNull()
   },
@@ -644,6 +644,25 @@ export const SetupMeasureFailed: Story = {
     await expect(wizard.getByRole('button', { name: 'Try again' })).toBeVisible()
     await expect(wizard.getByRole('button', { name: 'Use the CPU instead' })).toBeVisible()
     await expect(wizard.getByText('Installed, 409 MB')).toBeVisible()
+  },
+}
+
+/** A start the server refused leaves the step on Try again instead of Starting, and Back still leads out. */
+export const SetupMeasureCouldNotStart: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/upscaling'), () => HttpResponse.json(setupCpuMeasured)),
+      http.post(api('/upscaling/setup/measure'), () => HttpResponse.json({ error: 'Something went wrong' }, { status: 500 })),
+      http.delete(api('/upscaling/setup/measure'), () => HttpResponse.json(setupCpuMeasured)),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const wizard = await openWizard(canvas, userEvent)
+    await next(wizard, userEvent)
+    await expect(await wizard.findByText('Measuring could not start')).toBeVisible()
+    await expect(wizard.getByRole('button', { name: 'Try again' })).toBeEnabled()
+    await userEvent.click(wizard.getByRole('button', { name: 'Back' }))
+    await expect(await wizard.findByText('Where should pages be upscaled?')).toBeVisible()
   },
 }
 

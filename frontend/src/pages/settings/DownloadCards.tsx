@@ -876,7 +876,6 @@ export function UpgradeScanSection() {
     <SettingsSection
       id="upgrades"
       title={<Trans>Upgrade scan</Trans>}
-      description={<Trans>Replaces downloaded files with better releases for each series' quality profile.</Trans>}
       actions={
         <Button size="xs" variant="default" leftSection={<IconSearch size={16} />} loading={scan.isPending} onClick={runScan}>
           <Trans>Scan now</Trans>

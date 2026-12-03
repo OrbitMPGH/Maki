@@ -364,12 +364,7 @@ public sealed class WatermarkScanWorker(
             .Select(r => new FileSlice(r.FileId, r.Size, r.DateAdded, slices[r.Id]))
             .OrderByDescending(f => f.Added)
             .ToList();
-
-        // Files that cannot be read get an empty answer, or they would keep the series due.
-        foreach (var missing in firsts.Where(r => !slices.ContainsKey(r.Id)))
-        {
-            await SaveAsync(db, seriesId, missing.FileId, missing.Size, [], ct);
-        }
+        var unreadable = firsts.Where(r => !slices.ContainsKey(r.Id)).Select(r => (r.FileId, r.Size)).ToList();
 
         var stamps = await db.WatermarkStamps.IgnoreQueryFilters()
             .Where(s => s.SeriesId == seriesId && s.Version == Version)
@@ -378,7 +373,7 @@ public sealed class WatermarkScanWorker(
         var touched = new HashSet<string>();
         try
         {
-            await LearnAndSearchAsync(db, seriesId, files, stamps, learning, touched, ct);
+            await LearnAndSearchAsync(db, seriesId, files, unreadable, stamps, learning, touched, ct);
         }
         finally
         {
@@ -390,7 +385,7 @@ public sealed class WatermarkScanWorker(
     }
 
     private async Task LearnAndSearchAsync(
-        MakiDbContext db, int seriesId, List<FileSlice> files, List<WatermarkStamp> stamps, WatermarkLearning? learning,
+        MakiDbContext db, int seriesId, List<FileSlice> files, List<(int FileId, long Size)> unreadable, List<WatermarkStamp> stamps, WatermarkLearning? learning,
         HashSet<string> touched, CancellationToken ct)
     {
         if (stamps.Count == 0 && files.Count > 0 && ShouldLearn(learning, files.Count, DateTime.UtcNow))
@@ -409,10 +404,20 @@ public sealed class WatermarkScanWorker(
             await db.SaveChangesAsync(ct);
             if (stamps.Count > 0)
             {
-                // Every file is searched again for the new stamps.
-                await db.WatermarkScans.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId).ExecuteDeleteAsync(ct);
+                // Every file is searched again for the new stamps, and serves none of its old hits meanwhile.
+                var scanned = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.SeriesId == seriesId);
+                var forgotten = await scanned.Select(r => r.ChapterFileId).ToListAsync(ct);
+                await scanned.ExecuteDeleteAsync(ct);
+                pages.Forget(forgotten);
                 pages.ForgetTemplates();
             }
+        }
+
+        // Files that cannot be read get an empty answer, or they would keep the series due. Saved after
+        // learning, whose reset would otherwise delete these too.
+        foreach (var missing in unreadable)
+        {
+            await SaveAsync(db, seriesId, missing.FileId, missing.Size, [], ct);
         }
 
         var finders = stamps

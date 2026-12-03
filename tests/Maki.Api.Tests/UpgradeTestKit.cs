@@ -254,13 +254,13 @@ internal sealed class UpgradeWorld : IDisposable
     public Func<string, long?> FreeSpace { get; set; } = DiskSpace.AvailableFor;
 
     /// <summary>An upgrade row for the chapter's file from "official", as the scan would queue it.</summary>
-    public int QueueUpgrade(int chapterId, int fileId, string sourceChapterId = "o1")
+    public int QueueUpgrade(int chapterId, int fileId, string sourceChapterId = "o1", bool requested = false)
     {
         using var db = Db.NewContext();
         var file = db.ChapterFiles.AsNoTracking().Single(f => f.Id == fileId);
         var info = new UpgradeInfo
         {
-            ChapterFileId = fileId, ProfileId = ProfileId, ProfileVersion = 1,
+            ChapterFileId = fileId, ProfileId = ProfileId, ProfileVersion = 1, Requested = requested,
             Before = UpgradeEvaluator.Snapshot(file, 0),
             Predicted = new QualitySnapshot { Tier = "official", SourceName = Official, MedianWidth = 160 }
         };
