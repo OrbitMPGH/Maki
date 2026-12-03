@@ -42,6 +42,8 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import { useDebouncedValue } from '@mantine/hooks'
 import type { MessageDescriptor } from '@lingui/core'
+import { announce } from '../lib/announce'
+import { useReorderFocus } from '../lib/reorder'
 import {
   useClearQueue,
   useGroupedQueueHistory,
@@ -353,6 +355,7 @@ export default function ActivityPage() {
   const retry = useRetryQueueItem()
   const remove = useRemoveQueueItem()
   const reorder = useReorderQueue()
+  const moveButton = useReorderFocus()
   const clear = useClearQueue()
   const { can } = useAuth()
   const canManageQueue = can('ManageDownloadQueue')
@@ -648,7 +651,12 @@ export default function ActivityPage() {
     }
     const ids = queueItems.map((q) => q.id)
     ;[ids[index], ids[target]] = [ids[target], ids[index]]
-    reorder.mutate({ orderedIds: ids, movedId: queueItems[index].id })
+    const position = target + 1
+    const total = ids.length
+    reorder.mutate(
+      { orderedIds: ids, movedId: queueItems[index].id },
+      { onSuccess: () => announce(t`Moved to position ${position} of ${total}`) },
+    )
   }
 
   const moveToTop = (index: number) => {
@@ -658,7 +666,7 @@ export default function ActivityPage() {
     const ids = queueItems.map((q) => q.id)
     const [id] = ids.splice(index, 1)
     ids.unshift(id)
-    reorder.mutate({ orderedIds: ids, movedId: id })
+    reorder.mutate({ orderedIds: ids, movedId: id }, { onSuccess: () => announce(t`Moved to the top of the queue`) })
   }
 
   // Only while the queue tab shows rows, since it polls.
@@ -805,6 +813,8 @@ export default function ActivityPage() {
                     hold === 'disk' ? queuePause?.diskHolds?.find((h) => h.rootFolderId === q.rootFolderId) : undefined
                   const diskHoldText = diskHold ? diskHoldLine(diskHold.path, formatBytes(diskHold.freeBytes)) : null
                   const reorderable = q.status === 'Queued' || q.status === 'RateLimited'
+                  const itemName = `${q.seriesTitle} ${queueItemLabel(q)}`
+                  const seriesTitle = q.seriesTitle
                   const scraperRow = q.releaseTitle === null && q.sourceName !== 'torrent'
                   const seriesPaused = isSeriesPaused(queuePause, q.seriesId)
                   const etaForSeries = firstRowOfSeries.has(q.id) ? seriesEta.get(q.seriesId) : undefined
@@ -917,9 +927,8 @@ export default function ActivityPage() {
                                 <ActionIcon
                                   variant="subtle"
                                   color="var(--neutral)"
-                                  disabled={index === 0 || reorder.isPending}
-                                  onClick={() => moveToTop(index)}
-                                  aria-label={t`Move to top of queue`}
+                                  {...moveButton(`${q.id}:top`, index === 0 || reorder.isPending, () => moveToTop(index))}
+                                  aria-label={t`Move ${itemName} to the top of the queue`}
                                 >
                                   <IconArrowBarToUp size={16} />
                                 </ActionIcon>
@@ -928,9 +937,8 @@ export default function ActivityPage() {
                                 <ActionIcon
                                   variant="subtle"
                                   color="var(--neutral)"
-                                  disabled={index === 0 || reorder.isPending}
-                                  onClick={() => moveItem(index, -1)}
-                                  aria-label={t`Move up in queue`}
+                                  {...moveButton(`${q.id}:up`, index === 0 || reorder.isPending, () => moveItem(index, -1))}
+                                  aria-label={t`Move ${itemName} up in the queue`}
                                 >
                                   <IconArrowUp size={16} />
                                 </ActionIcon>
@@ -939,9 +947,8 @@ export default function ActivityPage() {
                                 <ActionIcon
                                   variant="subtle"
                                   color="var(--neutral)"
-                                  disabled={index === queueItems.length - 1 || reorder.isPending}
-                                  onClick={() => moveItem(index, 1)}
-                                  aria-label={t`Move down in queue`}
+                                  {...moveButton(`${q.id}:down`, index === queueItems.length - 1 || reorder.isPending, () => moveItem(index, 1))}
+                                  aria-label={t`Move ${itemName} down in the queue`}
                                 >
                                   <IconArrowDown size={16} />
                                 </ActionIcon>
@@ -957,8 +964,8 @@ export default function ActivityPage() {
                                 onClick={() => toggleSeriesPause(q.seriesId, seriesPaused)}
                                 aria-label={
                                   seriesPaused
-                                    ? t`Resume downloads for this series`
-                                    : t`Pause downloads for this series`
+                                    ? t`Resume downloads for ${seriesTitle}`
+                                    : t`Pause downloads for ${seriesTitle}`
                                 }
                               >
                                 {seriesPaused ? <IconPlayerPlay size={16} /> : <IconPlayerPause size={16} />}
@@ -976,7 +983,7 @@ export default function ActivityPage() {
                                 variant="subtle"
                                 color="var(--neutral)"
                                 onClick={() => retry.mutate(q.id)}
-                                aria-label={t`Retry download`}
+                                aria-label={t`Retry ${itemName}`}
                               >
                                 <IconRefresh size={16} />
                               </ActionIcon>
@@ -994,7 +1001,7 @@ export default function ActivityPage() {
                                 setBlockRelease(true)
                                 setRemovingRelease(q.id)
                               }}
-                              aria-label={t`Remove from queue`}
+                              aria-label={t`Remove ${itemName} from the queue`}
                             >
                               <IconX size={16} />
                             </ActionIcon>
@@ -1156,6 +1163,7 @@ export default function ActivityPage() {
                       const runKey = entry.items[entry.items.length - 1].id
                       const expanded = expandedRuns.has(runKey)
                       const first = entry.items[0]
+                      const runTitle = first.seriesTitle
                       const count = entry.items.length
                       const sources = sourceCounts(entry.items)
                       const [mainSource] = sources[0]
@@ -1221,7 +1229,7 @@ export default function ActivityPage() {
                                 variant="subtle"
                                 color="var(--neutral)"
                                 onClick={() => toggleRun(runKey)}
-                                aria-label={expanded ? t`Hide chapters` : t`Show chapters`}
+                                aria-label={t`Chapters of ${runTitle}`}
                                 aria-expanded={expanded}
                               >
                                 {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}

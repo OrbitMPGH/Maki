@@ -6,17 +6,19 @@ namespace Maki.Api.Jobs;
 /// Lets one heavy artifact build run at a time.
 ///
 /// <para>
-/// The startup schedule fires seven of them inside the first seven minutes: the dump refresh and
-/// its browse indexes, the four downloaded artifacts, and the discover warm-up, which alone builds
-/// the search vectors and then scans the dump for the catalogue indexes. Quartz runs jobs
-/// concurrently, so all of that used to overlap, and peak memory was the sum of every build's churn
-/// rather than the largest one's. That peak is the worst moment in an instance's life and it lands
-/// on a NAS three minutes after the user started the container.
+/// Startup runs all of them within its first minutes (<see cref="StartupSequence.Chain"/>): the
+/// dump refresh and its browse indexes, the downloaded artifacts, and the discover warm-up, which
+/// alone builds the search vectors and then scans the dump for the catalogue indexes. Quartz runs
+/// jobs concurrently, so all of that used to overlap, and peak memory was the sum of every build's
+/// churn rather than the largest one's. That peak is the worst moment in an instance's life and it
+/// lands on a NAS minutes after the user started the container.
 /// </para>
 ///
 /// <para>
-/// Serialising them costs wall-clock time on a cold start and nothing else: none of these is on a
-/// request path, and the caches they fill are built lazily anyway if a request beats them to it.
+/// Each job holds the gate for its whole download and install, so the sequence can start them back
+/// to back. Serialising them costs wall-clock time on a cold start and nothing else: none of these
+/// is on a request path, and the caches they fill are built lazily anyway if a request beats them
+/// to it.
 /// </para>
 ///
 /// <para>

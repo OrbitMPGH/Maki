@@ -1262,6 +1262,7 @@ public sealed class ArchiveGuardTests : IDisposable
             Maki.Metadata.Embedding.EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
             bool taste = true, bool ease = true, ICollection<Maki.Metadata.Embedding.EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
+            bool? feel = null,
             CancellationToken ct = default)
         {
             Seen.Add(seedIds);
@@ -1367,6 +1368,12 @@ public sealed class ArchiveGuardWorkerTests : IDisposable
         var original = File.ReadAllBytes(path);
         var itemId = _world.QueueUpgrade(chapterId, fileId!.Value);
 
+        // Made before the processor runs: a new context registers EF's SQLite functions on the
+        // fixture's one shared connection, which SQLite refuses while another thread has a
+        // statement open on it.
+        using var db = _world.Db.NewContext();
+        var series = db.Series;
+
         Task<DownloadOutcome> run;
         using (await SeriesLocks.SeriesAsync(_world.SeriesId, CancellationToken.None))
         {
@@ -1375,8 +1382,7 @@ public sealed class ArchiveGuardWorkerTests : IDisposable
                 "the upgrade never asked for the series lock to apply");
             Assert.False(run.IsCompleted);
 
-            using var db = _world.Db.NewContext();
-            db.Series.Single(s => s.Id == _world.SeriesId).ArchivedAt = DateTime.UtcNow;
+            series.Single(s => s.Id == _world.SeriesId).ArchivedAt = DateTime.UtcNow;
             db.SaveChanges();
         }
 

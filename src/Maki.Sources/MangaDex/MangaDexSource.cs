@@ -76,7 +76,8 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
 
     /// <summary>
     /// The same chapter number often exists from several scanlation groups; with no group preference
-    /// the earliest-published upload is kept, so the diff stays stable across refreshes.
+    /// <see cref="ScanlationGroupChoice.Pick"/> takes the series' main group, passing over stubs and
+    /// machine translations.
     /// </summary>
     public async Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(
         string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) =>

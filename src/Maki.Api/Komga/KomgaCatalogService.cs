@@ -9,16 +9,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Maki.Api.Komga;
 
-/// <summary>Series list filters, as Komga's <c>GET series</c> takes them.</summary>
+/// <summary>
+/// Series list filters, as Komga's <c>GET series</c> takes them. A list matches any of its values;
+/// genres, tags and authors come in groups that every one of has to match.
+/// </summary>
 public record KomgaSeriesQuery(
     string? Search = null,
     IReadOnlyCollection<int>? LibraryIds = null,
     IReadOnlyCollection<string>? ReadStatus = null,
     IReadOnlyCollection<string>? Status = null,
-    IReadOnlyCollection<string>? Genres = null,
-    IReadOnlyCollection<string>? Tags = null,
+    IReadOnlyList<IReadOnlyCollection<string>>? Genres = null,
+    IReadOnlyList<IReadOnlyCollection<string>>? Tags = null,
     IReadOnlyCollection<string>? Publishers = null,
-    IReadOnlyCollection<string>? Authors = null,
+    IReadOnlyList<IReadOnlyCollection<string>>? Authors = null,
     string? Sort = null);
 
 /// <summary>Book list filters, as Komga's <c>GET books</c> takes them.</summary>
@@ -26,7 +29,8 @@ public record KomgaBookQuery(
     string? Search = null,
     IReadOnlyCollection<int>? LibraryIds = null,
     IReadOnlyCollection<string>? ReadStatus = null,
-    string? Sort = null);
+    string? Sort = null,
+    IReadOnlyCollection<int>? SeriesIds = null);
 
 /// <summary>
 /// Maps Maki's library onto Komga's model: a root folder is a library, a series with at least one
@@ -182,12 +186,12 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
             filtered = filtered.Where(s => statuses.Contains(StatusOf(s.Status), StringComparer.OrdinalIgnoreCase));
         }
 
-        if (query.Genres is { Count: > 0 } genres)
+        foreach (var genres in query.Genres ?? [])
         {
             filtered = filtered.Where(s => s.Genres.Any(g => genres.Contains(g, StringComparer.OrdinalIgnoreCase)));
         }
 
-        if (query.Tags is { Count: > 0 } tags)
+        foreach (var tags in query.Tags ?? [])
         {
             filtered = filtered.Where(s => s.Tags.Any(t => tags.Contains(t, StringComparer.OrdinalIgnoreCase)));
         }
@@ -197,7 +201,7 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
             filtered = filtered.Where(s => s.Publisher is { } p && publishers.Contains(p, StringComparer.OrdinalIgnoreCase));
         }
 
-        if (query.Authors is { Count: > 0 } authors)
+        foreach (var authors in query.Authors ?? [])
         {
             // Komga sends "name,role"; only the name is matched, since Maki keeps two credit strings.
             var names = authors.Select(a => a.Split(',')[0].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -311,7 +315,10 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
 
         var parts = sort.Split(',', StringSplitOptions.TrimEntries);
         var field = parts[0].StartsWith("metadata.", StringComparison.Ordinal) ? parts[0]["metadata.".Length..] : parts[0];
-        return (field, parts.Length > 1 && parts[1].Equals("desc", StringComparison.OrdinalIgnoreCase));
+        // Maki's search has no ranking, so relevance is the list's own default order.
+        return field == "relevance"
+            ? (string.Empty, false)
+            : (field, parts.Length > 1 && parts[1].Equals("desc", StringComparison.OrdinalIgnoreCase));
     }
 
     private static KomgaSeries ToSeries(SeriesRow s, Dictionary<int, (int Read, int InProgress)> counts)
@@ -487,6 +494,11 @@ public class KomgaCatalogService(MakiDbContext db, ReaderService reader, Continu
         if (query.LibraryIds is { Count: > 0 } libraries)
         {
             source = source.Where(c => libraries.Contains(c.Series!.RootFolderId));
+        }
+
+        if (query.SeriesIds is { Count: > 0 } seriesIds)
+        {
+            source = source.Where(c => seriesIds.Contains(c.SeriesId));
         }
 
         if (query.Search is { Length: > 0 } search)

@@ -1,4 +1,5 @@
 import {
+  Anchor,
   Badge,
   Button,
   Card,
@@ -14,6 +15,7 @@ import {
   Notification,
   Pagination,
   Paper,
+  PasswordInput,
   type PopoverProps,
   Progress,
   Rating,
@@ -24,8 +26,9 @@ import {
   createTheme,
   defaultVariantColorsResolver,
 } from '@mantine/core'
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { DUR, EASE_CSS, pacedMs } from './lib/motion'
+import { reduceMotion } from './lib/a11yPrefs'
 import { MODAL_SIZE } from './components/ui/modalSizes'
 
 const ModalPassthrough = ({ children }: { children?: ReactNode }) => children
@@ -367,6 +370,21 @@ export function createAppTheme(
           getControlProps: (control) => ({ 'aria-label': paginationLabels[control] }),
         },
       }),
+      // Mantine's toggle is English and out of the tab order. Once it is reachable, Space toggles it
+      // (Mantine's own key handler) and Enter is passed on as the mousedown Mantine toggles on.
+      PasswordInput: PasswordInput.extend({
+        defaultProps: labels && {
+          visibilityToggleButtonProps: {
+            'aria-label': labels.showPassword,
+            tabIndex: 0,
+            onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              event.currentTarget.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+            },
+          },
+        },
+      }),
     },
   })
 }
@@ -377,6 +395,7 @@ export interface ThemeLabels {
   previousPage: string
   nextPage: string
   lastPage: string
+  showPassword: string
 }
 
 // Mantine renders dialog headers as <header>, a second banner landmark next to the app shell's.
@@ -468,6 +487,11 @@ const themeBase: MantineThemeOverride = {
     Button: Button.extend({
       defaultProps: { radius: 'md' },
     }),
+    // A link in running text must not rely on colour alone (WCAG 1.4.1). Links that read as rows,
+    // titles or breadcrumbs pass underline="hover" at the call site.
+    Anchor: Anchor.extend({
+      defaultProps: { underline: 'always' },
+    }),
     Badge: Badge.extend({
       defaultProps: { radius: 'sm', fw: 600 },
     }),
@@ -492,12 +516,21 @@ const themeBase: MantineThemeOverride = {
     // Menu and HoverCard render a Popover and inherit this.
     Popover: { defaultProps: (): Partial<PopoverProps> => ({ transitionProps: overlayTransition(DUR.base) }) },
     Combobox: { defaultProps: (): Partial<ComboboxProps> => ({ transitionProps: overlayTransition(DUR.base) }) },
-    Tooltip: { defaultProps: (): Partial<TooltipProps> => ({ transitionProps: overlayTransition(DUR.fast) }) },
+    // Focus opens a tip for keyboard users (Mantine checks :focus-visible, so a click does not).
+    // Touch stays opt-in per call site: on by default it would pop a tip on every icon tap.
+    Tooltip: {
+      defaultProps: (): Partial<TooltipProps> => ({
+        transitionProps: overlayTransition(DUR.fast),
+        events: { hover: true, focus: true, touch: false },
+      }),
+    },
     // Off Mantine's stock 200ms `ease` too. Disclosures and the segmented indicator are opened often
-    // enough that slow reads as lag.
+    // enough that slow reads as lag. Mantine only skips the height animation for the OS setting; with
+    // Reduce motion chosen in the app alone it would wait for a transitionend the global
+    // reduced-motion rule never lets fire, and the panel would stay stuck at a fixed height.
     Collapse: {
       defaultProps: (): Partial<CollapseProps> => ({
-        transitionDuration: pacedMs(DUR.medium),
+        transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
         transitionTimingFunction: EASE_CSS,
       }),
     },

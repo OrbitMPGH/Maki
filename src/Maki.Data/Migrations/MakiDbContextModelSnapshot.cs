@@ -405,6 +405,12 @@ namespace Maki.Data.Migrations
                     b.Property<bool>("Trusted")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("UpscaleCheckedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("UpscaleFactor")
+                        .HasColumnType("REAL");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ConversionCheckedAtUtc")
@@ -1880,6 +1886,15 @@ namespace Maki.Data.Migrations
                     b.Property<DateTime>("EndedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("HiddenAfterRemoval")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SeriesKey")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("TEXT");
 
@@ -1888,9 +1903,13 @@ namespace Maki.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "EndedAt");
+                    b.HasIndex("SeriesId");
+
+                    b.HasIndex("SeriesKey");
 
                     b.HasIndex("UserId", "StartedAt");
+
+                    b.HasIndex("UserId", "SeriesId", "EndedAt");
 
                     b.ToTable("ReadingSessions");
                 });
@@ -3073,6 +3092,9 @@ namespace Maki.Data.Migrations
                     b.Property<int>("SourceMappingId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<double?>("UpscaleFactor")
+                        .HasColumnType("REAL");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SeriesId");
@@ -3087,6 +3109,9 @@ namespace Maki.Data.Migrations
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HiddenAfterRemoval")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("KavitaSeriesId")
@@ -3477,6 +3502,11 @@ namespace Maki.Data.Migrations
                     b.Property<DateTime?>("ReadAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("RepeatCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.Property<int?>("SeriesId")
                         .HasColumnType("INTEGER");
 
@@ -3500,6 +3530,85 @@ namespace Maki.Data.Migrations
                     b.HasIndex("UserId", "ReadAt");
 
                     b.ToTable("UserNotifications");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.WatermarkLearning", b =>
+                {
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Files")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("TriedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SeriesId");
+
+                    b.ToTable("WatermarkLearnings");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.WatermarkScan", b =>
+                {
+                    b.Property<int>("ChapterFileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Hits")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ScannedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ChapterFileId");
+
+                    b.HasIndex("SeriesId");
+
+                    b.ToTable("WatermarkScans");
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.WatermarkStamp", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("LearnedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PageWidth")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Pages")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SeriesId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte[]>("Template")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SeriesId");
+
+                    b.ToTable("WatermarkStamps");
                 });
 
             modelBuilder.Entity("Maki.Data.Identity.AuthEvent", b =>
@@ -3784,6 +3893,9 @@ namespace Maki.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("RatingPromptDismissals")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ReaderPageWidth")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ReaderPrefsJson")
@@ -4251,6 +4363,11 @@ namespace Maki.Data.Migrations
 
             modelBuilder.Entity("Maki.Core.Entities.ReadingSession", b =>
                 {
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Maki.Data.Identity.MakiUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -4600,6 +4717,39 @@ namespace Maki.Data.Migrations
                     b.HasOne("Maki.Data.Identity.MakiUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.WatermarkLearning", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithOne()
+                        .HasForeignKey("Maki.Core.Entities.WatermarkLearning", "SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.WatermarkScan", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.ChapterFile", null)
+                        .WithOne()
+                        .HasForeignKey("Maki.Core.Entities.WatermarkScan", "ChapterFileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Maki.Core.Entities.WatermarkStamp", b =>
+                {
+                    b.HasOne("Maki.Core.Entities.Series", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

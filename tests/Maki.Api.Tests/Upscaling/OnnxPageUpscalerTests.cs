@@ -123,7 +123,6 @@ public class OnnxPageUpscalerTests : IDisposable
 
     [Theory]
     [InlineData("maki-2x.onnx")]
-    [InlineData("maki-2x-hq.onnx")]
     public void A_bundled_maki_model_is_a_2x_model_cropped_for_the_tile_pad(string file)
     {
         var path = Path.Combine(AppContext.BaseDirectory, UpscaleModelStore.BundledFolder, file);
@@ -148,9 +147,19 @@ public class OnnxPageUpscalerTests : IDisposable
         var span = _catalog.Get(UpscaleModelId.SpanS);
 
         Assert.Equal(10, OnnxPageUpscaler.MaxWorkers(tile, span));
-        Assert.Equal(18, OnnxPageUpscaler.MaxWorkers(tile, _catalog.Get(UpscaleModelId.Maki2x)));
-        Assert.Equal(21, OnnxPageUpscaler.MaxWorkers(tile, _catalog.Get(UpscaleModelId.Maki2xHq)));
+        Assert.Equal(20, OnnxPageUpscaler.MaxWorkers(tile, _catalog.Get(UpscaleModelId.Maki2x)));
         Assert.Equal(1, OnnxPageUpscaler.MaxWorkers(tile with { ContextWidth = 4000, ContextHeight = 4000 }, span));
+    }
+
+    [Fact]
+    public void A_gpu_page_gets_four_host_workers_for_every_model_at_the_largest_context()
+    {
+        var tile = UpscaleTiling.Plan(1000, 1400, multiple: 1, tile: UpscaleTiling.GpuTileSize)[0];
+        Assert.Equal((280, 280), (tile.ContextWidth, tile.ContextHeight));
+
+        Assert.Equal(4, OnnxPageUpscaler.GpuHostWorkers(14, tile, _catalog.Get(UpscaleModelId.RealEsrganAv3), crop: 0));
+        Assert.Equal(4, OnnxPageUpscaler.GpuHostWorkers(14, tile, _catalog.Get(UpscaleModelId.Maki2x), crop: 12));
+        Assert.Equal(2, OnnxPageUpscaler.GpuHostWorkers(2, tile, _catalog.Get(UpscaleModelId.RealEsrganAv3), crop: 0));
     }
 
     [Fact]
@@ -244,23 +253,7 @@ public class OnnxPageUpscalerTests : IDisposable
     [InlineData(255, true)]
     [InlineData(0, true)]
     [InlineData(230, false)]
-    public void Maki_2x_hq_skips_only_black_and_white_flat_tiles(byte level, bool skips)
-    {
-        using var upscaler = NewUpscaler("identity-2x.onnx", UpscaleModelId.Maki2xHq);
-        var source = new Raster(200, 200, new Rgba(level, level, level), bands: 3);
-        var skipped = 0;
-        upscaler.TileSkipped = _ => skipped++;
-
-        var page = upscaler.Run(source, _catalog.Get(UpscaleModelId.Maki2xHq), threads: 2, luma: true, CancellationToken.None);
-
-        Assert.Equal(skips ? 3 * 3 : 0, skipped);
-        Assert.All(page.Pixels, v => Assert.Equal(level, v));
-    }
-
-    [Theory]
-    [InlineData(128)]
-    [InlineData(200)]
-    public void Maki_2x_skips_flat_tiles_at_any_level(byte level)
+    public void Maki_2x_skips_only_black_and_white_flat_tiles(byte level, bool skips)
     {
         using var upscaler = NewUpscaler("identity-2x.onnx", UpscaleModelId.Maki2x);
         var source = new Raster(200, 200, new Rgba(level, level, level), bands: 3);
@@ -269,7 +262,7 @@ public class OnnxPageUpscalerTests : IDisposable
 
         var page = upscaler.Run(source, _catalog.Get(UpscaleModelId.Maki2x), threads: 2, luma: true, CancellationToken.None);
 
-        Assert.Equal(3 * 3, skipped);
+        Assert.Equal(skips ? 3 * 3 : 0, skipped);
         Assert.All(page.Pixels, v => Assert.Equal(level, v));
     }
 
@@ -295,6 +288,20 @@ public class OnnxPageUpscalerTests : IDisposable
             var nearLine = x / 2 is >= 19 and <= 21;
             Assert.Equal(nearLine ? (byte)1 : (byte)0, output[o]);
         }
+    }
+
+    [Fact]
+    public void Maki_2x_leaves_a_mid_grey_flat_area_to_the_model()
+    {
+        var source = new Raster(40, 40, new Rgba(200, 200, 200), bands: 3);
+        var tile = UpscaleTiling.Plan(40, 40, multiple: 4).Single();
+        var output = new byte[80 * 80 * 3];
+        Array.Fill(output, (byte)203);
+
+        OnnxPageUpscaler.SnapFlat(source, _catalog.Get(UpscaleModelId.Maki2x), tile, 2,
+            new OnnxPageUpscaler.StitchedPage(output, 80, output.Length / 240, 3), 3);
+
+        Assert.All(output, v => Assert.Equal(203, v));
     }
 
     [Fact]
@@ -570,6 +577,45 @@ public class OnnxPageUpscalerTests : IDisposable
 
         Assert.Equal(("jxl", "jxl"), (expected.Extension, streamed.Extension));
         Assert.Equal(expected.Bytes, streamed.Bytes);
+    }
+
+    [JpegXlTheory]
+    [InlineData(true, 8)]
+    [InlineData(true, 2)]
+    [InlineData(false, 8)]
+    public async Task A_gpu_page_encodes_on_up_to_six_threads_and_a_cpu_page_on_one(bool gpu, int threads)
+    {
+        _settings.Set(SettingKeys.UpscalingThreads, threads.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var upscaler = NewUpscaler();
+        upscaler.ChooseEngine = _ => gpu ? EngineChoice.Gpu("GPU.0", "Test GPU") : EngineChoice.OnnxRuntime;
+        upscaler.LoadEngine = (info, _, path) => OnnxTileModel.Load(path, info.InputName);
+        StreamedJpegXlPage? streamed = null;
+        upscaler.StreamStarted = page => streamed = page;
+        var started = new List<UpscaleStarted>();
+        var png = Pattern(400, 500).EncodePng();
+
+        var pending = await upscaler.StartAsync(png, UpscaleModelId.SpanS, new UpscaleRun { Started = started.Add }, CancellationToken.None);
+        var result = await pending.FinishAsync(CancellationToken.None);
+
+        var expected = gpu ? Math.Min(Math.Min(threads, Environment.ProcessorCount), OnnxPageUpscaler.MaxGpuEncodeThreads) : 1;
+        Assert.Equal((UpscaleOutcome.Ready, "jxl"), (result.Outcome, result.Extension));
+        Assert.Equal(expected, streamed!.EncodeThreads);
+        Assert.Equal([new UpscaleStarted(gpu ? "OpenVinoGpu" : "OnnxCpu", gpu, 400 * 500)], started);
+    }
+
+    [Fact]
+    public async Task A_page_decoded_ahead_is_not_decoded_again()
+    {
+        using var upscaler = NewUpscaler();
+        var png = Pattern(64, 48).EncodePng();
+        var decoded = await upscaler.DecodeAsync(png, CancellationToken.None);
+
+        var result = await (await upscaler.StartAsync([], UpscaleModelId.SpanS, new UpscaleRun { Decoded = decoded }, CancellationToken.None))
+            .FinishAsync(CancellationToken.None);
+
+        Assert.Equal((UpscaleOutcome.Ready, 128, 96), (result.Outcome, result.Width, result.Height));
+        Assert.Equal(UpscaleReasons.Unreadable,
+            (await upscaler.UpscaleAsync([1, 2, 3], "span-s", CancellationToken.None)).Reason);
     }
 
     [JpegXlFact]

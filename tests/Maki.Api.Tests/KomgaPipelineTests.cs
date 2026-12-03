@@ -118,6 +118,36 @@ public sealed class KomgaPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_issued_cookie_alone_carries_the_list_apis_read_only_posts()
+    {
+        using var factory = new WebApplicationFactory<Program>();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var seeded = await ReadingAppSeed.SeedAsync(factory, Path.Combine(_configDir, "library"),
+            (SettingKeys.KomgaEnabled, "true"));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(
+            Get("/komga/api/v1/login/set-cookie", h => h.Add(KomgaAuthenticator.ApiKeyHeader, seeded.Token)))).StatusCode);
+
+        // From here the client sends nothing but the cookie, as the Mihon extension's first try does.
+        HttpRequestMessage List(string path) =>
+            new(HttpMethod.Post, path + "?page=0&sort=lastModifiedDate%2Cdesc")
+            {
+                Content = new StringContent("""{"condition":{"allOf":[{"deleted":{"operator":"isFalse"}}]}}""",
+                    Encoding.UTF8, "application/json")
+            };
+
+        var series = await client.SendAsync(List("/komga/api/v1/series/list"));
+        Assert.Equal(HttpStatusCode.OK, series.StatusCode);
+        Assert.Contains($"\"id\":\"{seeded.SeriesId}\"", await series.Content.ReadAsStringAsync());
+
+        var books = await client.SendAsync(List("/komga/api/v1/books/list"));
+        Assert.Equal(HttpStatusCode.OK, books.StatusCode);
+        Assert.Contains($"\"id\":\"{seeded.ChapterId}\"", await books.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await client.PostAsync($"/komga/api/v1/series/{seeded.SeriesId}/read-progress", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task The_built_in_readers_offset_within_a_page_stays_out_of_komga()
     {
         using var factory = new WebApplicationFactory<Program>();

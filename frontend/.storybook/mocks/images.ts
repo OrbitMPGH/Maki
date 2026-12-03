@@ -97,6 +97,106 @@ function stripSvg(seed: string, n: string, titleFor: (seed: string) => string) {
   )
 }
 
+function framingSvg(page: number) {
+  return svg(
+    `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="4800" fill="#fff"/>' +
+      '<rect x="25" y="80" width="350" height="320" fill="#445"/>' +
+      '<ellipse cx="180" cy="532" rx="60" ry="32" fill="#fff" stroke="#111" stroke-width="3"/>' +
+      '<rect x="25" y="600" width="350" height="620" fill="#659"/>' +
+      '<ellipse cx="270" cy="1130" rx="74" ry="115" fill="#fff" stroke="#111" stroke-width="3"/>' +
+      '<rect x="25" y="1570" width="350" height="600" fill="#547"/>' +
+      '<rect x="25" y="2430" width="350" height="1810" fill="#764"/></g>',
+    400, 800,
+  )
+}
+
+function wideGutterSvg(page: number) {
+  return svg(
+    `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="3200" fill="#fff"/>' +
+      '<rect x="30" y="140" width="340" height="490" fill="#445"/>' +
+      '<rect x="30" y="1230" width="340" height="650" fill="#659"/>' +
+      '<rect x="110" y="1830" width="180" height="200" fill="#fff" stroke="#111" stroke-width="3"/></g>',
+    400, 800,
+  )
+}
+
+function tallAfterGutterSvg(page: number) {
+  return svg(
+    `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="3200" fill="#fff"/>' +
+      '<rect x="30" y="40" width="340" height="460" fill="#445"/>' +
+      '<rect x="30" y="1100" width="340" height="1200" fill="#659"/></g>',
+    400, 800,
+  )
+}
+
+function pastelConfettiSvg(page: number) {
+  const shapes = Array.from({ length: 28 }, (_, i) => {
+    const x = 24 + ((i * 97) % 340)
+    const y = 30 + i * 110
+    const color = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#fff7d6' : '#dcf1ff'
+    return i % 2 === 0
+      ? `<circle cx="${x}" cy="${y}" r="14" fill="${color}"/>`
+      : `<polygon points="${x},${y} ${x + 22},${y + 8} ${x + 6},${y + 24}" fill="${color}"/>`
+  }).join('')
+  return svg(
+    `<g transform="translate(0 ${-page * 800})">` +
+      `<rect width="400" height="3200" fill="#ffe4e8"/>${shapes}` +
+      '<rect x="24" y="40" width="352" height="440" fill="#546" stroke="#111" stroke-width="3"/>' +
+      '<rect x="130" y="520" width="220" height="220" fill="#fff" stroke="#111" stroke-width="3"/>' +
+      '<rect x="170" y="600" width="140" height="60" fill="#222"/>' +
+      '<rect x="50" y="1140" width="220" height="300" fill="#fff" stroke="#111" stroke-width="3"/>' +
+      '<rect x="90" y="1250" width="140" height="70" fill="#222"/>' +
+      '<rect x="24" y="1580" width="352" height="600" fill="#659" stroke="#111" stroke-width="3"/></g>',
+    400, 800,
+  )
+}
+
+function verticalFadeSvg(page: number) {
+  return svg(
+    '<defs><linearGradient id="vf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#111"/></linearGradient></defs>' +
+      `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="850" fill="#fff"/>' +
+      '<rect x="30" y="40" width="340" height="580" fill="#445"/>' +
+      // 14px ramp at 400px width (~11 sampled rows at 320px): ~21 RGB levels/row (> 16) with ~0 second derivative.
+      '<rect y="850" width="400" height="14" fill="url(#vf)"/>' +
+      '<rect y="864" width="400" height="2336" fill="#111"/>' +
+      '<rect x="30" y="1120" width="340" height="620" fill="#89b"/></g>',
+    400, 800,
+  )
+}
+
+function tallTailPairSvg(page: number) {
+  return svg(
+    `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="3200" fill="#fff"/>' +
+      '<rect x="30" y="40" width="340" height="580" fill="#445"/>' +
+      '<rect x="30" y="820" width="340" height="920" fill="#659"/>' +
+      '<rect x="30" y="1880" width="340" height="440" fill="#547"/></g>',
+    400, 800,
+  )
+}
+
+function fadeCaptionBeforeTallSvg(page: number) {
+  return svg(
+    '<defs>' +
+      '<linearGradient id="fc1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111"/><stop offset="1" stop-color="#fff"/></linearGradient>' +
+      '<linearGradient id="fc2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#111"/></linearGradient>' +
+    '</defs>' +
+      `<g transform="translate(0 ${-page * 800})">` +
+      '<rect width="400" height="3200" fill="#111"/>' +
+      '<rect x="30" y="40" width="340" height="800" fill="#445"/>' +
+      '<rect y="840" width="400" height="240" fill="url(#fc1)"/>' +
+      '<rect y="1080" width="400" height="80" fill="#fff"/>' +
+      '<rect x="60" y="1100" width="280" height="40" fill="#111"/>' +
+      '<rect y="1160" width="400" height="280" fill="url(#fc2)"/>' +
+      '<rect x="30" y="1440" width="340" height="1360" fill="#568"/></g>',
+    400, 800,
+  )
+}
+
 function bannerSvg(seed: string) {
   const h = hue(seed)
   return svg(
@@ -116,7 +216,17 @@ export const imageHandlers = (titleFor: (seed: string) => string = (seed) => see
   http.get('/mock/spread/:seed/:n', ({ params }) => spreadSvg(String(params.seed), String(params.n).replace(/\.svg$/, ''), titleFor)),
   http.get('/mock/strip/:seed/:n', ({ params }) => stripSvg(String(params.seed), String(params.n).replace(/\.svg$/, ''), titleFor)),
   http.get('/mock/banner/:seed', ({ params }) => bannerSvg(String(params.seed).replace(/\.svg$/, ''))),
-  http.get(api('/reader/chapter/:id/page/:n'), ({ params }) => pageSvg(String(params.id), String(params.n), titleFor)),
+  http.get(api('/reader/chapter/:id/page/:n'), ({ params, request }) => {
+    const version = new URL(request.url).searchParams.get('v')
+    if (version === 'adaptive-scrolling') return framingSvg(Number(params.n) % 6)
+    if (version === 'adaptive-wide-gutter') return wideGutterSvg(Number(params.n) % 4)
+    if (version === 'adaptive-tall-after-gutter') return tallAfterGutterSvg(Number(params.n) % 4)
+    if (version === 'adaptive-pastel-confetti') return pastelConfettiSvg(Number(params.n) % 4)
+    if (version === 'adaptive-vertical-fade') return verticalFadeSvg(Number(params.n) % 4)
+    if (version === 'adaptive-tall-tail-pair') return tallTailPairSvg(Number(params.n) % 4)
+    if (version === 'adaptive-fade-caption') return fadeCaptionBeforeTallSvg(Number(params.n) % 4)
+    return pageSvg(String(params.id), String(params.n), titleFor)
+  }),
   http.get(api('/reader/chapter/:id/thumb/:n'), ({ params }) => pageSvg(String(params.id), String(params.n), titleFor)),
   // A server upscale: the same page, so a swap is visible only through the element that shows it.
   http.get(api('/reader/chapter/:id/page/:n/enhanced'), ({ params }) => pageSvg(String(params.id), String(params.n), titleFor)),

@@ -12,6 +12,14 @@ export interface StripPlace {
   progress: number
 }
 
+/** A strip scroll position pinned to a rendered page so layout changes below it do not shift it. */
+export interface StripAnchor {
+  page: number
+  fraction: number
+  height: number
+  clipHeight: number
+}
+
 /**
  * A small store the strip writes on every scroll frame and the rail and the progress writes read,
  * so scrolling never re-renders the whole reader. `seek` is registered by the strip.
@@ -22,6 +30,9 @@ export interface StripTracker {
   subscribe: (listener: () => void) => () => void
   /** Scrolls the strip so `progress` sits in the middle of the screen. Null while no strip is mounted. */
   seek: ((progress: number) => void) | null
+  framedTarget: ((from: number, direction: 1 | -1, max: number) => number | undefined) | null
+  anchorAt: ((y: number) => StripAnchor | null) | null
+  resolveAnchor: ((anchor: StripAnchor) => number | null) | null
 }
 
 export function createStripTracker(): StripTracker {
@@ -46,6 +57,9 @@ export function createStripTracker(): StripTracker {
       }
     },
     seek: null,
+    framedTarget: null,
+    anchorAt: null,
+    resolveAnchor: null,
   }
 }
 

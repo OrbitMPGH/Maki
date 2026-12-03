@@ -51,6 +51,8 @@ export interface ReaderManifest {
   pinnedProfileId: number | null
   /** What the series' type selects, whether or not it won. Labels the picker's "Auto" entry. */
   autoProfileId: number | null
+  /** The page width in source pixels that 1:1 and Continuous Fit height draw this series against. Null until a chapter sets it; absent on a manifest saved offline before it existed. */
+  pageWidth?: number | null
   /** Identifies the file behind the pages; page URLs carry it so they can be cached until a re-download. */
   pageVersion: string
   /**
@@ -97,6 +99,8 @@ export interface EnhanceServer {
   enabled: boolean
   /** Model ids as the server knows them, without the `server:` prefix. */
   models: { id: string; ready: boolean }[]
+  /** The model a reader gets while they have not picked a method, as setup recommended it. Unset on an older server. */
+  default?: string | null
 }
 
 /** Which layer answered "what does this series look like". Mirrors `ReaderPrefsSource`. */
@@ -149,7 +153,7 @@ export async function pageUrl(chapterId: number, page: number, thumb = false, ve
  * `UpscaleCache.Generation` on the server. The enhanced page is kept as immutable, so a pipeline change
  * only reaches a browser that already has the page when its URL changes. Raise the two together.
  */
-const ENHANCE_GENERATION = 'g6'
+const ENHANCE_GENERATION = 'g8'
 
 void jpegXlSupported()
 
@@ -485,6 +489,8 @@ export interface ReaderSettings {
   pullFromKavita?: boolean
   /** Read-only: state of the live connection that {@link ReaderSettings.pullFromKavita} opens. */
   kavitaLive?: KavitaLiveStatus
+  /** Read-only: the server model a reader who has not picked a method gets; null when the server offers none. */
+  enhanceDefault?: string | null
 }
 
 export type KavitaLiveStatus = 'Off' | 'Connecting' | 'Connected' | 'NotAdmin' | 'Unreachable'

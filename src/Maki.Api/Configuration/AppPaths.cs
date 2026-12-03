@@ -34,6 +34,9 @@ public class AppPaths
         Directory.CreateDirectory(BackupDir);
     }
 
+    /// <summary>The config dir this process would use, without creating anything.</summary>
+    internal static string ResolveConfigDir() => Resolve();
+
     private static string Resolve()
     {
         var configured = Environment.GetEnvironmentVariable("MAKI_CONFIG_DIR");
@@ -82,6 +85,12 @@ public class AppPaths
     public string TasteVectorsDbPath => Path.Combine(ConfigDir, "taste-vectors.db");
 
     /// <summary>
+    /// Recommendation-only feel vectors loaded by <c>VectorIndexCache</c> alongside the search
+    /// index. Absent is the normal state: the series-page rail falls back to Arctic text vectors.
+    /// </summary>
+    public string FeelVectorsDbPath => Path.Combine(ConfigDir, "feel-vectors.db");
+
+    /// <summary>
     /// The EASE "readers who finished X also finished Y" weight table. Absent is the normal state:
     /// the channel then contributes nothing. Like the other reading-list artifacts it never holds a
     /// per-user row.
@@ -93,6 +102,9 @@ public class AppPaths
     /// is the normal state until one is published: the penalty then does nothing.
     /// </summary>
     public string PageShareDbPath => Path.Combine(ConfigDir, "page-share.db");
+
+    /// <summary>The same table built from the feel-vector engine's pages (tag <c>page-share-feel-latest</c>).</summary>
+    public string PageShareFeelDbPath => Path.Combine(ConfigDir, "page-share-feel.db");
 
     /// <summary>
     /// The reader-cohort aggregates. Never <c>coread-graph.db</c>, which is the fetcher's working

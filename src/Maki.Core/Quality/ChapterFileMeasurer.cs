@@ -28,7 +28,7 @@ public static class ChapterFileMeasurer
 
     private static readonly ChapterFileMeasurement Unreadable = new(0, null, null, "unknown");
 
-    /// <summary>Measures pages already read into memory, e.g. by the download processor.</summary>
+    /// <summary>Measures pages already read into memory, e.g. by a probe.</summary>
     public static ChapterFileMeasurement Measure(IReadOnlyList<(string Name, byte[] Bytes)> pages)
     {
         var tally = new Tally();
@@ -38,6 +38,35 @@ public static class ChapterFileMeasurer
         }
 
         return tally.Result(pages.Count);
+    }
+
+    /// <summary>
+    /// <see cref="UpscaleDetector"/>'s verdict on pages already in memory, from the same
+    /// <see cref="UpscaleSample"/> an archive check reads. Null for a narrow copy, before anything decodes.
+    /// </summary>
+    public static Task<double?> UpscaleFactorOfPagesAsync(IReadOnlyList<(string Name, byte[] Bytes)> pages,
+        int? medianWidth, CancellationToken ct) =>
+        UpscaleDetector.FactorOfAsync(UpscaleSample(pages.Count).Select(i => pages[i].Bytes), medianWidth, ct);
+
+    /// <summary>
+    /// Which pages <see cref="UpscaleDetector"/> decodes: spread over the middle of the chapter, away
+    /// from covers and credit pages, which are often made at another size than the story pages.
+    /// </summary>
+    public static IReadOnlyList<int> UpscaleSample(int pageCount)
+    {
+        if (pageCount <= UpscaleDetector.SamplePages)
+        {
+            return [.. Enumerable.Range(0, pageCount)];
+        }
+
+        var indexes = new List<int>(UpscaleDetector.SamplePages);
+        for (var i = 0; i < UpscaleDetector.SamplePages; i++)
+        {
+            var index = (int)(pageCount * (0.3 + 0.4 * i / (UpscaleDetector.SamplePages - 1)));
+            if (!indexes.Contains(index)) indexes.Add(index);
+        }
+
+        return indexes;
     }
 
     private sealed class Tally
@@ -190,6 +219,61 @@ public static class ChapterFileMeasurer
         finally
         {
             archive.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// <see cref="UpscaleDetector"/>'s verdict on an archive whose median page width is
+    /// <paramref name="medianWidth"/>. Null, without opening the file, for a copy narrower than
+    /// <see cref="UpscaleDetector.MinWidth"/> or one that is not a zip (a PDF); null too when no sampled
+    /// page could be read. Pages are read one at a time and dropped once analysed, and an entry over
+    /// <see cref="UpscaleDetector.MaxPageBytes"/> is skipped unread. The same IO exceptions as
+    /// <see cref="MeasureArchive"/> propagate.
+    /// </summary>
+    public static async Task<double?> UpscaleFactorOfArchiveAsync(string path, int? medianWidth, CancellationToken ct)
+    {
+        if (!UpscaleDetector.Judges(medianWidth) || !ArchiveExtensions.Contains(Path.GetExtension(path)))
+        {
+            return null;
+        }
+
+        ZipArchive archive;
+        try
+        {
+            archive = ZipFile.OpenRead(path);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        using (archive)
+        {
+            var pageNames = CbzReader.PageNames(archive);
+            return await UpscaleDetector.FactorOfAsync(SampledPages(archive, pageNames, ct), medianWidth, ct);
+        }
+    }
+
+    private static IEnumerable<byte[]> SampledPages(ZipArchive archive, List<string> pageNames, CancellationToken ct)
+    {
+        foreach (var index in UpscaleSample(pageNames.Count))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (archive.GetEntry(pageNames[index]) is not { } entry || entry.Length > UpscaleDetector.MaxPageBytes)
+            {
+                continue;
+            }
+
+            byte[]? bytes;
+            using (var stream = CbzReader.ReadEntry(archive, pageNames[index]))
+            {
+                bytes = stream?.ToArray();
+            }
+
+            if (bytes is not null)
+            {
+                yield return bytes;
+            }
         }
     }
 

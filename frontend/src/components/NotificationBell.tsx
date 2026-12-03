@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Badge,
   Button,
   Box,
   Group,
@@ -14,6 +15,7 @@ import {
 import { useDisclosure } from '@mantine/hooks'
 import {
   IconAffiliate,
+  IconGraphicsCard,
   IconAlertTriangle,
   IconBell,
   IconBellOff,
@@ -197,10 +199,13 @@ function NotificationRow({
           <NotificationVisual item={item} size={26} />
         </Box>
         <Stack gap={2} style={{ minWidth: 0 }}>
-          <Text size="xs" fw={item.read ? 500 : 650} lineClamp={1}>
-            {!item.read && <UnreadMark />}
-            {item.title}
-          </Text>
+          <Group gap={6} wrap="nowrap">
+            <Text size="xs" fw={item.read ? 500 : 650} lineClamp={1} style={{ minWidth: 0 }}>
+              {!item.read && <UnreadMark />}
+              {item.title}
+            </Text>
+            <RepeatPill count={item.repeatCount} />
+          </Group>
           <Text size="xs" c="var(--ink-3)" lineClamp={2}>
             {item.body}
           </Text>
@@ -243,6 +248,7 @@ const TYPE_ICONS: Record<InboxEventType, Icon> = {
   noteReply: IconMessages,
   chapterDelisted: IconLinkOff,
   newRelatedWork: IconAffiliate,
+  upscalingGpuFound: IconGraphicsCard,
 }
 
 /** A warning or error shows its severity; anything else shows what kind of event it was. */
@@ -262,6 +268,33 @@ export function UnreadMark() {
       <span className="inbox-unread-dot" aria-hidden />
       <VisuallyHidden>{t`Unread`} </VisuallyHidden>
     </>
+  )
+}
+
+/** How many events a stacked row stands for. Nothing for a row that happened once. */
+export function RepeatPill({ count }: { count?: number }) {
+  if (!count || count < 2) return null
+  return (
+    <Badge
+      size="xs"
+      variant="light"
+      color="var(--neutral)"
+      className="inbox-repeat"
+    >
+      <span aria-hidden>{plural(count, { one: '×#', other: '×#' })}</span>
+      <VisuallyHidden>{plural(count, { one: 'Happened # time', other: 'Happened # times' })}</VisuallyHidden>
+    </Badge>
+  )
+}
+
+/** A toast's title: the row's title, with the pill once repeats have folded into it. */
+export function InboxToastTitle({ title, count }: { title: string; count?: number }) {
+  if (!count || count < 2) return title
+  return (
+    <Group gap={6} wrap="nowrap" component="span">
+      {title}
+      <RepeatPill count={count} />
+    </Group>
   )
 }
 

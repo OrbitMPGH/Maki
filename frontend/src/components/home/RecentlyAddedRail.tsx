@@ -22,7 +22,7 @@ export const RecentlyAddedRail = memo(function RecentlyAddedRail({ items }: { it
           style={item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined}
         >
           <RecentCard item={item} />
-          {item.readChapterId != null && <ReadNextButton chapterId={item.readChapterId} />}
+          {item.readChapterId != null && <ReadNextButton chapterId={item.readChapterId} seriesTitle={item.seriesTitle} />}
         </div>
       ))}
     </Rail>
@@ -30,7 +30,7 @@ export const RecentlyAddedRail = memo(function RecentlyAddedRail({ items }: { it
 })
 
 // A sibling of the card link rather than inside it: interactive content nested in an anchor is invalid.
-function ReadNextButton({ chapterId }: { chapterId: number }) {
+function ReadNextButton({ chapterId, seriesTitle }: { chapterId: number; seriesTitle: string }) {
   const navigate = useNavigate()
   const { t } = useLingui()
   return (
@@ -38,7 +38,7 @@ function ReadNextButton({ chapterId }: { chapterId: number }) {
       type="button"
       className="home-read-button"
       data-tip={t`Read next chapter`}
-      aria-label={t`Read next chapter`}
+      aria-label={t`Read next chapter: ${seriesTitle}`}
       onClick={() => navigate(`/read/${chapterId}`)}
     >
       <IconBookFilled size={10} />

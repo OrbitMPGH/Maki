@@ -291,7 +291,17 @@ public class UpscaleModelStoreTests : IDisposable
         Assert.False(UpscaleModelId.TryParse("waifu2x-art", out _));
         Assert.False(UpscaleModelId.TryParse("bogus", out _));
         Assert.False(UpscaleModelId.TryParse(null, out _));
-        Assert.Equal(4, new UpscaleModelCatalog().All.Count);
+        Assert.Equal(3, new UpscaleModelCatalog().All.Count);
+    }
+
+    [Fact]
+    public async Task The_retired_maki_2x_hq_reads_as_maki_2x()
+    {
+        Assert.True(UpscaleModelId.TryParse(" Maki-2x-HQ ", out var id));
+        Assert.Equal(UpscaleModelId.Maki2x, id);
+
+        _settings.Set(SettingKeys.UpscalingModels, "maki-2x-hq,span-s,maki-2x");
+        Assert.Equal([UpscaleModelId.Maki2x, UpscaleModelId.SpanS], (await UpscaleOptions.LoadAsync(_settings, default)).Models);
     }
 
     [Fact]

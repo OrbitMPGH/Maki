@@ -107,6 +107,7 @@ import {
   useSeries,
   useRateSeries,
   useTags,
+  invalidateActivityVisibility,
 } from '../api/hooks'
 import { useRatingFormat } from '../api/ratings'
 import { offersPermanentDelete } from '../api/recycleBin'
@@ -1338,6 +1339,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         const name = f.name
         const toastId = notifications.show({
           autoClose: 8000,
+          withAction: true,
           message: (
             <Group gap="xs" wrap="nowrap" justify="space-between">
               <Text size="sm">
@@ -1638,6 +1640,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             const toastId = notifications.show({
               color: 'var(--ok)',
               autoClose: removeFiles ? 4000 : 8000,
+              withAction: !removeFiles,
               message: (
                 <Group gap="xs" wrap="nowrap" justify="space-between">
                   <Text size="sm">
@@ -2913,7 +2916,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   method: 'POST',
                   body: JSON.stringify({ mode }),
                 }),
-              )
+              ).then(() => {
+                if (setting === 'Incognito') invalidateActivityVisibility(queryClient)
+              })
             }}
           >
             <Trans>Apply</Trans>

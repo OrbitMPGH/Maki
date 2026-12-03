@@ -5,19 +5,20 @@ pages" setting and the headless browser behind MangaFire and TopManhua use the t
 
 ## Server upscaling models
 
-These are neural network weights, not code. Maki's own two models, Maki 2x and Maki 2x HQ, ship with
-the server in `UpscaleModels/`. The others are not part of Maki: an admin switches on server upscaling
+These are neural network weights, not code. Maki's own model, Maki 2x, ships with the server in
+`UpscaleModels/`. The others are not part of Maki: an admin switches on server upscaling
 and the server downloads them on first use from the `upscale-models-v1` release at
 https://github.com/OrbitMPGH/Maki/releases/tag/upscale-models-v1. Each model stays a separate file, and
 the release carries a `LICENSES.txt` with the full licence texts. The same texts are kept in
 `distribution/upscale-models/licenses/`.
 
-### Maki 2x HQ
+### Maki 2x
 
-- File: `maki-2x-hq.onnx`, shipped in `UpscaleModels/`
+- File: `maki-2x.onnx`, shipped in `UpscaleModels/`
 - Author: Maki, GPL-3.0
-- Real-ESRGAN's network design cut down to 48 of its 64 channels with a 2x output, started from a
-  pruned copy of the realesr-animevideov3 weights below and then trained against that model's output.
+- Real-ESRGAN's network design cut down to 32 and 48 of its 64 channels with a 2x output, trained
+  against the output of the realesr-animevideov3 model below. Its weights descend from a pruned copy of
+  that model's weights.
   Those starting weights are © 2021 Xintao Wang under the BSD 3-Clause licence, whose text ships beside
   the model as `UpscaleModels/LICENSE-BSD-3-Clause-Real-ESRGAN.txt`.
 
@@ -41,6 +42,30 @@ the release carries a `LICENSES.txt` with the full licence texts. The same texts
 - Converted from the original `.pth` file to ONNX (opset 17, fp32, dynamic height and width) by
   `distribution/upscale-models/prepare.py`. The weights are unchanged.
 
+## Server upscaling runtime
+
+### OpenVINO 2026.4.1 and oneTBB
+
+- Files: the `openvino/` folder beside the server in the x64 Docker image and the Windows and Linux x64
+  builds. Linux: the OpenVINO core, C API, CPU plugin, GPU plugin with its `cache.json`, ONNX frontend
+  and oneTBB (`libtbb.so.12`). Windows: the same without the GPU plugin and `cache.json`, with oneTBB
+  as `tbb12.dll`. The arm64 builds do not include it.
+- Authors: Intel Corporation and the OpenVINO and oneTBB contributors
+- Licence: Apache License 2.0. The licence text and the third-party notices of OpenVINO, oneTBB and
+  oneDNN ship beside the libraries in `openvino/licenses/`.
+- Source: https://github.com/openvinotoolkit/openvino and https://github.com/uxlfoundation/oneTBB.
+  The files are unmodified copies from the `openvino` 2026.4.1 wheels on PyPI, pinned by SHA-256 in
+  `distribution/openvino/pins.env`.
+
+### OpenCL ICD loader (ocl-icd)
+
+- File: `libOpenCL.so.1` in the Docker image, installed from Ubuntu's `ocl-icd-libopencl1` package.
+  OpenVINO's GPU plugin links it. The image carries no GPU driver for it to load.
+- Authors: Brice Videau, Vincent Danjean and the ocl-icd contributors
+- Licence: BSD 2-Clause. The package's copyright file is at
+  `/usr/share/doc/ocl-icd-libopencl1/copyright` in the image.
+- Source: https://github.com/OCL-dev/ocl-icd
+
 ## Text recognition for credit pages
 
 The reader reads the text on repeated pages at a chapter's edges to tell scanlator credit pages from
@@ -60,7 +85,7 @@ unchanged.
 ## JPEG XL encoder for upscaled pages
 
 Upscaled colour pages are stored as JPEG XL with libjxl, which Maki ships as separate shared libraries
-beside the server (`jxl`, `jxl_cms` and the three `brotli` libraries). Linux builds compile them from
+beside the server (`jxl`, `jxl_cms`, `jxl_threads` and the three `brotli` libraries). Linux builds compile them from
 the sources below (`distribution/libjxl/build.sh`), with Highway and skcms linked into libjxl; Windows
 builds use the libjxl project's own release DLLs.
 

@@ -19,6 +19,7 @@ import {
   RecommendationIndexSection,
   RecycleBinSection,
   RootFoldersSection,
+  WatermarkSection,
 } from './LibraryCards'
 
 const meta = {
@@ -351,5 +352,78 @@ export const RecycleBinRetentionEdit: Story = {
     await userEvent.clear(days)
     await userEvent.type(days, '30')
     await expect(await canvas.findByText('Unsaved')).toBeVisible()
+  },
+}
+
+const watermarks = (over: Record<string, unknown>) =>
+  settingsMsw(
+    http.get(api('/settings/watermarks'), () =>
+      HttpResponse.json({ enabled: true, series: 0, files: 0, searched: 0, total: 0, working: null, idle: false, ...over }),
+    ),
+  )
+
+export const WatermarksSearching: Story = {
+  render: () => <WatermarkSection />,
+  parameters: {
+    msw: watermarks({
+      series: 3,
+      files: 142,
+      searched: 1204,
+      total: 5318,
+      working: { series: 'Tower of the Pale Moon', phase: 'searching', file: 7, files: 31, holding: false },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('1,204 of 5,318 chapter files searched')).toBeVisible()
+    await expect(canvas.getByText('File 7 of 31 in Tower of the Pale Moon')).toBeVisible()
+  },
+}
+
+export const WatermarksLearning: Story = {
+  render: () => <WatermarkSection />,
+  parameters: {
+    msw: watermarks({
+      searched: 212,
+      total: 5318,
+      working: { series: 'Tower of the Pale Moon', phase: 'learning', file: 0, files: 0, holding: false },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Learning the stamp of Tower of the Pale Moon')).toBeVisible()
+    await expect(canvas.getByText('No watermark found yet.')).toBeVisible()
+  },
+}
+
+export const WatermarksHolding: Story = {
+  render: () => <WatermarkSection />,
+  parameters: {
+    msw: watermarks({
+      searched: 212,
+      total: 5318,
+      working: { series: 'Tower of the Pale Moon', phase: 'searching', file: 2, files: 31, holding: true },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Waiting while pages are read or enhanced: Tower of the Pale Moon')).toBeVisible()
+  },
+}
+
+export const WatermarksDone: Story = {
+  render: () => <WatermarkSection />,
+  parameters: { msw: watermarks({ series: 4, files: 188, searched: 5318, total: 5318, idle: true }) },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('Every chapter file has been searched. New files are searched as they arrive.'),
+    ).toBeVisible()
+  },
+}
+
+export const WatermarksRetryLater: Story = {
+  render: () => <WatermarkSection />,
+  parameters: { msw: watermarks({ searched: 5310, total: 5318, idle: true }) },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText('8 chapter files could not be searched yet and are tried again later.'),
+    ).toBeVisible()
   },
 }

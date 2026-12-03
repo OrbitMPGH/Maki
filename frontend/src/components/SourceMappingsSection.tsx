@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
@@ -12,7 +12,6 @@ import {
   Menu,
   Modal,
   MultiSelect,
-  NumberInput,
   Popover,
   Select,
   Skeleton,
@@ -26,10 +25,13 @@ import {
 } from '@mantine/core'
 import {
   IconAlertTriangle,
+  IconArrowDown,
+  IconArrowUp,
   IconChevronDown,
   IconChevronUp,
   IconColumns,
   IconDots,
+  IconGripVertical,
   IconRuler,
   IconSortAscendingNumbers,
   IconExternalLink,
@@ -99,6 +101,8 @@ import { DrillChoices } from './ui/DrillPanel'
 import { LightBadge } from './series/lightMantine'
 import type { NumberingClashPair } from '../lib/numberingClash'
 import { formatList } from '../lib/listFormat'
+import { announce } from '../lib/announce'
+import { useReorderFocus } from '../lib/reorder'
 
 const ORIGIN_LABELS: Record<string, MessageDescriptor> = {
   TitleSearch: msg`Title search`,
@@ -168,11 +172,14 @@ export function SourceMappingsSection({
     scouting || showScoutResult ? scout?.sources.find((s) => s.mappingId === mappingId) : undefined
   const qualities = sourceOrder?.sources
   const byQuality = sourceOrder?.mode === 'quality'
+  // Manual order sorts switched-off sources in with the rest, so turning one back on returns it to its old place.
   const orderedMappings = useMemo(() => {
-    if (!mappings || !byQuality) return mappings
+    if (!mappings) return mappings
+    if (!byQuality) return [...mappings].sort((a, b) => a.priority - b.priority || a.id - b.id)
     const rank = new Map(sourceOrder.order.map((id, i) => [id, i]))
     return [...mappings].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
   }, [mappings, byQuality, sourceOrder])
+  const reorder = useRowReorder(seriesId, orderedMappings)
   const { data: sources } = useSources()
   const { data: progress } = useSourceMatchProgress(seriesId)
   const { data: failedSources } = useSourceMatchFailures(seriesId)
@@ -187,7 +194,7 @@ export function SourceMappingsSection({
   const refreshSnapshots = useRefreshSourceSnapshots()
   const { can } = useAuth()
 
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const renderLabel = useLabel()
   const sourceLabel = useSourceLabel()
   const failedNames = failedSources.map(sourceLabel).join(', ')
@@ -266,6 +273,11 @@ export function SourceMappingsSection({
   // source isn't switched off globally. Comparing one source against nothing proves nothing.
   const comparable =
     mappings?.filter((m) => m.enabled && !sourceDisabled(m.sourceName)).length ?? 0
+  const tryOrder = new Map(
+    (orderedMappings ?? [])
+      .filter((m) => m.enabled && !sourceDisabled(m.sourceName))
+      .map((m, i) => [m.id, i + 1]),
+  )
   const missingSnapshots =
     mappings?.filter(
       (m) =>
@@ -503,9 +515,9 @@ export function SourceMappingsSection({
           <Table className="ops-table sources-table" layout="fixed">
             <Table.Thead>
             <Table.Tr>
+              <Table.Th w={64}><Trans>Order</Trans></Table.Th>
               <Table.Th><Trans>Source</Trans></Table.Th>
               <Table.Th w={84}><Trans>Languages</Trans></Table.Th>
-              <Table.Th w={76}><Trans>Priority</Trans></Table.Th>
               <Table.Th w={112}><Trans>Quality</Trans></Table.Th>
               <Table.Th w={48} ta="center">
                 <Tooltip label={t`Enabled for this series`} withArrow events={HEADER_TIP_EVENTS}>
@@ -515,11 +527,11 @@ export function SourceMappingsSection({
                   </span>
                 </Tooltip>
               </Table.Th>
-              <Table.Th w={80}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
+              <Table.Th w={byQuality ? 80 : 144}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
             </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {(orderedMappings ?? []).map((m) => {
+              {(orderedMappings ?? []).map((m, index) => {
               const { sourceName: sourceKey } = m
               const sourceName = sourceLabel(sourceKey)
               const clashing = (side: 'sub' | 'whole', other: 'sub' | 'whole') =>
@@ -530,7 +542,32 @@ export function SourceMappingsSection({
               const detailsId = `${hintId}-details-${m.id}`
               return (
               <Fragment key={m.id}>
-              <Table.Tr>
+              <Table.Tr {...(byQuality ? {} : reorder.rowProps(index))}>
+                <Table.Td>
+                  {byQuality ? (
+                    tryOrder.has(m.id) && (
+                      <Tooltip
+                        label={t`Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself.`}
+                        withArrow
+                        multiline
+                        w={260}
+                      >
+                        <Text size="sm" fw={600} tabIndex={0} pl={20} w="fit-content">
+                          {i18n.number(tryOrder.get(m.id)!)}
+                        </Text>
+                      </Tooltip>
+                    )
+                  ) : (
+                    <Group gap={4} wrap="nowrap">
+                      <span className="sources-drag-handle" aria-hidden {...reorder.handleProps(index)}>
+                        <IconGripVertical size={16} />
+                      </span>
+                      <Text size="sm" fw={600}>
+                        {tryOrder.has(m.id) ? i18n.number(tryOrder.get(m.id)!) : null}
+                      </Text>
+                    </Group>
+                  )}
+                </Table.Td>
                 <Table.Td>
                   <Group gap="xs" wrap="nowrap">
                     {SOURCE_ICONS[m.sourceName] && (
@@ -618,22 +655,6 @@ export function SourceMappingsSection({
                   />
                 </Table.Td>
                 <Table.Td>
-                  <Tooltip
-                    label={
-                      byQuality
-                        ? t`Downloads try the best-scoring source first. Priority only breaks ties.`
-                        : t`Lower number = tried first when downloading`
-                    }
-                    withArrow
-                  >
-                    <PriorityInput
-                      value={m.priority}
-                      label={t`Priority for ${sourceName}`}
-                      onCommit={(priority, onError) => updateMapping.mutate({ ...m, priority }, { onError })}
-                    />
-                  </Tooltip>
-                </Table.Td>
-                <Table.Td>
                   {(() => {
                     const progress = scoutProgressFor(m.id)
                     return progress && progress.state !== 'done' ? (
@@ -674,6 +695,16 @@ export function SourceMappingsSection({
                 </Table.Td>
                 <Table.Td>
                   <Group gap={0} wrap="nowrap" justify="flex-end">
+                  {!byQuality && (
+                    <span className="sources-moves">
+                      <ActionIcon variant="subtle" color="var(--neutral)" {...reorder.moveButton(m.id, index, -1, sourceName)}>
+                        <IconArrowUp size={19} />
+                      </ActionIcon>
+                      <ActionIcon variant="subtle" color="var(--neutral)" {...reorder.moveButton(m.id, index, 1, sourceName)}>
+                        <IconArrowDown size={19} />
+                      </ActionIcon>
+                    </span>
+                  )}
                   <Tooltip label={open ? t`Hide details` : t`Details`} withArrow>
                     <ActionIcon
                       variant="subtle"
@@ -696,7 +727,7 @@ export function SourceMappingsSection({
                         setRemoving(m)
                         setDeleteFiles(false)
                       }}
-                      aria-label={t`Remove mapping`}
+                      aria-label={t`Remove mapping for ${sourceName}`}
                     >
                       <IconTrash size={19} />
                     </ActionIcon>
@@ -738,6 +769,9 @@ export function SourceMappingsSection({
                   }}
                 >
                   <Table.Td>
+                    <Skeleton height={10} width={16} radius="sm" ml={20} animate={state === 'Searching'} />
+                  </Table.Td>
+                  <Table.Td>
                     <Group gap="xs" wrap="nowrap">
                       {SOURCE_ICONS[name] && (
                         <Image
@@ -778,9 +812,6 @@ export function SourceMappingsSection({
                   </Table.Td>
                   <Table.Td>
                     <Skeleton height={10} width={44} radius="sm" animate={state === 'Searching'} />
-                  </Table.Td>
-                  <Table.Td>
-                    <Skeleton height={10} width={26} radius="sm" animate={state === 'Searching'} />
                   </Table.Td>
                   <Table.Td>
                     <Skeleton height={10} width="45%" radius="sm" animate={state === 'Searching'} />
@@ -1289,50 +1320,85 @@ function signedNumber(i18n: { number: (n: number) => string }, n: number) {
   return n > 0 ? `+${i18n.number(n)}` : i18n.number(n)
 }
 
-/** Holds a draft while typing and saves once, on blur or Enter, so a two-digit value is one write. */
-function PriorityInput({
-  value,
-  label,
-  onCommit,
-}: {
-  value: number
-  label: string
-  onCommit: (priority: number, onError: () => void) => void
-}) {
-  const [draft, setDraft] = useState<number | string>(value)
-  const lastSent = useRef(value)
-  useEffect(() => {
-    setDraft(value)
-    lastSent.current = value
-  }, [value])
+/**
+ * Drag and Move up/down for the manual order. A move shows at once and the save waits for a short
+ * pause, so a run of clicks is one write and two writes never race each other to the server.
+ */
+function useRowReorder(seriesId: number, rows: SourceMappingDto[] | undefined) {
+  const { t } = useLingui()
+  const queryClient = useQueryClient()
+  const reorderMappings = useReorderMappings()
+  const moveFocus = useReorderFocus()
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
+  const pending = useRef<number[] | null>(null)
+  const timer = useRef<number | undefined>(undefined)
 
-  const commit = () => {
-    const parsed = typeof draft === 'number' ? draft : draft === '' ? NaN : Number(draft)
-    const priority = Number.isFinite(parsed) ? Math.min(99, Math.max(1, Math.round(parsed))) : lastSent.current
-    setDraft(priority)
-    if (priority === lastSent.current) return
-    lastSent.current = priority
-    onCommit(priority, () => {
-      lastSent.current = value
-      setDraft(value)
-    })
+  const flush = () => {
+    window.clearTimeout(timer.current)
+    const ids = pending.current
+    pending.current = null
+    if (!ids) return
+    reorderMappings
+      .mutateAsync({ seriesId, orderedMappingIds: ids })
+      .catch(() => queryClient.invalidateQueries({ queryKey: ['sourcemappings', seriesId] }))
+  }
+  const flushRef = useRef(flush)
+  flushRef.current = flush
+  useEffect(() => () => flushRef.current(), [])
+
+  const commit = (from: number, to: number) => {
+    if (!rows || from === to) return
+    const ids = rows.map((r) => r.id)
+    const [moved] = ids.splice(from, 1)
+    ids.splice(to, 0, moved)
+    void queryClient.cancelQueries({ queryKey: ['sourcemappings', seriesId] })
+    queryClient.setQueryData<SourceMappingDto[]>(['sourcemappings', seriesId], (old) =>
+      old?.map((m) => ({ ...m, priority: ids.indexOf(m.id) + 1 })),
+    )
+    pending.current = ids
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(flush, 600)
   }
 
-  return (
-    <NumberInput
-      size="xs"
-      w={60}
-      min={1}
-      max={99}
-      aria-label={label}
-      value={draft}
-      onChange={setDraft}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') commit()
-      }}
-    />
-  )
+  const count = rows?.length ?? 0
+  return {
+    moveButton: (id: number, index: number, delta: -1 | 1, label: string) => ({
+      'aria-label': delta < 0 ? t`Move ${label} up` : t`Move ${label} down`,
+      ...moveFocus(`${id}:${delta}`, index + delta < 0 || index + delta >= count, () => {
+        commit(index, index + delta)
+        const position = index + delta + 1
+        const total = count
+        announce(t`${label} moved to position ${position} of ${total}`)
+      }),
+    }),
+    handleProps: (index: number) => ({
+      draggable: true,
+      onDragStart: (e: DragEvent<HTMLElement>) => {
+        const row = e.currentTarget.closest('tr')
+        e.dataTransfer.effectAllowed = 'move'
+        e.dataTransfer.setData('text/plain', String(index))
+        if (row) e.dataTransfer.setDragImage(row, 24, row.offsetHeight / 2)
+        setDrag({ from: index, to: index })
+      },
+      onDragEnd: () => setDrag(null),
+    }),
+    rowProps: (index: number) => ({
+      'data-dragging': drag?.from === index || undefined,
+      'data-drop': drag && drag.to === index && drag.from !== index ? (drag.to < drag.from ? 'before' : 'after') : undefined,
+      onDragOver: (e: DragEvent<HTMLTableRowElement>) => {
+        if (!drag) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        if (drag.to !== index) setDrag({ from: drag.from, to: index })
+      },
+      onDrop: (e: DragEvent<HTMLTableRowElement>) => {
+        if (!drag) return
+        e.preventDefault()
+        commit(drag.from, drag.to)
+        setDrag(null)
+      },
+    }),
+  }
 }
 
 /**

@@ -3,6 +3,7 @@ using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Maki.Data;
@@ -109,12 +110,25 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     public DbSet<PageConversionHistory> PageConversionHistory => Set<PageConversionHistory>();
     public DbSet<RecycleBinEntry> RecycleBin => Set<RecycleBinEntry>();
     public DbSet<ChapterCredits> ChapterCredits => Set<ChapterCredits>();
+    public DbSet<WatermarkStamp> WatermarkStamps => Set<WatermarkStamp>();
+    public DbSet<WatermarkScan> WatermarkScans => Set<WatermarkScan>();
+    public DbSet<WatermarkLearning> WatermarkLearnings => Set<WatermarkLearning>();
     public DbSet<CreditBankEntry> CreditBank => Set<CreditBankEntry>();
     public DbSet<CreditNotice> CreditNotices => Set<CreditNotice>();
     public DbSet<CreditNoticeRead> CreditNoticeReads => Set<CreditNoticeRead>();
     public DbSet<ChapterCreditNotice> ChapterCreditNotices => Set<ChapterCreditNotice>();
     public DbSet<TorrentProposal> TorrentProposals => Set<TorrentProposal>();
     public DbSet<SeriesMetadataChange> SeriesMetadataChanges => Set<SeriesMetadataChange>();
+
+    public IQueryable<StatsEvent> VisibleStatsEvents() =>
+        StatsEvents.Where(e => e.SeriesId == null
+            ? !e.HiddenAfterRemoval
+            : !Series.IgnoreQueryFilters().Any(s => s.Id == e.SeriesId && s.Incognito == IncognitoMode.Full));
+
+    public IQueryable<ReadingSession> VisibleReadingSessions() =>
+        ReadingSessions.Where(r => r.SeriesId == null
+            ? !r.HiddenAfterRemoval
+            : !Series.IgnoreQueryFilters().Any(s => s.Id == r.SeriesId && s.Incognito == IncognitoMode.Full));
 
     public override int SaveChanges()
     {
@@ -314,9 +328,21 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     }
 
     // Here rather than at the AddDbContext call so the design-time factory and every test that
-    // builds its own options get the same connection pragmas as the app.
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+    // builds its own SQLite options get the same connection pragmas and query cache as the app.
+    // Non-SQLite providers or contexts with a custom InternalServiceProvider keep their own cache
+    // because EF's default ModelCacheKey keys only on context type and design-time flag.
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
         optionsBuilder.AddInterceptors(SqlitePragmaInterceptor.Instance);
+        var core = optionsBuilder.Options.FindExtension<CoreOptionsExtension>();
+        if (core?.MemoryCache is null
+            && core?.InternalServiceProvider is null
+            && optionsBuilder.Options.Extensions.Any(e =>
+                e.Info.IsDatabaseProvider && e.GetType().Name.Contains("Sqlite", StringComparison.Ordinal)))
+        {
+            optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+        }
+    }
 
     private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
         v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
@@ -507,6 +533,8 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             // The badge count runs on every page load, so it gets its own index rather than filtering
             // the one above.
             e.HasIndex(n => new { n.UserId, n.ReadAt });
+
+            e.Property(n => n.RepeatCount).HasDefaultValue(1);
 
             e.HasOne<MakiUser>().WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(n => _scope.Unrestricted || n.UserId == _scope.UserId);
@@ -839,6 +867,29 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
             e.HasOne<Series>().WithMany().HasForeignKey(c => c.SeriesId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<WatermarkStamp>(e =>
+        {
+            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasIndex(w => w.SeriesId);
+            e.HasOne<Series>().WithMany().HasForeignKey(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WatermarkScan>(e =>
+        {
+            e.HasKey(w => w.ChapterFileId);
+            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasIndex(w => w.SeriesId);
+            e.HasOne<ChapterFile>().WithOne().HasForeignKey<WatermarkScan>(w => w.ChapterFileId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Series>().WithMany().HasForeignKey(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<WatermarkLearning>(e =>
+        {
+            e.HasKey(w => w.SeriesId);
+            e.HasQueryFilter(w => _scope.Unrestricted || Series.Any(s => s.Id == w.SeriesId));
+            e.HasOne<Series>().WithOne().HasForeignKey<WatermarkLearning>(w => w.SeriesId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<CreditBankEntry>(e =>
         {
             e.ToTable("CreditBank");
@@ -1098,8 +1149,10 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
 
         modelBuilder.Entity<ReadingSession>(e =>
         {
-            e.HasIndex(s => new { s.UserId, s.EndedAt });
+            e.HasIndex(s => new { s.UserId, s.SeriesId, s.EndedAt });
             e.HasIndex(s => new { s.UserId, s.StartedAt });
+            e.HasIndex(s => s.SeriesKey);
+            e.HasOne<Series>().WithMany().HasForeignKey(s => s.SeriesId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<MakiUser>().WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(s => _scope.Unrestricted || s.UserId == _scope.UserId);
         });

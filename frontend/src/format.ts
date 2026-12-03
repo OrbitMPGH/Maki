@@ -32,6 +32,7 @@ function cached<T>(build: (locale: string) => T): () => T {
 }
 
 const decimal = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 1 }))
+const twoDecimals = cached((l) => new Intl.NumberFormat(l, { maximumFractionDigits: 2 }))
 const integer = cached((l) => new Intl.NumberFormat(l))
 const dayAndMonth = cached((l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short' }))
 const shortMonth = cached((l) => new Intl.DateTimeFormat(l, { month: 'short' }))
@@ -41,6 +42,7 @@ const dateOnly = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium' 
 const calendarDate = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeZone: 'UTC' }))
 const dateAndTime = cached((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }))
 const timeOnly = cached((l) => new Intl.DateTimeFormat(l, { timeStyle: 'short' }))
+const timeWithSeconds = cached((l) => new Intl.DateTimeFormat(l, { timeStyle: 'medium' }))
 const shortWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'short' }))
 const longWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'long' }))
 const narrowWeekday = cached((l) => new Intl.DateTimeFormat(l, { weekday: 'narrow' }))
@@ -82,6 +84,11 @@ export function formatList(parts: string[]): string {
 /** Up to one decimal in the active language: "2.5" or "2,5", and "3" rather than "3.0". */
 export function formatDecimal(value: number): string {
   return decimal().format(value)
+}
+
+/** Seconds as a number: two decimals under a second ("0.31"), one from there ("1.2"), in the active language. */
+export function formatSeconds(value: number): string {
+  return value < 1 ? twoDecimals().format(value) : decimal().format(value)
 }
 
 /**
@@ -159,6 +166,12 @@ export function formatDateTime(value: string | number | Date): string {
 export function formatTime(value: string | number | Date): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : unbrokenTime(timeOnly(), date)
+}
+
+/** "16:45:09", for log lines. */
+export function formatTimeWithSeconds(value: string | number | Date): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : unbrokenTime(timeWithSeconds(), date)
 }
 
 /**

@@ -98,14 +98,20 @@ public class Chapter
     /// <c>SeriesCreationService.DefaultedMonitorMode</c>, and that is the only place it should decide
     /// a mode. <c>Smart</c> has to honour it directly, since it can't be combined with MainOnly.
     /// </para>
+    /// <para>
+    /// <paramref name="skipChapterZero"/> holds under every mode: no mode leaves chapter 0 out, so
+    /// there is nothing for the setting to narrow a new series' mode to.
+    /// </para>
     /// </summary>
-    public static bool WantedUnder(NewChapterMonitorMode mode, decimal? number, bool skipSpecials) => mode switch
-    {
-        NewChapterMonitorMode.All => true,
-        NewChapterMonitorMode.MainOnly => !IsSpecial(number),
-        NewChapterMonitorMode.Smart => !skipSpecials || !IsSpecial(number),
-        _ => false // None
-    };
+    public static bool WantedUnder(
+        NewChapterMonitorMode mode, decimal? number, bool skipSpecials, bool skipChapterZero = false) =>
+        !(skipChapterZero && number == 0) && mode switch
+        {
+            NewChapterMonitorMode.All => true,
+            NewChapterMonitorMode.MainOnly => !IsSpecial(number),
+            NewChapterMonitorMode.Smart => !skipSpecials || !IsSpecial(number),
+            _ => false // None
+        };
 
     /// <summary>
     /// The next <paramref name="count"/> chapters a user would expect to get: wanted, not yet on

@@ -17,6 +17,8 @@ public sealed record RunningProcess(double CpuPercent, long MemoryBytes, int Cor
 /// One piece of background work in progress. <c>Kind</c> says how the page words it; <c>Label</c> is set
 /// only for a scheduled job, already in the reader's language. <c>Control</c> is what the page may offer:
 /// <c>stop</c> (with <c>StopId</c>), <c>pause</c> or <c>resume</c>, or null for work nobody should cut short.
+/// <c>Phase</c> is a word the page has a case for, set by work that goes through steps (the watermark scan:
+/// <c>learning</c>, <c>searching</c>, <c>holding</c>).
 /// </summary>
 public sealed record RunningItem(
     string Kind,
@@ -28,7 +30,8 @@ public sealed record RunningItem(
     int? Waiting = null,
     string? Detail = null,
     string? Control = null,
-    string? StopId = null);
+    string? StopId = null,
+    string? Phase = null);
 
 public sealed record RunningWork(RunningProcess Process, IReadOnlyList<RunningItem> Items);
 
@@ -135,7 +138,8 @@ public sealed class HealthRunningWork(
     ProcessCpuSampler cpu,
     MakiDbContext db,
     ILocalizer localizer,
-    CreditScanWorker creditScan)
+    CreditScanWorker creditScan,
+    Watermarks.WatermarkScanWorker watermarkScan)
 {
     private static readonly QueueStatus[] InFlight =
     [
@@ -246,6 +250,7 @@ public sealed class HealthRunningWork(
         AddEnhance(items);
         await AddConversionAsync(items, ct);
         await AddCreditScanAsync(items, ct);
+        await AddWatermarkScanAsync(items, ct);
         await AddDownloadsAsync(items, ct);
         AddBulk(items);
         if (matches.Matching is > 0 and var matching)
@@ -322,6 +327,20 @@ public sealed class HealthRunningWork(
             Waiting: waiting,
             Detail: scan.Paused ? null : scan.Working,
             Control: scan.Paused ? "resume" : "pause"));
+    }
+
+    /// <summary>The watermark scan while it has a series in hand. Turning the switch off is how it stops.</summary>
+    private async Task AddWatermarkScanAsync(List<RunningItem> items, CancellationToken ct)
+    {
+        var scan = watermarkScan.Current;
+        if (!watermarkScan.Enabled || scan.Series is null || scan.Idle)
+        {
+            return;
+        }
+
+        var (searched, total) = await watermarkScan.ProgressAsync(ct);
+        var phase = scan.Holding ? "holding" : scan.Phase == Watermarks.WatermarkScanWorker.ScanPhase.Searching ? "searching" : "learning";
+        items.Add(new RunningItem("watermarkScan", Done: searched, Total: total, Detail: scan.Series, Phase: phase));
     }
 
     private async Task AddConversionAsync(List<RunningItem> items, CancellationToken ct)

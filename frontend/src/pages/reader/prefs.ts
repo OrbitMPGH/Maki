@@ -20,7 +20,6 @@ export type EnhanceMethod =
   | 'server:span-s'
   | 'server:realesrgan-av3'
   | 'server:maki-2x'
-  | 'server:maki-2x-hq'
 export type EnhanceFallback = 'a4k-s' | 'a4k-m' | 'a4k-a' | 'off'
 export type EnhanceProgress = 'line' | 'detailed' | 'off'
 
@@ -55,6 +54,8 @@ export interface ReaderPrefs {
   enhance: ReaderEnhance
   /** Browser shader preset (`a4k-*`) or a model on the server (`server:*`). */
   enhanceMethod: EnhanceMethod
+  /** Whether the reader picked `enhanceMethod` themselves; until they do they get the server's default model. */
+  enhanceMethodPicked?: boolean
   /** The browser preset a server method shows until its upscale is ready, or `off` for the plain page. */
   enhanceFallback: EnhanceFallback
   /** Chapters whose file has one of these quality tiers are never enhanced. */
@@ -69,6 +70,7 @@ export interface ReaderPrefs {
   autoSkipRecap: boolean
   /** In Continuous, show the chapter's progress as a rail down the screen's edge that can be dragged to seek. */
   progressRail: boolean
+  adaptiveScroll: boolean
   /** How the page divides into tap zones in Single and Double. */
   tapLayout: TapLayout
   /** The side zones' share of the page, in percent. */
@@ -77,6 +79,8 @@ export interface ReaderPrefs {
   tapInvert: boolean
   /** Leave out the credit and notice pages that repeat at the start or end of a series' chapters. */
   hideCredits: boolean
+  /** Continuous only: the widest Fit width and Fit screen draw a page, in CSS px. 0 is no limit. */
+  maxWidth: number
 }
 
 /**
@@ -133,11 +137,17 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   enhanceWholeChapter: false,
   autoSkipRecap: false,
   progressRail: false,
+  adaptiveScroll: false,
   tapLayout: 'sides',
   tapWidth: 33,
   tapInvert: false,
   hideCredits: false,
+  maxWidth: 0,
 }
+
+/** The Max page width slider's range. The top of it stores 0, no limit, as the server does. */
+export const MAX_WIDTH_MIN = 400
+export const MAX_WIDTH_MAX = 2000
 
 /** The enhance level a chapter actually gets: off when its file's tier is one the prefs skip. */
 export function enhanceFor(prefs: Pick<ReaderPrefs, 'enhance' | 'enhanceSkipTiers'>, tier: QualityTierName | undefined): ReaderEnhance {

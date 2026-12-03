@@ -1892,6 +1892,21 @@ export function useSeriesReviews(ids: ReviewIds, enabled = true) {
   })
 }
 
+/**
+ * Reviews for a catalogue series by its MangaBaka id. The server reads the external ids itself, so
+ * the detail card can start this beside `useRecommendationDetail` instead of after it.
+ */
+export function useCatalogueReviews(id: string | null) {
+  return useQuery({
+    queryKey: ['catalogue-reviews', id],
+    queryFn: () => api<SeriesReviews>(`/recommendations/reviews/${id}`),
+    enabled: id != null,
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+    meta: { silent: true },
+  })
+}
+
 export interface RecommendationIndexStatus {
   modelPresent: boolean
   dumpPresent: boolean
@@ -3035,8 +3050,16 @@ export function useSetIncognito() {
     onSuccess: (_data, { seriesId }) => {
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
+      invalidateActivityVisibility(queryClient)
     },
   })
+}
+
+/** Queries whose answer depends on which series are fully incognito. */
+export function invalidateActivityVisibility(queryClient: QueryClient) {
+  for (const key of ['stats', 'progress', 'reading-behaviour', 'taste-insights', 'taste-profile', 'recommendations']) {
+    void queryClient.invalidateQueries({ queryKey: [key] })
+  }
 }
 
 export interface SetSeriesNotificationsResult {
@@ -4434,6 +4457,7 @@ export interface MonitoringSettings {
   unmonitorSpecials: boolean
   /** "All" | "MainOnly" | "Smart": what a series added without an explicit mode starts with. */
   defaultMode: string
+  skipChapterZero: boolean
 }
 
 export function useMonitoringSettings() {
@@ -4574,6 +4598,65 @@ export function useSaveLibrarySettings() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key })
+    },
+  })
+}
+
+/** What the watermark scan has in hand: a series it is learning the stamp of, or searching file `file` of `files`. */
+export interface WatermarkWorking {
+  series: string
+  phase: 'learning' | 'searching'
+  file: number
+  files: number
+  /** Waiting for readers or the upscaler to go quiet. */
+  holding: boolean
+}
+
+/**
+ * Aggregator watermark removal, off unless an admin turns it on, what the scan found so far, and how far
+ * it has got (`searched` of `total` chapter files).
+ */
+export interface WatermarkSettings {
+  enabled: boolean
+  series: number
+  files: number
+  searched: number
+  total: number
+  working: WatermarkWorking | null
+  /** Nothing can be picked now: files left are in a series tried again later. */
+  idle: boolean
+}
+
+export function useWatermarkSettings() {
+  return useQuery({
+    queryKey: ['settings', 'watermarks'],
+    queryFn: () => api<WatermarkSettings>('/settings/watermarks'),
+    refetchInterval: (query) => {
+      const data = query.state.data
+      if (!data?.enabled) return false
+      return data.working || (!data.idle && data.searched < data.total) ? 5_000 : 30_000
+    },
+  })
+}
+
+export function useSaveWatermarkSettings() {
+  const queryClient = useQueryClient()
+  const key = ['settings', 'watermarks']
+  return useMutation({
+    mutationFn: (settings: { enabled: boolean }) =>
+      api<{ enabled: boolean }>('/settings/watermarks', { method: 'PUT', body: JSON.stringify(settings) }),
+    onMutate: async (settings) => {
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<WatermarkSettings>(key)
+      if (previous) queryClient.setQueryData<WatermarkSettings>(key, { ...previous, enabled: settings.enabled })
+      return { previous }
+    },
+    onError: (_err, _settings, context) => {
+      if (context) queryClient.setQueryData(key, context.previous)
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: key })
+      void queryClient.invalidateQueries({ queryKey: ['health-workspace', '/running'] })
     },
   })
 }

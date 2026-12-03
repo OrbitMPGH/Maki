@@ -3,7 +3,16 @@ using Maki.Core.Images.Upscaling;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>One page of one archive version through one model, whoever asked for it.</summary>
-public readonly record struct UpscaleWorkKey(int ChapterFileId, string ArchiveVersion, int AbsIndex, string Model);
+/// <param name="Marks">
+/// The watermark state the page is cleaned under (<see cref="Watermarks.WatermarkPages.Suffix"/>), so a
+/// page made before a scan or a switch flip can never be served under the version that followed.
+/// </param>
+public readonly record struct UpscaleWorkKey(int ChapterFileId, string ArchiveVersion, int AbsIndex, string Model, string Marks = "")
+{
+    /// <summary>The key for a page of <paramref name="slice"/> under <paramref name="marks"/>, read once per request.</summary>
+    public static UpscaleWorkKey Of(ReaderService.PageSlice slice, int page, string model, string? marks) =>
+        new(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model, marks ?? string.Empty);
+}
 
 /// <summary>The chapter and page index a reader used to ask, which is what the push names back to them.</summary>
 public readonly record struct UpscaleTarget(int ChapterId, int Page);
@@ -15,6 +24,9 @@ public readonly record struct UpscaleTarget(int ChapterId, int Page);
 public readonly record struct UpscaleReader(int UserId, string? Session = null);
 
 public sealed record UpscaleRequestItem(UpscaleWorkKey Key, UpscaleTarget Target, ReaderService.PageSlice Slice);
+
+/// <summary>The page <see cref="UpscaleQueue.TryDequeue"/> would return next.</summary>
+public sealed record UpscaleNext(UpscaleWorkKey Key, ReaderService.PageSlice Slice);
 
 public enum UpscaleJobState
 {
@@ -433,100 +445,164 @@ public sealed class UpscaleQueue(TimeProvider? time = null)
         }
     }
 
-    /// <summary>
-    /// The next job: one page from the next user in turn, from the lane <see cref="NextReader"/> picks
-    /// among theirs, else the next page of the prepare-ahead list. Null when nothing is waiting.
-    /// </summary>
-    public UpscaleJob? TryDequeue()
+    /// <summary>Whether any reader has a page queued or running right now.</summary>
+    public bool HasForegroundWork
     {
-        lock (_gate)
+        get
         {
-            var now = _time.GetUtcNow();
-            var rounds = _turns.Count;
-            while (rounds-- > 0)
+            lock (_gate)
             {
-                var user = _turns.Dequeue();
-                _inTurns.Remove(user);
-                UpscaleJob? picked = null;
-                while (picked is null && NextReader(user, now) is { } reader)
-                {
-                    var lane = _lanes[reader];
-                    var key = lane.PopFront();
-                    if (lane.Keys.Count == 0)
-                    {
-                        _lanes.Remove(reader);
-                    }
-
-                    if (!_jobs.TryGetValue(key, out var job) || job.Working)
-                    {
-                        continue;
-                    }
-
-                    if (job.Waiters.Count == 0)
-                    {
-                        if (!job.Background)
-                        {
-                            _jobs.Remove(key);
-                        }
-
-                        continue;
-                    }
-
-                    picked = job;
-                    _lastServed[user] = reader;
-                }
-
-                if (picked is null)
-                {
-                    continue;
-                }
-
-                picked.Working = true;
-                foreach (var other in picked.Waiters.Keys)
-                {
-                    if (_lanes.TryGetValue(other, out var otherLane))
-                    {
-                        otherLane.Remove(picked.Key);
-                        if (otherLane.Keys.Count == 0)
-                        {
-                            _lanes.Remove(other);
-                        }
-                    }
-                }
-
-                if (_lanes.Keys.Any(r => r.UserId == user) && _inTurns.Add(user))
-                {
-                    _turns.Enqueue(user);
-                }
-
-                return picked;
+                return _lanes.Count > 0 || _jobs.Values.Any(j => j.Working && j.Waiters.Count > 0);
             }
-
-            return NextBackground();
         }
     }
 
-    /// <summary>The next prepare-ahead page that is not running or recently failed. Called under the lock.</summary>
-    private UpscaleJob? NextBackground()
+    /// <summary>Whether any upscale job (foreground or prepare-ahead) is running right now.</summary>
+    public bool IsWorking
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _jobs.Values.Any(j => j.Working);
+            }
+        }
+    }
+
+    /// <summary>Whether prepare-ahead pages are waiting to run.</summary>
+    public bool HasBackground
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _background.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The next job: one page from the next user in turn, from the lane <see cref="NextReader"/> picks
+    /// among theirs, else the next page of the prepare-ahead list when <paramref name="allowBackground"/>
+    /// is true. Null when nothing eligible is waiting.
+    /// </summary>
+    public UpscaleJob? TryDequeue(bool allowBackground = true)
+    {
+        lock (_gate)
+        {
+            return Next(allowBackground, take: true)?.Job;
+        }
+    }
+
+    /// <summary>
+    /// The page <see cref="TryDequeue"/> would return now, without taking it: the same selection, which drops only what
+    /// <see cref="TryDequeue"/> would skip on its way to it (pages nobody waits on any more, users with nothing left).
+    /// </summary>
+    public UpscaleNext? PeekNext(bool allowBackground)
+    {
+        lock (_gate)
+        {
+            return Next(allowBackground, take: false) is { } next ? new UpscaleNext(next.Key, next.Slice) : null;
+        }
+    }
+
+    /// <summary>
+    /// The selection behind <see cref="TryDequeue"/> and <see cref="PeekNext"/>. Called under the lock. Only
+    /// <paramref name="take"/> marks the job working, takes it off its lanes and the prepare-ahead list and moves the
+    /// user to the back of the turns; the job is null without it.
+    /// </summary>
+    private (UpscaleJob? Job, UpscaleWorkKey Key, ReaderService.PageSlice Slice)? Next(bool allowBackground, bool take)
+    {
+        var now = _time.GetUtcNow();
+        while (_turns.Count > 0)
+        {
+            var user = _turns.Peek();
+            UpscaleJob? picked = null;
+            while (picked is null && NextReader(user, now) is { } reader)
+            {
+                var lane = _lanes[reader];
+                var key = lane.Keys[0];
+                var usable = _jobs.TryGetValue(key, out var job) && !job.Working && job.Waiters.Count > 0;
+                if (usable && !take)
+                {
+                    return (null, key, job!.Slice);
+                }
+
+                lane.PopFront();
+                if (lane.Keys.Count == 0)
+                {
+                    _lanes.Remove(reader);
+                }
+
+                if (!usable)
+                {
+                    if (job is { Working: false, Waiters.Count: 0, Background: false })
+                    {
+                        _jobs.Remove(key);
+                    }
+
+                    continue;
+                }
+
+                picked = job;
+                _lastServed[user] = reader;
+            }
+
+            _turns.Dequeue();
+            _inTurns.Remove(user);
+            if (picked is null)
+            {
+                continue;
+            }
+
+            picked.Working = true;
+            foreach (var other in picked.Waiters.Keys)
+            {
+                if (_lanes.TryGetValue(other, out var otherLane))
+                {
+                    otherLane.Remove(picked.Key);
+                    if (otherLane.Keys.Count == 0)
+                    {
+                        _lanes.Remove(other);
+                    }
+                }
+            }
+
+            if (_lanes.Keys.Any(r => r.UserId == user) && _inTurns.Add(user))
+            {
+                _turns.Enqueue(user);
+            }
+
+            return (picked, picked.Key, picked.Slice);
+        }
+
+        return allowBackground ? NextBackground(take) : null;
+    }
+
+    /// <summary>
+    /// The next prepare-ahead page that is not running or recently failed. Called under the lock. Without
+    /// <paramref name="take"/> it stays on the list and no job is made.
+    /// </summary>
+    private (UpscaleJob? Job, UpscaleWorkKey Key, ReaderService.PageSlice Slice)? NextBackground(bool take)
     {
         var now = DateTime.UtcNow;
         while (_background.Count > 0)
         {
             var (key, slice, owners) = _background[0];
-            _background.RemoveAt(0);
-            if (_memo.TryGetValue(key, out var memo) && now - memo.At <= MemoLifetime)
+            if (_memo.TryGetValue(key, out var memo) && now - memo.At <= MemoLifetime
+                || _jobs.TryGetValue(key, out var running) && (running.Working || running.Abandoned.IsCancellationRequested))
             {
+                _background.RemoveAt(0);
                 continue;
             }
 
-            if (_jobs.TryGetValue(key, out var job))
+            if (!take)
             {
-                if (job.Working || job.Abandoned.IsCancellationRequested)
-                {
-                    continue;
-                }
+                return (null, key, slice);
             }
-            else
+
+            _background.RemoveAt(0);
+            if (!_jobs.TryGetValue(key, out var job))
             {
                 job = new UpscaleJob(key, slice);
                 _jobs[key] = job;
@@ -547,7 +623,7 @@ public sealed class UpscaleQueue(TimeProvider? time = null)
                 }
             }
 
-            return job;
+            return (job, key, slice);
         }
 
         return null;

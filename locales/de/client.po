@@ -80,6 +80,12 @@ msgstr "{0, plural, one {{chapters} Kap. in # Tag} other {{chapters} Kap. in # T
 msgid "{0, plural, one {{chapters} ch. over # day} other {{chapters} ch. over # days}}"
 msgstr "{0, plural, one {{chapters} Kap. über # Tag} other {{chapters} Kap. über # Tage}}"
 
+#. placeholder {0}: item.total ?? 0
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "{0, plural, one {{doneText} of # file searched} other {{doneText} of # files searched}}"
+msgstr "{0, plural, one {{doneText} von # Datei durchsucht} other {{doneText} von # Dateien durchsucht}}"
+
 #. placeholder {0}: Number(proposalExpiryDays)
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -166,10 +172,23 @@ msgstr "{0, plural, one {# Kapitel entfernt} other {# Kapitel entfernt}}"
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, one {# Kapitel ausgewählt} other {# Kapitel ausgewählt}}"
 
+#. placeholder {0}: taken.machine
+#: src/components/ScanlationGroupsModal.tsx
+#, fuzzy
+msgid "{0, plural, one {# chapter skips a machine translation.} other {# chapters skip a machine translation.}}"
+msgstr "{0, plural, one {# Kapitel überspringt eine maschinelle Übersetzung.} other {# Kapitel überspringen eine maschinelle Übersetzung.}}"
+
+#. placeholder {0}: taken.incomplete
+#: src/components/ScanlationGroupsModal.tsx
+#, fuzzy
+msgid "{0, plural, one {# chapter skips an incomplete upload.} other {# chapters skip an incomplete upload.}}"
+msgstr "{0, plural, one {# Kapitel überspringt einen unvollständigen Upload.} other {# Kapitel überspringen einen unvollständigen Upload.}}"
+
 #. placeholder {0}: Math.round(row.value)
 #. placeholder {0}: chapters.length
 #. placeholder {0}: g.chapters
 #: src/components/LinkFileToChaptersModal.tsx
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #: src/components/settings/ProgressSection.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -196,11 +215,22 @@ msgstr "{0, plural, one {# Urheber} other {# Urheber}}"
 msgid "{0, plural, one {# day} other {# days}}"
 msgstr "{0, plural, one {# Tag} other {# Tage}}"
 
+#. placeholder {0}: state.debouncedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# debounced} other {# debounced}}"
+msgstr ""
+
 #. placeholder {0}: alertDelistedIds.length
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "{0, plural, one {# downloaded chapter is no longer listed} other {# downloaded chapters are no longer listed}}"
 msgstr "{0, plural, one {# heruntergeladenes Kapitel ist nicht mehr gelistet} other {# heruntergeladene Kapitel sind nicht mehr gelistet}}"
+
+#. placeholder {0}: taken.kept
+#: src/components/ScanlationGroupsModal.tsx
+#, fuzzy
+msgid "{0, plural, one {# downloaded chapter keeps the upload it came from.} other {# downloaded chapters keep the upload they came from.}}"
+msgstr "{0, plural, one {# heruntergeladenes Kapitel behält den Upload, aus dem es stammt.} other {# heruntergeladene Kapitel behalten den Upload, aus dem sie stammen.}}"
 
 #. placeholder {0}: pushedTypes.length
 #: src/components/settings/NotificationPrefsSection.tsx
@@ -363,6 +393,11 @@ msgstr "{0, plural, one {# Datei, {size}} other {# Dateien, {size}}}"
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# Datei} other {# Dateien}}"
 
+#. placeholder {0}: state.flaggedCount
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {# flagged} other {# flagged}}"
+msgstr ""
+
 #. placeholder {0}: ignoredFolders?.length ?? 0
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -386,6 +421,12 @@ msgstr "{0, plural, one {# bleibt am bisherigen Ort} other {# bleiben am bisheri
 #, fuzzy
 msgid "{0, plural, one {# kept} other {# kept}}"
 msgstr "{0, plural, one {# behalten} other {# behalten}}"
+
+#. placeholder {0}: entries.length
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "{0, plural, one {# line} other {# lines}}"
+msgstr "{0, plural, one {# Zeile} other {# Zeilen}}"
 
 #. placeholder {0}: c.looseFiles.length
 #: src/pages/ImportPage.tsx
@@ -508,18 +549,6 @@ msgstr "{0, plural, one {# Spoiler-Tag} other {# Spoiler-Tags}}"
 #, fuzzy
 msgid "{0, plural, one {# theme right now} other {# themes right now}}"
 msgstr "{0, plural, one {# Thema im Moment} other {# Themen im Moment}}"
-
-#. placeholder {0}: current.threads
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "{0, plural, one {# thread, JPEG XL on} other {# threads, JPEG XL on}}"
-msgstr "{0, plural, one {# Thread, JPEG XL an} other {# Threads, JPEG XL an}}"
-
-#. placeholder {0}: current.threads
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "{0, plural, one {# thread} other {# threads}}"
-msgstr "{0, plural, one {# Thread} other {# Threads}}"
 
 #. placeholder {0}: f.timedChapters
 #: src/pages/discover/taste/TasteHabits.tsx
@@ -816,6 +845,11 @@ msgstr "{0, plural, one {Wiederhergestellt und mit # Kapitel verknüpft} other {
 #, fuzzy
 msgid "{0, plural, one {Restored. # file came back unlinked, Health can import it.} other {Restored. # files came back unlinked, Health can import them.}}"
 msgstr "{0, plural, one {Wiederhergestellt. # Datei kam ohne Verknüpfung zurück, Gesundheit kann sie importieren.} other {Wiederhergestellt. # Dateien kamen ohne Verknüpfung zurück, Gesundheit kann sie importieren.}}"
+
+#. placeholder {0}: state.turns.length
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "{0, plural, one {Scroll debug · # turn} other {Scroll debug · # turns}}"
+msgstr ""
 
 #. placeholder {0}: selectable.length
 #: src/components/import/MihonReview.tsx
@@ -1556,6 +1590,11 @@ msgstr "{count, plural, one {# ungelesen} other {# ungelesen}}"
 msgid "{count, plural, one {# week} other {# weeks}}"
 msgstr "{count, plural, one {# Woche} other {# Wochen}}"
 
+#: src/components/NotificationBell.tsx
+#, fuzzy
+msgid "{count, plural, one {×#} other {×#}}"
+msgstr "{count, plural, one {×#} other {×#}}"
+
 #: src/components/home/OfflineHome.tsx
 #, fuzzy
 msgid "{count, plural, one {A chapter is saved on this device, but this tab can't open it right now. That usually follows a hard reload: reload the page normally and it will be ready to read.} other {# chapters are saved on this device, but this tab can't open them right now. That usually follows a hard reload: reload the page normally and they will be ready to read.}}"
@@ -1585,6 +1624,11 @@ msgstr "{count, plural, one {Das # entfernte Kapitel noch einmal herunterladen?}
 #, fuzzy
 msgid "{count, plural, one {Give to # chapter} other {Give to # chapters}}"
 msgstr "{count, plural, one {Auf # Kapitel verteilen} other {Auf # Kapitel verteilen}}"
+
+#: src/components/NotificationBell.tsx
+#, fuzzy
+msgid "{count, plural, one {Happened # time} other {Happened # times}}"
+msgstr "{count, plural, one {# Mal passiert} other {# Mal passiert}}"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
@@ -1816,6 +1860,11 @@ msgstr "{downloadedCount} heruntergeladen"
 msgid "{downloadedCount} posters downloaded, {failedCount} failed, {thumbnailsClearedCount} cached images cleared"
 msgstr "{downloadedCount} Poster heruntergeladen, {failedCount} fehlgeschlagen, {thumbnailsClearedCount} zwischengespeicherte Bilder geleert"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{downloadList} downloads now. Nothing is upscaled until a reader turns Enhance on."
+msgstr "{downloadList} werden jetzt geladen. Nichts wird skaliert, bis ein Leser Verbessern einschaltet."
+
 #: src/pages/rewind/slides.tsx
 #, fuzzy
 msgid "{droppedCount, plural, one {# series dropped} other {# series dropped}}"
@@ -2023,6 +2072,16 @@ msgstr "{gone, plural, one {# Datei gelöscht} other {# Dateien gelöscht}}"
 #, fuzzy
 msgid "{gone, plural, one {Moved # file to the recycle bin} other {Moved # files to the recycle bin}}"
 msgstr "{gone, plural, one {# Datei in den Papierkorb verschoben} other {# Dateien in den Papierkorb verschoben}}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{gpuName} is fast enough for Real-ESRGAN, the highest quality model. Maki 2x stays ticked because it is the quick one if pages ever fall back to the CPU."
+msgstr "{gpuName} ist schnell genug für Real-ESRGAN, das qualitativ beste Modell. Maki 2x bleibt angehakt, weil es das schnelle ist, falls Seiten doch auf die CPU ausweichen müssen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{gpuName} is ready"
+msgstr "{gpuName} ist bereit"
 
 #: src/components/settings/UsersSection.tsx
 #, fuzzy
@@ -2277,6 +2336,9 @@ msgid "{label} mixes languages. Every chapter from it is filed under the one you
 msgstr "{label} mischt Sprachen. Jedes Kapitel daraus wird unter der Sprache einsortiert, die du auswählst."
 
 #: src/components/layout/LayoutEditSurface.tsx
+#: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
+#: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "{label} moved to position {position} of {total}"
 msgstr "{label} an Position {position} von {total} verschoben"
@@ -2356,6 +2418,11 @@ msgstr "{languagesOn, plural, =0 {Keine Sprache eingeschaltet} one {# Sprache ei
 #, fuzzy
 msgid "{latestVersion} available, skipped"
 msgstr "{latestVersion} verfügbar, übersprungen"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "{left, plural, one {# chapter file could not be searched yet and is tried again later.} other {# chapter files could not be searched yet and are tried again later.}}"
+msgstr "{left, plural, one {# Kapiteldatei konnte noch nicht durchsucht werden und wird später erneut versucht.} other {# Kapiteldateien konnten noch nicht durchsucht werden und werden später erneut versucht.}}"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -2659,6 +2726,51 @@ msgstr "{name} {year}"
 msgid "{name} already has the most keys it can take"
 msgstr "{name} hat bereits die höchstmögliche Anzahl an Tasten"
 
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: a test run failed."
+msgstr "{name} kann nicht verwendet werden: ein Testlauf ist fehlgeschlagen."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: a test run took too long. Maki tries again later."
+msgstr "{name} kann nicht verwendet werden: ein Testlauf hat zu lange gedauert. Maki versucht es später erneut."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: Intel's GPU runtime does not list it."
+msgstr "{name} kann nicht verwendet werden: Intels GPU-Laufzeit führt sie nicht auf."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: it crashed in a test run."
+msgstr "{name} kann nicht verwendet werden: sie ist in einem Testlauf abgestürzt."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: it is no longer found."
+msgstr "{name} kann nicht verwendet werden: sie wird nicht mehr gefunden."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: its pages did not match the CPU's."
+msgstr "{name} kann nicht verwendet werden: ihre Seiten stimmen nicht mit denen der CPU überein."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: Maki has no permission to open /dev/dri."
+msgstr "{name} kann nicht verwendet werden: Maki hat keine Berechtigung, /dev/dri zu öffnen."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "{name} can't be used: MAKI_UPSCALE_GPU is set to 0."
+msgstr "{name} kann nicht verwendet werden: MAKI_UPSCALE_GPU ist auf 0 gesetzt."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{name} is available. Run setup again to use it."
+msgstr "{name} ist verfügbar. Starte die Einrichtung erneut, um es zu nutzen."
+
 #: src/components/settings/useIndexerForm.ts
 #, fuzzy
 msgid "{name} is reachable"
@@ -2792,6 +2904,11 @@ msgstr "{onDisk} auf der Festplatte"
 #, fuzzy
 msgid "{other, plural, one {# completed} other {# completed}}"
 msgstr "{other, plural, one {# abgeschlossen} other {# abgeschlossen}}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{otherName} was also found. Maki never chooses integrated graphics on its own. You can pick it under Advanced."
+msgstr "{otherName} wurde ebenfalls gefunden. Maki wählt integrierte Grafik nie von selbst. Du kannst sie unter Erweitert auswählen."
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 #, fuzzy
@@ -2978,6 +3095,11 @@ msgstr "{rating}/10, deine Bewertung"
 msgid "{rating}/10, your rating at ch. {chapter}"
 msgstr "{rating}/10, deine Bewertung bei Kap. {chapter}"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{ratio} times as fast as ONNX Runtime on this server."
+msgstr "{ratio}-mal so schnell wie ONNX Runtime auf diesem Server."
+
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
 msgid "{read} read of {owned} owned"
@@ -3086,6 +3208,11 @@ msgstr "{relinked, plural, one {# Datei neu verknüpft} other {# Dateien neu ver
 #, fuzzy
 msgid "{remainingChapters, plural, one {# chapter left} other {# chapters left}}"
 msgstr "{remainingChapters, plural, one {# Kapitel übrig} other {# Kapitel übrig}}"
+
+#: src/components/series/SeriesHero.tsx
+#, fuzzy
+msgid "{removed, plural, one {# file deleted, not downloaded again} other {# files deleted, not downloaded again}}"
+msgstr "{removed, plural, one {# Datei gelöscht, wird nicht erneut heruntergeladen} other {# Dateien gelöscht, werden nicht erneut heruntergeladen}}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -3223,9 +3350,20 @@ msgid "{seconds, plural, one {Every second} other {Every # seconds}}"
 msgstr "{seconds, plural, one {Jede Sekunde} other {Alle # Sekunden}}"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "{seconds} s"
 msgstr "{seconds} s"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{seconds} s a page"
+msgstr "{seconds} s pro Seite"
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "{seconds} s per sample page on {device}. Test {name} again"
+msgstr "{seconds} s pro Beispielseite auf {device}. {name} erneut testen"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -3440,6 +3578,11 @@ msgstr "{similarCount, plural, one {# Vorschlag wird angezeigt} other {Alle # Vo
 msgid "{siteName} languages"
 msgstr "{siteName}-Sprachen"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{size} download"
+msgstr "{size} Download"
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "{size}, {percent}"
@@ -3626,6 +3769,11 @@ msgstr "{tierLabel} ({score})"
 msgid "{tierLabel} {medianWidth}px ({score})"
 msgstr "{tierLabel} {medianWidth}px ({score})"
 
+#: src/components/settings/UpgradeProfilesSection.tsx
+#, fuzzy
+msgid "{tierLabel} moved to position {position} of {total}"
+msgstr "{tierLabel} auf Position {position} von {total} verschoben"
+
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
 msgid "{tierLabel}, {medianWidth}px"
@@ -3635,6 +3783,11 @@ msgstr "{tierLabel}, {medianWidth}px"
 #, fuzzy
 msgid "{tierLabel}, {width}px"
 msgstr "{tierLabel}, {width}px"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{time} s a page"
+msgstr "{time} s pro Seite"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -3706,6 +3859,11 @@ msgstr "{total, plural, one {{bellCount} von # Ereignis} other {{bellCount} von 
 msgid "{total, plural, one {{completed} / # file inspected} other {{completed} / # files inspected}}"
 msgstr "{total, plural, one {{completed} / # Datei geprüft} other {{completed} / # Dateien geprüft}}"
 
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "{total, plural, one {{searchedCount} of # chapter file searched} other {{searchedCount} of # chapter files searched}}"
+msgstr "{total, plural, one {{searchedCount} von # Kapiteldatei durchsucht} other {{searchedCount} von # Kapiteldateien durchsucht}}"
+
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
 msgid "{total, plural, one {{wantedCount} of # chapter wanted. Click to want all.} other {{wantedCount} of # chapters wanted. Click to want all.}}"
@@ -3747,6 +3905,11 @@ msgstr "{total, plural, one {Importiert: {ok}/# Ordner} other {Importiert: {ok}/
 #, fuzzy
 msgid "{total, plural, one {Measured {measured} of # source} other {Measured {measured} of # sources}}"
 msgstr "{total, plural, one {{measured} von # Quelle gemessen} other {{measured} von # Quellen gemessen}}"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "{total, plural, one {Newest {shown} of # line} other {Newest {shown} of # lines}}"
+msgstr "{total, plural, one {Neueste {shown} von # Zeile} other {Neueste {shown} von # Zeilen}}"
 
 #: src/components/series/ChapterTableRows.tsx
 #, fuzzy
@@ -3931,6 +4094,11 @@ msgstr "{unsavedCount, plural, one {Eine Karte auf dieser Seite hat ungespeicher
 msgid "{unsent, plural, one {# reading position has not reached the server yet and will be lost.} other {# reading positions have not reached the server yet and will be lost.}}"
 msgstr "{unsent, plural, one {# Lesestand hat den Server noch nicht erreicht und geht verloren.} other {# Lesestände haben den Server noch nicht erreicht und gehen verloren.}}"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "{unusedName} is not used."
+msgstr "{unusedName} wird nicht verwendet."
+
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "{updated, plural, one {Notifications updated for # series} other {Notifications updated for # series}}"
@@ -4112,6 +4280,11 @@ msgstr "{word} {score}"
 #, fuzzy
 msgid "{workCount, plural, one {Showing {shownCount} of # title. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.} other {Showing {shownCount} of # titles. Filters and the catalogue's own coverage both narrow this: only rated, non-novel entries are searchable.}}"
 msgstr "{workCount, plural, one {{shownCount} von # Titel wird angezeigt. Filter und die eigene Abdeckung des Katalogs grenzen das ein: Durchsuchbar sind nur bewertete Einträge, keine Romane.} other {{shownCount} von # Titeln werden angezeigt. Filter und die eigene Abdeckung des Katalogs grenzen das ein: Durchsuchbar sind nur bewertete Einträge, keine Romane.}}"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "{written} ({size})"
+msgstr "{written} ({size})"
 
 #: src/components/discover/DiscoverGlance.tsx
 #, fuzzy
@@ -4417,10 +4590,15 @@ msgstr "Eine Karte für jedes kleinere Thema in deinem Regal."
 msgid "A change reaches readers once Maki has searched its chapters again in the background."
 msgstr "Eine Änderung erreicht die Leser, sobald Maki die Kapitel im Hintergrund erneut durchsucht hat."
 
+#: src/pages/settings/DownloadCards.tsx
+#, fuzzy
+msgid "A chapter everyone reading the series has finished gets no upgrades, from sources or volume releases. Upgrade now still works on it."
+msgstr "Ein Kapitel, das alle Leser der Serie beendet haben, bekommt keine Upgrades, weder aus Quellen noch aus Band-Veröffentlichungen. Jetzt upgraden funktioniert trotzdem."
+
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
-msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken."
-msgstr "Ein Kapitel stammt von der ersten Gruppe auf dieser Liste, die es hochgeladen hat. Hat keine von ihnen hochgeladen, wird der früheste Upload genommen."
+msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
+msgstr "Ein Kapitel wird von der ersten Gruppe auf dieser Liste genommen, die es hochgeladen hat. Hat keine davon es hochgeladen, wird die Gruppe genommen, die den größten Teil der Serie übersetzt hat."
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -4436,6 +4614,11 @@ msgstr "eine Creator-Seite"
 #, fuzzy
 msgid "A download is writing into this folder."
 msgstr "Ein Download schreibt in diesen Ordner."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "A download of Intel's GPU runtime did not match Intel's checksum. Pages run on the CPU."
+msgstr "Der Download von Intels GPU-Laufzeit stimmt nicht mit Intels Prüfsumme überein. Seiten laufen auf der CPU."
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -4492,6 +4675,11 @@ msgstr "Der Eintrag einer fehlenden Datei gehört wahrscheinlich zu dieser Datei
 msgid "A new copy is downloaded from the series' sources and shown to you before it replaces this one."
 msgstr "Eine neue Kopie wird von den Quellen der Serie geladen und dir gezeigt, bevor sie diese hier ersetzt."
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "A new file starts each day, or sooner when one reaches this size."
+msgstr "Jeden Tag beginnt eine neue Datei, oder früher, sobald eine diese Größe erreicht."
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "A new URL clears the saved password, so enter it again."
@@ -4506,6 +4694,21 @@ msgstr "Seitdem hat ein neueres Upgrade diese Datei ersetzt"
 #, fuzzy
 msgid "A notice appears once Maki finds the same credit page or ad in several chapters, in the background search or when a chapter is opened."
 msgstr "Ein Hinweis erscheint, wenn Maki dieselbe Credit-Seite oder Werbung in mehreren Kapiteln findet, bei der Hintergrundsuche oder beim Öffnen eines Kapitels."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "A page takes a fraction of a second."
+msgstr "Eine Seite braucht einen Bruchteil einer Sekunde."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "A page takes about {seconds} s with Maki 2x."
+msgstr "Eine Seite braucht mit Maki 2x etwa {seconds} s."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "A page takes one to several seconds."
+msgstr "Eine Seite braucht ein bis mehrere Sekunden."
 
 #: src/api/queue.ts
 #, fuzzy
@@ -4536,6 +4739,11 @@ msgstr "Für diese Serie wartet bereits ein Vorschlag"
 #, fuzzy
 msgid "a RAR, 7z or tar archive"
 msgstr "ein RAR-, 7z- oder tar-Archiv"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "A reader's page always goes first. Measuring pauses while someone reads."
+msgstr "Die Seite eines Lesers kommt immer zuerst. Die Messung pausiert, solange jemand liest."
 
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
@@ -4685,6 +4893,11 @@ msgstr "noch etwa {hourPhrase} {restPhrase} übrig"
 msgid "About {readingTime}"
 msgstr "Über {readingTime}"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "About {seconds} s a page with Maki 2x."
+msgstr "Etwa {seconds} s pro Seite mit Maki 2x."
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "About {seriesLeft} left in the series"
@@ -4704,6 +4917,11 @@ msgstr "Noch etwa {timeLeftText} in der Serie"
 #, fuzzy
 msgid "About {toFinish} to finish"
 msgstr "Noch etwa {toFinish} bis zum Ende"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "About 110 MB from Intel's releases on GitHub."
+msgstr "Etwa 110 MB aus Intels Releases auf GitHub."
 
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
@@ -4745,10 +4963,27 @@ msgstr "Akzent"
 msgid "Access all root folders"
 msgstr "Auf alle Stammordner zugreifen"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Access log"
+msgstr "Zugriffsprotokoll"
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Access token"
 msgstr "Zugriffstoken"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Accessibility"
+msgstr "Barrierefreiheit"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "accessibility, a11y, vision, low vision, colour blind, color blind, contrast, text size, font size, larger buttons, dyslexia"
+msgstr "Barrierefreiheit, a11y, Sehen, Sehschwäche, Farbenblindheit, Kontrast, Textgröße, Schriftgröße, größere Schaltflächen, Legasthenie"
 
 #: src/components/settings/UsersSection.tsx
 #: src/pages/settings/registry.ts
@@ -4878,6 +5113,13 @@ msgstr "Aktivitätsprotokoll"
 #, fuzzy
 msgid "Adaptation"
 msgstr "Adaption"
+
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Adaptive scrolling"
+msgstr "Adaptives Scrollen"
 
 #: src/components/settings/RatingCategoriesModal.tsx
 #: src/components/TagManagerModal.tsx
@@ -5179,6 +5421,8 @@ msgid "Advance to the next chapter at the end"
 msgstr "Am Ende zum nächsten Kapitel wechseln"
 
 #: src/pages/settings/CustomSourceWizard.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Advanced"
 msgstr "Erweitert"
@@ -5238,6 +5482,11 @@ msgstr "Aggregator"
 #, fuzzy
 msgid "All"
 msgstr "Alle"
+
+#: src/components/settings/LogViewerModal.tsx
+msgctxt "log levels"
+msgid "All"
+msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
 #, fuzzy
@@ -5568,6 +5817,8 @@ msgid "Alternative titles"
 msgstr "Alternative Titel"
 
 #: src/pages/reader/enhanceMethods.ts
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Always"
 msgstr "Immer"
@@ -5626,6 +5877,16 @@ msgstr "eine Importliste"
 #, fuzzy
 msgid "An incoming webhook from Slack or Mattermost."
 msgstr "Ein eingehender Webhook von Slack oder Mattermost."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "An Intel driver is already installed, so nothing is downloaded."
+msgstr "Ein Intel-Treiber ist bereits installiert, daher wird nichts heruntergeladen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "An Intel GPU is in this server but Maki cannot open it. Pass /dev/dri into the container, then run setup again."
+msgstr "Im Server steckt eine Intel-GPU, Maki kann sie aber nicht öffnen. Gib /dev/dri an den Container weiter und starte dann die Einrichtung erneut."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -5940,6 +6201,11 @@ msgstr "Genehmigung läuft"
 #, fuzzy
 msgid "Approve"
 msgstr "Genehmigen"
+
+#: src/pages/RequestsPage.tsx
+#, fuzzy
+msgid "Approve {title}"
+msgstr "{title} genehmigen"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -6267,6 +6533,7 @@ msgstr "Auto-Tag-Regeln"
 #: src/components/settings/OfflineReadingSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #: src/pages/settings/SystemCards.tsx
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Automatic"
 msgstr "Automatisch"
@@ -6361,6 +6628,7 @@ msgstr "Gemieden"
 #: src/lib/navHistory.tsx
 #: src/pages/reader/TapZoneOverlay.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Back"
 msgstr "Zurück"
@@ -6564,6 +6832,7 @@ msgid "Based on your recent activity"
 msgstr "Basierend auf deiner letzten Aktivität"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Basic"
 msgstr "Einfach"
@@ -6645,6 +6914,7 @@ msgid "Beside the page"
 msgstr "Neben der Seite"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Best"
 msgstr "Beste"
@@ -6738,6 +7008,11 @@ msgstr "Blockiert, solange ein Download für diese Serie läuft, außer Maki gre
 #, fuzzy
 msgid "Blocks sign-in. Keeps the account and its history."
 msgstr "Sperrt die Anmeldung. Konto und Verlauf bleiben erhalten."
+
+#: src/pages/settings/AccessibilitySection.tsx
+#, fuzzy
+msgid "Blue-yellow"
+msgstr "Blau-Gelb"
 
 #: src/theme-context.tsx
 #, fuzzy
@@ -6972,6 +7247,11 @@ msgstr "Cache-Fortschritt"
 msgid "Cache size (MB)"
 msgstr "Cache-Größe (MB)"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Can't be used"
+msgstr "Nicht verwendbar"
+
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
 msgid "Can't import"
@@ -7047,6 +7327,7 @@ msgstr "Anmeldung mit den gespeicherten Daten nicht möglich."
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -7060,6 +7341,11 @@ msgstr "Vorgang abbrechen"
 #, fuzzy
 msgid "Cancel request"
 msgstr "Anfrage abbrechen"
+
+#: src/pages/RequestsPage.tsx
+#, fuzzy
+msgid "Cancel request for {title}"
+msgstr "Anfrage für {title} abbrechen"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -7411,6 +7697,11 @@ msgstr "Änderungen gelten für das Profil <0>{inForceName}</0> und jede Serie, 
 msgid "Changes take effect after Maki restarts."
 msgstr "Änderungen wirken, nachdem Maki neu gestartet wurde."
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Changes, failures and slow requests"
+msgstr "Änderungen, Fehler und langsame Anfragen"
+
 #: src/components/settings/AccountSection.tsx
 #, fuzzy
 msgid "Changing it signs out your other devices."
@@ -7477,6 +7768,17 @@ msgstr "Kapitel {ranges}"
 #, fuzzy
 msgid "Chapter {resumeAt} is not downloaded yet"
 msgstr "Kapitel {resumeAt} wurde noch nicht heruntergeladen"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Chapter 0 stays listed but is not downloaded, under every monitoring mode."
+msgstr "Kapitel 0 bleibt gelistet, wird aber in jedem Überwachungsmodus nicht heruntergeladen."
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "chapter 0, chapter zero, prologue, prequel, teaser, wanted, monitoring"
+msgstr "Kapitel 0, Kapitel null, Prolog, Prequel, Teaser, gewünscht, Überwachung"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -7678,6 +7980,11 @@ msgstr "Kapitel nie geprüft"
 msgid "Chapters not listed by another enabled source will be removed. Files downloaded from this source will be detached so they cannot be read as the correct chapter."
 msgstr "Kapitel, die keine andere aktivierte Quelle auflistet, werden entfernt. Von dieser Quelle heruntergeladene Dateien werden entkoppelt, damit sie nicht als das richtige Kapitel gelesen werden können."
 
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Chapters of {runTitle}"
+msgstr "Kapitel von {runTitle}"
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Chapters per page"
@@ -7788,6 +8095,11 @@ msgstr "Prüfen"
 msgid "Check a series"
 msgstr "Eine Serie prüfen"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Check again"
+msgstr "Erneut prüfen"
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Check against the site"
@@ -7855,6 +8167,11 @@ msgstr "Wird nach zwei Wochen ohne Kapitel alle 6 Stunden geprüft."
 #, fuzzy
 msgid "Checked every 6 hours until it has some release history."
 msgstr "Wird alle 6 Stunden geprüft, bis es eine Release-Historie hat."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Checked just now. Nothing changed."
+msgstr "Gerade geprüft. Nichts hat sich geändert."
 
 #: src/components/releases/outlookText.ts
 #, fuzzy
@@ -7976,6 +8293,7 @@ msgstr "Gelesene Dateien aufräumen"
 #: src/components/RelinkFilesModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
+#: src/pages/reader/AdaptiveDebugHud.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -8030,6 +8348,11 @@ msgstr "Warteschlange leeren"
 #, fuzzy
 msgid "Clear rating"
 msgstr "Bewertung löschen"
+
+#: src/components/library/ArchivedList.tsx
+#, fuzzy
+msgid "Clear rating of {displayTitle}"
+msgstr "Bewertung von {displayTitle} entfernen"
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -8146,6 +8469,8 @@ msgstr "Client-Secret"
 #: src/pages/settings/CustomRepositoriesPanel.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Close"
@@ -8247,6 +8572,12 @@ msgstr "Farb"
 msgid "Colour {c}"
 msgstr "Farbe {c}"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "colour blind, color blind, colour blindness, deuteranopia, protanopia, tritanopia, red green, blue yellow, palette, cvd"
+msgstr "Farbenblindheit, farbenblind, Deuteranopie, Protanopie, Tritanopie, Rot-Grün, Blau-Gelb, Palette, CVD"
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -8272,6 +8603,12 @@ msgstr "Farbseiten werden in dieser Zeile wie Schwarz-Weiß-Seiten gespeichert: 
 #, fuzzy
 msgid "Colour pages, {rowLabel}"
 msgstr "Farbseiten, {rowLabel}"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Colour-blind palette"
+msgstr "Palette für Farbenblindheit"
 
 #: src/components/series/ChapterViewMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -8327,6 +8664,11 @@ msgstr "Kompakt"
 #, fuzzy
 msgid "Compare"
 msgstr "Vergleichen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Compare its pages with the CPU"
+msgstr "Seiten mit der CPU vergleichen"
 
 #: src/components/SourceCompareModal.tsx
 #, fuzzy
@@ -8396,6 +8738,11 @@ msgstr "Seit du es gemerkt hast, abgeschlossen"
 #, fuzzy
 msgid "Completeness"
 msgstr "Vollständigkeit"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Component"
+msgstr "Komponente"
 
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
@@ -8644,6 +8991,11 @@ msgstr "Mit dem Gefundenen zur Prüfung weitergehen"
 msgid "Continue with {displayName}"
 msgstr "Mit {displayName} fortfahren"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Continue with ONNX Runtime"
+msgstr "Mit ONNX Runtime fortfahren"
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Continue without saving"
@@ -8660,6 +9012,11 @@ msgstr "Kontinuierlich"
 #, fuzzy
 msgid "Continuous layout only."
 msgstr "Nur im durchgehenden Layout."
+
+#: src/components/settings/ReadingProfilesSection.tsx
+#, fuzzy
+msgid "Continuous layout only. 0 is no limit."
+msgstr "Nur im fortlaufenden Layout. 0 bedeutet kein Limit."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -8733,11 +9090,16 @@ msgid "Converts scanlator chapters at Lossless, so no pixel changes."
 msgstr "Konvertiert Scanlator-Kapitel mit Verlustfrei, sodass sich kein Pixel ändert."
 
 #: src/components/settings/AccountSection.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/settings/TorrentLifecycleFields.tsx
 #: src/components/ui/MonoValue.tsx
 #, fuzzy
 msgid "Copied"
 msgstr "Kopiert"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Copied log"
+msgstr ""
 
 #: src/pages/settings/DropFolderSection.tsx
 #, fuzzy
@@ -8753,6 +9115,21 @@ msgstr "{whole} kopieren"
 #, fuzzy
 msgid "Copy codes"
 msgstr "Codes kopieren"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Copy line"
+msgstr "Zeile kopieren"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Copy or download"
+msgstr "Kopieren oder herunterladen"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Copy shown lines"
+msgstr "Angezeigte Zeilen kopieren"
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -8798,6 +9175,11 @@ msgstr "konnte nicht gelesen werden, das Archiv ist beschädigt oder abgeschnitt
 #, fuzzy
 msgid "Could not build a plan for this series."
 msgstr "Für diese Serie konnte kein Plan erstellt werden."
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Could not copy"
+msgstr "Kopieren fehlgeschlagen"
 
 #: src/components/ui/useCopyText.ts
 #, fuzzy
@@ -9162,6 +9544,28 @@ msgid "covers, posters, artwork, thumbnails, rebuild image cache, missing covers
 msgstr "Cover, Poster, Artwork, Thumbnails, Bild-Cache neu erstellen, fehlende Cover, defektes Cover, Cache leeren, Mediacover"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "CPU"
+msgstr "CPU"
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "CPU engine"
+msgstr "CPU-Engine"
+
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "CPU engine for upscaling"
+msgstr "CPU-Engine für Skalierung"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "CPU for now"
+msgstr "Vorerst CPU"
+
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "CPU threads used for one page."
 msgstr "CPU-Threads, die für eine Seite genutzt werden."
@@ -9267,11 +9671,6 @@ msgstr "Credit-Seiten, Credits ausblenden, Scanlator, Credits, Werbung, Anwerbun
 #, fuzzy
 msgid "credits, credit pages, scanlator pages, recruitment, donation pages"
 msgstr "Credits, Credit-Seiten, Scanlator-Seiten, Anwerbung, Spendenseiten"
-
-#: src/pages/reader/enhanceMethods.ts
-#, fuzzy
-msgid "Crisper lines and solid blacks, close to Real-ESRGAN; takes nearly twice as long as Maki 2x"
-msgstr "Schärfere Linien und satte Schwarztöne, nah an Real-ESRGAN; dauert fast doppelt so lange wie Maki 2x"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -9485,6 +9884,13 @@ msgstr "Tage ohne Lesen, bevor eine Serie abgebrochen wird"
 msgid "Days without reading before a series is put on hold"
 msgstr "Tage ohne Lesen, bevor eine Serie pausiert wird"
 
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgctxt "log level"
+msgid "Debug"
+msgstr "Debug"
+
 #: src/lib/ratingWords.ts
 #, fuzzy
 msgctxt "rating"
@@ -9579,7 +9985,6 @@ msgstr "Definition"
 #: src/components/series/ArchivedSeriesCard.tsx
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/lib/shortcutLabels.ts
 #: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
@@ -9605,11 +10010,17 @@ msgstr "{displayTitle} löschen"
 msgid "Delete {fileName}"
 msgstr "{fileName} löschen"
 
+#: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
+msgid "Delete {fileName} permanently"
+msgstr "{fileName} dauerhaft löschen"
+
 #: src/components/TagManagerModal.tsx
 #, fuzzy
 msgid "Delete {label}"
 msgstr "{label} löschen"
 
+#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Delete {name}"
@@ -9620,6 +10031,11 @@ msgstr "{name} löschen"
 #, fuzzy
 msgid "Delete {name}?"
 msgstr "{name} löschen?"
+
+#: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
+msgid "Delete all of {seriesTitle} permanently"
+msgstr "Alles von {seriesTitle} dauerhaft löschen"
 
 #: src/components/settings/RecycleBinModal.tsx
 #, fuzzy
@@ -9709,16 +10125,26 @@ msgstr "gelesene löschen, automatisch löschen, aufräumen, speicherplatz, aufb
 msgid "Delete request"
 msgstr "Anfrage löschen"
 
+#: src/pages/RequestsPage.tsx
+#, fuzzy
+msgid "Delete request for {title}"
+msgstr "Anfrage für {title} löschen"
+
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Delete rule"
 msgstr "Regel löschen"
 
+#: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
+msgid "Delete rule {position}"
+msgstr "Regel {position} löschen"
+
 #: src/components/DiscoverPresets.tsx
 #, fuzzy
-msgid "Delete saved filter"
-msgstr "Gespeicherten Filter löschen"
+msgid "Delete saved filter {presetName}"
+msgstr "Gespeicherten Filter {presetName} löschen"
 
 #: src/components/SeriesFilesSection.tsx
 #, fuzzy
@@ -9926,6 +10352,7 @@ msgid "Details for {sourceName}"
 msgstr "Details zu {sourceName}"
 
 #: src/components/NotificationsSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Device"
 msgstr "Gerät"
@@ -9939,6 +10366,11 @@ msgstr "Verschlungen"
 #, fuzzy
 msgid "Didn't score higher than the current file"
 msgstr "Hat keine höhere Punktzahl als die aktuelle Datei"
+
+#: src/pages/LoginPage.tsx
+#, fuzzy
+msgid "Digit {digit} of 6"
+msgstr "Ziffer {digit} von 6"
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -10220,6 +10652,11 @@ msgstr "{name} herunterladen"
 msgid "Download again"
 msgstr "Erneut herunterladen"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Download all"
+msgstr "Alles herunterladen"
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Download all wanted"
@@ -10253,6 +10690,11 @@ msgstr "Download-Client"
 msgid "download client, torrent client, qBittorrent, Transmission, Deluge, label, category, path mapping, seeding, seed ratio, stalled, declined releases"
 msgstr "Download-Client, Torrent-Client, qBittorrent, Transmission, Deluge, Label, Kategorie, Pfadzuordnung, Seeden, Seed-Verhältnis, stockend, abgelehnte Releases"
 
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Download every log file (zip)"
+msgstr "Alle Protokolldateien herunterladen (ZIP)"
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Download failed"
@@ -10273,10 +10715,19 @@ msgstr "Jetzt von Quellen herunterladen"
 msgid "Download index"
 msgstr "Index herunterladen"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Download Intel's GPU runtime"
+msgstr "Intels GPU-Laufzeit herunterladen"
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Download it again"
 msgstr "Erneut herunterladen"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Download JSON"
+msgstr ""
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10334,9 +10785,15 @@ msgstr "Die entfernten Kapitel noch einmal herunterladen?"
 msgid "Download this chapter"
 msgstr "Dieses Kapitel herunterladen"
 
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Download this file"
+msgstr "Diese Datei herunterladen"
+
 #: src/components/series/ChapterTableRows.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/MetadataGatePage.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #, fuzzy
 msgid "Downloaded"
@@ -10405,6 +10862,11 @@ msgstr "Kapitel werden heruntergeladen"
 #, fuzzy
 msgid "Downloading cover"
 msgstr "Cover wird heruntergeladen"
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Downloading Intel's GPU runtime, {percent}%. Pages run on the CPU until it is ready."
+msgstr "Intels GPU-Laufzeit wird heruntergeladen, {percent} %. Bis sie fertig ist, laufen die Seiten auf der CPU."
 
 #: src/components/MetadataDumpProgress.tsx
 #, fuzzy
@@ -10495,6 +10957,21 @@ msgstr "Downloads pausiert bis {time}"
 #, fuzzy
 msgid "Downloads try the best-scoring source first. Priority only breaks ties."
 msgstr "Downloads versuchen zuerst die Quelle mit der besten Punktzahl. Die Priorität entscheidet nur bei Gleichstand."
+
+#: src/components/SourceMappingsSection.tsx
+#, fuzzy
+msgid "Downloads try the best-scoring source first. Switch to Manual priority to set the order yourself."
+msgstr "Downloads versuchen zuerst die Quelle mit der besten Punktzahl. Wechsle zu manueller Priorität, um die Reihenfolge selbst festzulegen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Downloads when you finish"
+msgstr "Wird nach dem Abschluss geladen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Downloads when you finish, {size}"
+msgstr "Wird nach dem Abschluss geladen, {size}"
 
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
@@ -10597,10 +11074,10 @@ msgstr "Jede Sprache, die du auswählst, wird getrennt durchsucht."
 msgid "Each Mihon category becomes a tag on the series. Manga in Mihon's Default category get no tag."
 msgstr "Jede Mihon-Kategorie wird zu einem Tag der Serie. Manga in Mihons Standardkategorie bekommen keinen Tag."
 
-#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
-msgid "Each page takes several seconds of server CPU, and upscaled pages are kept in a disk cache. Nothing runs until a reader turns Enhance on."
-msgstr "Jede Seite braucht einige Sekunden Server-CPU, und skalierte Seiten werden in einem Festplatten-Cache gehalten. Nichts läuft, bis ein Leser Verbessern einschaltet."
+msgid "Each page size is checked once."
+msgstr "Jede Seitengröße wird einmal geprüft."
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -10646,7 +11123,6 @@ msgstr "Ränder"
 #: src/components/notes/NoteThread.tsx
 #: src/components/rails/CustomRailSection.tsx
 #: src/components/SeriesTagsEditor.tsx
-#: src/components/settings/UsersSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Edit"
@@ -10664,6 +11140,11 @@ msgstr "{0} bearbeiten"
 #, fuzzy
 msgid "Edit {editName}"
 msgstr "{editName} bearbeiten"
+
+#: src/components/settings/UsersSection.tsx
+#, fuzzy
+msgid "Edit {name}"
+msgstr "{name} bearbeiten"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -10744,6 +11225,11 @@ msgstr "Regel bearbeiten"
 #, fuzzy
 msgid "Edit rule {number}"
 msgstr "Regel {number} bearbeiten"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
+msgid "Edit rule {position}"
+msgstr "Regel {position} bearbeiten"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -10994,6 +11480,19 @@ msgstr "Erotik"
 msgid "Error"
 msgstr "Fehler"
 
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgctxt "log level"
+msgid "Error"
+msgstr "Fehler"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgctxt "log level and above"
+msgid "Errors"
+msgstr "Fehler"
+
 #: src/lib/shortcutLabels.ts
 #, fuzzy
 msgid "Esc"
@@ -11035,6 +11534,11 @@ msgstr "Jedes Kapitel"
 msgid "Every chapter after"
 msgstr "Alle Kapitel nach"
 
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Every chapter file has been searched. New files are searched as they arrive."
+msgstr "Alle Kapiteldateien sind durchsucht. Neue Dateien werden beim Eingang durchsucht."
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Every chapter here already has a group."
@@ -11054,6 +11558,11 @@ msgstr "Jedes ab jetzt erscheinende Kapitel ist gewünscht."
 #, fuzzy
 msgid "Every check passed"
 msgstr "Alle Prüfungen bestanden"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Every component"
+msgstr "Alle Komponenten"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11138,6 +11647,11 @@ msgstr "Alle Benachrichtigungen werden gelöscht, gelesen und ungelesen. Das lä
 msgid "Every quality is enhanced"
 msgstr "Jede Qualität wird verbessert"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Every request"
+msgstr "Jede Anfrage"
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Every section is switched off"
@@ -11203,6 +11717,11 @@ msgstr "Alle"
 #, fuzzy
 msgid "Everyone has read this chapter, so read file cleanup deletes the file around {dueOn}. It gets no upgrades until then."
 msgstr "Alle haben dieses Kapitel gelesen, daher löscht die Bereinigung gelesener Dateien die Datei um {dueOn}. Bis dahin gibt es keine Upgrades."
+
+#: src/api/upgrades.ts
+#, fuzzy
+msgid "Everyone reading the series has finished it"
+msgstr "Alle Leser der Serie haben sie beendet"
 
 #: src/components/notes/NoteComposer.tsx
 #, fuzzy
@@ -11377,6 +11896,7 @@ msgstr "Exportieren"
 #: src/pages/ImportPage.tsx
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Failed"
 msgstr "Fehlgeschlagen"
@@ -11465,7 +11985,13 @@ msgstr "Tags konnten nicht aktualisiert werden: {detail}"
 msgid "Failing"
 msgstr "Fehlerhaft"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Failures and slow requests"
+msgstr "Fehler und langsame Anfragen"
+
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Fair"
 msgstr "Ordentlich"
@@ -11509,6 +12035,12 @@ msgstr "Schnellere Animationen"
 #, fuzzy
 msgid "Fastest"
 msgstr "Am schnellsten"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgctxt "log level"
+msgid "Fatal"
+msgstr "Fatal"
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -11601,6 +12133,11 @@ msgstr "Feld"
 #, fuzzy
 msgid "File"
 msgstr "Datei"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "File {file} of {fileTotal} in {workingSeries}"
+msgstr "Datei {file} von {fileTotal} in {workingSeries}"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -11739,6 +12276,11 @@ msgstr "Geprüfte Dateien"
 #, fuzzy
 msgid "Files that hold chapters marked missing"
 msgstr "Dateien mit Kapiteln, die als fehlend markiert sind"
+
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Files to keep"
+msgstr "Dateien behalten"
 
 #: src/pages/discover/taste/TasteDrift.tsx
 #, fuzzy
@@ -11883,6 +12425,11 @@ msgstr "Quellen werden gesucht und Dateien im Hintergrund verknüpft: {linkingDo
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
+msgid "Finding watermarks"
+msgstr "Wasserzeichen werden gesucht"
+
+#: src/pages/HealthPage.tsx
+#, fuzzy
 msgid "Findings"
 msgstr "Befunde"
 
@@ -11907,6 +12454,7 @@ msgid "Fine-tune"
 msgstr "Genauer einstellen"
 
 #: src/components/SetupWizard.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Finish"
 msgstr "Fertigstellen"
@@ -12042,6 +12590,10 @@ msgstr "Behebe oder entferne zuerst die Quellenzuordnung, sonst bringt die näch
 #, fuzzy
 msgid "Fixed once saved."
 msgstr "Nach dem Speichern festgelegt."
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Flag skip and copy"
+msgstr ""
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/registry.ts
@@ -12243,9 +12795,15 @@ msgstr "Pfeil vorwärts"
 
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/HealthPage.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Found"
 msgstr "Gefunden"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Found in {fileCount} {files, plural, one {chapter file} other {chapter files}} of {seriesCount} {series, plural, one {series} other {series}} so far."
+msgstr "Bisher in {fileCount} {files, plural, one {Kapiteldatei} other {Kapiteldateien}} von {seriesCount} {series, plural, one {Serie} other {Serien}} gefunden."
 
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -12580,6 +13138,7 @@ msgid "Gone from disk"
 msgstr "Von der Festplatte verschwunden"
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Good"
 msgstr "Gut"
@@ -12605,6 +13164,28 @@ msgstr "Gute Qualität"
 #, fuzzy
 msgid "Got it"
 msgstr "Verstanden"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "GPU upscaling needs an Intel GPU in an x64 server. This server is Arm."
+msgstr "Skalierung auf der GPU braucht eine Intel-GPU in einem x64-Server. Dieser Server ist ein Arm-Server."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "GPU upscaling runs on Linux servers only."
+msgstr "Skalierung auf der GPU läuft nur auf Linux-Servern."
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "gpu, graphics card, intel arc, openvino, hardware acceleration, device, upscaling speed"
+msgstr "GPU, Grafikkarte, Intel Arc, OpenVINO, Hardware-Beschleunigung, Gerät, Skalierungsgeschwindigkeit"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "gpu, graphics card, intel arc, upscaling, notification"
+msgstr "GPU, Grafikkarte, Intel Arc, Skalierung, Benachrichtigung"
 
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/upgrades/TorrentProposalCard.tsx
@@ -12976,11 +13557,6 @@ msgstr "{label} ausblenden"
 msgid "Hide affected series"
 msgstr "Betroffene Serien ausblenden"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Hide chapters"
-msgstr "Kapitel ausblenden"
-
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #: src/pages/settings/registry.ts
@@ -12988,6 +13564,11 @@ msgstr "Kapitel ausblenden"
 msgid "Hide credit pages"
 msgstr "Credit-Seiten ausblenden"
 
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Hide debug overlay"
+msgstr ""
+
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -13042,6 +13623,7 @@ msgstr "Blendet die Bedienelemente zum Teilen der Instanz aus."
 
 #: src/components/pageconversion/labels.ts
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "High"
 msgstr "Hoch"
@@ -13050,6 +13632,18 @@ msgstr "Hoch"
 #, fuzzy
 msgid "High confidence"
 msgstr "Hohe Zuverlässigkeit"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "High contrast"
+msgstr "Hoher Kontrast"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "high contrast, contrast, increase contrast, low vision, borders"
+msgstr "Hoher Kontrast, Kontrast, Kontrast erhöhen, Sehschwäche, Ränder"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -13633,6 +14227,12 @@ msgstr "Im fortlaufenden Layout geht eine Leiste oben zurück und eine unten vor
 msgid "In Continuous, jumps past the part of the previous chapter that this one repeats."
 msgstr "Im fortlaufenden Layout springt es über den Teil des vorherigen Kapitels, den dieses wiederholt."
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+#, fuzzy
+msgid "In Continuous, screen turns try to keep panels and their dialogue together."
+msgstr "Im fortlaufenden Layout versucht Maki beim Seitenwechsel, Panels und ihre Dialoge zusammenzuhalten."
+
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
 msgid "In Continuous, the top and bottom move a screen."
@@ -13731,6 +14331,11 @@ msgstr "Gib den Unterpfad mit an, falls Suwayomi unter einem läuft."
 #: src/pages/settings/UpscalingSection.tsx
 msgid "Included"
 msgstr "Enthalten"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Included with Maki"
+msgstr "In Maki enthalten"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -13837,6 +14442,19 @@ msgstr "Indigo"
 msgid "Indonesian"
 msgstr "Indonesisch"
 
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgctxt "log level and above"
+msgid "Info"
+msgstr "Info"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgctxt "log level"
+msgid "Information"
+msgstr "Information"
+
 #: src/lib/shortcutLabels.ts
 #, fuzzy
 msgid "Insert"
@@ -13852,11 +14470,21 @@ msgstr "Fügt ein"
 msgid "Install"
 msgstr "Installieren"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Installed"
+msgstr "Installiert"
+
 #. placeholder {0}: origin.version
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Installed from {repositoryName}, version {0}. Saving changes here detaches it, and its updates stop applying."
 msgstr "Aus {repositoryName} installiert, Version {0}. Änderungen hier speichern trennt sie vom Repository, und ihre Updates werden nicht mehr angewendet."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Installed, {size}"
+msgstr "Installiert, {size}"
 
 #. placeholder {0}: entry.installedVersion
 #: src/pages/settings/CustomRepositoriesPanel.tsx
@@ -13891,6 +14519,72 @@ msgstr "Der Instanz-Standard setzt die eigene Wahl jeder Serie zurück."
 #, fuzzy
 msgid "Integrations"
 msgstr "Integrationen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Intel GPU"
+msgstr "Intel-GPU"
+
+#: src/api/inbox.ts
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Intel GPU found for upscaling"
+msgstr "Intel-GPU für die Skalierung gefunden"
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "Intel graphics card"
+msgstr "Intel-Grafikkarte"
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "Intel integrated graphics"
+msgstr "Intel-integrierte Grafik"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Intel's engine. It must be at least 5% faster to be chosen."
+msgstr "Intels Engine. Sie muss mindestens 5 % schneller sein, um gewählt zu werden."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Intel's GPU runtime"
+msgstr "Intels GPU-Laufzeit"
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "Intel's GPU runtime could not be downloaded. Pages run on the CPU."
+msgstr "Intels GPU-Laufzeit konnte nicht heruntergeladen werden. Seiten laufen auf der CPU."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Intel's GPU runtime could not be installed"
+msgstr "Intels GPU-Laufzeit konnte nicht installiert werden"
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "Intel's GPU runtime could not be installed: the config folder needs about 700 MB free. Pages run on the CPU."
+msgstr "Intels GPU-Laufzeit konnte nicht installiert werden: Der Konfigurationsordner braucht etwa 700 MB freien Platz. Seiten laufen auf der CPU."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "Intel's GPU runtime could not be loaded. Pages run on the CPU."
+msgstr "Intels GPU-Laufzeit konnte nicht geladen werden. Seiten laufen auf der CPU."
+
+#: src/pages/settings/UpscalingSectionGpu.ts
+#, fuzzy
+msgid "Intel's GPU runtime could not be unpacked. Pages run on the CPU."
+msgstr "Intels GPU-Laufzeit konnte nicht entpackt werden. Seiten laufen auf der CPU."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Intel's GPU runtime is already installed."
+msgstr "Intels GPU-Laufzeit ist bereits installiert."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Intel's GPU runtime is installed ({size})."
+msgstr "Intels GPU-Laufzeit ist installiert ({size})."
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -13937,6 +14631,11 @@ msgstr "Issuer-URL"
 #, fuzzy
 msgid "It also left your shortlist."
 msgstr "Er ist auch von deiner Merkliste verschwunden."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "It is {ratio} times as fast as ONNX Runtime on this server."
+msgstr "Sie ist auf diesem Server {ratio}-mal so schnell wie ONNX Runtime."
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -14376,6 +15075,18 @@ msgstr "Sprachen für Downloads"
 msgid "Languages to read markers in"
 msgstr "Sprachen für Markierungen"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Larger controls"
+msgstr "Größere Bedienelemente"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "larger controls, bigger buttons, touch targets, tap targets, hit area, motor"
+msgstr "Größere Bedienelemente, größere Schaltflächen, Touch-Ziele, Tippziele, Trefferfläche, Motorik"
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Larger releases become proposals you approve by hand."
@@ -14621,6 +15332,21 @@ msgstr "Bestenliste"
 #, fuzzy
 msgid "Lean"
 msgstr "Tendenz"
+
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "Learning the series' stamp"
+msgstr "Logo der Serie wird gelernt"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Learning the stamp of {workingSeries}"
+msgstr "Logo von {workingSeries} wird gelernt"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are."
+msgstr "Lernt das Logo, das eine Seite auf die Seiten einer Serie stempelt, und entfernt es beim Ausliefern der Seiten und bevor sie skaliert werden. Dateien auf der Festplatte bleiben unverändert."
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -15054,6 +15780,11 @@ msgstr "Listenansicht"
 msgid "Listed"
 msgstr "Aufgelistet"
 
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Live"
+msgstr "Live"
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
@@ -15123,11 +15854,39 @@ msgstr "Sperre ist aus"
 msgid "lockout, failed attempts, session lifetime"
 msgstr "Sperre, fehlgeschlagene Versuche, Sitzungsdauer"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Log level"
+msgstr "Protokollstufe"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Log lines"
+msgstr "Protokollzeilen"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Log source"
+msgstr "Protokollquelle"
+
 #. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "login page, background, covers, mosaic, wallpaper"
 msgstr "anmeldeseite, hintergrund, cover, mosaik, wallpaper"
+
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Logs"
+msgstr "Protokolle"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs"
+msgstr "Protokolle, Protokollanzeige, Protokollstufe, Debug, Fehler, Warnungen, Rotation, Protokolldateien, Zugriffsprotokoll, CrowdSec, fail2ban, Protokolle herunterladen"
 
 #: src/components/discover/DiscoverCatalogueWays.tsx
 #, fuzzy
@@ -15143,6 +15902,11 @@ msgstr "Lange Phasen füllen mehrere Tage in einem Block."
 #, fuzzy
 msgid "Long strip"
 msgstr "Langstreifen"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#, fuzzy
+msgid "Longer"
+msgstr "Länger"
 
 #: src/pages/stats/sections/RhythmSection.tsx
 #, fuzzy
@@ -15280,6 +16044,11 @@ msgstr "Administrator mit niedrigster Nummer"
 msgid "LTR"
 msgstr "LTR"
 
+#: src/components/ScanlationGroupsModal.tsx
+#, fuzzy
+msgid "Machine translation"
+msgstr "Maschinelle Übersetzung"
+
 #: src/App.tsx
 #, fuzzy
 msgid "Main"
@@ -15298,6 +16067,11 @@ msgstr "Hauptkapitel ({visibleMainCount})"
 #, fuzzy
 msgid "main (no specials)"
 msgstr "main (keine Specials)"
+
+#: src/components/ScanlationGroupsModal.tsx
+#, fuzzy
+msgid "Main group"
+msgstr "Hauptgruppe"
 
 #. Monitor mode that skips specials
 #: src/components/series/SeriesActionsMenu.tsx
@@ -15356,17 +16130,25 @@ msgstr "Maki {version}"
 msgid "Maki 2x"
 msgstr "Maki 2x"
 
-#: src/pages/reader/enhanceMethods.ts
-#: src/pages/settings/registry.ts
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
-msgid "Maki 2x HQ"
-msgstr "Maki 2x HQ"
+msgid "Maki 2x is the best fit for a CPU. Real-ESRGAN looks better and takes about three times as long."
+msgstr "Maki 2x passt am besten zu einer CPU. Real-ESRGAN sieht besser aus und braucht etwa dreimal so lange."
 
-#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
-#: src/pages/settings/registry.ts
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
-msgid "maki 2x hq, high quality, upscaling model, sharper, real-esrgan"
-msgstr "maki 2x hq, hohe Qualität, Hochskalierungsmodell, schärfer, real-esrgan"
+msgid "Maki 2x is the best fit for integrated graphics. Real-ESRGAN looks better and is slower."
+msgstr "Maki 2x passt am besten zu integrierter Grafik. Real-ESRGAN sieht besser aus und ist langsamer."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki 2x on the sample page."
+msgstr "Maki 2x auf der Beispielseite."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki 2x takes about {seconds} s a page."
+msgstr "Maki 2x braucht etwa {seconds} s pro Seite."
 
 #: src/components/pageconversion/ComparePicker.tsx
 #, fuzzy
@@ -15440,6 +16222,31 @@ msgstr "Maki lädt das Bild selbst herunter, nur von einer öffentlichen Adresse
 msgid "Maki downloads updates in the background and installs them when you restart it."
 msgstr "Maki lädt Updates im Hintergrund herunter und installiert sie, wenn du es neu startest."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki finishes measuring when the server is idle and switches engines if OpenVINO is faster."
+msgstr "Maki beendet die Messung, wenn der Server untätig ist, und wechselt die Engine, falls OpenVINO schneller ist."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki finishes measuring when the server is idle."
+msgstr "Maki beendet die Messung, wenn der Server untätig ist."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki finishes testing {gpuName} in the background and switches to it then."
+msgstr "Maki beendet den Test von {gpuName} im Hintergrund und wechselt dann dorthin."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki finishes testing it in the background and switches to it then."
+msgstr "Maki beendet den Test im Hintergrund und wechselt dann dorthin."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki found an Intel GPU but cannot open it. Pass /dev/dri into the container."
+msgstr "Maki hat eine Intel-GPU gefunden, kann sie aber nicht öffnen. Gib /dev/dri an den Container weiter."
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Maki found no {kindName} pages in the files this row converts. Pick a page from your library to see the target on."
@@ -15512,10 +16319,35 @@ msgstr "Maki prüft die Quellen nicht mehr auf neue Kapitel und verschiebt die S
 msgid "Maki stops reading {name}. Export it first if you may want it back."
 msgstr "Maki liest {name} nicht mehr. Exportiere sie zuerst, falls du sie zurückhaben möchtest."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki uses ONNX Runtime"
+msgstr "Maki nutzt ONNX Runtime"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki uses ONNX Runtime for now"
+msgstr "Maki nutzt vorerst ONNX Runtime"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Maki uses OpenVINO"
+msgstr "Maki nutzt OpenVINO"
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Maki won't find series on this site by itself. You'll link each series by pasting its address on the series page."
 msgstr "Maki findet auf dieser Seite nicht selbst Serien. Du verknüpfst jede Serie, indem du ihre Adresse auf der Serienseite einfügst."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "MAKI_UPSCALE_ENGINE is set to onnxruntime, which keeps pages off the GPU."
+msgstr "MAKI_UPSCALE_ENGINE ist auf onnxruntime gesetzt, damit Seiten nicht auf die GPU gehen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "MAKI_UPSCALE_GPU is set to 0."
+msgstr "MAKI_UPSCALE_GPU ist auf 0 gesetzt."
 
 #: src/pages/reader/enhanceMethods.ts
 #, fuzzy
@@ -15762,6 +16594,7 @@ msgstr "Meisterwerk"
 #: src/components/import/MihonReview.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/ImportPage.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Match"
 msgstr "Zuordnen"
@@ -15781,6 +16614,8 @@ msgstr "Trefferart für {label}"
 msgid "Match Suwayomi's own auth mode setting."
 msgstr "Muss zu Suwayomis eigener Einstellung für den Anmeldemodus passen."
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/PreferenceCards.tsx
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Match system"
@@ -15862,6 +16697,24 @@ msgstr "Erwachsen"
 msgid "Max"
 msgstr "Max."
 
+#: src/components/settings/ReadingProfilesSection.tsx
+#: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Max page width"
+msgstr "Maximale Seitenbreite"
+
+#. placeholder {0}: prefs.maxWidth
+#: src/pages/reader/ReaderSettings.tsx
+#, fuzzy
+msgid "Max page width ({0} px)"
+msgstr "Maximale Seitenbreite ({0} px)"
+
+#: src/pages/reader/ReaderSettings.tsx
+#, fuzzy
+msgid "Max page width (no limit)"
+msgstr "Maximale Seitenbreite (kein Limit)"
+
 #: src/components/ImportListsSection.tsx
 #, fuzzy
 msgid "Max per run"
@@ -15888,14 +16741,26 @@ msgid "Maximum score loss for a higher tier"
 msgstr "Maximaler Punkteverlust bei einer höheren Stufe"
 
 #: src/components/SourceMappingsSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Measure"
 msgstr "Messen"
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Measure again"
+msgstr "Erneut messen"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Measure sources when a series is added"
 msgstr "Quellen messen, wenn eine Serie hinzugefügt wird"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Measured"
+msgstr "Gemessen"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -15912,10 +16777,44 @@ msgstr "Gemessene Qualität"
 msgid "Measuring {done}/{planned}"
 msgstr "Messe {done}/{planned}"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+msgid "Measuring could not start"
+msgstr ""
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Measuring failed"
+msgstr "Messung fehlgeschlagen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Measuring pending"
+msgstr "Messung steht aus"
+
 #: src/components/SourceMeasurePanel.tsx
 #, fuzzy
 msgid "Measuring progress"
 msgstr "Fortschritt wird gemessen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Measuring starts again when the server has been quiet for 30 seconds. You can also continue now: Maki uses ONNX Runtime and finishes measuring later."
+msgstr "Die Messung startet neu, wenn der Server 30 Sekunden lang ruhig war. Du kannst auch jetzt fortfahren: Maki nutzt ONNX Runtime und beendet die Messung später."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Measuring this server"
+msgstr "Dieser Server wird gemessen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Measuring took too long. You can try again or continue with ONNX Runtime."
+msgstr "Die Messung hat zu lange gedauert. Du kannst es erneut versuchen oder mit ONNX Runtime fortfahren."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Measuring which engine is faster on this server."
+msgstr "Es wird gemessen, welche Engine auf diesem Server schneller ist."
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -16092,6 +16991,11 @@ msgstr "Mindestbytes pro Seite"
 msgid "Minimum chapters"
 msgstr "Minimale Kapitelanzahl"
 
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Minimum level"
+msgstr "Mindeststufe"
+
 #: src/api/upgrades.ts
 #, fuzzy
 msgid "Minimum pages"
@@ -16177,6 +17081,11 @@ msgstr "Fortschritt des Modell-Downloads"
 #, fuzzy
 msgid "Model switch: {modelSwitchError}"
 msgstr "Modellwechsel: {modelSwitchError}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Models"
+msgstr "Modelle"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -16412,12 +17321,28 @@ msgstr "Bewegung"
 msgid "Move"
 msgstr "Verschieben"
 
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Move {itemName} down in the queue"
+msgstr "{itemName} in der Warteschlange nach unten verschieben"
+
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Move {itemName} to the top of the queue"
+msgstr "{itemName} an den Anfang der Warteschlange verschieben"
+
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Move {itemName} up in the queue"
+msgstr "{itemName} in der Warteschlange nach oben verschieben"
+
 #: src/components/layout/LayoutEditSurface.tsx
 #, fuzzy
 msgid "Move {label}"
 msgstr "{label} verschieben"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -16425,6 +17350,7 @@ msgid "Move {label} down"
 msgstr "{label} nach unten verschieben"
 
 #: src/components/PriorityList.tsx
+#: src/components/SourceMappingsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -16452,16 +17378,10 @@ msgid "Move {tierLabel} up"
 msgstr "{tierLabel} nach oben verschieben"
 
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move down"
 msgstr "Nach unten verschieben"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move down in queue"
-msgstr "In der Warteschlange nach unten verschieben"
 
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -16482,6 +17402,16 @@ msgstr "Regel {number} nach unten verschieben"
 #, fuzzy
 msgid "Move rule {number} up"
 msgstr "Regel {number} nach oben verschieben"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
+msgid "Move rule {position} down"
+msgstr "Regel {position} nach unten verschieben"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
+msgid "Move rule {position} up"
+msgstr "Regel {position} nach oben verschieben"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -16509,27 +17439,26 @@ msgstr "In einen anderen Stammordner verschieben"
 msgid "Move to top"
 msgstr "An den Anfang verschieben"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move to top of queue"
-msgstr "An den Anfang der Warteschlange verschieben"
-
 #: src/components/layout/SectionSettings.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "Move up"
 msgstr "Nach oben verschieben"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Move up in queue"
-msgstr "In der Warteschlange nach oben verschieben"
-
 #: src/components/import/ManualImport.tsx
 #, fuzzy
 msgid "Moved files leave the source folder. Archives that have to be converted are built in the series folder and their originals stay where they are."
 msgstr "Verschobene Dateien verlassen den Quellordner. Archive, die konvertiert werden müssen, werden im Serienordner erstellt, und ihre Originale bleiben, wo sie sind."
+
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Moved to position {position} of {total}"
+msgstr "Auf Position {position} von {total} verschoben"
+
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Moved to the top of the queue"
+msgstr "An den Anfang der Warteschlange verschoben"
 
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -16713,6 +17642,11 @@ msgstr "Braucht FlareSolverr"
 #, fuzzy
 msgid "Needs HTTPS or localhost."
 msgstr "Braucht HTTPS oder localhost."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Needs Intel's GPU runtime: about a 110 MB download from Intel's releases on GitHub, 430 MB on disk."
+msgstr "Braucht Intels GPU-Laufzeit: etwa 110 MB Download aus Intels Releases auf GitHub, 430 MB auf der Festplatte."
 
 #: src/pages/HomePage.tsx
 #, fuzzy
@@ -17011,6 +17945,7 @@ msgstr "neue Version, auf Updates prüfen, Release, GitHub"
 
 #: src/api/customRails.ts
 #: src/api/hooks.ts
+#: src/components/settings/LogViewerModal.tsx
 #, fuzzy
 msgid "Newest"
 msgstr "Neueste"
@@ -17029,6 +17964,11 @@ msgstr "Neuestes Release zuerst"
 #, fuzzy
 msgid "Newly enabled sources join at the bottom."
 msgstr "Neu aktivierte Quellen werden am Ende eingefügt."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Next"
+msgstr "Weiter"
 
 #: src/pages/ScrobblePage.tsx
 #, fuzzy
@@ -17358,6 +18298,7 @@ msgstr "Hier gibt es keine Ordner."
 msgid "No goals set yet."
 msgstr "Noch keine Ziele festgelegt."
 
+#: src/components/ScanlationGroupsModal.tsx
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "No group"
@@ -17408,6 +18349,11 @@ msgstr "Kein Indexer eingerichtet"
 msgid "No indexers configured in {backendName}."
 msgstr "In {backendName} sind keine Indexer eingerichtet."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "No Intel GPU was found. If this server has one, pass /dev/dri into the container and check again."
+msgstr "Keine Intel-GPU gefunden. Falls dieser Server eine hat, gib /dev/dri an den Container weiter und prüfe erneut."
+
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #: src/pages/reader/ShortcutSheet.tsx
 #, fuzzy
@@ -17439,6 +18385,11 @@ msgstr "Kein Limit"
 msgid "No linked source can supply a cover."
 msgstr "Keine verknüpfte Quelle kann ein Cover liefern."
 
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "No log lines match"
+msgstr "Keine Protokollzeilen gefunden"
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "no longer in Suwayomi"
@@ -17469,6 +18420,7 @@ msgstr "Mit dieser Anmeldung ist kein Maki-Konto verknüpft"
 msgid "No manga match"
 msgstr "Keine Manga-Übereinstimmung"
 
+#: src/components/settings/LogViewerModal.tsx
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "No match"
@@ -17894,6 +18846,11 @@ msgstr "Kein Band"
 msgid "No volume or chapter range in the title"
 msgstr "Kein Band- oder Kapitelbereich im Titel"
 
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "No watermark found yet."
+msgstr "Noch kein Wasserzeichen gefunden."
+
 #: src/pages/CreatorPage.tsx
 #, fuzzy
 msgid "Nobody by that name is credited in the local MangaBaka database."
@@ -18004,6 +18961,11 @@ msgstr "nicht {names}"
 msgid "Not a valid creator name"
 msgstr "Kein gültiger Name eines Mitwirkenden"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Not accessible"
+msgstr "Nicht zugänglich"
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "not an image"
@@ -18025,6 +18987,7 @@ msgid "Not analyzed"
 msgstr "Nicht analysiert"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Not available"
 msgstr "Nicht verfügbar"
@@ -18140,6 +19103,7 @@ msgid "Not for me"
 msgstr "Nichts für mich"
 
 #: src/components/import/MihonReview.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Not found"
 msgstr "Nicht gefunden"
@@ -18206,6 +19170,16 @@ msgstr "Nicht aufgeführt:"
 #, fuzzy
 msgid "Not matched or ignored"
 msgstr "Nicht zugeordnet oder ignoriert"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Not measured on this server yet. {name} is available and setup can test it."
+msgstr "Auf diesem Server noch nicht gemessen. {name} ist verfügbar, und die Einrichtung kann es testen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Not measured on this server yet. Setup checks whether another engine is faster here."
+msgstr "Auf diesem Server noch nicht gemessen. Die Einrichtung prüft, ob hier eine andere Engine schneller ist."
 
 #: src/api/upgrades.ts
 #: src/components/pageconversion/ComparePicker.tsx
@@ -18452,6 +19426,11 @@ msgctxt "series"
 msgid "Nothing archived"
 msgstr "Nichts archiviert"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Nothing changes until the last step."
+msgstr "Bis zum letzten Schritt ändert sich nichts."
+
 #: src/components/CatalogueBrowser.tsx
 #, fuzzy
 msgid "Nothing close enough. Try describing it differently, or use fewer words."
@@ -18579,6 +19558,11 @@ msgstr "Auf diesem Gerät ist noch nichts gespeichert. Sobald du wieder online b
 msgid "Nothing is sent to it any more. This can't be undone."
 msgstr "Es wird nichts mehr dorthin gesendet. Das lässt sich nicht rückgängig machen."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Nothing is upscaled until a reader turns Enhance on."
+msgstr "Nichts wird skaliert, bis ein Leser Verbessern einschaltet."
+
 #: src/components/series/ChapterCountsInfo.tsx
 #, fuzzy
 msgid "Nothing is wanted, so Downloads counts against every listed chapter."
@@ -18699,6 +19683,16 @@ msgstr "Nichts zum Herunterladen"
 #, fuzzy
 msgid "Nothing to download in {name}"
 msgstr "Nichts zum Herunterladen in {name}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Nothing to download."
+msgstr "Nichts zum Herunterladen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Nothing to download. Maki times two engines, ONNX Runtime and OpenVINO, and keeps the faster one."
+msgstr "Nichts zum Herunterladen. Maki misst zwei Engines, ONNX Runtime und OpenVINO, und behält die schnellere."
 
 #: src/components/ImportReviewModal.tsx
 #: src/components/RatingImportModal.tsx
@@ -18822,6 +19816,12 @@ msgstr "Benachrichtigungsereignisse"
 #, fuzzy
 msgid "Notification settings"
 msgstr "Benachrichtigungseinstellungen"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Notification timing"
+msgstr "Anzeigedauer der Benachrichtigungen"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -18975,6 +19975,7 @@ msgstr "der Lesezeit"
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -19047,6 +20048,11 @@ msgstr "oidc, openid connect, sso, authelia, authentik, keycloak, issuer, client
 msgid "OK"
 msgstr "OK"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Older files are deleted."
+msgstr "Ältere Dateien werden gelöscht."
+
 #: src/pages/NotificationsPage.tsx
 #, fuzzy
 msgid "Older ones may match. Load more to look further back."
@@ -19083,6 +20089,7 @@ msgstr "OLED-Schwarz"
 #: src/pages/discover/AnimeSignalsSection.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "On"
@@ -19154,6 +20161,11 @@ msgstr "Auf diesem Gerät"
 msgid "On this device, even when Maki is closed."
 msgstr "Auf diesem Gerät, auch wenn Maki geschlossen ist."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "On Unraid, install the Intel GPU TOP plugin first."
+msgstr "Installiere unter Unraid zuerst das Plugin Intel GPU TOP."
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "On your shelf, not used for ranking"
@@ -19163,6 +20175,11 @@ msgstr "In deinem Regal, wird nicht fürs Ranking verwendet"
 #, fuzzy
 msgid "On your shortlist"
 msgstr "Auf deiner Merkliste"
+
+#: src/api/inbox.ts
+#, fuzzy
+msgid "Once for each Intel GPU that server upscaling's setup did not use."
+msgstr "Einmal für jede Intel-GPU, die die Einrichtung der Skalierung auf dem Server nicht verwendet hat."
 
 #: src/components/settings/RatingsSection.tsx
 #, fuzzy
@@ -19346,6 +20363,11 @@ msgstr "Schalte das nur ein, wenn Maki hinter TLS läuft."
 msgid "Only where it is central"
 msgstr "Nur wenn es zentral ist"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Only where the container may use every core."
+msgstr "Nur wenn der Container alle Kerne nutzen darf."
+
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
 msgid "Only while you're partway through the series and haven't marked it finished."
@@ -19360,6 +20382,16 @@ msgstr "Nur du"
 #, fuzzy
 msgid "Only you can see this"
 msgstr "Nur du siehst das"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "ONNX Runtime could not be timed on this server. You can try again or continue with ONNX Runtime."
+msgstr "ONNX Runtime konnte auf diesem Server nicht gemessen werden. Du kannst es erneut versuchen oder mit ONNX Runtime fortfahren."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "ONNX Runtime for now"
+msgstr "Vorerst ONNX Runtime"
 
 #: src/pages/settings/ReadingCards.tsx
 #: src/pages/settings/registry.ts
@@ -19440,6 +20472,11 @@ msgstr "Gesundheit öffnen"
 #, fuzzy
 msgid "Open library"
 msgstr "Bibliothek öffnen"
+
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Open log viewer"
+msgstr "Protokollanzeige öffnen"
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -19545,6 +20582,27 @@ msgstr "Öffnet standardmäßig"
 msgid "Opens in every reader Maki works with."
 msgstr "Öffnet sich in jedem Reader, mit dem Maki arbeitet."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "OpenVINO failed its test on this server."
+msgstr "OpenVINO hat seinen Test auf diesem Server nicht bestanden."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "OpenVINO measured {ratio} times as fast as ONNX Runtime on this server."
+msgstr "OpenVINO war auf diesem Server {ratio}-mal so schnell wie ONNX Runtime."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "OpenVINO was not faster on this server."
+msgstr "OpenVINO war auf diesem Server nicht schneller."
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "openvino, onnx runtime, cpu engine, upscaling speed, calibration"
+msgstr "OpenVINO, ONNX Runtime, CPU-Engine, Skalierungsgeschwindigkeit, Kalibrierung"
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Operation"
@@ -19590,6 +20648,11 @@ msgstr "Oder andere Bedingungen treffen"
 #, fuzzy
 msgid "or paste an id or link"
 msgstr "oder eine ID bzw. einen Link einfügen"
+
+#: src/components/SourceMappingsSection.tsx
+#, fuzzy
+msgid "Order"
+msgstr "Reihenfolge"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -19865,6 +20928,18 @@ msgstr "Seitenübergänge"
 msgid "Page Up"
 msgstr "Bild auf"
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "page up, page down, screen turns, panels, gutters"
+msgstr "Seite vor, Seite zurück, Seitenwechsel, Panels, Zwischenräume"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "page width, strip width, column width, webtoon width, fit width, narrow"
+msgstr "Seitenbreite, Streifenbreite, Spaltenbreite, Webtoon-Breite, Breite anpassen, schmal"
+
 #: src/components/discover/SeriesPreviewReader.tsx
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -19917,6 +20992,11 @@ msgstr "Gleichzeitig dekodierte Seiten"
 #, fuzzy
 msgid "Pages matched"
 msgstr "Seiten zugeordnet"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Pages run on the CPU for now"
+msgstr "Seiten laufen vorerst auf der CPU"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -19972,6 +21052,11 @@ msgstr "Analysiert"
 #, fuzzy
 msgid "Partial"
 msgstr "Teilweise"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Passed"
+msgstr "Bestanden"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -20068,6 +21153,7 @@ msgid "Path mapping, Maki side"
 msgstr "Pfadzuordnung, Maki-Seite"
 
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -20080,8 +21166,12 @@ msgstr "Pausieren"
 msgid "Pause downloads"
 msgstr "Downloads pausieren"
 
-#: src/components/series/SeriesQueuePause.tsx
 #: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Pause downloads for {seriesTitle}"
+msgstr "Downloads für {seriesTitle} pausieren"
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Pause downloads for this series"
 msgstr "Downloads für diese Serie pausieren"
@@ -20110,6 +21200,7 @@ msgstr "Diese Serie pausieren"
 #: src/pages/ActivityPage.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/IntegrationCards.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Paused"
 msgstr "Pausiert"
@@ -20123,6 +21214,11 @@ msgstr "Pausiert, weil die Seitenkonvertierung ausgeschaltet wurde."
 #, fuzzy
 msgid "Paused because the settings changed. Restart the pass to use them."
 msgstr "Pausiert, weil sich die Einstellungen geändert haben. Starte den Durchlauf neu, um sie zu verwenden."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Paused while someone is reading"
+msgstr "Pausiert, während jemand liest"
 
 #: src/pages/settings/PageConversionSection.tsx
 #, fuzzy
@@ -20472,6 +21568,11 @@ msgstr "Präferenzen"
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
+msgid "Preferred"
+msgstr "Bevorzugt"
+
+#: src/components/ScanlationGroupsModal.tsx
+#, fuzzy
 msgid "Preferred groups"
 msgstr "Bevorzugte Gruppen"
 
@@ -20606,16 +21707,10 @@ msgid "Prime time"
 msgstr "Beste Lesezeit"
 
 #: src/components/NotificationsSection.tsx
-#: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Priority"
 msgstr "Priorität"
-
-#: src/components/SourceMappingsSection.tsx
-#, fuzzy
-msgid "Priority for {sourceName}"
-msgstr "Priorität für {sourceName}"
 
 #: src/components/notes/NoteComposer.tsx
 #: src/components/notes/NoteThread.tsx
@@ -20623,11 +21718,6 @@ msgstr "Priorität für {sourceName}"
 #, fuzzy
 msgid "Private"
 msgstr "Privat"
-
-#: src/pages/settings/UpscalingSection.tsx
-#, fuzzy
-msgid "Processing"
-msgstr "Verarbeitung"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20842,6 +21932,7 @@ msgstr "Stellt diese Quellen in dieser Reihenfolge an den Anfang der globalen Pr
 #: src/components/SeriesFilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Quality"
 msgstr "Qualität"
@@ -20882,6 +21973,11 @@ msgstr "Qualitätsprofil: Instanzstandard"
 #, fuzzy
 msgid "Quality profiles"
 msgstr "Qualitätsprofile"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Quality: {word}"
+msgstr "Qualität: {word}"
 
 #: src/pages/discover/taste/TasteDrift.tsx
 #, fuzzy
@@ -21257,6 +22353,11 @@ msgstr "Backup lesen"
 msgid "Read ch. {resumeAt}"
 msgstr "Kap. {resumeAt} lesen"
 
+#: src/pages/settings/DownloadCards.tsx
+#, fuzzy
+msgid "Read chapters"
+msgstr "Gelesene Kapitel"
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Read every page: nothing is wrong with this file after all."
@@ -21342,6 +22443,11 @@ msgstr "Du liest mehr, als du besitzt"
 msgid "Read next chapter"
 msgstr "Nächstes Kapitel lesen"
 
+#: src/components/home/RecentlyAddedRail.tsx
+#, fuzzy
+msgid "Read next chapter: {seriesTitle}"
+msgstr "Nächstes Kapitel lesen: {seriesTitle}"
+
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
 msgid "Read now"
@@ -21396,6 +22502,24 @@ msgstr "Heute lesen, damit der Streak weiterläuft"
 #, fuzzy
 msgid "Read within (days)"
 msgstr "Gelesen innerhalb (Tage)"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "read, unread, finished, skip read chapters, upgrade only unread"
+msgstr "gelesen, ungelesen, beendet, gelesene Kapitel überspringen, nur ungelesene aktualisieren"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Readable font"
+msgstr "Lesbare Schrift"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "readable font, dyslexia, legible, atkinson hyperlegible, typeface, font"
+msgstr "lesbare Schrift, Legasthenie, lesbar, Atkinson Hyperlegible, Schriftart, Schrift"
 
 #: src/lib/documentTitle.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -21627,6 +22751,11 @@ msgstr "Bereit zum Import"
 msgid "Ready to read"
 msgstr "Bereit zum Lesen"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Ready to turn on"
+msgstr "Bereit zum Einschalten"
+
 #: src/pages/reader/enhanceMethods.ts
 #, fuzzy
 msgid "Real-ESRGAN"
@@ -21782,6 +22911,7 @@ msgstr "Empfehlungen, die du angenommen hast"
 #: src/components/pageconversion/TargetSheet.tsx
 #: src/pages/DiscoverPage.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Recommended"
 msgstr "Empfohlen"
@@ -21854,8 +22984,32 @@ msgstr "Papierkorb"
 msgid "recycle bin, trash, deleted files, restore, undelete, empty bin, retention"
 msgstr "Papierkorb, Mülleimer, gelöschte Dateien, wiederherstellen, rückgängig, Papierkorb leeren, Aufbewahrung"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#, fuzzy
+msgid "Red-green"
+msgstr "Rot-Grün"
+
+#: src/pages/settings/PreferenceCards.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Reduce motion"
+msgstr "Bewegung reduzieren"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "reduce motion, reduced motion, animation, vestibular, motion sickness, still"
+msgstr "Bewegung reduzieren, reduzierte Bewegung, Animation, Vestibular, Bewegungskrankheit, ruhig"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Reduce transparency"
+msgstr "Transparenz verringern"
+
 #: src/components/SeriesFilesSection.tsx
 #: src/pages/DiscoverPage.tsx
+#: src/pages/HealthPage.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
 msgid "Refresh"
@@ -21956,6 +23110,11 @@ msgstr "bleibt so, wie es ist"
 #, fuzzy
 msgid "Reject"
 msgstr "Ablehnen"
+
+#: src/pages/RequestsPage.tsx
+#, fuzzy
+msgid "Reject {title}"
+msgstr "{title} ablehnen"
 
 #: src/pages/RequestsPage.tsx
 #, fuzzy
@@ -22141,6 +23300,7 @@ msgstr "Entfernung ausstehend"
 #: src/pages/ActivityPage.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/settings/CustomRepositoriesPanel.tsx
+#: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Remove"
 msgstr "Entfernen"
@@ -22150,6 +23310,11 @@ msgstr "Entfernen"
 #, fuzzy
 msgid "Remove {0}?"
 msgstr "{0} entfernen?"
+
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Remove {itemName} from the queue"
+msgstr "{itemName} aus der Warteschlange entfernen"
 
 #: src/components/settings/KeyboardShortcutsSection.tsx
 #, fuzzy
@@ -22201,6 +23366,11 @@ msgstr "{text} entfernen"
 #, fuzzy
 msgid "Remove {title} from your shortlist"
 msgstr "{title} von deiner Merkliste entfernen"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Remove aggregator watermarks"
+msgstr "Wasserzeichen von Aggregatoren entfernen"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -22291,11 +23461,6 @@ msgstr "Aus „Weiterlesen“ entfernen"
 msgid "Remove from library"
 msgstr "Aus Bibliothek entfernen"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Remove from queue"
-msgstr "Aus Warteschlange entfernen"
-
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -22317,6 +23482,11 @@ msgstr "Ziel entfernen"
 msgid "Remove mapping"
 msgstr "Zuordnung entfernen"
 
+#: src/components/SourceMappingsSection.tsx
+#, fuzzy
+msgid "Remove mapping for {sourceName}"
+msgstr "Zuordnung für {sourceName} entfernen"
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "Remove name"
@@ -22326,11 +23496,6 @@ msgstr "Namen entfernen"
 #, fuzzy
 msgid "Remove offline copies"
 msgstr "Offline-Kopien entfernen"
-
-#: src/pages/RequestsPage.tsx
-#, fuzzy
-msgid "Remove request"
-msgstr "Anfrage entfernen"
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/LibraryCards.tsx
@@ -22716,6 +23881,11 @@ msgstr "Kapitel anfordern"
 msgid "Request chapters of {seriesTitle}"
 msgstr "Kapitel von {seriesTitle} anfordern"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Request logging"
+msgstr "Anfrageprotokollierung"
+
 #: src/pages/RequestsPage.tsx
 #, fuzzy
 msgid "Request rejected"
@@ -22925,6 +24095,11 @@ msgstr "Auflösung {resolution}, Komprimierung {compression} unter dem Profil di
 msgid "Resolution {resolution}, compression {compression}, formats {formats}."
 msgstr "Auflösung {resolution}, Komprimierung {compression}, Formate {formats}."
 
+#: src/components/SourceCompareModal.tsx
+#, fuzzy
+msgid "Resolution is scored at about {from}px, the width the pages were enlarged from."
+msgstr "Die Auflösung wird mit etwa {from} px bewertet, der Breite, aus der die Seiten vergrößert wurden."
+
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
 msgid "Resolution weight"
@@ -22950,6 +24125,11 @@ msgstr "Mit ID aufgelöst. Hohe Genauigkeit"
 #, fuzzy
 msgid "Restart"
 msgstr "Neu starten"
+
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Restart Maki to apply the access log change."
+msgstr "Starte Maki neu, damit die Änderung am Zugriffsprotokoll wirkt."
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -22982,6 +24162,11 @@ msgstr "Wiederherstellen"
 msgid "Restore {displayTitle}"
 msgstr "{displayTitle} wiederherstellen"
 
+#: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
+msgid "Restore {fileName}"
+msgstr "{fileName} wiederherstellen"
+
 #: src/components/discover/DiscoverHero.tsx
 #: src/components/import/ImportPlanModal.tsx
 #: src/pages/ImportPage.tsx
@@ -22999,6 +24184,11 @@ msgstr "Wiederherstellen und neu starten"
 #, fuzzy
 msgid "Restore all"
 msgstr "Alle wiederherstellen"
+
+#: src/components/settings/RecycleBinModal.tsx
+#, fuzzy
+msgid "Restore all of {seriesTitle}"
+msgstr "Alles von {seriesTitle} wiederherstellen"
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -23118,6 +24308,7 @@ msgstr "Ergebnis"
 #: src/components/home/NextUpList.tsx
 #: src/components/home/ReadingRail.tsx
 #: src/components/QueuePause.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
@@ -23141,8 +24332,12 @@ msgstr "Fortsetzen um"
 msgid "Resume downloads"
 msgstr "Downloads fortsetzen"
 
-#: src/components/series/SeriesQueuePause.tsx
 #: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Resume downloads for {seriesTitle}"
+msgstr "Downloads für {seriesTitle} fortsetzen"
+
+#: src/components/series/SeriesQueuePause.tsx
 #, fuzzy
 msgid "Resume downloads for this series"
 msgstr "Downloads für diese Serie fortsetzen"
@@ -23206,15 +24401,15 @@ msgstr "Wiederholungen"
 msgid "Retry"
 msgstr "Wiederholen"
 
+#: src/pages/ActivityPage.tsx
+#, fuzzy
+msgid "Retry {itemName}"
+msgstr "{itemName} erneut versuchen"
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Retry attempts for a failed download"
 msgstr "Wiederholungsversuche für einen fehlgeschlagenen Download"
-
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Retry download"
-msgstr "Download wiederholen"
 
 #: src/components/QueueActions.tsx
 #, fuzzy
@@ -23489,10 +24684,20 @@ msgstr "RTL"
 msgid "Rule {number}"
 msgstr "Regel {number}"
 
+#: src/components/pageconversion/PlanTable.tsx
+#, fuzzy
+msgid "Rule {number} moved to position {position} of {total}"
+msgstr "Regel {number} auf Position {position} von {total} verschoben"
+
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule {position}"
 msgstr "Regel {position}"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
+msgid "Rule {position} is on"
+msgstr "Regel {position} ist aktiv"
 
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -23505,10 +24710,14 @@ msgid "Rule editor view"
 msgstr "Ansicht des Regeleditors"
 
 #: src/components/settings/AutoTagRulesModal.tsx
-#: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
 msgid "Rule is on"
 msgstr "Regel ist aktiv"
+
+#: src/components/settings/RootFolderRulesModal.tsx
+#, fuzzy
+msgid "Rule moved to position {position} of {total}"
+msgstr "Regel auf Position {position} von {total} verschoben"
 
 #: src/components/CatalogueRules.tsx
 #, fuzzy
@@ -23532,6 +24741,23 @@ msgstr "Regeln werden von oben geprüft, und die erste Regel, auf die eine Datei
 #, fuzzy
 msgid "Run now"
 msgstr "Jetzt ausführen"
+
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "Run now: {label}"
+msgstr "Jetzt ausführen: {label}"
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Run setup"
+msgstr "Einrichtung starten"
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Run setup again"
+msgstr "Einrichtung erneut starten"
 
 #: src/pages/SettingsPage.tsx
 #, fuzzy
@@ -23558,6 +24784,37 @@ msgstr "Verspätet"
 #, fuzzy
 msgid "Running now"
 msgstr "Läuft gerade"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Runs in a separate process, so a driver crash cannot stop Maki."
+msgstr "Läuft in einem eigenen Prozess, daher kann ein Treiberabsturz Maki nicht stoppen."
+
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Runs on"
+msgstr "Läuft auf"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Runs on {name}"
+msgstr "Läuft auf {name}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Runs on the CPU until {name} is tested"
+msgstr "Läuft auf der CPU, bis {name} getestet ist"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Runs on the CPU with ONNX Runtime"
+msgstr "Läuft auf der CPU mit ONNX Runtime"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Runs on the CPU with OpenVINO"
+msgstr "Läuft auf der CPU mit OpenVINO"
 
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -23667,6 +24924,7 @@ msgstr "Prüft ein paar Seiten aus jeder verknüpften Quelle."
 #: src/pages/settings/CustomSourceWizard.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/SettingsSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Speichern"
@@ -23770,6 +25028,11 @@ msgstr "Regel speichern"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
+msgid "Save the card to apply your changes."
+msgstr "Speichere die Karte, damit deine Änderungen wirksam werden."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
 msgid "Save the card to apply your picks."
 msgstr "Speichere die Karte, um deine Auswahl anzuwenden."
 
@@ -23782,6 +25045,11 @@ msgstr "Diese Filter speichern…"
 #, fuzzy
 msgid "Save this filter"
 msgstr "Diesen Filter speichern"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Save this setup?"
+msgstr "Diese Einrichtung speichern?"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -23813,12 +25081,14 @@ msgstr "Deine Wiederherstellungscodes speichern"
 #: src/pages/settings/DropFolderSection.tsx
 #: src/pages/settings/IntegrationCards.tsx
 #: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/LogsSection.tsx
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Saved"
 msgstr "Gespeichert"
@@ -23860,6 +25130,11 @@ msgstr "Gespeicherte Kapitel, die Seitenkopien für das Offline-Stöbern und die
 msgid "Saved filters"
 msgstr "Gespeicherte Filter"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Saved in <0>{logDir}</0>"
+msgstr "Gespeichert in <0>{logDir}</0>"
+
 #: src/components/rails/CustomRailEditor.tsx
 #, fuzzy
 msgid "Saved Library filter"
@@ -23880,6 +25155,7 @@ msgid "Saved on this device for offline reading"
 msgstr "Auf diesem Gerät für das Offline-Lesen gespeichert"
 
 #: src/components/SetupWizard.tsx
+#: src/pages/settings/AccessibilitySection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Saved on this device only."
@@ -24240,6 +25516,7 @@ msgstr "Webtoon-Kapitel scrollen"
 #: src/components/ImportListsSection.tsx
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/ReleaseSearchModal.tsx
+#: src/components/settings/LogViewerModal.tsx
 #: src/pages/settings/CustomSourceReport.tsx
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -24331,6 +25608,11 @@ msgstr "Genres, Tags oder Gruppen wie Charaktereigenschaften durchsuchen"
 #, fuzzy
 msgid "Search limits"
 msgstr "Suchlimits"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Search logs"
+msgstr "Protokolle durchsuchen"
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -24479,6 +25761,11 @@ msgstr "Gesucht nach {triedList}. Versuche eine kürzere oder andere Suchanfrage
 #, fuzzy
 msgid "Searching"
 msgstr "Suche läuft"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Searching {workingSeries}"
+msgstr "{workingSeries} wird durchsucht"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -25018,6 +26305,11 @@ msgstr "Server-Methoden gelten nur, wenn der Admin sie aktiviert hat; sonst wird
 msgid "Server upscaling"
 msgstr "Skalierung auf dem Server"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Server upscaling is on"
+msgstr "Skalierung auf dem Server ist an"
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Server URL"
@@ -25062,6 +26354,11 @@ msgstr "Von Hand gesetzt."
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "Von Hand gesetzt. Metadaten-Aktualisierungen lassen es unangetastet."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Set by MAKI_UPSCALE_ENGINE."
+msgstr "Gesetzt durch MAKI_UPSCALE_ENGINE."
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -25125,6 +26422,11 @@ msgstr "In den Einstellungen einrichten"
 msgid "Set up quality profiles"
 msgstr "Qualitätsprofile einrichten"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Set up server upscaling"
+msgstr "Skalierung auf dem Server einrichten"
+
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
 msgid "Set up the Kavita connection above to pick libraries."
@@ -25144,6 +26446,11 @@ msgstr "Tracker einrichten"
 #, fuzzy
 msgid "Sets the targets for files no rule covers."
 msgstr "Legt die Ziele für Dateien fest, die keine Regel abdeckt."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Setting up {gpuName}"
+msgstr "{gpuName} wird eingerichtet"
 
 #: src/components/layout/LayoutEditSurface.tsx
 #: src/nav.ts
@@ -25178,15 +26485,31 @@ msgstr "Einstellungen nicht gespeichert"
 msgid "Setup"
 msgstr "Einrichtung"
 
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Setup chooses these. A value set here stays until you change it or run setup again."
+msgstr "Die Einrichtung wählt diese Werte. Ein hier gesetzter Wert bleibt, bis du ihn änderst oder die Einrichtung erneut startest."
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Setup guide"
 msgstr "Einrichtungsassistent"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Setup not run"
+msgstr "Einrichtung nicht ausgeführt"
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "Setup steps"
 msgstr "Einrichtungsschritte"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "setup, wizard, gpu, cpu, measure, benchmark, openvino, upscaling speed"
+msgstr "Einrichtung, Assistent, GPU, CPU, messen, Benchmark, OpenVINO, Skalierungsgeschwindigkeit"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -25214,6 +26537,11 @@ msgstr "Geteilt"
 #, fuzzy
 msgid "Shares a file with another chapter"
 msgstr "Teilt eine Datei mit einem anderen Kapitel"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Shares memory with the CPU. Maki never chooses integrated graphics on its own."
+msgstr "Teilt sich den Speicher mit der CPU. Maki wählt integrierte Grafik nie von selbst."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -25245,6 +26573,10 @@ msgstr "Kurz und abgeschlossen"
 #, fuzzy
 msgid "Short, finished series"
 msgstr "Kurze, abgeschlossene Serien"
+
+#: src/pages/reader/AdaptiveDebugHud.tsx
+msgid "Shortcut: Alt+Shift+D"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #: src/components/ui/DiscoverRail.tsx
@@ -25308,15 +26640,15 @@ msgstr "Alle anzeigen"
 msgid "Show all unlinked files"
 msgstr "Alle nicht verknüpften Dateien anzeigen"
 
-#: src/pages/ActivityPage.tsx
-#, fuzzy
-msgid "Show chapters"
-msgstr "Kapitel anzeigen"
-
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Show covers from the library"
 msgstr "Cover aus der Bibliothek anzeigen"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgid "Show details"
+msgstr "Details anzeigen"
 
 #: src/pages/discover/TasteTab.tsx
 #, fuzzy
@@ -25401,6 +26733,11 @@ msgstr "Seitenzahl anzeigen"
 #, fuzzy
 msgid "Show passing"
 msgstr "Bestandene anzeigen"
+
+#: src/theme-context.tsx
+#, fuzzy
+msgid "Show password"
+msgstr "Passwort anzeigen"
 
 #: src/components/discover/DiscoverSeedStrip.tsx
 #, fuzzy
@@ -25728,6 +27065,11 @@ msgstr "Abweichende Dateigröße"
 msgid "Size on disk"
 msgstr "Größe auf der Festplatte"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Size per file (MB)"
+msgstr "Größe pro Datei (MB)"
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "Sizes appear here once Maki has sampled your files."
@@ -25742,6 +27084,17 @@ msgstr "Die Größen stammen aus dem Kodieren einer Stichprobe der Dateien jeder
 #, fuzzy
 msgid "Skip {latestVersion}"
 msgstr "{latestVersion} überspringen"
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Skip chapter 0"
+msgstr "Kapitel 0 überspringen"
+
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Skip read chapters in upgrades"
+msgstr "Gelesene Kapitel bei Upgrades überspringen"
 
 #: src/pages/reader/RecapSkip.tsx
 #, fuzzy
@@ -25841,10 +27194,20 @@ msgstr "Gleitend: Aktivität verlängert ihn."
 msgid "Slow"
 msgstr "Langsam"
 
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Slow request (ms)"
+msgstr "Langsame Anfrage (ms)"
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Slower"
 msgstr "Langsamer"
+
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Slower requests are logged as warnings."
+msgstr "Langsamere Anfragen werden als Warnungen protokolliert."
 
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
@@ -26238,6 +27601,11 @@ msgstr "Stockende Torrents"
 msgid "stalled, stuck, no peers, no seeds, dead torrent, timeout"
 msgstr "stockend, hängt, keine Peers, keine Seeds, toter Torrent, Zeitüberschreitung"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#, fuzzy
+msgid "Standard"
+msgstr "Standard"
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Standardize ComicInfo.xml inside the imported files (recommended)"
@@ -26336,6 +27704,11 @@ msgstr "{label} gestartet"
 #, fuzzy
 msgid "Started {time}"
 msgstr "Gestartet {time}"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Starting"
+msgstr "Wird gestartet"
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -26437,6 +27810,7 @@ msgid "Step {stepNumber} of {stepTotal}"
 msgstr "Schritt {stepNumber} von {stepTotal}"
 
 #: src/pages/settings/CustomSourceWizard.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Steps"
 msgstr "Schritte"
@@ -26468,6 +27842,11 @@ msgstr "Weiterhin in den Entdecken-Reihen gezeigt"
 msgid "Stop"
 msgstr "Stoppen"
 
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "Stop {jobLabel}"
+msgstr "{jobLabel} stoppen"
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -26498,6 +27877,11 @@ msgstr "Zeige ihre neuen Titel nicht mehr auf Start und Entdecken"
 #, fuzzy
 msgid "Stopping"
 msgstr "Wird gestoppt"
+
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "Stopping {jobLabel}"
+msgstr "{jobLabel} wird gestoppt"
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26626,6 +28010,11 @@ msgstr "Schalte es für Kapitel ein, die du willst. Sie zählen zur Gesamtzahl d
 #, fuzzy
 msgid "Switch reading direction"
 msgstr "Leserichtung wechseln"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Switches to {gpuName} once Maki has finished testing it."
+msgstr "Wechselt zu {gpuName}, sobald Maki den Test abgeschlossen hat."
 
 #: src/components/RecommendationModelSwitch.tsx
 #, fuzzy
@@ -26801,6 +28190,11 @@ msgstr "Stammt von Kapiteln, die diese Gruppe schon tragen."
 
 #: src/components/ScanlationGroupsModal.tsx
 #, fuzzy
+msgid "Taken now"
+msgstr "Aktuell verwendet"
+
+#: src/components/ScanlationGroupsModal.tsx
+#, fuzzy
 msgid "Takes effect at each series' next chapter refresh."
 msgstr "Wirkt beim nächsten Aktualisieren der Kapitel jeder Serie."
 
@@ -26894,6 +28288,11 @@ msgstr "Meldet dir jedes neue Kapitel, unabhängig von deinem Standard."
 msgid "Test"
 msgstr "Test"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Test {gpuName}"
+msgstr "{gpuName} testen"
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Test failed"
@@ -26908,6 +28307,11 @@ msgstr "Testbenachrichtigung gesendet"
 #, fuzzy
 msgid "Test notification sent."
 msgstr "Test-Benachrichtigung gesendet."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Test pending"
+msgstr "Test steht aus"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -26928,6 +28332,24 @@ msgstr "Text"
 #, fuzzy
 msgid "Text between {openMarker} and {closeMarker} is kept only when every token inside has a value: <0>{optionalExample}</0> leaves out the brackets too when a chapter has no group."
 msgstr "Text zwischen {openMarker} und {closeMarker} bleibt nur erhalten, wenn jedes Token darin einen Wert hat: <0>{optionalExample}</0> entfernt auch die Klammern, wenn ein Kapitel keine Gruppe hat."
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Text size"
+msgstr "Textgröße"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "text size, font size, zoom, bigger text, larger text, magnify"
+msgstr "Textgröße, Schriftgröße, Zoom, größerer Text, Text vergrößern, Lupe"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "text spacing, letter spacing, word spacing, line height, dyslexia"
+msgstr "Textabstand, Buchstabenabstand, Wortabstand, Zeilenhöhe, Legasthenie"
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -27101,6 +28523,11 @@ msgstr "Die Stichproben aus {sourceName} sind viel kürzer als die Kopien andere
 msgid "The chapters stay in the list with their read history, and Maki won't download them again unless you ask."
 msgstr "Die Kapitel bleiben mit ihrer Lesehistorie in der Liste, und Maki lädt sie nicht erneut herunter, außer du verlangst es."
 
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "The chosen GPU was not found, so pages run on the CPU."
+msgstr "Die gewählte GPU wurde nicht gefunden, daher laufen Seiten auf der CPU."
+
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
 msgid "The counts could not be loaded. The rules still save as you wrote them."
@@ -27110,6 +28537,26 @@ msgstr "Die Zahlen konnten nicht geladen werden. Die Regeln werden trotzdem so g
 #, fuzzy
 msgid "The cover and title always show."
 msgstr "Cover und Titel werden immer angezeigt."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "the CPU"
+msgstr "die CPU"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "The CPU stays almost idle, so the rest of the server is not slowed."
+msgstr "Die CPU bleibt fast untätig, daher wird der Rest des Servers nicht ausgebremst."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "The CPU takes over whenever the GPU cannot be used."
+msgstr "Die CPU übernimmt immer dann, wenn die GPU nicht verwendet werden kann."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "the CPU with OpenVINO"
+msgstr "die CPU mit OpenVINO"
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -27176,6 +28623,11 @@ msgstr "Der Download hat noch nicht begonnen."
 #, fuzzy
 msgid "The download is no longer in the download client"
 msgstr "Der Download ist nicht mehr im Download-Client"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "The engine Maki has always used."
+msgstr "Die Engine, die Maki bisher immer genutzt hat."
 
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -27268,6 +28720,11 @@ msgstr "Das erste Kapitel von {title} ist bereit zum Lesen."
 msgid "The first page image did not load: {0}"
 msgstr "Das Bild der ersten Seite konnte nicht geladen werden: {0}"
 
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "The first use downloads Intel's GPU runtime, about 110 MB."
+msgstr "Bei der ersten Nutzung wird Intels GPU-Laufzeit geladen, etwa 110 MB."
+
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
 msgid "The folder and every file already match the current naming formats."
@@ -27277,6 +28734,11 @@ msgstr "Der Ordner und jede Datei entsprechen bereits den aktuellen Benennungsfo
 #, fuzzy
 msgid "The folder will be renamed"
 msgstr "Der Ordner wird umbenannt"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "The GPU test failed"
+msgstr "Der GPU-Test ist fehlgeschlagen"
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -27370,6 +28832,7 @@ msgid "The local MangaBaka database is still downloading. Setup finishes once it
 msgstr "Die lokale MangaBaka-Datenbank wird noch heruntergeladen. Die Einrichtung ist abgeschlossen, sobald sie vorhanden ist."
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "The models are third-party files under their own licences. The non-commercial ones bind anyone who receives them."
 msgstr "Die Modelle sind Dateien von Drittanbietern unter eigenen Lizenzen. Die nicht-kommerziellen binden jeden, der sie erhält."
@@ -27486,6 +28949,11 @@ msgstr "die Seite für {detail}"
 #, fuzzy
 msgid "The pages for this row could not be found. Pick a page from your library instead."
 msgstr "Die Seiten für diese Zeile wurden nicht gefunden. Wähle stattdessen eine Seite aus deiner Bibliothek."
+
+#: src/components/SourceCompareModal.tsx
+#, fuzzy
+msgid "The pages look enlarged from pages about {from}px wide."
+msgstr "Die Seiten sehen aus, als seien sie aus Vorlagen mit etwa {from} px Breite vergrößert worden."
 
 #: src/components/discover/PreviewChapterButton.tsx
 #, fuzzy
@@ -27708,6 +29176,11 @@ msgstr "Die kleinsten Dateien. KOReader und manche E-Reader können AVIF-Seiten 
 
 #: src/api/queue.ts
 #, fuzzy
+msgid "The source answered every page it was asked for with the same error page, so it likely lists a placeholder"
+msgstr "Die Quelle hat auf jede angefragte Seite mit derselben Fehlerseite geantwortet, daher listet sie vermutlich ein Platzhalterkapitel auf"
+
+#: src/api/queue.ts
+#, fuzzy
 msgid "The source answered with an error"
 msgstr "Die Quelle hat mit einem Fehler geantwortet"
 
@@ -27827,6 +29300,11 @@ msgstr "Der Upgrade-Scan konnte nicht ausgeführt werden. Details stehen im Serv
 msgid "The upgrade scan was stopped."
 msgstr "Der Upgrade-Scan wurde gestoppt."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "The upscaling settings were saved while measuring. Try again to measure with them."
+msgstr "Die Skalierungseinstellungen wurden während der Messung gespeichert. Starte die Messung erneut, um sie zu verwenden."
+
 #: src/pages/ImportPage.tsx
 #, fuzzy
 msgid "Their folders have comics that are not linked yet. Importing links them into the existing series."
@@ -27909,6 +29387,7 @@ msgid "They will no longer be able to sign in. This can't be undone."
 msgstr "Die Person kann sich danach nicht mehr anmelden. Das lässt sich nicht rückgängig machen."
 
 #: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Third-party notices"
 msgstr "Hinweise zu Drittanbietern"
@@ -27958,6 +29437,11 @@ msgstr "Dies wird das Administratorkonto. Jede bestehende Bibliothek und jeder V
 #, fuzzy
 msgid "This browser does not support push notifications."
 msgstr "Dieser Browser unterstützt keine Push-Benachrichtigungen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "This build of Maki has no OpenVINO, which GPU upscaling needs."
+msgstr "Diese Maki-Version enthält kein OpenVINO, das die Skalierung auf der GPU braucht."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -28270,6 +29754,11 @@ msgstr "Diese Serien werden bereits zugeordnet."
 msgid "Threads"
 msgstr "Threads"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Threads, the engine and the device can be changed by hand later under Advanced."
+msgstr "Threads, Engine und Gerät lassen sich später unter Erweitert von Hand ändern."
+
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
 msgid "Three picks from different sections, each with its synopsis. Without reading history, the popular titles of a genre you pick."
@@ -28331,6 +29820,11 @@ msgstr "Daumen hoch. Dieser Titel beeinflusst jetzt deine Empfehlungen und wird 
 msgid "Thumbs, hide or dismiss a recommendation and it shows up here."
 msgstr "Gib einer Empfehlung Daumen hoch/runter, blende sie aus oder verwirf sie, und sie erscheint hier."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Tick at least one model."
+msgstr "Wähle mindestens ein Modell aus."
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Tick the box to continue"
@@ -28361,6 +29855,11 @@ msgstr "Stufenreihenfolge"
 msgid "Time"
 msgstr "Zeit"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Time a page"
+msgstr "Eine Seite messen"
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "Time between requests (ms)"
@@ -28375,6 +29874,21 @@ msgstr "Verbleibende Zeit"
 #, fuzzy
 msgid "Time limit per chapter"
 msgstr "Zeitlimit pro Kapitel"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Time ONNX Runtime"
+msgstr "ONNX Runtime messen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Time OpenVINO"
+msgstr "OpenVINO messen"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Time OpenVINO pinned to cores"
+msgstr "OpenVINO auf Kerne fixiert messen"
 
 #: src/components/series/SeriesReadingPanel.tsx
 #, fuzzy
@@ -28504,6 +30018,12 @@ msgstr "zu"
 #, fuzzy
 msgid "To"
 msgstr "An"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "toast, notification timing, how long, stay, dismiss, timeout"
+msgstr "Toast, Anzeigedauer, wie lange, bleiben, schließen, Zeitlimit"
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
@@ -28734,6 +30254,12 @@ msgstr "Übersetzungen sind maschinell erstellt und können unvollständig sein.
 msgid "Translations other than English are machine-made and being corrected over time; anything still untranslated falls back to English."
 msgstr "Übersetzungen außer Englisch sind maschinell erstellt und werden nach und nach korrigiert. Was noch nicht übersetzt ist, erscheint auf Englisch."
 
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "transparency, translucent, opaque, solid, see-through"
+msgstr "Transparenz, transparent, undurchsichtig, deckend, durchsichtig"
+
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
 msgid "Trash retention"
@@ -28797,6 +30323,8 @@ msgstr "Versuche eine kürzere oder alternative Suchanfrage."
 #: src/pages/reader/ContinuousView.tsx
 #: src/pages/reader/PagedView.tsx
 #: src/pages/reader/ReaderPage.tsx
+#: src/pages/settings/UpscalingSection.tsx
+#: src/pages/settings/UpscalingSectionSetup.tsx
 #: src/pages/stats/sections/HabitsSection.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
 #: src/pages/stats/sections/ProgressSection.tsx
@@ -28864,10 +30392,20 @@ msgstr "Aktiviere Anime-Signale im Tab Geschmack, um dies zu nutzen."
 msgid "Turn on the OPDS catalogue first. KOReader signs in with its token."
 msgstr "Schalte zuerst den OPDS-Katalog ein. KOReader meldet sich mit seinem Token an."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Turn on upscaling"
+msgstr "Skalierung einschalten"
+
 #: src/pages/HomePage.tsx
 #, fuzzy
 msgid "Turn sections back on in the layout editor, or switch Home off in Settings."
 msgstr "Schalte Abschnitte im Layout-Editor wieder ein oder schalte Start in den Einstellungen aus."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Turned off"
+msgstr "Ausgeschaltet"
 
 #: src/pages/settings/DownloadCards.tsx
 #, fuzzy
@@ -28883,6 +30421,11 @@ msgstr "Embeddings werden deaktiviert…"
 #, fuzzy
 msgid "Turning pages"
 msgstr "Seiten umblättern"
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Turning this on opens a short setup that finds the fastest way to upscale on this server. Nothing runs until a reader turns Enhance on."
+msgstr "Beim Einschalten öffnet sich eine kurze Einrichtung, die den schnellsten Weg zur Skalierung auf diesem Server findet. Nichts läuft, bis ein Leser Verbessern einschaltet."
 
 #: src/components/RenameSeriesModal.tsx
 #, fuzzy
@@ -29013,6 +30556,18 @@ msgstr "Unter dem Hero"
 #, fuzzy
 msgid "Under the radar"
 msgstr "Unter dem Radar"
+
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Underline links"
+msgstr "Links unterstreichen"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "underline links, links, underline"
+msgstr "Links unterstreichen, Links, unterstreichen"
 
 #: src/components/NamingTokenModal.tsx
 #, fuzzy
@@ -29300,6 +30855,11 @@ msgstr "bis {until}, jetzt wieder in den Empfehlungen"
 msgid "Until a time I choose"
 msgstr "Bis zu einer Uhrzeit, die ich wähle"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#, fuzzy
+msgid "Until dismissed"
+msgstr "Bis zum Schließen"
+
 #: src/components/QueuePause.tsx
 #, fuzzy
 msgid "Until I resume"
@@ -29574,6 +31134,7 @@ msgstr "Hochskalierungsfortschritt"
 msgid "upscale, upscaling, enhance, sharpen, model, onnx, real-esrgan, span, cpu threads, page cache"
 msgstr "skalieren, Skalierung, verbessern, schärfen, Modell, onnx, real-esrgan, span, CPU-Threads, Seiten-Cache"
 
+#: src/components/SourceCompareModal.tsx
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Upscaled"
@@ -29591,6 +31152,11 @@ msgstr "Skalierte Seite angezeigt"
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
+msgid "Upscaled pages are kept in a disk cache. Nothing runs until a reader turns Enhance on."
+msgstr "Skalierte Seiten werden im Festplatten-Cache gespeichert. Nichts läuft, bis ein Leser Verbessern einschaltet."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
 msgid "Upscales the next chapters of series set to Reading while nobody is reading. Only series with Enhance on Always and a server model count; Auto is left out."
 msgstr "Hochskaliert die nächsten Kapitel von Serien, die auf Lesen gestellt sind, während niemand liest. Nur Serien mit Verbessern auf Immer und einem Servermodell zählen; Automatisch ist ausgenommen."
 
@@ -29599,10 +31165,20 @@ msgstr "Hochskaliert die nächsten Kapitel von Serien, die auf Lesen gestellt si
 msgid "Upscaling"
 msgstr "Hochskalierung"
 
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Upscaling device"
+msgstr "Gerät für Skalierung"
+
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
 msgid "Upscaling models"
 msgstr "Hochskalierungsmodelle"
+
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Upscaling setup"
+msgstr "Einrichtung der Skalierung"
 
 #: src/pages/reader/ServerEnhanceStatus.tsx
 #, fuzzy
@@ -29672,6 +31248,11 @@ msgstr "Nutze Offline speichern bei einem Kapitel oder einer Serie."
 #, fuzzy
 msgid "Use the bookmark on any cover in Discover, or Shortlist on its card, to keep a title here without adding it."
 msgstr "Nutze das Lesezeichen auf einem beliebigen Cover in Entdecken oder Merkliste auf der Karte, um einen Titel hier zu behalten, ohne ihn hinzuzufügen."
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Use the CPU instead"
+msgstr "Stattdessen die CPU nutzen"
 
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -29803,6 +31384,11 @@ msgstr "Benötigt etwa 150 MB RAM."
 msgid "Uses about 150 MB of RAM. Needs the local MangaBaka database above."
 msgstr "Benötigt etwa 150 MB RAM. Braucht die oben genannte lokale MangaBaka-Datenbank."
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Uses the CPU threads you allow while a page runs."
+msgstr "Nutzt die CPU-Threads, die du erlaubst, während eine Seite läuft."
+
 #: src/pages/settings/SuwayomiCards.tsx
 #, fuzzy
 msgid "Uses the sources of the extensions installed in Suwayomi."
@@ -29812,6 +31398,16 @@ msgstr "Nutzt die Quellen der Erweiterungen, die in Suwayomi installiert sind."
 #, fuzzy
 msgid "Uses volume or chapter words from a language that is off in Settings > Library > File name parsing"
 msgstr "Verwendet Wörter für Bände und Kapitel aus einer Sprache, die unter Einstellungen → Bibliothek → Auslesen von Dateinamen ausgeschaltet ist."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Using ONNX Runtime for {models}."
+msgstr "ONNX Runtime wird für {models} verwendet."
+
+#: src/pages/settings/UpscalingSection.tsx
+#, fuzzy
+msgid "Using OpenVINO for {models}."
+msgstr "OpenVINO wird für {models} verwendet."
 
 #. placeholder {0}: formatReadingTime(usual)
 #: src/components/series/SeriesReadingPanel.tsx
@@ -29868,6 +31464,12 @@ msgstr "Vielfalt: ähnlichste Treffer"
 #, fuzzy
 msgid "Variety: spread out ({diversityDisplay})"
 msgstr "Vielfalt: breit gestreut ({diversityDisplay})"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgctxt "log level"
+msgid "Verbose"
+msgstr "Ausführlich"
 
 #: src/pages/HealthPage.tsx
 #: src/pages/LoginPage.tsx
@@ -30216,6 +31818,21 @@ msgstr "Wartet im Eingangsordner"
 msgid "Waiting to be started"
 msgstr "Wartet auf den Start"
 
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Waiting to start the next series."
+msgstr "Wartet, bis die nächste Serie beginnt."
+
+#: src/pages/HealthPage.tsx
+#, fuzzy
+msgid "Waiting while pages are read or enhanced"
+msgstr "Wartet, während Seiten gelesen oder verbessert werden"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Waiting while pages are read or enhanced: {workingSeries}"
+msgstr "Wartet, während Seiten gelesen oder verbessert werden: {workingSeries}"
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "Want"
@@ -30261,6 +31878,19 @@ msgstr "Warnung bei {warnPercent} oder {warnGiB} GiB, Fehler bei {errorPercent} 
 msgid "Warning"
 msgstr "Warnung"
 
+#: src/components/settings/LogViewerModal.tsx
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgctxt "log level"
+msgid "Warning"
+msgstr "Warnung"
+
+#: src/components/settings/LogViewerModal.tsx
+#, fuzzy
+msgctxt "log level and above"
+msgid "Warnings"
+msgstr "Warnungen"
+
 #. Caption under a value shown large above it on a Rewind slide; it finishes the sentence the value starts
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -30298,6 +31928,23 @@ msgstr "Im Anime angesehen"
 #, fuzzy
 msgid "Watching"
 msgstr "Wird angesehen"
+
+#: src/pages/settings/LibraryCards.tsx
+#, fuzzy
+msgid "Watermark search progress"
+msgstr "Fortschritt der Wasserzeichen-Suche"
+
+#. Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "watermark, watermarks, logo, aggregator, scanlation site, stamp, remove watermark"
+msgstr "Wasserzeichen, Logo, Aggregator, Scanlation-Seite, Stempel, Wasserzeichen entfernen"
+
+#: src/pages/settings/LibraryCards.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Watermarks"
+msgstr "Wasserzeichen"
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -30473,6 +32120,11 @@ msgstr "Wo liest du?"
 msgid "Where it appears"
 msgstr "Wo es erscheint"
 
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Where should pages be upscaled?"
+msgstr "Wo sollen Seiten skaliert werden?"
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
@@ -30527,6 +32179,11 @@ msgstr "Welches Upload einer Gruppe Maki nimmt, wenn eine Quelle mehrere hat. Gi
 #, fuzzy
 msgid "Which list holds this series' chapters?"
 msgstr "Welche Liste enthält die Kapitel dieser Serie?"
+
+#: src/pages/settings/UpscalingSectionSetup.tsx
+#, fuzzy
+msgid "Which models can readers pick?"
+msgstr "Welche Modelle können Leser wählen?"
 
 #: src/components/notes/NotesPanel.tsx
 #, fuzzy
@@ -30624,6 +32281,12 @@ msgstr "Paket mit der ganzen Serie, du musst entscheiden"
 msgid "Wide pages"
 msgstr "Breite Seiten"
 
+#: src/pages/settings/AccessibilitySection.tsx
+#: src/pages/settings/registry.ts
+#, fuzzy
+msgid "Wider text spacing"
+msgstr "Breiterer Textabstand"
+
 #. The Windows logo key on a Windows keyboard
 #: src/lib/shortcutLabels.ts
 #, fuzzy
@@ -30710,6 +32373,11 @@ msgstr "Antwort schreiben"
 #, fuzzy
 msgid "Write ComicInfo.xml into imported files"
 msgstr "ComicInfo.xml in importierte Dateien schreiben"
+
+#: src/pages/settings/LogsSection.tsx
+#, fuzzy
+msgid "Writes every request to access-*.log for CrowdSec or fail2ban. Applies after a restart."
+msgstr "Schreibt jede Anfrage in access-*.log für CrowdSec oder fail2ban. Gilt nach einem Neustart."
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy

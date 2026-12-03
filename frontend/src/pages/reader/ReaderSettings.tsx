@@ -53,12 +53,23 @@ import {
   ENHANCE_LEVELS,
   ENHANCE_SKIP_TIERS,
   SERVER_ENHANCE_METHODS,
+  effectiveEnhanceMethod,
   enhanceMethodInfo,
   isServerMethod,
   serverModelId,
   shownEnhanceMethod,
 } from './enhanceMethods'
-import { BACKGROUNDS, backgroundChoice, enhanceFor, toneFilter, type BackgroundChoice, type PrefsSelection, type ReaderPrefs } from './prefs'
+import {
+  BACKGROUNDS,
+  MAX_WIDTH_MAX,
+  MAX_WIDTH_MIN,
+  backgroundChoice,
+  enhanceFor,
+  toneFilter,
+  type BackgroundChoice,
+  type PrefsSelection,
+  type ReaderPrefs,
+} from './prefs'
 import { useEnhanceEngine } from './enhanceRuntime'
 import TapZoneSettings from './TapZoneSettings'
 import { TAP_LAYOUTS } from './tapZones'
@@ -100,6 +111,7 @@ type Toggle =
   | 'keepAwake'
   | 'notesBeside'
   | 'progressRail'
+  | 'adaptiveScroll'
 
 function LayoutGlyph({ mode }: { mode: ReaderPrefs['mode'] }) {
   const page = { className: 'reader-settings-glyph-page', rx: 2 }
@@ -263,10 +275,11 @@ export default function ReaderSettings({
   const enhanceOn = prefs.enhance !== 'off'
   const browserUnsupported = useEnhanceEngine(enhanceOn).status === 'unsupported'
   const enhanceModels = manifest.enhanceServer?.models
+  const effectiveMethod = effectiveEnhanceMethod(prefs, manifest.enhanceServer?.default)
   const method = shownEnhanceMethod(
-    prefs.enhanceMethod,
+    effectiveMethod,
     prefs.enhanceFallback,
-    !!enhanceModels?.some((entry) => entry.id === serverModelId(prefs.enhanceMethod)),
+    !!enhanceModels?.some((entry) => entry.id === serverModelId(effectiveMethod)),
   )
   const enhanceNote = (value: string): string | undefined => {
     const model = enhanceModels?.find((entry) => entry.id === serverModelId(value))
@@ -291,7 +304,7 @@ export default function ReaderSettings({
     return [{ value: m.id, label: renderLabel(m.label), hint: enhanceNote(m.id), disabled: !model || !model.ready }]
   })
   const pickMethod = (value: string) => {
-    onPrefs({ enhanceMethod: value as ReaderPrefs['enhanceMethod'] })
+    onPrefs({ enhanceMethod: value as ReaderPrefs['enhanceMethod'], enhanceMethodPicked: true })
     back()
   }
   const skippedHere = enhanceOn && enhanceFor(prefs, manifest.tier) === 'off'
@@ -327,6 +340,11 @@ export default function ReaderSettings({
     { key: 'showPageNumber', label: t`Show page number` },
     { key: 'notesBeside', label: t`Notes beside the page`, hint: t`When the screen has room for them` },
     { key: 'progressRail', label: t`Progress rail`, hint: t`In Continuous. Drag the bar on the right edge.` },
+    ...(prefs.mode === 'vertical' ? [{
+      key: 'adaptiveScroll' as const,
+      label: t`Adaptive scrolling`,
+      hint: t`In Continuous, screen turns try to keep panels and their dialogue together.`,
+    }] : []),
     ...(wakeLockSupported() ? [{ key: 'keepAwake' as const, label: t`Keep the screen awake` }] : []),
   ]
   const tapToggle: ToggleRow = {
@@ -590,6 +608,29 @@ export default function ReaderSettings({
                         step={5}
                         value={prefs.scale}
                         onChange={(value) => onPrefs({ scale: value })}
+                      />
+                    </Field>
+                  )}
+                  {prefs.mode === 'vertical' && (prefs.fit === 'width' || prefs.fit === 'screen') && (
+                    <Field
+                      icon={IconArrowAutofitWidth}
+                      title={
+                        prefs.maxWidth > 0 ? (
+                          <Trans>Max page width ({prefs.maxWidth} px)</Trans>
+                        ) : (
+                          <Trans>Max page width (no limit)</Trans>
+                        )
+                      }
+                    >
+                      <Slider
+                        thumbLabel={t`Max page width`}
+                        size="xs"
+                        min={MAX_WIDTH_MIN}
+                        max={MAX_WIDTH_MAX}
+                        step={50}
+                        label={null}
+                        value={prefs.maxWidth > 0 ? prefs.maxWidth : MAX_WIDTH_MAX}
+                        onChange={(value) => onPrefs({ maxWidth: value >= MAX_WIDTH_MAX ? 0 : value })}
                       />
                     </Field>
                   )}

@@ -1203,6 +1203,11 @@ msgstr "An import is already running"
 msgid "error.reader.invalidOpId"
 msgstr "The operation id must be 1 to 64 characters with no spaces"
 
+#. The reader asked to remember a page width outside what any page could have.
+#: src/Maki.Api/Controllers/ReaderController.cs
+msgid "error.reader.invalidPageWidth"
+msgstr "Page width must be between {min} and {max} pixels"
+
 #: src/Maki.Api/Controllers/ReaderController.cs
 msgid "error.reader.invalidState"
 msgstr "State must be one of read, watched, unread"
@@ -1541,6 +1546,14 @@ msgstr "{count, plural, one {# archived series still uses} other {# archived ser
 #: src/Maki.Api/Controllers/RootFolderController.cs
 msgid "error.rootFolder.notReadable"
 msgstr "Maki can't read this folder: {path}"
+
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.fileNotFound"
+msgstr "That log file no longer exists"
+
+#: src/Maki.Api/Controllers/LogsController.cs
+msgid "error.logs.invalidSetting"
+msgstr "Unknown log level or request logging mode"
 
 #: src/Maki.Api/Controllers/RootFolderController.cs
 msgid "error.rootFolder.pathRequired"
@@ -2305,9 +2318,19 @@ msgstr "The downloaded model did not match its checksum, so it was deleted. Try 
 msgid "error.upscaling.downloadFailed"
 msgstr "The model could not be downloaded. Check that this server can reach GitHub, then try again."
 
+#. Removing Intel's downloaded GPU driver while the upscaling device setting would still use the graphics card.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.gpuRuntimeInUse"
+msgstr "Set Runs on to CPU and save before removing Intel's GPU runtime."
+
 #: src/Maki.Api/Controllers/UpscalingController.cs
 msgid "error.upscaling.invalidCache"
 msgstr "The cache size must be between {min} and {max} MB."
+
+#. auto, cpu, gpu:discrete, gpu:integrated, onnxruntime and openvino are the only values; a client sent another.
+#: src/Maki.Api/Controllers/UpscalingController.cs
+msgid "error.upscaling.invalidDevice"
+msgstr "That device or CPU engine is not one Maki knows."
 
 #: src/Maki.Api/Controllers/UpscalingController.cs
 msgid "error.upscaling.invalidPrepare"
@@ -3299,17 +3322,6 @@ msgstr ""
 "{series}{hasChapter, select, yes {, chapter {chapter}} other {}}: {error}"
 
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
-msgid "inbox.smartDownload.queued.title"
-msgstr "Smart Download queued chapters"
-
-#. Smart Download is a feature name and is never translated.
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
-msgid "inbox.smartDownload.queued.body"
-msgstr ""
-"{series}: {count, plural, one {# chapter queued} other {# chapters queued}} to stay ahead of "
-"your reading"
-
-#: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.chapters.downloaded.title"
 msgstr "New chapters downloaded"
 
@@ -3480,6 +3492,18 @@ msgstr "New sequels and spin-offs"
 #: src/Maki.Api/Services/RelatedWorkWatchService.cs
 msgid "inbox.relatedWorks.body"
 msgstr "{count, plural, one {# new work} other {# new works}} related to series you read."
+
+#. Sent once to admins when an Intel GPU turns up that server upscaling's setup did not offer, such as one passed
+#. into the container after setup ran on the CPU. {kind} is "discrete" or "integrated". Settings > Server upscaling is
+#. where setup runs.
+#: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+msgid "inbox.upscaling.gpuFound.title"
+msgstr "{kind, select, integrated {Intel integrated graphics found} other {Intel graphics card found}}"
+
+#. {pci} is the GPU's PCI address, such as 0000:03:00.0, and is not translated.
+#: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+msgid "inbox.upscaling.gpuFound.body"
+msgstr "{kind, select, integrated {The integrated graphics at {pci} can be tested in Settings > Server upscaling. Maki uses integrated graphics only when setup picks it.} other {The graphics card at {pci} can be tested in Settings > Server upscaling. Run setup again to try it.}}"
 
 #: src/Maki.Api/Services/UpdateCheckService.cs
 msgid "inbox.update.available.title"
@@ -3707,6 +3731,13 @@ msgstr "Something went wrong, Maki will try again"
 #: src/Maki.Api/Services/DownloadFailureReason.cs
 msgid "error.download.challengeNotSolved"
 msgstr "The source needs FlareSolverr to get past its anti-bot check (Settings → Downloads)"
+
+#. Every page of the chapter that Maki asked for answered with the same error page (same status, same
+#. size), so the source lists a chapter it cannot serve. The queue row shows the status, size and pages
+#. after this, untranslated (HTTP 403, 5051 B, 8/20).
+#: src/Maki.Api/Services/DownloadFailureReason.cs
+msgid "error.download.ghostChapter"
+msgstr "The source answered every page it was asked for with the same error page, so it likely lists a placeholder"
 
 #. The site answered 401 or 403. The queue row shows the status after this.
 #: src/Maki.Api/Services/DownloadFailureReason.cs
@@ -4524,6 +4555,108 @@ msgstr "Headless browser: the install failed. The reason is in the server log, a
 msgid "health.check.browserMissing"
 msgstr "Headless browser: not installed yet. It downloads (about 100 MB) the first time {sources} needs it."
 
+#. Server upscaling uses an Intel graphics card through Intel's own driver, which Maki downloads the
+#. first time it is needed. {percent} is a number from 0 to 100.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerRuntimeInstalling"
+msgstr "Server upscaling: downloading Intel's GPU runtime, {percent}%"
+
+#. {reason} is one of the health.check.upscalerReason.* phrases.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerRuntimeFailed"
+msgstr "Server upscaling: Intel's GPU runtime could not be installed ({reason}). Pages are upscaled on the CPU, and Maki tries again later."
+
+#. {device} is a graphics card's name, such as "Intel Arc A310", never translated.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerGpu"
+msgstr "Server upscaling: running on {device}"
+
+#. OpenVINO is a product name, never translated.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerOpenVino"
+msgstr "Server upscaling: running on the CPU with OpenVINO"
+
+#. {device} is a graphics card's name, or one of the health.check.upscalerDevice.* phrases. {reason} is
+#. one of the health.check.upscalerReason.* phrases.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerGpuUnusable"
+msgstr "Server upscaling: {device} can't be used ({reason}). Pages are upscaled on the CPU."
+
+#. OpenVINO and ONNX Runtime are product names, never translated.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerFallback"
+msgstr "Server upscaling: OpenVINO crashed in a test run on this server, so pages are upscaled with ONNX Runtime."
+
+#. Fills {device} while the graphics card has no name yet.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerDevice.discrete"
+msgstr "Intel graphics card"
+
+#. Fills {device} while the graphics card has no name yet.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerDevice.integrated"
+msgstr "Intel integrated graphics"
+
+#. Fills {reason} in brackets after "can't be used". /dev/dri is a Linux path, never translated.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.noAccess"
+msgstr "Maki has no permission to open /dev/dri"
+
+#. Fills {reason} in brackets after "can't be used".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.noDriver"
+msgstr "Intel's GPU runtime does not list it"
+
+#. Fills {reason} in brackets after "can't be used".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.crashed"
+msgstr "it crashed in a test run"
+
+#. Fills {reason} in brackets after "can't be used".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.timedOut"
+msgstr "a test run took too long"
+
+#. Fills {reason} in brackets after "can't be used".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.wrongOutput"
+msgstr "its pages did not match the CPU's"
+
+#. Fills {reason} in brackets after "can't be used".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.failed"
+msgstr "a test run failed"
+
+#. Fills {reason} in brackets after "could not be installed".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.noSpace"
+msgstr "the config folder needs about 700 MB free"
+
+#. Fills {reason} in brackets after "could not be installed".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.downloadFailed"
+msgstr "the download failed"
+
+#. Fills {reason} in brackets after "could not be installed".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.checksum"
+msgstr "a download did not match Intel's checksum"
+
+#. Fills {reason} in brackets after "could not be installed".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.unpackFailed"
+msgstr "the download could not be unpacked"
+
+#. Fills {reason} in brackets after "could not be installed".
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.runtimeNotLoadable"
+msgstr "its libraries could not be loaded"
+
+#. Fills {reason} in brackets after "could not be installed". GitHub is a product name, never translated.
+#: src/Maki.Api/Services/HealthMonitor.cs
+msgid "health.check.upscalerReason.releaseUnavailable"
+msgstr "Intel's release list on GitHub could not be read"
+
 #. {service} is a product name (Prowlarr, Jackett, Kavita, qBittorrent, FlareSolverr), never translated.
 #: src/Maki.Api/Services/HealthMonitor.cs
 msgid "health.check.notConfigured"
@@ -4626,6 +4759,10 @@ msgid "health.job.embeddingIndex"
 msgstr "Build the search index"
 
 #: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.feelVectors"
+msgstr "Install feel vectors"
+
+#: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.followedCreatorReleases"
 msgstr "Check followed creators for new series"
 
@@ -4696,6 +4833,10 @@ msgstr "Retry failed downloads"
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.scheduledBackup"
 msgstr "Scheduled backup"
+
+#: src/Maki.Api/Services/JobLabels.cs
+msgid "health.job.scoreStandingsWarm"
+msgstr "Prepare rating standings"
 
 #: src/Maki.Api/Services/JobLabels.cs
 msgid "health.job.scrobble"
@@ -5426,6 +5567,39 @@ msgstr "The published vectors use a newer schema than this build reads."
 #: src/Maki.Metadata/Taste/TasteVectorInstaller.cs
 msgid "install.tasteVectors.truncated"
 msgstr "The published vectors look truncated; ignoring them."
+
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.current"
+msgstr "The local feel vectors are already current."
+
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.disabled"
+msgstr "Feel vectors are turned off."
+
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.evaluationBuild"
+msgstr "The published feel vectors are an evaluation build."
+
+#. {items} is the raw install count.
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.installed"
+msgstr "Installed {items, plural, one {# feel vector} other {# feel vectors}}"
+
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.manifestMalformed"
+msgstr "The feel vector manifest is malformed."
+
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.manifestUnavailable"
+msgstr "Could not read the feel vector manifest."
+
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.schemaNewer"
+msgstr "The published feel vectors use a newer schema than this build reads."
+
+#: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+msgid "install.feelVectors.truncated"
+msgstr "The published feel vectors look truncated; ignoring them."
 
 #: src/Maki.Desktop/TrayApp.cs
 msgid "desktop.tray.open"

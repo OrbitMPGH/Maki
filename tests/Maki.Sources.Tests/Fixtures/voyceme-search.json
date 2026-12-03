@@ -1,0 +1,24 @@
+{
+ "data": {
+  "voyce_series": [
+   {
+    "slug": "god-game",
+    "title": "God Game",
+    "thumbnail": "series_cover/wr9AIuORV0ZcVjMkj89qlATbvkLk5sdLdvonyq6t.jpeg",
+    "description": "&#x3C;p&#x3E;Reiyan Asura, if that is his real name, awakens in a void, bound by chains. He doesn&#x27;t remember who he is or how he arrived in this world of white. Little does he know, he&#x27;s been entered with millions of others in a twisted game where only the strongest prevail. Reiyan is anything but strong, but does he have a buried secret that can help him survive?&#x3C;/p&#x3E;&#x3C;p&#x3E;Welcome to the God Game. Prove your worth or die entertaining Him.&#x3C;/p&#x3E;",
+    "author": {
+     "username": "inspired.author"
+    }
+   },
+   {
+    "slug": "god-game-outcast",
+    "title": "God Game Outcast",
+    "thumbnail": "series_cover/juix1XX7U3Gss8QRx1eXPOIetDseTwQ0bCTZpQOP.jpeg",
+    "description": "&#x3C;p&#x3E;&#x3C;span style=&#x22;background-color: oklab(0.0846607 0.00000385568 0.00000169128 / 0.06); color: oklab(0.89908 -0.00192907 -0.0048306);&#x22;&#x3E;While other gods bring miracles to the world, Aetos, a pagan deity of horror, brings only misery. Absorbing the vile essence created by his worshippers&#x27; many sacrifices, Aetos is a god to be feared at all costs. But Aetos never wished for such a wretched, lonely existence&#x2026; he often wonders what life would be like if he could serve a different purpose. In a cruel twist of fate, Aetos&#x2019;s wish for rebirth comes in the form of the &#x201C;God Game&#x201D;. The first of its kind, death game organized by God to eradicate worthless divinities from Heaven and grant the victor an all powerful wish. With such a prize, Aetos could rewrite his destiny, and prove he&#x2019;s a deity worth existing! However, to do that, he&#x2019;ll have to go through the most infamous gods, heroes, and monsters known to mythology. Would you battle through every pantheon in human history if it meant being the god you always wanted to be?&#x3C;/span&#x3E;&#x3C;/p&#x3E;",
+    "author": {
+     "username": "inspired.author"
+    }
+   }
+  ]
+ }
+}

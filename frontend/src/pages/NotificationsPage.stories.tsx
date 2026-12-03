@@ -26,6 +26,7 @@ export const Default: Story = {
     await expect(await canvas.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible()
     await expect(await canvas.findByText('Download failed: Iron Petal Academy')).toBeVisible()
     await expect(await canvas.findByRole('heading', { name: 'Today' })).toBeVisible()
+    await expect(await canvas.findByText('Happened 3 times')).toBeInTheDocument()
   },
 }
 

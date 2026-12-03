@@ -929,6 +929,7 @@ export default function HealthPage() {
                                           type="button"
                                           size="xs"
                                           className="health-copy-link"
+                                          underline="hover"
                                           aria-label={t`Review ${copyPath}`}
                                           onClick={() => setFileId(copy.id)}
                                         >
@@ -1761,11 +1762,25 @@ function CheckGroup({
       </Button>
     </div>
   )
+  const sources =
+    type === SOURCE_CHECK
+      ? checks.filter((c) => ISSUE.includes(c.status)).map((c) => c.id.slice(SOURCE_CHECK.length))
+      : []
   const actions = (
     <div className="health-check-actions">
+      {sources.length > 0 && (
+        <Button
+          size="xs"
+          variant={actionVariant(variant, primary, 0)}
+          leftSection={<IconRefresh size={16} />}
+          onClick={() => run('/sources/refresh', { names: sources })}
+        >
+          <Trans>Refresh all</Trans>
+        </Button>
+      )}
       <Button
         size="xs"
-        variant={actionVariant(variant, primary, 0)}
+        variant={actionVariant(variant, primary, sources.length > 0 ? 1 : 0)}
         onClick={() =>
           run('/checks/acknowledge/bulk', {
             ids: (unsettled.length > 0 ? unsettled : checks).map((c) => c.id),
@@ -1888,7 +1903,7 @@ function CheckRow({
           onClick={() => run(`/sources/${source}/refresh`)}
         >
           {!failures.data?.refreshing ? (
-            <Trans>Refresh all</Trans>
+            <Trans>Refresh</Trans>
           ) : total > 0 ? (
             <Trans>
               Refreshing {done} of {total}
@@ -1918,7 +1933,7 @@ function CheckRow({
     <div className="health-source-series">
       {affected.map((m) => (
         <div key={m.id}>
-          <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title">
+          <Anchor component={Link} to={`/series/${m.seriesId}`} className="series-title" underline="hover">
             {m.title}
           </Anchor>
           <Text size="xs" c="var(--ink-4)" lineClamp={2}>
@@ -3603,6 +3618,7 @@ const RUNNING_LINK: Partial<Record<RunningItem['kind'], string>> = {
   enhance: '/settings?tab=library&s=upscaling',
   prepareAhead: '/settings?tab=library&s=upscaling',
   pageConversion: '/settings?tab=library&s=page-conversion',
+  watermarkScan: '/settings?tab=library&s=watermarks',
   downloads: '/activity',
 }
 
@@ -3646,6 +3662,21 @@ function RunningRow({ item }: { item: RunningItem }) {
       if (waiting > 0) facts.push(<Plural key="waiting" value={waiting} one="# chapter left" other="# chapters left" />)
       if (item.control === 'resume') facts.push(<Trans key="paused">Paused</Trans>)
       break
+    case 'watermarkScan': {
+      title = t`Finding watermarks`
+      const doneText = formatNumber(done)
+      facts.push(
+        <Plural
+          key="progress"
+          value={item.total ?? 0}
+          one={`${doneText} of # file searched`}
+          other={`${doneText} of # files searched`}
+        />,
+      )
+      if (item.phase === 'learning') facts.push(<Trans key="phase">Learning the series' stamp</Trans>)
+      if (item.phase === 'holding') facts.push(<Trans key="phase">Waiting while pages are read or enhanced</Trans>)
+      break
+    }
     case 'downloads':
       title = t`Downloading chapters`
       facts.push(<Plural key="active" value={active} one="# in progress" other="# in progress" />)
@@ -3679,7 +3710,7 @@ function RunningRow({ item }: { item: RunningItem }) {
         <Text size="sm" c="var(--ink-hi)" fw={600}>
           {title}
         </Text>
-        {(item.kind === 'pageConversion' || item.kind === 'creditScan') && item.detail && (
+        {(item.kind === 'pageConversion' || item.kind === 'creditScan' || item.kind === 'watermarkScan') && item.detail && (
           <Text size="xs" c="var(--ink-3)" mt={2} truncate="start" title={item.detail}>
             {item.detail}
           </Text>
@@ -3707,6 +3738,8 @@ function RunningRow({ item }: { item: RunningItem }) {
  * ends at its next check and runs again on its own schedule, so the row stays until the poll drops it.
  */
 function RunningControl({ item }: { item: RunningItem }) {
+  const { t } = useLingui()
+  const jobLabel = item.label
   const qc = useQueryClient()
   const stop = useHealthAction()
   const pauseConversion = usePausePageConversion()
@@ -3727,6 +3760,7 @@ function RunningControl({ item }: { item: RunningItem }) {
         leftSection={<IconPlayerStop size={16} />}
         loading={stop.isPending}
         disabled={stopping}
+        aria-label={jobLabel ? (stopping ? t`Stopping ${jobLabel}` : t`Stop ${jobLabel}`) : undefined}
         onClick={() =>
           stop.mutate(
             { path },
@@ -3894,16 +3928,19 @@ function NextRun({ at }: { at: string }) {
 
 /** Run now, behind a short confirmation for a job that keeps the processor busy for an hour or more. */
 function RunNowButton({
+  label,
   heavy,
   loading,
   disabled,
   onRun,
 }: {
+  label: string
   heavy: boolean
   loading: boolean
   disabled: boolean
   onRun: () => void
 }) {
+  const { t } = useLingui()
   const [asking, setAsking] = useState(false)
   const button = (
     <Button
@@ -3913,6 +3950,8 @@ function RunNowButton({
       loading={loading}
       disabled={disabled}
       onClick={heavy ? () => setAsking((v) => !v) : onRun}
+      aria-label={t`Run now: ${label}`}
+      aria-expanded={heavy ? asking : undefined}
     >
       <Trans>Run now</Trans>
     </Button>
@@ -4075,6 +4114,7 @@ function ScheduledPanel() {
                       <Table.Td ta="right">
                         {!job.running && (
                           <RunNowButton
+                            label={job.label}
                             heavy={job.heavy}
                             loading={pendingKey === path}
                             disabled={run.isPending && pendingKey !== path}

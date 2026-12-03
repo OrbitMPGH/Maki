@@ -24,6 +24,7 @@
     "test-storybook": "vitest --project storybook run"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource-variable/onest": "^5.3.1",
     "@lingui/core": "^6.7.0",
@@ -38,7 +39,7 @@
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.7",
     "recharts": "^3.9.2",
     "sonner": "^2.0.8"
   },

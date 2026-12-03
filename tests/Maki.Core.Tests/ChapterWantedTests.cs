@@ -37,6 +37,18 @@ public class ChapterWantedTests
     public void WantedUnder(NewChapterMonitorMode mode, string? number, bool skipSpecials, bool expected) =>
         Assert.Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials));
 
+    [Theory]
+    // Unlike specials, chapter 0 has no mode to fall back to, so the setting holds under All too.
+    [InlineData(NewChapterMonitorMode.All, "0", true, false)]
+    [InlineData(NewChapterMonitorMode.MainOnly, "0", true, false)]
+    [InlineData(NewChapterMonitorMode.Smart, "0", true, false)]
+    [InlineData(NewChapterMonitorMode.All, "0", false, true)]
+    [InlineData(NewChapterMonitorMode.All, "0.5", true, true)]
+    [InlineData(NewChapterMonitorMode.All, "1", true, true)]
+    [InlineData(NewChapterMonitorMode.All, null, true, true)] // one-shots are not chapter 0
+    public void WantedUnder_skip_chapter_zero(NewChapterMonitorMode mode, string? number, bool skipZero, bool expected) =>
+        Assert.Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials: false, skipZero));
+
     private static Chapter Ch(int id, decimal? number, bool wanted = true, int? fileId = null) =>
         new() { Id = id, Number = number, Language = "en", Wanted = wanted, ChapterFileId = fileId };
 

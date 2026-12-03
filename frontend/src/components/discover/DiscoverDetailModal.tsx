@@ -23,6 +23,7 @@ import {
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import {
+  useCatalogueReviews,
   useReadingBehaviour,
   useRecommendationDetail,
   type RecommendationItem,
@@ -89,6 +90,8 @@ export function DiscoverDetailModal({
   const shortlisted = useIsShortlisted(item?.providerId ?? '')
   useModalHistory(item !== null, onClose)
   const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true)
+  // Started here so the external review sites are asked while the detail is still loading.
+  useCatalogueReviews(item?.providerId ?? null)
   const { scope: diceScope, tumble } = useDiceTumble()
   const rerolling = useRef(false)
   const rerollTimer = useRef<number | undefined>(undefined)
@@ -626,7 +629,7 @@ export function DiscoverDetailModal({
                   `.detail-split` drop the track and give the synopsis the whole width. */}
               {detail && (
                 <div className="detail-aside">
-                  <DiscoverReviews ids={detail} />
+                  <DiscoverReviews providerId={item?.providerId ?? detail.providerId} ids={detail} />
                   <DiscoverGlance detail={detail} onNavigate={onClose} />
                 </div>
               )}

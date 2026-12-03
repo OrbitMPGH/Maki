@@ -43,7 +43,7 @@ export function SelectCards<T extends string>({
             style={{
               padding: '12px 14px',
               borderRadius: 'var(--radius-surface)',
-              border: `1px ${(fillLeft && index < selectedIndex) ? 'dashed' : 'solid'} ${active || (fillLeft && index < selectedIndex) ? 'var(--brand)' : 'var(--border)'}`,
+              border: `1px ${(fillLeft && index < selectedIndex) ? 'dashed' : 'solid'} ${active || (fillLeft && index < selectedIndex) ? 'var(--brand)' : 'var(--border-control)'}`,
               background: active || (fillLeft && index < selectedIndex) ? 'var(--surface-hover)' : 'transparent',
               boxShadow: active ? '0 0 0 1px var(--brand)' : undefined,
               opacity: disabled && !active ? 0.6 : 1,

@@ -50,6 +50,7 @@ import { KavitaSyncSection, KoreaderSyncSection, OpdsSection } from './settings/
 import {
   LibraryFilesSection,
   CreditScanSection,
+  WatermarkSection,
   MetadataSection,
   NameParsingSection,
   NamingSection,
@@ -78,6 +79,8 @@ import {
 import { ImportListSettingsSection, KavitaCard, ScrobbleSection } from './settings/IntegrationCards'
 import { SuwayomiCard } from './settings/SuwayomiCards'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from './settings/SystemCards'
+import { AccessibilitySection } from './settings/AccessibilitySection'
+import { LogsSection } from './settings/LogsSection'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 
@@ -97,6 +100,7 @@ function useSectionNodes(): Record<string, ReactNode> {
       'api-keys': <ApiKeysSection />,
 
       appearance: <AppearanceSection />,
+      accessibility: <AccessibilitySection />,
       'series-cards': <SeriesCardsSection />,
       language: <LanguageSection />,
       'title-language': <TitleLanguageSection />,
@@ -126,6 +130,7 @@ function useSectionNodes(): Record<string, ReactNode> {
       'page-conversion': <PageConversionSection />,
       upscaling: <UpscalingSection />,
       'credit-scan': <CreditScanSection />,
+      watermarks: <WatermarkSection />,
       'recycle-bin': <RecycleBinSection />,
       'auto-tag-rules': <AutoTagRulesSection />,
       monitoring: <NewSeriesDefaultsSection />,
@@ -160,6 +165,7 @@ function useSectionNodes(): Record<string, ReactNode> {
       backup: <BackupSection />,
       'image-cache': <ImageCacheSection />,
       health: <HealthSettingsSection />,
+      logs: <LogsSection />,
       updates: <UpdatesSection />,
     }),
     [i18n.locale],

@@ -112,7 +112,7 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             return localizer.Get(key, new { detail });
         }
         return key is { Length: > 0 }
-            ? localizer.Get(key, JobLabels.Worded(HealthMonitor.HealthParams(paramsJson), localizer))
+            ? localizer.Get(key, HealthMonitor.WordedKeys(JobLabels.Worded(HealthMonitor.HealthParams(paramsJson), localizer), k => localizer.Get(k)))
             : stored;
     }
 
@@ -253,6 +253,17 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         recovery.Enqueue(source.Name);
         return Accepted(new { refreshing = true });
     }
+
+    /// <summary>Every source of a collapsed group of source warnings, refreshed one after another.</summary>
+    [HttpPost("sources/refresh")]
+    public IActionResult RefreshSources(SourceRefreshMany request)
+    {
+        var queued = 0;
+        foreach (var name in request.Names)
+            if (sources.Find(name) is { } source && recovery.Enqueue(source.Name)) queued++;
+        return Accepted(new { queued });
+    }
+    public record SourceRefreshMany(IReadOnlyList<string> Names);
 
     [HttpGet("files")]
     /// <param name="fileCase">Under the Unlinked filter, only files of one <see cref="HealthMatchService.Cases"/> case.</param>

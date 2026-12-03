@@ -7,6 +7,7 @@ using System.Globalization;
 using Maki.Api.Configuration;
 using Maki.Api.Jobs;
 using Maki.Api.Services;
+using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Indexers;
@@ -108,7 +109,7 @@ public class SettingsController(
     public record MetadataSettingsResponse(
         bool DumpPresent, long? DumpSizeBytes, DateTime? DumpRefreshedAt, bool DumpDownloadFailed);
     /// <summary>Both fields optional on PUT: a null leaves that setting as it is.</summary>
-    public record MonitoringSettings(bool? UnmonitorSpecials, string? DefaultMode = null);
+    public record MonitoringSettings(bool? UnmonitorSpecials, string? DefaultMode = null, bool? SkipChapterZero = null);
     /// <param name="IncognitoByRating">
     /// Content rating → <see cref="IncognitoMode"/> name, the default a newly added series of that
     /// rating starts at. Null on a write leaves the stored rules alone, so a caller that predates
@@ -208,7 +209,8 @@ public class SettingsController(
         bool AutoApprove = false,
         long AutoApproveMaxBytes = Maki.Core.Quality.ProposalAutoApproval.DefaultMaxBytes,
         bool MissingSearch = true,
-        int TorrentMinSeeders = UpgradeOptions.DefaultMinSeeders);
+        int TorrentMinSeeders = UpgradeOptions.DefaultMinSeeders,
+        bool UnreadOnly = false);
     public record ReadFileCleanupSettings(bool Enabled, int Days, bool KeepLast);
     public record SignInPageSettings(bool CoverMosaic);
 
@@ -239,9 +241,12 @@ public class SettingsController(
     /// stored value alone instead of switching it off.
     /// </param>
     /// <param name="KavitaLive">Read-only: the live connection's state, see <see cref="KavitaLiveStatus"/>.</param>
+    /// <param name="EnhanceDefault">
+    /// Read-only: the server model a reader who has not picked a method gets, or null when server upscaling offers none.
+    /// </param>
     public record ReaderSettings(
         Maki.Core.Reading.ReaderPrefsSpec Defaults, bool PushToKavita, int? KavitaUserId = null,
-        bool? PullFromKavita = null, KavitaLiveStatus? KavitaLive = null);
+        bool? PullFromKavita = null, KavitaLiveStatus? KavitaLive = null, string? EnhanceDefault = null);
     /// <param name="SeriesSections">
     /// Nullable, and coalesced to the default on write: a client built before this field existed PUTs
     /// a two-field body, and turning that into "both rails on" is the safe failure — the same
@@ -355,7 +360,8 @@ public class SettingsController(
     [HttpGet("monitoring")]
     public async Task<IActionResult> GetMonitoring(CancellationToken ct) => Ok(new MonitoringSettings(
         await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true",
-        MonitorDefaults.Parse(await settings.GetAsync(SettingKeys.MonitoringDefaultMode, ct)).ToString()));
+        MonitorDefaults.Parse(await settings.GetAsync(SettingKeys.MonitoringDefaultMode, ct)).ToString(),
+        await settings.GetAsync(SettingKeys.MonitoringSkipChapterZero, ct) == "true"));
 
     [Authorize(Policy = Policies.Admin)]
     [HttpPut("monitoring")]
@@ -377,6 +383,11 @@ public class SettingsController(
             await settings.SetAsync(SettingKeys.MonitoringUnmonitorSpecials, unmonitorSpecials ? "true" : "false", ct);
         }
 
+        if (request.SkipChapterZero is { } skipChapterZero)
+        {
+            await settings.SetAsync(SettingKeys.MonitoringSkipChapterZero, skipChapterZero ? "true" : "false", ct);
+        }
+
         return await GetMonitoring(ct);
     }
 
@@ -385,7 +396,7 @@ public class SettingsController(
     /// <c>PUT /series/{id}/readerprefs</c>; the reader's manifest serves the merged result.
     /// </summary>
     [HttpGet("reader")]
-    public async Task<IActionResult> GetReader(CancellationToken ct)
+    public async Task<IActionResult> GetReader([FromServices] Maki.Api.Services.Upscaling.UpscaleModelStore upscaleModels, CancellationToken ct)
     {
         var stored = await userSettings.GetManyAsync(
             [SettingKeys.ReaderPrefs, SettingKeys.ReaderPushToKavita, SettingKeys.ReaderPullFromKavita], ct);
@@ -394,7 +405,10 @@ public class SettingsController(
             stored.GetValueOrDefault(SettingKeys.ReaderPushToKavita) == "true",
             KavitaUserId: await kavitaUser.ResolveAsync(ct),
             PullFromKavita: stored.GetValueOrDefault(SettingKeys.ReaderPullFromKavita) == "true",
-            KavitaLive: kavitaLive.Status));
+            KavitaLive: kavitaLive.Status,
+            EnhanceDefault: (await Maki.Api.Services.Upscaling.UpscaleSetup.DefaultModelAsync(settings, upscaleModels,
+                HttpContext?.RequestServices.GetService<Maki.Api.Services.Upscaling.UpscaleModelCatalog>(),
+                HttpContext?.RequestServices.GetService<Maki.Api.Services.Upscaling.UpscaleEngines>(), ct))?.Value));
     }
 
     /// <summary>
@@ -407,9 +421,11 @@ public class SettingsController(
     /// </para>
     /// </summary>
     [HttpPut("reader")]
-    public async Task<IActionResult> SetReader([FromBody] ReaderSettings request, CancellationToken ct)
+    public async Task<IActionResult> SetReader(
+        [FromBody] ReaderSettings request, [FromServices] Maki.Api.Services.Upscaling.UpscaleModelStore upscaleModels, CancellationToken ct)
     {
-        var defaults = (request.Defaults ?? new Maki.Core.Reading.ReaderPrefsSpec()).Sanitized();
+        var defaults = (request.Defaults ?? new Maki.Core.Reading.ReaderPrefsSpec())
+            .KeepingPick(await userSettings.GetAsync(SettingKeys.ReaderPrefs, ct)).Sanitized();
         await userSettings.SetAsync(SettingKeys.ReaderPrefs,
             Maki.Core.Reading.ReaderPrefsSpec.Serialize(defaults), ct);
         await userSettings.SetAsync(SettingKeys.ReaderPushToKavita, request.PushToKavita ? "true" : "false", ct);
@@ -419,7 +435,7 @@ public class SettingsController(
             kavitaLive.Nudge();
         }
 
-        return await GetReader(ct);
+        return await GetReader(upscaleModels, ct);
     }
 
     /// <summary>
@@ -898,6 +914,55 @@ public class SettingsController(
     {
         await settings.SetAsync(SettingKeys.CreditScanEnabled, request.Enabled ? "true" : "false", ct);
         creditScan.SetEnabled(request.Enabled);
+        return Ok(request);
+    }
+
+    /// <summary>
+    /// Aggregator watermark removal: off unless an admin turns it on. With it, how many series and
+    /// chapter files a stamp was found in, how far the scan has got (<c>Searched</c> of <c>Total</c>
+    /// chapter files) and what it is doing now (<c>Working</c>, null when it has no series in hand).
+    /// <c>Idle</c>: nothing can be picked now, so files left wait for a later try.
+    /// </summary>
+    public record WatermarkSettings(
+        bool Enabled, int Series = 0, int Files = 0, int Searched = 0, int Total = 0, WatermarkWorking? Working = null, bool Idle = false);
+
+    /// <summary>
+    /// <c>Phase</c> is <c>learning</c> or <c>searching</c>; while searching, <c>File</c> of <c>Files</c> in the
+    /// series (both 0 while it opens them).
+    /// </summary>
+    public record WatermarkWorking(string Series, string Phase, int File, int Files, bool Holding);
+
+    public record WatermarkSwitch(bool Enabled);
+
+    [HttpGet("watermarks")]
+    [Authorize(Policy = Policies.Admin)]
+    public async Task<IActionResult> GetWatermarks([FromServices] WatermarkScanWorker worker, CancellationToken ct)
+    {
+        var enabled = await settings.GetAsync(SettingKeys.WatermarkRemoval, ct) == "true";
+        if (!enabled)
+        {
+            return Ok(new WatermarkSettings(false));
+        }
+
+        var marked = db.WatermarkScans.IgnoreQueryFilters().Where(r => r.Version == WatermarkScanWorker.Version && r.Hits != "");
+        var series = await marked.Select(r => r.SeriesId).Distinct().CountAsync(ct);
+        var files = await marked.CountAsync(ct);
+        var (searched, total) = await worker.ProgressAsync(ct);
+        var current = worker.Current;
+        var working = current.Series is null || current.Idle
+            ? null
+            : new WatermarkWorking(current.Series,
+                current.Phase == WatermarkScanWorker.ScanPhase.Searching ? "searching" : "learning",
+                current.File, current.Files, current.Holding);
+        return Ok(new WatermarkSettings(enabled, series, files, searched, total, working, current.Idle));
+    }
+
+    [HttpPut("watermarks")]
+    [Authorize(Policy = Policies.Admin)]
+    public async Task<IActionResult> SetWatermarks([FromBody] WatermarkSwitch request,
+        [FromServices] WatermarkScanWorker worker, CancellationToken ct)
+    {
+        await worker.SetEnabledAsync(request.Enabled, ct);
         return Ok(request);
     }
 
@@ -1417,7 +1482,7 @@ public class SettingsController(
             options.MaxProbesPerRun, options.QuietPeriodDays, options.TrashRetentionDays, options.ScanIncognito,
             options.VolumeSearch, options.TorrentAutoGrabMaxBytes, options.VolumeMissingTolerance,
             options.VolumeSearchesPerRun, options.ProposalExpiryDays, options.AutoApprove, options.AutoApproveMaxBytes,
-            options.MissingSearch, options.TorrentMinSeeders));
+            options.MissingSearch, options.TorrentMinSeeders, options.UnreadOnly));
     }
 
     [Authorize(Policy = Policies.Admin)]
@@ -1508,6 +1573,7 @@ public class SettingsController(
         await settings.SetAsync(SettingKeys.UpgradesMissingSearch, request.MissingSearch ? "true" : "false", ct);
         await settings.SetAsync(SettingKeys.UpgradesTorrentMinSeeders,
             request.TorrentMinSeeders.ToString(CultureInfo.InvariantCulture), ct);
+        await settings.SetAsync(SettingKeys.UpgradesUnreadOnly, request.UnreadOnly ? "true" : "false", ct);
         return Ok(request with { AutoApproveMaxBytes = approveBytes });
     }
 

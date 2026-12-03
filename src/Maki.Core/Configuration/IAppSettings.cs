@@ -7,6 +7,18 @@ public interface IAppSettings
 {
     Task<string?> GetAsync(string key, CancellationToken ct = default);
     Task SetAsync(string key, string? value, CancellationToken ct = default);
+
+    /// <summary>
+    /// Writes several keys. The database store writes them in one transaction; this fallback writes them in order, so a
+    /// caller lists the key that makes the others take effect last.
+    /// </summary>
+    async Task SetManyAsync(IReadOnlyList<KeyValuePair<string, string?>> values, CancellationToken ct = default)
+    {
+        foreach (var (key, value) in values)
+        {
+            await SetAsync(key, value, ct);
+        }
+    }
 }
 
 public static class SettingKeys
@@ -114,6 +126,9 @@ public static class SettingKeys
 
     /// <summary>"true" → new series default to MonitorNewItems.MainOnly (specials unmonitored).</summary>
     public const string MonitoringUnmonitorSpecials = "monitoring.unmonitorspecials";
+
+    /// <summary>"true" → a newly listed chapter 0 is stamped Wanted off, whatever the series' mode.</summary>
+    public const string MonitoringSkipChapterZero = "monitoring.skipchapterzero";
 
     /// <summary>
     /// The <see cref="Entities.NewChapterMonitorMode"/> a series added without an explicit mode starts
@@ -267,6 +282,13 @@ public static class SettingKeys
     /// opens. The key name is from when the first reader request turned it on by itself.
     /// </summary>
     public const string CreditScanEnabled = "reader.creditscan.wanted";
+
+    /// <summary>
+    /// "true" turns on aggregator watermark removal (Settings > Library > Watermarks, admin only): a
+    /// background scan learns each series' stamps and finds them on its pages, and pages are cleaned as
+    /// they are served and before they are upscaled. Files on disk are never changed. Anything else is off.
+    /// </summary>
+    public const string WatermarkRemoval = "library.watermarks.remove";
 
     /// <summary>
     /// Which page "/" lands on: one of <see cref="StartPage"/>'s values. Applied client-side as a
@@ -603,6 +625,26 @@ public static class SettingKeys
     /// <summary>ONNX Runtime intra-op threads per run. Unset is half the cores, between 1 and 4.</summary>
     public const string UpscalingThreads = "library.upscaling.threads";
 
+    /// <summary>Where pages are upscaled: "auto", "cpu", "gpu:discrete" or "gpu:integrated". Unset or unknown is "auto".</summary>
+    public const string UpscalingDevice = "library.upscaling.device";
+
+    /// <summary>
+    /// The CPU engine for Maki 2x: "auto" (measured on this machine), "onnxruntime" or "openvino".
+    /// Unset or unknown is "auto". <c>MAKI_UPSCALE_ENGINE</c> wins over it.
+    /// </summary>
+    public const string UpscalingCpuEngine = "library.upscaling.cpuengine";
+
+    /// <summary>
+    /// JSON of what the upscaling setup chose when it last finished (<c>UpscaleSetupRecord</c>). Unset means setup never
+    /// ran: with the tier on, an install from before the setup existed.
+    /// </summary>
+    public const string UpscalingSetup = "library.upscaling.setup";
+
+    /// <summary>
+    /// The model readers get while they have not picked a method themselves, as setup recommended it. Unset is Maki 2x.
+    /// </summary>
+    public const string UpscalingDefaultModel = "library.upscaling.defaultmodel";
+
     /// <summary>Cap of the upscaled page cache in MB. Unset is 1024.</summary>
     public const string UpscalingCacheMb = "library.upscaling.cachemb";
 
@@ -629,6 +671,12 @@ public static class SettingKeys
 
     /// <summary>"false" leaves incognito series out of the upgrade scan. Default on.</summary>
     public const string UpgradesScanIncognito = "upgrades.scanIncognito";
+
+    /// <summary>
+    /// "true" leaves chapters everyone reading the series has finished out of the upgrade scan and the
+    /// volume search. Off by default. "Upgrade now" on one chapter ignores it.
+    /// </summary>
+    public const string UpgradesUnreadOnly = "upgrades.unreadOnly";
 
     /// <summary>Local date (yyyy-MM-dd) the daily upgrade scan last ran, written by <c>UpgradeScanJob</c>.</summary>
     public const string UpgradesLastScanDate = "upgrades.lastScanDate";
@@ -822,6 +870,19 @@ public static class SettingKeys
     public const string RecommendationsTasteVectorsGeneratedAt = "recommendations.tastevectorsgeneratedat";
 
     /// <summary>
+    /// Kill switch for the recommendation-only feel vectors (<c>feel-vectors.db</c>), default on.
+    /// Gates both the download and the series-page rail; folded into <c>SimilarSeriesService</c>'s
+    /// cache key.
+    /// </summary>
+    public const string RecommendationsFeelVectors = "recommendations.feelvectors";
+
+    /// <summary>Manifest the feel vectors are downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsFeelVectorsUrl = "recommendations.feelvectorsurl";
+
+    /// <summary>The installer's own record of when the installed feel vectors were generated.</summary>
+    public const string RecommendationsFeelVectorsGeneratedAt = "recommendations.feelvectorsgeneratedat";
+
+    /// <summary>
     /// Kill switch for the reader-cohort artifact, the same shape as the three crowd switches: it
     /// turns a derivation off at deployment level rather than expressing a taste, so it has an
     /// endpoint and deliberately no UI. Gates the download as well as the reads, since there is no
@@ -869,6 +930,12 @@ public static class SettingKeys
 
     /// <summary>The installer's record of what it put on disk, as for the EASE table.</summary>
     public const string RecommendationsPageShareGeneratedAt = "recommendations.pagesharegeneratedat";
+
+    /// <summary>Manifest the feel engine's page-share table is downloaded from; blank means the default tag.</summary>
+    public const string RecommendationsPageShareFeelUrl = "recommendations.pagesharefeelurl";
+
+    /// <summary>The installer's record of when the installed feel-engine page-share table was generated.</summary>
+    public const string RecommendationsPageShareFeelGeneratedAt = "recommendations.pagesharefeelgeneratedat";
 
     /// <summary>Manifest URL for the published co-read graph. Same trust caveat as
     /// <see cref="RecommendationsCoGraphUrl"/>.</summary>

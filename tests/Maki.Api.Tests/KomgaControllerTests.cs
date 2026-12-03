@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using Maki.Api.Configuration;
 using Maki.Api.Controllers;
 using Maki.Api.Komga;
@@ -86,6 +87,21 @@ public sealed class KomgaControllerTests : IDisposable
             Request(r => { r.Method = "PUT"; r.Headers.Cookie = cookie; }), default));
         Assert.Null(await Authenticator().AuthenticateAsync(
             Request(r => { r.Method = "POST"; r.Headers.Cookie = cookie; }), default));
+    }
+
+    /// <summary>
+    /// The cookie authenticates a marked POST, so a forged cross-site request reaches it. Only list
+    /// searches may carry the mark; review any action added here for side effects first.
+    /// </summary>
+    [Fact]
+    public void Only_the_list_searches_let_the_cookie_authenticate_a_post()
+    {
+        var marked = typeof(KomgaController).GetMethods()
+            .Where(m => m.GetCustomAttributes(typeof(KomgaReadOnlyPostAttribute), false).Length > 0)
+            .Select(m => m.Name)
+            .Order();
+
+        Assert.Equal(["BooksList", "SeriesList"], marked);
     }
 
     [Theory]
@@ -217,6 +233,82 @@ public sealed class KomgaControllerTests : IDisposable
         Assert.Empty(books.Content);
         Assert.Empty(seriesBooks.Content);
     }
+
+    [Fact]
+    public async Task The_list_api_filters_by_library_and_searches_with_escaped_terms()
+    {
+        var plain = SeedSeries("Gamma", 1m);
+        var dashed = SeedSeries("Delta-X", 1m, 2m);
+        var (userId, _) = SeedReader();
+        var controller = Controller(userId);
+
+        // The body the Mihon extension 1.6.76 sends: Lucene-escaped text, anyOf per field inside allOf.
+        var search = Body($$$"""
+            {"condition":{"allOf":[{"deleted":{"operator":"isFalse"}},
+              {"anyOf":[{"libraryId":{"operator":"is","value":"{{{RootFolderOf(plain.SeriesId)}}}"}},
+                        {"libraryId":{"operator":"is","value":"{{{RootFolderOf(dashed.SeriesId)}}}"}}]}]},
+             "fullTextSearch":"delta\\-x"}
+            """);
+        var found = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(search, ["relevance,asc"])));
+        Assert.Equal([dashed.SeriesId.ToString()], found.Content.Select(s => s.Id));
+
+        var oneLibrary = Body($$$"""
+            {"condition":{"allOf":[{"anyOf":[{"libraryId":{"operator":"is","value":"{{{RootFolderOf(plain.SeriesId)}}}"}}]}]}}
+            """);
+        var series = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(oneLibrary, null)));
+        Assert.Equal([plain.SeriesId.ToString()], series.Content.Select(s => s.Id));
+        var books = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(oneLibrary, ["metadata.title,asc"])));
+        Assert.Equal([plain.Chapters[0].ToString()], books.Content.Select(b => b.Id));
+
+        var everything = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(null, ["metadata.titleSort,asc"])));
+        Assert.Equal(2, everything.TotalElements);
+        var deleted = Body("""{"condition":{"deleted":{"operator":"isTrue"}}}""");
+        Assert.Empty(Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(deleted, null))).Content);
+    }
+
+    [Fact]
+    public async Task The_book_list_filters_by_series_and_all_of_needs_every_term()
+    {
+        var first = SeedSeries("Epsilon", 1m, 2m);
+        var second = SeedSeries("Zeta", 1m);
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == first.SeriesId).Tags = ["Fantasy", "Adventure"];
+            db.Series.Single(s => s.Id == second.SeriesId).Tags = ["Fantasy"];
+            db.SaveChanges();
+        }
+
+        var controller = Controller(SeedReader().UserId);
+
+        var oneSeries = Body($$$"""
+            {"condition":{"allOf":[{"seriesId":{"operator":"is","value":"{{{second.SeriesId}}}"}}]}}
+            """);
+        var books = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(oneSeries, null)));
+        Assert.Equal([second.Chapters[0].ToString()], books.Content.Select(b => b.Id));
+
+        var unknown = Body("""{"condition":{"seriesId":{"operator":"is","value":"nope"}}}""");
+        Assert.Empty(Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(unknown, null))).Content);
+
+        var bothSeries = Body($$$"""
+            {"condition":{"allOf":[{"seriesId":{"operator":"is","value":"{{{first.SeriesId}}}"}},
+                                   {"seriesId":{"operator":"is","value":"{{{second.SeriesId}}}"}}]}}
+            """);
+        Assert.Empty(Assert.IsType<KomgaPage<KomgaBook>>(Ok(await controller.BooksList(bothSeries, null))).Content);
+
+        var bothTags = Body("""
+            {"condition":{"allOf":[{"tag":{"operator":"is","value":"Fantasy"}},{"tag":{"operator":"is","value":"Adventure"}}]}}
+            """);
+        var tagged = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(bothTags, null)));
+        Assert.Equal([first.SeriesId.ToString()], tagged.Content.Select(s => s.Id));
+
+        var eitherTag = Body("""
+            {"condition":{"anyOf":[{"tag":{"operator":"is","value":"Fantasy"}},{"tag":{"operator":"is","value":"Adventure"}}]}}
+            """);
+        Assert.Equal(2, Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await controller.SeriesList(eitherTag, null))).TotalElements);
+    }
+
+    private static KomgaSearch Body(string json) =>
+        JsonSerializer.Deserialize<KomgaSearch>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
     [Fact]
     public async Task Books_come_in_reading_order_with_their_number_and_page_count()

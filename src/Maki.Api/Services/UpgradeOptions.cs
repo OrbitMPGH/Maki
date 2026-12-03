@@ -21,7 +21,8 @@ public sealed record UpgradeOptions(
     bool AutoApprove = false,
     long AutoApproveMaxBytes = Maki.Core.Quality.ProposalAutoApproval.DefaultMaxBytes,
     bool MissingSearch = true,
-    int TorrentMinSeeders = UpgradeOptions.DefaultMinSeeders)
+    int TorrentMinSeeders = UpgradeOptions.DefaultMinSeeders,
+    bool UnreadOnly = false)
 {
     public const long DefaultAutoGrabMaxBytes = 524288000;
 
@@ -71,6 +72,7 @@ public sealed record UpgradeOptions(
                 ? Maki.Core.Quality.ProposalAutoApproval.ClampMaxBytes(approveBytes)
                 : Maki.Core.Quality.ProposalAutoApproval.DefaultMaxBytes,
             await settings.GetAsync(SettingKeys.UpgradesMissingSearch, ct) != "false",
-            await Int(SettingKeys.UpgradesTorrentMinSeeders, DefaultMinSeeders, 1, MaxMinSeeders));
+            await Int(SettingKeys.UpgradesTorrentMinSeeders, DefaultMinSeeders, 1, MaxMinSeeders),
+            await settings.GetAsync(SettingKeys.UpgradesUnreadOnly, ct) == "true");
     }
 }

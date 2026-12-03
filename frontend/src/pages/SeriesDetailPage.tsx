@@ -2013,6 +2013,7 @@ function SeriesDetailBody() {
       }
       const id = notifications.show({
         color: 'var(--ok)',
+        withAction: true,
         message: (
             <Group gap="xs" wrap="nowrap" justify="space-between">
               <Text size="sm">{message}</Text>
@@ -2130,6 +2131,7 @@ function SeriesDetailBody() {
 
     const id = notifications.show({
       autoClose: 8000,
+      withAction: true,
       message: (
         <Group gap="xs" wrap="nowrap" justify="space-between">
           <Text size="sm">
@@ -2365,6 +2367,7 @@ function SeriesDetailBody() {
     const id = notifications.show({
       color: 'var(--ok)',
       autoClose: filesKept ? 8000 : 4000,
+      withAction: filesKept,
       message: (
         <Group gap="xs" wrap="nowrap" justify="space-between">
           <Text size="sm">
@@ -4274,7 +4277,7 @@ function CreatorNames({
         {values.map((value, i) => (
             <span key={`${i}:${value}`}>
           {i > 0 && ', '}
-              <Anchor component={Link} to={`/creator/${encodeURIComponent(value)}?role=${role}`} inherit>
+              <Anchor component={Link} to={`/creator/${encodeURIComponent(value)}?role=${role}`} inherit underline="hover">
             {value}
           </Anchor>
         </span>

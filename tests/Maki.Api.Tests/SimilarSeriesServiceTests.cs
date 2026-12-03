@@ -38,6 +38,7 @@ public class SimilarSeriesServiceTests
         public bool LastTaste = true;
         public bool LastEase = true;
         public bool LastLanes = true;
+        public bool? LastFeel;
         public double? LastGraphWeight;
 
         public string? Stamp;
@@ -50,6 +51,10 @@ public class SimilarSeriesServiceTests
 
         public override int VoteGraphGeneration => VoteGraph;
 
+        public long Generation;
+
+        public override long IndexGeneration => Interlocked.Read(ref Generation);
+
         public override async Task<IReadOnlyList<MangaBakaRecommendation>> GetSimilarAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
             int limit, RecommendationFilters? filters = null, double obscurity = 0,
@@ -58,6 +63,7 @@ public class SimilarSeriesServiceTests
             EmbeddingMath.Weights? weights = null, bool coGraph = true, bool coRead = true,
             bool taste = true, bool ease = true, ICollection<EmbeddingMath.CandidateFeatures>? features = null, double? graphWeight = null,
             IReadOnlyDictionary<long, double>? demote = null, bool common = false, bool lanes = false,
+            bool? feel = null,
             CancellationToken ct = default)
         {
             Interlocked.Increment(ref Calls);
@@ -68,6 +74,7 @@ public class SimilarSeriesServiceTests
             LastTaste = taste;
             LastEase = ease;
             LastLanes = lanes;
+            LastFeel = feel;
             LastGraphWeight = graphWeight;
             if (Gate is not null)
             {
@@ -171,6 +178,22 @@ public class SimilarSeriesServiceTests
     }
 
     [Fact]
+    public async Task The_rail_enables_feel_vectors_by_default_and_honours_its_kill_switch()
+    {
+        var recommender = new CountingRecommender();
+        var settings = new FakeAppSettings();
+        var service = Service(recommender, settings);
+
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(true, recommender.LastFeel);
+
+        await settings.SetAsync(SettingKeys.RecommendationsFeelVectors, "false");
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+        Assert.Equal(false, recommender.LastFeel);
+    }
+
+    [Fact]
     public async Task No_card_on_the_rail_makes_a_claim_about_the_viewer()
     {
         // The pool is shared by everyone and is about the seed, not about a reader, so neither
@@ -248,6 +271,45 @@ public class SimilarSeriesServiceTests
         Assert.Equal(2, recommender.Calls);
     }
 
+    [Fact]
+    public async Task A_first_layer_install_recomputes_a_pool_cached_while_the_index_was_unloaded()
+    {
+        // Stamp stays null throughout: the index is idle-unloaded, so only the generation can say
+        // that feel or taste vectors arrived.
+        var recommender = new CountingRecommender();
+        var service = Service(recommender);
+
+        await service.GetAsync(1, ["safe"]);
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(1, recommender.Calls);
+
+        Interlocked.Increment(ref recommender.Generation);
+        await service.GetAsync(1, ["safe"]);
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+    }
+
+    [Fact]
+    public async Task A_layer_swapped_during_a_scan_leaves_that_scan_stale()
+    {
+        var recommender = new CountingRecommender { Gate = new TaskCompletionSource() };
+        var service = Service(recommender);
+
+        var first = service.GetAsync(1, ["safe"]);
+        while (Volatile.Read(ref recommender.Calls) == 0)
+        {
+            await Task.Delay(10);
+        }
+
+        Interlocked.Increment(ref recommender.Generation);
+        recommender.Gate.SetResult();
+        await first;
+
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+        await service.GetAsync(1, ["safe"]);
+        Assert.Equal(2, recommender.Calls);
+    }
     [Fact]
     public async Task Distinct_series_do_not_scan_the_index_all_at_once()
     {

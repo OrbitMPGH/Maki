@@ -62,6 +62,8 @@ import { SettingsSection } from '../../pages/settings/SettingsSection'
 import { SettingsHelp } from './SettingsHelp'
 import { useReportUnsaved } from './SaveButton'
 import { useLabel } from '../../i18n-context'
+import { announce } from '../../lib/announce'
+import { useReorderFocus } from '../../lib/reorder'
 
 /** Highest priority first, matches `UpgradeProfileDefaults.DefaultOrder` on the server. */
 const DEFAULT_TIER_ORDER: QualityTierName[] = ['volume', 'official', 'scanlator', 'aggregator', 'unknown']
@@ -327,6 +329,7 @@ function ProfileEditor({
 }) {
   const { t } = useLingui()
   const renderLabel = useLabel()
+  const moveButton = useReorderFocus()
   const [name, setName] = useState(initial.name)
   const [description, setDescription] = useState(initial.description ?? '')
   const [tiers, setTiers] = useState<ProfileTierDto[]>(initial.tiers)
@@ -372,6 +375,12 @@ function ProfileEditor({
   const toggleGrouped = (index: number) =>
     setTiers((current) => current.map((row, i) => (i === index ? { ...row, grouped: !row.grouped } : row)))
 
+  const moveTierBy = (index: number, direction: -1 | 1, tierLabel: string) => {
+    setTiers((current) => moveTier(current, index, direction))
+    const position = index + direction + 1
+    const total = tiers.length
+    announce(t`${tierLabel} moved to position ${position} of ${total}`)
+  }
   const tierRow = (row: ProfileTierDto, index: number) => {
     const tierLabel = renderLabel(QUALITY_TIER_LABELS[row.tier])
     const rank = groups.findIndex((group) => group.includes(row)) + 1
@@ -383,8 +392,7 @@ function ProfileEditor({
               size="sm"
               variant="subtle"
               color="var(--neutral)"
-              disabled={index === 0}
-              onClick={() => setTiers((current) => moveTier(current, index, -1))}
+              {...moveButton(`${row.tier}:up`, index === 0, () => moveTierBy(index, -1, tierLabel))}
               aria-label={t`Move ${tierLabel} up`}
             >
               <IconArrowUp size={16} />
@@ -393,8 +401,7 @@ function ProfileEditor({
               size="sm"
               variant="subtle"
               color="var(--neutral)"
-              disabled={index === tiers.length - 1}
-              onClick={() => setTiers((current) => moveTier(current, index, 1))}
+              {...moveButton(`${row.tier}:down`, index === tiers.length - 1, () => moveTierBy(index, 1, tierLabel))}
               aria-label={t`Move ${tierLabel} down`}
             >
               <IconArrowDown size={16} />

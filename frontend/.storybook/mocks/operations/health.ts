@@ -667,6 +667,7 @@ export const runningWork = {
       control: 'pause',
     },
     { kind: 'creditScan', active: 1, done: 48, waiting: 2210, detail: 'Lighthouse Keeper', control: 'pause' },
+    { kind: 'watermarkScan', done: 1204, total: 5318, detail: 'Tower of the Pale Moon', phase: 'searching' },
     { kind: 'downloads', active: 2, waiting: 14, control: 'pause' },
   ],
 } satisfies RunningWork

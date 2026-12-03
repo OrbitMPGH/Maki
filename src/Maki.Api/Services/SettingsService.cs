@@ -100,6 +100,53 @@ public class SettingsService(IServiceScopeFactory scopeFactory) : IAppSettings
         }
     }
 
+    /// <summary>Writes every key in one transaction: all of them land or none.</summary>
+    public async Task SetManyAsync(IReadOnlyList<KeyValuePair<string, string?>> values, CancellationToken ct = default)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var keys = values.Select(v => v.Key).ToList();
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var rows = await db.AppConfig.Where(c => keys.Contains(c.Key)).ToDictionaryAsync(c => c.Key, ct);
+            foreach (var (key, value) in values)
+            {
+                rows.TryGetValue(key, out var entry);
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    if (entry is not null)
+                    {
+                        db.AppConfig.Remove(entry);
+                        rows.Remove(key);
+                    }
+                }
+                else if (entry is null)
+                {
+                    rows[key] = db.AppConfig.Add(new AppConfigEntry { Key = key, Value = value }).Entity;
+                }
+                else
+                {
+                    entry.Value = value;
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _version++;
+                foreach (var key in keys)
+                {
+                    _cache.TryRemove(key, out _);
+                }
+            }
+        }
+    }
+
     /// <summary>Forgets every cached value, for anything that wrote AppConfig behind this service.</summary>
     public void Invalidate()
     {

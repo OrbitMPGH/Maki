@@ -29,6 +29,7 @@ In the timer and cache variables below, a value that is not a whole number or is
 
 | Variable | Default | What it does |
 |---|---|---|
+| `MAKI_STARTUP_SEQUENCE` | On | The startup jobs run one after another as soon as the one before finishes, so a restart has its first source sync within a couple of minutes. `0` starts each at its own fixed time instead, up to 30 minutes after boot. |
 | `MAKI_DUMP_BOOT_DOWNLOAD` | On | With no MangaBaka database installed, the download starts about 5 seconds after boot. `0` delays it to 2 minutes. |
 | `MAKI_DROP_SCAN_CACHE` | On | After a scan reads a file end to end, the OS drops its cached pages. Linux only. `0` keeps them, which suits a machine with RAM to spare. |
 | `MAKI_EMBED_IDLE_MINUTES` | `1` | Minutes idle before the embedding model is unloaded from memory. `0` keeps it loaded. |
@@ -37,6 +38,23 @@ In the timer and cache variables below, a value that is not a whole number or is
 | `MAKI_SNAPSHOT_MMAP` | On | The search vectors, catalogue indexes and co-read graph are read in place from their snapshot files instead of being copied into memory, so the OS can drop those pages under pressure. `0` copies them into memory instead, for a filesystem where memory-mapped files misbehave. |
 | `MAKI_EMBED_MMAP` | On | The search model's weights are read from a memory-mapped copy of the model (about 110 MB in the config folder, written on the first search by meaning) instead of being copied into memory, which saves about 100 MB while the model is loaded. Applies to the CPU provider. `0` turns it off, for a filesystem where memory-mapped files misbehave. |
 | `MAKI_BROWSER_IDLE_MINUTES` | `1` | Minutes idle before the headless browser used by some sources shuts down. `0` keeps it running. |
+
+## Server upscaling
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MAKI_UPSCALE_ENGINE` | Unset | `onnxruntime` never loads OpenVINO, on the CPU or the GPU, so it also keeps server upscaling off an Intel GPU. `openvino` runs Maki 2x on OpenVINO's CPU engine once a test run in a separate process has passed, and on ONNX Runtime otherwise. Unset, Maki measures both on this machine the first time upscaling runs and keeps the faster one, with ONNX Runtime unless OpenVINO is at least 5% faster. Wins over the engine setting. |
+| `MAKI_UPSCALE_GPU` | Unset | `0` never looks for or uses an Intel GPU and never downloads Intel's GPU runtime. |
+| `MAKI_GPU_RUNTIME_DIR` | Unset | A folder that already holds Intel's GPU runtime: `lib/libigdrcl.so` and the libraries beside it. Maki uses it as it is, never writes to it, and downloads nothing. For servers without internet access and for config volumes mounted `noexec`, which cannot load libraries. |
+
+The GPU engine needs Intel's OpenCL runtime, which is not in the image. Maki downloads the latest release from Intel's GitHub releases, about 112 MB: `intel/compute-runtime` and the `intel/intel-graphics-compiler` release it names. It checks every file against the SHA-256 Intel publishes with the release and unpacks it into `gpu-runtime/intel/<version>/` in the config folder, about 430 MB. A host or derived image with Intel's `intel-opencl-icd` installed needs no download.
+
+For a server without internet access, put these four packages in `gpu-runtime/offline/` in the config folder:
+
+- `intel-opencl-icd_<version>_amd64.deb` and `libigdgmm12_<version>_amd64.deb` from the compute-runtime release
+- `intel-igc-core-2_<version>_amd64.deb` and `intel-igc-opencl-2_<version>_amd64.deb` from the graphics compiler release
+
+Beside them, add a `SHA256SUMS` file with one line per package in `sha256sum` format. The compute-runtime release's `ww*.sum` file and the checksum list on the graphics compiler release page have these lines. When Maki can reach GitHub, it checks the packages against Intel's lists instead, and uses them only when they are the latest release. When it cannot, it checks them against `SHA256SUMS` and uses them unless the last release it saw on GitHub is newer.
 
 ## Embeddings
 

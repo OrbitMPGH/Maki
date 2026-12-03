@@ -34,10 +34,21 @@ public static class UpscaleTiling
 {
     public const int TileSize = 96;
 
+    /// <summary>The tile size on a GPU, where a 96 px tile leaves the device idle between dispatches.</summary>
+    public const int GpuTileSize = 256;
+
     /// <summary>
-    /// The bundled Maki 2x and Maki 2x HQ files are cropped for this pad and return only the interior,
-    /// so change it together with them (<c>distribution/upscale-models/crop_maki_2x.py --pad</c> and
-    /// <c>crop_maki_2x_hq.py --pad</c>). A pad smaller than a model's crop fails that model at load.
+    /// The context sides a <see cref="GpuTileSize"/> plan rounds up to. The GPU compiles and verifies each context shape
+    /// on its own, and an exact shape changed with almost every page height (webtoon slices), so each one sent a page
+    /// to the CPU and recompiled the model. Multiples of 4, so every model's multiple divides them, and the last is a
+    /// full tile plus its pads.
+    /// </summary>
+    public static readonly IReadOnlyList<int> GpuContextSides = [64, 96, 128, 160, 192, 224, 256, GpuTileSize + 2 * ContextPad];
+
+    /// <summary>
+    /// The bundled Maki 2x file is cropped for this pad and returns only the interior, so change it
+    /// together with it (<c>distribution/upscale-models/crop_maki_2x.py --pad</c>). A pad smaller than a
+    /// model's crop fails that model at load.
     /// </summary>
     public const int ContextPad = 12;
 
@@ -66,16 +77,31 @@ public static class UpscaleTiling
     }
 
     /// <param name="multiple">The context tile is rounded up to this (4 for SPAN-S, else 1).</param>
+    /// <param name="square">
+    /// Every page gets the same <c>tile + 2 * pad</c> square context, whatever its size, so an engine that
+    /// compiles per input shape compiles once. Interiors and positions do not change; the extra context
+    /// runs off the right and bottom like any rounding.
+    /// </param>
+    /// <remarks>
+    /// A <see cref="GpuTileSize"/> plan rounds each context side up to the next of <see cref="GpuContextSides"/>, with the
+    /// same interiors and positions: the extra context runs off the right and bottom as with <paramref name="square"/>.
+    /// </remarks>
     public static IReadOnlyList<UpscaleTile> Plan(
-        int width, int height, int multiple = 1, int tile = TileSize, int pad = ContextPad)
+        int width, int height, int multiple = 1, int tile = TileSize, int pad = ContextPad, bool square = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(tile, 1);
         var columns = Spans(width, tile);
         var rows = Spans(height, tile);
-        var contextWidth = RoundUp(columns[0].Length + 2 * pad, multiple);
-        var contextHeight = RoundUp(rows[0].Length + 2 * pad, multiple);
+        var contextWidth = RoundUp((square ? tile : columns[0].Length) + 2 * pad, multiple);
+        var contextHeight = RoundUp((square ? tile : rows[0].Length) + 2 * pad, multiple);
+        if (!square && tile == GpuTileSize && pad == ContextPad)
+        {
+            contextWidth = GpuSide(contextWidth, multiple);
+            contextHeight = GpuSide(contextHeight, multiple);
+        }
+
         var tiles = new List<UpscaleTile>(columns.Count * rows.Count);
         foreach (var (y, th) in rows)
         foreach (var (x, tw) in columns)
@@ -84,6 +110,23 @@ public static class UpscaleTiling
         }
 
         return tiles;
+    }
+
+    /// <summary>
+    /// The smallest of <see cref="GpuContextSides"/> that holds <paramref name="side"/> and is a multiple of
+    /// <paramref name="multiple"/>; <paramref name="side"/> itself when none is.
+    /// </summary>
+    public static int GpuSide(int side, int multiple = 1)
+    {
+        foreach (var bucket in GpuContextSides)
+        {
+            if (side <= bucket && bucket % Math.Max(1, multiple) == 0)
+            {
+                return bucket;
+            }
+        }
+
+        return side;
     }
 
     /// <summary><c>ceil(length / tile)</c> spans whose lengths differ by at most one, longest first.</summary>

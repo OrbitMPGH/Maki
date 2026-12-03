@@ -1347,7 +1347,8 @@ public class DownloadQueueService(
     private static readonly string[] SourceSideErrorKeys =
     [
         DownloadFailureReason.SourceRejected, DownloadFailureReason.SourceError, DownloadFailureReason.Network,
-        DownloadFailureReason.ChallengeNotSolved, DownloadFailureReason.Unexpected, "error.download.noPages",
+        DownloadFailureReason.ChallengeNotSolved, DownloadFailureReason.Unexpected, DownloadFailureReason.GhostChapter,
+        "error.download.noPages",
         "error.download.invalidPage", "error.download.noMoreSources", "error.download.itemTimedOut",
     ];
 

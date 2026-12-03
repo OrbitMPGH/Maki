@@ -11,13 +11,25 @@ public sealed record UpscaleOptions(
     int CacheMb,
     string? ManifestUrl,
     bool JpegXl = true,
-    PrepareOptions? Prepare = null)
+    PrepareOptions? Prepare = null,
+    string Device = UpscaleOptions.Auto,
+    string CpuEngine = UpscaleOptions.Auto)
 {
+    public const string Auto = "auto";
+    public const string OnnxRuntimeEngine = "onnxruntime";
+    public const string OpenVinoEngine = "openvino";
+
+    private static readonly string[] Devices = [Auto, "cpu", "gpu:discrete", "gpu:integrated"];
+    private static readonly string[] CpuEngines = [Auto, OnnxRuntimeEngine, OpenVinoEngine];
+
     public const int DefaultCacheMb = 1024;
     public const int MinCacheMb = 128;
     public const int MaxCacheMb = 65536;
 
     public static int DefaultThreads => Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
+    /// <summary>One write of the upscaling settings at a time: a card save and setup's apply never interleave.</summary>
+    internal static readonly SemaphoreSlim WriteGate = new(1, 1);
 
     public PrepareOptions PrepareAhead => Prepare ?? PrepareOptions.Off;
 
@@ -47,8 +59,20 @@ public sealed record UpscaleOptions(
                 Int(await settings.GetAsync(SettingKeys.UpscalingPrepareDays, ct), PrepareOptions.DefaultDays, 1, PrepareOptions.MaxDays),
                 Int(await settings.GetAsync(SettingKeys.UpscalingPrepareSeries, ct), PrepareOptions.DefaultSeries, 1, PrepareOptions.MaxSeries),
                 Int(await settings.GetAsync(SettingKeys.UpscalingPrepareChapters, ct), PrepareOptions.DefaultChapters, 1, PrepareOptions.MaxChapters),
-                Int(await settings.GetAsync(SettingKeys.UpscalingPrepareMb, ct), PrepareOptions.DefaultMb, PrepareOptions.MinMb, PrepareOptions.MaxMb)));
+                Int(await settings.GetAsync(SettingKeys.UpscalingPrepareMb, ct), PrepareOptions.DefaultMb, PrepareOptions.MinMb, PrepareOptions.MaxMb)),
+            OneOf(await settings.GetAsync(SettingKeys.UpscalingDevice, ct), Devices),
+            OneOf(await settings.GetAsync(SettingKeys.UpscalingCpuEngine, ct), CpuEngines));
     }
+
+    /// <summary><paramref name="raw"/> when it is one of <paramref name="known"/> (any case, trimmed), else <see cref="Auto"/>.</summary>
+    internal static string OneOf(string? raw, IReadOnlyList<string> known)
+    {
+        var value = raw?.Trim().ToLowerInvariant();
+        return value is not null && known.Contains(value) ? value : Auto;
+    }
+
+    /// <summary>The CPU engine setting, lenient as stored values are. Null or unknown is <see cref="Auto"/>.</summary>
+    internal static string ParseCpuEngine(string? raw) => OneOf(raw, CpuEngines);
 
     internal static int Int(string? raw, int fallback, int min, int max) =>
         int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)

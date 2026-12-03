@@ -22,6 +22,9 @@ public sealed class UpgradeInfo
     /// <summary>With <see cref="Force"/>, also skips the page count, width and protect checks.</summary>
     public bool IgnoreGuards { get; set; }
 
+    /// <summary>Queued by "Upgrade now" on this one chapter, so it is upgraded whether it was read or not.</summary>
+    public bool Requested { get; set; }
+
     public string Serialize() => JsonSerializer.Serialize(this, QualitySnapshot.Json);
 
     /// <summary>Null for a missing or unreadable value.</summary>
@@ -59,6 +62,10 @@ public sealed class QualitySnapshot
     public int? PageCount { get; set; }
     public int? MedianWidth { get; set; }
     public int? MedianHeight { get; set; }
+
+    /// <summary><c>ChapterFile.UpscaleFactor</c>; null when the copy was never checked.</summary>
+    public double? UpscaleFactor { get; set; }
+
     /// <summary>The format and size the copy was acquired in, before any page conversion.</summary>
     public string? ImageFormat { get; set; }
 

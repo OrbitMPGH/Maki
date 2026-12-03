@@ -27,12 +27,8 @@ public enum HttpRequestLogMode
 }
 
 /// <summary>
-/// The logging half of <c>config.json</c>, parsed once at startup.
-/// <para>
-/// These are startup-read like <c>auth.*</c>, so a change needs a restart. That is deliberate: the
-/// sinks are built once, before the host exists, because the restore bootstrap and the migration
-/// backup both need somewhere to log and both run before any of it.
-/// </para>
+/// The logging half of <c>config.json</c>. Read at startup to build the sinks, which exist before
+/// the host does; the settings Logs card changes them later through <see cref="LogRuntime"/>.
 /// </summary>
 public sealed record LoggingOptions(
     LogEventLevel Level,

@@ -48,7 +48,6 @@ public class InboxRendererTests
         { "inbox.levelUpJump", new { level = 6, previous = 3 } },
         { "inbox.chapter.downloaded", new { chapter = "12.5" } },
         { "inbox.download.failed", new { hasChapter = "yes", chapter = "12.5", error = "timed out" } },
-        { "inbox.smartDownload.queued", new { count = 5 } },
         { "inbox.chapters.downloaded", new { count = 5 } },
         {
             "inbox.downloads.finishedWithErrors",
@@ -56,6 +55,8 @@ public class InboxRendererTests
         },
         { "inbox.sourceMatch.matched", new { sources = "MangaDex, MangaPill" } },
         { "inbox.sourceMatch.none", new { } },
+        { "inbox.upscaling.gpuFound", new { kind = "discrete", pci = "0000:03:00.0" } },
+        { "inbox.upscaling.gpuFound", new { kind = "integrated", pci = "0000:00:02.0" } },
         { "inbox.update.available", new { latest = "1.2.0", current = "1.1.0" } },
         { "inbox.importList.finished", new { tracker = "AniList", added = 3, requested = 0, shortlisted = 4, skipped = 2, errors = 1 } },
         { "inbox.upgrade.torrentProposal", new { replaced = 10, missing = 47, sizeBytes = 480L * 1024 * 1024 } },

@@ -37,9 +37,12 @@ public sealed class UpscaleWorkerTests : IDisposable
 
     public void Dispose() => UpscaleTestKit.TryDelete(_configDir);
 
-    private UpscaleWorker NewWorker(IPageUpscaler upscaler) => new(
+    private UpscaleWorker NewWorker(
+        IPageUpscaler upscaler,
+        Maki.Api.Jobs.ArtifactBuildGate? buildGate = null,
+        Maki.Sources.Common.HeadlessBrowserLauncher? browsers = null) => new(
         _queue, _cache, upscaler, _store, new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance), _paths, _settings,
-        _broadcaster, NullLogger<UpscaleWorker>.Instance);
+        _broadcaster, NullLogger<UpscaleWorker>.Instance, buildGate, browsers);
 
     private ReaderService.PageSlice Slice() =>
         new(7, 3, _cbz, new FileInfo(_cbz).Length, ["001.png", "002.png", "003.png", "004.png", "005.png"], 0, 5, 99);
@@ -77,11 +80,102 @@ public sealed class UpscaleWorkerTests : IDisposable
 
         var cached = _cache.TryGet(Item(1).Key);
         Assert.NotNull(cached);
-        Assert.EndsWith(Maki.Core.Images.JpegXl.IsAvailable ? ".span-s.g6.jxl" : ".span-s.g6.webp", cached);
+        Assert.EndsWith(Maki.Core.Images.JpegXl.IsAvailable ? ".span-s.g8.jxl" : ".span-s.g8.webp", cached);
         Assert.Equal(
             [(1, 7, 1, "span-s", "working"), (1, 7, 1, "span-s", "ready"), (2, 7, 1, "span-s", "working"), (2, 7, 1, "span-s", "ready")],
             _broadcaster.Sent.OrderBy(s => s.UserId));
         Assert.Equal(0, _queue.Snapshot().Pending + _queue.Snapshot().Working);
+    }
+
+    [Fact]
+    public async Task Working_memory_is_released_once_the_queue_stays_empty_and_not_while_work_keeps_coming()
+    {
+        var upscaler = new ReleasingUpscaler();
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromSeconds(1);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            await WaitForSentAsync(2);
+            await Task.Delay(200);
+            _queue.Replace(1, 7, "span-s", [Item(1)]);
+            await WaitForSentAsync(4);
+            Assert.Equal([0, 0], upscaler.ReleasesAtCall);
+
+            var deadline = DateTime.UtcNow + Wait;
+            while (upscaler.Releases == 0 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(1, upscaler.Releases);
+            await Task.Delay(1500);
+            Assert.Equal(1, upscaler.Releases);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task No_release_is_scheduled_when_the_upscaler_holds_nothing()
+    {
+        var upscaler = new ReleasingUpscaler { Holds = false };
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(200);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            await WaitForSentAsync(2);
+            await Task.Delay(1000);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
+
+        Assert.True(upscaler.HoldsAsked > 0);
+        Assert.Equal(0, upscaler.Releases);
+    }
+
+    [Fact]
+    public async Task The_release_waits_while_the_previous_page_is_still_finishing()
+    {
+        var upscaler = new StagedUpscaler { HoldsMemory = true };
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromSeconds(1);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            upscaler.Release(0);
+            await WaitForSentAsync(2);
+            // The release is now due a second after page 0. Page 1's finish stays open well past that.
+            _queue.Replace(1, 7, "span-s", [Item(1)]);
+            await upscaler.Finishing(1).Task.WaitAsync(Wait);
+            await Task.Delay(1500);
+            Assert.Equal(0, upscaler.Releases);
+
+            upscaler.Release(1);
+            await WaitForSentAsync(4);
+            var deadline = DateTime.UtcNow + Wait;
+            while (upscaler.Releases == 0 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(1, upscaler.Releases);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
     }
 
     [Fact]
@@ -196,6 +290,66 @@ public sealed class UpscaleWorkerTests : IDisposable
         Assert.Null(_cache.TryGet(Item(0).Key));
         Assert.Null(_queue.RecentOutcome(Item(0).Key));
         Assert.Equal([(1, 7, 0, "span-s", "working")], _broadcaster.Sent);
+    }
+
+    [Fact]
+    public async Task Background_prepare_ahead_yields_to_an_artifact_build_while_a_reader_still_runs()
+    {
+        var gate = new Maki.Api.Jobs.ArtifactBuildGate(NullLogger<Maki.Api.Jobs.ArtifactBuildGate>.Instance);
+        var upscaler = new FakeUpscaler();
+        var worker = NewWorker(upscaler, buildGate: gate);
+
+        _queue.SetBackground([(Item(0).Key, Slice())]);
+        using (await gate.EnterAsync("test build", default))
+        {
+            Assert.True(worker.ShouldYieldBackground());
+            Assert.False(await RunJobAsync(worker));
+            Assert.Equal(0, upscaler.Calls);
+
+            // Foreground reader work must not wait on the build gate.
+            _queue.Replace(1, 7, "span-s", [Item(1)]);
+            Assert.True(await RunJobAsync(worker));
+            Assert.Equal(1, upscaler.Calls);
+            Assert.NotNull(_cache.TryGet(Item(1).Key));
+        }
+
+        // Once the build finishes, background prepare-ahead resumes.
+        Assert.False(worker.ShouldYieldBackground());
+        Assert.True(await RunJobAsync(worker));
+        Assert.Equal(2, upscaler.Calls);
+        Assert.NotNull(_cache.TryGet(Item(0).Key));
+    }
+
+    [Fact]
+    public async Task Background_prepare_ahead_resumes_promptly_when_build_gate_clears_during_the_loop()
+    {
+        var gate = new Maki.Api.Jobs.ArtifactBuildGate(NullLogger<Maki.Api.Jobs.ArtifactBuildGate>.Instance);
+        var upscaler = new FakeUpscaler();
+        var worker = NewWorker(upscaler, buildGate: gate);
+        worker.BackgroundYieldWait = TimeSpan.FromMilliseconds(30);
+
+        _queue.SetBackground([(Item(0).Key, Slice())]);
+        var lease = await gate.EnterAsync("test build", default);
+        await worker.StartAsync(default);
+        try
+        {
+            await Task.Delay(100);
+            Assert.Equal(0, upscaler.Calls);
+
+            lease.Dispose();
+            var deadline = DateTime.UtcNow + Wait;
+            while (_cache.TryGet(Item(0).Key) is null && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(15);
+            }
+
+            Assert.NotNull(_cache.TryGet(Item(0).Key));
+        }
+        finally
+        {
+            lease.Dispose();
+            await worker.StopAsync(default);
+        }
     }
 
     [Fact]
@@ -425,6 +579,294 @@ public sealed class UpscaleWorkerTests : IDisposable
         Assert.Equal([(1, 7, 0, "span-s", "working")], _broadcaster.Sent);
     }
 
+    [Fact]
+    public async Task On_the_gpu_the_next_page_is_decoded_ahead_and_used_when_it_comes_next()
+    {
+        var upscaler = new EngineUpscaler { Gpu = true };
+        var worker = NewWorker(upscaler);
+        var used = new List<UpscaleWorkKey>();
+        worker.PrefetchUsed = used.Add;
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        await upscaler.Decodes.Task.WaitAsync(Wait);
+        Assert.Equal(Item(1).Key, worker.PrefetchedKey);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Equal([Item(1).Key], used);
+        Assert.Null(upscaler.Runs[0].Decoded);
+        Assert.Equal(EngineUpscaler.Marker(upscaler.Pages[1]), upscaler.Runs[1].Decoded?.SkipReason);
+        Assert.Single(upscaler.Decoded);
+        Assert.Null(worker.PrefetchedKey);
+        Assert.Equal(2, _broadcaster.Sent.Count(s => s.State == "ready"));
+    }
+
+    [Fact]
+    public async Task A_page_decoded_ahead_is_dropped_when_the_queue_hands_out_another()
+    {
+        var upscaler = new EngineUpscaler { Gpu = true };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1), Item(2)]);
+
+        Assert.True(await RunJobAsync(worker));
+        await upscaler.Decodes.Task.WaitAsync(Wait);
+        Assert.Equal(Item(1).Key, worker.PrefetchedKey);
+        _queue.Replace(1, 7, "span-s", [Item(2), Item(1)]);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Null(upscaler.Runs[1].Decoded);
+        Assert.DoesNotContain(EngineUpscaler.Marker(upscaler.Pages[1]), upscaler.Decoded);
+    }
+
+    [Fact]
+    public async Task Nothing_is_decoded_ahead_on_the_cpu()
+    {
+        var upscaler = new EngineUpscaler { Gpu = false };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        Assert.Null(worker.PrefetchedKey);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Equal(0, upscaler.DecodeCalls);
+        Assert.Null(upscaler.Runs[1].Decoded);
+    }
+
+    [Fact]
+    public async Task A_next_page_over_six_megapixels_is_not_decoded_ahead_even_behind_a_small_one()
+    {
+        var cbz = Path.Combine(_configDir, "library", "tall.cbz");
+        Directory.CreateDirectory(Path.GetDirectoryName(cbz)!);
+        using (var zip = System.IO.Compression.ZipFile.Open(cbz, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            foreach (var (name, width, height) in new[] { ("001.png", 48, 64), ("002.png", 1000, 6001) })
+            {
+                using var entry = zip.CreateEntry(name).Open();
+                entry.Write(new Maki.Core.Images.Raster(width, height, new Maki.Core.Images.Rgba(200, 90, 40), bands: 3).EncodePng());
+            }
+        }
+
+        var slice = new ReaderService.PageSlice(7, 3, cbz, new FileInfo(cbz).Length, ["001.png", "002.png"], 0, 2, 99);
+        UpscaleRequestItem Tall(int page) => new(new UpscaleWorkKey(3, slice.ArchiveVersion, page, "span-s"), new UpscaleTarget(7, page), slice);
+        var upscaler = new EngineUpscaler { Gpu = true, SourcePixels = 48 * 64 };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [Tall(0), Tall(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        Assert.Equal(Tall(1).Key, worker.PrefetchedKey);
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Equal(0, upscaler.DecodeCalls);
+        Assert.Null(upscaler.Runs[1].Decoded);
+        Assert.Equal(2, _broadcaster.Sent.Count(s => s.State == "ready"));
+    }
+
+    [Fact]
+    public async Task A_page_decoded_ahead_is_dropped_when_the_queue_drains()
+    {
+        var upscaler = new EngineUpscaler { Gpu = true };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.Equal(Item(1).Key, worker.PrefetchedKey);
+        _queue.Cancel(1, null);
+
+        Assert.False(await worker.RunOnceAsync(default));
+        Assert.Null(worker.PrefetchedKey);
+    }
+
+    [Fact]
+    public async Task A_page_decoded_ahead_is_dropped_while_prepare_ahead_yields()
+    {
+        var upscaler = new EngineUpscaler { Gpu = true };
+        var gate = new Maki.Api.Jobs.ArtifactBuildGate(NullLogger<Maki.Api.Jobs.ArtifactBuildGate>.Instance);
+        var worker = NewWorker(upscaler, buildGate: gate);
+        _queue.SetBackground([(Item(0).Key, Slice()), (Item(1).Key, Slice())]);
+
+        Assert.True(await RunJobAsync(worker));
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.Equal(Item(1).Key, worker.PrefetchedKey);
+        using (await gate.EnterAsync("test build", default))
+        {
+            Assert.False(await worker.RunOnceAsync(default));
+        }
+
+        Assert.Null(worker.PrefetchedKey);
+    }
+
+    [Fact]
+    public async Task A_reorder_while_a_decode_runs_starts_no_second_decode_and_never_hands_over_another_page()
+    {
+        var upscaler = new EngineUpscaler { Gpu = true, DecodeGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1), Item(2), Item(3)]);
+
+        Assert.True(await RunJobAsync(worker));
+        await upscaler.Decodes.Task.WaitAsync(Wait);
+        Assert.Equal(Item(1).Key, worker.PrefetchedKey);
+
+        _queue.Replace(1, 7, "span-s", [Item(2), Item(1), Item(3)]);
+        Assert.True(await RunJobAsync(worker));
+        Assert.Null(worker.PrefetchedKey);
+        Assert.Equal(1, upscaler.DecodeCalls);
+
+        upscaler.DecodeGate.SetResult();
+        await worker.PrefetchSettled.WaitAsync(Wait);
+        Assert.Equal(0, upscaler.DecodesRunning);
+
+        Assert.True(await RunJobAsync(worker));
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.Equal(Item(3).Key, worker.PrefetchedKey);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Equal(1, upscaler.MostDecodesAtOnce);
+        Assert.Equal([null, null, null], upscaler.Runs.Take(3).Select(r => r.Decoded));
+        Assert.Equal(EngineUpscaler.Marker(upscaler.Pages[3]), upscaler.Runs[3].Decoded?.SkipReason);
+        Assert.Equal(4, _broadcaster.Sent.Count(s => s.State == "ready"));
+    }
+
+    [Fact]
+    public async Task Turning_the_tier_off_cancels_the_decode_ahead()
+    {
+        var upscaler = new EngineUpscaler { Gpu = true, HoldDecode = true };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        await upscaler.Decodes.Task.WaitAsync(Wait);
+        _settings.Set(SettingKeys.UpscalingEnabled, "false");
+        Assert.False(await worker.RunOnceAsync(default));
+
+        await upscaler.DecodeCancelled.Task.WaitAsync(Wait);
+        Assert.Null(worker.PrefetchedKey);
+    }
+
+    [Fact]
+    public async Task Shutdown_cancels_the_decode_ahead()
+    {
+        var upscaler = new EngineUpscaler { Gpu = true, HoldDecode = true, HoldStart = 0 };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
+
+        await worker.StartAsync(CancellationToken.None);
+        await upscaler.Decodes.Task.WaitAsync(Wait);
+        Assert.Equal(Item(1).Key, worker.PrefetchedKey);
+        await worker.StopAsync(CancellationToken.None).WaitAsync(Wait);
+
+        await upscaler.DecodeCancelled.Task.WaitAsync(Wait);
+    }
+
+    /// <summary>
+    /// Reports its tiles on the GPU or the CPU, decodes a page to a marker of its bytes (no pixels, so a start shows which
+    /// bytes it was handed decoded) and records what each start was given.
+    /// </summary>
+    private sealed class EngineUpscaler : IPageUpscaler
+    {
+        public bool Gpu { get; init; }
+
+        public long SourcePixels { get; init; } = 1_000_000;
+
+        /// <summary>Each decode waits until it is cancelled.</summary>
+        public bool HoldDecode { get; init; }
+
+        /// <summary>This start waits, after reporting its engine, until it is cancelled.</summary>
+        public int? HoldStart { get; init; }
+
+        public List<UpscaleRun> Runs { get; } = [];
+
+        public List<byte[]> Pages { get; } = [];
+
+        public ConcurrentBag<string> Decoded { get; } = [];
+
+        public TaskCompletionSource Decodes { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource DecodeCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public static string Marker(byte[] page) => "page:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(page));
+
+        public Task<UpscaleResult> UpscaleAsync(byte[] page, string modelId, CancellationToken ct) => throw new NotSupportedException();
+
+        /// <summary>Each decode waits for this and does not stop when cancelled, as a decode inside libvips does not.</summary>
+        public TaskCompletionSource? DecodeGate { get; init; }
+
+        private int _decodesRunning;
+        private int _decodeCalls;
+        private int _mostDecodes;
+
+        public int DecodesRunning => Volatile.Read(ref _decodesRunning);
+
+        public int DecodeCalls => Volatile.Read(ref _decodeCalls);
+
+        public int MostDecodesAtOnce => Volatile.Read(ref _mostDecodes);
+
+        public async Task<DecodedPage?> DecodeAsync(byte[] page, CancellationToken ct)
+        {
+            Interlocked.Increment(ref _decodeCalls);
+            var now = Interlocked.Increment(ref _decodesRunning);
+            lock (Decoded)
+            {
+                _mostDecodes = Math.Max(_mostDecodes, now);
+            }
+
+            try
+            {
+                Decodes.TrySetResult();
+                if (DecodeGate is { } gate)
+                {
+                    await gate.Task;
+                }
+
+                if (HoldDecode)
+                {
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, ct);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        DecodeCancelled.TrySetResult();
+                        throw;
+                    }
+                }
+
+                Decoded.Add(Marker(page));
+                return new DecodedPage(null, Marker(page));
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _decodesRunning);
+            }
+        }
+
+        public async Task<PendingUpscale> StartAsync(byte[] page, string modelId, UpscaleRun run, CancellationToken ct)
+        {
+            int call;
+            lock (Runs)
+            {
+                call = Runs.Count;
+                Runs.Add(run);
+                Pages.Add(page);
+            }
+
+            if (run.Decoded is { } decoded && decoded.SkipReason != Marker(page))
+            {
+                throw new InvalidOperationException("Handed the pixels of another page.");
+            }
+
+            run.Started?.Invoke(new UpscaleStarted(Gpu ? "OpenVinoGpu" : "OnnxCpu", Gpu, SourcePixels));
+            if (call == HoldStart)
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+
+            return PendingUpscale.Done(UpscaleResult.Ready(new UpscaledImage([1, 2, 3, (byte)call], "webp", 2, 2, 1)));
+        }
+    }
+
     private sealed class BlockingUpscaler : IPageUpscaler
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -450,8 +892,23 @@ public sealed class UpscaleWorkerTests : IDisposable
     /// Two stages that report as they go, numbered by call. A page's finish waits until the test
     /// calls <see cref="Release"/> for it.
     /// </summary>
-    private sealed class StagedUpscaler : IPageUpscaler
+    private sealed class StagedUpscaler : IPageUpscaler, IReleasesWorkingMemory
     {
+        private int _releases;
+
+        /// <summary>Whether it reports memory a release could free. Off, the worker never schedules one.</summary>
+        public bool HoldsMemory { get; init; }
+
+        public int Releases => Volatile.Read(ref _releases);
+
+        public bool HoldsWorkingMemory => HoldsMemory;
+
+        public bool ReleaseWorkingMemory()
+        {
+            Interlocked.Increment(ref _releases);
+            return true;
+        }
+
         private readonly ConcurrentDictionary<int, TaskCompletionSource> _started = new();
         private readonly ConcurrentDictionary<int, TaskCompletionSource> _finishing = new();
         private readonly ConcurrentDictionary<int, TaskCompletionSource> _released = new();
@@ -526,6 +983,57 @@ public sealed class UpscaleWorkerTests : IDisposable
             while ((seen = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, seen) != seen)
             {
             }
+        }
+    }
+
+    private sealed class ReleasingUpscaler : IPageUpscaler, IReleasesWorkingMemory
+    {
+        private readonly Lock _gate = new();
+        private readonly List<int> _atCall = [];
+        private int _releases;
+        private int _holdsAsked;
+
+        public int Releases => Volatile.Read(ref _releases);
+
+        public bool Holds { get; init; } = true;
+
+        public int HoldsAsked => Volatile.Read(ref _holdsAsked);
+
+        public bool HoldsWorkingMemory
+        {
+            get
+            {
+                Interlocked.Increment(ref _holdsAsked);
+                return Holds;
+            }
+        }
+
+        /// <summary><see cref="Releases"/> as each page started.</summary>
+        public IReadOnlyList<int> ReleasesAtCall
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return [.. _atCall];
+                }
+            }
+        }
+
+        public Task<UpscaleResult> UpscaleAsync(byte[] page, string modelId, CancellationToken ct)
+        {
+            lock (_gate)
+            {
+                _atCall.Add(Releases);
+            }
+
+            return Task.FromResult(UpscaleResult.Ready(new UpscaledImage([1, 2, 3, 4], "webp", 2, 2, 1)));
+        }
+
+        public bool ReleaseWorkingMemory()
+        {
+            Interlocked.Increment(ref _releases);
+            return true;
         }
     }
 }

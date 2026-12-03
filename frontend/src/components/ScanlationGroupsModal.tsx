@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActionIcon, Autocomplete, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core'
+import { ActionIcon, Autocomplete, Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { IconBan, IconChevronDown, IconChevronUp, IconX } from '../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
@@ -11,11 +11,68 @@ import {
   useSeriesScanlationGroups,
   type ScanlationGroupLists,
   type SeenScanlationGroup,
+  type TakenUploads,
 } from '../api/scanlationGroups'
 import { MODAL_SIZE } from './ui/modalSizes'
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase()
 const has = (list: string[], name: string) => list.some((n) => same(n, name))
+
+function MachineBadge() {
+  return <Badge size="xs" variant="light" color="var(--warn)"><Trans>Machine translation</Trans></Badge>
+}
+
+/** Which group each chapter comes from now, and the reasons that decided it. */
+function TakenNow({ taken }: { taken: TakenUploads }) {
+  if (taken.groups.length === 0) return null
+  return (
+    <Stack gap={6}>
+      <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Taken now</Trans></Text>
+      <ul className="group-list">
+        {taken.groups.map((group) => (
+          <li key={group.name ?? ''} className="group-list-row">
+            <span className="group-list-name">{group.name ?? <Trans>No group</Trans>}</span>
+            {group.preferred && <Badge size="xs" variant="light"><Trans>Preferred</Trans></Badge>}
+            {group.mainGroup && <Badge size="xs" variant="light" color="var(--neutral)"><Trans>Main group</Trans></Badge>}
+            {group.machineTranslation && <MachineBadge />}
+            <Text size="xs" c="var(--ink-3)" className="tnum">
+              <Plural value={group.chapters} one="# chapter" other="# chapters" />
+            </Text>
+          </li>
+        ))}
+      </ul>
+      <Stack gap={0}>
+        {taken.kept > 0 && (
+          <Text size="xs" c="var(--ink-3)">
+            <Plural
+              value={taken.kept}
+              one="# downloaded chapter keeps the upload it came from."
+              other="# downloaded chapters keep the upload they came from."
+            />
+          </Text>
+        )}
+        {taken.incomplete > 0 && (
+          <Text size="xs" c="var(--ink-3)">
+            <Plural
+              value={taken.incomplete}
+              one="# chapter skips an incomplete upload."
+              other="# chapters skip an incomplete upload."
+            />
+          </Text>
+        )}
+        {taken.machine > 0 && (
+          <Text size="xs" c="var(--ink-3)">
+            <Plural
+              value={taken.machine}
+              one="# chapter skips a machine translation."
+              other="# chapters skip a machine translation."
+            />
+          </Text>
+        )}
+      </Stack>
+    </Stack>
+  )
+}
 
 /** A text box that offers the groups seen on the site and also takes a name typed by hand. */
 function AddGroup({ label, placeholder, seen, taken, onAdd }: {
@@ -27,6 +84,7 @@ function AddGroup({ label, placeholder, seen, taken, onAdd }: {
 }) {
   const [value, setValue] = useState('')
   const counts = new Map(seen.map((g) => [g.name, g.chapters]))
+  const machine = new Set(seen.filter((g) => g.machineTranslation).map((g) => g.name))
   const add = (name: string) => {
     const trimmed = name.trim()
     if (trimmed && !has(taken, trimmed)) onAdd(trimmed)
@@ -54,7 +112,10 @@ function AddGroup({ label, placeholder, seen, taken, onAdd }: {
         return (
           <Group justify="space-between" wrap="nowrap" w="100%">
             <span>{option.value}</span>
-            <Text size="xs" c="var(--ink-3)"><Plural value={chapters} one="# chapter" other="# chapters" /></Text>
+            <Group gap={6} wrap="nowrap">
+              {machine.has(option.value) && <MachineBadge />}
+              <Text size="xs" c="var(--ink-3)"><Plural value={chapters} one="# chapter" other="# chapters" /></Text>
+            </Group>
           </Group>
         )
       }}
@@ -133,7 +194,7 @@ export function ScanlationGroupsEditor({ value, onChange, seen, inherited }: {
       <Stack gap={6}>
         <Text size="sm" fw={600} c="var(--ink-hi)"><Trans>Preferred groups</Trans></Text>
         <Text size="xs" c="var(--ink-3)">
-          <Trans>A chapter is taken from the first group on this list that uploaded it. With none of them, the earliest upload is taken.</Trans>
+          <Trans>A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken.</Trans>
         </Text>
         <GroupRows
           names={value.preferred}
@@ -296,6 +357,7 @@ export function SeriesScanlationGroupsModal({ seriesId, opened, onClose, onSaved
           <Trans>Could not read the groups on {unreachable} just now. You can still type a name.</Trans>
         </ModalNote>
       )}
+      {data && <TakenNow taken={data.taken} />}
       {data && <ScanlationGroupsEditor value={draft} onChange={setDraft} seen={data.seen} inherited={data.global} />}
     </Shell>
   )

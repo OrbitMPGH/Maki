@@ -11,9 +11,12 @@ import { useCompareKey } from './compareHold'
 import { EnhanceScope, presetFor, useEnhanceEngine, type PageEnhance, type StretchedReport } from './enhanceRuntime'
 import { FULL_REGION } from './pageShape'
 import type { ServerEnhance } from './useServerEnhance'
-import { measureStrip, seekStrip } from './stripMeasure'
+import { anchorStripAt, measureStrip, resolveStripAnchor, seekStrip } from './stripMeasure'
 import type { StripTracker } from './stripPosition'
+import { useStripGutters } from './useStripGutters'
 import { cutHeight } from './creditWindow'
+import { median } from './pageWidth'
+import { adaptiveDebug, isAdaptiveDebugEnabled } from './adaptiveDebug'
 
 const FIT_CLASS: Record<ReaderFit, string> = {
   width: 'reader-fit-width',
@@ -43,11 +46,6 @@ interface PageShape {
   aspect: number
 }
 
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.floor(sorted.length / 2)]
-}
-
 const ENHANCE_MAX_PAGES = 32
 /** Share of the engine's budget spent on the pages ahead; the rest keeps the pages just read. */
 const ENHANCE_AHEAD_SHARE = 0.75
@@ -57,7 +55,7 @@ const NO_RANGE: number[] = []
  * The pages to enhance: the current one, the pages ahead in order, then the pages behind. Sized in
  * displayed device pixels against the engine's budget rather than in pages, so a chapter of a few
  * very tall slices runs a page or two ahead and one of many short slices runs far down the strip.
- * The pages either side of the current one are always in. `beyond` is how many pages past the last
+ * The pages either side of the current one, and any page behind still on screen, are always in. `beyond` is how many pages past the last
  * one the ahead share still covers, counted at the size of the pages ahead. `server` is the range
  * without the pages behind that have left the screen: the server's one worker would otherwise spend
  * a tall slice's seconds on a page already read while the next one waits.
@@ -74,11 +72,20 @@ function enhanceRange(
     return rect ? rect.width * rect.height * dpr * dpr : 0
   }
   const budget = enhanceBudget()
+  // The page just behind and every page behind still on screen keep their place: on a chapter of
+  // short slices the pages ahead would otherwise take all of them, and the page scrolling off the
+  // top would drop back to plain while it is still being read.
+  let kept = page > 0 ? 1 : 0
+  for (let index = page - 2; index >= 0; index--) {
+    const rect = elements[index]?.getBoundingClientRect()
+    if (!rect || rect.bottom <= 0) break
+    kept++
+  }
   const range = [page]
   let left = budget * ENHANCE_AHEAD_SHARE - pixels(page)
   let index = page + 1
   let spent = 0
-  for (; index < count && range.length < ENHANCE_MAX_PAGES; index++) {
+  for (; index < count && range.length < ENHANCE_MAX_PAGES - kept; index++) {
     const size = pixels(index)
     if (index > page + 1 && size > left) break
     range.push(index)
@@ -95,7 +102,7 @@ function enhanceRange(
   left = budget * (1 - ENHANCE_AHEAD_SHARE)
   for (let index = page - 1; index >= 0 && range.length < ENHANCE_MAX_PAGES; index--) {
     const size = pixels(index)
-    if (index < page - 1 && size > left) break
+    if (index < page - kept && size > left) break
     range.push(index)
     left -= size
     const rect = elements[index]?.getBoundingClientRect()
@@ -133,6 +140,8 @@ interface StripPageProps {
   label: string
   fit: ReaderFit
   scale: number
+  /** Set once a page has loaded: 1:1 then takes its scale from the strip's common width, not `zoom`. */
+  shaped: boolean
   tone: string | undefined
   eager: boolean
   /** Set only for pages in the eager window while Enhance is on. */
@@ -158,6 +167,7 @@ const StripPage = memo(function StripPage({
   label,
   fit,
   scale,
+  shaped,
   tone,
   eager,
   enhance,
@@ -227,7 +237,7 @@ const StripPage = memo(function StripPage({
         aria-hidden={enhance && covered ? true : undefined}
         className={`reader-page ${FIT_CLASS[fit]}`}
         style={{
-          ...(fit === 'original' && scale !== 100 ? { zoom: scale / 100 } : undefined),
+          ...(fit === 'original' && scale !== 100 && !shaped ? { zoom: scale / 100 } : undefined),
           ...(tone ? { filter: tone } : undefined),
           ...(failed ? { display: 'none' } : undefined),
         }}
@@ -296,6 +306,9 @@ export default function ContinuousView({
   nextLabel,
   fit,
   scale,
+  maxWidth = 0,
+  pageWidth = null,
+  onPageWidth,
   tone,
   gap,
   label,
@@ -307,6 +320,8 @@ export default function ContinuousView({
   onStretched,
   onEnhanceRange,
   tracker,
+  adaptiveScroll = false,
+  onRailSeek,
   lastCut = 0,
   zoom = 1,
 }: {
@@ -338,6 +353,12 @@ export default function ContinuousView({
   fit: ReaderFit
   /** Percent scale on top of the '1:1' fit; ignored for the other fits. */
   scale: number
+  /** The widest Fit width and Fit screen draw a page, in CSS px; 0 is no limit. */
+  maxWidth?: number
+  /** The series' page width in source pixels, which 1:1 and Fit height draw against instead of this chapter's. */
+  pageWidth?: number | null
+  /** Receives this chapter's median page width and how many pages it was taken from, as pages load. */
+  onPageWidth?: (width: number, samples: number) => void
   /** CSS filter for the page images (dim and colour), from `toneFilter`. */
   tone?: string
   gap: number
@@ -358,6 +379,8 @@ export default function ContinuousView({
   onEnhanceRange?: (pages: number[], beyond: number, server: number[]) => void
   /** Receives where the strip is scrolled to, and lends it a way to scroll there. */
   tracker?: StripTracker
+  adaptiveScroll?: boolean
+  onRailSeek?: () => void
   /** The share of the last page, from its bottom, that is left out: a credit banner fused into it. */
   lastCut?: number
   /** The reader's pinch zoom, drawn as a scale from the strip's top-left corner (useStripZoom). */
@@ -400,6 +423,7 @@ export default function ContinuousView({
   // one of those would re-scroll to wherever the user just scrolled from.
   const pageRef = useRef(page)
   pageRef.current = page
+  useStripGutters(adaptiveScroll, tracker, container, pages, pageRef, urls)
 
   // Only the enhance range around the current page is enhanced; a page leaving it drops its canvas
   // and its cached result.
@@ -416,7 +440,7 @@ export default function ContinuousView({
     return () => scope.release()
   }, [scope, engine, urls])
   useEffect(() => () => scope.forgetPages(), [scope, urls])
-  const layout = `${fit}|${scale}|${zoom}`
+  const layout = `${fit}|${scale}|${zoom}|${pageWidth}`
   const serverOn = server !== null
   const pageEnhance = useMemo<PageEnhance | null>(
     () =>
@@ -447,8 +471,14 @@ export default function ContinuousView({
   // real length long before most pages arrive: the scrollbar says where you are and dragging it
   // does not chase a strip that grows under it. Chapters nearly always use one page size, so after
   // the first page the estimate is usually exact. Until then the CSS placeholder holds the room.
+  // Fit height and 1:1 also draw every page at the median width, so a chapter whose slices come in
+  // several widths still reads as one column; a chapter of one page size looks as it did.
   const samples = useRef<{ widths: number[]; aspects: number[] }>({ widths: [], aspects: [] })
   const [shape, setShape] = useState<PageShape | null>(null)
+  const pageWidthRef = useRef(onPageWidth)
+  pageWidthRef.current = onPageWidth
+  // 1:1 and Fit height draw at the series' page width, so a chapter at another resolution matches the rest.
+  const drawnWidth = shape ? (pageWidth ?? shape.width) : 0
 
   // Measured again whenever a page or the layout moves the strip; pages not loaded yet are counted
   // at their placeholder size, which borrows the loaded pages' shape.
@@ -470,7 +500,7 @@ export default function ContinuousView({
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [enhanceOn, urls, page, shape, fit, scale, gap, zoom])
+  }, [enhanceOn, urls, page, shape, fit, scale, gap, zoom, pageWidth])
 
   useEffect(() => {
     leaving.current = false
@@ -512,6 +542,15 @@ export default function ContinuousView({
     const element = pages.current[seekTarget.current]
     if (!element) return
     const scroller = container.current?.parentElement
+    if (isAdaptiveDebugEnabled()) {
+      adaptiveDebug.recordEvent('scrollToSeek', {
+        targetPage: seekTarget.current,
+        share: seekShare.current,
+        smooth,
+        settlingCount: settling.current.size,
+        scrollTopBefore: scroller ? Math.round(scroller.scrollTop * 10) / 10 : null,
+      })
+    }
     if (seekShare.current <= 0 || !scroller) {
       element.scrollIntoView(smooth ? { block: 'start', behavior: scrollBehavior() } : { block: 'start' })
       return
@@ -553,9 +592,19 @@ export default function ContinuousView({
       aspects.push(element.naturalHeight / element.naturalWidth)
       const next = { width: median(widths), aspect: median(aspects) }
       // Only a real change re-renders: each load of a same-sized page leaves the medians alone.
-      setShape((prev) =>
-        prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005 ? prev : next,
-      )
+      setShape((prev) => {
+        if (prev && prev.width === next.width && Math.abs(prev.aspect - next.aspect) < 0.005) return prev
+        if (isAdaptiveDebugEnabled()) {
+          adaptiveDebug.recordEvent('shape-changed', {
+            page: index,
+            samples: widths.length,
+            prev: prev ? { width: prev.width, aspect: Math.round(prev.aspect * 1000) / 1000 } : null,
+            next: { width: next.width, aspect: Math.round(next.aspect * 1000) / 1000 },
+          })
+        }
+        return next
+      })
+      pageWidthRef.current?.(next.width, widths.length)
     }
     reportEnd.current()
     if (!settling.current.delete(index)) return
@@ -641,10 +690,13 @@ export default function ContinuousView({
       if (frame === 0) frame = requestAnimationFrame(measure)
     }
     tracker.seek = (progress) => {
+      onRailSeek?.()
       // A drag on the rail is the reader scrolling by hand: the resume landing is history.
       settling.current.clear()
       seekStrip(scroller, pages.current, urls.length, progress)
     }
+    tracker.anchorAt = (y) => anchorStripAt(scroller, pages.current, pageRef.current, urls.length, y)
+    tracker.resolveAnchor = (anchor) => resolveStripAnchor(scroller, pages.current, anchor)
     remeasure.current = schedule
     schedule()
     scroller.addEventListener('scroll', schedule, { passive: true })
@@ -655,9 +707,11 @@ export default function ContinuousView({
       window.removeEventListener('resize', schedule)
       remeasure.current = () => {}
       tracker.seek = null
+      tracker.anchorAt = null
+      tracker.resolveAnchor = null
       tracker.set(null)
     }
-  }, [tracker, urls, first])
+  }, [tracker, urls, first, onRailSeek])
   // The band tracker moves the page a moment after the scroll that moved it.
   useEffect(() => remeasure.current(), [page])
 
@@ -855,8 +909,9 @@ export default function ContinuousView({
           ...(zoom !== 1 && { transform: `scale(${zoom})`, transformOrigin: 'left top' }),
           ...(shape && {
             '--page-aspect': String(shape.aspect),
-            '--page-width': `${shape.width}px`,
+            '--page-width': `${fit === 'original' ? (drawnWidth * scale) / 100 : drawnWidth}px`,
           }),
+          ...(maxWidth > 0 && { '--reader-page-max': `${maxWidth}px` }),
         } as React.CSSProperties}
       >
         {urls.map((src, index) => (
@@ -868,6 +923,7 @@ export default function ContinuousView({
             label={label}
             fit={fit}
             scale={scale}
+            shaped={shape !== null}
             tone={tone}
             eager={isEager(index)}
             enhance={pageEnhance && inRange.has(index) ? pageEnhance : null}

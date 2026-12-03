@@ -1,0 +1,26 @@
+{
+ "data": {
+  "voyce_chapters": [
+   {
+    "id": 32165,
+    "title": "Episode 125 - Undoing",
+    "publish": 1,
+    "publish_date": "2025-11-02T12:56:42.159478+00:00",
+    "created_at": "2025-11-02T12:56:42.159478",
+    "is_deleted": false,
+    "locks": []
+   }
+  ],
+  "voyce_chapter_images": [
+   {
+    "image": "chapter_panels/VrydJjt4MEW5rASGUC4I5x3j6QskI7TBqeimkuFs.jpeg"
+   },
+   {
+    "image": "chapter_panels/3MvV81co01wrq70hHM9kqfVuvhg5vHMUGXvLck7I.jpeg"
+   },
+   {
+    "image": "chapter_panels/e9nYUskfbXNQPedF0ndquDRE5WLyeuRCv9juKDgB.jpeg"
+   }
+  ]
+ }
+}

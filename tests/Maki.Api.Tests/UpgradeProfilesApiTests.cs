@@ -325,6 +325,19 @@ public sealed class UpgradeProfilesApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Unread_only_survives_a_save_and_turns_off_again()
+    {
+        using var db = _db.NewContext();
+        var controller = Settings(db);
+
+        Assert.False(Value<SettingsController.UpgradeSettings>(await controller.GetUpgrades(default)).UnreadOnly);
+        await controller.SetUpgrades(new SettingsController.UpgradeSettings(true, null) { UnreadOnly = true }, default);
+        Assert.True(Value<SettingsController.UpgradeSettings>(await controller.GetUpgrades(default)).UnreadOnly);
+        await controller.SetUpgrades(new SettingsController.UpgradeSettings(true, null), default);
+        Assert.False(Value<SettingsController.UpgradeSettings>(await controller.GetUpgrades(default)).UnreadOnly);
+    }
+
+    [Fact]
     public async Task Series_pin_accepts_an_existing_profile_clears_with_null_and_rejects_an_unknown_one()
     {
         var id = SeedProfile();
@@ -749,5 +762,35 @@ public sealed class UpgradeProfilesApiTests : IDisposable
         var bestRaw = Score("Some Series c012 (Raw).cbz", null, MeasuredQuality.MaxWidth, MeasuredQuality.MaxBitsPerPixel);
         var worstClean = Score(null, null, MeasuredQuality.MinWidth, MeasuredQuality.MinBitsPerPixel);
         Assert.True(bestRaw < worstClean);
+    }
+
+    [Fact]
+    public async Task Cutoff_unmet_scores_an_upscaled_file_at_the_width_it_was_made_from()
+    {
+        int profileId;
+        using (var seed = _db.NewContext())
+        {
+            var profile = new UpgradeProfile { Name = "Width", Cutoff = QualityTier.Official, ResolutionWeight = 10 };
+            UpgradeProfileDefaults.Normalise(profile);
+            profile.ResolutionWeight = 10;
+            seed.UpgradeProfiles.Add(profile);
+            seed.SaveChanges();
+            profileId = profile.Id;
+        }
+
+        var series = _db.SeedSeries("Upscaled", configure: s => s.UpgradeProfileId = profileId);
+        var native = SeedFile(series, 1, QualityTier.Aggregator, width: 2000);
+        var upscaled = SeedFile(series, 2, QualityTier.Aggregator, width: 2000);
+        using (var seed = _db.NewContext())
+        {
+            seed.ChapterFiles.Single(f => f.Id == upscaled).UpscaleFactor = UpscaleDetector.Upscaled;
+            seed.SaveChanges();
+        }
+
+        using var db = _db.NewContext();
+        var page = await Evaluation(db).CutoffUnmetAsync(null, 1, 50, default);
+
+        Assert.Equal(10, page.Rows.Single(r => r.FileId == native).Quality.Score);
+        Assert.Equal(0, page.Rows.Single(r => r.FileId == upscaled).Quality.Score);
     }
 }

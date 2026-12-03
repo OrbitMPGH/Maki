@@ -3,6 +3,7 @@ using Maki.Api.Dtos;
 using Maki.Api.Localization;
 using Maki.Api.Services;
 using Maki.Api.Services.Upscaling;
+using Maki.Api.Services.Watermarks;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
@@ -45,6 +46,8 @@ public record SeriesReaderPrefsRequest(ReaderPrefsSpec? Prefs);
 
 /// <summary>A null id un-pins the series, handing it back to type-based auto-selection.</summary>
 public record SeriesReadingProfileRequest(int? ProfileId);
+
+public record SeriesPageWidthRequest(int? Width);
 
 /// <summary>
 /// Bulk read-state change over a set of chapters. <paramref name="State"/> is one of
@@ -108,7 +111,8 @@ public class ReaderController(
     AppPaths paths,
     ICurrentUser currentUser,
     KavitaUserResolver kavitaUser,
-    IAppSettings appSettings) : ControllerBase
+    IAppSettings appSettings,
+    WatermarkPages? watermarks = null) : ControllerBase
 {
     /// <summary>
     /// Loads (creating on demand) this user's state row for a series, or null when the series is not
@@ -147,7 +151,7 @@ public class ReaderController(
             return NotFound();
         }
 
-        state.ReaderPrefsJson = request.Prefs is null ? null : ReaderPrefsSpec.Serialize(request.Prefs);
+        state.ReaderPrefsJson = request.Prefs is null ? null : ReaderPrefsSpec.Serialize(request.Prefs.KeepingPick(state.ReaderPrefsJson));
         if (state.ReaderPrefsJson is not null)
         {
             state.ReadingProfileId = null;
@@ -191,6 +195,34 @@ public class ReaderController(
         await db.SaveChangesAsync(ct);
         return Ok(await profiles.ResolveAsync(seriesId, ct));
     }
+
+    /// <summary>
+    /// Sets the page width (source pixels) the reader sizes this series' chapters against, or clears
+    /// it with null. Not part of the prefs: it belongs to the series whichever profile it follows.
+    /// </summary>
+    [HttpPut("series/{seriesId:int}/page-width")]
+    public async Task<IActionResult> SetSeriesPageWidth(
+        int seriesId, [FromBody] SeriesPageWidthRequest request, CancellationToken ct)
+    {
+        if (request.Width is < MinPageWidth or > MaxPageWidth)
+        {
+            return this.Fail(localizer, "error.reader.invalidPageWidth", new { min = MinPageWidth, max = MaxPageWidth });
+        }
+
+        var state = await StateForAsync(seriesId, ct);
+        if (state is null)
+        {
+            return NotFound();
+        }
+
+        state.ReaderPageWidth = request.Width;
+        state.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    private const int MinPageWidth = 16;
+    private const int MaxPageWidth = 20000;
 
     [HttpGet("chapter/{id:int}")]
     public async Task<IActionResult> Manifest(
@@ -248,6 +280,10 @@ public class ReaderController(
             .Select(n => n.PageIndex)
             .ToListAsync(ct);
         // A stored answer rides along, so the first paint is already trimmed and nothing waits for it.
+        var pageWidth = await db.UserSeriesStates.AsNoTracking()
+            .Where(s => s.SeriesId == slice.Series.Id)
+            .Select(s => s.ReaderPageWidth)
+            .FirstOrDefaultAsync(ct);
         var credits = resolved.Prefs.HideCredits && ReaderCreditsCache.Applies(slice)
             ? await creditStore.GetAsync(slice, ct)
             : null;
@@ -281,7 +317,8 @@ public class ReaderController(
             profileId = resolved.ProfileId,
             pinnedProfileId = resolved.PinnedProfileId,
             autoProfileId = resolved.AutoProfileId,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion),
+            pageWidth,
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
             credits = credits is null
                 ? null
                 : new { headPages = credits.HeadPages, headOffset = credits.HeadOffset, tailPages = credits.TailPages, tailOffset = credits.TailOffset },
@@ -400,7 +437,14 @@ public class ReaderController(
             Response.Headers.Vary = "Accept";
         }
 
-        var etag = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{representation}\"");
+        var absIndex = slice.StartPage + page;
+        // Read once, so the version, the ETag and what is served agree if a scan lands mid-request.
+        var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
+        var version = $"{slice.ChapterFileId}-{slice.ArchiveVersion}{marks?.Suffix}";
+        var cleaned = !jpegXl && !ComicFile.IsPdf(slice.ArchivePath) && marks?.Pages.ContainsKey(absIndex) == true;
+        var etag = new EntityTagHeaderValue(cleaned
+            ? $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{marks!.Suffix}\""
+            : $"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{absIndex}{representation}\"");
         if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
         {
             return StatusCode(StatusCodes.Status304NotModified);
@@ -414,7 +458,7 @@ public class ReaderController(
                 return NotFound();
             }
 
-            SetPageCacheControl(slice);
+            SetPageCacheControl(version);
             return PhysicalFile(cached, CbzReader.ContentType(entry), lastModified: null, entityTag: etag, enableRangeProcessing: false);
         }
 
@@ -424,7 +468,25 @@ public class ReaderController(
             return NotFound();
         }
 
-        SetPageCacheControl(slice);
+        SetPageCacheControl(version);
+        if (cleaned)
+        {
+            byte[] original;
+            await using (stream)
+            {
+                original = await PooledStreams.ReadAllBytesAsync(stream, "reader-page", ct);
+            }
+
+            if (await watermarks!.CleanAsync(marks!, slice.ChapterFileId, absIndex, original, ct) is { } clean)
+            {
+                return File(clean.Bytes, clean.ContentType, lastModified: null, entityTag: etag);
+            }
+
+            // Not cleaned after all, so this is not the page the ETag names; never let it be kept.
+            Response.Headers.CacheControl = "no-store";
+            return File(original, CbzReader.ContentType(entry));
+        }
+
         if (jpegXl && contentType != JpegXlPages.MediaType)
         {
             var (bytes, type) = await JpegXlPages.TranscodeAsync(stream, ct);
@@ -441,7 +503,15 @@ public class ReaderController(
         return File(stream, contentType, lastModified: null, entityTag: etag);
     }
 
-    private static string PageVersion(int chapterFileId, string archiveVersion) => $"{chapterFileId}-{archiveVersion}";
+    private static long SizeOf(string archiveVersion) =>
+        long.TryParse(archiveVersion.AsSpan(0, Math.Max(0, archiveVersion.IndexOf('-'))), out var size) ? size : -1;
+
+    /// <summary>
+    /// A page URL's version: the file and its version, and while its pages are served with their
+    /// watermarks taken out, which scan that is (<see cref="WatermarkPages.Suffix"/>).
+    /// </summary>
+    private string PageVersion(int chapterFileId, string archiveVersion, long archiveSize) =>
+        $"{chapterFileId}-{archiveVersion}{watermarks?.Suffix(chapterFileId, archiveSize)}";
 
     /// <summary>
     /// Page URLs are the same before and after a re-download, so a year-long immutable response is
@@ -449,7 +519,10 @@ public class ReaderController(
     /// file on disk. Anything else revalidates against the ETag.
     /// </summary>
     private void SetPageCacheControl(ReaderService.PageSlice slice) =>
-        Response.Headers.CacheControl = Request.Query["v"] == PageVersion(slice.ChapterFileId, slice.ArchiveVersion)
+        SetPageCacheControl(PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize));
+
+    private void SetPageCacheControl(string version) =>
+        Response.Headers.CacheControl = Request.Query["v"] == version
             ? "private, max-age=31536000, immutable"
             : "private, no-cache";
 
@@ -486,6 +559,7 @@ public class ReaderController(
 
         var cap = request.WholeChapter ? UpscaleQueue.MaxChapterPages : UpscaleQueue.MaxPendingPerUser;
         var pages = (request.Pages ?? []).Distinct().Take(cap).ToList();
+        var marks = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
         var states = new string[pages.Count];
         var wanted = new List<(int Index, UpscaleRequestItem Item)>();
         for (var i = 0; i < pages.Count; i++)
@@ -497,7 +571,7 @@ public class ReaderController(
                 continue;
             }
 
-            var key = new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model.Value);
+            var key = UpscaleWorkKey.Of(slice, page, model.Value, marks);
             if (cache.TryGet(key) is not null)
             {
                 states[i] = "ready";
@@ -526,12 +600,13 @@ public class ReaderController(
         {
             // Two chapters served from one whole archive share keys; the page asked for as this chapter's keeps its waiter.
             var asked = items.Select(item => item.Key).ToHashSet();
+            var nextMarks = watermarks?.Suffix(next.ChapterFileId, next.ArchiveSize);
             items.AddRange((request.NextPages ?? [])
                 .Concat(request.WholeChapter ? Enumerable.Range(0, next.PageCount) : [])
                 .Distinct()
                 .Where(page => page >= 0 && page < next.PageCount)
                 .Select(page => new UpscaleRequestItem(
-                    new UpscaleWorkKey(next.ChapterFileId, next.ArchiveVersion, next.StartPage + page, model.Value),
+                    UpscaleWorkKey.Of(next, page, model.Value, nextMarks),
                     new UpscaleTarget(nextId, page), next))
                 .Where(item => !asked.Contains(item.Key) && cache.TryGet(item.Key) is null && queue.RecentOutcome(item.Key) is null)
                 .Take(room));
@@ -539,7 +614,7 @@ public class ReaderController(
 
         var plain = (request.NotWanted ?? [])
             .Where(page => page >= 0 && page < slice.PageCount && !pages.Contains(page))
-            .Select(page => new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, model.Value))
+            .Select(page => UpscaleWorkKey.Of(slice, page, model.Value, marks))
             .ToHashSet();
         int? window = request.WholeChapter && request.Window is { } shown ? wanted.Count(w => w.Index < shown) : null;
         var queued = queue.Replace(
@@ -609,7 +684,8 @@ public class ReaderController(
             return NotFound();
         }
 
-        var key = new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, modelId.Value);
+        // The cached file is found by the watermark state read here, and the ETag names the same one.
+        var key = UpscaleWorkKey.Of(slice, page, modelId.Value, watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize));
         var cached = cache.TryGet(key);
         if (cached is null)
         {
@@ -619,8 +695,8 @@ public class ReaderController(
         var convert = UpscaleCache.IsJpegXl(cached) && jxl != "1";
         var representation = UpscaleCache.IsJpegXl(cached) ? convert ? "-webp" : "-jxl" : "";
         var etag = new EntityTagHeaderValue(
-            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{representation}\"");
-        SetPageCacheControl(slice);
+            $"\"{key.ChapterFileId}-{key.ArchiveVersion}-{key.AbsIndex}-{key.Model}-{UpscaleCache.Generation}{key.Marks}{representation}\"");
+        SetPageCacheControl($"{slice.ChapterFileId}-{slice.ArchiveVersion}{key.Marks}");
         // A pipeline change raises the generation; a URL without the current one must not be kept for a year.
         if (Request.Query["g"] != UpscaleCache.Generation)
         {
@@ -755,7 +831,7 @@ public class ReaderController(
         return Ok(new
         {
             headPages = found.HeadPages, headOffset = found.HeadOffset, tailPages = found.TailPages, tailOffset = found.TailOffset,
-            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion),
+            pageVersion = PageVersion(slice.ChapterFileId, slice.ArchiveVersion, slice.ArchiveSize),
         });
     }
 
@@ -961,7 +1037,11 @@ public class ReaderController(
         }
 
         var versions = await reader.ArchiveVersionsAsync(ids, ct);
-        return Ok(versions.Select(v => new { id = v.ChapterId, pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion) }));
+        return Ok(versions.Select(v => new
+        {
+            id = v.ChapterId,
+            pageVersion = v.ArchiveVersion is null ? null : PageVersion(v.ChapterFileId, v.ArchiveVersion, SizeOf(v.ArchiveVersion)),
+        }));
     }
 
     /// <summary>

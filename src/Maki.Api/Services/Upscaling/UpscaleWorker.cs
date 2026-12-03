@@ -1,8 +1,12 @@
+using System.Diagnostics;
 using Maki.Api.Configuration;
 using Maki.Api.Hubs;
+using Maki.Api.Jobs;
 using Maki.Core.Configuration;
+using Maki.Core.Images;
 using Maki.Core.Images.Upscaling;
 using Maki.Core.Io;
+using Maki.Sources.Common;
 
 namespace Maki.Api.Services.Upscaling;
 
@@ -27,12 +31,105 @@ public sealed class UpscaleWorker(
     AppPaths paths,
     IAppSettings settings,
     EventBroadcaster broadcaster,
-    ILogger<UpscaleWorker> logger) : BackgroundService
+    ILogger<UpscaleWorker> logger,
+    ArtifactBuildGate? buildGate = null,
+    HeadlessBrowserLauncher? browsers = null,
+    UpscaleCalibration? calibration = null,
+    Watermarks.WatermarkPages? watermarks = null) : BackgroundService
 {
+    /// <summary>
+    /// A page as the reader is served it: with any aggregator stamp taken out, so the upscaler never sharpens one.
+    /// <c>Marks</c> names the watermark state it was read under; the result is cached only under a key naming that state.
+    /// </summary>
+    private async Task<(byte[]? Page, string Marks)> ReadAsync(ReaderService.PageSlice slice, int absIndex, CancellationToken ct)
+    {
+        var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
+        var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, slice, absIndex, ct);
+        if (page is null || marks is null)
+        {
+            return (page, marks?.Suffix ?? string.Empty);
+        }
+
+        var cleaned = await watermarks!.CleanAsync(marks, slice.ChapterFileId, absIndex, page, ct);
+        return (cleaned?.Bytes ?? page, marks.Suffix);
+    }
+
+
     private static readonly TimeSpan IdleWait = TimeSpan.FromMinutes(1);
+
+    internal TimeSpan BackgroundYieldWait { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How long the queue stays empty after a burst before the upscaler frees its working memory. It empties
+    /// every time a reader's window is done, every few seconds while someone reads, and freeing on each drain
+    /// would put a compile on most page turns.
+    /// </summary>
+    internal TimeSpan WorkingMemoryReleaseAfter { get; set; } = TimeSpan.FromSeconds(20);
+
+    private long? _releaseAt;
+
+    internal Func<int> ResolveBrowserIdleMinutes { get; set; } = static () =>
+        BrowserIdleShutdownJob.Resolve(
+            Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable));
 
     private Task _finishing = Task.CompletedTask;
     private UpscaleWorkKey? _finishingKey;
+
+    /// <summary>
+    /// A next page whose header says more than this many pixels is not decoded ahead: a tall webtoon slice decodes to
+    /// four copies of a large raster, on top of the page whose tiles are running.
+    /// </summary>
+    internal const long PrefetchMaxSourcePixels = 6_000_000;
+
+    private readonly Lock _prefetchGate = new();
+    private Prefetch? _prefetch;
+
+    /// <summary>Dropped decodes that have not ended yet. No new one starts until they have, so one runs at most.</summary>
+    private Task _prefetchSettling = Task.CompletedTask;
+
+    private CancellationToken _stopping;
+
+    /// <summary>The next page, read and decoded while the GPU runs this one's tiles.</summary>
+    private sealed record Prefetch(UpscaleWorkKey Key, Task<(byte[] Page, DecodedPage Decoded, string Marks)?> Work, CancellationTokenSource Stop);
+
+    /// <summary>The key of the page decoded ahead, or null. Tests only.</summary>
+    internal UpscaleWorkKey? PrefetchedKey
+    {
+        get
+        {
+            lock (_prefetchGate)
+            {
+                return _prefetch?.Key;
+            }
+        }
+    }
+
+    /// <summary>The decode ahead held now, or a completed task. Tests only.</summary>
+    internal Task PrefetchWork
+    {
+        get
+        {
+            lock (_prefetchGate)
+            {
+                return _prefetch?.Work ?? Task.CompletedTask;
+            }
+        }
+    }
+
+    /// <summary>Completes once every dropped decode has ended. Tests only.</summary>
+    internal Task PrefetchSettled
+    {
+        get
+        {
+            lock (_prefetchGate)
+            {
+                return _prefetchSettling;
+            }
+        }
+    }
+
+    /// <summary>Called with each page the worker starts from a prefetch. Tests only.</summary>
+    internal Action<UpscaleWorkKey>? PrefetchUsed { get; set; }
 
     /// <summary>The page finishing in the background, or a completed task. Never faults.</summary>
     internal Task Finishing => _finishing;
@@ -49,6 +146,7 @@ public sealed class UpscaleWorker(
         }
 
         var busy = false;
+        _stopping = stoppingToken;
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -70,10 +168,40 @@ public sealed class UpscaleWorker(
                     if (busy)
                     {
                         busy = false;
+                        await SettlePrefetchAsync();
                         ReleaseMemory();
+                        _releaseAt = upscaler is IReleasesWorkingMemory { HoldsWorkingMemory: true }
+                            ? Stopwatch.GetTimestamp() + (long)(WorkingMemoryReleaseAfter.TotalSeconds * Stopwatch.Frequency)
+                            : null;
                     }
 
-                    await queue.WaitAsync(IdleWait, stoppingToken);
+                    var wait = IdleWait;
+                    if (_releaseAt is { } due)
+                    {
+                        var left = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), due);
+                        if (left <= TimeSpan.Zero)
+                        {
+                            _releaseAt = null;
+                            ReleaseWorkingMemory();
+                            continue;
+                        }
+
+                        wait = left < wait ? left : wait;
+                    }
+
+                    if (queue.HasBackground)
+                    {
+                        if (!ShouldYieldBackground())
+                        {
+                            continue;
+                        }
+
+                        await queue.WaitAsync(BackgroundYieldWait < wait ? BackgroundYieldWait : wait, stoppingToken);
+                    }
+                    else
+                    {
+                        await queue.WaitAsync(wait, stoppingToken);
+                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -88,6 +216,7 @@ public sealed class UpscaleWorker(
         }
         finally
         {
+            DropPrefetch();
             await _finishing;
         }
     }
@@ -103,6 +232,30 @@ public sealed class UpscaleWorker(
     }
 
     /// <summary>
+    /// Once the queue has stayed empty for <see cref="WorkingMemoryReleaseAfter"/>: what the upscaler keeps
+    /// between pages and can rebuild (OpenVINO's compiled model, about +105 to +157 MB over ONNX Runtime).
+    /// Nothing happens when it held nothing.
+    /// </summary>
+    private void ReleaseWorkingMemory()
+    {
+        if (upscaler is IReleasesWorkingMemory releases && releases.ReleaseWorkingMemory())
+        {
+            NativeHeap.CollectAndTrim();
+        }
+    }
+
+    /// <summary>
+    /// Prepare-ahead yields while an artifact build or headless browser is active so background
+    /// upscaling never stacks on top of them, and while the upscale engines are being measured, which it would
+    /// skew. Page conversion yields to prepare-ahead instead, so a long conversion pass never starves whoever is
+    /// reading. Foreground reader requests never yield.
+    /// </summary>
+    internal bool ShouldYieldBackground() =>
+        buildGate is { IsIdle: false } ||
+        calibration is { HoldsBackground: true } ||
+        (browsers is { Running: > 0 } && ResolveBrowserIdleMinutes() > 0);
+
+    /// <summary>
     /// Runs the next job's tiles, waits for the previous page's finish, then starts this one's in the
     /// background (<see cref="Finishing"/>). False when there was nothing to run.
     /// </summary>
@@ -112,17 +265,24 @@ public sealed class UpscaleWorker(
         if (!options.Enabled)
         {
             queue.Clear();
+            DropPrefetch();
             return false;
         }
 
-        var job = queue.TryDequeue();
+        var job = queue.TryDequeue(allowBackground: !ShouldYieldBackground());
         if (job is null)
         {
+            // Drained, or yielding to something else: the page decoded ahead is not coming next, so it is not held.
+            DropPrefetch();
             return false;
         }
+
+        // A page decoded ahead is used only by the job it was decoded for; any other is dropped.
+        var prefetched = TakePrefetch(job.Key);
 
         if (!UpscaleModelId.TryParse(job.Key.Model, out var model) || !options.Models.Contains(model))
         {
+            Drop(prefetched);
             await CompleteAsync(job, UpscaleOutcome.Failed, UpscaleReasons.ModelUnavailable);
             return true;
         }
@@ -135,6 +295,7 @@ public sealed class UpscaleWorker(
 
         if (cache.TryGet(job.Key) is not null)
         {
+            Drop(prefetched);
             await CompleteAsync(job, UpscaleOutcome.Ready, null);
             return true;
         }
@@ -147,8 +308,15 @@ public sealed class UpscaleWorker(
             Narrow = job.Background && waiters.Count == 0,
             Widen = job.Widen,
             JpegXl = () => queue.DecodesJpegXl(job),
+            Started = start =>
+            {
+                if (start.Gpu)
+                {
+                    StartPrefetch(job.Key);
+                }
+            },
         };
-        var started = await StartAsync(job, run, ct);
+        var (started, marks) = await StartAsync(job, run, prefetched, ct);
         // Abandoned during its tiles: nothing to finish and nobody to tell, so the next page need not wait for
         // the previous one's encode. Read off the result, not job.Abandoned, which a page past its tiles can see too.
         if (started.Result is { Reason: UpscaleReasons.Abandoned })
@@ -159,7 +327,7 @@ public sealed class UpscaleWorker(
 
         await _finishing;
         _finishingKey = job.Key;
-        _finishing = Task.Run(() => FinishAsync(job, model, started, ct), CancellationToken.None);
+        _finishing = Task.Run(() => FinishAsync(job, model, started, marks, ct), CancellationToken.None);
         return true;
     }
 
@@ -189,19 +357,29 @@ public sealed class UpscaleWorker(
         }
     }
 
-    /// <summary>Reads the page and runs its tiles; abandoning the job cancels this stage.</summary>
-    private async Task<PendingUpscale> StartAsync(UpscaleJob job, UpscaleRun run, CancellationToken ct)
+    /// <summary>
+    /// Reads the page and runs its tiles, or takes the page <paramref name="prefetched"/> read and decoded already;
+    /// abandoning the job cancels this stage.
+    /// </summary>
+    private async Task<(PendingUpscale Started, string Marks)> StartAsync(UpscaleJob job, UpscaleRun run, Prefetch? prefetched, CancellationToken ct)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, job.Abandoned);
         try
         {
-            var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, job.Slice, job.Key.AbsIndex, linked.Token);
-            if (page is null)
+            if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks)
+                && marks == job.Key.Marks)
             {
-                return PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.Unreadable));
+                PrefetchUsed?.Invoke(job.Key);
+                return (await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token), marks);
             }
 
-            return await upscaler.StartAsync(page, job.Key.Model, run, linked.Token);
+            var (page, read) = await ReadAsync(job.Slice, job.Key.AbsIndex, linked.Token);
+            if (page is null)
+            {
+                return (PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.Unreadable)), read);
+            }
+
+            return (await upscaler.StartAsync(page, job.Key.Model, run, linked.Token), read);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -212,13 +390,165 @@ public sealed class UpscaleWorker(
         {
             logger.LogDebug("Stopped upscaling page {Page} of chapter file {FileId}: its reader moved on",
                 job.Key.AbsIndex, job.Key.ChapterFileId);
-            return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.Abandoned));
+            return (PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.Abandoned)), string.Empty);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Upscaling page {Page} of chapter file {FileId} with {Model} failed",
                 job.Key.AbsIndex, job.Key.ChapterFileId, job.Key.Model);
-            return PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.InferenceFailed));
+            return (PendingUpscale.Done(UpscaleResult.Failed(UpscaleReasons.InferenceFailed)), string.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Once the page just started runs on the GPU, which leaves the CPU idle for its tiles: reads and decodes the page the
+    /// queue would hand out next, holding at most one and starting none while a dropped one is still decoding. Never for
+    /// a page in the cache already, nor one whose header says it is over <see cref="PrefetchMaxSourcePixels"/>.
+    /// </summary>
+    private void StartPrefetch(UpscaleWorkKey current)
+    {
+        try
+        {
+            lock (_prefetchGate)
+            {
+                if (_prefetch is not null || !_prefetchSettling.IsCompleted || _stopping.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                if (queue.PeekNext(allowBackground: !ShouldYieldBackground()) is not { } next || next.Key == current
+                    || cache.TryGet(next.Key) is not null)
+                {
+                    return;
+                }
+
+                var stop = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
+                var token = stop.Token;
+                _prefetch = new Prefetch(next.Key, Task.Run(async () =>
+                {
+                    var (page, marks) = await ReadAsync(next.Slice, next.Key.AbsIndex, token);
+                    return page is not null && SmallEnoughToDecodeAhead(page) && await upscaler.DecodeAsync(page, token) is { } decoded
+                        ? (page, decoded, marks)
+                        : ((byte[] Page, DecodedPage Decoded, string Marks)?)null;
+                }, token), stop);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Could not decode the next page ahead");
+        }
+    }
+
+    /// <summary>Whether the page's header says it is at most <see cref="PrefetchMaxSourcePixels"/>; false when it cannot be read.</summary>
+    private static bool SmallEnoughToDecodeAhead(byte[] page)
+    {
+        try
+        {
+            return ImageCodec.TryShape(page) is { } shape && (long)shape.Width * shape.Height <= PrefetchMaxSourcePixels;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The prefetch, taken off the worker, when it is for <paramref name="key"/>; any other is cancelled and dropped.</summary>
+    private Prefetch? TakePrefetch(UpscaleWorkKey key)
+    {
+        Prefetch? held;
+        lock (_prefetchGate)
+        {
+            held = _prefetch;
+            _prefetch = null;
+        }
+
+        if (held is null || held.Key == key)
+        {
+            return held;
+        }
+
+        Drop(held);
+        return null;
+    }
+
+    private void DropPrefetch()
+    {
+        Prefetch? held;
+        lock (_prefetchGate)
+        {
+            held = _prefetch;
+            _prefetch = null;
+        }
+
+        if (held is not null)
+        {
+            Drop(held);
+        }
+    }
+
+    private void Drop(Prefetch? prefetch)
+    {
+        if (prefetch is null)
+        {
+            return;
+        }
+
+        prefetch.Stop.Cancel();
+        Settle(prefetch);
+    }
+
+    /// <summary>
+    /// Keeps the prefetch slot taken until <paramref name="prefetch"/>'s decode has ended: a cancelled decode can still be
+    /// inside libvips. Its pixels are not kept.
+    /// </summary>
+    private void Settle(Prefetch prefetch)
+    {
+        var settled = prefetch.Work.ContinueWith(static (_, stop) => ((CancellationTokenSource)stop!).Dispose(), prefetch.Stop,
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        lock (_prefetchGate)
+        {
+            _prefetchSettling = _prefetchSettling.IsCompleted ? settled : Task.WhenAll(_prefetchSettling, settled);
+        }
+    }
+
+    /// <summary>Waits for every dropped decode to end, so the collect after a burst finds their pixels already garbage.</summary>
+    private async Task SettlePrefetchAsync()
+    {
+        Task settling;
+        lock (_prefetchGate)
+        {
+            settling = _prefetchSettling;
+        }
+
+        try
+        {
+            await settling.WaitAsync(TimeSpan.FromSeconds(30), _stopping);
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+        {
+        }
+    }
+
+    /// <summary>The prefetched page and its pixels; null when the prefetch failed, and the page is read again.</summary>
+    private async Task<(byte[] Page, DecodedPage Decoded, string Marks)?> UsePrefetchAsync(Prefetch prefetch, CancellationToken ct)
+    {
+        try
+        {
+            return await prefetch.Work.WaitAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Decoding page {Page} of chapter file {FileId} ahead failed", prefetch.Key.AbsIndex, prefetch.Key.ChapterFileId);
+            return null;
+        }
+        finally
+        {
+            if (!prefetch.Work.IsCompleted)
+            {
+                prefetch.Stop.Cancel();
+            }
+
+            Settle(prefetch);
         }
     }
 
@@ -226,11 +556,11 @@ public sealed class UpscaleWorker(
     /// Colour pass, encode, cache write and the outcome push. Only shutdown cancels it: a page that got
     /// past its tiles is cached even when its reader left. Never throws.
     /// </summary>
-    private async Task FinishAsync(UpscaleJob job, UpscaleModelId model, PendingUpscale started, CancellationToken ct)
+    private async Task FinishAsync(UpscaleJob job, UpscaleModelId model, PendingUpscale started, string marks, CancellationToken ct)
     {
         try
         {
-            var (outcome, reason) = await FinishPageAsync(job, model, started, ct);
+            var (outcome, reason) = await FinishPageAsync(job, model, started, marks, ct);
             await CompleteAsync(job, outcome, reason);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -245,7 +575,7 @@ public sealed class UpscaleWorker(
     }
 
     private async Task<(UpscaleOutcome Outcome, string? Reason)> FinishPageAsync(
-        UpscaleJob job, UpscaleModelId model, PendingUpscale started, CancellationToken ct)
+        UpscaleJob job, UpscaleModelId model, PendingUpscale started, string marks, CancellationToken ct)
     {
         UpscaleResult result;
         try
@@ -269,6 +599,13 @@ public sealed class UpscaleWorker(
             return (UpscaleOutcome.Failed, UpscaleReasons.ModelUnavailable);
         }
 
+        // The page was read under another watermark state than its key names (the switch flipped, or its file
+        // was scanned again, after the reader asked): its bytes do not belong under that name.
+        if (marks != job.Key.Marks)
+        {
+            return (UpscaleOutcome.Failed, UpscaleReasons.Abandoned);
+        }
+
         try
         {
             await cache.WriteAsync(job.Key, bytes, extension, ct);
@@ -282,4 +619,14 @@ public sealed class UpscaleWorker(
 
         return (UpscaleOutcome.Ready, null);
     }
+}
+
+/// <summary>An upscaler that holds memory between pages it can free and rebuild, for <see cref="UpscaleWorker"/>.</summary>
+internal interface IReleasesWorkingMemory
+{
+    /// <summary>Whether anything is held that <see cref="ReleaseWorkingMemory"/> could free. Only then is a release scheduled.</summary>
+    bool HoldsWorkingMemory { get; }
+
+    /// <summary>True when anything was freed.</summary>
+    bool ReleaseWorkingMemory();
 }

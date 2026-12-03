@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Button, Group, Text } from '@mantine/core'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { notifications } from './toast'
+import { setA11yPref, toastDuration } from './a11yPrefs'
 
 /** Every toast in the app goes through lib/toast: Sonner's behaviour, Mantine's Notification look. */
 const meta: Meta = {
@@ -43,7 +44,9 @@ export const Tones: Story = {
       await userEvent.click(await canvas.findByRole('button', { name }))
     }
     await body().findByText('Library scan started.')
-    await waitFor(() => expect(body().getAllByRole('alert')).toHaveLength(4))
+    await waitFor(() => expect(document.querySelectorAll('.maki-toast')).toHaveLength(4))
+    // Sonner's list is the live region; only the error interrupts.
+    await waitFor(() => expect(body().getAllByRole('alert')).toHaveLength(1))
   },
 }
 
@@ -93,10 +96,32 @@ export const ClosedByButton: Story = {
   play: async () => {
     let closed = false
     notifications.show({ message: 'Close me', autoClose: false, onClose: () => { closed = true } })
-    const toast = await body().findByRole('alert')
+    const toast = (await body().findByText('Close me')).closest<HTMLElement>('.maki-toast')!
     await userEvent.click(within(toast).getByRole('button'))
     await waitFor(() => expect(body().queryByText('Close me')).toBeNull())
     await waitFor(() => expect(closed).toBe(true))
+  },
+}
+
+/** Settings > Accessibility > Notification timing "Until dismissed": a timed toast stays. */
+export const UntilDismissed: Story = {
+  beforeEach: () => setA11yPref('toastTiming', 'persist'),
+  play: async () => {
+    notifications.show({ message: 'Copied link.', color: 'var(--ok)', autoClose: 300 })
+    await body().findByText('Copied link.')
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await expect(body().getByText('Copied link.')).toBeInTheDocument()
+  },
+}
+
+/** Longer stretches every toast, an Undo toast's 30-second minimum included. */
+export const LongerTiming: Story = {
+  beforeEach: () => setA11yPref('toastTiming', 'longer'),
+  play: async () => {
+    await expect(toastDuration(6000)).toBe(15_000)
+    await expect(toastDuration(6000, 30_000)).toBe(75_000)
+    setA11yPref('toastTiming', 'standard')
+    await expect(toastDuration(6000, 30_000)).toBe(30_000)
   },
 }
 

@@ -31,7 +31,8 @@ public record InboxItemDto(
     string? CoverUrl,
     DateTime CreatedAt,
     bool Read,
-    InboxBadgeDto? Badge = null);
+    InboxBadgeDto? Badge = null,
+    int RepeatCount = 1);
 
 /// <param name="Icon">The achievement's icon key from <see cref="AchievementCatalog"/>.</param>
 /// <param name="Tier">1-based tier, or 0 for an ungraded achievement.</param>
@@ -68,7 +69,8 @@ public class InboxController(
     InboxRenderer renderer,
     IRequestLocale requestLocale,
     TimeProvider time,
-    ILocalizer localizer) : ControllerBase
+    ILocalizer localizer,
+    InboxService? inbox = null) : ControllerBase
 {
     /// <summary>One page of the feed. Deliberately modest: the bell shows far fewer.</summary>
     private const int MaxTake = 100;
@@ -171,16 +173,33 @@ public class InboxController(
     [HttpPost("{id:int}/read")]
     public async Task<IActionResult> MarkRead(int id, CancellationToken ct)
     {
-        var updated = await db.UserNotifications
-            .Where(n => n.Id == id && n.ReadAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, time.GetUtcNow().UtcDateTime), ct);
+        if (await LiveIdAsync(id, ct) is not { } live)
+        {
+            // Not there, or not the caller's. Both answer the same way: there is nothing unread with
+            // that id for you. Distinguishing them would confirm another user's notification by its id.
+            return NotFound();
+        }
 
-        // Zero rows means either already read or not the caller's. Both answer the same way: there
-        // is nothing unread with that id for you. Distinguishing them would confirm the existence of
-        // another user's notification by its id.
-        return updated == 0 && !await db.UserNotifications.AnyAsync(n => n.Id == id, ct)
-            ? NotFound()
-            : NoContent();
+        await db.UserNotifications
+            .Where(n => n.Id == live && n.ReadAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, time.GetUtcNow().UtcDateTime), ct);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// <paramref name="id"/> when the caller has that row, else the row a repeat stacked it into while
+    /// the reader looked at it. The query filter keeps both to the caller's own rows.
+    /// </summary>
+    private async Task<int?> LiveIdAsync(int id, CancellationToken ct)
+    {
+        if (await db.UserNotifications.AnyAsync(n => n.Id == id, ct))
+        {
+            return id;
+        }
+
+        return inbox?.ReplacementOf(id) is { } next && await db.UserNotifications.AnyAsync(n => n.Id == next, ct)
+            ? next
+            : null;
     }
 
     [HttpPost("read-all")]
@@ -198,6 +217,11 @@ public class InboxController(
     public async Task<IActionResult> Dismiss(int id, CancellationToken ct)
     {
         var deleted = await db.UserNotifications.Where(n => n.Id == id).ExecuteDeleteAsync(ct);
+        if (deleted == 0 && inbox?.ReplacementOf(id) is { } next)
+        {
+            deleted = await db.UserNotifications.Where(n => n.Id == next).ExecuteDeleteAsync(ct);
+        }
+
         return deleted == 0 ? NotFound() : NoContent();
     }
 
@@ -285,7 +309,8 @@ public class InboxController(
             line?.CoverUrl,
             n.CreatedAt,
             n.ReadAt is not null,
-            n.Type == InboxEventType.AchievementUnlocked ? BadgeFor(n.ParamsJson) : null);
+            n.Type == InboxEventType.AchievementUnlocked ? BadgeFor(n.ParamsJson) : null,
+            n.RepeatCount);
     }
 
     /// <summary>Null when the row predates keyed params or names an achievement that no longer exists.</summary>

@@ -26,6 +26,11 @@
              them into the table; see that script's header), so this kind only packs and publishes
              what is at <ArtifactsDir>\page-share.db. Same two refusals as ease.
 
+    pagesharefeel - page-share-feel.db, the same table built from the feel-vector engine's pages,
+             on its own tag (page-share-feel-latest) so installs that predate feel vectors, which poll
+             page-share-latest and run the text engine, never take it. Packs
+             <ArtifactsDir>\page-share-feel.db.
+
   Three steps per graph, all inside the git-ignored .artifacts folder:
 
     1. The fetcher's `export` mode folds its resumable working database into the shippable pair
@@ -77,7 +82,7 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet("reco", "coread", "taste", "cohorts", "ease", "pageshare", "both", "all")]
+  [ValidateSet("reco", "coread", "taste", "feel", "cohorts", "ease", "pageshare", "pagesharefeel", "both", "all")]
   [string]$Graph = "both",
   [string]$ArtifactsDir = "",
   [long]$MinPairs = 0,
@@ -128,6 +133,23 @@ $profiles = @{
     MinPairs   = 20000
     Notes      = "Item vectors factorized from AniList reading lists, keyed by MangaBaka id, for Maki's recommendation engine. An aggregate only: no per-user row is included, the tooling refuses to publish a file that carries one, and it also refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
+  feel = [pscustomobject]@{
+    Name         = "feel"
+    Label        = "Feel vectors"
+    Tag          = "feel-vectors-latest"
+    Fetcher      = "build-feel-vectors.py"
+    WorkingDb    = "coread-edges.db"
+    ExportDb     = "feel-vectors.db"
+    WorkingArg   = "--coread"
+    OutArg       = "--out"
+    IsBuild      = $true
+    IsPython     = $true
+    DumpDb       = "mangabaka.full.db"
+    EmbeddingsDb = "embeddings-base.db"
+    RecoDb       = "reco-edges.db"
+    MinPairs     = 20000
+    Notes        = "Recommendation-only contrastive feel vectors trained from public catalogue metadata (text embeddings, tags, genres, type, year, publishers) aligned against co-read and vote pairs, keyed by MangaBaka id, for Maki's More like this rail. An aggregate only: no per-user row is included, and the tooling refuses any fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+  }
   ease = [pscustomobject]@{
     Name       = "ease"
     Label      = "Also-finished table"
@@ -154,6 +176,17 @@ $profiles = @{
     MinPairs   = 1000
     Notes      = "How often each series lands on a reader's Recommended page, measured over the engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
   }
+  pagesharefeel = [pscustomobject]@{
+    Name       = "pagesharefeel"
+    Label      = "Page-share table (feel vectors)"
+    Tag        = "page-share-feel-latest"
+    Fetcher    = "build-page-share.py"
+    WorkingDb  = ""
+    ExportDb   = "page-share-feel.db"
+    PackOnly   = $true
+    MinPairs   = 1000
+    Notes      = "How often each series lands on a reader's Recommended page, measured over the feel-vector engine's own pages for AniList reading lists, keyed by MangaBaka id, for the page-share penalty in Maki's personal recommendations when feel vectors are on. An aggregate only: one share per series, no per-user row, and the tooling refuses a fold-limited evaluation build. Assets on this tag are replaced in place, so the download URL is stable."
+  }
   cohorts = [pscustomobject]@{
     Name       = "cohorts"
     Label      = "Reader cohorts"
@@ -173,7 +206,7 @@ $profiles = @{
 
 $selected = switch ($Graph) {
   "both" { @($profiles.reco, $profiles.coread) }
-  "all"  { @($profiles.reco, $profiles.coread, $profiles.taste, $profiles.cohorts, $profiles.ease) }
+  "all"  { @($profiles.reco, $profiles.coread, $profiles.taste, $profiles.feel, $profiles.cohorts, $profiles.ease) }
   default { @($profiles[$Graph]) }
 }
 
@@ -255,6 +288,8 @@ foreach ($g in $selected) {
       $extra = @()
       if ($g.DumpDb) { $extra += "--dump"; $extra += (Join-Path $ArtifactsDir $g.DumpDb) }
       if ($g.TasteDb) { $extra += "--taste"; $extra += (Join-Path $ArtifactsDir $g.TasteDb) }
+      if ($g.EmbeddingsDb) { $extra += "--embeddings"; $extra += (Join-Path $ArtifactsDir $g.EmbeddingsDb) }
+      if ($g.RecoDb) { $extra += "--reco"; $extra += (Join-Path $ArtifactsDir $g.RecoDb) }
       if ($g.IsPython) {
         # build-ease-table.py writes generatedAt, trainedReaders and trainingFold into its meta
         # table, which graph-artifact.cs then insists on.
@@ -299,6 +334,8 @@ foreach ($g in $selected) {
     "$($manifest.pairCount) pairs over $($manifest.seriesCount) series"
   } elseif ($manifest.PSObject.Properties.Name -contains "weightCount") {
     "$($manifest.weightCount) weights over $($manifest.itemCount) seeds, $($manifest.trainedReaders) readers"
+  } elseif ($manifest.PSObject.Properties.Name -contains "rowCount") {
+    "$($manifest.rowCount) series from $($manifest.readers) pages"
   } elseif ($manifest.PSObject.Properties.Name -contains "cohortItemCount") {
     "$($manifest.cohortItemCount) cohort rows over $($manifest.itemCount) series, $($manifest.cohortCount) cohorts"
   } else {

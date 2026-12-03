@@ -84,6 +84,7 @@ public class ChapterController(
                     PageCount = c.ChapterFile.PageCount,
                     MedianWidth = c.ChapterFile.MedianWidth,
                     MedianHeight = c.ChapterFile.MedianHeight,
+                    UpscaleFactor = c.ChapterFile.UpscaleFactor,
                     ImageFormat = c.ChapterFile.ImageFormat,
                     OriginalImageFormat = c.ChapterFile.OriginalImageFormat,
                     ConversionSavedBytes = c.ChapterFile.ConversionSavedBytes,

@@ -383,6 +383,43 @@ public class TorrentUpgradeServiceTests : IDisposable
         Assert.DoesNotContain(SpanVerdictReasons.MarkersOff, english.Verdict.Reasons);
     }
 
+    private void Finish(int chapterId)
+    {
+        using var db = _world.Db.NewContext();
+        var at = DateTime.UtcNow.AddDays(-1);
+        db.ChapterProgress.Add(new ChapterProgress
+        {
+            UserId = 1, SeriesId = _world.SeriesId, ChapterId = chapterId, Completed = true,
+            StartedAt = at, UpdatedAt = at, CompletedAt = at,
+        });
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Under_unread_only_a_read_chapter_counts_as_met()
+    {
+        var read = Chapter(1, 1);
+        Chapter(2, 1);
+        Finish(read);
+
+        Assert.Equal(2, (await EvaluateAsync("Kaguya v01 (Digital) (1r0n)")).Verdict.UpgradeCount);
+
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        var v = (await EvaluateAsync("Kaguya v01 (Digital) (1r0n)")).Verdict;
+        Assert.Equal((1, 1), (v.UpgradeCount, v.AlreadyMetCount));
+    }
+
+    [Fact]
+    public async Task Under_unread_only_a_series_read_to_the_end_is_not_searched()
+    {
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+        Finish(Chapter(1, 1));
+        Finish(Chapter(2, 1));
+
+        Assert.Equal(VolumeSearchReasons.NothingBelowCutoff, (await SearchAsync()).Reason);
+        Assert.Empty(_releases.Queries);
+    }
+
     [Fact]
     public async Task Chapter_states_follow_the_file_the_profile_and_the_wanted_flag()
     {
@@ -888,6 +925,21 @@ public class TorrentUpgradeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_sweep_leaves_a_proposal_whose_chapters_were_all_read_since()
+    {
+        Finish(Chapter(1, 1));
+        AutoApprove(true, 5L * 1024 * 1024 * 1024);
+        var proposal = PendingProposal("Kaguya (2021) (Digital) (danke-Empire)", "[\"whole_series_pack\"]", 800L * 1024 * 1024);
+        _world.Settings.Set(SettingKeys.UpgradesUnreadOnly, "true");
+
+        Assert.Equal(0, await SweepAsync());
+
+        Assert.Empty(_releases.Grabs);
+        using var db = _world.Db.NewContext();
+        Assert.Equal(TorrentProposalStatus.Pending, db.TorrentProposals.Single(p => p.Id == proposal).Status);
+    }
+
+    [Fact]
     public async Task A_manual_search_with_the_switches_off_never_approves_on_its_own()
     {
         Chapter(1, 1);
@@ -919,7 +971,8 @@ public class TorrentUpgradeServiceTests : IDisposable
         AutoApprove(true, 5L * 1024 * 1024 * 1024);
         for (var i = 0; i < TorrentUpgradeService.MaxAutoApprovalsPerSweep + 3; i++)
         {
-            PendingProposal($"Kaguya {i} (2021) (Digital) (danke-Empire)", "[\"whole_series_pack\"]", 100L * 1024 * 1024);
+            PendingProposal($"Kaguya (2021) (Digital) (danke-Empire) [r{(char)('a' + i)}]", "[\"whole_series_pack\"]",
+                100L * 1024 * 1024);
         }
 
         Assert.Equal(TorrentUpgradeService.MaxAutoApprovalsPerSweep, await SweepAsync());

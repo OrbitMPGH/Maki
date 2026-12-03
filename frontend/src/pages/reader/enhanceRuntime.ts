@@ -147,18 +147,22 @@ export async function regionBitmap(image: HTMLImageElement, region: Region): Pro
   const sy = Math.round(image.naturalHeight * region.y)
   const sw = Math.max(1, Math.round(image.naturalWidth * region.w))
   const sh = Math.max(1, Math.round(image.naturalHeight * region.h))
-  try {
-    return await createImageBitmap(image, sx, sy, sw, sh)
-  } catch {
-    // Some browsers refuse an SVG or an undecoded element directly; a canvas copy always works.
-    const canvas = document.createElement('canvas')
-    canvas.width = sw
-    canvas.height = sh
-    canvas.getContext('2d')?.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh)
-    const bitmap = await createImageBitmap(canvas)
-    canvas.width = 0
-    return bitmap
+  if (sx === 0 && sy === 0 && sw === image.naturalWidth && sh === image.naturalHeight) {
+    try {
+      return await createImageBitmap(image)
+    } catch {
+      // Some browsers refuse an SVG or an undecoded element directly; a canvas copy always works.
+    }
   }
+  // A part is cut on a 2D canvas, never with createImageBitmap's crop: Chrome on a GPU uploads a
+  // cropped bitmap's whole source to WebGL, which squeezed the whole page into the crop's box.
+  const canvas = document.createElement('canvas')
+  canvas.width = sw
+  canvas.height = sh
+  canvas.getContext('2d')?.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh)
+  const bitmap = await createImageBitmap(canvas)
+  canvas.width = 0
+  return bitmap
 }
 
 export function isEnhanceError(error: unknown, code: string): boolean {

@@ -1,4 +1,4 @@
-import { Button } from '@mantine/core'
+import { Button, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { RecommendationItem } from '../../api/hooks'
 import { sectionSource } from '../../api/shortlist'
@@ -40,8 +40,9 @@ export function DiscoverTrendingChart({
   return (
     <div className="discover-chart">
       <div className="discover-chart-first">
-        <span className="discover-chart-rank" aria-label={t`Number 1`}>
-          1
+        <span className="discover-chart-rank">
+          <span aria-hidden>1</span>
+          <VisuallyHidden>{t`Number 1`}</VisuallyHidden>
         </span>
         <button type="button" className="discover-chart-poster" onClick={() => onOpen(first, source)} aria-label={t`View ${first.title}`}>
           {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="discover-chart-blank" />}

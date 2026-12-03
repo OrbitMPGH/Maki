@@ -164,7 +164,7 @@ public partial class SourceMatchService(
     /// <summary>
     /// The cross-site tracker ids we hold for a series, from the columns MangaBaka fills.
     /// </summary>
-    private static Dictionary<string, string> ExternalIdsOf(Series series) =>
+    internal static Dictionary<string, string> ExternalIdsOf(Series series) =>
         SourceExternalIds.From(
             (ExternalIdService.MangaBaka, series.MangaBakaId?.ToString()),
             (ExternalIdService.Mal, series.MalId?.ToString()),

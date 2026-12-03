@@ -12,7 +12,15 @@ import {
   type ReadingProfile,
   type ReadingProfileInput,
 } from '../../api/readingProfiles'
-import { BACKGROUNDS, DEFAULT_PREFS, backgroundChoice, type BackgroundChoice, type ReaderPrefs } from '../../pages/reader/prefs'
+import {
+  BACKGROUNDS,
+  DEFAULT_PREFS,
+  MAX_WIDTH_MAX,
+  MAX_WIDTH_MIN,
+  backgroundChoice,
+  type BackgroundChoice,
+  type ReaderPrefs,
+} from '../../pages/reader/prefs'
 import TapZoneSettings from '../../pages/reader/TapZoneSettings'
 import { useReaderSettings, useSaveReaderSettings } from '../../api/reader'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
@@ -34,6 +42,7 @@ import {
   BROWSER_ENHANCE_METHODS,
   SERVER_ENHANCE_METHODS,
   ENHANCE_SKIP_TIERS,
+  effectiveEnhanceMethod,
   enhanceMethodInfo,
   isServerMethod,
 } from '../../pages/reader/enhanceMethods'
@@ -57,17 +66,22 @@ const FIT_LABELS: Record<ReaderPrefs['fit'], MessageDescriptor> = {
 }
 
 /** `renderLabel` comes from the caller's own `useLabel()` so this stays a plain function, not a hook. */
-function summarize(prefs: ReaderPrefs, renderLabel: (label: MessageDescriptor) => string): string {
+function summarize(
+  prefs: ReaderPrefs,
+  renderLabel: (label: MessageDescriptor) => string,
+  enhanceDefault: string | null | undefined,
+): string {
   const parts = [
     renderLabel(MODE_LABELS[prefs.mode]),
     renderLabel(DIRECTION_LABELS[prefs.direction]),
     renderLabel(FIT_LABELS[prefs.fit]),
   ]
   if (prefs.enhance !== 'off') {
-    const method = enhanceMethodInfo(prefs.enhanceMethod)
+    const effective = effectiveEnhanceMethod(prefs, enhanceDefault)
+    const method = enhanceMethodInfo(effective)
     const levelInfo = ENHANCE_LEVELS.find((l) => l.value === prefs.enhance)
     const level = levelInfo ? renderLabel(levelInfo.label) : prefs.enhance
-    const methodLabel = method ? renderLabel(method.label) : prefs.enhanceMethod
+    const methodLabel = method ? renderLabel(method.label) : effective
     parts.push(now`enhance ${level}, ${methodLabel}`)
   }
   return parts.join(', ')
@@ -87,7 +101,15 @@ export function ReadingProfilesSection() {
   const { data: profiles } = useReadingProfiles()
   const create = useCreateReadingProfile()
   const [creating, setCreating] = useState(false)
-  const mark = useNewControlMark('skip-recap', 'hide-credit-pages', 'progress-rail', 'page-backgrounds', 'tap-zone-layouts')
+  const mark = useNewControlMark(
+    'skip-recap',
+    'hide-credit-pages',
+    'progress-rail',
+    'adaptive-scrolling',
+    'page-backgrounds',
+    'tap-zone-layouts',
+    'max-page-width',
+  )
 
   return (
     <SettingsSection
@@ -130,7 +152,7 @@ export function ReadingProfilesSection() {
         </SettingsRowsBlock>
       )}
 
-      <div {...mark}>
+      <div id="setting-adaptive-scrolling" {...mark}>
         <SettingsRows>
           <DefaultRow />
           {(profiles ?? []).map((profile) => (
@@ -160,7 +182,7 @@ function DefaultRow() {
           <Trans>Everything else</Trans>
         </TagChip>
       }
-      summary={summarize(prefs, renderLabel)}
+      summary={summarize(prefs, renderLabel, settings?.enhanceDefault)}
       opened={open}
       onToggle={settings ? () => setOpen((value) => !value) : undefined}
       lazy
@@ -193,6 +215,7 @@ function ProfileRow({ profile, all }: { profile: ReadingProfile; all: ReadingPro
   const remove = useDeleteReadingProfile()
   const [confirming, setConfirming] = useState(false)
   const { name } = profile
+  const { data: readerSettings } = useReaderSettings()
 
   return (
     <SettingsRow
@@ -202,7 +225,7 @@ function ProfileRow({ profile, all }: { profile: ReadingProfile; all: ReadingPro
           {renderLabel(SERIES_TYPE_LABELS[type] ?? type)}
         </TagChip>
       ))}
-      summary={summarize(profile.prefs, renderLabel)}
+      summary={summarize(profile.prefs, renderLabel, readerSettings?.enhanceDefault)}
       opened={open}
       onToggle={() => setOpen((value) => !value)}
       // Mounted only while open, so reopening after a cancel starts from the saved profile instead
@@ -298,7 +321,10 @@ function ProfileEditor({
   const [types, setTypes] = useState<string[]>(initial.seriesTypes)
   const [prefs, setPrefs] = useState<ReaderPrefs>(initial.prefs)
   const set = (patch: Partial<ReaderPrefs>) => setPrefs((current) => ({ ...current, ...patch }))
-  const methodInfo = enhanceMethodInfo(prefs.enhanceMethod)
+  // A reader who never picked a method gets the server's default, so the editor shows that one.
+  const { data: readerSettings } = useReaderSettings()
+  const method = effectiveEnhanceMethod(prefs, readerSettings?.enhanceDefault)
+  const methodInfo = enhanceMethodInfo(method)
   useReportUnsaved(
     JSON.stringify({ name, types, prefs }) !==
       JSON.stringify({ name: initial.name, types: initial.seriesTypes, prefs: initial.prefs }),
@@ -397,6 +423,24 @@ function ProfileEditor({
             onChange={(value) => set({ scale: value })}
           />
         )}
+      {(prefs.fit === 'width' || prefs.fit === 'screen') && (
+        <SettingsNumberInput
+          label={
+            <>
+              {t`Max page width`}
+              <NewSettingPill id="max-page-width" />
+            </>
+          }
+          description={t`Continuous layout only. 0 is no limit.`}
+          suffix=" px"
+          min={0}
+          max={MAX_WIDTH_MAX}
+          step={50}
+          value={prefs.maxWidth}
+          settle={(value) => (value <= 0 || value >= MAX_WIDTH_MAX ? 0 : Math.max(value, MAX_WIDTH_MIN))}
+          onChange={(value) => set({ maxWidth: value })}
+        />
+      )}
 
       <Group grow align="flex-start">
         <Select
@@ -485,13 +529,13 @@ function ProfileEditor({
           <Select
             label={t`Method`}
             description={
-              isServerMethod(prefs.enhanceMethod)
+              isServerMethod(method)
                 ? t`Server methods apply only when the admin has enabled them; otherwise the fallback is used.`
                 : methodInfo && renderLabel(methodInfo.hint)
             }
             allowDeselect={false}
-            value={prefs.enhanceMethod}
-            onChange={(value) => value && set({ enhanceMethod: value as ReaderPrefs['enhanceMethod'] })}
+            value={method}
+            onChange={(value) => value && set({ enhanceMethod: value as ReaderPrefs['enhanceMethod'], enhanceMethodPicked: true })}
             data={[
               { group: t`On this device`, items: BROWSER_ENHANCE_METHODS.map((m) => ({ value: m.id, label: renderLabel(m.label) })) },
               { group: t`On the server`, items: SERVER_ENHANCE_METHODS.map((m) => ({ value: m.id, label: renderLabel(m.label) })) },
@@ -509,7 +553,7 @@ function ProfileEditor({
           data={ENHANCE_SKIP_TIERS.map((tier) => ({ value: tier.value, label: renderLabel(tier.label) }))}
         />
       )}
-      {prefs.enhance !== 'off' && isServerMethod(prefs.enhanceMethod) && (
+      {prefs.enhance !== 'off' && isServerMethod(method) && (
         <Choice
           label={t`Fallback`}
           description={t`Shown on this device until the server's page is ready, and whenever the server can't be used.`}
@@ -518,7 +562,7 @@ function ProfileEditor({
           data={ENHANCE_FALLBACKS.map((f) => ({ value: f.value, label: renderLabel(f.label) }))}
         />
       )}
-      {prefs.enhance !== 'off' && isServerMethod(prefs.enhanceMethod) && (
+      {prefs.enhance !== 'off' && isServerMethod(method) && (
         <Choice
           label={t`Upscale progress`}
           description={t`How a page waiting for the server shows it while the reader's bars are hidden.`}
@@ -527,7 +571,7 @@ function ProfileEditor({
           data={ENHANCE_PROGRESS_STYLES.map((style) => ({ value: style.value, label: renderLabel(style.label) }))}
         />
       )}
-      {prefs.enhance !== 'off' && isServerMethod(prefs.enhanceMethod) && (
+      {prefs.enhance !== 'off' && isServerMethod(method) && (
         <Switch
           size="sm"
           label={t`Whole chapter`}
@@ -592,6 +636,18 @@ function ProfileEditor({
         description={t`Continuous layout only. A bar down the right edge you can drag to move through the chapter.`}
         checked={prefs.progressRail}
         onChange={(e) => set({ progressRail: e.currentTarget.checked })}
+      />
+      <Switch
+        size="sm"
+        label={
+          <>
+            {t`Adaptive scrolling`}
+            <NewSettingPill id="adaptive-scrolling" />
+          </>
+        }
+        description={t`In Continuous, screen turns try to keep panels and their dialogue together.`}
+        checked={prefs.adaptiveScroll ?? false}
+        onChange={(e) => set({ adaptiveScroll: e.currentTarget.checked })}
       />
       <Switch
         size="sm"

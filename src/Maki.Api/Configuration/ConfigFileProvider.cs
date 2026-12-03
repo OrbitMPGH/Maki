@@ -86,14 +86,20 @@ public class ConfigFileProvider
 
     /// <summary>
     /// Changes config.json on disk for the next start. <see cref="Config"/> keeps describing what this
-    /// process is running with, since nothing in this file is re-read while it runs.
+    /// process started with; the logging keys alone are also applied live, by <c>LogRuntime</c>.
     /// </summary>
     public ConfigFile UpdateOnDisk(Action<ConfigFile> change)
     {
-        var onDisk = ReadOnDisk();
-        change(onDisk);
-        Write(onDisk);
-        return onDisk;
+        // Two settings cards write here (Network and Logs). Each reads, changes and writes the whole
+        // file through one temp name, so without this one save can lose the other's keys or race it
+        // on the temp file.
+        lock (writeGate)
+        {
+            var onDisk = ReadOnDisk();
+            change(onDisk);
+            Write(onDisk);
+            return onDisk;
+        }
     }
 
     public ConfigFile ReadOnDisk() =>
@@ -152,4 +158,5 @@ public class ConfigFileProvider
     public ConfigFile Config { get; }
 
     private readonly AppPaths paths;
+    private readonly Lock writeGate = new();
 }

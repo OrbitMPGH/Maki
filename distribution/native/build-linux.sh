@@ -36,15 +36,34 @@ if [ -z "$dist" ]; then
   dist="frontend/dist"
 fi
 
+# OpenVINO for the upscaler ships on x64 only; -p:MakiOpenVino=true copies it from
+# .artifacts/openvino/linux-x64 into the publish.
+openvino=false
+if [ "$rid" = "linux-x64" ]; then
+  echo "== Fetching OpenVINO =="
+  sh distribution/openvino/fetch.sh linux-x64
+  openvino=true
+fi
+
 echo "== Publishing Maki.Api ($rid, self-contained) =="
 dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r "$rid" --self-contained true \
-  -p:SkipFrontendBuild=true -p:Version="$version" -p:InformationalVersion="$version+$commit" -o "$app"
+  -p:SkipFrontendBuild=true -p:MakiOpenVino="$openvino" \
+  -p:Version="$version" -p:InformationalVersion="$version+$commit" -o "$app"
+if [ "$openvino" = true ]; then
+  . distribution/openvino/pins.env
+  for f in $OPENVINO_LINUX_X64_FILES; do
+    if [ ! -f "$app/openvino/$f" ]; then
+      echo "The publish is missing openvino/$f from .artifacts/openvino/linux-x64" >&2
+      exit 1
+    fi
+  done
+fi
 echo "== libjxl =="
 # Beside Maki.Api, where the upscaler looks for it. Built on this machine, so it needs a glibc and
 # libstdc++ at least this new (README-linux.txt says which); an older system loads none of it and
 # stays on WebP. LIBJXL_DIR keeps a build between runs (native.yml caches it).
 libjxl="${LIBJXL_DIR:-$out/libjxl}"
-if [ ! -e "$libjxl/libjxl.so.0.12" ]; then
+if [ ! -e "$libjxl/libjxl.so.0.12" ] || [ ! -e "$libjxl/libjxl_threads.so.0.12" ]; then
   bash distribution/libjxl/build.sh "$libjxl"
 fi
 cp "$libjxl"/*.so.* "$app/"

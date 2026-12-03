@@ -60,7 +60,10 @@ public enum ProposalActionError
 {
     None,
     NotFound,
-    Resolved
+    Resolved,
+
+    /// <summary>Automatic approval only: the release, judged against the library now, no longer upgrades or adds anything.</summary>
+    NoLongerNeeded
 }
 
 /// <summary>The per-chapter rules a torrent release is judged by, shared by the search and the import plan.</summary>
@@ -541,7 +544,7 @@ public class TorrentUpgradeService(
         }
 
         var series = await db.Series.AsNoTracking().Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
-        return series is null ? null : (await LibraryAsync(series, ct)).Through(span);
+        return series is null ? null : (await LibraryAsync(series, ct, judgesFiles: false)).Through(span);
     }
 
     public async Task<VolumeSearchSettings> LoadSettingsAsync(CancellationToken ct) => new(
@@ -575,6 +578,13 @@ public class TorrentUpgradeService(
         var evaluator = await evaluation.ForSeriesAsync(row.SeriesId, ct);
         var (judgeAdditions, missing) = await AdditionsAsync(row.SeriesId, row.VolumeFirst, ct);
         var view = (await EvaluateAsync(row.SeriesId, [release], ct, judgeAdditions, missing)).FirstOrDefault();
+        // The stored reasons are from when it was proposed; since then its chapters may have been read
+        // (upgrades.unreadOnly), upgraded another way, or put on course for read file cleanup.
+        if (autoApproved && view?.Verdict.Reasons.Contains(SpanVerdictReasons.NothingToUpgrade) == true)
+        {
+            return (null, ProposalActionError.NoLongerNeeded);
+        }
+
         var info = evaluator is not null && view is not null
             ? InfoFor(evaluator, view, row.Id)
             : new TorrentUpgradeInfo { ProposalId = row.Id, Reasons = [SpanVerdictReasons.NoProfile] };
@@ -830,8 +840,9 @@ public class TorrentUpgradeService(
             .Include(c => c.ChapterFile)
             .ToListAsync(ct);
         var removing = await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct);
+        var read = chapters.Count == 0 ? [] : await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct);
         if (chapters.Any(c => TorrentUpgradeRules.StateOf(evaluator, c, c.ChapterFile, volume,
-                removing.ContainsKey(c.Id)) == ChapterSpanState.Upgrade))
+                removing.ContainsKey(c.Id) || read.Contains(c.Id)) == ChapterSpanState.Upgrade))
         {
             return null;
         }
@@ -1123,13 +1134,16 @@ public class TorrentUpgradeService(
         }
     }
 
-    private async Task<LibraryState> LibraryAsync(Series series, CancellationToken ct, MissingScope? missing = null)
+    /// <param name="judgesFiles">False for a caller that only reads which chapters a span covers, so the
+    /// read file cleanup schedule and the read chapters are not looked up.</param>
+    private async Task<LibraryState> LibraryAsync(Series series, CancellationToken ct, MissingScope? missing = null,
+        bool judgesFiles = true)
     {
         var (language, chapters) = TorrentUpgradeRules.PrimaryLanguage(await db.Chapters.AsNoTracking()
             .Where(c => c.SeriesId == series.Id)
             .Include(c => c.ChapterFile)
             .ToListAsync(ct));
-        var removing = await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct);
+        var removing = judgesFiles ? await ReadFileCleanupService.PendingAsync(db, settings, series.Id, ct) : [];
 
         // A volume file already in the library says which volume its chapters belong to, by its name
         // and by the chapter markers in its page names, even where the chapter rows carry no volume.
@@ -1177,7 +1191,14 @@ public class TorrentUpgradeService(
             }
         }
 
-        return new LibraryState(language, chapters, inferred, removing.Keys.ToHashSet(), missing);
+        // A chapter everyone has read, under upgrades.unreadOnly, counts as met like one cleanup is about to delete.
+        var heldBack = removing.Keys.ToHashSet();
+        if (judgesFiles)
+        {
+            heldBack.UnionWith(await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct));
+        }
+
+        return new LibraryState(language, chapters, inferred, heldBack, missing);
     }
 
     private static readonly TimeSpan VolumeMapLifetime = TimeSpan.FromHours(12);

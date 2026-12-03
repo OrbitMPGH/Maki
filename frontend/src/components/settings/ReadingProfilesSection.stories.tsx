@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { settingsMsw } from '../../../.storybook/mocks/settings'
 import { api, failWith, neverResolve } from '../../../.storybook/mocks/api'
 import { ReadingProfilesSection } from './ReadingProfilesSection'
+import { DEFAULT_PREFS } from '../../pages/reader/prefs'
 
 const meta = {
   component: ReadingProfilesSection,
@@ -67,9 +68,28 @@ export const EnhanceFields: Story = {
 
     await userEvent.click(method)
     const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(7))
+    await waitFor(() => expect(body.getAllByRole('option')).toHaveLength(6))
     await userEvent.click(await body.findByRole('option', { name: 'Balanced' }))
     await expect(await canvas.findByText('Between Light and Strong')).toBeVisible()
+  },
+}
+
+/** A reader who never picked a method gets the server's default, and the editor shows that one. */
+export const EnhanceFollowsTheServerDefault: Story = {
+  parameters: {
+    msw: settingsMsw(
+      http.get(api('/settings/reader'), () =>
+        HttpResponse.json({ defaults: { ...DEFAULT_PREFS, enhance: 'always' }, pushToKavita: false, enhanceDefault: 'realesrgan-av3' }),
+      ),
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/enhance Always, Real-ESRGAN/)).toBeVisible()
+    await userEvent.click(await canvas.findByRole('button', { name: 'New profile' }))
+    const level = await canvas.findByRole('radiogroup', { name: 'Enhance' })
+    await userEvent.click(within(level).getByText('Always'))
+    const method = await canvas.findByLabelText('Method', { selector: 'input' })
+    await waitFor(() => expect(method).toHaveValue('Real-ESRGAN'))
   },
 }
 

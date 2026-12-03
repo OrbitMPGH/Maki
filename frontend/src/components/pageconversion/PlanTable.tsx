@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ActionIcon, Text, UnstyledButton } from '@mantine/core'
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronUp, IconPhotoSearch, IconX } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { announce } from '../../lib/announce'
+import { useReorderFocus } from '../../lib/reorder'
 import {
   type EstimateBucket,
   type PageConversionFormat,
@@ -237,9 +239,15 @@ function RuleRow({
   onOpen: (kind: SampleKind) => void
 }) {
   const { t } = useLingui()
+  const moveButton = useReorderFocus()
   const summarise = useConditionsSummary()
   const number = index + 1
   const summary = summarise(rule.conditions)
+  const moveBy = (delta: -1 | 1) => {
+    onMove(delta)
+    const position = number + delta
+    announce(t`Rule ${number} moved to position ${position} of ${total}`)
+  }
 
   return (
     <div className="pc-plan-row" role="row" data-expanded={expanded || undefined}>
@@ -281,8 +289,7 @@ function RuleRow({
           variant="subtle"
           color="var(--neutral)"
           aria-label={t`Move rule ${number} up`}
-          disabled={index === 0}
-          onClick={() => onMove(-1)}
+          {...moveButton(`${rule.key}:up`, index === 0, () => moveBy(-1))}
         >
           <IconArrowUp size={16} />
         </ActionIcon>
@@ -290,8 +297,7 @@ function RuleRow({
           variant="subtle"
           color="var(--neutral)"
           aria-label={t`Move rule ${number} down`}
-          disabled={index === total - 1}
-          onClick={() => onMove(1)}
+          {...moveButton(`${rule.key}:down`, index === total - 1, () => moveBy(1))}
         >
           <IconArrowDown size={16} />
         </ActionIcon>

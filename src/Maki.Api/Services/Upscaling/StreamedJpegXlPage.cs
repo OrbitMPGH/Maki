@@ -70,6 +70,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     private bool _holdsSlot;
     private Task<UpscaledImage>? _encoded;
     private bool _disposed;
+    private int _encodeThreads;
 
     public StreamedJpegXlPage(Raster source, int scale, SemaphoreSlim encoderSlot, Func<int> threads,
         Func<int, CancellationToken, Task<IDisposable>> holdGate)
@@ -103,11 +104,54 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     /// <summary>The encode, started by <see cref="StartEncode"/>.</summary>
     public Task<UpscaledImage> Encoded => _encoded ?? throw new InvalidOperationException("The encode has not started.");
 
+    /// <summary>
+    /// The tiles started on an engine: the encode may begin, on <paramref name="encodeThreads"/> libjxl threads. Only
+    /// the first call counts.
+    /// </summary>
+    public void EngineChosen(int encodeThreads)
+    {
+        lock (_lock)
+        {
+            if (_encodeThreads == 0)
+            {
+                _encodeThreads = Math.Max(1, encodeThreads);
+                Monitor.PulseAll(_lock);
+            }
+        }
+    }
+
+    /// <summary>The libjxl threads the encode took: 0 until <see cref="EngineChosen"/>. Tests only.</summary>
+    internal int EncodeThreads
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _encodeThreads;
+            }
+        }
+    }
+
+    /// <summary>Waits for <see cref="EngineChosen"/>; throws when the page failed first.</summary>
+    private int WaitForEngine()
+    {
+        lock (_lock)
+        {
+            while (_encodeThreads == 0)
+            {
+                ThrowIfFailed();
+                Monitor.Wait(_lock);
+            }
+
+            return _encodeThreads;
+        }
+    }
+
     public void StartEncode() => _encoded = Task.Factory.StartNew(() =>
     {
         try
         {
-            return ImageCodec.EncodeUpscaledJpegXl(this, _width, _height);
+            return ImageCodec.EncodeUpscaledJpegXl(this, _width, _height, WaitForEngine());
         }
         catch (Exception ex)
         {

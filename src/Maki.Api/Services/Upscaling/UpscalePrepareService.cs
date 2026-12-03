@@ -104,6 +104,13 @@ public sealed class UpscalePrepareService(
         var options = await UpscaleOptions.LoadAsync(settings, ct);
         var prepare = options.PrepareAhead;
         var models = options.Models.Where(store.IsReady).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+        string? defaultModel;
+        using (var services = scopes.CreateScope())
+        {
+            defaultModel = (await UpscaleSetup.DefaultModelAsync(settings, store,
+                services.ServiceProvider.GetService<UpscaleModelCatalog>(), services.ServiceProvider.GetService<UpscaleEngines>(), ct))?.Value;
+        }
+
         if (!options.Enabled || !prepare.Enabled || models.Count == 0)
         {
             if (_planned)
@@ -136,7 +143,7 @@ public sealed class UpscalePrepareService(
         {
             try
             {
-                var series = await TargetsForAsync(userId, allRootFolders, prepare, models, ct);
+                var series = await TargetsForAsync(userId, allRootFolders, prepare, models, defaultModel, ct);
                 if (series.Count > 0)
                 {
                     perUser.Add(series);
@@ -160,6 +167,7 @@ public sealed class UpscalePrepareService(
         using (var scope = scopes.CreateScope())
         {
             var reader = scope.ServiceProvider.GetRequiredService<ReaderService>();
+            var watermarks = scope.ServiceProvider.GetService<Watermarks.WatermarkPages>();
             foreach (var target in ordered)
             {
                 var slice = await reader.PageSliceAsync(target.ChapterId, ct);
@@ -169,8 +177,9 @@ public sealed class UpscalePrepareService(
                 }
 
                 var from = Math.Clamp(target.FromPage, 0, slice.PageCount - 1);
+                var marks = watermarks?.Suffix(slice.ChapterFileId, slice.ArchiveSize);
                 var all = Enumerable.Range(from, slice.PageCount - from)
-                    .Select(page => new UpscaleWorkKey(slice.ChapterFileId, slice.ArchiveVersion, slice.StartPage + page, target.Model))
+                    .Select(page => UpscaleWorkKey.Of(slice, page, target.Model, marks))
                     .ToList();
                 var keys = all.Where(key => !held.Contains(key)).ToList();
                 var sizes = keys.Select(key => cache.SizeOf(key)).ToList();
@@ -238,7 +247,7 @@ public sealed class UpscalePrepareService(
 
     /// <summary>One reader's series to prepare, most recently read first, each with its chapters in reading order.</summary>
     private async Task<List<List<Target>>> TargetsForAsync(
-        int userId, bool allRootFolders, PrepareOptions prepare, IReadOnlySet<string> models, CancellationToken ct)
+        int userId, bool allRootFolders, PrepareOptions prepare, IReadOnlySet<string> models, string? defaultModel, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
@@ -278,7 +287,7 @@ public sealed class UpscalePrepareService(
             }
 
             var prefs = (await profiles.ResolveForAsync(state.Type, state.ReaderPrefsJson, state.ReadingProfileId, ct)).Prefs;
-            if (ServerModel(prefs) is { } model && models.Contains(model))
+            if (ServerModel(prefs, defaultModel) is { } model && models.Contains(model))
             {
                 eligible.Add((state.SeriesId, model, prefs, state.PrepareChapters ?? prepare.Chapters));
                 if (state.PrepareChapters is null)
@@ -335,10 +344,14 @@ public sealed class UpscalePrepareService(
         return result;
     }
 
-    /// <summary>The model a series' settings ask the server for when every page is enhanced, else null.</summary>
-    internal static string? ServerModel(ReaderPrefsSpec prefs) =>
-        prefs.Enhance == "always" && prefs.EnhanceMethod.StartsWith("server:", StringComparison.Ordinal)
-            ? prefs.EnhanceMethod["server:".Length..]
+    /// <summary>
+    /// The model a series' settings ask the server for when every page is enhanced, else null. A reader who has not
+    /// picked a method gets <paramref name="defaultModel"/>, as in the reader.
+    /// </summary>
+    internal static string? ServerModel(ReaderPrefsSpec prefs, string? defaultModel = null) =>
+        prefs.Enhance == "always" && prefs.EffectiveEnhanceMethod(defaultModel) is var method
+            && method.StartsWith("server:", StringComparison.Ordinal)
+            ? method["server:".Length..]
             : null;
 
     /// <summary>One user's settings for code running outside their request.</summary>

@@ -1,4 +1,5 @@
-﻿using Maki.Api.Hubs;
+﻿using System.Collections.Concurrent;
+using Maki.Api.Hubs;
 using Maki.Api.Localization;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -32,6 +33,45 @@ public class InboxService(
     TimeProvider time,
     ILogger<InboxService> logger)
 {
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+
+    /// <summary>How long a stacked row's old id still leads to the row that replaced it.</summary>
+    internal static readonly TimeSpan ReplacementMemory = TimeSpan.FromHours(1);
+
+    private readonly ConcurrentDictionary<int, (int NewId, DateTime At)> _replacements = new();
+
+    /// <summary>
+    /// The row that replaced <paramref name="id"/> when a repeat stacked onto it, followed through later
+    /// repeats, or null. Lets a reader who opened or dismissed the row just as a repeat landed act on its
+    /// replacement instead of getting a 404 and leaving it unread. Kept in memory: the race lasts seconds.
+    /// </summary>
+    public int? ReplacementOf(int id)
+    {
+        int? found = null;
+        for (var hops = 0; hops < 64 && _replacements.TryGetValue(id, out var next); hops++)
+        {
+            found = id = next.NewId;
+        }
+
+        return found;
+    }
+
+    private void RememberReplacements(List<(int OldId, UserNotification Row)> replaced, DateTime now)
+    {
+        foreach (var (oldId, row) in replaced)
+        {
+            _replacements[oldId] = (row.Id, now);
+        }
+
+        foreach (var (oldId, entry) in _replacements)
+        {
+            if (now - entry.At > ReplacementMemory)
+            {
+                _replacements.TryRemove(oldId, out _);
+            }
+        }
+    }
+
     /// <summary>
     /// Fire-and-forget raise for hot paths (the download loop, jobs). Detached from the caller's
     /// scope and cancellation, and swallowing its own failures: a notification must never be the
@@ -99,13 +139,35 @@ public class InboxService(
     /// <see cref="RaiseAsync"/> without the catch, for a caller that must know the rows were written
     /// before it records that the work is done.
     /// </summary>
-    public virtual async Task RaiseOrThrowAsync(
+    public virtual Task RaiseOrThrowAsync(
         InboxEventType type, InboxMessage message, InboxAudience audience, CancellationToken ct = default,
-        IReadOnlyList<PushDevice>? pushDevices = null)
+        IReadOnlyList<PushDevice>? pushDevices = null) =>
+        RaiseCoreAsync(type, message, audience, null, ct, pushDevices);
+
+    /// <summary>
+    /// <see cref="RaiseOrThrowAsync"/> that also saves what <paramref name="alongside"/> changes on the same context, in the
+    /// same save as the rows: both land or neither does. When nobody gets a row, it is saved on its own.
+    /// </summary>
+    public virtual async Task RaiseAlongsideAsync(
+        InboxEventType type, InboxMessage message, InboxAudience audience, Action<MakiDbContext> alongside, CancellationToken ct = default)
+    {
+        if (!await RaiseCoreAsync(type, message, audience, alongside, ct, null))
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            alongside(db);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <returns>Whether rows were written, with <paramref name="alongside"/>'s changes in the same save.</returns>
+    private async Task<bool> RaiseCoreAsync(
+        InboxEventType type, InboxMessage message, InboxAudience audience, Action<MakiDbContext>? alongside, CancellationToken ct,
+        IReadOnlyList<PushDevice>? pushDevices)
     {
         if (type == InboxEventType.Unknown)
         {
-            return;
+            return false;
         }
 
         // An admin-only event raised at a non-admin audience means a call site named the wrong rule.
@@ -115,13 +177,13 @@ public class InboxService(
         {
             logger.LogWarning(
                 "Inbox event {Event} is admin-only but was raised for {Audience}; dropped", type, audience.Kind);
-            return;
+            return false;
         }
 
         var recipients = await audiences.ResolveAsync(audience, ct);
         if (recipients.Count == 0)
         {
-            return;
+            return false;
         }
 
         using var scope = scopeFactory.CreateScope();
@@ -148,7 +210,7 @@ public class InboxService(
 
         if (wanted.Count == 0)
         {
-            return;
+            return false;
         }
 
         // The per-series layer runs second on purpose: it only ever removes recipients, so a
@@ -159,7 +221,7 @@ public class InboxService(
 
             if (wanted.Count == 0)
             {
-                return;
+                return false;
             }
         }
 
@@ -171,28 +233,66 @@ public class InboxService(
             ? await db.Series.AsNoTracking()
                 .Where(x => x.Id == sid).Select(x => x.Title).FirstOrDefaultAsync(ct)
             : null;
+        var paramsJson = InboxRenderer.Serialize(message.Params);
         var (englishTitle, englishBody) = renderer.Render(
-            SupportedLanguages.Default, message.Key, InboxRenderer.Serialize(message.Params),
+            SupportedLanguages.Default, message.Key, paramsJson,
             message.UnkeyedTitle ?? string.Empty, message.UnkeyedBody ?? string.Empty, seriesTitle);
 
         var now = time.GetUtcNow().UtcDateTime;
-        var rows = wanted.Select(userId => new UserNotification
+        // One raise at a time from the lookup to the save, or two repeats landing together both find
+        // the same row and one count is lost, or both find none and the stack splits in two.
+        await _writeGate.WaitAsync(ct);
+        var rows = new List<UserNotification>();
+        var replaced = new List<(int OldId, UserNotification Row)>();
+        try
         {
-            UserId = userId,
-            Type = type,
-            Level = message.Level,
-            MessageKey = message.Key,
-            ParamsJson = InboxRenderer.Serialize(message.Params),
-            Title = englishTitle,
-            Body = englishBody,
-            SeriesId = message.SeriesId,
-            ChapterId = message.ChapterId,
-            Url = message.Url,
-            CreatedAt = now,
-        }).ToList();
+            var stacks = await FindStacksAsync(db, type, message, wanted, paramsJson, now, renderer, seriesTitle, ct);
+            // Only a replace needs one: the conditional delete and the insert land together or not at all.
+            await using var transaction = stacks.Count > 0 ? await db.Database.BeginTransactionAsync(ct) : null;
+            foreach (var userId in wanted)
+            {
+                // The gate does not cover the user's own requests: a row read or dismissed since the
+                // lookup is left as they left it, and this event starts a fresh row instead.
+                if (stacks.TryGetValue(userId, out var stack) &&
+                    await db.UserNotifications.IgnoreQueryFilters()
+                        .Where(n => n.Id == stack.ReplacesId && n.ReadAt == null)
+                        .ExecuteDeleteAsync(ct) == 1)
+                {
+                    rows.Add(stack.Row);
+                    replaced.Add((stack.ReplacesId, stack.Row));
+                    continue;
+                }
 
-        db.UserNotifications.AddRange(rows);
-        await db.SaveChangesAsync(ct);
+                rows.Add(new UserNotification
+                {
+                    UserId = userId,
+                    Type = type,
+                    Level = message.Level,
+                    MessageKey = message.Key,
+                    ParamsJson = paramsJson,
+                    Title = englishTitle,
+                    Body = englishBody,
+                    SeriesId = message.SeriesId,
+                    ChapterId = message.ChapterId,
+                    Url = message.Url,
+                    CreatedAt = now,
+                });
+            }
+
+            db.UserNotifications.AddRange(rows);
+            alongside?.Invoke(db);
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+
+            RememberReplacements(replaced, now);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
 
         // The rows are saved by here, so a push that fails is only a missed toast. It must not
         // surface as a failed raise to a caller that retries on failure and would write them twice.
@@ -213,12 +313,29 @@ public class InboxService(
             // fetch happens. Getting it wrong here means the toast is in one language and the list
             // it lands in is in another.
             var locales = scope.ServiceProvider.GetRequiredService<IUserLocaleResolver>();
+            var rendered = new List<(UserNotification Row, string Title, string Body)>(rows.Count);
             foreach (var row in rows)
             {
-                var unread = unreadByUser.GetValueOrDefault(row.UserId, 1);
                 var locale = await locales.ResolveAsync(row.UserId, ct);
                 var (title, body) = renderer.Render(
                     locale, row.MessageKey, row.ParamsJson, row.Title, row.Body, seriesTitle);
+                rendered.Add((row, title, body));
+            }
+
+            // Pushes leave the write gate, so a repeat raised just after this one can have replaced
+            // the row and pushed already. Sending this one now would put the older count back on the
+            // phone, which replaces by series tag, so a row that is gone is not pushed at all.
+            if (InboxStacking.Stacks(type, message))
+            {
+                var ids = rows.Select(r => r.Id).ToList();
+                var live = await db.UserNotifications.IgnoreQueryFilters()
+                    .Where(n => ids.Contains(n.Id)).Select(n => n.Id).ToListAsync(ct);
+                rendered.RemoveAll(r => !live.Contains(r.Row.Id));
+            }
+
+            foreach (var (row, title, body) in rendered)
+            {
+                var unread = unreadByUser.GetValueOrDefault(row.UserId, 1);
                 if (PushPrefs.Parse(pushByUser.GetValueOrDefault(row.UserId)).Contains(type))
                 {
                     push.Enqueue(new WebPushNotification(row.UserId, title, body, row.Url ?? "/notifications",
@@ -234,6 +351,60 @@ public class InboxService(
         {
             logger.LogWarning(ex, "Saved inbox notification {Event} but could not push it", type);
         }
+
+        return true;
+    }
+
+    /// <summary>
+    /// For each recipient with an unread row of the same type, series and message key from within
+    /// <see cref="InboxStacking.Window"/>, that row's id and the row to replace it with. Replaced
+    /// rather than updated, because the feed orders and pages by id: an updated row would keep its
+    /// place below everything raised since. The replacement stays unread, so the badge does not move.
+    /// </summary>
+    private static async Task<Dictionary<int, (int ReplacesId, UserNotification Row)>> FindStacksAsync(
+        MakiDbContext db, InboxEventType type, InboxMessage message, List<int> recipients, string? paramsJson,
+        DateTime now, InboxRenderer renderer, string? seriesTitle, CancellationToken ct)
+    {
+        if (!InboxStacking.Stacks(type, message))
+        {
+            return [];
+        }
+
+        var since = now - InboxStacking.Window;
+        var candidates = await db.UserNotifications
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(n => recipients.Contains(n.UserId) && n.ReadAt == null && n.Type == type &&
+                        n.SeriesId == message.SeriesId && n.MessageKey == message.Key && n.CreatedAt >= since)
+            .ToListAsync(ct);
+
+        var stacks = new Dictionary<int, (int, UserNotification)>();
+        foreach (var old in candidates.GroupBy(n => n.UserId)
+                     .Select(g => g.OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id).First()))
+        {
+            var merged = InboxStacking.MergeParams(old.ParamsJson, paramsJson);
+            var (title, body) = renderer.Render(
+                SupportedLanguages.Default, message.Key, merged,
+                message.UnkeyedTitle ?? string.Empty, message.UnkeyedBody ?? string.Empty, seriesTitle);
+
+            stacks[old.UserId] = (old.Id, new UserNotification
+            {
+                UserId = old.UserId,
+                Type = type,
+                Level = InboxStacking.MergeLevel(old.Level, message.Level),
+                MessageKey = message.Key,
+                ParamsJson = merged,
+                Title = title,
+                Body = body,
+                SeriesId = message.SeriesId,
+                ChapterId = message.ChapterId,
+                Url = message.Url,
+                CreatedAt = now,
+                RepeatCount = old.RepeatCount + 1,
+            });
+        }
+
+        return stacks;
     }
 
     /// <summary>
@@ -360,7 +531,9 @@ public record InboxNotificationPush(
     int? ChapterId,
     string? Url,
     DateTime CreatedAt,
-    int Unread)
+    int Unread,
+    int RepeatCount = 1,
+    string? Stack = null)
 {
     public static InboxNotificationPush From(UserNotification row, int unread) => new(
         row.Id,
@@ -372,5 +545,7 @@ public record InboxNotificationPush(
         row.ChapterId,
         row.Url,
         row.CreatedAt,
-        unread);
+        unread,
+        row.RepeatCount,
+        InboxStacking.StackKey(row.Type, row.SeriesId, row.MessageKey));
 }

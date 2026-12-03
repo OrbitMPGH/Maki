@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime;
 using Maki.Core.Images;
 using Maki.Core.Io;
+using Maki.Data;
 using Maki.Metadata.Catalogue;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Ease;
@@ -45,7 +46,8 @@ public sealed class MemoryDiagnostics(
     ReaderCohortCache cohorts,
     VectorIndexCache vectors,
     TextEmbedder embedder,
-    IEnumerable<IIdleBrowser> browsers)
+    IEnumerable<IIdleBrowser> browsers,
+    Upscaling.OnnxPageUpscaler? upscaler = null)
 {
     public object Snapshot(bool collect)
     {
@@ -104,6 +106,14 @@ public sealed class MemoryDiagnostics(
                 trims = NativeHeap.Trims,
                 vipsTrackedBytes = ImageCodecMemory.TrackedBytes
             },
+            // EF Core's model and compiled queries (EfQueryCache). Entries are 10 each, the model 250.
+            efQueryCache = new
+            {
+                entries = EfQueryCache.Shared.Count,
+                modelEntries = EfQueryCache.Shared.Keys.Count(k => k is Microsoft.EntityFrameworkCore.Infrastructure.ModelCacheKey),
+                windowMinutes = EfQueryCache.Shared.SlidingWindow?.TotalMinutes,
+                pendingEvictions = EfQueryCache.Shared.PendingEvictions
+            },
             artifacts = new object[]
             {
                 Artifact("catalogue-indexes", catalogue.IsLoaded, catalogue.IdleFor),
@@ -119,7 +129,10 @@ public sealed class MemoryDiagnostics(
             // reports only whether they are running.
             browsers = browsers
                 .Select(b => new { name = b.BrowserName, running = b.IsRunning })
-                .ToArray()
+                .ToArray(),
+            // Each loaded upscale model's engine, device and compile, and the GPU worker's own memory: it is a
+            // separate process, so none of the figures above include it.
+            upscaler = upscaler?.Diagnostics()
         };
     }
 

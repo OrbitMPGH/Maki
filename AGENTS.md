@@ -6,7 +6,7 @@ Edit this file, never the `CLAUDE.md` stub beside it.
 
 ## Subsystem rules
 
-Gotchas live in `.claude/rules/*.md` (`archive`, `auth`, `design-system`, `downloads`, `enhance`, `health`, `i18n`, `import-lists`, `infra`, `komga`, `native`, `notes`, `opds`, `pwa`, `reader-progress`, `recommendations`, `series-matching`, `stats-notifications`, `storybook`) and in nested `AGENTS.md` files (`distribution/AGENTS.md`, `src/Maki.Sources/AGENTS.md`). Claude Code loads them automatically; Antigravity loads them via generated wrappers in `.agents/rules/`. **Any other agent: before editing a file, read every rule file whose `paths` frontmatter matches it, plus any nested `AGENTS.md` for that folder.**
+Gotchas live in `.claude/rules/*.md` (`archive`, `auth`, `design-system`, `downloads`, `enhance`, `health`, `i18n`, `import-lists`, `infra`, `komga`, `native`, `notes`, `opds`, `pwa`, `reader-progress`, `recommendations`, `series-matching`, `stats-notifications`, `storybook`, `watermarks`) and in nested `AGENTS.md` files (`distribution/AGENTS.md`, `src/Maki.Sources/AGENTS.md`). Claude Code loads them automatically; Antigravity loads them via generated wrappers in `.agents/rules/`. **Any other agent: before editing a file, read every rule file whose `paths` frontmatter matches it, plus any nested `AGENTS.md` for that folder.**
 
 When adding a file to a subsystem, check whether its rule file's `paths` globs match it; add it if not. After editing any rule file's `paths`, or adding/removing a rule file or nested `AGENTS.md`, run `node scripts/agents/sync-antigravity-rules.mjs` (CI checks `--check`).
 
@@ -36,7 +36,7 @@ If you can't tell which one a request is, ask the owner before you start.
 
 ### Workflow for medium and large work
 
-**Every step below is required, in order.** Agents most often go wrong at three points: opening a PR without the owner's go-ahead (step 2), opening it after running only the tests (step 3), and reporting back right after opening it without running the reviewers (steps 4 and 5).
+**Every step below is required, in order.** Agents most often go wrong at three points: opening a PR without the owner's go-ahead (step 2), opening it after running only the tests (step 3), and reporting back right after opening it without running the reviewers and waiting for CI (steps 4 to 6).
 
 1. **Create the branch and worktree from `dev`.**
    - **In T3 Code, use its worktree tool when it is available.** Call `t3_worktree_status` first, then `t3_worktree_handoff` with `branch: "feature/<name>"`, `baseRef: "dev"` and `startFromOrigin: true` (check `startedFromOrigin` in the result). It moves this thread into the new worktree and runs the project's setup script, so it must be the last call of the turn: pass a `continuationPrompt` to carry on there. To start a separate agent in its own worktree, use `t3_thread_launch` with `workspaceStrategy` instead.
@@ -65,13 +65,17 @@ If you can't tell which one a request is, ask the owner before you start.
    - if strings changed: `npx lingui extract --clean` and `npm run i18n:check` in `frontend/`, with the updated `locales/` committed
    - a `changes/` entry if a user would notice the change
 
-   Push the branch and open the PR into `dev` as described under [Pull requests](#pull-requests). **Opening the PR does not finish the work: go straight on to steps 4 and 5 in the same turn.**
+   Push the branch and open the PR into `dev` as described under [Pull requests](#pull-requests). **Opening the PR does not finish the work: go straight on to steps 4 to 6 in the same turn.**
 
 4. **Get an agent review, right after opening the PR.** Do not report back to the owner first. Spawn a fresh reviewer with the `Agent` tool, `model: opus`, `effort: medium`. If T3's `orchestrator_capabilities` lists them, also launch a GPT 6.2 Sol reviewer (`codex`, `reasoningEffort: medium`) and a Gemini 4 Neon reviewer (`antigravity`, `gemini-4-neon`, `thought_level: medium`) with `delegate_task`, all at the same time and with the same brief. Give each reviewer the PR number, the base branch, and the rule files that apply. Do not give them your own opinion of the change.
 
-5. **Fix the findings, then hand over to the owner.** Fix every finding from every reviewer, commit, push. If you believe a finding is wrong, do not skip it quietly: say which one and why in the handover. The handover has the PR link, a short summary, and what you did not check. If the review fixes changed the UI, include fresh screenshots or restart the running instance, as in step 2.
+5. **Fix the findings and push.** Fix every finding from every reviewer, commit, push. If you believe a finding is wrong, do not skip it quietly: say which one and why in the handover.
 
-6. **Merge only when the owner says so.** Then, in this order:
+6. **Watch CI, then hand over to the owner.** Once the review fixes are pushed, watch the PR if a tool for it is available (in T3 Code, `watch_pull_request`) and end the turn; it wakes you when the checks finish. Without such a tool, wait on `gh pr checks <number> --watch`.
+   - **A check fails:** fix it, push, and keep watching.
+   - **Every check is green:** stop watching (`unwatch_pull_request`) and tell the owner the PR is ready to merge. The handover has the PR link, a short summary, any findings you did not fix and why, and what you did not check. If the review fixes changed the UI, include fresh screenshots or restart the running instance, as in step 2.
+
+7. **Merge only when the owner says so.** If the owner says "merge" while CI is still running, that is the go-ahead to merge as soon as every check is green: keep watching and merge then without asking again. If a check fails after that, fix it and push, but report back before merging. Merge in this order:
    1. Run `git status` in the worktree. Move research notes, plans, benchmark data, and scratch scripts worth keeping to `research/<topic>/<date>-<name>/` in the main checkout (git-ignored). Tell the owner what you moved.
    2. `gh pr merge <number> --merge`, then `git pull` on `dev` in the main checkout.
    3. `git worktree remove <worktree path>` (`.claude/worktrees/<name>` by hand; `t3_worktree_status` reports a T3 one), then `git branch -D feature/<name>` and `git push origin --delete feature/<name>`. The branch cannot be deleted while the worktree still has it checked out, which is why `--delete-branch` is not used in step 2.

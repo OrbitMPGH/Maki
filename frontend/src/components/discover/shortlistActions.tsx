@@ -24,6 +24,7 @@ export function useRemoveWithUndo() {
         if (!removed) return
         const toast = notifications.show({
           autoClose: 8000,
+          withAction: true,
           message: (
             <Group gap="xs" wrap="wrap">
               <Text size="sm">{t`Removed ${title} from your shortlist.`}</Text>

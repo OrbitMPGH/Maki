@@ -36,6 +36,7 @@ export type InboxEventType =
   | 'customSourceUpdated'
   | 'chapterDelisted'
   | 'newRelatedWork'
+  | 'upscalingGpuFound'
 
 export type InboxLevel = 'info' | 'warning' | 'error'
 
@@ -58,6 +59,8 @@ export interface InboxItem {
   read: boolean
   /** An unlocked achievement's icon key and tier (0 when ungraded), drawn as its badge. */
   badge?: { icon: string; tier: number } | null
+  /** How many events this row stands for: repeats of an unread series notification fold into it. */
+  repeatCount?: number
 }
 
 export interface InboxPage {
@@ -85,6 +88,8 @@ export interface InboxPrefs {
  */
 export interface InboxPush extends Omit<InboxItem, 'read' | 'coverUrl'> {
   unread: number
+  /** Names the stack a series notification folds into; null for one that never stacks. */
+  stack?: string | null
 }
 
 /**
@@ -110,7 +115,6 @@ export const INBOX_CATEGORIES: {
     label: msg`Library`,
     types: [
       'newChapterAvailable',
-      'smartDownloadQueued',
       'seriesStatusChanged',
       'sourceMatchFinished',
       'importListFinished',
@@ -146,7 +150,7 @@ export const INBOX_CATEGORIES: {
   {
     id: 'system',
     label: msg`System`,
-    types: ['healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'customSourceUpdated'],
+    types: ['healthIssue', 'updateAvailable', 'importFinished', 'backupFinished', 'customSourceUpdated', 'upscalingGpuFound'],
     adminOnly: true,
   },
 ]
@@ -187,6 +191,7 @@ export const INBOX_TYPE_LABELS: Record<InboxEventType, MessageDescriptor> = {
   customSourceUpdated: msg`Custom source updated by its repository`,
   chapterDelisted: msg`Downloaded chapters no longer listed`,
   newRelatedWork: msg`New sequels and spin-offs`,
+  upscalingGpuFound: msg`Intel GPU found for upscaling`,
 }
 
 /**
@@ -200,6 +205,7 @@ export const INBOX_TYPE_DESCRIPTIONS: Partial<Record<InboxEventType, MessageDesc
   upgradeRestoreFailed: msg`The file is waiting in the trash folder.`,
   noteReply: msg`Someone replied in a thread you wrote or joined.`,
   chapterDelisted: msg`Every source that listed them has stopped, which can mean a source filed them here by mistake.`,
+  upscalingGpuFound: msg`Once for each Intel GPU that server upscaling's setup did not use.`,
 }
 
 /** Only ever admin-visible, so the settings card hides these for everyone else. */
@@ -210,6 +216,7 @@ export const INBOX_ADMIN_ONLY: InboxEventType[] = [
   'importFinished',
   'backupFinished',
   'upgradeRestoreFailed',
+  'upscalingGpuFound',
 ]
 
 export function useInbox(filter?: { unreadOnly?: boolean; type?: InboxEventType | null }, enabled = true) {
@@ -249,7 +256,10 @@ export function useMarkInboxRead() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/inbox/${id}/read`, { method: 'POST' }),
-    onSuccess: () => invalidateInbox(queryClient),
+    // A repeat replaces a stacked row under a new id, so a click can name one that is gone (404).
+    // Refetching either way shows the replacement instead of a list that silently did nothing.
+    onSettled: () => invalidateInbox(queryClient),
+    meta: { inlineNotFound: true },
   })
 }
 
@@ -265,7 +275,8 @@ export function useDismissInbox() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => api<void>(`/inbox/${id}`, { method: 'DELETE' }),
-    onSuccess: () => invalidateInbox(queryClient),
+    onSettled: () => invalidateInbox(queryClient),
+    meta: { inlineNotFound: true },
   })
 }
 

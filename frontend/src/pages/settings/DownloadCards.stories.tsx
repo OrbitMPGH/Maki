@@ -411,6 +411,31 @@ export const UpgradeScanNow: Story = {
   },
 }
 
+const onReadChaptersSave = fn()
+
+export const UpgradeScanSkipReadChapters: Story = {
+  render: () => <UpgradeScanSection />,
+  parameters: {
+    msw: settingsMsw(
+      http.put(api('/settings/upgrades'), async ({ request }) => {
+        const body = await request.json()
+        onReadChaptersSave(body)
+        return HttpResponse.json(body)
+      }),
+    ),
+  },
+  beforeEach: () => onReadChaptersSave.mockClear(),
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Scanned/ })).toBeVisible())
+    await openRow(canvas, userEvent, /^Read chapters/)
+    await userEvent.click(await canvas.findByRole('radio', { name: /^Skipped/ }))
+    await userEvent.click(await canvas.findByRole('button', { name: /^Back/ }))
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Skipped/ })).toBeVisible())
+    await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onReadChaptersSave).toHaveBeenCalledWith(expect.objectContaining({ unreadOnly: true })))
+  },
+}
+
 export const VolumeReleases: Story = {
   render: () => <VolumeReleasesSection />,
   play: async ({ canvas }) => {

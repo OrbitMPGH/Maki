@@ -17,7 +17,13 @@ public class UpgradeRevertServiceTests : IDisposable
     {
         _world.Seed(minWidth: 150);
         var (chapterId, fileId) = _world.Chapter(1, onDisk: true, pages: 4, width: 80,
-            file: f => { f.ReleaseName = "[Group] Series 001"; f.ReleaseHash = "abc123"; });
+            file: f =>
+            {
+                f.ReleaseName = "[Group] Series 001";
+                f.ReleaseHash = "abc123";
+                f.UpscaleFactor = UpscaleDetector.Upscaled;
+                f.UpscaleCheckedAtUtc = DateTime.UtcNow;
+            });
         _fileId = fileId!.Value;
         _path = Path.Combine(_world.Library, "Series", "Series 001.cbz");
         _original = File.ReadAllBytes(_path);
@@ -62,6 +68,8 @@ public class UpgradeRevertServiceTests : IDisposable
         Assert.NotNull(file.ReplacedAtUtc);
         Assert.Equal("[Group] Series 001", file.ReleaseName);
         Assert.Equal("abc123", file.ReleaseHash);
+        Assert.Equal(UpscaleDetector.Upscaled, file.UpscaleFactor);
+        Assert.NotNull(file.UpscaleCheckedAtUtc);
 
         var history = db.UpgradeHistory.Single();
         Assert.NotNull(history.RevertedAtUtc);
@@ -84,6 +92,7 @@ public class UpgradeRevertServiceTests : IDisposable
         var before = QualitySnapshot.Parse(db.UpgradeHistory.Single().BeforeJson)!;
         Assert.Equal("[Group] Series 001", before.ReleaseName);
         Assert.Equal("abc123", before.ReleaseHash);
+        Assert.Equal(UpscaleDetector.Upscaled, before.UpscaleFactor);
     }
 
     [Fact]
@@ -312,7 +321,11 @@ public class UpgradeGroupRevertTests : IDisposable
                 SeriesId = _world.SeriesId,
                 ChapterId = _chapterIds[i],
                 ChapterFileId = oldId,
-                BeforeJson = new QualitySnapshot { Tier = "aggregator", SourceName = UpgradeWorld.Agg, PageCount = 4, MedianWidth = 80 + i }.Serialize(),
+                BeforeJson = new QualitySnapshot
+                {
+                    Tier = "aggregator", SourceName = UpgradeWorld.Agg, PageCount = 4, MedianWidth = 80 + i,
+                    UpscaleFactor = i == 0 ? UpscaleDetector.Upscaled : null
+                }.Serialize(),
                 AfterJson = new QualitySnapshot { Tier = "volume", SourceName = "torrent:Nyaa", PageCount = 8 }.Serialize(),
                 TrashPath = $".maki-trash/{_world.SeriesId}/{oldId}-{name}",
                 TrashBytes = _originals[_chapterIds[i]].Length,
@@ -361,6 +374,9 @@ public class UpgradeGroupRevertTests : IDisposable
             Assert.Equal($"Series/Series {index + 1:000}.cbz", file.RelativePath);
             Assert.Equal(QualityTier.Aggregator, file.Tier);
             Assert.Equal(80 + index, file.MedianWidth);
+            // A snapshot with no verdict leaves the restored file for the check.
+            Assert.Equal(index == 0 ? UpscaleDetector.Upscaled : null, file.UpscaleFactor);
+            Assert.Equal(index == 0, file.UpscaleCheckedAtUtc is not null);
         }
 
         var rows = db.UpgradeHistory.Where(h => h.GroupId == _group).ToList();

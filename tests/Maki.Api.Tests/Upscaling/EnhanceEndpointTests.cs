@@ -397,8 +397,15 @@ public sealed class EnhanceEndpointTests : IDisposable
         var status = Json(await Admin().Status(default));
 
         Assert.Equal(saved.GetRawText(), status.GetRawText());
-        Assert.Equal(["settings", "catalog", "cache", "queue", "prepared"], status.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["settings", "catalog", "cache", "queue", "prepared", "engine", "setup"], status.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(
+            $$"""{"openVino":false,"forced":null,"gpus":[],"gpuRuntime":null,"models":[],"calibration":"idle","platform":"{{UpscaleEngines.Platform}}"}""",
+            status.GetProperty("engine").GetRawText());
+        Assert.Equal(
+            """{"state":"notRun","device":null,"engine":null,"seconds":null,"ratio":null,"openVinoFailed":false,"pending":false,"gpuName":null,"defaultModel":null,"measure":null}""",
+            status.GetProperty("setup").GetRawText());
         var settings = status.GetProperty("settings");
+        Assert.Equal(("auto", "auto"), (settings.GetProperty("device").GetString(), settings.GetProperty("cpuEngine").GetString()));
         Assert.True(settings.GetProperty("enabled").GetBoolean());
         Assert.Equal("""["span-s"]""", settings.GetProperty("models").GetRawText());
         Assert.Equal(1, settings.GetProperty("threads").GetInt32());
@@ -408,7 +415,7 @@ public sealed class EnhanceEndpointTests : IDisposable
             settings.GetProperty("prepare").GetRawText());
 
         var catalog = status.GetProperty("catalog").EnumerateArray().ToList();
-        Assert.Equal(["maki-2x", "maki-2x-hq", "span-s", "realesrgan-av3"], catalog.Select(c => c.GetProperty("id").GetString()));
+        Assert.Equal(["maki-2x", "span-s", "realesrgan-av3"], catalog.Select(c => c.GetProperty("id").GetString()));
         var span = catalog.Single(c => c.GetProperty("id").GetString() == "span-s");
         foreach (var name in (string[])["id", "bytes", "license", "author", "source", "status", "error"])
         {
@@ -467,6 +474,29 @@ public sealed class EnhanceEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task The_retired_maki_2x_hq_saves_and_queues_as_maki_2x()
+    {
+        var bundle = Path.Combine(_configDir, "app", UpscaleModelStore.BundledFolder);
+        Directory.CreateDirectory(bundle);
+        File.Copy(UpscaleFixture.IdentityModelPath, Path.Combine(bundle, "maki-2x.onnx"));
+        var store = new UpscaleModelStore(new UpscaleTestKit.NoHttp(), _paths, _settings, _catalog,
+            NullLogger<UpscaleModelStore>.Instance, bundle);
+        var admin = new UpscalingController(_settings, _catalog, store,
+            new OnnxPageUpscaler(_catalog, store, _settings, NullLogger<OnnxPageUpscaler>.Instance), _cache, _queue, new TestLocalizer());
+
+        var saved = Json(await admin.Save(new UpscalingController.SaveSettingsRequest(true, ["maki-2x-hq", "maki-2x", "span-s"], 1, 512), default));
+        Assert.Equal("""["maki-2x","span-s"]""", saved.GetProperty("settings").GetProperty("models").GetRawText());
+
+        using var db = _db.NewContext(1);
+        var posted = Json(await Reader(db, 1).Enhance(_chapterId, new EnhancePagesRequest("maki-2x-hq", [1]), store, _queue, _cache, default));
+
+        Assert.Equal("""[{"page":1,"state":"queued"}]""", posted.GetProperty("pages").GetRawText());
+        var job = _queue.TryDequeue();
+        Assert.Equal("maki-2x", job!.Key.Model);
+        Assert.Null(_queue.TryDequeue());
+    }
+
+    [Fact]
     public async Task Deleting_a_model_removes_its_file_and_its_pages()
     {
         await _cache.WriteAsync(new UpscaleWorkKey(1, "1-1", 0, "span-s"), [1], "webp", default);
@@ -484,5 +514,18 @@ public sealed class EnhanceEndpointTests : IDisposable
         var result = Json(await Admin().Benchmark(new UpscalingController.BenchmarkRequest("span-s"), default));
 
         Assert.True(result.GetProperty("seconds").GetDouble() >= 0);
+        Assert.Equal(("onnxruntime", "CPU"), (result.GetProperty("engine").GetString(), result.GetProperty("device").GetString()));
+    }
+
+    [Fact]
+    public async Task The_benchmark_loads_the_model_before_it_starts_the_clock()
+    {
+        using var upscaler = new OnnxPageUpscaler(_catalog, _store, _settings, NullLogger<OnnxPageUpscaler>.Instance);
+
+        var choice = await upscaler.PrepareAsync(UpscaleModelId.SpanS, Maki.Core.Images.Upscaling.UpscaleSamplePage.Width,
+            Maki.Core.Images.Upscaling.UpscaleSamplePage.Height, default);
+
+        Assert.Equal(EngineChoice.OnnxRuntime, choice);
+        Assert.True(upscaler.IsLoaded(UpscaleModelId.SpanS));
     }
 }

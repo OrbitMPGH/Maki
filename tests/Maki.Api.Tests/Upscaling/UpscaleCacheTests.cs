@@ -30,10 +30,28 @@ public sealed class UpscaleCacheTests : IDisposable
 
         var path = await cache.WriteAsync(Key(3, fileId: 12), [1, 2, 3], "webp", default);
 
-        Assert.Equal(Path.Combine(_configDir, "cache", "upscale", "12", "1000-5-3.span-s.g6.webp"), path);
+        Assert.Equal(Path.Combine(_configDir, "cache", "upscale", "12", "1000-5-3.span-s.g8.webp"), path);
         Assert.Equal(path, cache.TryGet(Key(3, fileId: 12)));
         Assert.Equal((3L, 1), cache.Stats());
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task A_page_made_under_one_watermark_scan_is_never_found_under_another()
+    {
+        var cache = NewCache();
+        var marked = Key(3, fileId: 12) with { Marks = "-w65f1a2b0" };
+
+        var path = await cache.WriteAsync(marked, [1, 2, 3], "webp", default);
+
+        Assert.Equal(Path.Combine(_configDir, "cache", "upscale", "12", "1000-5-w65f1a2b0-3.span-s.g8.webp"), path);
+        Assert.Null(cache.TryGet(Key(3, fileId: 12)));
+        Assert.Null(cache.TryGet(marked with { Marks = "-w65f1a2c0" }));
+        Assert.Equal(path, cache.TryGet(marked));
+
+        var fresh = NewCache();
+        await fresh.EnsureSeededAsync();
+        Assert.Equal((3L, 1), fresh.Stats());
     }
 
     [Fact]
@@ -207,7 +225,7 @@ public sealed class UpscaleCacheTests : IDisposable
 
         var left = Directory.GetFiles(cache.Root, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(cache.Root, f).Replace('\\', '/')).Order().ToArray();
-        Assert.Equal([$"{liveId}/500-200-0.span-s.g6.webp", $"{liveId}/500-200-1.span-s.g6.jpg"], left);
+        Assert.Equal([$"{liveId}/500-200-0.span-s.g8.webp", $"{liveId}/500-200-1.span-s.g8.jpg"], left);
         Assert.False(Directory.Exists(Path.Combine(cache.Root, (liveId + 50).ToString())));
         Assert.Equal((2L, 2), cache.Stats());
         Assert.True(File.Exists(readerFile));

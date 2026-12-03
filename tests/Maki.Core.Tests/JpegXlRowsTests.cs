@@ -30,6 +30,8 @@ public class JpegXlRowsTests
 
         public List<(int Top, int Count)> Asked { get; } = [];
 
+        public HashSet<int> Threads { get; } = [];
+
         public int Outstanding { get; private set; }
 
         public int MostOutstanding { get; private set; }
@@ -42,6 +44,7 @@ public class JpegXlRowsTests
             }
 
             Asked.Add((top, count));
+            Threads.Add(Environment.CurrentManagedThreadId);
             MostOutstanding = Math.Max(MostOutstanding, ++Outstanding);
             stride = width * 3;
             return _pinned.AddrOfPinnedObject() + top * width * 3;
@@ -91,6 +94,29 @@ public class JpegXlRowsTests
         Assert.Equal((0, 2056), rows.Asked[0]);
         Assert.Equal((2040, 2064), rows.Asked[1]);
         Assert.Equal(height, rows.Asked[^1].Top + rows.Asked[^1].Count);
+    }
+
+    [JpegXlThreadsTheory]
+    [InlineData(300, 7000, 4)]
+    [InlineData(300, 7000, 6)]
+    [InlineData(2800, 2100, 4)]
+    [InlineData(2800, 2100, 6)]
+    public void A_pool_asks_for_the_same_rows_in_the_same_order_on_the_calling_thread(int width, int height, int threads)
+    {
+        var pixels = Pattern(width, height);
+        using var one = new Rows(pixels, width);
+        using var pool = new Rows(pixels, width);
+
+        var single = JpegXl.EncodeRows(one, width, height, 3, 1.5f, 3, threads: 1);
+        var attached = JpegXl.RunnersAttachedOnThisThread;
+        var pooled = JpegXl.EncodeRows(pool, width, height, 3, 1.5f, 3, threads);
+
+        Assert.Equal(attached + 1, JpegXl.RunnersAttachedOnThisThread);
+        Assert.Equal(one.Asked, pool.Asked);
+        Assert.Equal(1, pool.MostOutstanding);
+        Assert.Equal([Environment.CurrentManagedThreadId], pool.Threads);
+        Assert.Equal(0, pool.Outstanding);
+        Assert.Equal(single, pooled);
     }
 
     [JpegXlFact]

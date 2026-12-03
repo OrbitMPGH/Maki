@@ -69,7 +69,7 @@ export const ExpandGroup: Story = {
     const kitchen = await groupOf(await modalOf(canvasElement), 'The Ninth Kitchen')
     await userEvent.click(await kitchen.findByRole('button', { expanded: false }))
     await expect(await kitchen.findByText('The Ninth Kitchen - c001.cbz')).toBeVisible()
-    await waitFor(() => expect(kitchen.getAllByRole('button', { name: 'Restore' })).toHaveLength(24))
+    await waitFor(() => expect(kitchen.getAllByRole('button', { name: /^Restore (?!all of )/ })).toHaveLength(24))
   },
 }
 
@@ -98,7 +98,7 @@ export const FilterByReason: Story = {
 export const RestoreAll: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const kitchen = await groupOf(await modalOf(canvasElement), 'The Ninth Kitchen')
-    await userEvent.click(await kitchen.findByRole('button', { name: 'Restore all' }))
+    await userEvent.click(await kitchen.findByRole('button', { name: /^Restore all of / }))
     await expect(await within(canvasElement.ownerDocument.body).findByText('Restored 24 files')).toBeVisible()
   },
 }
@@ -106,7 +106,7 @@ export const RestoreAll: Story = {
 export const DeleteAllConfirm: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const kitchen = await groupOf(await modalOf(canvasElement), 'The Ninth Kitchen')
-    await userEvent.click(await kitchen.findByRole('button', { name: 'Delete all permanently' }))
+    await userEvent.click(await kitchen.findByRole('button', { name: /^Delete all of .* permanently$/ }))
     const dialog = within(
       await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Delete 24 files permanently?' }),
     )

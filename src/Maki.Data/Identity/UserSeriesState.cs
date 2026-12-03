@@ -84,6 +84,13 @@ public class UserSeriesState : IUserOwned
     public int? ReadingProfileId { get; set; }
 
     /// <summary>
+    /// The page width, in source pixels, this reader's Original size and Continuous Fit height are
+    /// drawn against. Taken from the first chapter read in those fits, so a chapter from another
+    /// group or site at another resolution is drawn at the same size. Null until then.
+    /// </summary>
+    public int? ReaderPageWidth { get; set; }
+
+    /// <summary>
     /// How loudly this reader wants to hear about this series in their inbox.
     /// <see cref="SeriesNotificationMode.Default"/> (the value every pre-existing row carries)
     /// defers to their global <c>InboxPrefsSpec.SeriesDefault</c>.

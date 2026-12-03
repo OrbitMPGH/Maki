@@ -323,7 +323,11 @@ public class TorrentImportService(
 
         // An upgrade's verdict may name volume files, and the linker takes chapters off exactly those. A
         // proposal Maki approved itself names them here, from the files that arrived: every file this
-        // download is at least as good as. Null lets the linker take any chapter but an older volume's.
+        // download is at least as good as, except files of chapters upgrades.unreadOnly keeps as they are,
+        // as the verdict of a grab would. Null lets the linker take any chapter but an older volume's.
+        var heldBack = upgradeInfo is { AutoApproved: true }
+            ? await UpgradeReadChapters.HeldBackAsync(db, settings, series.Id, ct)
+            : [];
         IReadOnlySet<int>? displaceable = upgradeInfo is { AutoApproved: true }
             ? AtLeastAsGoodFiles()
             : upgradeInfo is { ReplacedFileIds.Count: > 0 } ? upgradeInfo.ReplacedFileIds.ToHashSet() : null;
@@ -427,7 +431,7 @@ public class TorrentImportService(
                 {
                     if (chapter.ChapterFileId is { } fileId && byId.TryGetValue(fileId, out var file))
                     {
-                        verdicts[fileId] = verdicts.GetValueOrDefault(fileId, true) &&
+                        verdicts[fileId] = verdicts.GetValueOrDefault(fileId, true) && !heldBack.Contains(chapter.Id) &&
                                            TorrentUpgradeRules.AtLeastAsGood(evaluator, chapter, file, candidate);
                     }
                 }
@@ -934,6 +938,8 @@ public class TorrentImportService(
                 snapshot.MedianWidth = measured.MedianWidth;
                 snapshot.MedianHeight = measured.MedianHeight;
                 snapshot.ImageFormat = measured.ImageFormat;
+                // The row's verdict may describe the file this import replaced, not the one measured here.
+                snapshot.UpscaleFactor = null;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
             {

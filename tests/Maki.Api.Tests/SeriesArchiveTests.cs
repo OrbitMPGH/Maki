@@ -728,8 +728,13 @@ public sealed class SeriesArchiveTests : IDisposable
         };
 
         using var db = _db.NewContext();
+        // Made before the restore starts its background refresh: a new context registers EF's
+        // SQLite functions on the fixture's one shared connection, which SQLite refuses while the
+        // refresh has a statement open on it.
+        using var check = _db.NewContext();
+        var series = check.Series;
         var result = await Service(db).RestoreAsync(seriesId, redownloadRemoved: false, CancellationToken.None);
-        var restoredAt = Load(seriesId).RestoredAt;
+        var restoredAt = series.AsNoTracking().Single(s => s.Id == seriesId).RestoredAt;
         gate.Set();
         await result.Refresh!;
 

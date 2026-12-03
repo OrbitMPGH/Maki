@@ -159,7 +159,9 @@ public sealed class DownloadBatchNotifier : IDisposable
             await SummarizeAsync(seriesId, rotated);
         }
 
-        if (!opened || !announce || origin == DownloadOrigin.Upgrade)
+        // Smart follows the reader, who is usually in the reader when it tops up, so a "queued" ping
+        // only lands beside the summary for the same chapters. The summary says it all.
+        if (!opened || !announce || origin is DownloadOrigin.Upgrade or DownloadOrigin.SmartDownload)
         {
             return;
         }
@@ -175,18 +177,6 @@ public sealed class DownloadBatchNotifier : IDisposable
             }),
             SeriesTitle: seriesTitle,
             SeriesId: seriesId));
-
-        // Smart Download is the one queueing origin worth its own inbox event: nobody asked for it,
-        // so "your library just started fetching this" is the whole point. The others either already
-        // announced themselves (monitor refresh, via NewChapterAvailable) or were a click.
-        if (origin == DownloadOrigin.SmartDownload)
-        {
-            _inbox.RaiseForSeries(InboxEventType.SmartDownloadQueued, new InboxMessage(
-                Key: "inbox.smartDownload.queued",
-                Params: InboxMessage.Args(new { count = queueItemIds.Count }),
-                SeriesId: seriesId,
-                Url: $"/series/{seriesId}"), seriesId);
-        }
     }
 
     /// <summary>Records a finished download. True if a batch owns the item and the caller should stay quiet.</summary>

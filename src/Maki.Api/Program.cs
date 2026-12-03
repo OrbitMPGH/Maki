@@ -65,6 +65,9 @@ using Maki.Sources.MangaDenizi;
 using Maki.Sources.ComicWalker;
 using Maki.Sources.Rawkuma;
 using Maki.Sources.TeamX;
+using Maki.Sources.MangaTaro;
+using Maki.Sources.VoyceMe;
+using Maki.Sources.Tapas;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Formatters;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -72,6 +75,27 @@ using System.IO.Compression;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 using Serilog;
+
+// A child process the upscaler starts to try an engine configuration before the server loads it: no logging, no config.
+if (args is [Maki.Api.Services.Upscaling.UpscaleProbe.Argument, var probeRequest])
+{
+    Environment.ExitCode = Maki.Api.Services.Upscaling.UpscaleProbe.RunChild(probeRequest);
+    return;
+}
+
+// The GPU upscale worker the server starts while a page uses the GPU: no logging, no config. It exits with its standard input.
+if (args is [Maki.Api.Services.Upscaling.UpscaleGpuWorker.Argument, var workerOptions])
+{
+    Environment.ExitCode = Maki.Api.Services.Upscaling.UpscaleGpuWorker.RunChild(workerOptions);
+    return;
+}
+
+// Installs Intel's GPU runtime into a config dir by hand and prints what it did: files only, no GPU.
+if (args is [Maki.Api.Services.Upscaling.UpscaleCheck.Argument, .. var checkArgs])
+{
+    Environment.ExitCode = Maki.Api.Services.Upscaling.UpscaleCheck.Run(checkArgs, Console.Out);
+    return;
+}
 
 if (args.Contains("--selftest"))
 {
@@ -82,6 +106,7 @@ if (args.Contains("--selftest"))
 AppPaths paths;
 ConfigFileProvider configFile;
 LoggingOptions loggingOptions;
+LogRuntime logRuntime;
 Microsoft.Extensions.Logging.ILogger startupLog;
 
 try
@@ -98,7 +123,7 @@ try
 
     configFile = new ConfigFileProvider(paths);
     loggingOptions = LoggingOptions.From(configFile.Config);
-    MakiLogging.Configure(paths, loggingOptions);
+    logRuntime = MakiLogging.Configure(paths, loggingOptions);
 
     startupLog = MakiLogging.CreateLogger("Startup");
 
@@ -132,6 +157,8 @@ try
 
     builder.Services.AddSingleton(paths);
     builder.Services.AddSingleton(configFile);
+    builder.Services.AddSingleton(logRuntime);
+    builder.Services.AddSingleton(LogBuffer.Shared);
     if (loggingOptions.AccessLog)
     {
         builder.Services.AddSingleton(_ => new AccessLogWriter(MakiLogging.BuildAccessLog(paths, loggingOptions)));
@@ -282,6 +309,16 @@ try
     });
     builder.Services.AddSingleton<TasteVectorInstaller>();
 
+    // Recommendation-only feel vectors. Loaded into the vector index alongside taste vectors;
+    // installing them invalidates VectorIndexCache, and absent files fall back to Arctic text.
+    builder.Services.AddSingleton(new Maki.Metadata.Feel.FeelVectorOptions(paths.FeelVectorsDbPath, paths.CacheDir));
+    builder.Services.AddHttpClient(Maki.Metadata.Feel.FeelVectorInstaller.HttpClientName, client =>
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.Timeout = TimeSpan.FromMinutes(30);
+    });
+    builder.Services.AddSingleton<Maki.Metadata.Feel.FeelVectorInstaller>();
+
     // ~16 MB compressed against the vote graph's ~1 MB, so the same generous timeout matters more
     // here: the cost of a long one is a job that finishes late, the cost of a tight one is a
     // channel that never installs on a connection that would have managed it.
@@ -315,6 +352,19 @@ try
         client.Timeout = TimeSpan.FromMinutes(5);
     });
     builder.Services.AddSingleton<Maki.Metadata.PageShare.PageShareInstaller>();
+    // The feel engine's table, on its own tag so installs that predate feel vectors never take it.
+    builder.Services.AddSingleton(sp =>
+    {
+        var feelOptions = new Maki.Metadata.PageShare.PageShareOptions(paths.PageShareFeelDbPath, paths.CacheDir, Feel: true);
+        var feelCache = new Maki.Metadata.PageShare.PageShareCache(
+            feelOptions, sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareCache>>());
+        return new Maki.Metadata.PageShare.FeelPageShare(
+            feelCache,
+            new Maki.Metadata.PageShare.PageShareInstaller(
+                sp.GetRequiredService<IHttpClientFactory>(), feelOptions, feelCache,
+                sp.GetRequiredService<IAppSettings>(),
+                sp.GetRequiredService<ILogger<Maki.Metadata.PageShare.PageShareInstaller>>()));
+    });
 
     // Reader cohorts. Its own cache rather than a layer inside VectorIndexCache, because nothing
     // here is scanned per catalogue row: placement is one lookup per series the reader finished.
@@ -407,6 +457,13 @@ try
 
     // Models are 1 to 20 MB each, but the line may be slow.
     builder.Services.AddHttpClient(Maki.Api.Services.Upscaling.UpscaleModelStore.HttpClientName, client =>
+    {
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
+        client.Timeout = TimeSpan.FromMinutes(30);
+    });
+
+    // Intel's GPU runtime: four packages from Intel's GitHub releases, about 112 MB. Not a source.
+    builder.Services.AddHttpClient(Maki.Api.Services.Upscaling.GpuRuntime.HttpClientName, client =>
     {
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Maki/1.0 (+https://github.com/OrbitMPGH/Maki)");
         client.Timeout = TimeSpan.FromMinutes(30);
@@ -585,6 +642,54 @@ try
         })
         .ForSource("asura")
         .AddHttpMessageHandler(() => new RateLimitingHandler(asuraLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
+    // MangaTaro: WordPress with its own JSON endpoints; they answer XHR-style requests from the site.
+    var mangaTaroLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
+    builder.Services.AddHttpClient(MangaTaroSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://mangataro.org/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://mangataro.org");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            client.DefaultRequestHeaders.Referrer = new Uri("https://mangataro.org/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("mangataro")
+        .AddHttpMessageHandler(() => new RateLimitingHandler(mangaTaroLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
+    // Voyce.me: official webcomics over a public Hasura GraphQL endpoint (POST only).
+    var voyceMeLimiter = RateLimitingHandler.TokenBucket(1, TimeSpan.FromSeconds(1), burst: 2);
+    builder.Services.AddHttpClient(VoyceMeSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://hasura.voyce.me/v1/graphql");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Origin", "https://www.voyce.me");
+            client.DefaultRequestHeaders.Referrer = new Uri("https://www.voyce.me/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("voyceme")
+        .AddHttpMessageHandler(() => new RateLimitingHandler(voyceMeLimiter))
+        .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
+
+    // Tapas: HTML pages plus a JSON episodes endpoint. The birth date cookies pass the age gate
+    // on mature episodes, as Webtoons' ageGatePass does. Redirects are followed by the guard hop by
+    // hop and only within tapas.io, so the cookie never leaves the site or reaches a private address.
+    var tapasLimiter = RateLimitingHandler.TokenBucket(2, TimeSpan.FromSeconds(1), burst: 3);
+    builder.Services.AddHttpClient(TapasSource.HttpClientName, client =>
+        {
+            client.BaseAddress = new Uri("https://tapas.io/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(browserUa);
+            client.DefaultRequestHeaders.Referrer = new Uri("https://tapas.io/");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", "birthDate=1990-01-01; adjustedBirthDate=1990-01-01");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ForSource("tapas", PublicAddressGuard.CreateManualRedirectHandler)
+        .AddHttpMessageHandler(() => new ProxiedTargetGuardHandler(followRedirects: true))
+        .AddHttpMessageHandler(() => new SameSiteRedirectHandler())
+        .AddHttpMessageHandler(() => new RateLimitingHandler(tapasLimiter))
         .AddHttpMessageHandler(() => new RateLimitDetectingHandler());
 
     // Sen Manga — Japanese raw scans; a client-rendered SPA whose own JSON API is called directly.
@@ -856,7 +961,11 @@ try
     builder.Services.AddSingleton<BrowserInstaller>();
     builder.Services.AddSingleton<HeadlessBrowserLauncher>();
     builder.Services.AddSingleton<MangaFireBrowser>();
-    builder.Services.AddSingleton<TopManhuaImageBrowser>();
+    builder.Services.AddSingleton(sp => new TopManhuaImageBrowser(
+        sp.GetRequiredService<ChallengeAwareFetcher>(),
+        sp.GetRequiredService<HeadlessBrowserLauncher>(),
+        sp.GetRequiredService<ILogger<TopManhuaImageBrowser>>(),
+        Path.Combine(sp.GetRequiredService<AppPaths>().DownloadCacheDir, "topmanhua")));
     // Both of the above, again, as the seam BrowserIdleShutdownJob closes them through. Resolved
     // from the concrete singletons rather than registered twice, or the job would be shutting down
     // a second browser nobody scrapes with.
@@ -903,6 +1012,9 @@ try
     builder.Services.AddSingleton<ISource, ComicWalkerSource>();
     builder.Services.AddSingleton<ISource, RawkumaSource>();
     builder.Services.AddSingleton<ISource, TeamXSource>();
+    builder.Services.AddSingleton<ISource, MangaTaroSource>();
+    builder.Services.AddSingleton<ISource, VoyceMeSource>();
+    builder.Services.AddSingleton<ISource, TapasSource>();
 
     // Suwayomi: optional, inert until a URL is set. Its clients skip PublicAddressGuard because the
     // server is on the LAN; SuwayomiOriginHandler pins them to the configured origin instead, and
@@ -1095,6 +1207,10 @@ try
     builder.Services.AddHostedService(sp => sp.GetRequiredService<PageConversionWorker>());
     builder.Services.AddSingleton<CreditScanWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<CreditScanWorker>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkPages>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkPages>());
+    builder.Services.AddSingleton<Maki.Api.Services.Watermarks.WatermarkScanWorker>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Maki.Api.Services.Watermarks.WatermarkScanWorker>());
     builder.Services.AddScoped<UpgradeEvaluationService>();
     builder.Services.AddScoped<UpgradeProfileSeeder>();
     builder.Services.AddScoped<SourceQualitySeeder>();
@@ -1186,7 +1302,17 @@ try
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleModelCatalog>();
     builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Maki.Api.Services.Upscaling.UpscaleModelStore>(
         sp, Path.Combine(AppContext.BaseDirectory, Maki.Api.Services.Upscaling.UpscaleModelStore.BundledFolder)));
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.OpenVinoRuntime>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.GpuRuntime>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleProbe>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.IUpscaleProbe>(sp =>
+        sp.GetRequiredService<Maki.Api.Services.Upscaling.UpscaleProbe>());
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleEngineState>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleCalibration>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleGpu>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleEngines>();
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.OnnxPageUpscaler>();
+    builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleSetup>();
     builder.Services.AddSingleton<Maki.Core.Images.Upscaling.IPageUpscaler>(sp =>
         sp.GetRequiredService<Maki.Api.Services.Upscaling.OnnxPageUpscaler>());
     builder.Services.AddSingleton<Maki.Api.Services.Upscaling.UpscaleCache>();
@@ -1312,14 +1438,15 @@ try
         // download workers and the fifteen-second completed-download poll must not be behind them.
         q.UseDefaultThreadPool(tp => tp.MaxConcurrency = 20);
         q.AddJobListener<HealthJobListener>();
+        q.AddJobListener<Maki.Api.Jobs.StartupRuns>();
         // Start offsets are fixed at registration, before migrations run. Triggers of an hour or
         // more fire once on a late start (FireNow) instead of skipping a whole interval; the short
         // polls keep the default so a long stall cannot cause a catch-up burst.
-        // Twenty minutes rather than five, to keep the first source sync out of the window where
-        // every index is being built. It is the one startup job that launches a headless browser
-        // (MangaFire), so it used to add ~120 MB of native memory at exactly the minute the builds
-        // were at their peak. Nothing needs it sooner: it repeats every quarter hour regardless, and
-        // each tick syncs only the series whose NextCheckAt has come.
+        // StartupSequence pulls the artifact jobs and the jobs in its Followers list forward, so for
+        // those the offsets below are only the latest a first run can start.
+        // The first source sync waits for the artifact builds (StartupSequence.Followers), or +20 at
+        // the latest. It launches a headless browser (MangaFire), and doing that while the indexes
+        // were building added ~120 MB of native memory at exactly the builds' peak.
         q.ScheduleJob<Maki.Api.Jobs.RefreshMonitoredSeriesJob>(t => t
             .WithIdentity("refresh-monitored")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(20))
@@ -1452,6 +1579,18 @@ try
             .WithIdentity("mangabaka-table-backfill-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddSeconds(10)));
 
+        // Once at startup, after the backfill; MangaBakaDumpRefreshJob triggers it after an install.
+        // Durable, or Quartz deletes it once the one-shot trigger has fired and that TriggerJob throws.
+        q.AddJob<Maki.Api.Jobs.ScoreStandingsWarmJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.ScoreStandingsWarmJob.Key)
+            .StoreDurably());
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.ScoreStandingsWarmJob.Key)
+            .WithIdentity("score-standings-warm-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddSeconds(15)));
+
+        // The artifact jobs below run back to back in StartupSequence.Chain's order; their offsets
+        // only apply when the sequence is off or stuck.
         // Prebuilt embedding index. Runs before the local indexer's trigger so a fresh install
         // downloads the vectors instead of spending an hour deriving them; no-ops when the
         // artifact is absent, incompatible, or older than what's installed.
@@ -1494,6 +1633,16 @@ try
             .ForJob(Maki.Api.Jobs.TasteVectorJob.Key)
             .WithIdentity("taste-vectors-trigger")
             .StartAt(DateTimeOffset.UtcNow.AddMinutes(6))
+            .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
+
+        // Recommendation-only feel vectors, right behind the taste vectors since both invalidate
+        // VectorIndexCache on install and share ArtifactBuildGate.
+        q.AddJob<Maki.Api.Jobs.FeelVectorJob>(j => j
+            .WithIdentity(Maki.Api.Jobs.FeelVectorJob.Key));
+        q.AddTrigger(t => t
+            .ForJob(Maki.Api.Jobs.FeelVectorJob.Key)
+            .WithIdentity("feel-vectors-trigger")
+            .StartAt(DateTimeOffset.UtcNow.AddMinutes(6.5))
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // EASE table, a swapped file like co-read. After the taste vectors, so the index rebuild
@@ -1634,8 +1783,8 @@ try
             .StoreDurably());
 
         // Measures chapter files nothing has opened yet. Also fired after library and torrent
-        // imports; the timer catches anything those triggers missed. First run at +15, clear of the
-        // artifact builds in the first minutes after startup.
+        // imports; the timer catches anything those triggers missed. First run once the artifact
+        // builds are done (StartupSequence.Followers), +15 at the latest.
         q.AddJob<Maki.Api.Jobs.ChapterFileMeasureJob>(j => j
             .WithIdentity(Maki.Api.Jobs.ChapterFileMeasureJob.Key)
             .StoreDurably());
@@ -1646,7 +1795,7 @@ try
             .WithSimpleSchedule(s => s.WithIntervalInHours(6).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Fetches the page counts pending chapter folds wait on, a budget of page lists per run. First
-        // run at +30, after the first monitored sync has had its turn at the sources.
+        // run after the first monitored sync has had its turn at the sources (StartupSequence.Followers).
         q.AddJob<Maki.Api.Jobs.ChapterPageCountJob>(j => j
             .WithIdentity(Maki.Api.Jobs.ChapterPageCountJob.Key)
             .StoreDurably());
@@ -1670,9 +1819,9 @@ try
             .WithSimpleSchedule(s => s.WithIntervalInHours(24).RepeatForever().WithMisfireHandlingInstructionFireNow()));
 
         // Daily upgrade scan. Polls every 15 minutes and runs once per local day after the configured
-        // hour (UpgradeScanJob checks the marker), so changing the hour needs no reschedule. First
-        // poll at +25: a scan probes sources, some of which launch a browser, so it stays clear of
-        // the artifact builds and the +20 monitored sync.
+        // hour (UpgradeScanJob checks the marker), so changing the hour needs no reschedule. A scan
+        // probes sources, some of which launch a browser, so its first poll waits for the artifact
+        // builds and the first monitored sync (StartupSequence.Followers), +25 at the latest.
         q.AddJob<Maki.Api.Jobs.UpgradeScanJob>(j => j
             .WithIdentity(Maki.Api.Jobs.UpgradeScanJob.Key)
             .StoreDurably());
@@ -1705,6 +1854,8 @@ try
     // QuartzShutdownInterrupter is what keeps that from meaning "wait forever" - see its remarks.
     builder.Services.AddQuartzHostedService(o => o.WaitForJobsToComplete = true);
     builder.Services.AddHostedService<QuartzShutdownInterrupter>();
+    builder.Services.AddSingleton<Maki.Api.Jobs.StartupSequence>();
+    builder.Services.AddHostedService<Maki.Api.Jobs.StartupSequenceService>();
 
     // Outbound request logging, added to every named client at once rather than to each of the
     // thirty registrations above, where one would eventually be forgotten. This replaces the four
@@ -1969,7 +2120,7 @@ try
     // logging writes paths.
     app.UseSerilogRequestLogging(o =>
     {
-        o.GetLevel = HttpRequestLogPolicy.For(loggingOptions);
+        o.GetLevel = HttpRequestLogPolicy.For(() => logRuntime.Options);
 
         // The default template opens with a literal "HTTP" (the line is already labelled Http) and
         // renders the duration to four decimal places, which is four more than anyone reads.

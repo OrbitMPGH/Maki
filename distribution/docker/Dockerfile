@@ -1,9 +1,7 @@
-# --platform=$BUILDPLATFORM pins these two build stages to the host's native architecture instead
-# of buildx's target platform(s). Both produce platform-independent output (static frontend
-# assets; framework-dependent .NET IL, no AOT/RID-specific publish), so building them per-target
-# would just run npm ci / dotnet publish twice for identical results — once natively, once again
-# under qemu emulation for the second platform. Only the final runtime stage below actually needs
-# to differ per architecture (it pulls a per-arch base image and installs native apt packages).
+# --platform=$BUILDPLATFORM pins the build stages to the host's native architecture instead of
+# buildx's target platform(s), so nothing builds under qemu emulation. Frontend produces
+# platform-independent assets once; backend cross-compiles ReadyToRun native code per TARGETARCH
+# via crossgen2 on the host architecture. Only the final runtime stage runs on TARGETPLATFORM.
 # ---- Frontend build ----
 FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
 WORKDIR /src/frontend
@@ -34,7 +32,16 @@ RUN expected="$(ls -1d /src/locales/*/ | wc -l)" \
        fi
 
 # ---- Backend build ----
+# Framework-dependent ReadyToRun publish per TARGETARCH, cross-compiled natively on $BUILDPLATFORM
+# via crossgen2 (no qemu). Shipping precompiled native code inside the assemblies moves most code
+# pages from dirty anonymous JIT memory (rwxp) to clean file-backed pages that stay out of docker
+# stats and can be reclaimed by the kernel without swap. Combined with TieredCompilation=false in
+# Maki.Api.csproj, paired cold-cgroup runs measured 26 MiB less anonymous memory after a visit
+# (32 MiB at boot) and 7% less CPU, for about 60-70 MB more uncompressed assembly size.
+# A RID publish also places only the target architecture's native libraries (libvips, onnxruntime,
+# sqlite, pdfium) flat beside Maki.Api.dll instead of shipping ~225 MB of unused OS/arch folders.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
+ARG TARGETARCH
 WORKDIR /src
 COPY Directory.Build.props ./
 COPY Maki.sln ./
@@ -47,8 +54,13 @@ COPY locales/ locales/
 
 # src/ is copied above, so this layer reruns on every code change; the mount is what makes that cheap.
 # publish needs the same mount because it reads the packages from that folder.
-RUN --mount=type=cache,id=maki-nuget,target=/root/.nuget/packages \
-    dotnet restore src/Maki.Api/Maki.Api.csproj
+RUN --mount=type=cache,id=maki-nuget,target=/root/.nuget/packages,sharing=locked \
+    case "$TARGETARCH" in \
+      amd64) rid=linux-x64 ;; \
+      arm64) rid=linux-arm64 ;; \
+      *) echo "unknown TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && dotnet restore src/Maki.Api/Maki.Api.csproj -r "$rid" /p:PublishReadyToRun=true
 
 # .dockerignore excludes .git, so the version cannot be derived from a tag in here. CI computes it
 # from the ref and passes it down. A plain `docker build` gets the -dev default from
@@ -57,8 +69,14 @@ RUN --mount=type=cache,id=maki-nuget,target=/root/.nuget/packages \
 # these as late as possible in each stage.
 ARG VERSION
 ARG SOURCE_COMMIT
-RUN --mount=type=cache,id=maki-nuget,target=/root/.nuget/packages \
-    dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -o /app/publish /p:UseAppHost=false \
+RUN --mount=type=cache,id=maki-nuget,target=/root/.nuget/packages,sharing=locked \
+    case "$TARGETARCH" in \
+      amd64) rid=linux-x64 openvino=true ;; \
+      arm64) rid=linux-arm64 openvino=false ;; \
+      *) echo "unknown TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r "$rid" --no-self-contained \
+      -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true /p:MakiOpenVinoBundled=$openvino \
       ${VERSION:+/p:Version=$VERSION} \
       ${VERSION:+/p:InformationalVersion=$VERSION${SOURCE_COMMIT:++$SOURCE_COMMIT}}
 # Same check for the other half of the catalogs: the EmbeddedResource item names each one
@@ -100,28 +118,19 @@ RUN if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
         -DCMAKE_C_COMPILER=x86_64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=x86_64-linux-gnu-g++; \
     fi
 
-# ---- Trim unused native runtime assets ----
-# The backend publish above ran once on $BUILDPLATFORM with no RID, so NuGet's `runtimes/` folder
-# ships native assets for every OS/arch (ios, android, win, osx, ...) NuGet packages support, not
-# just the one linux-x64/linux-arm64 the runtime stage below actually runs on (~225 MB of dead
-# weight). A `RUN rm -rf` in the runtime stage itself would NOT shrink the image: Docker layers are
-# additive, so bytes deleted in a later layer still ship in the earlier COPY layer's blob. Instead
-# this throwaway stage does the COPY-then-delete, and the runtime stage COPYs its *resulting*
-# filesystem, which only carries the surviving files, not the deleted ones' history.
-FROM alpine:3.24 AS trimmed-publish
+# ---- OpenVINO (amd64 only) ----
+# The upscaler runs Maki 2x on OpenVINO's CPU plugin where a child process proved it works
+# (UpscaleProbe). Only linux/amd64 gets the libraries; arm64's /out stays empty, so the COPY below
+# adds nothing there. fetch.sh checks the wheel's pinned SHA-256 (pins.env) before unpacking it. The
+# backend stage's amd64 publish passes MakiOpenVinoBundled, so --selftest requires the folder there.
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS openvino
 ARG TARGETARCH
-COPY --from=backend /app/publish /app
-# Docnet.Core (pdfium, for reading PDFs in place) ships its x64 native library under
-# runtimes/linux/native, with no arch suffix, rather than runtimes/linux-x64 like everything
-# else, so amd64 has to keep both "linux-x64" and the suffix-less "linux" directory, or pdfium.so
-# is trimmed away and every PDF becomes unreadable on that architecture. arm64's copy is at the
-# normal runtimes/linux-arm64/native path and needs no extra keep.
-RUN case "$TARGETARCH" in \
-      amd64) keep="linux-x64 linux" ;; \
-      arm64) keep=linux-arm64 ;; \
-      *) echo "unknown TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
-    esac \
-    && find /app/runtimes -mindepth 1 -maxdepth 1 -type d $(for k in $keep; do echo "! -name $k"; done) -exec rm -rf {} +
+COPY distribution/openvino/pins.env distribution/openvino/fetch.sh /src/
+RUN mkdir /out \
+    && if [ "$TARGETARCH" = "amd64" ]; then \
+         apk add --no-cache curl unzip \
+         && sh /src/fetch.sh linux-x64 /out/openvino; \
+       fi
 
 # ---- Headless browser ----
 # MangaFire's vrf request signature and TopManhua's image CDN only answer a real browser. Maki drives
@@ -161,13 +170,19 @@ RUN apk add --no-cache curl unzip \
 
 # ---- Runtime ----
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+ARG TARGETARCH
 
 # tini runs as PID 1, reaps orphans and forwards signals to the entrypoint. A browser Maki starts
 # itself left no zombies with dotnet as PID 1, but one started by a `docker exec` command (a
 # --selftest, a troubleshooting tool) left two per launch (measured 2026-11-19): its helpers
 # outlive their parent and fall to PID 1, which did not reap them.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends gosu curl tini \
+# ocl-icd-libopencl1 is the OpenCL loader (libOpenCL.so.1). OpenVINO's GPU plugin links it, so the
+# amd64 image, the only one with OpenVINO, needs it. The Intel driver it loads is not in the image:
+# Maki downloads that on first GPU use.
+RUN opencl="" \
+    && if [ "$TARGETARCH" = "amd64" ]; then opencl=ocl-icd-libopencl1; fi \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gosu curl tini $opencl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -185,9 +200,22 @@ COPY --from=browser /ms-playwright /ms-playwright
 RUN exe=$(find /ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \)) \
     && if ldd "$exe" | grep "not found"; then exit 1; fi
 
+# Before the app, so a code change keeps this layer. Nothing on arm64, where /out is empty.
+COPY --from=openvino /out/ ./
+# On amd64 the folder has to be there and every library each OpenVINO file links has to resolve,
+# libOpenCL.so.1 for the GPU plugin included.
+RUN if [ "$TARGETARCH" = "amd64" ]; then \
+      set -- openvino/libopenvino_c.so.*; \
+      if [ ! -f "$1" ]; then echo "OpenVINO's C library is missing from /app/openvino" >&2; exit 1; fi; \
+      for lib in openvino/*.so*; do \
+        if ! out=$(ldd "$lib" 2>&1); then echo "ldd failed on $lib: $out" >&2; exit 1; fi; \
+        if printf '%s\n' "$out" | grep "not found"; then echo "$lib links a library that is missing" >&2; exit 1; fi; \
+      done; \
+    fi
+
 COPY distribution/docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
-COPY --from=trimmed-publish /app ./
+COPY --from=backend /app/publish ./
 # Flat beside Maki.Api.dll, where JpegXl looks; the libraries find each other through an $ORIGIN rpath.
 COPY --from=libjxl /out/ ./
 COPY THIRD_PARTY_NOTICES.md ./

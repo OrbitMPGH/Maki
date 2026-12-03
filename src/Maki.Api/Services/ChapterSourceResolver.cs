@@ -224,7 +224,7 @@ public class ChapterSourceResolver(
             }
         }
 
-        var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, ct);
+        var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);
         return Match(listing, chapter, requireExactMatch) ?? await FoldedAsync(db, listing, mapping, chapter, ct);
     }
 
@@ -260,31 +260,64 @@ public class ChapterSourceResolver(
         };
     }
 
-    /// <summary>The mapping's listing through the cache, under the series' scanlation group preference.</summary>
+    /// <summary>
+    /// The mapping's listing through the cache, under the series' scanlation group preference and, for
+    /// <paramref name="chapterId"/>, the upload the sync keeps for it (<see cref="ScanlationGroupChoice.Kept"/>).
+    /// Kept uploads only decide their own chapter, so this chapter's are all the pick needs.
+    /// </summary>
     private async Task<IReadOnlyList<SourceChapter>> ListingAsync(
-        MakiDbContext db, ISource source, SourceMapping mapping, int seriesId, CancellationToken ct)
+        MakiDbContext db, ISource source, SourceMapping mapping, int seriesId, int? chapterId, CancellationToken ct)
     {
         var groups = appSettings is null
             ? null
             : await ScanlationGroupSettings.ForSeriesAsync(appSettings, db, source, seriesId, ct);
-        return await chapterLists.GetAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, groups, ct);
+        var kept = source is IScanlationGroupSource && chapterId is { } id
+            ? (await ScanlationGroupSettings.KeptAsync(db, mapping, id, ct)).Ids
+            : null;
+        return await chapterLists.GetAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, groups, kept, ct);
+    }
+
+    /// <summary>
+    /// The upload <paramref name="sourceChapterId"/> as the mapping lists it now, among every upload of a
+    /// source listing several per chapter (<see cref="IScanlationGroupSource"/>), not only the pick.
+    /// Null for another source, an upload no longer listed, or a listing that fails: it only names a
+    /// downloaded file's group, which falls back to the site's.
+    /// </summary>
+    public async Task<SourceChapter?> ListedUploadAsync(
+        ISource source, SourceMapping mapping, string sourceChapterId, CancellationToken ct)
+    {
+        if (source is not IScanlationGroupSource)
+        {
+            return null;
+        }
+
+        try
+        {
+            var uploads = await chapterLists.GetUploadsAsync(source, mapping.SourceSeriesId, mapping.LanguageFilter, ct);
+            return uploads.FirstOrDefault(u => u.SourceChapterId == sourceChapterId);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>
     /// Whether the source's current listing marks this chapter as still behind early access, for a
     /// source declaring <see cref="SourceCapabilities.ListsLockedChapters"/>. The download asks before
-    /// fetching pages, since such a site serves a locked chapter's page without its images.
+    /// fetching pages, since such a site serves a locked chapter's page without its images. Returns the
+    /// locked listing entry, whose <see cref="SourceChapter.UnlockAt"/> says when it opens, or null.
     /// </summary>
-    public async Task<bool> ListedAsLockedAsync(
+    public async Task<SourceChapter?> ListedAsLockedAsync(
         MakiDbContext db, ISource source, SourceMapping mapping, string sourceChapterId, CancellationToken ct)
     {
         if (!source.Capabilities.HasFlag(SourceCapabilities.ListsLockedChapters))
         {
-            return false;
+            return null;
         }
 
-        var listing = await ListingAsync(db, source, mapping, mapping.SeriesId, ct);
-        return listing.Any(c => c.Locked && c.SourceChapterId == sourceChapterId);
+        var listing = await ListingAsync(db, source, mapping, mapping.SeriesId, null, ct);
+        return listing.FirstOrDefault(c => c.Locked && c.SourceChapterId == sourceChapterId);
     }
 
     private static SourceChapter? Match(IReadOnlyList<SourceChapter> chapters, Chapter chapter, bool requireExactMatch)

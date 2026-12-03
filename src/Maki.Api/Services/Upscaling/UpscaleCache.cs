@@ -6,7 +6,7 @@ using Maki.Core.Configuration;
 namespace Maki.Api.Services.Upscaling;
 
 /// <summary>
-/// Upscaled pages on disk at <c>{ConfigDir}/cache/upscale/{ChapterFileId}/{ArchiveVersion}-{absIndex}.{model}.{webp|jxl|jpg}</c>,
+/// Upscaled pages on disk at <c>{ConfigDir}/cache/upscale/{ChapterFileId}/{ArchiveVersion}{Marks}-{absIndex}.{model}.{webp|jxl|jpg}</c>,
 /// a root of its own so the reader cache prune never sees them. Eviction is by last access as this
 /// index records it (filesystem atime is not updated on read on NTFS or under relatime), seeded from
 /// each file's write time by a walk off the request path. Pages <see cref="Hold"/> names (chapters being
@@ -32,11 +32,12 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
     /// converted to sRGB first. g4: flat grey areas inside inferred tiles are snapped to their exact
     /// value, so Maki 2x no longer leaves lit boxes on black panels. g5: the source colour is smoothed
     /// within flat areas, so JPEG blocks no longer show as tinted boxes. g6: colour WebP is q88 at
-    /// effort 2 instead of q85 at effort 4.
+    /// effort 2 instead of q85 at effort 4. g7: Maki 2x has new weights and Maki 2x HQ is folded into it.
+    /// g8: a page whose only colour is a faint tint all leaning one way (dark brown hair) is colour, not grey.
     /// </summary>
-    internal const string Generation = "g6";
+    internal const string Generation = "g8";
 
-    [GeneratedRegex(@"^(\d+)-(\d+)-(\d+)\.([a-z0-9-]+)\.g6\.(webp|jxl|jpg)$")]
+    [GeneratedRegex(@"^(\d+)-(\d+)(?:-w[0-9a-f]+)?-(\d+)\.([a-z0-9-]+)\.g8\.(webp|jxl|jpg)$")]
     internal static partial Regex FileName();
 
     public string Root { get; } = Path.GetFullPath(Path.Combine(paths.CacheDir, "upscale"));
@@ -46,12 +47,12 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
 
     public string PathFor(UpscaleWorkKey key, string extension) => Path.Combine(
         Root, key.ChapterFileId.ToString(CultureInfo.InvariantCulture),
-        $"{key.ArchiveVersion}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}.{extension}");
+        $"{key.ArchiveVersion}{key.Marks}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}.{extension}");
 
     /// <summary>A page's path without its extension, which is what a hold names.</summary>
     private string Stem(UpscaleWorkKey key) => Path.Combine(
         Root, key.ChapterFileId.ToString(CultureInfo.InvariantCulture),
-        $"{key.ArchiveVersion}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}");
+        $"{key.ArchiveVersion}{key.Marks}-{key.AbsIndex.ToString(CultureInfo.InvariantCulture)}.{key.Model}.{Generation}");
 
     private bool IsHeld(string path) => _held.Contains(path[..path.LastIndexOf('.')]);
 
@@ -220,6 +221,48 @@ public sealed partial class UpscaleCache(AppPaths paths, IAppSettings settings, 
     {
         await EnsureSeededAsync();
         DeleteWhere(name => FileName().Match(name) is { Success: true } m && m.Groups[4].Value == model, ct);
+    }
+
+    /// <summary>
+    /// Deletes every page of these chapter files, after what their pages are made from changed while the
+    /// file stayed the same (watermark removal turned on or off, or a file scanned again).
+    /// </summary>
+    public async Task RemoveFilesAsync(IReadOnlyCollection<int> chapterFileIds, CancellationToken ct)
+    {
+        await EnsureSeededAsync();
+        foreach (var id in chapterFileIds)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var dir = Path.Combine(Root, id.ToString(CultureInfo.InvariantCulture));
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            try
+            {
+                foreach (var file in Directory.GetFiles(dir))
+                {
+                    if (!IsFreshTmp(file))
+                    {
+                        DeleteAndForget(file);
+                    }
+                }
+
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(ex, "Could not clear upscale cache dir {Dir}", dir);
+            }
+        }
     }
 
     public (long Bytes, int Files) Stats()

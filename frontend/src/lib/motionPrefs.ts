@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { reduceMotion } from './a11yPrefs'
 
 /**
  * The page motion switches under Settings > Appearance: the cross-fade between pages, the cover
@@ -30,7 +31,8 @@ export function syncMotionPace() {
   else delete root.dataset.motion
 }
 
-export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+/** The OS setting or the Reduce motion choice in Settings (lib/a11yPrefs.ts). */
+export const prefersReducedMotion = reduceMotion
 
 export function motionEnabled(pref: MotionPref): boolean {
   const { key, on } = PREFS[pref]

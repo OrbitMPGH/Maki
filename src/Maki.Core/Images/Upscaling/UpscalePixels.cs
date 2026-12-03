@@ -7,12 +7,18 @@ public static class UpscalePixels
     private const int MaxSamples = 1 << 16;
     private const int ColourSpread = 16;
     private const int MaxMeanSpread = 6;
+    private const int TintSpread = 8;
+    private const int TintShare = 500;
+    private const int TintLean = 6;
 
     /// <summary>
     /// True when interleaved 8-bit RGB is grey. Up to 65536 pixels are sampled, one at a jittered
     /// position in each equal run so the samples cannot line up with columns. The page is colour when
     /// more than 1 in 2000 samples has a channel spread (max minus min) over 16, so a small saturated
     /// title still counts, or when the mean spread is over 6, so an even tint such as sepia counts too.
+    /// It is also colour when at least 1 in 500 samples away from black and white has a spread of 8 or
+    /// more and those samples lean the same way, 6 levels or more on average: a webtoon slice whose only
+    /// colour is dark brown hair. JPEG noise on a grey scan has no common direction and averages out.
     /// </summary>
     public static bool IsGreyscale(ReadOnlySpan<byte> rgb)
     {
@@ -27,6 +33,8 @@ public static class UpscalePixels
         var allowed = samples / 2000;
         var colour = 0;
         long spreadSum = 0;
+        var tinted = 0;
+        long leanRed = 0, leanBlue = 0;
         var jitter = 0x9E3779B9u;
         for (var start = 0; start < pixels; start += step)
         {
@@ -41,9 +49,26 @@ public static class UpscalePixels
             {
                 return false;
             }
+
+            if (spread >= TintSpread)
+            {
+                var l = Luma(r, g, b);
+                if (l is >= 16 and <= 240)
+                {
+                    tinted++;
+                    leanRed += r - l;
+                    leanBlue += b - l;
+                }
+            }
         }
 
-        return spreadSum <= (long)samples * MaxMeanSpread;
+        if (spreadSum > (long)samples * MaxMeanSpread)
+        {
+            return false;
+        }
+
+        return tinted < Math.Max(1, samples / TintShare)
+            || Math.Sqrt((double)leanRed * leanRed + (double)leanBlue * leanBlue) < (double)TintLean * tinted;
     }
 
     internal const int SmoothReach = 2;    // taps each side: a 5 x 5 grid

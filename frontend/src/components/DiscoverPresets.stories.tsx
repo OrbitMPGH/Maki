@@ -91,7 +91,7 @@ export const SaveFails: Story = {
 export const DeleteWithUndo: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Saved filters' }))
-    const [remove] = await body(canvasElement).findAllByRole('button', { name: 'Delete saved filter' })
+    const [remove] = await body(canvasElement).findAllByRole('button', { name: /^Delete saved filter/ })
     await userEvent.click(remove)
     await expect(await body(canvasElement).findByText('Deleted saved filter Short and finished.')).toBeVisible()
     await expect(await body(canvasElement).findByRole('button', { name: 'Undo' })).toBeVisible()

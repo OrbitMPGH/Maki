@@ -155,4 +155,42 @@ public class MangaFireDomScriptTests(HeadlessShellFixture shell, ITestOutputHelp
         Assert.Equal("br", await page.EvaluateExpressionAsync<string>("window.picked"));
         Assert.False(await page.EvaluateFunctionAsync<bool>(MangaFireBrowser.ClickMenuItemScript, "Japanese"));
     }
+
+    [Fact]
+    public async Task The_v2_language_toggle_opens_once_and_its_options_get_the_press()
+    {
+        if (Skip()) return;
+
+        await using var page = await shell.PageAsync(
+            "<button aria-label='Chapter type: All types' aria-expanded=false onclick=\"window.clicked = 'type'\">All types</button>" +
+            "<button aria-label='Language: English' aria-expanded=false onclick=\"window.clicked = 'lang'; this.setAttribute('aria-expanded', 'true')\">English</button>" +
+            "<div class=dropdown__menu role=listbox>" +
+            "<button role=option onmousedown=\"window.picked = 'all'\"><span>All languages</span></button>" +
+            "<button role=option onmousedown=\"window.picked = 'latam'\"><img alt=''><span>Spanish (LATAM)</span></button></div>");
+
+        Assert.True(await page.EvaluateFunctionAsync<bool>(MangaFireBrowser.OpenLanguageMenuScript));
+        Assert.Equal("lang", await page.EvaluateExpressionAsync<string>("window.clicked"));
+        await page.EvaluateExpressionAsync("window.clicked = null");
+        Assert.True(await page.EvaluateFunctionAsync<bool>(MangaFireBrowser.OpenLanguageMenuScript));
+        Assert.Null(await page.EvaluateExpressionAsync<string?>("window.clicked ?? null"));
+
+        Assert.True(await page.EvaluateFunctionAsync<bool>(MangaFireBrowser.ClickMenuItemScript, "Spanish (LATAM)"));
+        Assert.Equal("latam", await page.EvaluateExpressionAsync<string>("window.picked"));
+        Assert.True(await page.EvaluateFunctionAsync<bool>(MangaFireBrowser.ClickMenuItemScript, "All languages"));
+        Assert.Equal("all", await page.EvaluateExpressionAsync<string>("window.picked"));
+    }
+
+    [Fact]
+    public async Task The_v2_pagination_is_driven_and_the_similar_titles_pager_is_left_alone()
+    {
+        if (Skip()) return;
+
+        Assert.Equal("next", await ClickPagerAsync(
+            $"<nav class=pagination><button id=one {Click}>1</button><button id=three {Click}>3</button>" +
+            $"<button id=next aria-label='Next page' {Click}>›</button></nav>" +
+            $"<div class=similar__pager><button id=similar aria-label='Next' {Click}>›</button></div>"));
+        Assert.Equal("three", await ClickPagerAsync(
+            $"<div class=similar__pager><button id=similar aria-label='Next' {Click}>›</button></div>" +
+            $"<nav class=pagination><button id=one {Click}>1</button><button id=three {Click}>3</button></nav>"));
+    }
 }
