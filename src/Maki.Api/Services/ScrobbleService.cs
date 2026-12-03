@@ -911,6 +911,11 @@ public class ScrobbleService(
             }
 
             var state = await GetSeriesScrobbleStateAsync(userId, row.SeriesId, tracker.Name, ct);
+            if (state?.Error == RemoteGonePrefix + remoteId)
+            {
+                continue;
+            }
+
             if (state is not null && string.IsNullOrEmpty(state.Error) &&
                 state.Chapter >= (finished ? Math.Max(chapter, 1) : chapter) && state.Volume >= volume &&
                 HeldSettled(state.Status, held))
@@ -933,6 +938,12 @@ public class ScrobbleService(
                 }
 
                 report(false, false, true);
+                if (e is TrackerEntryNotFoundException)
+                {
+                    await MarkRemoteGoneAsync(userId, row, tracker, remoteId, ct);
+                    return;
+                }
+
                 logger.LogWarning("Native update failed for '{Title}' on {Service}: {Error}",
                     row.Title, tracker.Name, e.Message);
                 await RecordFailureAsync(userId, target, tracker, row.Title, e, ct);
@@ -2088,9 +2099,53 @@ public class ScrobbleService(
     /// </summary>
     public const string BackedOffErrorKey = "scrobble.error.backedOff";
 
-    /// <summary>A stored sync error as the reader should see it: the back-off marker becomes a sentence.</summary>
+    /// <summary>
+    /// Prefixes the remote id in a reader-driven sync row's error column when the tracker has no entry
+    /// under it any more. The reader pass skips the pair until the series' id for that tracker changes.
+    /// </summary>
+    private const string RemoteGonePrefix = "remote-gone:";
+
+    public const string RemoteGoneErrorKey = "scrobble.error.remoteGone";
+
+    /// <summary>A stored sync error as the reader should see it: the back-off and gone markers become sentences.</summary>
     public static string? RenderError(string? error, string trackerLabel, ILocalizer localizer) =>
-        error == BackedOffErrorKey ? localizer.Get(BackedOffErrorKey, new { service = trackerLabel }) : error;
+        error == BackedOffErrorKey ? localizer.Get(BackedOffErrorKey, new { service = trackerLabel })
+        : error is not null && error.StartsWith(RemoteGonePrefix, StringComparison.Ordinal)
+            ? localizer.Get(RemoteGoneErrorKey, new { service = trackerLabel, remote = error[RemoteGonePrefix.Length..] })
+        : error;
+
+    /// <summary>
+    /// Records that the tracker no longer has the entry the series names, keeping the last pushed
+    /// progress, so the reader pass stops asking for it until the series is matched to another entry.
+    /// </summary>
+    private async Task MarkRemoteGoneAsync(
+        int userId, NativeProgress row, IScrobbleTracker tracker, string remoteId, CancellationToken ct)
+    {
+        using (var scope = scopeFactory.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var existing = await db.SeriesScrobbleStates.FirstOrDefaultAsync(
+                s => s.UserId == userId && s.SeriesId == row.SeriesId && s.Service == tracker.Name, ct);
+            if (existing is null)
+            {
+                db.SeriesScrobbleStates.Add(existing = new SeriesScrobbleState
+                {
+                    UserId = userId,
+                    SeriesId = row.SeriesId,
+                    Service = tracker.Name,
+                });
+            }
+
+            existing.Error = RemoteGonePrefix + remoteId;
+            existing.SyncedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+
+        logger.LogInformation("{Service} has no entry {RemoteId} for '{Title}'; skipped until the series is matched again",
+            tracker.Name, remoteId, row.Title);
+        await AddKeyedLogAsync(userId, "error", tracker.Name, row.Title, RemoteGoneErrorKey,
+            new { service = tracker.Label, remote = remoteId }, ct);
+    }
 
     /// <summary>
     /// Takes a tracker that is backing off out of the rest of the sync: one log row, its queued writes

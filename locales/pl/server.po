@@ -5895,6 +5895,12 @@ msgstr "Nie udało się dopasować tej serii: {detail}"
 msgid "scrobble.error.backedOff"
 msgstr "{service} ogranicza liczbę zapytań albo je blokuje, więc synchronizacja z nim jest wstrzymana."
 
+#. {service} is the tracker's name. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
+#. English: {service} has no entry {remote} any more. Syncing this series to it stops until the series is matched to another entry.
+#: src/Maki.Api/Services/ScrobbleService.cs
+msgid "scrobble.error.remoteGone"
+msgstr ""
+
 #. {remote} is the tracker's own id for the entry, which has since been deleted or merged there.
 #. English: Entry {remote} is gone from the tracker. The link was cleared and will be matched again next sync.
 #: src/Maki.Api/Services/ScrobbleService.cs

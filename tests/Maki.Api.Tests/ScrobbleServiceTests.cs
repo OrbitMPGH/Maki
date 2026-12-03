@@ -255,6 +255,47 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
+    public async Task NativePassAsync_StopsAskingForAGoneEntryUntilTheSeriesIdChanges()
+    {
+        using var db = new TestDb();
+        var user = db.SeedUser("reader", MakiPermission.None);
+        var series = db.SeedSeries("Merged away", configure: s => s.MangaBakaId = 100);
+        SeedReading(db, user, series, 5);
+
+        var tracker = new FakeScrobbleTracker { Throw = new TrackerEntryNotFoundException("not found (404)") };
+        var service = BuildService(db, new FakeUserSettingsStore(db));
+
+        var first = await service.NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+        var second = await service.NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Equal(1, tracker.Reads);
+        Assert.Equal(1, first.Errors);
+        Assert.Equal(new ScrobbleService.PassCounts(0, 0, 0), second);
+        using (var read = db.NewContext())
+        {
+            var error = read.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == series).Error;
+            Assert.Equal(
+                "scrobble.error.remoteGone(service=MangaBaka, remote=100)",
+                ScrobbleService.RenderError(error, "MangaBaka", new TestLocalizer()));
+            var log = Assert.Single(read.ScrobbleLog.AsNoTracking().Where(l => l.UserId == user));
+            Assert.Equal(ScrobbleService.RemoteGoneErrorKey, log.MessageKey);
+        }
+
+        using (var context = db.NewContext())
+        {
+            context.Series.Single(s => s.Id == series).MangaBakaId = 101;
+            context.SaveChanges();
+        }
+
+        var fixedTracker = new FakeScrobbleTracker();
+        await service.NativePassAsync(user, [fixedTracker], ownsKavita: false, CancellationToken.None);
+
+        Assert.Contains(fixedTracker.Pushes, p => p.RemoteId == "101" && p.Chapter == 5);
+        using var after = db.NewContext();
+        Assert.Null(after.SeriesScrobbleStates.AsNoTracking().Single(x => x.SeriesId == series).Error);
+    }
+
+    [Fact]
     public async Task NativePassAsync_FlushesABatchTrackerWhenItsBatchIsFull()
     {
         using var db = new TestDb();
