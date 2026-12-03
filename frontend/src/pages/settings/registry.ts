@@ -142,7 +142,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'reduce-motion',
     tab: 'preferences',
     within: 'appearance',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Reduce motion`,
     keywords: msg({
       message: `reduce motion, reduced motion, animation, vestibular, motion sickness, still`,
@@ -152,7 +152,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'accessibility',
     tab: 'preferences',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Accessibility`,
     keywords: msg({
       message: `accessibility, a11y, vision, low vision, colour blind, color blind, contrast, text size, font size, larger buttons, dyslexia`,
@@ -163,7 +163,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'text-size',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Text size`,
     keywords: msg({
       message: `text size, font size, zoom, bigger text, larger text, magnify`,
@@ -174,7 +174,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'high-contrast',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`High contrast`,
     keywords: msg({
       message: `high contrast, contrast, increase contrast, low vision, borders`,
@@ -185,7 +185,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'colour-palette',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Colour-blind palette`,
     keywords: msg({
       message: `colour blind, color blind, colour blindness, deuteranopia, protanopia, tritanopia, red green, blue yellow, palette, cvd`,
@@ -196,7 +196,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'larger-controls',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Larger controls`,
     keywords: msg({
       message: `larger controls, bigger buttons, touch targets, tap targets, hit area, motor`,
@@ -207,7 +207,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'underline-links',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Underline links`,
     keywords: msg({
       message: `underline links, links, underline`,
@@ -218,7 +218,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'reduce-transparency',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Reduce transparency`,
     keywords: msg({
       message: `transparency, translucent, opaque, solid, see-through`,
@@ -229,7 +229,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'readable-font',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Readable font`,
     keywords: msg({
       message: `readable font, dyslexia, legible, atkinson hyperlegible, typeface, font`,
@@ -240,7 +240,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'text-spacing',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Wider text spacing`,
     keywords: msg({
       message: `text spacing, letter spacing, word spacing, line height, dyslexia`,
@@ -251,7 +251,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'notification-timing',
     tab: 'preferences',
     within: 'accessibility',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Notification timing`,
     keywords: msg({
       message: `toast, notification timing, how long, stay, dismiss, timeout`,
@@ -351,7 +351,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upscaling-gpu-notifications',
     tab: 'preferences',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Intel GPU found for upscaling`,
     admin: true,
     within: 'notification-prefs',
@@ -419,7 +419,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'adaptive-scrolling',
     tab: 'reading',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Adaptive scrolling`,
     within: 'reader',
     nested: true,
@@ -443,7 +443,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'max-page-width',
     tab: 'reading',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Max page width`,
     within: 'reader',
     nested: true,
@@ -673,7 +673,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upscaling-setup',
     tab: 'library',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Upscaling setup`,
     admin: true,
     within: 'upscaling',
@@ -685,7 +685,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upscaling-device',
     tab: 'library',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Upscaling device`,
     admin: true,
     within: 'upscaling',
@@ -697,7 +697,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upscaling-cpu-engine',
     tab: 'library',
-    since: 'next',
+    since: '0.39.0',
     title: msg`CPU engine for upscaling`,
     admin: true,
     within: 'upscaling',
@@ -720,7 +720,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'watermarks',
     tab: 'library',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Watermarks`,
     admin: true,
     keywords: msg({
@@ -763,7 +763,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     id: 'skip-chapter-zero',
     tab: 'library',
     within: 'monitoring',
-    since: 'next',
+    since: '0.39.0',
     admin: true,
     title: msg`Skip chapter 0`,
     keywords: msg({
@@ -953,7 +953,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   {
     id: 'upgrade-unread-only',
     tab: 'downloads',
-    since: 'next',
+    since: '0.39.0',
     title: msg`Skip read chapters in upgrades`,
     admin: true,
     within: 'upgrades',
@@ -1168,7 +1168,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     tab: 'system',
     title: msg`Logs`,
     admin: true,
-    since: 'next',
+    since: '0.39.0',
     keywords: msg({
       message: `logs, log viewer, log level, debug, errors, warnings, rotation, log files, access log, crowdsec, fail2ban, download logs`,
       comment: `Search terms for the settings command palette, not prose. Translate each term as the word someone would actually type in this language, keep them comma-separated, and add or drop terms freely: the list does not have to match English item for item.`,
