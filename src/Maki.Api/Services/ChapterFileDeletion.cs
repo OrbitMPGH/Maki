@@ -179,8 +179,16 @@ public class ChapterFileDeletion(
             return new Result(0, 0, 0, 0);
         }
 
-        if (series.RootFolder is null)
+        // An unmounted share reads as every file already deleted, which would let go of the rows and
+        // mark the chapters removed while the files are still there.
+        if (series.RootFolder is null || !LibraryPaths.RootListable(series.RootFolder.Path))
         {
+            if (series.RootFolder is not null)
+            {
+                logger.LogWarning("Not deleting {Count} files of '{Title}': root folder {Root} is not reachable",
+                    files.Count, series.Title, series.RootFolder.Path);
+            }
+
             return new Result(0, 0, files.Count, 0);
         }
 
@@ -229,14 +237,24 @@ public class ChapterFileDeletion(
                 continue;
             }
 
+            var onDisk = !claimed.Contains(absolute) &&
+                (File.Exists(absolute) || new FileInfo(absolute).LinkTarget is not null);
             if (claimed.Contains(absolute))
             {
                 logger.LogInformation("Kept {File} on disk: another series' record still points at it", absolute);
                 kept++;
             }
+            else if (!onDisk && !Directory.Exists(Path.GetDirectoryName(absolute)))
+            {
+                // Its folder is gone too, which a share that dropped mid-pass looks like, so the
+                // file may well still exist. A rescan settles a folder that really went.
+                logger.LogWarning("Not letting go of {File}: its folder is not there", absolute);
+                failed++;
+                continue;
+            }
             else if (binReason is { } reason)
             {
-                if (File.Exists(absolute) || new FileInfo(absolute).LinkTarget is not null)
+                if (onDisk)
                 {
                     binning.Add((file, bin.Record(series, series.RootFolder.Path, file.RelativePath, absolute, file,
                         linked[file.Id], reason)));
