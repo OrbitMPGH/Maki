@@ -259,6 +259,41 @@ public class QueueControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Remove_of_an_orphaned_Importing_row_waits_for_an_import_claiming_it_again()
+    {
+        var id = SeedItem(QueueStatus.Importing, distinctId: true);
+        var holding = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var claim = TorrentImportService.UnderImportGateAsync(async () =>
+        {
+            holding.SetResult();
+            await release.Task;
+            TorrentImportService.BeginAutomaticImport(id);
+            return 0;
+        }, CancellationToken.None);
+        await holding.Task;
+
+        try
+        {
+            var remove = Controller().Remove(id, CancellationToken.None);
+            await Task.Delay(200);
+            Assert.False(remove.IsCompleted);
+
+            release.SetResult();
+            await claim;
+
+            Assert.IsType<ConflictObjectResult>(await remove);
+            Assert.Equal(QueueStatus.Importing, StatusOf(id));
+        }
+        finally
+        {
+            release.TrySetResult();
+            await claim;
+            TorrentImportService.EndAutomaticImport(id);
+        }
+    }
+
+    [Fact]
     public async Task Remove_refuses_a_torrent_row_the_poll_is_importing_before_it_reads_Importing()
     {
         var id = SeedItem(QueueStatus.Downloading);

@@ -125,17 +125,17 @@ public sealed partial class PageConversionTests
     /// <summary>Runs <paramref name="act"/> once, when the purge lists the root folders after reading its keep set.</summary>
     private sealed class BeforeSweep(Action act) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
     {
-        private bool _done;
+        public bool Fired { get; private set; }
 
         public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
             System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
             Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (!_done && command.CommandText.Contains("FROM \"RootFolders\"", StringComparison.Ordinal) &&
+            if (!Fired && command.CommandText.Contains("FROM \"RootFolders\"", StringComparison.Ordinal) &&
                 !command.CommandText.Contains("\"Series\"", StringComparison.Ordinal))
             {
-                _done = true;
+                Fired = true;
                 act();
             }
 
@@ -153,31 +153,31 @@ public sealed partial class PageConversionTests
         File.WriteAllBytes(late, [1, 2, 3]);
         File.SetLastWriteTimeUtc(late, DateTime.UtcNow.AddDays(-40));
 
-        var options = new DbContextOptionsBuilder<MakiDbContext>(_world.Db.Options)
-            .AddInterceptors(new BeforeSweep(() =>
+        var sweep = new BeforeSweep(() =>
+        {
+            using var other = _world.Db.NewContext();
+            other.PageConversionHistory.Add(new PageConversionHistory
             {
-                using var other = _world.Db.NewContext();
-                other.PageConversionHistory.Add(new PageConversionHistory
-                {
-                    ChapterFileId = fileId,
-                    SeriesId = _world.SeriesId,
-                    TrashPath = $".maki-trash/{_world.SeriesId}/{name}",
-                    TrashBytes = 3,
-                    Action = Webp.Name(),
-                    BytesBefore = 3,
-                    BytesAfter = 2,
-                    SourceFormat = "jpg",
-                    ResultFormat = "webp",
-                    CreatedAtUtc = DateTime.UtcNow
-                });
-                other.SaveChanges();
-            }))
-            .Options;
+                ChapterFileId = fileId,
+                SeriesId = _world.SeriesId,
+                TrashPath = $".maki-trash/{_world.SeriesId}/{name}",
+                TrashBytes = 3,
+                Action = Webp.Name(),
+                BytesBefore = 3,
+                BytesAfter = 2,
+                SourceFormat = "jpg",
+                ResultFormat = "webp",
+                CreatedAtUtc = DateTime.UtcNow
+            });
+            other.SaveChanges();
+        });
+        var options = new DbContextOptionsBuilder<MakiDbContext>(_world.Db.Options).AddInterceptors(sweep).Options;
         using (var db = new MakiDbContext(options))
         {
             await new UpgradeTrashService(db, _world.Settings, NullLogger<UpgradeTrashService>.Instance).PurgeAsync(CancellationToken.None);
         }
 
+        Assert.True(sweep.Fired);
         Assert.True(File.Exists(late));
     }
 
