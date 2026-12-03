@@ -28,9 +28,6 @@ export default function AddSeriesPage() {
     <>
       <PageHeader
         title={canAdd ? t`Add series` : t`Request series`}
-        description={
-          canAdd ? undefined : t`Ask an admin for a series or a chapter range.`
-        }
       />
 
       {/* No `idle` node, so an empty box browses the catalogue by popularity rather than showing an

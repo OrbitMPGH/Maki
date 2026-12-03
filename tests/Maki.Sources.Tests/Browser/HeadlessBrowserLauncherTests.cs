@@ -101,6 +101,100 @@ public class HeadlessBrowserLauncherTests : IDisposable
         Assert.Equal(1, _drops);
     }
 
+    private sealed class Owner(string name) : IIdleBrowser
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public readonly List<TimeSpan> Asked = [];
+        public bool Closed;
+        public Func<Task>? OnClose;
+
+        public string BrowserName => name;
+
+        public bool IsRunning { get; set; }
+
+        public async Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor)
+        {
+            Asked.Add(idleFor);
+            if (!await Gate.WaitAsync(0))
+            {
+                return false;
+            }
+
+            try
+            {
+                Closed = IsRunning;
+                IsRunning = false;
+                if (Closed && OnClose is not null)
+                {
+                    await OnClose();
+                }
+
+                return Closed;
+            }
+            finally
+            {
+                Gate.Release();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_launch_closes_another_owners_idle_browser_but_never_one_mid_scrape()
+    {
+        var launcher = Launcher(_ => Task.FromResult(Browser()));
+        var idle = new Owner("idle");
+        var busy = new Owner("busy");
+        var launching = new Owner("launching");
+        await launcher.LaunchAsync(owner: idle);
+        await launcher.LaunchAsync(owner: busy);
+        idle.IsRunning = busy.IsRunning = true;
+        idle.Asked.Clear();
+        busy.Asked.Clear();
+
+        await busy.Gate.WaitAsync();
+        await launcher.LaunchAsync(owner: launching);
+        busy.Gate.Release();
+
+        Assert.True(idle.Closed);
+        Assert.Equal([HeadlessBrowserLauncher.DefaultReleaseOthersIdleFor], idle.Asked);
+        Assert.False(busy.Closed);
+        Assert.True(busy.IsRunning);
+        Assert.Empty(launching.Asked);
+    }
+
+    [Fact]
+    public async Task Closing_the_other_idle_browser_keeps_the_shell_in_the_page_cache_for_the_launch()
+    {
+        var launcher = Launcher(_ => Task.FromResult(Browser()));
+        var idle = new Owner("idle");
+        var browser = await launcher.LaunchAsync(owner: idle);
+        idle.IsRunning = true;
+        idle.OnClose = () => launcher.CloseAsync(browser);
+
+        await launcher.LaunchAsync(owner: new Owner("launching"));
+
+        Assert.True(idle.Closed);
+        Assert.Equal(1, launcher.Running);
+        Assert.Equal(0, _drops);
+    }
+
+    [Fact]
+    public async Task With_idle_closing_off_a_launch_leaves_the_other_browser_alone()
+    {
+        var launcher = new HeadlessBrowserLauncher(_installer, _ => Task.FromResult(Browser()), () => { }, TimeSpan.FromSeconds(5))
+        {
+            ReleaseOthersIdleFor = null
+        };
+        var other = new Owner("other");
+        await launcher.LaunchAsync(owner: other);
+        other.IsRunning = true;
+
+        await launcher.LaunchAsync(owner: new Owner("launching"));
+
+        Assert.Empty(other.Asked);
+        Assert.True(other.IsRunning);
+    }
+
     [Fact]
     public async Task A_failed_launch_is_counted_out()
     {

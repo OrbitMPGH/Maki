@@ -200,7 +200,7 @@ export const SummarySetupNotRun: Story = {
 export const AdvancedModal: Story = {
   play: async ({ canvas, userEvent }) => {
     const advanced = await openAdvanced(canvas, userEvent)
-    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads' })).toHaveValue('2'))
+    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads per page' })).toHaveValue('2'))
     await waitFor(() => expect(advanced.getByLabelText(/^CPU engine/)).toHaveValue('Automatic'))
     await expect(advanced.getByRole('switch', { name: /JPEG XL for colour pages/ })).toBeChecked()
     await expect(advanced.getByRole('button', { name: 'Run setup again' })).toBeVisible()
@@ -394,7 +394,7 @@ export const WithoutOpenVino: Story = {
   parameters: withStatus(upscalingNoOpenVino),
   play: async ({ canvas, userEvent }) => {
     const advanced = await openAdvanced(canvas, userEvent)
-    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads' })).toHaveValue('2'))
+    await waitFor(() => expect(advanced.getByRole('textbox', { name: 'Threads per page' })).toHaveValue('2'))
     await expect(advanced.queryByLabelText(/^CPU engine/)).toBeNull()
     await expect(advanced.queryByLabelText(/^Runs on/)).toBeNull()
   },

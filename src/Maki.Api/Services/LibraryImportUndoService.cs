@@ -415,6 +415,7 @@ public class LibraryImportUndoService(
         ImportBatchFolder row, ImportOperations operations, string rootPath, string sourceDir, List<string> warnings)
     {
         var complete = true;
+        var linkFallback = operations.Gathered.Count > 0 && UpgradeTrash.HardlinksHoldUpCached(rootPath, logger);
         foreach (var file in operations.Gathered.ToList())
         {
             var from = LibraryPaths.ResolveNoLinks(rootPath, Path.Combine(row.OriginalFolderName, file));
@@ -426,7 +427,7 @@ public class LibraryImportUndoService(
             }
 
             if (from is null || to is null || !File.Exists(from) ||
-                SameVolumeMove.Move(from, to).Result != MoveResult.Moved)
+                SameVolumeMove.Move(from, to, linkFallback).Result != MoveResult.Moved)
             {
                 warnings.Add(localizer.Get("error.libraryImport.undoFileNotMoved",
                     new { name = file, folder = row.OriginalFolderName }));

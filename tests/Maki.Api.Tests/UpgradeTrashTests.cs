@@ -72,6 +72,47 @@ public class UpgradeTrashTests : IDisposable
     }
 
     [Fact]
+    public async Task An_expired_row_does_not_purge_a_file_a_newer_row_names_by_the_same_path()
+    {
+        var old = SeedTrash("1-shared.cbz", ageDays: 60);
+        var path = Path.Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-shared.cbz");
+        int fresh;
+        using (var db = _world.Db.NewContext())
+        {
+            var template = db.UpgradeHistory.Single(h => h.Id == old);
+            var row = new UpgradeHistory
+            {
+                SeriesId = template.SeriesId, ChapterId = template.ChapterId, ChapterFileId = template.ChapterFileId,
+                TrashPath = template.TrashPath, TrashBytes = 10, CreatedAtUtc = DateTime.UtcNow
+            };
+            db.UpgradeHistory.Add(row);
+            db.SaveChanges();
+            fresh = row.Id;
+        }
+
+        await HousekeepAsync();
+
+        Assert.True(File.Exists(path));
+        using var check = _world.Db.NewContext();
+        Assert.Null(check.UpgradeHistory.Single(h => h.Id == old).TrashPath);
+        Assert.NotNull(check.UpgradeHistory.Single(h => h.Id == fresh).TrashPath);
+    }
+
+    [Fact]
+    public async Task An_expired_row_does_not_purge_a_path_a_swap_holds()
+    {
+        SeedTrash("1-held.cbz", ageDays: 60);
+        var path = Path.Combine(_world.Library, ".maki-trash", _world.SeriesId.ToString(), "1-held.cbz");
+
+        using (UpgradeTrash.KeepWhileSwapping(path))
+        {
+            await HousekeepAsync();
+        }
+
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
     public async Task Housekeeping_sweeps_stale_partial_packages_from_the_library_tmp_folder()
     {
         var tmp = Path.Combine(_world.Library, ".maki", "tmp");

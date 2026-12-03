@@ -342,8 +342,7 @@ export function UpscalingSection() {
               </div>
             )}
             <SettingsNumberInput
-              label={t`Threads`}
-              description={t`CPU threads used for one page.`}
+              label={t`Threads per page`}
               min={1}
               max={current.maxThreads ?? saved?.maxThreads}
               value={current.threads}

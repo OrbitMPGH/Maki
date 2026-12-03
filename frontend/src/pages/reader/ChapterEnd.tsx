@@ -245,9 +245,6 @@ export default function ChapterEnd({
 
         {hasNext ? (
           <div className="reader-end-next">
-            <span className="reader-end-eyebrow">
-              <Trans>Up next</Trans>
-            </span>
             <span className="reader-end-next-label">{nextChapterLabel}</span>
             {gap && (
               <span className="reader-end-note">

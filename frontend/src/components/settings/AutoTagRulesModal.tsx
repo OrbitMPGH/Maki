@@ -93,7 +93,6 @@ function RuleList({ onAdd, onEdit }: { onAdd: () => void; onEdit: (rule: AutoTag
         <EmptyState
           compact
           title={t`No rules yet`}
-          description={t`For example, tag every manhwa from an import list.`}
         />
       ) : (
         (rules ?? []).map((rule) => {

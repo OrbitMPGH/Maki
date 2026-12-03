@@ -323,13 +323,11 @@ export function KeyboardShortcutsSection() {
                 />
               )}
             </SettingsGroupTitle>
-            <Text size="sm" c="var(--ink-3)">
-              {customised.length > 0 && customised.length <= 3 ? (
-                formatList(customised.map((action) => i18n._(action.label)))
-              ) : (
-                <Trans>The reader's keys and the search shortcut.</Trans>
-              )}
-            </Text>
+            {customised.length > 0 && customised.length <= 3 && (
+              <Text size="sm" c="var(--ink-3)">
+                {formatList(customised.map((action) => i18n._(action.label)))}
+              </Text>
+            )}
           </Stack>
           <Button
             variant="default"

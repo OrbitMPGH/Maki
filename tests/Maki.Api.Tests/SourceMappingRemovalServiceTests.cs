@@ -1,5 +1,6 @@
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -14,9 +15,10 @@ public class SourceMappingRemovalServiceTests : IDisposable
     private SourceMappingRemovalService BuildService(
         SourceAvailability? availability = null,
         DownloadQueueService? queue = null,
-        DownloadBatchNotifier? batches = null)
+        DownloadBatchNotifier? batches = null,
+        MakiDbContext? context = null)
     {
-        var context = _db.NewContext();
+        context ??= _db.NewContext();
         var archives = new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance);
         return new(
             context,
@@ -264,6 +266,118 @@ public class SourceMappingRemovalServiceTests : IDisposable
         using var check = _db.NewContext();
         Assert.Empty(check.DownloadQueue.Where(q => q.Id == queueItemId));
         Assert.Single(check.Chapters.Where(c => c.SeriesId == seriesId));
+    }
+
+    [Fact]
+    public async Task A_row_a_worker_claimed_during_the_sweep_is_cancelled_instead_of_deleted()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("wrong"), Mapping("good")]);
+        int wrongId;
+        int queueItemId;
+        using (var db = _db.NewContext())
+        {
+            var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
+            wrongId = mappings.Single(m => m.SourceName == "wrong").Id;
+            var good = mappings.Single(m => m.SourceName == "good");
+            good.ChapterSnapshotAt = DateTime.UtcNow;
+            var chapter = new Chapter { SeriesId = seriesId, Number = 1, Language = "en" };
+            db.Chapters.Add(chapter);
+            db.SaveChanges();
+            db.ChapterSourceLinks.Add(Link(chapter.Id, good.Id, "good-1"));
+            var item = new DownloadQueueItem
+            {
+                SeriesId = seriesId, ChapterId = chapter.Id, SourceMappingId = wrongId, Status = QueueStatus.Queued,
+                QueuedAt = DateTime.UtcNow
+            };
+            db.DownloadQueue.Add(item);
+            db.SaveChanges();
+            queueItemId = item.Id;
+        }
+
+        var queue = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+        using var batches = new DownloadBatchNotifier(
+            null!, null!, new TestLocalizer(), new TestUserLocaleResolver(), TimeProvider.System,
+            NullLogger<DownloadBatchNotifier>.Instance);
+        var claim = BeforeQueueCommand.ClaimBeforeDelete(queueItemId);
+        using var context = new MakiDbContext(
+            new DbContextOptionsBuilder<MakiDbContext>(_db.Options).AddInterceptors(claim).Options);
+
+        var result = await BuildService(queue: queue, batches: batches, context: context)
+            .RemoveAsync(wrongId, deleteFiles: false);
+
+        Assert.NotNull(result);
+        Assert.True(claim.Fired);
+        using var check = _db.NewContext();
+        var row = check.DownloadQueue.Single(q => q.Id == queueItemId);
+        Assert.Equal(QueueStatus.Cancelled, row.Status);
+        Assert.Null(row.SourceMappingId);
+        Assert.Empty(check.SourceMappings.Where(m => m.Id == wrongId));
+    }
+
+    [Fact]
+    public async Task A_worker_on_its_own_connection_cannot_claim_a_row_between_the_sweep_and_the_commit()
+    {
+        using var fileDb = new TestDb(Path.Combine(Path.GetTempPath(), $"maki-mapping-{Guid.NewGuid():N}.db"));
+        var seriesId = fileDb.SeedSeries(mappings: [Mapping("wrong"), Mapping("good")]);
+        int wrongId;
+        int queueItemId;
+        using (var db = fileDb.NewContext())
+        {
+            var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
+            wrongId = mappings.Single(m => m.SourceName == "wrong").Id;
+            mappings.Single(m => m.SourceName == "good").ChapterSnapshotAt = DateTime.UtcNow;
+            var item = new DownloadQueueItem
+            {
+                SeriesId = seriesId, SourceMappingId = wrongId, Status = QueueStatus.Queued, QueuedAt = DateTime.UtcNow
+            };
+            db.DownloadQueue.Add(item);
+            db.SaveChanges();
+            queueItemId = item.Id;
+        }
+
+        // ClaimNextAsync's write, from a worker's own connection, just before the sweep deletes the row.
+        var claim = $"UPDATE \"DownloadQueue\" SET \"Status\" = {(int)QueueStatus.FetchingPages} " +
+                    $"WHERE \"Id\" = {queueItemId} AND \"Status\" = {(int)QueueStatus.Queued}";
+        int? claimError = null;
+        var worker = new BeforeQueueCommand(
+            text => text.TrimStart().StartsWith("DELETE FROM \"DownloadQueue\"", StringComparison.Ordinal),
+            "SELECT 1",
+            () =>
+            {
+                using var other = fileDb.OpenOtherConnection();
+                using var command = other.CreateCommand();
+                command.CommandText = claim;
+                command.CommandTimeout = 1;
+                try
+                {
+                    command.ExecuteNonQuery();
+                }
+                catch (Microsoft.Data.Sqlite.SqliteException ex)
+                {
+                    claimError = ex.SqliteErrorCode;
+                }
+            });
+        var queue = new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance);
+        using var batches = new DownloadBatchNotifier(
+            null!, null!, new TestLocalizer(), new TestUserLocaleResolver(), TimeProvider.System,
+            NullLogger<DownloadBatchNotifier>.Instance);
+        using var context = new MakiDbContext(
+            new DbContextOptionsBuilder<MakiDbContext>(fileDb.Options).AddInterceptors(worker).Options);
+
+        Assert.NotNull(await BuildService(queue: queue, batches: batches, context: context).RemoveAsync(wrongId, deleteFiles: false));
+
+        Assert.True(worker.Fired);
+        Assert.Equal(5, claimError); // SQLITE_BUSY: the sweep holds the write lock.
+        using (var other = fileDb.OpenOtherConnection())
+        using (var command = other.CreateCommand())
+        {
+            // After the commit the claim finds nothing to take.
+            command.CommandText = claim;
+            Assert.Equal(0, command.ExecuteNonQuery());
+        }
+
+        using var check = fileDb.NewContext();
+        Assert.Empty(check.DownloadQueue.Where(q => q.Id == queueItemId));
     }
 
     [Fact]

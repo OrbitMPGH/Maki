@@ -607,7 +607,7 @@ export function ShortlistTab() {
     <Stack gap="lg">
       <Text c="var(--ink-3)" size="sm">
         <Trans>
-          Titles you want to come back to. Nothing here is downloaded or counted in your taste until you add it.
+          Nothing here is downloaded or counted in your taste until you add it.
         </Trans>
       </Text>
 

@@ -26,7 +26,8 @@ import {
   useCatalogueFilters,
   useLiveApply,
 } from '../components/CatalogueFilters'
-import { NextPageSkeleton, PosterSkeletons, Results } from '../components/CatalogueBrowser'
+import { Results } from '../components/CatalogueBrowser'
+import { NextPageSkeleton, PosterSkeletons } from '../components/PosterSkeletons'
 import type { ShortlistSource } from '../api/shortlist'
 import { CREDIT_ROLE_LABELS } from '../components/CreditPicker'
 import { PresetMenu } from '../components/DiscoverPresets'
@@ -316,10 +317,10 @@ export default function CreatorPage() {
 
       {data && items.length === 0 && (
         <EmptyState
-          title={t`Nothing to show`}
+          title={appliedCount > 0 ? t`No matches` : t`Nothing to show`}
           description={
             appliedCount > 0
-              ? t`None of their titles match these filters.`
+              ? undefined
               : t`Nothing of theirs is in the searchable part of the catalogue.`
           }
         />

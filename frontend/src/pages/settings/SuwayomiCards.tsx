@@ -87,7 +87,6 @@ export function SuwayomiCard() {
           />
           <Input.Wrapper
             label={t`Sign-in`}
-            description={t`Match Suwayomi's own auth mode setting.`}
             style={{ flex: '1 1 340px' }}
           >
             <SegmentedControl

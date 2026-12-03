@@ -24,7 +24,7 @@ public static class ChapterFileMeasurer
     /// How much of each page is read. Every format's dimensions sit in its first few KB; the rest
     /// is headroom for EXIF and ICC blocks ahead of a JPEG frame header.
     /// </summary>
-    internal const int HeaderBytes = 256 * 1024;
+    public const int HeaderBytes = 256 * 1024;
 
     private static readonly ChapterFileMeasurement Unreadable = new(0, null, null, "unknown");
 
@@ -157,9 +157,11 @@ public static class ChapterFileMeasurer
     /// count, sampled or not. A .pdf reports its page count only; dimensions are never rendered
     /// here, that is what the reader is for. Any other extension reports an empty, unknown
     /// measurement rather than throwing. Only the first <see cref="HeaderBytes"/> of each page are
-    /// read, so measuring every page of a large archive stays cheap.
+    /// read, so measuring every page of a large archive stays cheap. A caller measuring many files
+    /// passes one <paramref name="headerBuffer"/> of at least <see cref="HeaderBytes"/> for all of them.
     /// </summary>
-    public static ChapterFileMeasurement MeasureArchive(string path, int sampleSize, CancellationToken ct)
+    public static ChapterFileMeasurement MeasureArchive(string path, int sampleSize, CancellationToken ct,
+        byte[]? headerBuffer = null)
     {
         if (ComicFile.IsPdf(path))
         {
@@ -194,7 +196,7 @@ public static class ChapterFileMeasurer
             var pageNames = CbzReader.PageNames(archive);
             var tally = new Tally();
             // One buffer for every page, so a full pass over a large chapter holds 256 KB, not the chapter.
-            var buffer = new byte[HeaderBytes];
+            var buffer = headerBuffer is { Length: >= HeaderBytes } ? headerBuffer : new byte[HeaderBytes];
             foreach (var name in Sample(pageNames, sampleSize))
             {
                 ct.ThrowIfCancellationRequested();
@@ -203,7 +205,7 @@ public static class ChapterFileMeasurer
                 {
                     using var entry = CbzReader.OpenEntry(archive, name);
                     if (entry is null) continue;
-                    length = entry.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+                    length = entry.ReadAtLeast(buffer.AsSpan(0, HeaderBytes), HeaderBytes, throwOnEndOfStream: false);
                 }
                 catch (InvalidDataException)
                 {
@@ -264,17 +266,41 @@ public static class ChapterFileMeasurer
                 continue;
             }
 
-            byte[]? bytes;
-            using (var stream = CbzReader.ReadEntry(archive, pageNames[index]))
-            {
-                bytes = stream?.ToArray();
-            }
-
-            if (bytes is not null)
+            if (ReadPage(archive, entry, pageNames[index]) is { } bytes)
             {
                 yield return bytes;
             }
         }
+    }
+
+    /// <summary>
+    /// The entry in one array of its declared length, read straight from the inflater. The declared
+    /// length is untrusted, so an entry that inflates to more or less than it says is read again the
+    /// bounded way (<see cref="CbzReader.ReadEntry"/>), which gives what the check always read.
+    /// Null for a corrupt entry.
+    /// </summary>
+    internal static byte[]? ReadPage(ZipArchive archive, ZipArchiveEntry entry, string name)
+    {
+        if (entry.Length is > 0 and <= UpscaleDetector.MaxPageBytes)
+        {
+            var exact = new byte[entry.Length];
+            try
+            {
+                using var stream = entry.Open();
+                if (stream.ReadAtLeast(exact, exact.Length, throwOnEndOfStream: false) == exact.Length &&
+                    stream.ReadByte() < 0)
+                {
+                    return exact;
+                }
+            }
+            catch (InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        using var bounded = CbzReader.ReadEntry(archive, name);
+        return bounded?.ToArray();
     }
 
     /// <summary>Every page name when there are fewer than <paramref name="sampleSize"/> or it is not positive.</summary>

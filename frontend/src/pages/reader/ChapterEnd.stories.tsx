@@ -59,7 +59,6 @@ export const NextChapterAvailable: Story = {
     // Focus lands on the heading so the page turn that opened this screen cannot press a button.
     await waitFor(() => expect(canvas.getByRole('heading', { name: 'Chapter 132' })).toHaveFocus())
     await expect(await canvas.findByText('132 of 142 read')).toBeVisible()
-    await expect(await canvas.findByText('Up next')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: /Read Chapter 133/ }))
     await expect(args.onNext).toHaveBeenCalledOnce()
     await userEvent.click(await canvas.findByRole('button', { name: 'Stay here' }))
@@ -298,7 +297,6 @@ export const NextChapterFinishesDownloading: Story = {
     ],
   },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(await canvas.findByText('Up next')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: /Read Chapter 143/ }))
     await expect(args.onNext).toHaveBeenCalledWith(1143)
   },

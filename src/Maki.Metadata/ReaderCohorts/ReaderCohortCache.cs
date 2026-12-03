@@ -1,4 +1,5 @@
 using Maki.Core;
+using Maki.Core.Io;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -13,7 +14,8 @@ namespace Maki.Metadata.ReaderCohorts;
 /// Deliberately shaped like <see cref="CoRead.CoReadCache"/> rather than like the behavioural
 /// vectors, which live inside <c>VectorIndexCache</c> and so make installing them invalidate the
 /// whole vector index. Nothing here is scanned per catalogue row, so this file can be swapped under
-/// a running process at a cost of one reload.
+/// a running process at a cost of one reload. Like the co-read graph it keeps a memory-mapped
+/// snapshot between idle unloads.
 /// </para>
 ///
 /// <para>
@@ -36,11 +38,25 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     /// <summary>How long since anything last read it. Meaningless while unloaded.</summary>
     public TimeSpan IdleFor => _idle.Idle;
 
+    /// <summary>
+    /// The loaded index's columns, kept between unloads (<see cref="SnapshotFile"/>). Keyed by the
+    /// artifact's write time and length, since the artifact is only ever replaced whole.
+    /// </summary>
+    internal string SnapshotPath => Path.ChangeExtension(options.DatabasePath, ".cohorts");
+
+    private const ulong SnapshotMagic = 0x315452484F434B4D; // "MKCOHRT1"
+
+    /// <summary>Test hook: the latest background snapshot write.</summary>
+    internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
+
+    private volatile TaskCompletionSource? _published;
+
     /// <summary>Drops the loaded index so the next request reloads it. Cheap; safe any time.</summary>
     public void Invalidate()
     {
         _index = null;
         _failed.Clear();
+        SnapshotFile.TryDelete(SnapshotPath);
         logger.LogDebug("Reader cohorts invalidated");
     }
 
@@ -57,6 +73,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         {
             await _loads.DrainAsync();
             _index = null;
+            SnapshotFile.TryDelete(SnapshotPath);
             SqliteConnection.ClearAllPools();
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
@@ -138,6 +155,7 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
                 {
                     var loaded = Load(CancellationToken.None);
                     _index = loaded;
+                    _published?.TrySetResult();
                     _idle.Touch();
                     if (loaded is null)
                     {
@@ -170,7 +188,53 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     private ReaderCohortIndex? Load(CancellationToken ct)
     {
         var started = DateTime.UtcNow;
+        var file = new FileInfo(options.DatabasePath);
+        var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
+        try
+        {
+            if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom) is { } saved)
+            {
+                logger.LogInformation(
+                    "Loaded reader cohorts from their snapshot: {Cohorts} cohorts, {Series} series, {Rows} cohort rows in {Elapsed:F0}ms",
+                    saved.CohortCount, saved.Count, saved.EntryCount, (DateTime.UtcNow - started).TotalMilliseconds);
+                return saved;
+            }
+        }
+        catch (Exception ex)
+        {
+            // A damaged or half-written file only costs this load its shortcut.
+            logger.LogInformation(ex, "Ignoring an unreadable reader cohort snapshot; reloading");
+        }
 
+        var loaded = LoadFromDatabase(ct, started);
+        if (loaded is not null)
+        {
+            // Then trade the copy just built on the heap for one reading the snapshot in place.
+            var published = _published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            SnapshotSavedForTest = Task.Run(async () =>
+            {
+                try
+                {
+                    SnapshotFile.Save(SnapshotPath, SnapshotMagic, key, loaded.WriteTo);
+                    // The caller publishes `loaded` after this task starts; the swap needs it in place.
+                    await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom) is { IsMapped: true } mapped)
+                    {
+                        Interlocked.CompareExchange(ref _index, mapped, loaded);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogInformation(ex, "Could not save the reader cohort snapshot");
+                }
+            });
+        }
+
+        return loaded;
+    }
+
+    private ReaderCohortIndex? LoadFromDatabase(CancellationToken ct, DateTime started)
+    {
         try
         {
             using var conn = new SqliteConnection(
@@ -207,6 +271,11 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             // the feature existed.
             logger.LogWarning(ex, "Could not read reader cohorts at {Path}", options.DatabasePath);
             return null;
+        }
+        finally
+        {
+            // Every row was read; the snapshot serves reloads until the artifact is replaced.
+            PageCache.DropAfterScan(options.DatabasePath);
         }
     }
 

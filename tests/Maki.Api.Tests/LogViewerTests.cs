@@ -112,6 +112,91 @@ public class LogViewerTests : IDisposable
         Assert.Equal(2, buffer.After(latest - 2).Entries.Count);
     }
 
+    private static LogEvent Failure(string text, int traceChars)
+    {
+        var template = new MessageTemplateParser().Parse(text);
+        return new LogEvent(DateTimeOffset.Now, LogEventLevel.Error, new BigTraceException(traceChars), template,
+            [new LogEventProperty("Component", new ScalarValue("Test"))]);
+    }
+
+    private sealed class BigTraceException(int chars) : Exception("boom")
+    {
+        public override string ToString() => new('x', chars);
+    }
+
+    [Fact]
+    public void Buffer_drops_the_oldest_stack_traces_first_once_over_its_budget()
+    {
+        var buffer = new LogBuffer(textBudget: 25_000);
+        for (var i = 0; i < 5; i++)
+        {
+            buffer.Emit(Failure($"failure {i}", 10_000));
+        }
+
+        var (all, _) = buffer.After(0);
+        Assert.Equal(["failure 0", "failure 1", "failure 2", "failure 3", "failure 4"], all.Select(e => e.Message));
+        Assert.Equal([false, false, false, true, true], all.Select(e => e.Exception is not null));
+        Assert.Equal(20_000, buffer.ExceptionChars);
+    }
+
+    [Fact]
+    public void Buffer_still_cuts_each_stack_trace_and_counts_what_the_ring_lets_go()
+    {
+        var buffer = new LogBuffer();
+        buffer.Emit(Failure("huge", 50_000));
+        Assert.Equal(16_000, buffer.After(0).Entries[0].Exception!.Length);
+        Assert.Equal(LogBuffer.CutMarker, buffer.After(0).Entries[0].Exception![^1]);
+
+        for (var i = 0; i < LogBuffer.Capacity; i++)
+        {
+            buffer.Emit(Event($"line {i}"));
+        }
+
+        Assert.Equal(0, buffer.ExceptionChars);
+    }
+
+    [Fact]
+    public void Buffer_cuts_an_oversized_message_and_counts_it_toward_the_budget()
+    {
+        var buffer = new LogBuffer();
+        buffer.Emit(Event(new string('m', 50_000)));
+
+        var message = Assert.Single(buffer.After(0).Entries).Message;
+        Assert.Equal(LogBuffer.MaxMessageChars, message.Length);
+        Assert.Equal(LogBuffer.CutMarker, message[^1]);
+        Assert.Equal(new string('m', LogBuffer.MaxMessageChars - 1), message[..^1]);
+        Assert.Equal(LogBuffer.MaxMessageChars, buffer.TextChars);
+    }
+
+    [Fact]
+    public void Polling_across_an_eviction_by_the_budget_never_repeats_or_goes_back()
+    {
+        var buffer = new LogBuffer(textBudget: 20_000);
+        var controller = Controller(buffer);
+        buffer.Emit(Event("first"));
+        var cursor = Page(controller.Live());
+        Assert.Equal(["first"], cursor.Entries.Select(e => e.Message));
+
+        var seen = new List<string>();
+        for (var round = 0; round < 4; round++)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                buffer.Emit(Event($"big {round}.{i} " + new string('m', 3_000)));
+            }
+
+            var page = Page(controller.Live(after: cursor.LatestId, runId: cursor.RunId));
+            Assert.True(page.LatestId > cursor.LatestId);
+            Assert.All(page.Entries, e => Assert.True(e.Id > cursor.LatestId));
+            seen.AddRange(page.Entries.Select(e => e.Message[..e.Message.IndexOf(' ', 4)]));
+            cursor = page;
+        }
+
+        Assert.True(buffer.TextChars <= 20_000);
+        Assert.True(buffer.After(0).Entries.Count < 13);
+        Assert.Equal(Enumerable.Range(0, 4).SelectMany(r => Enumerable.Range(0, 3).Select(i => $"big {r}.{i}")), seen);
+    }
+
     private LogsController Controller(LogBuffer buffer)
     {
         var paths = new AppPaths(dir);

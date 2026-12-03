@@ -101,8 +101,7 @@ public class ReaderCohortRailService(
             "discover.rail.readerCohorts",
             RailFeed,
             Genre: null,
-            Items: items,
-            Subtitle: "discover.rail.readerCohortsSubtitle")
+            Items: items)
         {
             Groups = GroupsOf(draw, items, owned),
         };

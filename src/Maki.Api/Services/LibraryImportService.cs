@@ -898,7 +898,8 @@ public class LibraryImportService(
         ImportResult result;
         try
         {
-            GatherLooseFiles(rootFolder.Path, sourceDir, loose, gathered);
+            GatherLooseFiles(rootFolder.Path, sourceDir, loose, gathered,
+                UpgradeTrash.HardlinksHoldUpCached(rootFolder.Path, logger));
             result = await ImportFolderAsync(rootFolder, sourceDir, item, updateComicInfo, operationId, gathered, ct);
         }
         catch
@@ -1328,15 +1329,16 @@ public class LibraryImportService(
     /// rename within one folder never copies, so this is <see cref="SameVolumeMove"/> and refuses
     /// rather than replacing anything.
     /// </summary>
-    internal static void GatherLooseFiles(string rootPath, string dir, IReadOnlyList<string> files, List<string> gathered)
+    internal static void GatherLooseFiles(
+        string rootPath, string dir, IReadOnlyList<string> files, List<string> gathered, bool allowLinkFallback = true)
     {
         Directory.CreateDirectory(dir);
         foreach (var file in files)
         {
             var from = Path.Combine(rootPath, file);
             var to = Path.Combine(dir, file);
-            var outcome = SameVolumeMove.Move(from, to);
-            if (outcome.Result != MoveResult.Moved && !SameVolumeMove.Landed(from, to))
+            var outcome = SameVolumeMove.Move(from, to, allowLinkFallback);
+            if (!SameVolumeMove.Done(outcome, from, to))
             {
                 throw new IOException($"Could not move {file} into {Path.GetFileName(dir)}", outcome.Error);
             }
@@ -1351,9 +1353,10 @@ public class LibraryImportService(
     /// </summary>
     internal void UngatherLooseFiles(string rootPath, string dir, List<string> gathered)
     {
+        var linkFallback = gathered.Count > 0 && UpgradeTrash.HardlinksHoldUpCached(rootPath, logger);
         foreach (var file in gathered.ToList())
         {
-            var outcome = SameVolumeMove.Move(Path.Combine(dir, file), Path.Combine(rootPath, file));
+            var outcome = SameVolumeMove.Move(Path.Combine(dir, file), Path.Combine(rootPath, file), linkFallback);
             if (outcome.Result == MoveResult.Moved)
             {
                 gathered.Remove(file);

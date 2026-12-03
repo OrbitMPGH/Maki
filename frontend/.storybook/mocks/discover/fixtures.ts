@@ -204,7 +204,6 @@ export const cohortRail: DiscoverRail = rail(
   READER_COHORT_FEED,
   cohortItems,
   {
-    subtitle: 'Finished by readers whose libraries overlap yours',
     groups: [
       {
         key: 3,

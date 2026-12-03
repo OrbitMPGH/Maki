@@ -26,17 +26,38 @@ const PARENTS: Record<Page, Page> = { main: 'main', breakdown: 'main', categorie
 function useBreakdownDraft(seriesId: number, initial: Record<string, number> | null | undefined) {
   const save = useSetRatingBreakdown()
   const [scores, setScores] = useState<Record<string, number>>(initial ?? {})
+  const confirmed = useRef<Record<string, number>>(initial ?? {})
   const pending = useRef<Record<string, number> | null>(null)
+  const latest = useRef<Promise<boolean>>(Promise.resolve(true))
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { mutateAsync } = save
 
-  /** Saves what is waiting now; resolves once it is stored (or failed), so a rating can follow it. */
-  const flush = useCallback(async () => {
+  /**
+   * Saves what is waiting now. Resolves once the latest save is done, to whether it stored, so a
+   * rating follows saved scores only. A failed latest save puts the stored scores back on screen.
+   */
+  const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current)
     timer.current = null
-    const scores = pending.current
+    const next = pending.current
     pending.current = null
-    if (scores) await mutateAsync({ seriesId, scores }).catch(() => undefined)
+    if (next) {
+      const run: Promise<boolean> = mutateAsync({ seriesId, scores: next }).then(
+        ({ ratingBreakdown }) => {
+          confirmed.current = ratingBreakdown ?? {}
+          return true
+        },
+        () => {
+          if (latest.current === run && pending.current == null) {
+            setScores(confirmed.current)
+            latest.current = Promise.resolve(true)
+          }
+          return false
+        },
+      )
+      latest.current = run
+    }
+    return latest.current
   }, [mutateAsync, seriesId])
 
   useEffect(
@@ -377,8 +398,7 @@ export function RatingPanel({
               onClick={async () => {
                 setCleared(false)
                 // The rating's history entry records the breakdown, so the scores are saved first.
-                await flush()
-                commit(offered)
+                if (await flush()) commit(offered)
               }}
             >
               <Trans>Use</Trans>

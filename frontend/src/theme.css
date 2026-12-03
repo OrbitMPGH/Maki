@@ -6285,7 +6285,7 @@ button.site-chip:hover {
   padding-bottom: 6px;
   transition: opacity var(--dur-slow) var(--ease);
 }
-/* Until the art is known the mascot and tagline are not drawn: the two modes size them
+/* Until the art is known the mascot and wordmark are not drawn: the two modes size them
    differently, and the card sits at the bottom, so it does not move when they appear. */
 .auth-frame[data-art='pending'] .auth-identity {
   opacity: 0;
@@ -6324,16 +6324,6 @@ button.site-chip:hover {
   font-size: var(--type-display);
   line-height: 0.9;
   letter-spacing: 0.01em;
-}
-.auth-tagline {
-  margin-top: 14px;
-  max-width: 34ch;
-  color: var(--ink-3);
-  font-size: var(--type-subhead);
-}
-/* The covers say what Maki is. Without them, the mascot says it at size. */
-.auth-frame[data-art='covers'] .auth-tagline {
-  display: none;
 }
 .auth-frame[data-art='shapes'] .auth-brand-mark {
   width: 132px;
@@ -6944,11 +6934,6 @@ button.site-chip:hover {
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);
   color: var(--ink-hi);
-}
-.setup-choice-description {
-  margin-top: 2px;
-  font-size: var(--type-meta);
-  color: var(--ink-3);
 }
 
 .setup-service {
@@ -11673,12 +11658,6 @@ body.column-resizing * {
   text-align: center;
 }
 
-.rewind-eyebrow {
-  font-size: var(--type-body);
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.01em;
-  opacity: 0.9;
-}
 .rewind-title {
   font-size: clamp(2rem, 6vw, 3.4rem);
   font-weight: var(--fw-heavy);
@@ -11783,11 +11762,8 @@ body.column-resizing * {
   margin-top: 8px;
   color: inherit;
 }
-.rewind-slide .auth-tagline {
-  color: inherit;
-}
 /* The centre, where every slide's text sits, is held dark enough that the brightest cover in the
-   wall (a yellow or white one) still leaves the small eyebrow and subtitle above 7:1; the edges keep
+   wall (a yellow or white one) still leaves the subtitle above 7:1; the edges keep
    the art. The text shadow is the second line of defence for a lockup taller than the pool. */
 .rewind-scrim {
   position: absolute;

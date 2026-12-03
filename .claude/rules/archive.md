@@ -54,5 +54,5 @@ paths:
 
 ## Queue and files
 
-- Queue rows are cancelled through `QueueItemCancellation`, shared with `SourceMappingRemovalService`. Torrent releases are not declined.
+- Queue rows are cancelled through `QueueItemCancellation.CancelAsync`, shared with `SourceMappingRemovalService` (the queue's own remove uses its per-row `RemoveOrCancelAsync`). Both callers run the sweep (chunked statements by status class) and their own save in one `Serializable` (`BEGIN IMMEDIATE`) transaction under `CancellationToken.None`, so a worker cannot claim a row in between and a dropped request cannot roll the sweep back; they stop the workers (`DownloadQueueService.CancelWork`) and discard batches only after the commit, since a cancel inside the transaction can run a worker's continuation inline, which then waits on that lock. Torrent releases are not declined.
 - `removeFiles` bins with `RecycleReason.SeriesArchive`, stamps `FileRemovedAt` and leaves `Wanted` alone, so the chapters never count as missing.

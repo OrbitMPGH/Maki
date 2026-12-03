@@ -23,7 +23,6 @@ export function IgnoredFoldersModal({ rootFolderId, onClose }: { rootFolderId: n
       title={
         <ModalHeading
           title={t`Ignored folders`}
-          description={<Trans>The scan skips these folders without searching for them.</Trans>}
         />
       }
     >

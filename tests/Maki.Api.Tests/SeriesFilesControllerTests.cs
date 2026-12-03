@@ -130,6 +130,60 @@ public sealed class SeriesFilesControllerTests : IDisposable
         Assert.Equal(toId, check.Series.Single(s => s.Id == seriesId).RootFolderId);
     }
 
+    private SeriesMoveService MoveService(MakiDbContext db) => new(db, new TestCurrentUser(1, permissions: MakiPermission.Admin),
+        new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), new FakeAppSettings(), _db.ScopeFactory(),
+            NullLogger<KavitaScanService>.Instance),
+        NullLogger.Instance);
+
+    [Fact]
+    public async Task Move_acts_on_the_folder_the_series_has_once_it_holds_the_lock()
+    {
+        var (seriesId, _, toId, from, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        using var db = _db.NewContext(userId: 1);
+        // The caller's context read the series before a rename changed its folder.
+        Assert.Equal("Berserk", db.Series.Single(s => s.Id == seriesId).FolderName);
+        using (var other = _db.NewContext())
+        {
+            other.Series.Single(s => s.Id == seriesId).FolderName = "Berserk (1989)";
+            foreach (var file in other.ChapterFiles.Where(f => f.SeriesId == seriesId && f.RelativePath.StartsWith("Berserk")).ToList())
+            {
+                file.RelativePath = Path.Combine("Berserk (1989)", Path.GetFileName(file.RelativePath));
+            }
+
+            other.SaveChanges();
+        }
+
+        Directory.Move(Path.Combine(from, "Berserk"), Path.Combine(from, "Berserk (1989)"));
+        Write(Path.Combine(from, "Berserk (1989)", "cover.cbz"));
+
+        var result = await MoveService(db).MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.True(File.Exists(Path.Combine(to, "Berserk (1989)", "Berserk Ch.1.cbz")));
+        // The series' own folder moves whole, untracked files included.
+        Assert.True(File.Exists(Path.Combine(to, "Berserk (1989)", "cover.cbz")));
+        Assert.False(Directory.Exists(Path.Combine(from, "Berserk (1989)")));
+    }
+
+    [Fact]
+    public async Task Move_of_a_series_deleted_meanwhile_is_not_found()
+    {
+        var (seriesId, _, toId, _, to) = SeedTwoFolderSeries(Path.Combine(_temp, "b"));
+        Directory.CreateDirectory(to);
+        using var db = _db.NewContext(userId: 1);
+        Assert.NotNull(db.Series.Single(s => s.Id == seriesId));
+        using (var other = _db.NewContext())
+        {
+            other.ChapterFiles.Where(f => f.SeriesId == seriesId).ExecuteDelete();
+            other.Series.Where(s => s.Id == seriesId).ExecuteDelete();
+        }
+
+        var result = await MoveService(db).MoveAsync(seriesId, toId, moveFiles: true, CancellationToken.None);
+
+        Assert.Equal(SeriesMoveFailure.NotFound, result.Failure);
+    }
+
     /// <summary>
     /// The second folder's file cannot land (its destination path is past the OS limit), so the
     /// series folder that already moved goes back and the series stays on its old root.

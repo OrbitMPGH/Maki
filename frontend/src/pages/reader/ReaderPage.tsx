@@ -71,6 +71,7 @@ import {
 import { usePagedGestures } from './usePagedGestures'
 import { useStripZoom } from './useStripZoom'
 import { CREDITS_MIN_PAGES, clampToCut, clampToWindow, creditWindow, tailCut, type PageWindow } from './creditWindow'
+import { isInsideOverlay, overlayOpen } from './overlayKeys'
 import { stripTapActionAt, tapActionAt } from './tapZones'
 import TapZoneOverlay from './TapZoneOverlay'
 import AdaptiveDebugHud from './AdaptiveDebugHud'
@@ -506,7 +507,10 @@ export default function ReaderPage() {
   const enhancePhase = useEnhancePhase(server, onScreen)
 
   const tone = useMemo(() => toneFilter(prefs), [prefs])
-  useWakeLock(prefs.keepAwake)
+  // Paused whenever something sits over the page; the chrome hides itself after a few seconds, so a
+  // tap in the middle is a pause that lets go on its own.
+  const autoScrolling = autoScroll && mode === 'vertical' && !atEnd && !chrome && !shortcutsOpen && !notesOpen
+  useWakeLock(prefs.keepAwake, autoScrolling)
 
   const invalidateProgress = useCallback(
     (seriesId: number) => {
@@ -610,7 +614,7 @@ export default function ReaderPage() {
   // Lives here rather than inside the progress hook so a chapter change can hand its banked
   // seconds to the same flush that writes the position out.
   // On a phone the notes sheet covers the page, so nothing is being read while it is up.
-  const clock = useReadingClock(tracking, notesOpen && phoneSheet)
+  const clock = useReadingClock(tracking, notesOpen && phoneSheet, autoScrolling)
   const stripOffset = useStripOffset(stripTracker, mode === 'vertical' && tracking && !finished, chapterId, recordedTo, resumedAt)
   const { settle: settleProgress, rebase: rebaseProgress } = useReaderProgress(
     manifest?.chapterId,
@@ -1177,11 +1181,9 @@ export default function ReaderPage() {
   // Switching layout starts unzoomed.
   useEffect(() => setZoom(1), [mode])
 
-  // Paused whenever something sits over the page; the chrome hides itself after a few seconds, so a
-  // tap in the middle is a pause that lets go on its own.
   useAutoScroll(
     surface,
-    autoScroll && mode === 'vertical' && !atEnd && !chrome && !shortcutsOpen && !notesOpen,
+    autoScrolling,
     autoScrollLevel,
     continuousPastEnd,
   )
@@ -1236,6 +1238,9 @@ export default function ReaderPage() {
       }
       return
     }
+
+    // The reader's own settings panel keeps the page keys; any other overlay over the page takes them.
+    if (!target?.closest('.reader-settings') && (isInsideOverlay(event.target) || overlayOpen())) return
 
     if (combo === 'Escape') {
       if (!document.fullscreenElement && manifest) back.go()

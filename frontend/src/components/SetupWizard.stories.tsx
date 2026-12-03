@@ -19,10 +19,10 @@ type Story = StoryObj<typeof meta>
 
 const TITLES = [
   'Welcome to Maki',
-  'Where your manga lives',
+  'Library',
   'Metadata and Discover',
   'What to download',
-  'Tools you already run',
+  'Connections',
   "You're set",
 ]
 
@@ -202,7 +202,7 @@ export const FinishWithoutFolders: Story = {
     await openStep(body, userEvent, 5)
     await expect(await body.findByText('No library folder yet. Series need one to download into.')).toBeVisible()
     await userEvent.click(await body.findByRole('button', { name: 'Add one' }))
-    await expect(await body.findByRole('heading', { name: 'Where your manga lives' })).toBeVisible()
+    await expect(await body.findByRole('heading', { name: 'Library' })).toBeVisible()
   },
 }
 

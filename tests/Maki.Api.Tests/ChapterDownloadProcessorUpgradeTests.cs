@@ -2,6 +2,7 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Inbox;
+using Maki.Core.Paths;
 using Maki.Core.Quality;
 using Maki.Core.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -136,7 +137,7 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
     }
 
     [Fact]
-    public async Task A_hardlinked_old_file_is_moved_aside_and_its_other_link_keeps_its_bytes()
+    public async Task A_hardlinked_old_file_is_kept_in_the_trash_and_its_other_link_keeps_its_bytes()
     {
         var seeding = Path.Combine(_world.Root, "torrents", "seeding.cbz");
         Directory.CreateDirectory(Path.GetDirectoryName(seeding)!);
@@ -152,6 +153,475 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.Equal(_original, File.ReadAllBytes(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
         Assert.NotEqual(_original, File.ReadAllBytes(_path));
         Assert.Equal(FilePlacement.Hardlinked, placement);
+    }
+
+    private void AssertLeftAsItWas(int itemId, string errorKey)
+    {
+        Assert.Equal(_original, File.ReadAllBytes(_path));
+        Assert.False(File.Exists(TmpPath(itemId)));
+        Assert.Empty(Directory.Exists(TrashDir) ? Directory.EnumerateFiles(TrashDir) : []);
+        Assert.Empty(_world.Inbox.Raised);
+        using var db = _world.Db.NewContext();
+        var item = db.DownloadQueue.Single(q => q.Id == itemId);
+        Assert.Equal(QueueStatus.Failed, item.Status);
+        Assert.Equal(errorKey, item.ErrorKey);
+        Assert.Empty(db.UpgradeHistory);
+        Assert.Equal(QualityTier.Aggregator, db.ChapterFiles.Single(f => f.Id == _fileId).Tier);
+    }
+
+    private void AssertApplied(int itemId)
+    {
+        Assert.Equal(_original, File.ReadAllBytes(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
+        Assert.Equal(160, ChapterFileMeasurer.MeasureArchive(_path, 0, CancellationToken.None).MedianWidth);
+        Assert.False(File.Exists(TmpPath(itemId)));
+        using var db = _world.Db.NewContext();
+        var item = db.DownloadQueue.Single(q => q.Id == itemId);
+        Assert.True(item.Status == QueueStatus.Completed, $"{item.Status} {item.ErrorKey}");
+        Assert.Equal(UpgradeOutcomes.Applied, UpgradeInfo.Parse(item.UpgradeInfoJson)!.Outcome);
+        Assert.Single(db.UpgradeHistory);
+    }
+
+    [Fact]
+    public async Task An_overwrite_that_keeps_failing_leaves_the_original_in_place_and_no_trash_copy()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var tries = 0;
+        _world.MoveOver = (_, _) =>
+        {
+            tries++;
+            throw new IOException("the share went away");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        Assert.Equal(UpgradeTrash.MoveBackoff.Length + 1, tries);
+        AssertLeftAsItWas(itemId, "error.download.upgradeMoveFailed");
+    }
+
+    [Fact]
+    public async Task An_overwrite_that_reports_a_failure_but_landed_counts_as_done()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.MoveOver = (from, to) =>
+        {
+            File.Move(from, to, overwrite: true);
+            throw new IOException("an NFS retransmit");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        AssertApplied(itemId);
+    }
+
+    /// <summary>
+    /// Fails the save that completes the queue row, once the history row has been written, or with
+    /// <paramref name="atHistory"/> the save that writes the history row, once.
+    /// </summary>
+    private sealed class FailCompletion(bool atHistory = false) : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private bool _historyWritten;
+
+        public bool Fired { get; private set; }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("INSERT INTO \"UpgradeHistory\"", StringComparison.Ordinal))
+            {
+                if (atHistory && !Fired)
+                {
+                    Fired = true;
+                    throw new IOException("the process died here");
+                }
+
+                _historyWritten = true;
+            }
+            else if (_historyWritten && command.CommandText.Contains("UPDATE \"DownloadQueue\"", StringComparison.Ordinal))
+            {
+                _historyWritten = false;
+                Fired = true;
+                throw new IOException("the process died here");
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_history_row_and_the_completed_queue_row_commit_together(bool atHistory)
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var itemId = QueueUpgrade();
+        var failure = new FailCompletion(atHistory);
+
+        try
+        {
+            await _world.ProcessAsync(itemId, interceptor: failure);
+        }
+        catch (IOException)
+        {
+        }
+
+        Assert.True(failure.Fired);
+        using var db = _world.Db.NewContext();
+        Assert.Empty(db.UpgradeHistory);
+        var item = db.DownloadQueue.Single(q => q.Id == itemId);
+        Assert.NotEqual(QueueStatus.Completed, item.Status);
+        Assert.Null(item.CompletedAt);
+        var info = UpgradeInfo.Parse(item.UpgradeInfoJson);
+        Assert.NotEqual(UpgradeOutcomes.Applied, info?.Outcome);
+        Assert.Null(info?.HistoryId);
+
+        // The row still describes the original, and the original is back at the library path to match it.
+        Assert.Equal(_original, File.ReadAllBytes(_path));
+        var file = db.ChapterFiles.Single(f => f.Id == _fileId);
+        Assert.Equal(_original.Length, file.Size);
+        Assert.Equal(4, file.PageCount);
+        Assert.Null(file.ReplacedAtUtc);
+        Assert.Empty(Directory.GetFiles(TrashDir));
+        Assert.Empty(_world.Inbox.Raised);
+    }
+
+    [Fact]
+    public async Task Rows_that_did_not_commit_and_an_original_that_cannot_be_put_back_keep_it_in_the_trash_and_tell_an_admin()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow.AddDays(-60));
+        var itemId = QueueUpgrade();
+        _world.MoveOver = (from, to) =>
+        {
+            if (from != TmpPath(itemId))
+            {
+                throw new IOException("the share went away");
+            }
+
+            UpgradeTrash.ReplaceFile(from, to);
+        };
+
+        try
+        {
+            await _world.ProcessAsync(itemId, interceptor: new FailCompletion(atHistory: true));
+        }
+        catch (IOException)
+        {
+        }
+
+        var trashed = Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz");
+        Assert.Equal(_original, File.ReadAllBytes(trashed));
+        Assert.True(File.GetLastWriteTimeUtc(trashed) > DateTime.UtcNow.AddMinutes(-5));
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal(InboxEventTypes.UpgradeRestoreFailedKey, raised.Message.Key);
+    }
+
+    [Fact]
+    public async Task A_trash_name_an_older_row_still_names_is_not_reused_after_its_file_was_removed_by_hand()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var stale = $".maki-trash/{_world.SeriesId}/{_fileId}-Series 001.cbz";
+        using (var db = _world.Db.NewContext())
+        {
+            var chapterId = db.Chapters.First(c => c.ChapterFileId == _fileId).Id;
+            db.UpgradeHistory.Add(new UpgradeHistory
+            {
+                SeriesId = _world.SeriesId, ChapterId = chapterId, ChapterFileId = _fileId, TrashPath = stale,
+                TrashBytes = 10, CreatedAtUtc = DateTime.UtcNow.AddDays(-60)
+            });
+            db.SaveChanges();
+        }
+
+        var itemId = QueueUpgrade();
+        await RunAsync(itemId);
+
+        using (var db = _world.Db.NewContext())
+        {
+            var newest = db.UpgradeHistory.Where(h => h.QueueItemId == itemId).Single();
+            Assert.NotEqual(stale, newest.TrashPath);
+            await new UpgradeTrashService(db, _world.Settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpgradeTrashService>.Instance)
+                .PurgeAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(_original, File.ReadAllBytes(Assert.Single(Directory.GetFiles(TrashDir))));
+    }
+
+    [Fact]
+    public async Task A_packaged_copy_that_vanished_mid_swap_is_not_taken_for_a_landed_overwrite()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.MoveOver = (from, _) =>
+        {
+            File.Delete(from);
+            throw new FileNotFoundException("quarantined", from);
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        AssertLeftAsItWas(itemId, "error.download.upgradeMoveFailed");
+    }
+
+    [Fact]
+    public async Task An_overwrite_that_failed_halfway_puts_the_original_back_from_the_trash()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        // Across mounts nothing hardlinks, so the trash holds a copy of its own.
+        _world.Hardlink = (_, _) => false;
+        var itemId = QueueUpgrade();
+        _world.MoveOver = (from, to) =>
+        {
+            if (from == TmpPath(itemId))
+            {
+                // A copy across mounts that stopped partway: the library file is truncated, the source stays.
+                File.WriteAllBytes(to, [0x50, 0x4B]);
+                throw new IOException("no space left on device");
+            }
+
+            UpgradeTrash.ReplaceFile(from, to);
+        };
+
+        await RunAsync(itemId);
+
+        AssertLeftAsItWas(itemId, "error.download.upgradeMoveFailed");
+    }
+
+    [Fact]
+    public async Task An_original_that_cannot_be_put_back_stays_in_the_trash_and_an_admin_is_told()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Hardlink = (_, _) => false;
+        _world.MoveOver = (_, to) =>
+        {
+            File.WriteAllBytes(to, [0x50, 0x4B]);
+            throw new IOException("the share went away");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        Assert.Equal(_original, File.ReadAllBytes(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal(InboxEventTypes.UpgradeRestoreFailedKey, raised.Message.Key);
+        using var db = _world.Db.NewContext();
+        var item = db.DownloadQueue.Single(q => q.Id == itemId);
+        Assert.Equal(QueueStatus.Failed, item.Status);
+        Assert.Equal("error.download.upgradeMoveFailed", item.ErrorKey);
+        Assert.Empty(db.UpgradeHistory);
+    }
+
+    [Fact]
+    public async Task An_original_whose_trash_copy_vanished_is_not_reported_as_kept_in_the_trash()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Hardlink = (_, _) => false;
+        _world.MoveOver = (_, to) =>
+        {
+            File.WriteAllBytes(to, [0x50, 0x4B]);
+            foreach (var trashed in Directory.GetFiles(TrashDir))
+            {
+                File.Delete(trashed);
+            }
+
+            throw new IOException("the share went away");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal("inbox.upgrade.restoreFailedGone", raised.Message.Key);
+        Assert.False(raised.Message.Params!.ContainsKey("trashPath"));
+    }
+
+    [Fact]
+    public async Task A_hardlinked_original_that_cannot_be_put_back_survives_the_next_purge()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow.AddDays(-60));
+        _world.MoveOver = (_, to) =>
+        {
+            // A rename that took the library name away and then reported a failure.
+            if (File.Exists(to))
+            {
+                File.Delete(to);
+            }
+
+            throw new IOException("the share went away");
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        var trashed = Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz");
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, Assert.Single(_world.Inbox.Raised).Type);
+        Assert.False(UpgradeTrash.IsSwapping(trashed));
+        using (var db = _world.Db.NewContext())
+        {
+            await new UpgradeTrashService(db, _world.Settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpgradeTrashService>.Instance)
+                .PurgeAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(_original, File.ReadAllBytes(trashed));
+    }
+
+    [Fact]
+    public async Task A_trash_copy_that_vanished_is_not_taken_for_a_restore()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Hardlink = (_, _) => false;
+        var itemId = QueueUpgrade();
+        _world.MoveOver = (from, to) =>
+        {
+            if (from == TmpPath(itemId))
+            {
+                File.WriteAllBytes(to, [0x50, 0x4B]);
+            }
+            else if (File.Exists(from))
+            {
+                File.Delete(from);
+            }
+
+            throw new IOException("the share went away");
+        };
+
+        await RunAsync(itemId);
+
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, Assert.Single(_world.Inbox.Raised).Type);
+    }
+
+    [Fact]
+    public async Task The_trash_purge_running_mid_swap_keeps_the_original_no_row_names_yet()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var swept = false;
+        _world.MoveOver = (from, to) =>
+        {
+            // The hardlinked original still carries the library file's write time here; make that old.
+            var trashed = Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz");
+            File.SetLastWriteTimeUtc(trashed, DateTime.UtcNow.AddDays(-60));
+            using (var db = _world.Db.NewContext())
+            {
+                new UpgradeTrashService(db, _world.Settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<UpgradeTrashService>.Instance)
+                    .PurgeAsync(CancellationToken.None).GetAwaiter().GetResult();
+            }
+
+            swept = true;
+            Assert.True(File.Exists(trashed));
+            File.Move(from, to, overwrite: true);
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        Assert.True(swept);
+        AssertApplied(itemId);
+        Assert.False(UpgradeTrash.IsSwapping(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
+    }
+
+    [Fact]
+    public async Task Without_hardlinks_that_hold_up_the_original_is_copied_into_the_trash()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var links = new List<string>();
+        _world.Hardlink = (_, target) =>
+        {
+            links.Add(target);
+            return false;
+        };
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        AssertApplied(itemId);
+        // Only the probe asked, and only in .maki/tmp: never a library file.
+        Assert.StartsWith(Path.Combine(_world.Library, ".maki", "tmp"), Assert.Single(links));
+        Assert.False(HardLinks.IsShared(Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz")));
+    }
+
+    [Fact]
+    public async Task Without_hardlinks_or_room_for_a_copy_the_upgrade_fails_and_the_library_is_untouched()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        _world.Hardlink = (_, _) => false;
+        _world.FreeSpace = _ => 1024;
+        var itemId = QueueUpgrade();
+
+        await RunAsync(itemId);
+
+        AssertLeftAsItWas(itemId, "error.download.disk");
+    }
+
+    [Fact]
+    public async Task An_upgrade_waiting_while_its_series_moved_to_another_root_lands_in_the_new_root()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var itemId = QueueUpgrade();
+        var newLibrary = Path.Combine(_world.Root, "library2");
+
+        Task<DownloadOutcome> run;
+        using (await SeriesLocks.SeriesAsync(_world.SeriesId, CancellationToken.None))
+        {
+            run = _world.ProcessAsync(itemId);
+            await Wait.UntilAsync(() => run.IsCompleted || SeriesLocks.SeriesUsers(_world.SeriesId) >= 2,
+                "the upgrade never asked for the series lock");
+            Assert.False(run.IsCompleted);
+
+            Directory.CreateDirectory(newLibrary);
+            Directory.Move(Path.Combine(_world.Library, "Series"), Path.Combine(newLibrary, "Series"));
+            using var db = _world.Db.NewContext();
+            var root = new RootFolder { Path = newLibrary };
+            db.RootFolders.Add(root);
+            db.SaveChanges();
+            db.Series.Single(s => s.Id == _world.SeriesId).RootFolderId = root.Id;
+            db.SaveChanges();
+        }
+
+        Assert.Equal(DownloadOutcome.Settled, await run);
+        var moved = Path.Combine(newLibrary, "Series", "Series 001.cbz");
+        Assert.Equal(160, ChapterFileMeasurer.MeasureArchive(moved, 0, CancellationToken.None).MedianWidth);
+        Assert.Equal(_original,
+            File.ReadAllBytes(Path.Combine(newLibrary, ".maki-trash", _world.SeriesId.ToString(), $"{_fileId}-Series 001.cbz")));
+        Assert.False(File.Exists(TmpPath(itemId)));
+        Assert.False(File.Exists(Path.Combine(newLibrary, ".maki", "tmp", $"{itemId}.cbz")));
+        Assert.False(Directory.Exists(TrashDir));
+        using var check = _world.Db.NewContext();
+        Assert.Equal(QueueStatus.Completed, check.DownloadQueue.Single(q => q.Id == itemId).Status);
+        Assert.Single(check.UpgradeHistory);
+    }
+
+    [Fact]
+    public async Task An_upgrade_whose_chapter_was_removed_while_it_waited_leaves_the_file_alone()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        var itemId = QueueUpgrade();
+
+        Task<DownloadOutcome> run;
+        using (await SeriesLocks.SeriesAsync(_world.SeriesId, CancellationToken.None))
+        {
+            run = _world.ProcessAsync(itemId);
+            await Wait.UntilAsync(() => run.IsCompleted || SeriesLocks.SeriesUsers(_world.SeriesId) >= 2,
+                "the upgrade never asked for the series lock");
+            Assert.False(run.IsCompleted);
+
+            using var db = _world.Db.NewContext();
+            db.Chapters.Remove(db.Chapters.Single(c => c.Id == _chapterId));
+            db.SaveChanges();
+        }
+
+        Assert.Equal(DownloadOutcome.Settled, await run);
+        Assert.Equal(_original, File.ReadAllBytes(_path));
+        Assert.False(File.Exists(TmpPath(itemId)));
+        Assert.False(Directory.Exists(TrashDir));
+        using var check = _world.Db.NewContext();
+        Assert.Empty(check.DownloadQueue);
+        Assert.Empty(check.UpgradeHistory);
     }
 
     [Fact]

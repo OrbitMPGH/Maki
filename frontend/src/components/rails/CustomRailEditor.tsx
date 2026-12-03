@@ -79,7 +79,6 @@ export function CustomRailEditor({
       title={
         <ModalHeading
           title={rail ? t`Edit rail` : t`New rail`}
-          description={<Trans>A shelf of titles you define once and pin to Home or Discover.</Trans>}
         />
       }
     >
@@ -257,13 +256,9 @@ export function CustomRailForm({
             labelElement="div"
             inputWrapperOrder={['label', 'input', 'description']}
             description={
-              fromSavedFilter ? undefined : source === 'library' ? (
-                <Trans>Series you already have that match these filters.</Trans>
-              ) : source === 'recommendations' ? (
+              source === 'recommendations' ? (
                 <Trans>Picks for you, ranked the same way as the Recommended tab with these settings.</Trans>
-              ) : (
-                <Trans>Anything in the MangaBaka catalogue that matches these filters.</Trans>
-              )
+              ) : undefined
             }
           >
             <SegmentedControl

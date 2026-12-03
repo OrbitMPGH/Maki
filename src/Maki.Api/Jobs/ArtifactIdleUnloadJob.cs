@@ -62,6 +62,7 @@ public class ArtifactIdleUnloadJob(
     SimilarSeriesService? similarSeries = null,
     MangaBakaLocalStore? dump = null,
     EfQueryCache? queryCache = null,
+    Services.Watermarks.WatermarkPages? watermarks = null,
     Action? collect = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
@@ -82,11 +83,15 @@ public class ArtifactIdleUnloadJob(
     /// <summary>Quiet period before dropping OS page cache accumulated on <c>mangabaka.db</c> by searches and lookups.</summary>
     internal static readonly TimeSpan DumpPageCacheIdleWindow = TimeSpan.FromMinutes(30);
 
+    /// <summary>Quiet period before the watermark templates a page clean loaded are dropped.</summary>
+    internal static readonly TimeSpan WatermarkTemplateIdleWindow = TimeSpan.FromMinutes(15);
+
     public Task Execute(IJobExecutionContext context)
     {
         // Not an artifact, but the same kind of leftover: chapter lists the scout and measure
         // passes fetched, kept past their five-minute life until the cache filled up.
         chapterLists.DropExpired();
+        TorrentUpgradeService.DropExpiredVolumeMaps(DateTimeOffset.UtcNow);
 
         // EF Core's compiled queries left unused past their window (EfQueryCache). The background
         // jobs query every 15 s, so this is swept on every tick rather than when the app is idle.
@@ -112,6 +117,12 @@ public class ArtifactIdleUnloadJob(
             if (dump?.DropScanCacheIfIdle(dumpIdle) == true)
             {
                 logger.LogDebug("Dropped idle MangaBaka dump page cache after {Minutes:F0} minute(s)", dumpIdle.TotalMinutes);
+            }
+
+            // Small (about half a megabyte a stamp), so it never asks for the collect below on its own.
+            if (watermarks?.ForgetTemplatesIfIdle(TimeSpan.FromMinutes(Math.Max(minutes, WatermarkTemplateIdleWindow.TotalMinutes))) == true)
+            {
+                logger.LogDebug("Dropped idle watermark templates");
             }
         }
 

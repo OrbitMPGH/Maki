@@ -81,7 +81,6 @@ export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose:
             compact
             mood="asleep"
             title={t`No tags yet`}
-            description={<Trans>Tag a series from its page, or add one here.</Trans>}
           />
         )}
 

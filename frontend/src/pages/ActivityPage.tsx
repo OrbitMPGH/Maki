@@ -395,19 +395,21 @@ export default function ActivityPage() {
     setHistoryPage(1)
     writeStored(HISTORY_GROUP_KEY, on ? 'on' : 'off')
   }
+  // Only the Queue tab shows the history, so the other tabs neither fetch nor poll it.
+  const queueTabActive = tab === 'queue'
   const groupedHistoryQuery = useGroupedQueueHistory(
     historyPage,
     HISTORY_PAGE_SIZE,
     historyStatus,
     debouncedHistorySearch,
-    groupHistory,
+    groupHistory && queueTabActive,
   )
   const flatHistoryQuery = useQueueHistory(
     historyPage,
     HISTORY_PAGE_SIZE,
     historyStatus,
     debouncedHistorySearch,
-    !groupHistory,
+    !groupHistory && queueTabActive,
   )
   const historyQuery = groupHistory ? groupedHistoryQuery : flatHistoryQuery
   const history = useMemo(() => {
@@ -778,7 +780,6 @@ export default function ActivityPage() {
           framed
           mood="asleep"
           title={t`Nothing in the queue`}
-          description={t`Start a download from a series page or the library.`}
           actionLabel={t`Open library`}
           actionTo="/library"
         />

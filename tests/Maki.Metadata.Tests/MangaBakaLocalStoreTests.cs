@@ -69,6 +69,57 @@ public class MangaBakaLocalStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task GetRatingsAsync_reads_the_browse_table_once_it_exists()
+    {
+        _db.AddSeries(1, "Scored", rating: 82.5);
+        using (var conn = _db.Open())
+        {
+            MangaBakaDumpService.BuildBrowseIndexes(conn);
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE series SET rating = 10 WHERE id = 1";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Equal(82.5, (await Store.GetRatingsAsync([1]))[1]);
+    }
+
+    [Fact]
+    public async Task GetRatingsAsync_answers_ids_it_has_looked_up_without_the_dump_until_the_dump_changes()
+    {
+        _db.AddSeries(1, "Scored", rating: 82.5);
+        _db.AddSeries(2, "Unscored");
+        var store = new MangaBakaLocalStore(
+            new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()),
+            NullLogger<MangaBakaLocalStore>.Instance)
+        {
+            DropCache = _ => { },
+        };
+
+        Assert.Equal([1L], (await store.GetRatingsAsync([1, 2, 3])).Keys);
+        store.DropScanCache();
+
+        var again = await store.GetRatingsAsync([1, 2]);
+        Assert.Equal(82.5, again[1]);
+        Assert.False(again.ContainsKey(2));
+        Assert.False(store.DropScanCacheIfIdle(TimeSpan.Zero));
+
+        // The idle drop forgot them, so this reads the dump again.
+        Assert.Equal(82.5, (await store.GetRatingsAsync([1]))[1]);
+        Assert.True(store.DropScanCacheIfIdle(TimeSpan.Zero));
+
+        Assert.Equal(82.5, (await store.GetRatingsAsync([1]))[1]);
+        using (var conn = _db.Open())
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE series SET rating = 50 WHERE id = 1";
+            cmd.ExecuteNonQuery();
+        }
+
+        File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
+        Assert.Equal(50, (await store.GetRatingsAsync([1]))[1]);
+    }
+
+    [Fact]
     public async Task Similar_hides_spoiler_tags_per_series_and_backfills_safe_matches()
     {
         const string genres = """["Action","Adventure"]""";

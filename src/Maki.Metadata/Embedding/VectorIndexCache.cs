@@ -1,4 +1,3 @@
-using System.Buffers;
 using Maki.Core.Io;
 using Maki.Core;
 using System.Globalization;
@@ -603,12 +602,15 @@ public sealed class VectorIndexCache(
         var chapters = new int[total];
         var typeIdx = new byte[total];
         var statusIdx = new byte[total];
-        var genreIdx = new int[total][];
-        var authorIdx = new int[total][];
-        var artistIdx = new int[total][];
+        // Flat as rows arrive rather than an array per row; see JaggedInts and PackedTags.
+        var genreValues = new List<int>(total * 2);
+        var genreOffsets = new int[total + 1];
+        var authorValues = new List<int>(total * 2);
+        var authorOffsets = new int[total + 1];
+        var artistValues = new List<int>(total);
+        var artistOffsets = new int[total + 1];
         var popularity = new int[total];
-        // Packed as rows arrive rather than kept as a byte[] per row; see PackedTags.
-        var tagBytes = new ArrayBufferWriter<byte>(Math.Max(1, total) * 40);
+        var tagBytes = new byte[Math.Max(1, total) * 40];
         var tagOffsets = new int[total + 1];
         var contentRatingIdx = new byte[total];
         var startDays = new int[total];
@@ -694,21 +696,31 @@ public sealed class VectorIndexCache(
                 chapters[rows] = ParseCount(GetString(reader, 5)) ?? VectorIndex.Unknown;
                 typeIdx[rows] = Intern(typeIds, GetString(reader, 6));
                 statusIdx[rows] = Intern(statusIds, GetString(reader, 7));
-                genreIdx[rows] = ParseNames(GetString(reader, 8), genreIds);
+                ParseNames(GetString(reader, 8), genreIds, genreValues);
+                genreOffsets[rows + 1] = genreValues.Count;
                 // Packed tag blobs ride along so the tag channel can score the whole catalogue
-                // instead of only re-ranking what the dense pass already found (~20 MB).
+                // instead of only re-ranking what the dense pass already found (~10 MB).
+                var tagEnd = tagOffsets[rows];
                 if (reader.GetValue(9) is byte[] tags)
                 {
-                    tagBytes.Write(tags);
+                    if (tagEnd + tags.Length > tagBytes.Length)
+                    {
+                        Array.Resize(ref tagBytes, Math.Max(tagEnd + tags.Length, tagBytes.Length * 2));
+                    }
+
+                    tags.CopyTo(tagBytes, tagEnd);
+                    tagEnd += tags.Length;
                 }
 
-                tagOffsets[rows + 1] = tagBytes.WrittenCount;
+                tagOffsets[rows + 1] = tagEnd;
                 // One vocabulary for both roles, so a person who writes one series and draws
                 // another matches across them. Sentinel names ("Anthology" is the most common value
                 // in the whole column) are dropped here rather than at query time: a non-person is
                 // not a credit, and filtering it once costs nothing per request.
-                authorIdx[rows] = ParseNames(GetString(reader, 10), authorIds, ignoreSentinels: true);
-                artistIdx[rows] = ParseNames(GetString(reader, 13), authorIds, ignoreSentinels: true);
+                ParseNames(GetString(reader, 10), authorIds, authorValues, ignoreSentinels: true);
+                authorOffsets[rows + 1] = authorValues.Count;
+                ParseNames(GetString(reader, 13), authorIds, artistValues, ignoreSentinels: true);
+                artistOffsets[rows + 1] = artistValues.Count;
                 popularity[rows] = reader.IsDBNull(11) ? VectorIndex.Unknown : reader.GetInt32(11);
                 contentRatingIdx[rows] = Intern(contentRatingIds, GetString(reader, 12));
                 startDays[rows] = ParseStartDay(GetString(reader, 14)) ?? VectorIndex.Unknown;
@@ -736,9 +748,9 @@ public sealed class VectorIndexCache(
             Array.Resize(ref chapters, rows);
             Array.Resize(ref typeIdx, rows);
             Array.Resize(ref statusIdx, rows);
-            Array.Resize(ref genreIdx, rows);
-            Array.Resize(ref authorIdx, rows);
-            Array.Resize(ref artistIdx, rows);
+            Array.Resize(ref genreOffsets, rows + 1);
+            Array.Resize(ref authorOffsets, rows + 1);
+            Array.Resize(ref artistOffsets, rows + 1);
             Array.Resize(ref popularity, rows);
             Array.Resize(ref tagOffsets, rows + 1);
             Array.Resize(ref contentRatingIdx, rows);
@@ -755,6 +767,13 @@ public sealed class VectorIndexCache(
             {
                 Array.Resize(ref data, rows * stride);
             }
+        }
+
+        // The same rule for the tag payload, which grows by doubling: the snapshot writes only the
+        // used part, so slack is never stored.
+        if (tagBytes.Length - tagOffsets[rows] > tagBytes.Length / 8)
+        {
+            Array.Resize(ref tagBytes, tagOffsets[rows]);
         }
 
         logger.LogInformation(
@@ -776,8 +795,10 @@ public sealed class VectorIndexCache(
             dimensions,
             new VectorIndexColumns(
                 years, ratings, chapters, typeIdx, statusIdx,
-                JaggedInts.From(genreIdx), JaggedInts.From(authorIdx), JaggedInts.From(artistIdx),
-                popularity, new PackedTags(tagBytes.WrittenSpan.ToArray(), tagOffsets),
+                JaggedInts.FromParts(genreValues.ToArray(), genreOffsets),
+                JaggedInts.FromParts(authorValues.ToArray(), authorOffsets),
+                JaggedInts.FromParts(artistValues.ToArray(), artistOffsets),
+                popularity, new PackedTags(tagBytes, tagOffsets),
                 contentRatingIdx, [], startDays),
             typeIds, statusIds, genreIds, authorsById, contentRatingIds,
             LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
@@ -1050,10 +1071,15 @@ public sealed class VectorIndexCache(
                 }
             }
 
-            var rowById = new Dictionary<long, int>(ids.Length);
-            for (var i = 0; i < ids.Length; i++)
+            // The build reads ids in key order, so a binary search finds a row without a map of them.
+            Dictionary<long, int>? rowById = null;
+            if (!VectorIndex.IsSorted(ids))
             {
-                rowById[ids[i]] = i;
+                rowById = new Dictionary<long, int>(ids.Length);
+                for (var i = 0; i < ids.Length; i++)
+                {
+                    rowById[ids[i]] = i;
+                }
             }
 
             long artifactRows;
@@ -1077,7 +1103,17 @@ public sealed class VectorIndexCache(
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
-                if (!rowById.TryGetValue(reader.GetInt64(0), out var row))
+                var id = reader.GetInt64(0);
+                int row;
+                if (rowById is null)
+                {
+                    row = ids.Span.BinarySearch(id);
+                    if (row < 0)
+                    {
+                        continue;
+                    }
+                }
+                else if (!rowById.TryGetValue(id, out row))
                 {
                     continue;
                 }
@@ -1195,15 +1231,15 @@ public sealed class VectorIndexCache(
     }
 
     /// <summary>
-    /// Reads one of the dump's JSON string arrays (genres, authors) into interned ids, growing the
-    /// vocabulary as it goes.
+    /// Reads one of the dump's JSON string arrays (genres, authors) into interned ids appended to
+    /// <paramref name="result"/>, growing the vocabulary as it goes.
     /// </summary>
-    private static int[] ParseNames(
-        string? json, Dictionary<string, int> vocab, bool ignoreSentinels = false)
+    private static void ParseNames(
+        string? json, Dictionary<string, int> vocab, List<int> result, bool ignoreSentinels = false)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
-            return [];
+            return;
         }
 
         List<string>? names;
@@ -1213,15 +1249,14 @@ public sealed class VectorIndexCache(
         }
         catch (JsonException)
         {
-            return [];
+            return;
         }
 
         if (names is not { Count: > 0 })
         {
-            return [];
+            return;
         }
 
-        var result = new List<int>(names.Count);
         foreach (var name in names)
         {
             if (ignoreSentinels && !CreditNames.IsPerson(name))
@@ -1237,8 +1272,6 @@ public sealed class VectorIndexCache(
 
             result.Add(id);
         }
-
-        return [.. result];
     }
 
     private static string? GetString(SqliteDataReader reader, int ordinal) =>

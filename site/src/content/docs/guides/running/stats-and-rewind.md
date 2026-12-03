@@ -38,7 +38,7 @@ series you finished and the ones you dropped, and a recap.
    or removed.
 3. Use the pause control to stop on a slide, and **Close Rewind** to leave.
 
-![The opening Rewind slide reading Maki Rewind and the year, over blurred covers, with slide progress bars along the top and a close button](../../../../assets/ui/stats/rewind.webp)
+![The opening Rewind slide with the mascot and the year, over blurred covers, with slide progress bars along the top and a close button](../../../../assets/ui/stats/rewind.webp)
 
 Rewind always covers a calendar year: the current one, or the one picked when the range is **Year**.
 Other ranges do not change it. It plays only for your own reading, so the button is missing while you

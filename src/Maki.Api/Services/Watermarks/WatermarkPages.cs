@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using Maki.Core;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
@@ -39,6 +40,7 @@ public sealed class WatermarkPages(
     private volatile bool _enabled;
     private volatile ConcurrentDictionary<int, FileHits> _files = new();
     private readonly ConcurrentDictionary<int, WatermarkTemplate?> _templates = new();
+    private readonly IdleStamp _served = new();
 
     public bool Enabled => _enabled;
 
@@ -106,6 +108,24 @@ public sealed class WatermarkPages(
 
     /// <summary>Drops cached templates, after the scan learned or replaced a series' stamps.</summary>
     public void ForgetTemplates() => _templates.Clear();
+
+    /// <summary>Templates loaded now, for tests.</summary>
+    internal int CachedTemplates => _templates.Count;
+
+    /// <summary>
+    /// Drops cached templates (about half a megabyte a stamp) once no page has been cleaned for
+    /// <paramref name="idleFor"/>; the next cleaned page reads its stamps again. True when it dropped any.
+    /// </summary>
+    public bool ForgetTemplatesIfIdle(TimeSpan idleFor)
+    {
+        if (_templates.IsEmpty || _served.Idle < idleFor)
+        {
+            return false;
+        }
+
+        _templates.Clear();
+        return true;
+    }
 
     private static FileHits? Parse(WatermarkScan row)
     {
@@ -224,6 +244,7 @@ public sealed class WatermarkPages(
 
     private async Task<WatermarkTemplate?> TemplateAsync(int stampId, CancellationToken ct)
     {
+        _served.Touch();
         if (_templates.TryGetValue(stampId, out var known))
         {
             return known;

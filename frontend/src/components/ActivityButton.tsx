@@ -102,7 +102,7 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
 /** Its own component so the queue page and pause state are only fetched while the dropdown is open. */
 function ActivityDropdown({ active, onClose }: { active: number; onClose: () => void }) {
   const navigate = useNavigate()
-  const { data: queue, isPending } = useQueue(1, 200, true, true)
+  const { data: queue, isPending } = useQueue()
   const pause = useQueuePause().data
 
   const items = useMemo(() => {

@@ -589,6 +589,8 @@ public static class ImageCodec
                 {
                     return (null, UpscaleReasons.TooLarge);
                 }
+
+                return (JpegXlForUpscale(source, preserveGrey), null);
             }
 
             using var loaded = Load(source, failOn: Enums.FailOn.Error);
@@ -627,6 +629,38 @@ public static class ImageCodec
         {
             return (null, UpscaleReasons.Unreadable);
         }
+    }
+
+    /// <summary>
+    /// A JPEG XL page for <see cref="DecodeForUpscale"/> straight from libjxl's buffer. libjxl hands back
+    /// untagged 8-bit sRGB or grey with orientation applied and no alpha, for which that method's
+    /// pipeline is the identity, so going through libvips only made a second copy of the raster.
+    /// </summary>
+    private static Raster JpegXlForUpscale(byte[] source, bool preserveGrey)
+    {
+        byte[] pixels;
+        int width, height, bands;
+        try
+        {
+            (pixels, width, height, bands) = JpegXl.Decode(source, Reading.ArchiveHealthAnalyzer.MaxPixels);
+        }
+        catch (JpegXlException ex)
+        {
+            throw new VipsException($"JPEG XL: {ex.Message}");
+        }
+
+        if (bands == 3 || preserveGrey)
+        {
+            return Raster.Wrap(width, height, bands, pixels);
+        }
+
+        var rgb = new byte[pixels.Length * 3];
+        for (int i = 0, o = 0; i < pixels.Length; i++, o += 3)
+        {
+            rgb[o] = rgb[o + 1] = rgb[o + 2] = pixels[i];
+        }
+
+        return Raster.Wrap(width, height, 3, rgb);
     }
 
     /// <summary>
@@ -815,22 +849,62 @@ public static class ImageCodec
     /// A page decoded whole into memory for <see cref="TallPageSplitter"/>, orientation applied and CMYK
     /// in sRGB, or null when it is kept whole: more than 8 bits a band, over the health scan's pixel
     /// limit, or animated. Throws <see cref="VipsException"/> when it does not decode cleanly.
+    /// The page streams out of its loader into the copy (sequential access), so libvips never holds a
+    /// whole decoded raster beside it; a page with an orientation tag is loaded again for random access,
+    /// since turning it reads the rows out of order.
     /// </summary>
     internal static VipsImage? LoadForSplit(byte[] source)
     {
-        using var loaded = Load(source, failOn: Enums.FailOn.Error);
-        if (loaded.Format != Enums.BandFormat.Uchar ||
-            (long)loaded.Width * loaded.Height > Reading.ArchiveHealthAnalyzer.MaxPixels ||
-            (loaded.Contains("n-pages") && loaded.Get("n-pages") is int frames && frames > 1))
+        VipsImage? loaded = Load(source, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error);
+        try
         {
-            return null;
-        }
+            if (loaded.Format != Enums.BandFormat.Uchar ||
+                (long)loaded.Width * loaded.Height > Reading.ArchiveHealthAnalyzer.MaxPixels ||
+                (loaded.Contains("n-pages") && loaded.Get("n-pages") is int frames && frames > 1))
+            {
+                return null;
+            }
 
+            if (JpegXl.HasSignature(source))
+            {
+                // Already decoded whole into memory, upright and never CMYK: copying it would be a second raster.
+                var decoded = loaded;
+                loaded = null;
+                return decoded;
+            }
+
+            if (loaded.Contains("orientation") && loaded.Get("orientation") is int orientation and >= 2 and <= 8)
+            {
+                using var random = Load(source, failOn: Enums.FailOn.Error);
+                return RotatedInMemory(random);
+            }
+
+            return RotatedInMemory(loaded);
+        }
+        finally
+        {
+            loaded?.Dispose();
+        }
+    }
+
+    private static VipsImage RotatedInMemory(VipsImage loaded)
+    {
         using var rotated = loaded.Autorot();
         using var image = rotated.Interpretation == Enums.Interpretation.Cmyk
             ? rotated.Colourspace(Enums.Interpretation.Srgb)
             : rotated.Copy();
-        return image.CopyMemory();
+        var copy = image.CopyMemory();
+        if (!copy.Contains("vips-sequential"))
+        {
+            return copy;
+        }
+
+        // The copy is in memory now; the loader's sequential hint would only change how later
+        // operations cache it, so the splitter gets the same image a random-access load gave.
+        using (copy)
+        {
+            return copy.Mutate(m => m.Remove("vips-sequential"));
+        }
     }
 
     /// <summary>The standard deviation of each row's luma, alpha laid on white.</summary>

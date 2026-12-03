@@ -25,7 +25,7 @@ export const Default: Story = {
 export const NoFeedbackYet: Story = {
   parameters: { msw: discoverPage(http.get(api('/recommendations/feedback-lab'), () => HttpResponse.json(feedbackLabEmpty))) },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Thumbs, hide or dismiss a recommendation/)).toBeVisible()
+    await expect(await canvas.findByText('No feedback yet')).toBeVisible()
   },
 }
 

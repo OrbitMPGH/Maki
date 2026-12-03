@@ -106,6 +106,27 @@ public sealed class Raster
         return new Raster(shaped.Width, shaped.Height, bands, shaped.WriteToMemory<byte>());
     }
 
+    /// <summary>
+    /// <see cref="Decode"/> with 3 bands, keeping only the columns from <paramref name="left"/> up to
+    /// <paramref name="right"/> (cut to the image), so only that strip is held in memory. Its pixels
+    /// are the ones a whole decode has there. Also gives the whole image's size; no columns when none are left.
+    /// </summary>
+    public static (Raster? Columns, int X, int Width, int Height) DecodeColumns(byte[] bytes, int left, int right)
+    {
+        using var loaded = ImageCodec.Open(bytes);
+        using var srgb = ToSrgb(loaded);
+        using var shaped = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
+        var x0 = Math.Clamp(left, 0, shaped.Width);
+        var x1 = Math.Clamp(right, x0, shaped.Width);
+        if (x1 == x0)
+        {
+            return (null, x0, shaped.Width, shaped.Height);
+        }
+
+        using var cut = shaped.Crop(x0, 0, x1 - x0, shaped.Height);
+        return (new Raster(cut.Width, cut.Height, 3, cut.WriteToMemory<byte>()), x0, shaped.Width, shaped.Height);
+    }
+
     /// <summary>JPEG ignores alpha, the way Maki's pages always have: the colour values are kept as they are.</summary>
     public byte[] EncodeJpeg(int quality)
     {

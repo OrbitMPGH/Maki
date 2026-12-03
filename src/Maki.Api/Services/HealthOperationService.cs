@@ -233,12 +233,14 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
     /// What a library scan does with missing files it finds again at a new path: relinks the ones
     /// "Relink all" would take, so a folder renamed outside Maki needs no visit to Health. A match on
     /// the name alone still waits for a reviewer, and a refusal (a download in flight, a target that
-    /// changed) waits for the next scan.
+    /// changed) waits for the next scan. With <paramref name="seriesId"/> (after a series scan) only
+    /// that series' missing files are looked for; candidates still come from the whole root.
     /// </summary>
-    public async Task<int> RelinkFoundMovesAsync(int? rootId, CancellationToken ct)
+    public async Task<int> RelinkFoundMovesAsync(int? rootId, CancellationToken ct, int? seriesId = null)
     {
         var missing = await db.HealthFiles.AsNoTracking()
             .Where(f => !f.Removed && f.Size < 0 && f.ChapterFileId != null && (rootId == null || f.RootFolderId == rootId))
+            .Where(f => seriesId == null || db.ChapterFiles.Any(c => c.Id == f.ChapterFileId && c.SeriesId == seriesId))
             .Select(f => new { f.Id, f.Version }).ToListAsync(ct);
         if (missing.Count == 0) return 0;
         var found = await HealthMovedFiles.FindAsync(db, missing.Select(m => m.Id).ToList(), ct);

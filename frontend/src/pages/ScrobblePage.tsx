@@ -1,4 +1,5 @@
 import { errorText } from '../api/errorText'
+import { scrobbleOAuthErrorLabel, scrobbleOAuthTrackerName } from '../api/scrobbleOAuth'
 import { useEffect, useId, useState } from 'react'
 import {
   Box,
@@ -543,7 +544,7 @@ function UnmatchedCard({ item }: { item: ScrobbleUnmatchedItem }) {
 }
 
 export default function ScrobblePage() {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const { data, error, isRefetching, refetch } = useScrobbleStatus()
   const syncNow = useScrobbleSyncNow()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -552,18 +553,19 @@ export default function ScrobblePage() {
 
   // Surface the OAuth redirect result once, then clean the URL.
   useEffect(() => {
-    const connected = searchParams.get('connected')
+    const service = searchParams.get('connected')
     const oauthError = searchParams.get('error')
+    const connected = service === null ? undefined : scrobbleOAuthTrackerName(service)
     if (connected) {
       notifications.show({ message: now`${connected} connected`, color: 'var(--ok)' })
     }
-    if (oauthError) {
-      notifications.show({ message: oauthError, color: 'var(--danger)', autoClose: 10000 })
+    if (oauthError !== null) {
+      notifications.show({ message: i18n._(scrobbleOAuthErrorLabel(oauthError)), color: 'var(--danger)', autoClose: 10000 })
     }
-    if (connected || oauthError) {
+    if (service !== null || oauthError !== null) {
       setSearchParams({}, { replace: true })
     }
-  }, [searchParams, setSearchParams])
+  }, [searchParams, setSearchParams, i18n])
 
   const anyTrackerConnected = data?.connections.some((c) => c.service !== 'kavita' && c.connected)
   const noTrackerHintId = useId()

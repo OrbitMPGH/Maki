@@ -360,9 +360,6 @@ export const RequestInsteadOfAdd: Story = {
   parameters: { auth: 'reader', msw: [...requestOnlyHandlers, ...addSeriesHandlers] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Request series' })).toBeVisible()
-    await expect(
-      await canvas.findByText('Ask an admin for a series or a chapter range.'),
-    ).toBeVisible()
   },
 }
 

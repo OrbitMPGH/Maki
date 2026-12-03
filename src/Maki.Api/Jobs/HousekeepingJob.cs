@@ -124,23 +124,28 @@ public class HousekeepingJob(
                     return;
                 }
 
-                // Upgrade probes scratch under here and clean up after themselves; one still running
-                // must not lose its folder mid-download.
-                if (Path.GetFileName(dir) == "probe" && Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddHours(-1))
+                // Something writing here now (a download, an upgrade probe's scratch) keeps its folder.
+                var name = Path.GetFileName(dir);
+                if (activeIds.Contains(name) || Directory.GetLastWriteTimeUtc(dir) > DateTime.UtcNow.AddHours(-1))
                 {
                     continue;
                 }
 
-                if (!activeIds.Contains(Path.GetFileName(dir)))
+                // The ids were read before the walk, and a retry may have requeued a row since.
+                if (int.TryParse(name, out var id) && await db.DownloadQueue.IgnoreQueryFilters().AnyAsync(q =>
+                        q.Id == id && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed &&
+                        q.Status != QueueStatus.Cancelled, ct))
                 {
-                    try
-                    {
-                        Directory.Delete(dir, recursive: true);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogDebug(ex, "Could not delete cache dir {Dir}", dir);
-                    }
+                    continue;
+                }
+
+                try
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogDebug(ex, "Could not delete cache dir {Dir}", dir);
                 }
             }
         }

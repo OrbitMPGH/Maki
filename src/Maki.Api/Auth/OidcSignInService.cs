@@ -71,7 +71,12 @@ public class OidcSignInService(
 
         if (user is null)
         {
-            (user, linked) = await MatchByEmailAsync(provider, providerKey, subject, claims, ct);
+            bool linkFailed;
+            (user, linked, linkFailed) = await MatchByEmailAsync(provider, providerKey, subject, claims, ct);
+            if (linkFailed)
+            {
+                return OidcSignInResult.Fail("error.auth.ssoLinkFailed");
+            }
         }
 
         if (user is null)
@@ -112,36 +117,57 @@ public class OidcSignInService(
     /// verified by the provider and has to match exactly one account.
     /// </para>
     /// </summary>
-    private async Task<(MakiUser? User, bool Linked)> MatchByEmailAsync(
+    private async Task<(MakiUser? User, bool Linked, bool LinkFailed)> MatchByEmailAsync(
         string provider, string providerKey, string subject, IReadOnlyCollection<Claim> claims, CancellationToken ct)
     {
         var email = OidcClaimMapper.Email(claims);
-        if (email is null || !OidcClaimMapper.EmailVerified(claims))
+        if (string.IsNullOrWhiteSpace(email) || !OidcClaimMapper.EmailVerified(claims))
         {
-            return (null, false);
+            return (null, false, false);
         }
 
+        // Only an address Maki itself holds as confirmed counts: an unconfirmed one was typed by
+        // somebody (or stored from an unverified claim) and proves nothing about who owns it.
         var normalized = userManager.NormalizeEmail(email);
-        var matches = await db.Users.Where(u => u.NormalizedEmail == normalized).Take(2).ToListAsync(ct);
+        var matches = await db.Users
+            .Where(u => u.NormalizedEmail == normalized && u.EmailConfirmed)
+            .Take(2)
+            .ToListAsync(ct);
 
-        // Email is not unique in this schema (RequireUniqueEmail is off — this is a self-hosted app
+        // Email is not unique in this schema (RequireUniqueEmail is off; this is a self-hosted app
         // with no mail server), so two accounts can legitimately share an address. Linking to a
         // guess would be a coin flip over whose library the caller gets.
         if (matches.Count != 1)
         {
-            return (null, false);
+            return (null, false, false);
         }
 
         var user = matches[0];
         if (user.PendingSetup)
         {
-            return (null, false);
+            return (null, false, false);
+        }
+
+        // An account already linked to a subject at this provider keeps that one. A second subject
+        // claiming the same address is a different identity, not a reason to add a second way in.
+        // Logins under an earlier authority do not count, so an account can re-link after
+        // auth.oidcauthority moves.
+        var authorityPrefix = $"{OidcClaimMapper.NormalizeAuthority(options.Authority)}|";
+        var existingKeys = await db.UserLogins
+            .Where(l => l.UserId == user.Id && l.LoginProvider == provider)
+            .Select(l => l.ProviderKey)
+            .ToListAsync(ct);
+        if (existingKeys.Any(k => k.StartsWith(authorityPrefix, StringComparison.Ordinal)))
+        {
+            logger.LogWarning(
+                "Refused to link a second single sign-on subject to {UserName} by email", user.UserName);
+            return (null, false, false);
         }
 
         // Handed back unlinked so the caller refuses it as disabled instead of provisioning around it.
         if (user.Disabled)
         {
-            return (user, false);
+            return (user, false, false);
         }
 
         var displayName = OidcClaimMapper.UserName(options, claims, subject);
@@ -150,12 +176,12 @@ public class OidcSignInService(
         {
             logger.LogWarning("Could not link single sign-on to {UserName}: {Errors}",
                 user.UserName, string.Join("; ", result.Errors.Select(e => e.Description)));
-            return (null, false);
+            return (null, false, true);
         }
 
         logger.LogInformation("Linked single sign-on to existing account {UserName} by verified email",
             user.UserName);
-        return (user, true);
+        return (user, true, false);
     }
 
     private async Task<OidcSignInResult> ProvisionAsync(
@@ -172,11 +198,15 @@ public class OidcSignInService(
             return OidcSignInResult.Fail("error.auth.ssoUsernameExists");
         }
 
+        // An unverified address is never stored: a later verified sign-in matches on stored
+        // addresses, so keeping one here would let anyone claim another person's email in advance.
+        var verifiedEmail = VerifiedEmail(claims);
+
         var user = new MakiUser
         {
             UserName = userName,
-            Email = OidcClaimMapper.Email(claims),
-            EmailConfirmed = OidcClaimMapper.EmailVerified(claims),
+            Email = verifiedEmail,
+            EmailConfirmed = verifiedEmail is not null,
             DisplayName = OidcClaimMapper.DisplayName(claims),
             Permissions = OidcClaimMapper.Map(options, claims, MakiPermissions.DefaultForNewUser),
             MaxContentRating = ContentRating.Safe,
@@ -250,12 +280,14 @@ public class OidcSignInService(
             }
         }
 
-        var email = OidcClaimMapper.Email(claims);
-        if (email is not null && !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+        // A missing or unverified claim leaves the stored address alone.
+        var email = VerifiedEmail(claims);
+        if (email is not null &&
+            (!string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase) || !user.EmailConfirmed))
         {
             user.Email = email;
             user.NormalizedEmail = userManager.NormalizeEmail(email);
-            user.EmailConfirmed = OidcClaimMapper.EmailVerified(claims);
+            user.EmailConfirmed = true;
             changed = true;
         }
 
@@ -284,6 +316,12 @@ public class OidcSignInService(
         }
 
         await RefreshLoginDisplayNameAsync(user, provider, providerKey, subject, claims, ct);
+    }
+
+    private static string? VerifiedEmail(IReadOnlyCollection<Claim> claims)
+    {
+        var email = OidcClaimMapper.Email(claims);
+        return !string.IsNullOrWhiteSpace(email) && OidcClaimMapper.EmailVerified(claims) ? email : null;
     }
 
     /// <summary>

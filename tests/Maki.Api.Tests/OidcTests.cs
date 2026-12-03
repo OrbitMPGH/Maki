@@ -291,6 +291,7 @@ public class OidcTests
         {
             u.Email = "ada@example.com";
             u.NormalizedEmail = "ADA@EXAMPLE.COM";
+            u.EmailConfirmed = true;
         });
 
         var service = await ServiceAsync(fixture);
@@ -316,6 +317,7 @@ public class OidcTests
         {
             u.Email = "ada@example.com";
             u.NormalizedEmail = "ADA@EXAMPLE.COM";
+            u.EmailConfirmed = true;
             u.Disabled = true;
         });
 
@@ -337,6 +339,7 @@ public class OidcTests
         {
             u.Email = "ada@example.com";
             u.NormalizedEmail = "ADA@EXAMPLE.COM";
+            u.EmailConfirmed = true;
         });
 
         var service = await ServiceAsync(fixture);
@@ -359,6 +362,7 @@ public class OidcTests
             {
                 u.Email = "shared@example.com";
                 u.NormalizedEmail = "SHARED@EXAMPLE.COM";
+                u.EmailConfirmed = true;
             });
         }
 
@@ -376,6 +380,198 @@ public class OidcTests
     }
 
     [Fact]
+    public async Task AnUnconfirmedStoredEmailLinksToNothing()
+    {
+        using var fixture = new TestDb();
+        var legacy = fixture.SeedUser("ada", configure: u =>
+        {
+            u.Email = "ada@example.com";
+            u.NormalizedEmail = "ADA@EXAMPLE.COM";
+        });
+
+        var service = await ServiceAsync(fixture);
+
+        var result = await service.SignInAsync(
+            "oidc", "sub-1", Claims(("email", "ada@example.com"), ("email_verified", "true")), default);
+
+        // A row stored from an unverified claim before verified storage proves nothing about who owns
+        // the address.
+        Assert.Null(result.User);
+        using var db = fixture.NewContext();
+        Assert.False(db.UserLogins.Any(l => l.UserId == legacy));
+    }
+
+    [Fact]
+    public async Task OnlyTheConfirmedAccountCountsWhenAnUnconfirmedOneSharesTheAddress()
+    {
+        using var fixture = new TestDb();
+        fixture.SeedUser("grace", configure: u =>
+        {
+            u.Email = "ada@example.com";
+            u.NormalizedEmail = "ADA@EXAMPLE.COM";
+        });
+        var confirmed = fixture.SeedUser("ada", configure: u =>
+        {
+            u.Email = "ada@example.com";
+            u.NormalizedEmail = "ADA@EXAMPLE.COM";
+            u.EmailConfirmed = true;
+        });
+
+        var service = await ServiceAsync(fixture);
+
+        var result = await service.SignInAsync(
+            "oidc", "sub-1", Claims(("email", "ada@example.com"), ("email_verified", "true")), default);
+
+        Assert.NotNull(result.User);
+        Assert.Equal(confirmed, result.User.Id);
+        Assert.True(result.Linked);
+    }
+
+    [Fact]
+    public async Task AnUnverifiedEmailIsNotStoredOnProvisioningSoItCannotClaimSomeoneElsesLink()
+    {
+        using var fixture = new TestDb();
+        var attackerService = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+
+        var attacker = await attackerService.SignInAsync(
+            "oidc", "sub-mallory",
+            Claims(("preferred_username", "mallory"), ("email", "ada@example.com")),
+            default);
+        Assert.NotNull(attacker.User);
+        Assert.True(attacker.Provisioned);
+
+        using (var db = fixture.NewContext())
+        {
+            var row = db.Users.Single(u => u.Id == attacker.User.Id);
+            Assert.Null(row.Email);
+            Assert.Null(row.NormalizedEmail);
+            Assert.False(row.EmailConfirmed);
+        }
+
+        var victimService = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+        var victim = await victimService.SignInAsync(
+            "oidc", "sub-ada",
+            Claims(("preferred_username", "ada"), ("email", "ada@example.com"), ("email_verified", "true")),
+            default);
+
+        Assert.NotNull(victim.User);
+        Assert.NotEqual(attacker.User.Id, victim.User.Id);
+        Assert.False(victim.Linked);
+        Assert.True(victim.Provisioned);
+
+        using var after = fixture.NewContext();
+        var attackerRow = after.Users.Single(u => u.Id == attacker.User.Id);
+        Assert.Equal(MakiPermissions.DefaultForNewUser, attackerRow.Permissions);
+        Assert.Single(after.UserLogins.Where(l => l.UserId == attacker.User.Id));
+    }
+
+    [Fact]
+    public async Task AnUnverifiedEmailClaimNeverOverwritesTheStoredOne()
+    {
+        using var fixture = new TestDb();
+        var service = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+        var created = await service.SignInAsync(
+            "oidc", "sub-mallory",
+            Claims(("preferred_username", "mallory"), ("email", "mallory@example.com"), ("email_verified", "true")),
+            default);
+        Assert.NotNull(created.User);
+
+        var again = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+        var unverified = await again.SignInAsync(
+            "oidc", "sub-mallory",
+            Claims(("preferred_username", "mallory"), ("email", "ada@example.com")),
+            default);
+        Assert.NotNull(unverified.User);
+
+        var third = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+        var missing = await third.SignInAsync("oidc", "sub-mallory", Claims(("preferred_username", "mallory")), default);
+        Assert.NotNull(missing.User);
+
+        using var db = fixture.NewContext();
+        var row = db.Users.Single(u => u.Id == created.User.Id);
+        Assert.Equal("mallory@example.com", row.Email);
+        Assert.Equal("MALLORY@EXAMPLE.COM", row.NormalizedEmail);
+        Assert.True(row.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task AVerifiedClaimConfirmsAStoredUnconfirmedAddress()
+    {
+        using var fixture = new TestDb();
+        var service = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+        var created = await service.SignInAsync(
+            "oidc", "sub-1",
+            Claims(("preferred_username", "ada"), ("email", "ada@example.com"), ("email_verified", "true")),
+            default);
+        Assert.NotNull(created.User);
+
+        using (var db = fixture.NewContext())
+        {
+            var row = db.Users.Single(u => u.Id == created.User.Id);
+            row.EmailConfirmed = false;
+            db.SaveChanges();
+        }
+
+        var again = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+        await again.SignInAsync(
+            "oidc", "sub-1",
+            Claims(("preferred_username", "ada"), ("email", "ada@example.com"), ("email_verified", "true")),
+            default);
+
+        using var after = fixture.NewContext();
+        Assert.True(after.Users.Single(u => u.Id == created.User.Id).EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task AnAccountAlreadyLinkedAtThisProviderDoesNotGainASecondSubjectByEmail()
+    {
+        using var fixture = new TestDb();
+        var service = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));
+        var created = await service.SignInAsync(
+            "oidc", "sub-1",
+            Claims(("preferred_username", "ada"), ("email", "ada@example.com"), ("email_verified", "true")),
+            default);
+        Assert.NotNull(created.User);
+
+        var second = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "false"));
+        var result = await second.SignInAsync(
+            "oidc", "sub-2", Claims(("email", "ada@example.com"), ("email_verified", "true")), default);
+
+        Assert.Null(result.User);
+        Assert.Equal("error.auth.ssoNoAccountLinked", result.ErrorKey);
+        using var db = fixture.NewContext();
+        Assert.Single(db.UserLogins.Where(l => l.UserId == created.User.Id));
+    }
+
+    [Fact]
+    public async Task AnAccountLinkedUnderAnOldAuthorityReLinksByVerifiedEmail()
+    {
+        using var fixture = new TestDb();
+        var oldIdp = await ServiceAsync(fixture, "https://old-idp.example.com",
+            (SettingKeys.AuthOidcAutoProvision, "true"));
+        var created = await oldIdp.SignInAsync(
+            "oidc", "sub-1",
+            Claims(("preferred_username", "ada"), ("email", "ada@example.com"), ("email_verified", "true")),
+            default);
+        Assert.NotNull(created.User);
+
+        // A passwordless SSO account has no other way back in after the authority moves.
+        var newIdp = await ServiceAsync(fixture, "https://new-idp.example.com",
+            (SettingKeys.AuthOidcAutoProvision, "false"));
+        var result = await newIdp.SignInAsync(
+            "oidc", "other-sub", Claims(("email", "ada@example.com"), ("email_verified", "true")), default);
+
+        Assert.NotNull(result.User);
+        Assert.Equal(created.User.Id, result.User.Id);
+        Assert.True(result.Linked);
+
+        using var db = fixture.NewContext();
+        var keys = db.UserLogins.Where(l => l.UserId == created.User.Id).Select(l => l.ProviderKey).ToList();
+        Assert.Contains("https://old-idp.example.com|sub-1", keys);
+        Assert.Contains("https://new-idp.example.com|other-sub", keys);
+    }
+
+    [Fact]
     public async Task TheUnclaimedPlaceholderCannotBeTakenOverThroughSingleSignOn()
     {
         using var fixture = new TestDb();
@@ -384,6 +580,7 @@ public class OidcTests
             u.PendingSetup = true;
             u.Email = "admin@example.com";
             u.NormalizedEmail = "ADMIN@EXAMPLE.COM";
+            u.EmailConfirmed = true;
         });
 
         var service = await ServiceAsync(fixture, (SettingKeys.AuthOidcAutoProvision, "true"));

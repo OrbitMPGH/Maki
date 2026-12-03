@@ -122,7 +122,7 @@ import { Trans, Plural, useLingui as useLinguiMacro } from '@lingui/react/macro'
 import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
-import { PosterSkeletons } from '../components/CatalogueBrowser'
+import { PosterSkeletons } from '../components/PosterSkeletons'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
 import { CoverCard, type OfflineAvailability } from '../components/ui/CoverCard'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
@@ -2709,7 +2709,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         title={
           <ModalHeading
             title={plural(selectedCount, { one: 'Tag # series', other: 'Tag # series' })}
-            description={<Trans>Create new tags from "Manage tags".</Trans>}
           />
         }
       >
@@ -3312,7 +3311,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           title={t({ message: 'Nothing archived', context: 'series' })}
           description={t({
             message:
-              'Archiving a finished series stops Maki checking its sources and keeps your reading history and rating. Archived series show up here.',
+              'Archiving stops source checks and keeps your reading history and rating.',
             context: 'series',
           })}
           actionLabel={t`Back to the library`}
@@ -3323,7 +3322,6 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         <EmptyState
           art="shelf"
           title={t`Your library is empty`}
-          description={t`Search MangaBaka and add your first series.`}
           actionLabel={can('AddSeries') ? t`Add a series` : t`Request series`}
           actionTo="/add"
           actionIcon={<IconPlus size={16} />}

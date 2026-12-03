@@ -19,6 +19,9 @@ public sealed class WatermarkFinder
     /// <summary>Rows searched past the top and bottom of the page.</summary>
     private const int Edge = 4;
 
+    /// <summary>Columns the physics check reads either side of the mark box.</summary>
+    private const int PhysicsMargin = 4;
+
     private readonly int _markX;
     private readonly int _tw;
     private readonly int _th;
@@ -112,13 +115,35 @@ public sealed class WatermarkFinder
         return o;
     }
 
+    /// <summary>
+    /// The columns <see cref="Find"/> reads on a page of <see cref="PageWidth"/>, from <c>Left</c> up to
+    /// but not including <c>Right</c>: the search strip, the column either side its gradient needs, and
+    /// the physics check's margin around any position the strip can name.
+    /// </summary>
+    public (int Left, int Right) ColumnsRead =>
+        (Math.Max(0, _markX - Tolerance - PhysicsMargin), Math.Min(PageWidth, _markX + Tolerance + MarkSize.Width + PhysicsMargin));
+
     /// <summary>Stamps on an interleaved 8-bit RGB page, best first, none overlapping.</summary>
-    public List<WatermarkHit> Find(byte[] rgb, int width, int height)
+    public List<WatermarkHit> Find(byte[] rgb, int width, int height) => Find(rgb, width, height, 0, width);
+
+    /// <summary>
+    /// <see cref="Find(byte[], int, int)"/> on part of a page <paramref name="width"/> wide:
+    /// <paramref name="rgb"/> holds only columns <paramref name="cropX"/> to <paramref name="cropX"/> +
+    /// <paramref name="cropWidth"/>, which must cover <see cref="ColumnsRead"/>. Hits are in page pixels
+    /// and are the same as on the whole page.
+    /// </summary>
+    public List<WatermarkHit> Find(byte[] rgb, int width, int height, int cropX, int cropWidth)
     {
         var hits = new List<WatermarkHit>();
         if (width != PageWidth || height < _th)
         {
             return hits;
+        }
+
+        var (left, right) = ColumnsRead;
+        if (cropX > left || cropX + cropWidth < right)
+        {
+            throw new ArgumentException($"Columns {cropX} to {cropX + cropWidth} do not cover {left} to {right}", nameof(cropX));
         }
 
         // The search strip may run off the page at a side: those columns stay flat, as the rows past the
@@ -133,7 +158,7 @@ public sealed class WatermarkFinder
         }
 
         var lw = hi - lo;
-        var luma = Luma(rgb, width, height, lo - 1, lw + 2);
+        var luma = Luma(rgb, width, height, lo - 1, lw + 2, cropX: cropX, cropWidth: cropWidth);
         var onPage = Gradient(luma, lw + 2, height);
         onPage = Crop(onPage, lw + 2, height, 1, lw);
         for (var p = 0; p < onPage.Length; p++)
@@ -210,7 +235,7 @@ public sealed class WatermarkFinder
                 continue;
             }
 
-            if (_model is not null && !Verify(rgb, width, height, mx, my))
+            if (_model is not null && !Verify(rgb, width, height, mx, my, cropX, cropWidth))
             {
                 continue;
             }
@@ -226,9 +251,9 @@ public sealed class WatermarkFinder
     /// stamp would add over the local background, and undoing the stamp at the best gain must remove most
     /// of that energy.
     /// </summary>
-    private bool Verify(byte[] rgb, int width, int height, int mx, int my)
+    private bool Verify(byte[] rgb, int width, int height, int mx, int my, int cropX, int cropWidth)
     {
-        var m = Physics(rgb, width, height, mx, my);
+        var m = Physics(rgb, width, height, mx, my, cropX, cropWidth);
         return m is null
             || (m.Value.Correlation >= MinCorrelation && (m.Value.Drop >= MinDrop || m.Value.Correlation >= StrongCorrelation));
     }
@@ -238,7 +263,10 @@ public sealed class WatermarkFinder
     /// how well the page's edges correlate with the edges the stamp adds, and the share of that energy
     /// undoing the stamp removes, over the part of the box on the page. Null without a fitted model or when too little of the box is on the page.
     /// </summary>
-    public (double Correlation, double Drop)? Physics(byte[] rgb, int width, int height, int mx, int my)
+    public (double Correlation, double Drop)? Physics(byte[] rgb, int width, int height, int mx, int my) =>
+        Physics(rgb, width, height, mx, my, 0, width);
+
+    private (double Correlation, double Drop)? Physics(byte[] rgb, int width, int height, int mx, int my, int cropX, int cropWidth)
     {
         if (_model is null)
         {
@@ -247,7 +275,7 @@ public sealed class WatermarkFinder
 
         var t = _model;
         var (tmx, tmy, mw, mh) = t.Mark;
-        const int m = 4;
+        const int m = PhysicsMargin;
         int bx = Math.Max(0, mx - m), by = Math.Max(0, my - m);
         int bw = Math.Min(width, mx + mw + m) - bx, bh = Math.Min(height, my + mh + m) - by;
         if (bw < 16 || bh < 16)
@@ -255,7 +283,7 @@ public sealed class WatermarkFinder
             return null;
         }
 
-        var y = Luma(rgb, width, height, bx, bw, by, bh);
+        var y = Luma(rgb, width, height, bx, bw, by, bh, cropX, cropWidth);
         var bg = WatermarkMath.Gaussian(y, bw, bh, 5f);
         var ay = new float[bw * bh];
         var dy = new float[bw * bh];
@@ -396,17 +424,26 @@ public sealed class WatermarkFinder
         }
     }
 
-    internal static float[] Luma(byte[] rgb, int width, int height, int x0, int w, int y0 = 0, int h = -1)
+    /// <summary>
+    /// Luma of a block of a page <paramref name="width"/> wide, columns mirrored at the page's sides. The
+    /// pixels hold columns <paramref name="cropX"/> on, <paramref name="cropWidth"/> of them (-1: the whole width).
+    /// </summary>
+    internal static float[] Luma(byte[] rgb, int width, int height, int x0, int w, int y0 = 0, int h = -1, int cropX = 0, int cropWidth = -1)
     {
         if (h < 0)
         {
             h = height;
         }
 
+        if (cropWidth < 0)
+        {
+            cropWidth = width;
+        }
+
         var o = new float[w * h];
         for (var y = 0; y < h; y++)
         {
-            var row = (y0 + y) * width;
+            var row = (y0 + y) * cropWidth - cropX;
             for (var x = 0; x < w; x++)
             {
                 var px = WatermarkMath.Mirror(x0 + x, width);

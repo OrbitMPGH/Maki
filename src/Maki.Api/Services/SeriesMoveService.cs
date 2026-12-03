@@ -52,7 +52,26 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
 {
     public async Task<SeriesMoveResult> MoveAsync(int id, int rootFolderId, bool moveFiles, CancellationToken ct)
     {
+        // Read under the lock: a move or rename that held it first may have changed the root or the
+        // folder, or a delete removed the series, and acting on the old values moves the wrong place.
+        // The caller's context may already track the series (the bulk worker loads it first), and a
+        // query hands back that instance as it was, so it is reloaded.
+        using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (series is not null)
+        {
+            var entry = db.Entry(series);
+            await entry.ReloadAsync(ct);
+            if (entry.State == EntityState.Detached)
+            {
+                series = null;
+            }
+            else
+            {
+                await entry.Reference(s => s.RootFolder).LoadAsync(ct);
+            }
+        }
+
         if (series is null)
         {
             return SeriesMoveResult.NotFound;
@@ -67,8 +86,6 @@ public class SeriesMoveService(MakiDbContext db, ICurrentUser currentUser, Kavit
         {
             return SeriesMoveResult.Fail("error.series.alreadyInRootFolder");
         }
-
-        using var seriesLock = await SeriesLocks.SeriesAsync(id, ct);
 
         var destination = await db.RootFolders.FindAsync([rootFolderId], ct);
         if (destination is null)

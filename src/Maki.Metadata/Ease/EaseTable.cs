@@ -11,25 +11,37 @@ namespace Maki.Metadata.Ease;
 /// </para>
 ///
 /// <para>
-/// CSR over sorted seed ids, targets sorted within each seed. Immutable once built, so readers need
-/// no lock. The columns are either heap arrays or slices of a mapped snapshot
-/// (<see cref="SnapshotFile"/>), the same as the co-read graph's.
+/// CSR over sorted seed ids, targets sorted within each seed. A target is stored as its index into
+/// the sorted ids of every target, as a <see cref="ushort"/> while there are at most 65,536 of them
+/// (the shipped table has 20,000) and an <see cref="int"/> past that, like
+/// <see cref="RecoGraph.PairGraphIndex"/>; the weights stay <see cref="float"/>. Immutable once
+/// built, so readers need no lock. The columns are either heap arrays or slices of a mapped
+/// snapshot (<see cref="SnapshotFile"/>), the same as the co-read graph's.
 /// </para>
 /// </summary>
 public sealed class EaseTable
 {
+    private const int NarrowLimit = ushort.MaxValue + 1;
+
     private readonly Column<long> _seeds;
     private readonly Column<int> _offsets;
-    private readonly Column<long> _targets;
+    private readonly Column<long> _items;
+    private readonly bool _isNarrow;
+    private readonly Column<ushort> _narrow;
+    private readonly Column<int> _wide;
     private readonly Column<float> _weights;
     private readonly DateTime? _generatedAt;
 
     private EaseTable(
-        Column<long> seeds, Column<int> offsets, Column<long> targets, Column<float> weights, DateTime? generatedAt)
+        Column<long> seeds, Column<int> offsets, Column<long> items, bool isNarrow, Column<ushort> narrow,
+        Column<int> wide, Column<float> weights, DateTime? generatedAt)
     {
         _seeds = seeds;
         _offsets = offsets;
-        _targets = targets;
+        _items = items;
+        _isNarrow = isNarrow;
+        _narrow = narrow;
+        _wide = wide;
         _weights = weights;
         _generatedAt = generatedAt;
     }
@@ -45,44 +57,119 @@ public sealed class EaseTable
 
     internal bool IsMapped => _weights.IsMapped;
 
+    /// <summary>True when target indices are stored as <see cref="ushort"/>.</summary>
+    internal bool IsNarrow => _isNarrow;
+
     public bool TryGetSeed(long id, out int seed)
     {
         seed = _seeds.Span.BinarySearch(id);
         return seed >= 0;
     }
 
-    public ReadOnlySpan<long> TargetsAt(int seed) => _targets.AsSpan(_offsets[seed], _offsets[seed + 1] - _offsets[seed]);
+    public Targets TargetsAt(int seed)
+    {
+        var start = _offsets[seed];
+        var length = _offsets[seed + 1] - start;
+        return new Targets(
+            _items.Span,
+            _isNarrow ? _narrow.AsSpan(start, length) : default,
+            _isNarrow ? default : _wide.AsSpan(start, length),
+            length);
+    }
 
     public ReadOnlySpan<float> WeightsAt(int seed) => _weights.AsSpan(_offsets[seed], _offsets[seed + 1] - _offsets[seed]);
 
     /// <summary>The weight from <paramref name="seed"/> to <paramref name="target"/>, or 0 when none is stored.</summary>
     public float WeightOf(int seed, long target)
     {
-        var at = TargetsAt(seed).BinarySearch(target);
-        return at >= 0 ? WeightsAt(seed)[at] : 0;
+        var item = _items.Span.BinarySearch(target);
+        if (item < 0)
+        {
+            return 0;
+        }
+
+        var start = _offsets[seed];
+        var length = _offsets[seed + 1] - start;
+        var at = _isNarrow
+            ? _narrow.AsSpan(start, length).BinarySearch((ushort)item)
+            : _wide.AsSpan(start, length).BinarySearch(item);
+        return at >= 0 ? _weights[start + at] : 0;
+    }
+
+    /// <summary>One seed's target ids, in ascending order, whichever width their indices are stored at.</summary>
+    public readonly ref struct Targets(ReadOnlySpan<long> items, ReadOnlySpan<ushort> narrow, ReadOnlySpan<int> wide, int length)
+    {
+        private readonly ReadOnlySpan<long> _items = items;
+        private readonly ReadOnlySpan<ushort> _narrow = narrow;
+        private readonly ReadOnlySpan<int> _wide = wide;
+
+        public int Length { get; } = length;
+
+        public long this[int i] => _items[_wide.IsEmpty ? _narrow[i] : _wide[i]];
+
+        public long[] ToArray()
+        {
+            var ids = new long[Length];
+            for (var i = 0; i < ids.Length; i++)
+            {
+                ids[i] = this[i];
+            }
+
+            return ids;
+        }
     }
 
     /// <summary>
     /// Builds the table from (seed, target, weight) rows in any order. Self-weights and non-finite or
-    /// zero weights are dropped.
+    /// zero weights are dropped. <paramref name="expectedRows"/> sizes the arrays up front; rows in
+    /// (seed, target) order are stored as they arrive, anything else is sorted first.
     /// </summary>
-    public static EaseTable Build(IEnumerable<(long Seed, long Target, float Weight)> rows, DateTime? generatedAt = null)
+    public static EaseTable Build(
+        IEnumerable<(long Seed, long Target, float Weight)> rows, DateTime? generatedAt = null, int expectedRows = 0)
     {
-        var seedCol = new List<long>();
-        var targetCol = new List<long>();
-        var weightCol = new List<float>();
-        var sorted = true;
-        foreach (var (seed, target, weight) in rows)
+        var builder = new Builder(expectedRows);
+        using var rest = rows.GetEnumerator();
+        while (rest.MoveNext())
         {
+            var (seed, target, weight) = rest.Current;
             if (seed == target || !float.IsFinite(weight) || weight == 0)
             {
                 continue;
             }
 
-            if (seedCol.Count > 0
-                && (seed < seedCol[^1] || (seed == seedCol[^1] && target <= targetCol[^1])))
+            if (!builder.TryAdd(seed, target, weight))
             {
-                sorted = false;
+                return Build(Sorted(builder.Rows().Append((seed, target, weight)), rest), generatedAt);
+            }
+        }
+
+        return builder.ToTable(generatedAt);
+    }
+
+    /// <summary>
+    /// Every valid row in (seed, target) order. The exporter writes a WITHOUT ROWID table keyed on
+    /// (seed, target), so a plain scan never gets here; a duplicate pair keeps its first row.
+    /// </summary>
+    private static IEnumerable<(long Seed, long Target, float Weight)> Sorted(
+        IEnumerable<(long Seed, long Target, float Weight)> read,
+        IEnumerator<(long Seed, long Target, float Weight)> rest)
+    {
+        var seedCol = new List<long>();
+        var targetCol = new List<long>();
+        var weightCol = new List<float>();
+        foreach (var (seed, target, weight) in read)
+        {
+            seedCol.Add(seed);
+            targetCol.Add(target);
+            weightCol.Add(weight);
+        }
+
+        while (rest.MoveNext())
+        {
+            var (seed, target, weight) = rest.Current;
+            if (seed == target || !float.IsFinite(weight) || weight == 0)
+            {
+                continue;
             }
 
             seedCol.Add(seed);
@@ -90,73 +177,188 @@ public sealed class EaseTable
             weightCol.Add(weight);
         }
 
-        var count = seedCol.Count;
-        var seedArr = seedCol.ToArray();
-        var targets = targetCol.ToArray();
-        var weights = weightCol.ToArray();
-        seedCol = null;
-        targetCol = null;
-        weightCol = null;
-
-        // The exporter writes a WITHOUT ROWID table keyed on (seed, target), so a plain scan already
-        // comes back in order. Anything else is sorted here, and a duplicate pair keeps its first row.
-        if (!sorted)
+        var order = Enumerable.Range(0, seedCol.Count).ToArray();
+        Array.Sort(order, (a, b) => seedCol[a] != seedCol[b]
+            ? seedCol[a].CompareTo(seedCol[b])
+            : targetCol[a] != targetCol[b] ? targetCol[a].CompareTo(targetCol[b]) : a.CompareTo(b));
+        var kept = 0;
+        long lastSeed = 0, lastTarget = 0;
+        foreach (var i in order)
         {
-            var order = Enumerable.Range(0, count).ToArray();
-            Array.Sort(order, (a, b) => seedArr[a] != seedArr[b]
-                ? seedArr[a].CompareTo(seedArr[b])
-                : targets[a] != targets[b] ? targets[a].CompareTo(targets[b]) : a.CompareTo(b));
-            var s = new long[count];
-            var t = new long[count];
-            var w = new float[count];
-            var kept = 0;
-            foreach (var i in order)
+            if (kept > 0 && lastSeed == seedCol[i] && lastTarget == targetCol[i])
             {
-                if (kept > 0 && s[kept - 1] == seedArr[i] && t[kept - 1] == targets[i])
-                {
-                    continue;
-                }
-
-                s[kept] = seedArr[i];
-                t[kept] = targets[i];
-                w[kept] = weights[i];
-                kept++;
+                continue;
             }
 
-            seedArr = s[..kept];
-            targets = t[..kept];
-            weights = w[..kept];
-            count = kept;
+            lastSeed = seedCol[i];
+            lastTarget = targetCol[i];
+            kept++;
+            yield return (seedCol[i], targetCol[i], weightCol[i]);
         }
+    }
 
-        var seeds = new List<long>();
-        var offsets = new List<int> { 0 };
-        for (var i = 0; i < count; i++)
+    /// <summary>
+    /// Stores rows that arrive in (seed, target) order. A target gets a provisional index in order of
+    /// first sight, renumbered by id once every row is in, so each row costs its index and weight
+    /// rather than a <see cref="long"/> id.
+    /// </summary>
+    private sealed class Builder(int expectedRows)
+    {
+        private readonly Dictionary<long, int> _slots = [];
+        private readonly List<long> _items = [];
+        private readonly List<long> _seeds = [];
+        private readonly List<int> _offsets = [0];
+        private ushort[]? _narrow = new ushort[Math.Max(16, expectedRows)];
+        private int[]? _wide;
+        private float[] _weights = new float[Math.Max(16, expectedRows)];
+        private int _count;
+
+        public bool TryAdd(long seed, long target, float weight)
         {
-            if (seeds.Count == 0 || seeds[^1] != seedArr[i])
+            if (_count > 0)
             {
-                if (seeds.Count > 0)
+                var lastSeed = _seeds[^1];
+                if (seed < lastSeed || (seed == lastSeed && target <= _items[SlotAt(_count - 1)]))
                 {
-                    offsets.Add(i);
+                    return false;
+                }
+            }
+
+            if (_seeds.Count == 0 || _seeds[^1] != seed)
+            {
+                if (_seeds.Count > 0)
+                {
+                    _offsets.Add(_count);
                 }
 
-                seeds.Add(seedArr[i]);
+                _seeds.Add(seed);
+            }
+
+            if (!_slots.TryGetValue(target, out var slot))
+            {
+                slot = _items.Count;
+                _slots[target] = slot;
+                _items.Add(target);
+            }
+
+            if (_count == _weights.Length)
+            {
+                var grown = _weights.Length * 2;
+                Array.Resize(ref _weights, grown);
+                if (_narrow is not null)
+                {
+                    Array.Resize(ref _narrow, grown);
+                }
+                else
+                {
+                    Array.Resize(ref _wide, grown);
+                }
+            }
+
+            if (_narrow is not null && slot >= NarrowLimit)
+            {
+                _wide = new int[_weights.Length];
+                for (var i = 0; i < _count; i++)
+                {
+                    _wide[i] = _narrow[i];
+                }
+
+                _narrow = null;
+            }
+
+            if (_narrow is not null)
+            {
+                _narrow[_count] = (ushort)slot;
+            }
+            else
+            {
+                _wide![_count] = slot;
+            }
+
+            _weights[_count++] = weight;
+            return true;
+        }
+
+        private int SlotAt(int row) => _narrow is not null ? _narrow[row] : _wide![row];
+
+        /// <summary>What was stored so far, as rows again, for a build that has to sort after all.</summary>
+        public IEnumerable<(long Seed, long Target, float Weight)> Rows()
+        {
+            for (var seed = 0; seed < _seeds.Count; seed++)
+            {
+                var end = seed + 1 < _offsets.Count ? _offsets[seed + 1] : _count;
+                for (var row = _offsets[seed]; row < end; row++)
+                {
+                    yield return (_seeds[seed], _items[SlotAt(row)], _weights[row]);
+                }
             }
         }
 
-        if (seeds.Count > 0)
+        public EaseTable ToTable(DateTime? generatedAt)
         {
-            offsets.Add(count);
-        }
+            if (_seeds.Count > 0)
+            {
+                _offsets.Add(_count);
+            }
 
-        return new EaseTable([.. seeds], [.. offsets], targets, weights, generatedAt);
+            var items = _items.ToArray();
+            var bySlot = Enumerable.Range(0, items.Length).ToArray();
+            Array.Sort(items, bySlot);
+            var rank = new int[items.Length];
+            for (var i = 0; i < bySlot.Length; i++)
+            {
+                rank[bySlot[i]] = i;
+            }
+
+            if (_weights.Length != _count)
+            {
+                Array.Resize(ref _weights, _count);
+            }
+
+            if (_narrow is not null)
+            {
+                if (_narrow.Length != _count)
+                {
+                    Array.Resize(ref _narrow, _count);
+                }
+
+                for (var i = 0; i < _narrow.Length; i++)
+                {
+                    _narrow[i] = (ushort)rank[_narrow[i]];
+                }
+
+                return new EaseTable([.. _seeds], [.. _offsets], items, true, _narrow, default, _weights, generatedAt);
+            }
+
+            if (_wide!.Length != _count)
+            {
+                Array.Resize(ref _wide, _count);
+            }
+
+            for (var i = 0; i < _wide.Length; i++)
+            {
+                _wide[i] = rank[_wide[i]];
+            }
+
+            return new EaseTable([.. _seeds], [.. _offsets], items, false, default, _wide, _weights, generatedAt);
+        }
     }
 
     internal void WriteTo(BinaryWriter writer)
     {
         SnapshotFile.WriteArray(writer, _seeds.AsSpan());
         SnapshotFile.WriteArray(writer, _offsets.AsSpan());
-        SnapshotFile.WriteArray(writer, _targets.AsSpan());
+        SnapshotFile.WriteArray(writer, _items.AsSpan());
+        writer.Write(_isNarrow);
+        if (_isNarrow)
+        {
+            SnapshotFile.WriteArray(writer, _narrow.AsSpan());
+        }
+        else
+        {
+            SnapshotFile.WriteArray(writer, _wide.AsSpan());
+        }
+
         SnapshotFile.WriteArray(writer, _weights.AsSpan());
         writer.Write(_generatedAt?.ToBinary() ?? 0L);
         writer.Write(_generatedAt.HasValue);
@@ -166,16 +368,78 @@ public sealed class EaseTable
     {
         var seeds = SnapshotFile.ReadArray<long>(reader);
         var offsets = SnapshotFile.ReadArray<int>(reader);
-        var targets = SnapshotFile.ReadArray<long>(reader);
+        var items = SnapshotFile.ReadArray<long>(reader);
+        var isNarrow = reader.ReadBoolean();
+        var narrow = isNarrow ? SnapshotFile.ReadArray<ushort>(reader) : default;
+        var wide = isNarrow ? default : SnapshotFile.ReadArray<int>(reader);
         var weights = SnapshotFile.ReadArray<float>(reader);
         var generatedAt = reader.ReadInt64();
         var hasGeneratedAt = reader.ReadBoolean();
-        var consistent = targets.Length == weights.Length
+        var targets = isNarrow ? narrow.Length : wide.Length;
+        var consistent = targets == weights.Length
+            && (!isNarrow || items.Length <= NarrowLimit)
             && (seeds.Length == 0
                 ? offsets.Length <= 1 && weights.Length == 0
-                : offsets.Length == seeds.Length + 1 && offsets[^1] == weights.Length);
+                : offsets.Length == seeds.Length + 1 && offsets[^1] == weights.Length)
+            && Ascending(seeds.Span) && Ascending(items.Span)
+            && (seeds.Length == 0 || (isNarrow
+                ? SlicesInRange(offsets.Span, narrow.Span, items.Length)
+                : SlicesInRange(offsets.Span, wide.Span, items.Length)));
         return consistent
-            ? new EaseTable(seeds, offsets, targets, weights, hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null)
+            ? new EaseTable(
+                seeds, offsets, items, isNarrow, narrow, wide, weights,
+                hasGeneratedAt ? DateTime.FromBinary(generatedAt) : null)
             : null;
+    }
+
+    private static bool Ascending(ReadOnlySpan<long> ids)
+    {
+        for (var i = 1; i < ids.Length; i++)
+        {
+            if (ids[i] <= ids[i - 1])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Offsets start at 0 and never go back, and every seed's target indices point into the items in
+    /// strictly ascending order, which is what <see cref="TargetsAt"/> and <see cref="WeightOf"/>
+    /// index and search by.
+    /// </summary>
+    private static bool SlicesInRange<T>(ReadOnlySpan<int> offsets, ReadOnlySpan<T> targets, int items)
+        where T : unmanaged, System.Numerics.IBinaryInteger<T>
+    {
+        if (offsets[0] != 0)
+        {
+            return false;
+        }
+
+        for (var seed = 1; seed < offsets.Length; seed++)
+        {
+            var start = offsets[seed - 1];
+            var end = offsets[seed];
+            if (end < start)
+            {
+                return false;
+            }
+
+            var previous = -1;
+            for (var i = start; i < end; i++)
+            {
+                var target = int.CreateTruncating(targets[i]);
+                if (target <= previous || target >= items)
+                {
+                    return false;
+                }
+
+                previous = target;
+            }
+        }
+
+        return true;
     }
 }
