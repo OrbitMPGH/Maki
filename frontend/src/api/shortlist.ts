@@ -179,24 +179,29 @@ export function useSaveToShortlist() {
 }
 
 /**
- * Saves several titles in one go (the trail's "Shortlist trail") and resolves to the ids that were
- * new, which is what an Undo removes again. One refetch at the end rather than one per title.
+ * Saves several titles in one go (the trail's "Shortlist trail"), each with its own source. Resolves
+ * to the ids this call created, which is what an Undo removes again, and how many saves failed: a
+ * failure does not stop the rest. One refetch at the end rather than one per title.
  */
 export function useSaveManyToShortlist() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ ids, source }: { ids: number[]; source: ShortlistSource }) => {
-      const saved = client.getQueryData<ShortlistIdsResponse>(IDS_KEY)?.ids ?? []
+    mutationFn: async (entries: { id: number; source: ShortlistSource }[]) => {
       const added: number[] = []
-      for (const id of ids.filter((x) => !saved.includes(x))) {
-        await api<void>(`/shortlist/${id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ savedFrom: source.savedFrom, savedFromDetail: source.savedFromDetail ?? undefined }),
-        })
-        patchIds(client, id, true)
-        added.push(id)
+      let failed = 0
+      for (const { id, source } of entries) {
+        try {
+          const saved = await api<{ created?: boolean } | undefined>(`/shortlist/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify({ savedFrom: source.savedFrom, savedFromDetail: source.savedFromDetail ?? undefined }),
+          })
+          patchIds(client, id, true)
+          if (saved?.created) added.push(id)
+        } catch {
+          failed++
+        }
       }
-      return added
+      return { added, failed }
     },
     onSettled: () => invalidateShortlist(client),
   })

@@ -389,6 +389,11 @@ msgstr "{0, plural, one {# minute read} other {# minutes read}}"
 msgid "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
 msgstr "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
 
+#. placeholder {0}: slot.hidden
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{0, plural, one {# more stop, show the trail} other {# more stops, show the trail}}"
+msgstr "{0, plural, one {# more stop, show the trail} other {# more stops, show the trail}}"
+
 #. placeholder {0}: moved.targetPages
 #. placeholder {0}: panel.pageCount
 #: src/components/SourceCompareModal.tsx
@@ -897,6 +902,10 @@ msgstr "{activeFilterCount, plural, one {Filters, # active} other {Filters, # ac
 #: src/components/discover/RabbitHoleTrail.tsx
 msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
 msgstr "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
+msgstr "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
 
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "{addedWithin, plural, one {# day} other {# days}}"
@@ -1604,6 +1613,10 @@ msgstr "{expiringSoon, plural, one {# goes within {SOON_DAYS} days} other {# go 
 #: src/pages/discover/FeedbackLab.tsx
 msgid "{exposed} read or watched elsewhere"
 msgstr "{exposed} read or watched elsewhere"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
+msgstr "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "{failedCount, plural, one {# could not be deleted} other {# could not be deleted}}"

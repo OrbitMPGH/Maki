@@ -1,4 +1,4 @@
-import { forwardRef, useMemo } from 'react'
+import { forwardRef, useEffect, useMemo, useRef } from 'react'
 import { Button } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { IconArrowsShuffle, IconRoute, type Icon } from '../../lib/icons'
@@ -32,13 +32,19 @@ export const WhereNext = forwardRef<
   {
     data: RabbitHole | undefined
     loading: boolean
+    /** The answer on screen is the previous stop's, kept while this one loads: nothing can be picked. */
+    stale: boolean
+    /** Not asked for yet (the section is still far below): a skeleton holds its place. */
+    pending: boolean
+    /** The stop the picks are for. A Surprise hop still rolling for another stop is dropped. */
+    stopId: string | null
     lens: LensChoice
     onLens: (lens: LensChoice) => void
     onHop: (item: RecommendationItem, lens: HopLens) => void
     seriesIdFor: (item: RecommendationItem) => number | null
   }
->(function WhereNext({ data, loading, lens, onLens, onHop, seriesIdFor }, ref) {
-  const { t } = useLingui()
+>(function WhereNext({ data, loading, stale, pending, stopId, lens, onLens, onHop, seriesIdFor }, ref) {
+  const { t, i18n } = useLingui()
   const { scope: diceScope, tumble } = useDiceTumble()
   const lanes = useMemo(() => new Map((data?.lanes ?? []).map((l) => [l.lens, l.items])), [data])
   const active: LensChoice = lens !== 'mixed' && lanes.has(lens) ? lens : 'mixed'
@@ -52,14 +58,24 @@ export const WhereNext = forwardRef<
     const map = new Map<HopLens, { Glyph: Icon; text: string }>()
     for (const l of HOP_LENSES) map.set(l, { Glyph: LENS_GLYPH[l], text: lensCaption(l) })
     return map
-  }, [])
+    // lensCaption reads the active catalogue, so a language switch has to rebuild the captions.
+  }, [i18n.locale])
 
-  if (!loading && (!data || data.lanes.length === 0)) return null
+  // One roll at a time, and none carried over to another stop or past the modal closing.
+  const rolling = useRef(false)
+  const rollTimer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    window.clearTimeout(rollTimer.current)
+    rolling.current = false
+  }, [stopId])
+  useEffect(() => () => window.clearTimeout(rollTimer.current), [])
+
+  if (!pending && !loading && (!data || data.lanes.length === 0)) return null
 
   // A pick from outside the row on screen, so the dice is a jump rather than a choice among the
   // covers already visible. Falls back to the row when every lane is showing in it.
   const surprise = () => {
-    if (!data) return
+    if (!data || stale || rolling.current) return
     const visible = new Set(shown.map((s) => s.item.providerId))
     const pool = data.lanes.flatMap((l) => l.items.map((item) => ({ lens: l.lens, item })))
     const outside = pool.filter((p) => !visible.has(p.item.providerId))
@@ -70,8 +86,12 @@ export const WhereNext = forwardRef<
       onHop(pick.item, pick.lens)
       return
     }
+    rolling.current = true
     void tumble(450)
-    window.setTimeout(() => onHop(pick.item, pick.lens), 450)
+    rollTimer.current = window.setTimeout(() => {
+      rolling.current = false
+      onHop(pick.item, pick.lens)
+    }, 450)
   }
 
   return (
@@ -85,6 +105,7 @@ export const WhereNext = forwardRef<
               size="xs"
               variant="default"
               leftSection={<DiceIcon spinRef={diceScope} size={14} />}
+              disabled={stale}
               onClick={surprise}
             >
               {t`Surprise hop`}
@@ -114,7 +135,13 @@ export const WhereNext = forwardRef<
               )
             })}
           </div>
-          <Rail engine className="where-next-rail" data-loading={loading || undefined}>
+          <Rail
+            engine
+            className="where-next-rail"
+            data-loading={loading || stale || undefined}
+            aria-busy={stale || undefined}
+            inert={stale}
+          >
             {shown.map(({ lens: from, item }) => (
               <div key={item.providerId} className="discover-rail-item">
                 <EngineCard

@@ -460,6 +460,11 @@ msgstr "{0, plural, one {# minuta czytania} few {# minuty czytania} many {# minu
 msgid "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
 msgstr "{0, plural, one {# kolejny rozdział jest w tym samym pliku tomu i również go traci.} few {# kolejne rozdziały są w tych samych plikach tomów i również je tracą.} many {# kolejnych rozdziałów jest w tych samych plikach tomów i również je traci.} other {# kolejnego rozdziału jest w tym samym pliku tomu i również go traci.}}"
 
+#. placeholder {0}: slot.hidden
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{0, plural, one {# more stop, show the trail} other {# more stops, show the trail}}"
+msgstr ""
+
 #. placeholder {0}: moved.targetPages
 #. placeholder {0}: panel.pageCount
 #: src/components/SourceCompareModal.tsx
@@ -1064,6 +1069,10 @@ msgstr "{activeFilterCount, plural, one {Filtry (aktywne: #)} few {Filtry (aktyw
 
 #: src/components/discover/RabbitHoleTrail.tsx
 msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
 msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
@@ -1943,6 +1952,10 @@ msgstr "{expiringSoon, plural, one {# znika w ciągu {SOON_DAYS} dni} few {# zni
 #, fuzzy
 msgid "{exposed} read or watched elsewhere"
 msgstr "Przeczytane lub obejrzane gdzie indziej: {exposed}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy

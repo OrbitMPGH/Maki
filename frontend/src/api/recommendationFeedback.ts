@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { ApiError, api } from './client'
+import type { RabbitHole } from './rabbitHole'
 
 export interface FeedbackState {
   mangaBakaId: number
@@ -129,7 +130,7 @@ const affectedKeys = [
   'recommendations', 'discover-recent-activity', 'discover-side-interests',
   'discover-cohort', 'discover-rails', 'discover-feed', 'discover-genres',
   'taste-insights', 'taste-profile', 'series-related', 'series-similar', 'home',
-  'anime-signals', 'custom-rail-items', 'shortlist-ids', 'shortlist',
+  'anime-signals', 'custom-rail-items', 'shortlist-ids', 'shortlist', 'rabbit-hole',
 ]
 // The shortlist is here because a hide or thumbs down, and an add, delete the entry on the server.
 const stateKeys = [
@@ -139,11 +140,34 @@ const stateKeys = [
 const outputKeys = [
   'recommendations', 'discover-recent-activity', 'discover-side-interests',
   'discover-cohort', 'discover-rails', 'discover-feed', 'discover-genres',
-  'taste-insights', 'series-related', 'series-similar', 'custom-rail-items',
+  'taste-insights', 'series-related', 'series-similar', 'custom-rail-items', 'rabbit-hole',
 ]
 const restoresTitle = (action: string) =>
   action === 'clear-suppression' || action === 'clear-exposure' || action === 'clear-sentiment'
 const pendingOptimistic = new Map<number, string>()
+
+/**
+ * A "Where next" answer without one title: its lanes drop it (and a lane left empty goes, which
+ * takes its chip), and the mixed row, whose picks hold the card under `item`, drops it too.
+ */
+function withoutHopPick(value: unknown, id: number): unknown {
+  const hole = value as RabbitHole | undefined
+  if (!hole || !Array.isArray(hole.lanes) || !Array.isArray(hole.mixed)) return value
+  const isIt = (item: { providerId: string }) => Number(item.providerId) === id
+  if (!hole.mixed.some((p) => isIt(p.item)) && !hole.lanes.some((l) => l.items.some(isIt))) return value
+  return {
+    ...hole,
+    lanes: hole.lanes
+      .map((l) => ({ ...l, items: l.items.filter((item) => !isIt(item)) }))
+      .filter((l) => l.items.length > 0),
+    mixed: hole.mixed.filter((p) => !isIt(p.item)),
+  }
+}
+
+/** One cached answer without a title, in whichever shape its query holds. */
+function withoutPick(queryKey: readonly unknown[], value: unknown, id: number): unknown {
+  return queryKey[0] === 'rabbit-hole' ? withoutHopPick(value, id) : withoutTitle(value, id)
+}
 
 function withoutTitle(value: unknown, id: number): unknown {
   if (Array.isArray(value)) {
@@ -310,7 +334,7 @@ export function useMutateFeedback() {
       for (const key of outputKeys) {
         await client.cancelQueries({ queryKey: [key] })
         for (const [queryKey, value] of client.getQueriesData({ queryKey: [key] })) {
-          const optimistic = withoutTitle(value, command.id)
+          const optimistic = withoutPick(queryKey, value, command.id)
           if (optimistic === value) continue
           client.setQueryData(queryKey, optimistic)
           snapshots.push([queryKey, value, client.getQueryData(queryKey)])
@@ -324,7 +348,7 @@ export function useMutateFeedback() {
         for (const [queryKey, value, optimistic] of snapshots ?? []) {
           if (client.getQueryData(queryKey) !== optimistic) continue
           let restored = value
-          for (const pendingId of pendingOptimistic.keys()) restored = withoutTitle(restored, pendingId)
+          for (const pendingId of pendingOptimistic.keys()) restored = withoutPick(queryKey, restored, pendingId)
           client.setQueryData(queryKey, restored)
         }
       }

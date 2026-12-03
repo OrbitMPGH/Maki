@@ -27,9 +27,10 @@ export interface RabbitHole {
 /**
  * Picks to hop to from one stop. `visited` is every stop seen so far, which the server leaves out
  * with their franchises. The previous stop's answer stays up while the next one loads, so the
- * section keeps its height through a hop.
+ * section keeps its height through a hop; `isPlaceholderData` says when that is what is shown.
+ * Nothing is asked for until `enabled`, so opening the modal does not load the vector index.
  */
-export function useRabbitHole(providerId: string | null, visited: readonly string[]) {
+export function useRabbitHole(providerId: string | null, visited: readonly string[], enabled = true) {
   const key = [...visited].sort().join(',')
   return useQuery({
     queryKey: ['rabbit-hole', providerId, key],
@@ -37,7 +38,7 @@ export function useRabbitHole(providerId: string | null, visited: readonly strin
       api<RabbitHole>(
         `/recommendations/rabbit-hole/${providerId}${key ? `?visited=${encodeURIComponent(key)}` : ''}`,
       ),
-    enabled: providerId != null,
+    enabled: enabled && providerId != null,
     staleTime: 30 * 60 * 1000,
     placeholderData: keepPreviousData,
   })

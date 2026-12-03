@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
@@ -12,15 +12,10 @@ import {
   IconRoute,
 } from '../../lib/icons'
 import type { RecommendationItem } from '../../api/hooks'
-import {
-  WHERE_NEXT_SOURCE,
-  useIsShortlisted,
-  useRemoveManyFromShortlist,
-  useSaveManyToShortlist,
-} from '../../api/shortlist'
+import { useIsShortlisted, useRemoveManyFromShortlist, useSaveManyToShortlist } from '../../api/shortlist'
 import { useShortlistToggle } from './shortlistActions'
 import { notifications } from '../../lib/toast'
-import { seenCount, stripStops, type Trail, type TrailStop } from './hopTrail'
+import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
 import { LENS_GLYPH } from './hopLens'
 
 const PHONE = '(max-width: 47.9375em)'
@@ -87,7 +82,7 @@ function PanelStop({
   onOpen: () => void
 }) {
   const { t } = useLingui()
-  const { saved, usable, toggle } = useShortlistToggle(stop.item.providerId, stop.item.title, WHERE_NEXT_SOURCE)
+  const { saved, usable, toggle } = useShortlistToggle(stop.item.providerId, stop.item.title, stopSource(stop))
   const cover = coverOf(stop.item)
   const title = stop.item.title
   const Glyph = stop.lens ? LENS_GLYPH[stop.lens] : null
@@ -139,41 +134,58 @@ function TrailPanelBody({
   // The reader's own series and anything since added to the library are not shortlist material.
   const savable = trail.stops
     .filter((s) => !s.origin && seriesIdFor(s.item) == null)
-    .map((s) => Number(s.item.providerId))
-    .filter((id) => Number.isSafeInteger(id) && id > 0)
+    .map((s) => ({ id: Number(s.item.providerId), source: stopSource(s) }))
+    .filter(({ id }) => Number.isSafeInteger(id) && id > 0)
   const count = savable.length
 
   const shortlistAll = () => {
     saveMany
-      .mutateAsync({ ids: savable, source: WHERE_NEXT_SOURCE })
-      .then((added) => {
+      .mutateAsync(savable)
+      .then(({ added, failed }) => {
         const addedCount = added.length
+        const undo =
+          addedCount > 0 ? (
+            <Button
+              size="xs"
+              variant="subtle"
+              onClick={() => {
+                notifications.hide(toast)
+                removeMany.mutate(added)
+              }}
+            >
+              {t`Undo`}
+            </Button>
+          ) : null
         const toast = notifications.show({
           autoClose: 8000,
           withAction: addedCount > 0,
-          message:
-            addedCount === 0 ? (
-              <Text size="sm">{t`Everything on this trail is already on your shortlist.`}</Text>
-            ) : (
-              <Group gap="xs" wrap="wrap">
+          color: failed > 0 ? 'var(--danger)' : undefined,
+          message: (
+            <Group gap="xs" wrap="wrap">
+              <Text size="sm">
+                {failed > 0
+                  ? plural(failed, {
+                      one: 'Could not add # title to your shortlist.',
+                      other: 'Could not add # titles to your shortlist.',
+                    })
+                  : addedCount === 0
+                    ? t`Everything on this trail is already on your shortlist.`
+                    : plural(addedCount, {
+                        one: 'Added # title to your shortlist.',
+                        other: 'Added # titles to your shortlist.',
+                      })}
+              </Text>
+              {failed > 0 && addedCount > 0 && (
                 <Text size="sm">
                   {plural(addedCount, {
-                    one: 'Added # title to your shortlist.',
-                    other: 'Added # titles to your shortlist.',
+                    one: 'Added # title.',
+                    other: 'Added # titles.',
                   })}
                 </Text>
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  onClick={() => {
-                    notifications.hide(toast)
-                    removeMany.mutate(added)
-                  }}
-                >
-                  {t`Undo`}
-                </Button>
-              </Group>
-            ),
+              )}
+              {undo}
+            </Group>
+          ),
         })
       })
       .catch(() => {})
@@ -257,6 +269,7 @@ function TrailPanel({
   trail,
   actions,
   seriesIdFor,
+  shift = 0,
   children,
 }: {
   opened: boolean
@@ -264,8 +277,10 @@ function TrailPanel({
   trail: Trail
   actions: TrailActions
   seriesIdFor: (item: RecommendationItem) => number | null
-  /** What the popover hangs from. Its right edge lines up with the panel's. */
-  children: ReactNode
+  /** How far right of the control's right edge the panel's right edge goes. */
+  shift?: number
+  /** The control that opens it: focus returns there when the panel closes. */
+  children: ReactElement
 }) {
   const { t } = useLingui()
   const phone = useMediaQuery(PHONE, false, { getInitialValueInEffect: false })
@@ -295,16 +310,19 @@ function TrailPanel({
       opened={opened}
       onChange={onChange}
       position="bottom-end"
-      offset={8}
+      offset={{ mainAxis: 8, crossAxis: shift }}
       width={440}
       zIndex={1002}
       shadow="lg"
       radius="lg"
       withinPortal
       trapFocus
+      returnFocus
     >
       <Popover.Target>{children}</Popover.Target>
-      <Popover.Dropdown className="trail-pop">{body}</Popover.Dropdown>
+      <Popover.Dropdown className="trail-pop" aria-label={t`This trail`}>
+        {body}
+      </Popover.Dropdown>
     </Popover>
   )
 }
@@ -332,52 +350,82 @@ export function TrailBar({
   const { t } = useLingui()
   const previous = trail.stops[trail.at - 1]
   const previousTitle = previous?.item.title ?? ''
+  const backLabel = previous ? t`Back to ${previousTitle}` : t`Back`
   const count = seenCount(trail)
   const strip = stripStops(trail)
-  const hidden = trail.stops.length - strip.filter((i) => i != null).length
+  const countRef = useRef<HTMLButtonElement>(null)
+  // The panel drops from the band's top right, over the add card, so the title stays in view. It
+  // hangs from the count, shifted right by the distance from the count to the band's inner edge.
+  const [shift, setShift] = useState(0)
+  const openPanel = (opened: boolean) => {
+    const count = countRef.current
+    const bar = count?.closest('.trail-bar')
+    const band = count?.closest('.series-hero')
+    if (opened && count && bar && band) {
+      const bandBox = band.getBoundingClientRect()
+      const inset = bar.getBoundingClientRect().left - bandBox.left
+      setShift(Math.max(0, bandBox.right - inset - count.getBoundingClientRect().right))
+    }
+    onPanel(opened)
+  }
   return (
     <nav className="trail-bar" aria-label={t`Trail`}>
       <div className="trail-pill">
-        <Tooltip label={t`Back to ${previousTitle}`} withArrow zIndex={1002} disabled={!previous}>
-          <UnstyledButton className="trail-back" onClick={onBack} disabled={!previous} aria-label={t`Back to ${previousTitle}`}>
+        <Tooltip label={backLabel} withArrow zIndex={1002} disabled={!previous}>
+          <UnstyledButton className="trail-back" onClick={onBack} disabled={!previous} aria-label={backLabel}>
             <IconArrowLeft size={16} />
             <span className="trail-back-label">{t`Back`}</span>
           </UnstyledButton>
         </Tooltip>
         <div className="trail-strip">
-          {strip.map((index, slot) =>
-            index == null ? (
-              <UnstyledButton key={`more-${slot}`} className="trail-more tnum" onClick={() => onPanel(true)}>
-                {`+${hidden}`}
+          {strip.map((slot, i) =>
+            'hidden' in slot ? (
+              <UnstyledButton
+                key={`more-${i}`}
+                className="trail-more tnum"
+                onClick={() => openPanel(true)}
+                aria-haspopup="dialog"
+                aria-expanded={panelOpen}
+                aria-label={plural(slot.hidden, {
+                  one: '# more stop, show the trail',
+                  other: '# more stops, show the trail',
+                })}
+              >
+                {`+${slot.hidden}`}
               </UnstyledButton>
             ) : (
               <StripCover
-                key={trail.stops[index].item.providerId}
-                stop={trail.stops[index]}
-                index={index}
-                current={index === trail.at}
-                ahead={index > trail.at}
-                onClick={() => (trail.stops[index].origin ? actions.closeToOrigin() : actions.goTo(index))}
+                key={trail.stops[slot.stop].item.providerId}
+                stop={trail.stops[slot.stop]}
+                index={slot.stop}
+                current={slot.stop === trail.at}
+                ahead={slot.stop > trail.at}
+                onClick={() => (trail.stops[slot.stop].origin ? actions.closeToOrigin() : actions.goTo(slot.stop))}
               />
             ),
           )}
         </div>
-        <UnstyledButton
-          className="trail-count"
-          onClick={() => onPanel(!panelOpen)}
-          aria-expanded={panelOpen}
-          aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
+        <TrailPanel
+          opened={panelOpen}
+          onChange={openPanel}
+          trail={trail}
+          actions={actions}
+          seriesIdFor={seriesIdFor}
+          shift={shift}
         >
-          <IconRoute size={15} />
-          <span className="trail-count-full tnum">{plural(count, { one: '# seen', other: '# seen' })}</span>
-          <span className="trail-count-short tnum">{count}</span>
-          <IconChevronDown size={14} className="trail-count-chevron" />
-        </UnstyledButton>
+          <UnstyledButton
+            ref={countRef}
+            className="trail-count"
+            onClick={() => openPanel(!panelOpen)}
+            aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
+          >
+            <IconRoute size={15} />
+            <span className="trail-count-full tnum">{plural(count, { one: '# seen', other: '# seen' })}</span>
+            <span className="trail-count-short tnum">{count}</span>
+            <IconChevronDown size={14} className="trail-count-chevron" />
+          </UnstyledButton>
+        </TrailPanel>
       </div>
-      {/* The panel drops from the band's top right, over the add card, so the title stays in view. */}
-      <TrailPanel opened={panelOpen} onChange={onPanel} trail={trail} actions={actions} seriesIdFor={seriesIdFor}>
-        <span className="trail-anchor" aria-hidden />
-      </TrailPanel>
     </nav>
   )
 }
@@ -387,14 +435,15 @@ export function TrailBarBack({ trail, onBack }: { trail: Trail; onBack: () => vo
   const { t } = useLingui()
   const previous = trail.stops[trail.at - 1]
   const previousTitle = previous?.item.title ?? ''
+  const backLabel = previous ? t`Back to ${previousTitle}` : t`Back`
   return (
-    <Tooltip label={t`Back to ${previousTitle}`} withArrow zIndex={1002} disabled={!previous}>
+    <Tooltip label={backLabel} withArrow zIndex={1002} disabled={!previous}>
       <ActionIcon
         className="discover-bar-back"
         size="lg"
         variant="subtle"
         disabled={!previous}
-        aria-label={t`Back to ${previousTitle}`}
+        aria-label={backLabel}
         onClick={onBack}
       >
         <IconArrowLeft size={18} />
@@ -428,7 +477,6 @@ export function TrailBarStops({
         variant="default"
         leftSection={<IconRoute size={14} />}
         onClick={() => setOpen(!open)}
-        aria-expanded={open}
       >
         <span className="tnum">{t`Stop ${stop} of ${total}`}</span>
       </Button>

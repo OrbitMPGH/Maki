@@ -24187,8 +24187,7 @@ button.shortlist-title:hover {
 .trail-bar {
   position: absolute;
   top: 12px;
-  left: clamp(20px, 2.6vw, 36px);
-  right: 112px;
+  inset-inline: clamp(20px, 2.6vw, 36px) 112px;
   z-index: 3;
   display: flex;
   min-width: 0;
@@ -24245,7 +24244,7 @@ button.shortlist-title:hover {
   height: 28px;
   border-radius: 4px;
   box-shadow: 0 0 0 1px var(--border-strong);
-  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
 }
 .trail-stop img,
 .trail-stop-blank {
@@ -24257,7 +24256,11 @@ button.shortlist-title:hover {
   background: var(--surface-2);
 }
 .trail-stop:hover {
-  transform: translateY(-1px);
+  box-shadow: 0 0 0 1px var(--ink-3);
+}
+.trail-stop:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 .trail-stop[data-current] {
   box-shadow: 0 0 0 2px var(--ink-hi);
@@ -24273,7 +24276,7 @@ button.shortlist-title:hover {
   content: '';
   position: absolute;
   top: -3px;
-  right: -3px;
+  inset-inline-end: -3px;
   width: 7px;
   height: 7px;
   border-radius: var(--radius-pill);
@@ -24346,7 +24349,7 @@ button.shortlist-title:hover {
 .trail-panel-number {
   position: absolute;
   top: 5px;
-  left: 5px;
+  inset-inline-start: 5px;
   min-width: 18px;
   padding: 1px 4px;
   border-radius: 4px;
@@ -24360,7 +24363,7 @@ button.shortlist-title:hover {
 .trail-panel-save.mantine-ActionIcon-root {
   position: absolute;
   top: 4px;
-  right: 4px;
+  inset-inline-end: 4px;
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
 }
@@ -24400,7 +24403,7 @@ button.shortlist-title:hover {
 @media (max-width: 47.9375em) {
   /* A phone gets one split pill: Back, and the stop count that opens the trail as a sheet. */
   .trail-bar {
-    right: 64px;
+    inset-inline-end: 64px;
   }
   .trail-strip {
     display: none;
@@ -24440,15 +24443,6 @@ button.shortlist-title:hover {
   .discover-bar:has(.discover-bar-back) .discover-bar-poster {
     display: none;
   }
-}
-/* What the band's trail panel hangs from: the band's top right, so the panel lands on the add card
-   and leaves the title in view. Measured from the trail bar, which stops 112px short of the edge. */
-.trail-anchor {
-  position: absolute;
-  top: 36px;
-  right: calc(clamp(20px, 2.6vw, 36px) - 112px);
-  width: 1px;
-  height: 1px;
 }
 /* Every caption starts on the same line, whether or not a shared tag follows it. */
 .where-next .engine-why {

@@ -113,17 +113,23 @@ export function DiscoverDetailModal({
   // (a new card, or the dice), and the series shown is always the trail's current stop.
   const startKey = openedItem ? `${openedItem.providerId}|${trailOrigin?.providerId ?? ''}` : null
   const [trailKey, setTrailKey] = useState(startKey)
-  const [trailState, setTrail] = useState<Trail | null>(() => (openedItem ? startTrail(openedItem, trailOrigin) : null))
+  const [trailState, setTrail] = useState<Trail | null>(() =>
+    openedItem ? startTrail(openedItem, trailOrigin, openedFrom) : null,
+  )
   const [lens, setLens] = useState<LensChoice>('mixed')
   // Which control's trail panel is open: the band's count or the collapsed bar's stop count.
   const [panel, setPanel] = useState<'band' | 'bar' | null>(null)
+  // "Where next" is asked for once the reader nears it or jumps to it, not on every open.
+  const [whereNextWanted, setWhereNextWanted] = useState(false)
   if (trailKey !== startKey) {
     setTrailKey(startKey)
-    setTrail(openedItem ? startTrail(openedItem, trailOrigin) : null)
+    setTrail(openedItem ? startTrail(openedItem, trailOrigin, openedFrom) : null)
     setLens('mixed')
     setPanel(null)
+    setWhereNextWanted(false)
   }
-  const trail = trailKey === startKey ? trailState : openedItem ? startTrail(openedItem, trailOrigin) : null
+  const trail =
+    trailKey === startKey ? trailState : openedItem ? startTrail(openedItem, trailOrigin, openedFrom) : null
   const first = trail ? firstStop(trail) : 0
   const stop = trail?.stops[trail.at] ?? null
   const item = openedItem ? (stop?.item ?? openedItem) : null
@@ -149,17 +155,23 @@ export function DiscoverDetailModal({
     else actions.goTo(current.at - 1)
   }
   const onHop = (picked: RecommendationItem, from: HopLens) => {
+    // The picks on screen while the next stop loads are the previous stop's.
+    if (rabbit.isPlaceholderData) return
+    const answered = rabbit.data
     setPanel(null)
-    setTrail((t) =>
-      t
-        ? hop(t, {
-            item: picked,
-            lens: from,
-            from: title || null,
-            author: from === 'author' ? (rabbit.data?.author ?? null) : null,
-          })
-        : t,
-    )
+    setTrail((t) => {
+      if (!t) return t
+      // The stop whose lanes the pick came from, named by its own title.
+      const source = t.stops[t.at]
+      const sourceTitle =
+        source.item.title || (detail?.providerId === source.item.providerId ? detail.title : '') || null
+      return hop(t, {
+        item: picked,
+        lens: from,
+        from: sourceTitle,
+        author: from === 'author' ? (answered?.author ?? null) : null,
+      })
+    })
   }
 
   const shortlisted = useIsShortlisted(item?.providerId ?? '')
@@ -172,8 +184,14 @@ export function DiscoverDetailModal({
       return current.at - 1 > firstStop(current)
     },
   })
-  const rabbit = useRabbitHole(item?.providerId ?? null, trail ? visitedIds(trail) : [])
+  const rabbit = useRabbitHole(item?.providerId ?? null, trail ? visitedIds(trail) : [], whereNextWanted)
   const whereNextRef = useRef<HTMLElement>(null)
+  // Known to have nothing for this stop, so the jump to it goes.
+  const whereNextEmpty = rabbit.isSuccess && !rabbit.isPlaceholderData && rabbit.data.lanes.length === 0
+  const jumpToWhereNext = () => {
+    setWhereNextWanted(true)
+    whereNextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true)
   // Started here so the external review sites are asked while the detail is still loading.
   useCatalogueReviews(item?.providerId ?? null)
@@ -187,6 +205,22 @@ export function DiscoverDetailModal({
   // The band scrolls away with the body, and once the add card has gone under the top edge a slim
   // bar slides in with the title and the add button, so the one thing to do stays in reach.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  // Observed only until "Where next" first comes within a screen of view, in whichever ancestor
+  // scrolls (the card on desktop, the whole modal on a phone).
+  useEffect(() => {
+    const section = whereNextRef.current
+    if (whereNextWanted || !scroller || !section) return
+    let root: HTMLElement | null = section.parentElement
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setWhereNextWanted(true)
+      },
+      { root, rootMargin: '600px' },
+    )
+    observer.observe(section)
+    return () => observer.disconnect()
+  }, [whereNextWanted, scroller, item?.providerId])
   const [actionCard, setActionCard] = useState<HTMLDivElement | null>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   const [barShown, setBarShown] = useState(false)
@@ -655,13 +689,13 @@ export function DiscoverDetailModal({
                           />
                         )}
                         <RecommendationFeedbackMenu providerId={item.providerId} compact />
-                        {rabbit.data && rabbit.data.lanes.length > 0 && (
+                        {!whereNextEmpty && (
                           <Button
                             className="where-next-jump"
                             size="compact-sm"
                             variant="subtle"
                             leftSection={<IconArrowDown size={14} />}
-                            onClick={() => whereNextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                            onClick={jumpToWhereNext}
                           >
                             <Trans>Where next</Trans>
                           </Button>
@@ -780,6 +814,9 @@ export function DiscoverDetailModal({
               ref={whereNextRef}
               data={rabbit.data}
               loading={rabbit.isFetching}
+              stale={rabbit.isPlaceholderData}
+              pending={!whereNextWanted}
+              stopId={item.providerId}
               lens={lens}
               onLens={setLens}
               onHop={onHop}

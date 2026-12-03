@@ -1,5 +1,6 @@
 import type { RecommendationItem } from '../../api/hooks'
 import type { HopLens } from '../../api/rabbitHole'
+import { OTHER_SOURCE, WHERE_NEXT_SOURCE, type ShortlistSource } from '../../api/shortlist'
 
 /** One series on the trail and how it was reached. */
 export interface TrailStop {
@@ -12,6 +13,13 @@ export interface TrailStop {
   author?: string | null
   /** The reader's own series the trail started from (opened from its series page). */
   origin?: boolean
+  /** Where the modal was opened from, for the stop it opened on; a hop saves as "Where next". */
+  source?: ShortlistSource
+}
+
+/** What a stop is shortlisted as coming from. */
+export function stopSource(stop: TrailStop): ShortlistSource {
+  return stop.source ?? (stop.lens ? WHERE_NEXT_SOURCE : OTHER_SOURCE)
 }
 
 /**
@@ -27,8 +35,12 @@ export interface Trail {
 
 const idOf = (stop: TrailStop) => stop.item.providerId
 
-export function startTrail(item: RecommendationItem, origin?: RecommendationItem | null): Trail {
-  const opened: TrailStop = { item, lens: null, from: null }
+export function startTrail(
+  item: RecommendationItem,
+  origin?: RecommendationItem | null,
+  source?: ShortlistSource,
+): Trail {
+  const opened: TrailStop = { item, lens: null, from: null, source }
   return origin
     ? { stops: [{ item: origin, lens: null, from: null, origin: true }, opened], at: 1, seen: [] }
     : { stops: [opened], at: 0, seen: [] }
@@ -39,9 +51,13 @@ export function firstStop(trail: Trail): number {
   return trail.stops[0]?.origin ? 1 : 0
 }
 
+/**
+ * Goes on to `stop` from the one shown. A series already on the trail is never added twice: the
+ * trail moves to it instead (the reader's own series it started from stays out of reach).
+ */
 export function hop(trail: Trail, stop: TrailStop): Trail {
-  const next = trail.stops[trail.at + 1]
-  if (next && idOf(next) === idOf(stop)) return { ...trail, at: trail.at + 1 }
+  const existing = trail.stops.findIndex((s) => idOf(s) === idOf(stop))
+  if (existing >= 0) return existing >= firstStop(trail) ? { ...trail, at: existing } : trail
   const kept = trail.stops.slice(0, trail.at + 1)
   const dropped = trail.stops.slice(trail.at + 1)
   const stops = [...kept, stop]
@@ -72,16 +88,23 @@ export function seenCount(trail: Trail): number {
   return trail.stops.length - firstStop(trail) + trail.seen.length
 }
 
+/** A slot in the strip: a stop's index, or how many stops a `+N` stands for. */
+export type StripSlot = { stop: number } | { hidden: number }
+
 /**
- * Which stops the strip shows when the trail is long: the first, a `+N` for the hidden middle, and
- * the last few, always including the one shown. Null marks where the `+N` goes.
+ * Which stops the strip shows when the trail is long: the first, the last few (always including
+ * the one shown), and a `+N` for each run of stops left out between them.
  */
-export function stripStops(trail: Trail, max = 7): (number | null)[] {
-  const all = trail.stops.map((_, i) => i)
-  if (all.length <= max) return all
+export function stripStops(trail: Trail, max = 7): StripSlot[] {
+  const total = trail.stops.length
+  if (total <= max) return trail.stops.map((_, stop) => ({ stop }))
   const tail = max - 2
-  let from = Math.max(1, all.length - tail)
+  let from = Math.max(1, total - tail)
   if (trail.at < from && trail.at > 0) from = Math.max(1, trail.at - Math.floor(tail / 2))
-  const shown = all.slice(from, from + tail)
-  return [0, null, ...shown, ...(shown[shown.length - 1] < all.length - 1 ? [null] : [])]
+  const to = Math.min(total, from + tail)
+  const slots: StripSlot[] = [{ stop: 0 }]
+  if (from > 1) slots.push({ hidden: from - 1 })
+  for (let stop = from; stop < to; stop++) slots.push({ stop })
+  if (to < total) slots.push({ hidden: total - to })
+  return slots
 }

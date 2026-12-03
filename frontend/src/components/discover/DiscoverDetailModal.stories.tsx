@@ -365,11 +365,17 @@ export const ShortlistHiddenWhenOwned: Story = {
   },
 }
 
+/** Jumps to "Where next", which is only asked for once the reader nears it or jumps there. */
+async function whereNext(dialog: HTMLElement) {
+  await userEvent.click(await within(dialog).findByRole('button', { name: 'Where next' }))
+  return within(dialog).findByRole('region', { name: 'Where next' })
+}
+
 /** "Where next" closes the body: the mixed row, each card naming where it came from. */
 export const WhereNext: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    const section = await within(dialog).findByRole('region', { name: 'Where next' })
+    const section = await whereNext(dialog)
     await expect(await within(section).findByRole('button', { name: 'Mixed' })).toBeVisible()
     await waitFor(() => expect(within(section).getAllByText('Reader pick').length).toBeGreaterThan(0))
     await userEvent.click(await within(section).findByRole('button', { name: /Deeper cuts/ }))
@@ -381,12 +387,12 @@ export const WhereNext: Story = {
 export const HopAndStepBack: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    const section = await within(dialog).findByRole('region', { name: 'Where next' })
+    const section = await whereNext(dialog)
     const cards = await within(section).findAllByRole('button', { name: /^View and add/ })
     await userEvent.click(cards[0])
     const trail = await within(dialog).findByRole('navigation', { name: 'Trail' })
     await expect(await within(dialog).findByText(/Readers of The Salt Cartographer recommend this/)).toBeVisible()
-    await userEvent.click(within(trail).getByRole('button', { name: 'Back to The Salt Cartographer' }))
+    await userEvent.click(await within(trail).findByRole('button', { name: 'Back to The Salt Cartographer' }))
     await expect(await within(dialog).findByRole('heading', { name: 'The Salt Cartographer' })).toBeVisible()
   },
 }
