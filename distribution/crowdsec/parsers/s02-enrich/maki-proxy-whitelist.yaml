@@ -1,0 +1,21 @@
+# Drops Maki's requests from your reverse proxy's access log, so only Maki's own access log decides.
+# The proxy logs every request it forwards to Maki, but it can't tell who is signed in, so a reader
+# going through Settings or a chapter looks like a crawler there and gets banned. Maki's own log sees
+# the same requests with the account name, and maki-whitelist.yaml handles them.
+#
+# Install this only together with the other Maki files. Without Maki's own log being read, it would
+# hide sign-in attempts on Maki from CrowdSec entirely.
+#
+# Edit one of the two lists below to match your setup and leave the other as it is:
+#   - the host name you open Maki on (Traefik's JSON log, Caddy, Nginx Proxy Manager, or nginx with
+#     $host in its log format)
+#   - the router name, for Traefik's default log format, which has no host name. It is the quoted
+#     value after the request count on each line, for example "maki@docker".
+name: maki/maki-proxy-whitelist
+description: "Leave Maki's requests in the reverse proxy log to Maki's own access log"
+filter: "evt.Parsed.program != 'maki' && evt.Meta.service == 'http'"
+whitelist:
+  reason: "Maki request in the reverse proxy log"
+  expression:
+    - evt.Meta.target_fqdn in ['maki.example.com']
+    - evt.Meta.traefik_router_name in ['maki@docker']

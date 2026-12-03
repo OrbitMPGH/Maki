@@ -55,7 +55,7 @@ credential sent in a parameter with another name would be written.
 
 ## Install the CrowdSec files
 
-Maki ships an acquisition file, two parsers and a scenario file in
+Maki ships an acquisition file, a parser, two whitelists and a scenario file in
 [`distribution/crowdsec`](https://github.com/OrbitMPGH/Maki/tree/main/distribution/crowdsec).
 
 1. Copy them from that folder to the CrowdSec host. These paths are for a package install; the
@@ -65,6 +65,7 @@ Maki ships an acquisition file, two parsers and a scenario file in
 cp acquis.d/maki.yaml                   /etc/crowdsec/acquis.d/
 cp parsers/s01-parse/maki-logs.yaml     /etc/crowdsec/parsers/s01-parse/
 cp parsers/s02-enrich/maki-whitelist.yaml /etc/crowdsec/parsers/s02-enrich/
+cp parsers/s02-enrich/maki-proxy-whitelist.yaml /etc/crowdsec/parsers/s02-enrich/
 cp scenarios/maki-bf.yaml               /etc/crowdsec/scenarios/
 ```
 
@@ -80,6 +81,9 @@ labels:
 ```
 
 If CrowdSec runs in its own container, mount the logs folder into it read-only.
+
+   If CrowdSec also reads your reverse proxy's log, edit `maki-proxy-whitelist.yaml` as described
+   in [Reverse proxy logs](#reverse-proxy-logs).
 
 3. Install the two collections and reload CrowdSec:
 
@@ -125,6 +129,29 @@ The parser drops these lines before any scenario sees them:
 Requests from nobody in particular stay visible to every scenario, such as sign-in attempts and a
 scanner probing `/wp-login.php`.
 
+## Reverse proxy logs
+
+Your reverse proxy writes its own line for every request it passes to Maki, without the account
+name. Going through the Settings tabs sends about twenty requests to different addresses in a
+second or two, and a chapter sends one per page. In the proxy's log that looks like crawling, and
+CrowdSec bans the reader.
+
+`maki-proxy-whitelist.yaml` drops Maki's lines from the proxy's log, so only Maki's own log counts
+for Maki. Every request the proxy forwards also reaches Maki's log, with the account name, so
+nothing is lost. It also keeps a ban from renewing itself: while you are banned, the bouncer answers
+with 403 and the proxy logs those answers too. Install it only together with Maki's own log; on its
+own it would hide sign-in attempts on Maki from CrowdSec.
+
+Edit the list in the file that fits your proxy:
+
+- **Traefik, default log format:** the router name, the quoted value after the request count on
+  each line (for example `maki@docker`), in the `traefik_router_name` list.
+- **Traefik with `format: json`, Caddy, Nginx Proxy Manager:** the host name you open Maki on, in
+  the `target_fqdn` list.
+- **nginx or SWAG with the default `combined` format:** that format has no host name. Add
+  `access_log off;` to Maki's `server` block instead, or put `$host` at the start of the
+  `log_format` line and use the host name list.
+
 ## Check it
 
 ```sh
@@ -133,5 +160,7 @@ cscli metrics show acquisition parsers
 cscli decisions list
 ```
 
-`cscli explain` shows each line going through the parser, the whitelist and the scenarios. To
-unban yourself, run `cscli decisions delete --ip <address>`.
+`cscli explain` shows each line going through the parser, the whitelist and the scenarios. Run it
+on the proxy's log with its type (`traefik`, `caddy`, `nginx`) too: Maki's lines there should end in
+`ignored by whitelist (Maki request in the reverse proxy log)`. To unban yourself, run
+`cscli decisions delete --ip <address>`.
