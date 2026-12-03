@@ -4,6 +4,13 @@ import type { ReadingClock } from './useReadingClock'
 
 const DEBOUNCE_MS = 1500
 
+/**
+ * A move within the page last written (a tall continuous slice) waits this long instead: each pause
+ * in scrolling settles a new offset, and the hide, unmount and chapter-change flushes send the live
+ * one anyway, so resuming stays exact.
+ */
+const OFFSET_DEBOUNCE_MS = 12_000
+
 /** How long a final flush waits for the save in flight before sending anyway. */
 const FLUSH_CHAIN_WAIT_MS = 2000
 
@@ -53,6 +60,8 @@ export function useReaderProgress(
   // Where the chapter was opened, and whether anything has been written since. Opening is not a
   // reason to write: the position on record already is this one.
   const opened = useRef<{ chapterId: number; page: number; offset: number; written: boolean } | undefined>(undefined)
+  // The page and completion of the last write, or of the opening before any.
+  const recorded = useRef<{ chapterId: number; page: number; complete: boolean | undefined } | undefined>(undefined)
 
   // Held in a ref so a caller passing an inline arrow does not restart the debounce and the
   // heartbeat on every render, which would mean the timers never actually fire.
@@ -68,6 +77,7 @@ export function useReaderProgress(
     opened.current = undefined
   } else if (opened.current?.chapterId !== chapterId) {
     opened.current = { chapterId, page, offset: offset ?? 0, written: false }
+    recorded.current = { chapterId, page, complete }
   }
 
   // Chained onto the previous send rather than tracked standalone: heartbeat and debounce saves
@@ -82,6 +92,7 @@ export function useReaderProgress(
       const seconds = clock.take()
       const count = latest.current.pageCount
       if (opened.current?.chapterId === id) opened.current.written = true
+      recorded.current = { chapterId: id, page: at, complete: done }
       inflight.current = inflight.current
         .then(() => saveProgress(id, series, at, done, seconds, count, within))
         .catch(() => {})
@@ -98,12 +109,14 @@ export function useReaderProgress(
       return
     }
 
+    const last = recorded.current
+    const sameSpot = last?.chapterId === chapterId && last.page === page && last.complete === complete
     pending.current = true
     timer.current = setTimeout(() => {
       if (!pending.current) return
       pending.current = false
       send(chapterId, seriesId, page, complete, latest.current.offset)
-    }, DEBOUNCE_MS)
+    }, sameSpot ? OFFSET_DEBOUNCE_MS : DEBOUNCE_MS)
 
     return () => clearTimeout(timer.current)
   }, [chapterId, seriesId, page, complete, offset, enabled, send])
@@ -134,6 +147,7 @@ export function useReaderProgress(
       pending.current = false
       const seconds = clock.take()
       if (opened.current?.chapterId === id) opened.current.written = true
+      recorded.current = { chapterId: id, page: at, complete: done }
       const run = () =>
         flushProgress(id, series, at, done, seconds, count, within)
           .then(() => {
@@ -176,7 +190,10 @@ export function useReaderProgress(
 
   /** Takes the next position as where the chapter opened: the reader moved there itself, before anything was written. */
   const rebase = useCallback(() => {
-    if (opened.current && !opened.current.written) opened.current = undefined
+    if (opened.current && !opened.current.written) {
+      opened.current = undefined
+      recorded.current = undefined
+    }
   }, [])
 
   return { settle, rebase }
