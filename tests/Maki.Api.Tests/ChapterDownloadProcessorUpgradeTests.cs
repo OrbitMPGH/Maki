@@ -278,15 +278,46 @@ public class ChapterDownloadProcessorUpgradeTests : IDisposable
         Assert.NotEqual(UpgradeOutcomes.Applied, info?.Outcome);
         Assert.Null(info?.HistoryId);
 
-        // The upgraded file is in place; its row still describes the original, kept in the trash and stamped.
-        Assert.NotEqual(_original, File.ReadAllBytes(_path));
+        // The row still describes the original, and the original is back at the library path to match it.
+        Assert.Equal(_original, File.ReadAllBytes(_path));
         var file = db.ChapterFiles.Single(f => f.Id == _fileId);
         Assert.Equal(_original.Length, file.Size);
         Assert.Equal(4, file.PageCount);
         Assert.Null(file.ReplacedAtUtc);
-        var trashed = Assert.Single(Directory.GetFiles(TrashDir));
+        Assert.Empty(Directory.GetFiles(TrashDir));
+        Assert.Empty(_world.Inbox.Raised);
+    }
+
+    [Fact]
+    public async Task Rows_that_did_not_commit_and_an_original_that_cannot_be_put_back_keep_it_in_the_trash_and_tell_an_admin()
+    {
+        _world.OfficialPages = UpgradeWorld.InlinePages(4, 160);
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow.AddDays(-60));
+        var itemId = QueueUpgrade();
+        _world.MoveOver = (from, to) =>
+        {
+            if (from != TmpPath(itemId))
+            {
+                throw new IOException("the share went away");
+            }
+
+            UpgradeTrash.ReplaceFile(from, to);
+        };
+
+        try
+        {
+            await _world.ProcessAsync(itemId, interceptor: new FailCompletion(atHistory: true));
+        }
+        catch (IOException)
+        {
+        }
+
+        var trashed = Path.Combine(TrashDir, $"{_fileId}-Series 001.cbz");
         Assert.Equal(_original, File.ReadAllBytes(trashed));
         Assert.True(File.GetLastWriteTimeUtc(trashed) > DateTime.UtcNow.AddMinutes(-5));
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal(InboxEventTypes.UpgradeRestoreFailedKey, raised.Message.Key);
     }
 
     [Fact]
