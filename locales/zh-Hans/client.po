@@ -29161,7 +29161,7 @@ msgid "This chapter was added or upgraded too recently"
 msgstr "此章节是最近才添加或升级的"
 
 #: src/api/scrobbleOAuth.ts
-msgid "This connection was started from another account. Sign in as that account and connect again"
+msgid "This connection was started from another account. Sign in as that account and connect again."
 msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx

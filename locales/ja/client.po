@@ -29161,7 +29161,7 @@ msgid "This chapter was added or upgraded too recently"
 msgstr "この章は追加またはアップグレードされてから日が浅すぎます"
 
 #: src/api/scrobbleOAuth.ts
-msgid "This connection was started from another account. Sign in as that account and connect again"
+msgid "This connection was started from another account. Sign in as that account and connect again."
 msgstr ""
 
 #: src/components/series/SeriesActionsMenu.tsx
