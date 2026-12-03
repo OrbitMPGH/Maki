@@ -7,9 +7,14 @@ namespace Maki.Core.Recommendations;
 /// </summary>
 /// <param name="Subtags">Also matches every tag below this one in MangaBaka's tag tree, so
 /// "School" covers "College" and "Magic School".</param>
-/// <param name="Central">Only counts where the tag is core or defining for the series, not a
-/// recurrent or passing element.</param>
-public record CatalogueTerm(string Kind, string Name, bool Subtags = false, bool Central = false);
+/// <param name="Central">Legacy form of <paramref name="Level"/>: true reads as
+/// <see cref="CatalogueRules.Defining"/>. Normalized terms set it whenever a level is set, so an
+/// older client still sees the term as narrowed.</param>
+/// <param name="Level">How strongly the series must carry the tag, by MangaBaka's weight:
+/// null for any mention (ungraded included), <see cref="CatalogueRules.Defining"/> for defining or
+/// core, <see cref="CatalogueRules.Core"/> for core only.</param>
+public record CatalogueTerm(
+    string Kind, string Name, bool Subtags = false, bool Central = false, string? Level = null);
 
 /// <summary>
 /// A group of terms with one of three modes: the series carries every term, at least one, or none.
@@ -26,6 +31,9 @@ public static class CatalogueRules
     public const string All = "all";
     public const string Any = "any";
     public const string None = "none";
+
+    public const string Defining = "defining";
+    public const string Core = "core";
 
     private const int MaxRules = 20;
     private const int MaxTerms = 60;
@@ -89,9 +97,10 @@ public static class CatalogueRules
                 continue;
             }
 
+            var level = LevelOf(term);
             kept.Add(kind == Genre
                 ? new CatalogueTerm(kind, name)
-                : new CatalogueTerm(kind, name, term.Subtags, term.Central));
+                : new CatalogueTerm(kind, name, term.Subtags, level is not null, level));
             if (kept.Count == MaxTerms)
             {
                 break;
@@ -100,6 +109,18 @@ public static class CatalogueRules
 
         return kept.Count == 0 ? null : kept;
     }
+
+    /// <summary>
+    /// The term's level, reading a legacy <see cref="CatalogueTerm.Central"/> as
+    /// <see cref="Defining"/>. Null means any mention; an unknown level falls back to that.
+    /// </summary>
+    public static string? LevelOf(CatalogueTerm term) =>
+        term.Level?.ToLowerInvariant() switch
+        {
+            Core => Core,
+            Defining => Defining,
+            _ => term.Central ? Defining : null,
+        };
 
     /// <summary>A stable text form, for cache keys.</summary>
     public static string Key(IReadOnlyList<CatalogueRule>? rules) =>
@@ -110,5 +131,12 @@ public static class CatalogueRules
     public static string TermsKey(IReadOnlyList<CatalogueTerm>? terms) =>
         terms is null
             ? string.Empty
-            : string.Join(',', terms.Select(t => $"{t.Kind}/{KeyPart.Of(t.Name)}/{(t.Subtags ? 1 : 0)}{(t.Central ? 1 : 0)}"));
+            : string.Join(',', terms.Select(t => $"{t.Kind}/{KeyPart.Of(t.Name)}/{(t.Subtags ? 1 : 0)}{LevelKey(t)}"));
+
+    private static int LevelKey(CatalogueTerm term) => LevelOf(term) switch
+    {
+        Core => 2,
+        Defining => 1,
+        _ => 0,
+    };
 }

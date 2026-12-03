@@ -58,6 +58,91 @@ public class CatalogueRuleTests
     }
 
     [Fact]
+    public void Core_level_keeps_only_core_weights_and_applies_to_exclusions()
+    {
+        var core = new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true, Level: CatalogueRules.Core);
+        Assert.Equal([100, 101], Match(new CatalogueRule(CatalogueRules.All, [core])));
+        Assert.Equal([102, 103, 104], Match(new CatalogueRule(CatalogueRules.None, [core])));
+
+        var defining = new CatalogueTerm(CatalogueRules.Tag, "Primarily Adult Cast", Level: CatalogueRules.Defining);
+        Assert.Equal([100], Match(new CatalogueRule(CatalogueRules.All, [defining])));
+        Assert.Empty(Match(new CatalogueRule(CatalogueRules.All, [defining with { Level = CatalogueRules.Core }])));
+    }
+
+    [Fact]
+    public void Level_counts_tally_the_strongest_weight_per_series()
+    {
+        var counts = BuildIndex().LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true));
+
+        Assert.Equal(new TermLevelCounts(4, 2, 2), counts);
+        Assert.Equal(
+            new TermLevelCounts(2, 1, 1),
+            BuildIndex().LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core)));
+        Assert.Null(BuildIndex().LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "Nope")));
+    }
+
+    [Fact]
+    public void Legacy_central_normalizes_to_the_defining_level()
+    {
+        var terms = CatalogueRules.NormalizeTerms(
+        [
+            new CatalogueTerm(CatalogueRules.Tag, "College", Central: true),
+            new CatalogueTerm(CatalogueRules.Tag, "School", Level: "CORE"),
+            new CatalogueTerm(CatalogueRules.Tag, "Adult", Level: "loud"),
+        ]);
+
+        Assert.NotNull(terms);
+        Assert.Equal((CatalogueRules.Defining, true), (terms[0].Level, terms[0].Central));
+        Assert.Equal((CatalogueRules.Core, true), (terms[1].Level, terms[1].Central));
+        Assert.Equal(((string?)null, false), (terms[2].Level, terms[2].Central));
+        Assert.Equal(
+            CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Central: true)]),
+            CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Defining)]));
+        var keys = new[] { null, CatalogueRules.Defining, CatalogueRules.Core }
+            .Select(level => CatalogueRules.TermsKey([new CatalogueTerm(CatalogueRules.Tag, "College", Level: level)]))
+            .ToList();
+        Assert.Equal(3, keys.Distinct().Count());
+    }
+
+    [Fact]
+    public void Never_show_terms_respect_their_level_on_unindexed_rows()
+    {
+        var index = BuildIndex();
+        var core = new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core);
+        IReadOnlyList<(int Id, string Name, byte Class)> coreRow = [(2, "College", TagMath.Core)];
+        IReadOnlyList<(int Id, string Name, byte Class)> incidentalRow = [(2, "College", TagMath.Incidental)];
+
+        Assert.True(index.IsHidden([core], [], coreRow));
+        Assert.False(index.IsHidden([core], [], incidentalRow));
+        Assert.True(index.IsHidden([core with { Level = null }], [], incidentalRow));
+    }
+
+    [Fact]
+    public void Never_show_terms_respect_their_level_in_the_dump_fallback()
+    {
+        List<SeriesEmbeddingIndexer.ParsedTag> tags =
+            [new(2, "College", TagMath.Defining, false, 0, "", "Locations > School > College")];
+
+        Assert.True(MangaBakaLocalStore.MatchesByName(
+            new CatalogueTerm(CatalogueRules.Tag, "College", Central: true), [], tags));
+        Assert.False(MangaBakaLocalStore.MatchesByName(
+            new CatalogueTerm(CatalogueRules.Tag, "College", Level: CatalogueRules.Core), [], tags));
+        Assert.True(MangaBakaLocalStore.MatchesByName(
+            new CatalogueTerm(CatalogueRules.Tag, "School", Subtags: true, Level: CatalogueRules.Defining), [], tags));
+    }
+
+    [Fact]
+    public void Level_counts_stay_inside_a_reader_plan()
+    {
+        var index = BuildIndex();
+        var within = index.Plan(new RecommendationFilters(Rules: [new CatalogueRule(CatalogueRules.All, [Genre("Comedy")])]));
+
+        Assert.Equal(
+            new TermLevelCounts(1, 0, 0),
+            index.LevelCounts(new CatalogueTerm(CatalogueRules.Tag, "College"), within));
+    }
+
+    [Fact]
     public void Unknown_names_sink_all_rules_and_drop_out_of_any_and_none()
     {
         var index = BuildIndex();

@@ -69,7 +69,7 @@ export const GenresAndTags: Story = {
     const dialog = await modal(canvasElement, 'Browse tags to include')
     const open = await within(dialog).findAllByRole('button', { name: 'Open Genres' })
     await userEvent.click(open[0])
-    await expect(await within(dialog).findByRole('checkbox', { name: 'Include Fantasy' })).toBeVisible()
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Include Fantasy' })).toBeVisible())
   },
 }
 
@@ -78,8 +78,49 @@ export const BrowseIntoGroup: Story = {
     const dialog = await modal(canvasElement, 'Browse tags to include')
     const open = await within(dialog).findAllByRole('button', { name: 'Open Character Traits' })
     await userEvent.click(open[0])
-    await expect(await within(dialog).findByRole('checkbox', { name: 'Include Stoic' })).toBeVisible()
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Include Stoic' })).toBeVisible())
     await expect(await within(dialog).findByRole('button', { name: 'All tags' })).toBeVisible()
+  },
+}
+
+export const PathPicksAndBack: Story = {
+  args: { value: [{ kind: 'tag', name: 'Child Prodigy' }] },
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await modal(canvasElement, 'Browse tags to include')
+    const traits = await within(dialog).findByRole('button', { name: 'Open Character Traits' })
+    await expect(within(traits).getByText('1 picked')).toBeVisible()
+    await userEvent.click(traits)
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Open Genius' }))
+    // The open tag lists itself first, so it can be picked from inside.
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Include Genius' })).toBeVisible())
+    await expect(within(dialog).getByText('This tag')).toBeInTheDocument()
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Character Traits' }))
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Include Stoic' })).toBeVisible())
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Child Prodigy' }))
+    await waitFor(() => expect(within(dialog).getByText('0 selected')).toBeInTheDocument())
+  },
+}
+
+export const BackReturnsFocusToTheGroup: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await modal(canvasElement, 'Browse tags to include')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Open Character Traits' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Back' }))
+    await waitFor(() =>
+      expect(canvasElement.ownerDocument.activeElement).toBe(within(dialog).getByRole('button', { name: 'Open Character Traits' })),
+    )
+  },
+}
+
+export const SearchInsideGroup: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await modal(canvasElement, 'Browse tags to include')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Open Locations' }))
+    await userEvent.type(await within(dialog).findByRole('textbox'), 'i')
+    await waitFor(() => expect(within(dialog).getByText('In Locations')).toBeVisible())
+    await expect(within(dialog).getByText('Everywhere else')).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Show Island in the tree' }))
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Include Island' })).toBeVisible())
   },
 }
 
@@ -87,7 +128,7 @@ export const SearchResults: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await modal(canvasElement, 'Browse tags to include')
     await userEvent.type(await within(dialog).findByRole('textbox'), 'school')
-    await expect(await within(dialog).findByRole('checkbox', { name: 'Include College' })).toBeVisible()
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'Include College' })).toBeVisible())
   },
 }
 
@@ -95,7 +136,8 @@ export const SearchNoMatches: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await modal(canvasElement, 'Browse tags to include')
     await userEvent.type(await within(dialog).findByRole('textbox'), 'qqqqq')
-    await expect(await within(dialog).findByText('No matches')).toBeVisible()
+    // The results page slides in, so it fades up from transparent.
+    await waitFor(() => expect(within(dialog).getByText('No matches')).toBeVisible())
   },
 }
 

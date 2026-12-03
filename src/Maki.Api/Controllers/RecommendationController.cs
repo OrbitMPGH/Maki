@@ -33,7 +33,8 @@ public class RecommendationController(
     CustomRailService customRails,
     SeriesReviewService seriesReviews,
     AnimeResumeService animeResume,
-    ScoreStandings scoreStandings) : ControllerBase
+    ScoreStandings scoreStandings,
+    VectorIndexCache vectorIndex) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Get([FromBody] RecommendationRequest? request, CancellationToken ct)
@@ -402,6 +403,34 @@ public class RecommendationController(
     /// <param name="Path">The tag's ancestors, "Locations &gt; School" for College; empty at a root.</param>
     /// <param name="HasSubtags">Whether the "include subtags" option would change anything.</param>
     public record TagOption(string Name, string Path, long Count, bool HasSubtags);
+
+    /// <summary>
+    /// How many catalogue series carry one tag at each filter level (any, defining or core, core),
+    /// for the tag page in the filter panel. Counted within the caller's content ceiling and
+    /// never-show list, like the panel's match count. <c>counts</c> is null while the index is
+    /// built from scratch (no wait on a full scan), when there is none, or for an unknown tag.
+    /// </summary>
+    [HttpGet("tags/levels")]
+    public async Task<IActionResult> TagLevels(
+        [FromQuery] string? name = null, [FromQuery] bool subtags = false, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(name) || vectorIndex.IsBuildingFromScratch)
+        {
+            return Ok(new TagLevelsResponse(null));
+        }
+
+        var index = await vectorIndex.GetAsync(ct);
+        if (index is null)
+        {
+            return Ok(new TagLevelsResponse(null));
+        }
+
+        var within = index.Plan(await ScopeAsync(null, ct));
+        var counts = index.LevelCounts(new CatalogueTerm(CatalogueRules.Tag, name!.Trim(), subtags), within);
+        return Ok(new TagLevelsResponse(counts));
+    }
+
+    public record TagLevelsResponse(TermLevelCounts? Counts);
 
     private static string ParentPath(string namePath)
     {

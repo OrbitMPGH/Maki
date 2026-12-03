@@ -150,6 +150,9 @@ export const addSeriesHandlers: HttpHandler[] = [
   http.get(api('/recommendations/discover/hidden'), () => HttpResponse.json({ terms: [] } satisfies HiddenContent)),
   http.get(api('/discover/filters'), () => HttpResponse.json([] satisfies DiscoverPreset[])),
   http.get(api('/recommendations/tags'), () => HttpResponse.json(tagOptions)),
+  http.get(api('/recommendations/tags/levels'), () =>
+    HttpResponse.json({ counts: { any: 2210, defining: 1180, core: 420 } }),
+  ),
   http.get(api('/recommendations/detail/:id'), ({ params }) => {
     const entry = catalogue.find((c) => String(c.mangaBakaId) === params.id)
     return entry ? HttpResponse.json(catalogueDetail(entry)) : failWith(404, 'Not found')

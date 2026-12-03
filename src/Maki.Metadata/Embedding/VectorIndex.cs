@@ -64,6 +64,9 @@ public sealed record PlannedRule(string Mode, PlannedTerm[] Terms);
 /// </summary>
 public readonly record struct PlannedTerm(int GenreId, int[]? TagIds, byte MinClass);
 
+/// <summary>Series counts for one tag term at each filter level; each count includes the next.</summary>
+public sealed record TermLevelCounts(int Any, int Defining, int Core);
+
 /// <summary>
 /// The per-row dump columns the filters and the hybrid scorer need, each array parallel to the
 /// index's vector rows. Grouped into a record so the index's constructor stays readable as columns
@@ -912,8 +915,53 @@ public sealed class VectorIndex(
         }
 
         return ids is { Length: > 0 }
-            ? new PlannedTerm(-1, ids, term.Central ? TagMath.Defining : (byte)0)
+            ? new PlannedTerm(-1, ids, MinClassOf(term))
             : null;
+    }
+
+    /// <summary>The weight class a tag term needs on a row: its level, or any class at all.</summary>
+    internal static byte MinClassOf(CatalogueTerm term) => CatalogueRules.LevelOf(term) switch
+    {
+        CatalogueRules.Core => TagMath.Core,
+        CatalogueRules.Defining => TagMath.Defining,
+        _ => TagMath.Unweighted,
+    };
+
+    /// <summary>
+    /// How many indexed series carry a tag term at each level, for the filter's tag page: any
+    /// mention (ungraded included), defining or core, and core. The term's own level is ignored;
+    /// its subtags setting is not. <paramref name="within"/> limits the tally to rows a reader may
+    /// see (content ceiling, never-show list). Null when the name is unknown here.
+    /// </summary>
+    public TermLevelCounts? LevelCounts(CatalogueTerm term, FilterPlan? within = null)
+    {
+        if (term.Kind != CatalogueRules.Tag || ResolveTerm(term with { Level = null, Central = false })?.TagIds is not { } ids)
+        {
+            return null;
+        }
+
+        int any = 0, defining = 0, core = 0;
+        for (var row = 0; row < Count; row++)
+        {
+            var best = TagMath.MaxClassOf(columns.Tags[row], ids);
+            if (best < 0 || (within is { } plan && !Matches(row, plan)))
+            {
+                continue;
+            }
+
+            any++;
+            if (best >= TagMath.Defining)
+            {
+                defining++;
+            }
+
+            if (best >= TagMath.Core)
+            {
+                core++;
+            }
+        }
+
+        return new TermLevelCounts(any, defining, core);
     }
 
     private bool Passes(int row, PlannedRule rule)
@@ -961,7 +1009,7 @@ public sealed class VectorIndex(
             }
 
             var ids = ResolveTerm(term)?.TagIds;
-            var minClass = term.Central ? TagMath.Defining : TagMath.Unweighted;
+            var minClass = MinClassOf(term);
             if (tags.Any(t => t.Class >= minClass &&
                     ((ids is not null && Array.BinarySearch(ids, t.Id) >= 0) ||
                      string.Equals(t.Name, term.Name, StringComparison.OrdinalIgnoreCase))))

@@ -69,6 +69,54 @@ export const WithActiveFilters: Story = {
 }
 
 /** A preset saved at 5.0, from before the uneven stops, keeps its value until the slider moves. */
+/** Picked tags as rows with their levels; the button names each once with its level's dot. */
+export const TagLevelsOpen: Story = {
+  parameters: {
+    initial: {
+      rules: [
+        {
+          mode: 'all',
+          terms: [
+            { kind: 'tag', name: 'Romance', level: 'defining' },
+            { kind: 'tag', name: 'Revenge', level: 'core' },
+            { kind: 'tag', name: 'Magic', subtags: true },
+          ],
+        },
+        { mode: 'none', terms: [{ kind: 'tag', name: 'Gore', level: 'defining' }] },
+      ],
+    } satisfies RecommendationFilters,
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Genres:/ }))
+    const body = within(canvasElement.ownerDocument.body)
+    await expect(await body.findByRole('radiogroup', { name: 'How strongly Revenge must apply' })).toBeVisible()
+  },
+}
+
+/**
+ * On a narrow bar Genres starts as a page of "Add filter". Picking a tag there moves the editor to
+ * its own button, and the tag page then shows a single back header.
+ */
+export const TagPageUnderAddFilter: Story = {
+  render: (args, { parameters }) => (
+    <div style={{ width: 300 }}>
+      <Harness initial={parameters.initial as RecommendationFilters | undefined} menu={args.menu} />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add filter' }))
+    await userEvent.click(await body.findByRole('button', { name: /Genres/ }))
+    await userEvent.type(await body.findByRole('textbox', { name: 'Search tags' }), 'rev')
+    await userEvent.click(await body.findByRole('button', { name: 'Include Revenge' }))
+    await userEvent.click(await body.findByRole('button', { name: 'More options for Revenge' }))
+    await waitFor(() => expect(body.getAllByRole('button', { name: /Back/ })).toHaveLength(1))
+    await expect(body.getByText('Match series where this tag is')).toBeInTheDocument()
+    await userEvent.click(body.getByRole('button', { name: /Back/ }))
+    await waitFor(() => expect(body.getByRole('textbox', { name: 'Search tags' })).toBeInTheDocument())
+  },
+}
+
 export const RatingStops: Story = {
   parameters: { initial: { minRating: 50 } satisfies RecommendationFilters },
   play: async ({ canvas, canvasElement, userEvent }) => {
