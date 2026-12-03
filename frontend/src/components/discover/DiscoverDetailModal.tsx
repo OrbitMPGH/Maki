@@ -56,6 +56,10 @@ import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
 import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
 import { cleanSynopsis } from '../../lib/synopsis'
+import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
+import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
+import { glossName, keyboardFocus } from '../glossary/glossName'
+import type { GlossaryOptions } from '../../lib/glossary/match'
 import { useLabel } from '../../i18n-context'
 import { GENRE_LABELS, TYPE_LABELS } from '../CatalogueFilters'
 import { MetaList } from '../ui/MetaList'
@@ -222,6 +226,12 @@ export function DiscoverDetailModal({
   // The wire value picks the label and an unknown one falls through as itself, which is what
   // `useLabel` does with a plain string.
   const genreLabel = (g: string) => renderLabel(GENRE_LABELS[g] ?? g)
+  const glossary = useGlossaryOptions()
+  // The series whose synopsis is open, so the next title starts collapsed again. Keyed by id, not
+  // text: the text changes once the detail loads.
+  const [openSynopsis, setOpenSynopsis] = useState<string | null>(null)
+  const synopsisKey = item?.providerId ?? null
+  const glossaryTags = detail?.tags.map((tag) => tag.name) ?? []
   const typeLabel = detail?.type ? renderLabel(TYPE_LABELS[detail.type] ?? detail.type) : null
   const titleLength = title.length > 70 ? 'long' : title.length > 36 ? 'medium' : undefined
 
@@ -569,9 +579,25 @@ export function DiscoverDetailModal({
                         showLabel={t`Show more`}
                         hideLabel={t`Show less`}
                         attributes={{ content: { 'aria-label': t`Synopsis` } }}
+                        expanded={openSynopsis !== null && openSynopsis === synopsisKey}
+                        onExpandedChange={(open) => setOpenSynopsis(open ? synopsisKey : null)}
                       >
-                        <Text size="sm" c="var(--ink-3)" style={{ whiteSpace: 'pre-line', lineHeight: 1.66 }}>
-                          {cleanSynopsis(detail?.description ?? item.description)}
+                        {/* A glossary word below the fold takes keyboard focus, so that opens the whole
+                            text rather than scrolling the clipped box out from under the reader. A
+                            tap focuses the word too, and must only open its card. */}
+                        <Text
+                          size="sm"
+                          c="var(--ink-3)"
+                          style={{ whiteSpace: 'pre-line', lineHeight: 1.66 }}
+                          onFocusCapture={(e) => {
+                            if (keyboardFocus(e)) setOpenSynopsis(synopsisKey)
+                          }}
+                        >
+                          <GlossaryText
+                            text={cleanSynopsis(detail?.description ?? item.description) ?? ''}
+                            tags={glossaryTags}
+                            raw={detail?.description ?? item.description}
+                          />
                         </Text>
                       </Spoiler>
                     )}
@@ -613,7 +639,7 @@ export function DiscoverDetailModal({
                         <Divider color="var(--hairline)" />
                         <TagChips>
                           {detail.genres.map((g) => (
-                            <TagChip key={g}>{genreLabel(g)}</TagChip>
+                            <GlossedGenre key={g} name={g} label={genreLabel(g)} options={glossary} />
                           ))}
                         </TagChips>
                       </>
@@ -649,4 +675,11 @@ export function DiscoverDetailModal({
       )}
     </Modal>
   )
+}
+
+/** A genre chip; MangaBaka genres include loanwords such as Shounen and Isekai. */
+function GlossedGenre({ name, label, options }: { name: string; label: string; options: GlossaryOptions | null }) {
+  const glossed = glossName(name, options, label)
+  const chip = <TagChip>{glossed.label}</TagChip>
+  return glossed.entries.length > 0 ? <GlossaryTip entries={glossed.entries}>{chip}</GlossaryTip> : chip
 }
