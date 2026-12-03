@@ -1736,8 +1736,9 @@ msgstr "L'identifiant d'opération doit faire de 1 à 64 caractères, sans espac
 #. The reader asked to remember a page width outside what any page could have.
 #. English: Page width must be between {min} and {max} pixels
 #: src/Maki.Api/Controllers/ReaderController.cs
+#, fuzzy
 msgid "error.reader.invalidPageWidth"
-msgstr ""
+msgstr "La largeur de page doit être comprise entre {min} et {max} pixels"
 
 #. English: State must be one of read, watched, unread
 #: src/Maki.Api/Controllers/ReaderController.cs
@@ -2230,13 +2231,15 @@ msgstr "Maki ne peut pas lire ce dossier : {path}"
 
 #. English: That log file no longer exists
 #: src/Maki.Api/Controllers/LogsController.cs
+#, fuzzy
 msgid "error.logs.fileNotFound"
-msgstr ""
+msgstr "Ce fichier journal n'existe plus"
 
 #. English: Unknown log level or request logging mode
 #: src/Maki.Api/Controllers/LogsController.cs
+#, fuzzy
 msgid "error.logs.invalidSetting"
-msgstr ""
+msgstr "Niveau de journal ou mode de journalisation des requêtes inconnu"
 
 #. English: Path is required
 #: src/Maki.Api/Controllers/RootFolderController.cs
@@ -3344,8 +3347,9 @@ msgstr "Le modèle n'a pas pu être téléchargé. Vérifiez que ce serveur peut
 #. Removing Intel's downloaded GPU driver while the upscaling device setting would still use the graphics card.
 #. English: Set Runs on to CPU and save before removing Intel's GPU runtime.
 #: src/Maki.Api/Controllers/UpscalingController.cs
+#, fuzzy
 msgid "error.upscaling.gpuRuntimeInUse"
-msgstr ""
+msgstr "Réglez « Exécution sur » sur CPU et enregistrez avant de retirer le runtime GPU d'Intel."
 
 #. English: The cache size must be between {min} and {max} MB.
 #: src/Maki.Api/Controllers/UpscalingController.cs
@@ -3356,8 +3360,9 @@ msgstr "La taille du cache doit être comprise entre {min} et {max} Mo."
 #. auto, cpu, gpu:discrete, gpu:integrated, onnxruntime and openvino are the only values; a client sent another.
 #. English: That device or CPU engine is not one Maki knows.
 #: src/Maki.Api/Controllers/UpscalingController.cs
+#, fuzzy
 msgid "error.upscaling.invalidDevice"
-msgstr ""
+msgstr "Ce périphérique ou ce moteur CPU n'est pas connu de Maki."
 
 #. English: One of the Prepare chapters ahead values is out of range.
 #: src/Maki.Api/Controllers/UpscalingController.cs
@@ -4968,14 +4973,16 @@ msgstr "{count, plural, one {# nouvelle œuvre liée} many {# nouvelles œuvres 
 #. where setup runs.
 #. English: {kind, select, integrated {Intel integrated graphics found} other {Intel graphics card found}}
 #: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+#, fuzzy
 msgid "inbox.upscaling.gpuFound.title"
-msgstr ""
+msgstr "{kind, select, integrated {Graphiques intégrés Intel trouvés} other {Carte graphique Intel trouvée}}"
 
 #. {pci} is the GPU's PCI address, such as 0000:03:00.0, and is not translated.
 #. English: {kind, select, integrated {The integrated graphics at {pci} can be tested in Settings > Server upscaling. Maki uses integrated graphics only when setup picks it.} other {The graphics card at {pci} can be tested in Settings > Server upscaling. Run setup again to try it.}}
 #: src/Maki.Api/Services/Upscaling/UpscaleSetup.cs
+#, fuzzy
 msgid "inbox.upscaling.gpuFound.body"
-msgstr ""
+msgstr "{kind, select, integrated {Les graphiques intégrés à {pci} peuvent être testés dans Paramètres > Upscaling sur le serveur. Maki n'utilise les graphiques intégrés que si la configuration les choisit.} other {La carte graphique à {pci} peut être testée dans Paramètres > Upscaling sur le serveur. Relancez la configuration pour la tester.}}"
 
 #. English: Update available
 #: src/Maki.Api/Services/UpdateCheckService.cs
@@ -5315,8 +5322,9 @@ msgstr "La source a besoin de FlareSolverr pour passer sa vérification anti-bot
 #. after this, untranslated (HTTP 403, 5051 B, 8/20).
 #. English: The source answered every page it was asked for with the same error page, so it likely lists a placeholder
 #: src/Maki.Api/Services/DownloadFailureReason.cs
+#, fuzzy
 msgid "error.download.ghostChapter"
-msgstr ""
+msgstr "La source a répondu à chaque page demandée par la même page d'erreur, elle liste donc probablement un chapitre factice"
 
 #. The site answered 401 or 403. The queue row shows the status after this.
 #. English: The source refused the request
@@ -6461,123 +6469,143 @@ msgstr "Navigateur sans interface : pas encore installé. Il se télécharge (en
 #. first time it is needed. {percent} is a number from 0 to 100.
 #. English: Server upscaling: downloading Intel's GPU runtime, {percent}%
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerRuntimeInstalling"
-msgstr ""
+msgstr "Upscaling sur le serveur : téléchargement du runtime GPU d'Intel, {percent} %"
 
 #. {reason} is one of the health.check.upscalerReason.* phrases.
 #. English: Server upscaling: Intel's GPU runtime could not be installed ({reason}). Pages are upscaled on the CPU, and Maki tries again later.
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerRuntimeFailed"
-msgstr ""
+msgstr "Upscaling sur le serveur : le runtime GPU d'Intel n'a pas pu être installé ({reason}). Les pages sont agrandies sur le CPU, et Maki réessaie plus tard."
 
 #. {device} is a graphics card's name, such as "Intel Arc A310", never translated.
 #. English: Server upscaling: running on {device}
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerGpu"
-msgstr ""
+msgstr "Upscaling sur le serveur : exécution sur {device}"
 
 #. OpenVINO is a product name, never translated.
 #. English: Server upscaling: running on the CPU with OpenVINO
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerOpenVino"
-msgstr ""
+msgstr "Upscaling sur le serveur : exécution sur le CPU avec OpenVINO"
 
 #. {device} is a graphics card's name, or one of the health.check.upscalerDevice.* phrases. {reason} is
 #. one of the health.check.upscalerReason.* phrases.
 #. English: Server upscaling: {device} can't be used ({reason}). Pages are upscaled on the CPU.
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerGpuUnusable"
-msgstr ""
+msgstr "Upscaling sur le serveur : {device} ne peut pas être utilisé ({reason}). Les pages sont agrandies sur le CPU."
 
 #. OpenVINO and ONNX Runtime are product names, never translated.
 #. English: Server upscaling: OpenVINO crashed in a test run on this server, so pages are upscaled with ONNX Runtime.
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerFallback"
-msgstr ""
+msgstr "Upscaling sur le serveur : OpenVINO a planté lors d'un test sur ce serveur, les pages sont donc agrandies avec ONNX Runtime."
 
 #. Fills {device} while the graphics card has no name yet.
 #. English: Intel graphics card
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerDevice.discrete"
-msgstr ""
+msgstr "carte graphique Intel"
 
 #. Fills {device} while the graphics card has no name yet.
 #. English: Intel integrated graphics
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerDevice.integrated"
-msgstr ""
+msgstr "graphiques intégrés Intel"
 
 #. Fills {reason} in brackets after "can't be used". /dev/dri is a Linux path, never translated.
 #. English: Maki has no permission to open /dev/dri
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.noAccess"
-msgstr ""
+msgstr "Maki n'a pas la permission d'ouvrir /dev/dri"
 
 #. Fills {reason} in brackets after "can't be used".
 #. English: Intel's GPU runtime does not list it
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.noDriver"
-msgstr ""
+msgstr "le runtime GPU d'Intel ne le répertorie pas"
 
 #. Fills {reason} in brackets after "can't be used".
 #. English: it crashed in a test run
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.crashed"
-msgstr ""
+msgstr "il a planté pendant un test"
 
 #. Fills {reason} in brackets after "can't be used".
 #. English: a test run took too long
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.timedOut"
-msgstr ""
+msgstr "un test a pris trop de temps"
 
 #. Fills {reason} in brackets after "can't be used".
 #. English: its pages did not match the CPU's
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.wrongOutput"
-msgstr ""
+msgstr "ses pages ne correspondaient pas à celles du CPU"
 
 #. Fills {reason} in brackets after "can't be used".
 #. English: a test run failed
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.failed"
-msgstr ""
+msgstr "un test a échoué"
 
 #. Fills {reason} in brackets after "could not be installed".
 #. English: the config folder needs about 700 MB free
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.noSpace"
-msgstr ""
+msgstr "le dossier de configuration a besoin d'environ 700 Mo libres"
 
 #. Fills {reason} in brackets after "could not be installed".
 #. English: the download failed
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.downloadFailed"
-msgstr ""
+msgstr "le téléchargement a échoué"
 
 #. Fills {reason} in brackets after "could not be installed".
 #. English: a download did not match Intel's checksum
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.checksum"
-msgstr ""
+msgstr "un téléchargement ne correspondait pas à la somme de contrôle d'Intel"
 
 #. Fills {reason} in brackets after "could not be installed".
 #. English: the download could not be unpacked
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.unpackFailed"
-msgstr ""
+msgstr "le téléchargement n'a pas pu être décompressé"
 
 #. Fills {reason} in brackets after "could not be installed".
 #. English: its libraries could not be loaded
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.runtimeNotLoadable"
-msgstr ""
+msgstr "ses bibliothèques n'ont pas pu être chargées"
 
 #. Fills {reason} in brackets after "could not be installed". GitHub is a product name, never translated.
 #. English: Intel's release list on GitHub could not be read
 #: src/Maki.Api/Services/HealthMonitor.cs
+#, fuzzy
 msgid "health.check.upscalerReason.releaseUnavailable"
-msgstr ""
+msgstr "la liste des versions d'Intel sur GitHub n'a pas pu être lue"
 
 #. {service} is a product name (Prowlarr, Jackett, Kavita, qBittorrent, FlareSolverr), never translated.
 #. English: {service}: not configured
@@ -6730,8 +6758,9 @@ msgstr "Construire l'index de recherche"
 
 #. English: Install feel vectors
 #: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
 msgid "health.job.feelVectors"
-msgstr ""
+msgstr "Installer les vecteurs d'ambiance"
 
 #. English: Check followed creators for new series
 #: src/Maki.Api/Services/JobLabels.cs
@@ -6843,8 +6872,9 @@ msgstr "Sauvegarde planifiée"
 
 #. English: Prepare rating standings
 #: src/Maki.Api/Services/JobLabels.cs
+#, fuzzy
 msgid "health.job.scoreStandingsWarm"
-msgstr ""
+msgstr "Préparer le classement des notes"
 
 #. English: Scrobble sync
 #: src/Maki.Api/Services/JobLabels.cs
@@ -7912,44 +7942,52 @@ msgstr "Les vecteurs publiés semblent tronqués ; ils sont ignorés."
 
 #. English: The local feel vectors are already current.
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.current"
-msgstr ""
+msgstr "Les vecteurs d'ambiance locaux sont déjà à jour."
 
 #. English: Feel vectors are turned off.
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.disabled"
-msgstr ""
+msgstr "Les vecteurs d'ambiance sont désactivés."
 
 #. English: The published feel vectors are an evaluation build.
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.evaluationBuild"
-msgstr ""
+msgstr "Les vecteurs d'ambiance publiés sont une version d'évaluation."
 
 #. {items} is the raw install count.
 #. English: Installed {items, plural, one {# feel vector} other {# feel vectors}}
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.installed"
-msgstr ""
+msgstr "{items, plural, one {# vecteur d'ambiance installé} many {# vecteurs d'ambiance installés} other {# vecteurs d'ambiance installés}}"
 
 #. English: The feel vector manifest is malformed.
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.manifestMalformed"
-msgstr ""
+msgstr "Le manifeste des vecteurs d'ambiance est mal formé."
 
 #. English: Could not read the feel vector manifest.
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.manifestUnavailable"
-msgstr ""
+msgstr "Impossible de lire le manifeste des vecteurs d'ambiance."
 
 #. English: The published feel vectors use a newer schema than this build reads.
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.schemaNewer"
-msgstr ""
+msgstr "Les vecteurs d'ambiance publiés utilisent un schéma plus récent que celui que cette version lit."
 
 #. English: The published feel vectors look truncated; ignoring them.
 #: src/Maki.Metadata/Feel/FeelVectorInstaller.cs
+#, fuzzy
 msgid "install.feelVectors.truncated"
-msgstr ""
+msgstr "Les vecteurs d'ambiance publiés semblent tronqués, ils sont donc ignorés."
 
 #. English: Open Maki
 #: src/Maki.Desktop/TrayApp.cs
