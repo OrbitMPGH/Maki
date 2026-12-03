@@ -24,7 +24,8 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#download">Download</a> ·
   <a href="#sources">Sources</a> ·
-  <a href="https://orbitmpgh.github.io/Maki/">Docs site</a> ·
+  <a href="https://orbitmpgh.github.io/Maki/">Website</a> ·
+  <a href="https://orbitmpgh.github.io/Maki/docs/">Docs</a> ·
   <a href="#languages">Languages</a>
 </p>
 
@@ -196,7 +197,7 @@ Notes on languages, FlareSolverr and mirror overrides are also in
 
 ## Documentation
 
-The full documentation lives at **[orbitmpgh.github.io/Maki](https://orbitmpgh.github.io/Maki/)**:
+The full documentation lives at **[orbitmpgh.github.io/Maki/docs](https://orbitmpgh.github.io/Maki/docs/)**:
 installation for every platform, setup guides, how each feature works and how to contribute. Its
 source is in [`site/`](site), so fixes to the docs go through a normal pull request.
 

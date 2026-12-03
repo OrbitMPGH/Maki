@@ -1,0 +1,37 @@
+---
+interface Props {
+  mood: 'awake' | 'asleep' | 'asking' | 'pleased';
+  id?: string;
+}
+
+const { mood, id } = Astro.props;
+
+const body = `
+  <g stroke="#1a1a1a" stroke-width="3.5" stroke-linejoin="round">
+    <rect x="22" y="20" width="52" height="56" rx="15" fill="#f4ecd8"/>
+    <path d="M22 35 a15 15 0 0 1 15 -15 h22 a15 15 0 0 1 15 15 v2 h-52 z" fill="#20301f"/>
+    <path d="M22 61 h52 a15 15 0 0 1 -15 15 h-22 a15 15 0 0 1 -15 -15 z" fill="#20301f"/>
+  </g>
+  <circle cx="31" cy="52" r="2.8" fill="#f7a8bf"/>
+  <circle cx="65" cy="52" r="2.8" fill="#f7a8bf"/>`;
+
+const faces = {
+  awake: `<g class="eyes"><circle cx="38" cy="46" r="4" fill="#1a1a1a"/><circle cx="58" cy="46" r="4" fill="#1a1a1a"/>
+    <circle cx="39.3" cy="44.6" r="1.3" fill="#fff"/><circle cx="59.3" cy="44.6" r="1.3" fill="#fff"/></g>
+    <path d="M43 53 q5 4 10 0" fill="none" stroke="#1a1a1a" stroke-width="2.4" stroke-linecap="round"/>`,
+  asleep: `<g fill="none" stroke="#1a1a1a" stroke-width="2.4" stroke-linecap="round">
+    <path d="M34 46 q4 3 8 0"/><path d="M54 46 q4 3 8 0"/><path d="M45.5 54 q2.5 1.4 5 0"/></g>
+    <g fill="#4e463b" font-family="Bricolage Grotesque Variable, sans-serif" font-weight="800">
+      <text x="73" y="19" font-size="8">z</text><text x="79" y="13" font-size="6">z</text></g>`,
+  asking: `<circle cx="38" cy="46" r="4" fill="#1a1a1a"/><circle cx="58" cy="46" r="4" fill="#1a1a1a"/>
+    <circle cx="39.3" cy="44.6" r="1.3" fill="#fff"/><circle cx="59.3" cy="44.6" r="1.3" fill="#fff"/>
+    <path d="M54 40.6 q4 -2.6 8 -0.6" fill="none" stroke="#1a1a1a" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="48" cy="54.5" r="2.1" fill="#1a1a1a"/>`,
+  pleased: `<g fill="none" stroke="#1a1a1a" stroke-width="2.6" stroke-linecap="round">
+    <path d="M34 47.5 q4 -5 8 0"/><path d="M54 47.5 q4 -5 8 0"/></g>
+    <path d="M41.5 52 h13 q-0.6 6.6 -6.5 6.6 q-5.9 0 -6.5 -6.6 z" fill="#1a1a1a"/>
+    <path d="M44.5 56.6 q3.5 -2 7 0" fill="#f7a8bf"/>`,
+};
+---
+
+<svg id={id} viewBox="12 8 72 72" aria-hidden="true" set:html={body + faces[mood]} />
