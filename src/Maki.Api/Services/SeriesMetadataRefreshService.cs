@@ -207,6 +207,7 @@ public class SeriesMetadataRefreshService(
         series.AniListId = metadata.AniListId ?? series.AniListId;
         series.KitsuId = metadata.KitsuId ?? series.KitsuId;
         series.MangaBakaId = metadata.MangaBakaId ?? series.MangaBakaId;
+        series.MangaUpdatesId = metadata.MangaUpdatesId ?? series.MangaUpdatesId;
         series.LastMetadataRefresh = DateTime.UtcNow;
         if (Open(SeriesMetadataField.Title))
         {
