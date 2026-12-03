@@ -8625,6 +8625,15 @@ button.site-chip:hover {
   font-weight: var(--fw-regular);
   font-variant-numeric: tabular-nums;
 }
+/* What the tag's loanwords mean, in the panel's own colours rather than the inverted tooltip. */
+.term-page-gloss {
+  margin: 2px 4px 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
 .term-page-sep {
   height: 1px;
   margin: 6px 4px;

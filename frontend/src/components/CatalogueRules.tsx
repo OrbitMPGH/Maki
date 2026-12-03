@@ -56,6 +56,9 @@ import { useGenreOptions } from './CatalogueFilters'
 import { TagBrowserModal } from './TagBrowserModal'
 import { rankTagMatches } from '../lib/tagTree'
 import { formatNumber } from '../format'
+import { GlossaryCard } from './glossary/Glossary'
+import { glossName } from './glossary/glossName'
+import { useGlossaryOptions } from '../lib/glossary/useGlossary'
 
 type GenreState = 'include' | 'exclude'
 
@@ -1179,6 +1182,8 @@ function TagPage({
   const hideEverywhere = useHideEverywhere()
   const name = term.name
   const subtags = info?.subtags ?? 0
+  const gloss = useGlossaryOptions()
+  const glossary = glossName(name, gloss).entries
 
   const choice = (value: TermLevel, label: string, count: number | undefined, hint?: string): DrillChoice => ({
     value,
@@ -1217,6 +1222,11 @@ function TagPage({
           </span>
         }
       />
+      {glossary.length > 0 && (
+        <div className="term-page-gloss">
+          <GlossaryCard entries={glossary} />
+        </div>
+      )}
       <DrillChoices
         label={t`Match series where this tag is`}
         heading={t`Match series where this tag is`}
