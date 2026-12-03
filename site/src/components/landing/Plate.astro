@@ -1,0 +1,32 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image, getImage } from 'astro:assets';
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  label: string;
+  caption: string;
+  class?: string;
+  sizes: string;
+  eager?: boolean;
+}
+
+const { src, alt, label, caption, class: className, sizes, eager = false } = Astro.props;
+const full = await getImage({ src, format: 'webp', width: Math.min(src.width, 2400) });
+---
+
+<figure class:list={['plate', className]}>
+  <button type="button" class="plate-mount" data-full={full.src} data-cap={`${label}. ${caption}`} aria-label={`Open ${label} full size: ${alt}`}>
+    <Image
+      src={src}
+      alt={alt}
+      widths={[640, 1000, 1600].filter((w) => w < src.width)}
+      sizes={sizes}
+      format="webp"
+      loading={eager ? 'eager' : 'lazy'}
+      fetchpriority={eager ? 'high' : undefined}
+    />
+  </button>
+  <figcaption><b>{label}</b><span>{caption}</span></figcaption>
+</figure>

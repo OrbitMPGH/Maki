@@ -1,0 +1,620 @@
+---
+import '@fontsource-variable/bricolage-grotesque/opsz.css';
+import '@fontsource/onest/400.css';
+import '@fontsource/onest/500.css';
+import '@fontsource/onest/600.css';
+import '@fontsource/onest/700.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/500.css';
+import '../styles/landing.css';
+
+import Mark from '../components/landing/Mark.astro';
+import Plate from '../components/landing/Plate.astro';
+import EnhanceCompare from '../components/landing/EnhanceCompare.astro';
+
+import library from '../assets/ui/library/top.webp';
+import home from '../assets/ui/pages/home-top.webp';
+import upcoming from '../assets/ui/activity/upcoming.webp';
+import stats from '../assets/ui/stats/reading.webp';
+import reader from '../assets/ui/reader/page-bar.webp';
+import scrobble from '../assets/ui/pages/scrobble-top.webp';
+import taste from '../assets/ui/discover/taste-top.webp';
+import showMore from '../assets/ui/discover/show-more.webp';
+import shortlist from '../assets/ui/discover/shortlist.webp';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const docs = (path = '') => `${base}/${path}`;
+const repo = 'https://github.com/OrbitMPGH/Maki';
+const releases = `${repo}/releases`;
+
+const discoverTabs = [
+  {
+    id: 'taste',
+    tab: 'Your taste',
+    src: taste,
+    alt: 'Your taste: the themes that steer your recommendations, with the covers behind them',
+    caption: 'What feeds the ranking, and every bit of feedback you can undo.',
+  },
+  {
+    id: 'why',
+    tab: 'Why it was picked',
+    src: showMore,
+    alt: 'Suggestions based on your recent reading, each with the reason it was picked',
+    caption: 'Each suggestion says why it is there: a spin-off, a side story, a sequel or an author you read.',
+  },
+  {
+    id: 'shortlist',
+    tab: 'Shortlist',
+    src: shortlist,
+    alt: 'The Shortlist: saved titles with what changed since you saved them',
+    caption: 'Titles you want to come back to, and what changed since you saved them.',
+  },
+];
+
+const more = [
+  {
+    title: 'Cleaner pages',
+    text: 'Aggregator watermarks come off pages as they are served, and the reader leaves out scanlator credit pages. Webtoon recaps get a Skip button. The files on disk stay as they are.',
+    href: 'features/reader/',
+    link: 'The reader',
+  },
+  {
+    title: 'Ratings in words',
+    text: 'Rate a series from Bad to Masterpiece and break it down into story, characters, art and enjoyment. Partway through, give it a score so far.',
+    href: 'guides/trackers/ratings/',
+    link: 'Ratings',
+  },
+  {
+    title: 'A library you can sort',
+    text: 'Grid, list or a table with the columns you pick, grouped by status, tag, type or folder. Rules tag new series and file them in the right folder as they arrive.',
+    href: 'features/files-and-library/',
+    link: 'Files and library',
+  },
+  {
+    title: 'One library for the household',
+    text: 'Each person gets their own history, trackers and reading profiles over the same files, with access set per library folder. Two-factor and OpenID Connect sign-in are built in.',
+    href: 'guides/running/users-and-access/',
+    link: 'Users and access',
+  },
+  {
+    title: 'Told when it matters',
+    text: 'Notifications go to Discord, Telegram, ntfy and more, or as push to your phone. In Maki and on your phone, new chapters for one series stack into one notice.',
+    href: 'guides/running/notifications/',
+    link: 'Notifications',
+  },
+  {
+    title: 'Readable for everyone',
+    text: 'Text up to 200%, high contrast, palettes for colour blindness, larger controls and a more readable font, set per device.',
+  },
+];
+
+const title = 'Maki, self-hosted manga manager';
+const description = 'Add a series once and Maki keeps it complete. A self-hosted manga manager with a reader built in.';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#efe9dd" />
+    <link rel="icon" href={docs('favicon.svg')} type="image/svg+xml" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
+  </head>
+  <body>
+    <a class="skip" href="#top">Skip to content</a>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-check" viewBox="0 0 256 256"><path fill="currentColor" d="M232.49 80.49l-128 128a12 12 0 0 1-17 0l-56-56a12 12 0 1 1 17-17L96 183 215.51 63.51a12 12 0 0 1 17 17Z"></path></symbol>
+        <symbol id="i-arrow" viewBox="0 0 256 256"><path fill="currentColor" d="M221.66 133.66l-72 72a8 8 0 0 1-11.32-11.32L196.69 136H40a8 8 0 0 1 0-16h156.69l-58.35-58.34a8 8 0 0 1 11.32-11.32l72 72a8 8 0 0 1 0 11.32Z"></path></symbol>
+        <symbol id="i-copy" viewBox="0 0 256 256"><path fill="currentColor" d="M216 32H88a8 8 0 0 0-8 8v40H40a8 8 0 0 0-8 8v128a8 8 0 0 0 8 8h128a8 8 0 0 0 8-8v-40h40a8 8 0 0 0 8-8V40a8 8 0 0 0-8-8Zm-56 176H48V96h112Zm48-48h-32V88a8 8 0 0 0-8-8H96V48h112Z"></path></symbol>
+        <symbol id="i-down" viewBox="0 0 256 256"><path fill="currentColor" d="M224 144v64a8 8 0 0 1-8 8H40a8 8 0 0 1-8-8v-64a8 8 0 0 1 16 0v56h160v-56a8 8 0 0 1 16 0Zm-101.66 5.66a8 8 0 0 0 11.32 0l40-40a8 8 0 0 0-11.32-11.32L136 124.69V32a8 8 0 0 0-16 0v92.69L93.66 98.34a8 8 0 0 0-11.32 11.32Z"></path></symbol>
+        <symbol id="i-x" viewBox="0 0 256 256"><path fill="currentColor" d="M205.66 194.34a8 8 0 0 1-11.32 11.32L128 139.31l-66.34 66.35a8 8 0 0 1-11.32-11.32L116.69 128 50.34 61.66a8 8 0 0 1 11.32-11.32L128 116.69l66.34-66.35a8 8 0 0 1 11.32 11.32L139.31 128Z"></path></symbol>
+      </defs>
+    </svg>
+
+    <header class="runhead">
+      <div class="wrap">
+        <a class="brand" href="#top" aria-label="Maki, back to top">
+          <span class="brand-tile"><Mark mood="awake" /></span>
+          <span class="wordmark">Maki</span>
+        </a>
+        <div class="runhead-section" aria-hidden="true"><span id="rh"><b>00</b> Front page</span></div>
+        <nav aria-label="Main">
+          <a href="#story" class="hide-md">How it works</a>
+          <a href="#plates" class="hide-md">Screens</a>
+          <a href="#start" class="hide-sm">Quick start</a>
+          <a href={docs('docs/')}>Docs</a>
+          <a class="btn btn-plain btn-sm" href={repo}>GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero wrap" data-rh="00|Front page">
+        <div class="hero-top">
+          <span>Self-hosted manga manager. Free and open source under GPLv3.</span>
+          <span>Docker, Unraid, Windows and Linux</span>
+        </div>
+        <div class="hero-grid">
+          <h1 aria-label="Add a series once. Maki keeps it complete.">
+            <span class="l"><span>Add a series once.</span></span>
+            <span class="l"><span>Maki keeps it</span></span>
+            <span class="l"><span><em>complete.</em></span></span>
+          </h1>
+          <div class="hero-mark" aria-hidden="true"><Mark mood="awake" id="heroMark" /></div>
+
+          <div class="hero-low">
+            <p class="lede">Maki watches manga sites for new chapters, downloads them and saves each one as a <strong>plain CBZ with ComicInfo.xml</strong>. Read them in Maki, in Kavita or in any comic reader you already use.</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#start"><svg><use href="#i-down"></use></svg>Install Maki</a>
+              <a class="btn btn-plain" href="#story">Follow one chapter<svg><use href="#i-arrow"></use></svg></a>
+            </div>
+            <nav class="contents" aria-label="On this page">
+              <h2>On this page</h2>
+              <ol>
+                <li><a href="#story"><span class="n">01</span><span>One chapter, start to finish</span><span class="p">6 stages</span></a></li>
+                <li><a href="#reco"><span class="n">02</span><span>Recommendations on your server</span><span class="p">Discover</span></a></li>
+                <li><a href="#plates"><span class="n">03</span><span>Screens</span><span class="p">5 plates</span></a></li>
+                <li><a href="#more"><span class="n">04</span><span>More in Maki</span><span class="p">Upscaling and more</span></a></li>
+                <li><a href="#start"><span class="n">05</span><span>Quick start</span><span class="p">Docker</span></a></li>
+                <li><a href="#download"><span class="n">06</span><span>Download</span><span class="p">Platforms</span></a></li>
+              </ol>
+            </nav>
+          </div>
+        </div>
+
+        <Plate
+          class="hero-plate reveal"
+          src={library}
+          alt="Maki's library: a grid of manga covers with chapter counts and new-chapter badges"
+          label="Plate I"
+          caption="Library. Each cover shows how many chapters are on disk and how many unread ones just arrived."
+          sizes="(max-width: 1320px) 100vw, 1220px"
+          eager
+        />
+
+        <div class="figures reveal" role="list">
+          <div role="listitem"><div class="fig" data-count="38">38</div><div class="lab">Built-in sources, plus Suwayomi extensions if you want them</div></div>
+          <div role="listitem"><div class="fig" data-count="5">5</div><div class="lab">Trackers your progress goes to</div></div>
+          <div role="listitem"><div class="fig" data-count="11">11</div><div class="lab">Languages in the interface</div></div>
+          <div role="listitem"><div class="fig">CBZ</div><div class="lab">On disk, with ComicInfo.xml inside</div></div>
+        </div>
+      </section>
+
+      <section class="section wrap" id="story" data-rh="01|One chapter, start to finish">
+        <div class="sec-head reveal">
+          <div class="sec-num">01</div>
+          <div class="sec-title">
+            <h2>One chapter, from the source to your tracker</h2>
+            <p>Chapter 41 of Ember Court goes up on a Tuesday afternoon. Scroll to follow it through Maki.</p>
+          </div>
+        </div>
+
+        <div class="story">
+          <div class="steps">
+            <article class="step" data-step="0">
+              <div class="step-k"><b>1</b>Posted</div>
+              <h3>A new chapter goes up</h3>
+              <p>A source posts chapter 41. Maki links each series to every built-in source that carries it, in over a dozen languages, and downloads from the one you prefer.</p>
+              <p>Official sites like MANGA Plus and WEBTOON are built in, along with MangaDex and scanlation sites. There are no extensions to install.</p>
+            </article>
+            <article class="step" data-step="1">
+              <div class="step-k"><b>2</b>Noticed</div>
+              <h3>Maki notices without you</h3>
+              <p>Each series is checked on its own schedule: every 2 hours while chapters keep coming, and every 30 minutes for six hours after one lands. When a source like MANGA Plus announces the next release, Maki checks just after it.</p>
+              <p>Upcoming shows when the next chapter is likely, as a window of days and how sure Maki is.</p>
+              <div class="margin-note"><Mark mood="asleep" /><span><strong>Set and forget.</strong> Once a series is added, keeping it current needs nothing from you.</span></div>
+            </article>
+            <article class="step" data-step="2">
+              <div class="step-k"><b>3</b>Downloaded</div>
+              <h3>The pages come down</h3>
+              <p>New chapters go to the front of the queue, ahead of any backlog you are filling in. Torrents found through Prowlarr or Jackett land in the same queue and are repacked on the way in.</p>
+              <p>When no source has a chapter, Maki searches your indexers for it. Activity shows each download live, and a failed one says why.</p>
+            </article>
+            <article class="step" data-step="3">
+              <div class="step-k"><b>4</b>Packed</div>
+              <h3>It lands as a plain CBZ</h3>
+              <p>Pages are zipped into a CBZ with ComicInfo.xml inside, named and filed in your library folder. Nothing in it is specific to Maki, so the files and their metadata stay readable without it.</p>
+              <p>If you want the space back, page conversion can shrink pages to WebP, AVIF or JPEG XL later.</p>
+            </article>
+            <article class="step" data-step="4">
+              <div class="step-k"><b>5</b>Read</div>
+              <h3>Read it wherever you like</h3>
+              <p>Maki's reader does paged, double-page and continuous scroll, and installs to your phone's home screen with chapters saved for offline reading.</p>
+              <p>Kavita reads the same folder. Panels, Chunky and KOReader read over OPDS, Mihon over OPDS or the Komga API, and pages read there count too.</p>
+            </article>
+            <article class="step" data-step="5">
+              <div class="step-k"><b>6</b>Synced</div>
+              <h3>Your trackers hear about it</h3>
+              <p>Progress goes to AniList, MyAnimeList, Kitsu, MangaBaka and MangaUpdates wherever you read: in Maki, Kavita or KOReader, or in an app over OPDS or the Komga API. Your reading status goes with it.</p>
+              <div class="margin-note"><Mark mood="pleased" /><span><strong>Chapter 41 is done.</strong> On disk, read and counted, and you never opened the source.</span></div>
+            </article>
+          </div>
+
+          <div class="figure-col">
+            <div class="sticky">
+              <div class="stepper" id="stepper">
+                <i class="fill" id="stepFill"></i>
+                <button type="button" data-go="0"><span class="dot">1</span><span class="lbl">Posted</span></button>
+                <button type="button" data-go="1"><span class="dot">2</span><span class="lbl">Noticed</span></button>
+                <button type="button" data-go="2"><span class="dot">3</span><span class="lbl">Downloaded</span></button>
+                <button type="button" data-go="3"><span class="dot">4</span><span class="lbl">Packed</span></button>
+                <button type="button" data-go="4"><span class="dot">5</span><span class="lbl">Read</span></button>
+                <button type="button" data-go="5"><span class="dot">6</span><span class="lbl">Synced</span></button>
+              </div>
+              <div class="stage">
+                <div class="stage-bar"><span id="stageName">Source</span><span class="file">Ember Court, ch. 41</span></div>
+                <div class="panes">
+
+                  <div class="pane" data-pane="0">
+                    <div class="card">
+                      <div class="src-head">
+                        <div class="cover-mini" data-l="EC" aria-hidden="true"></div>
+                        <div><div class="t">Ember Court</div><div class="s">MangaDex, English</div></div>
+                      </div>
+                      <ul class="ch-list">
+                        <li class="new"><b>Chapter 41</b><span class="pill brand">Just posted</span></li>
+                        <li><span>Chapter 40</span><span class="when">7 days ago</span></li>
+                        <li><span>Chapter 39</span><span class="when">14 days ago</span></li>
+                        <li><span>Chapter 38</span><span class="when">21 days ago</span></li>
+                      </ul>
+                    </div>
+                    <div class="src-langs" aria-label="Also linked">
+                      <span class="pill neutral">Also on MANGA Plus</span><span class="pill neutral">Japanese raw</span><span class="pill neutral">Spanish</span>
+                    </div>
+                  </div>
+
+                  <div class="pane" data-pane="1">
+                    <div class="card" style="padding:16px 18px 12px">
+                      <div class="pane-cap">Checks today</div>
+                      <div class="timeline">
+                        <div class="tl-axis" id="axis">
+                          <div class="tl-tick" style="left:0%"><span>10:00</span></div>
+                          <div class="tl-tick" style="left:25%"><span>12:00</span></div>
+                          <div class="tl-tick" style="left:50%"><span>14:00</span></div>
+                          <div class="tl-tick" style="left:75%"><span>16:00</span></div>
+                          <div class="tl-tick" style="left:100%"><span>18:00</span></div>
+                          <div class="tl-post" style="left:51.5%">Posted 14:07</div>
+                          <div class="tl-head" id="tlHead"></div>
+                        </div>
+                      </div>
+                      <ul class="check-log" id="checkLog">
+                        <li data-at="0"><span class="t">10:00</span><span>No new chapters</span><span class="pill neutral">Checked</span></li>
+                        <li data-at="25"><span class="t">12:00</span><span>No new chapters</span><span class="pill neutral">Checked</span></li>
+                        <li data-at="50"><span class="t">14:00</span><span>No new chapters</span><span class="pill neutral">Checked</span></li>
+                        <li data-at="75"><span class="t">16:00</span><span><b>Chapter 41 found</b></span><span class="pill info">Queued</span></li>
+                      </ul>
+                    </div>
+                    <div class="card upcoming">
+                      <div class="row"><b>Chapter 42</b><div class="span-track"><i class="span-bar"></i></div><span class="pill brand">Likely</span></div>
+                      <div class="meta">Likely in 6 to 8 days. High confidence, from a weekly pattern.</div>
+                    </div>
+                  </div>
+
+                  <div class="pane" data-pane="2">
+                    <div class="card queue">
+                      <div class="q-row">
+                        <div class="cover-mini" data-l="EC" aria-hidden="true"></div>
+                        <div>
+                          <div class="q-top"><span class="q-title">Ember Court, ch. 41</span><span class="pill info" id="qPill">Downloading</span></div>
+                          <div class="q-sub tnum" id="qSub">Page 0 of 22 from MangaDex</div>
+                          <div class="bar" id="qBar"><i></i></div>
+                        </div>
+                      </div>
+                      <div class="q-row dim">
+                        <div class="cover-mini" data-l="HL" aria-hidden="true" style="filter:hue-rotate(140deg)"></div>
+                        <div>
+                          <div class="q-top"><span class="q-title">Harbor Lights, vol. 3</span><span class="pill warn">Waiting</span></div>
+                          <div class="q-sub">Torrent from Prowlarr, in qBittorrent</div>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="pane-cap" style="margin-bottom:8px">Pages</div>
+                      <div class="pages" id="pages"></div>
+                    </div>
+                  </div>
+
+                  <div class="pane" data-pane="3">
+                    <div class="files">
+                      <div class="card tree">
+                        <h4>On disk</h4>
+                        <ul>
+                          <li class="dir">/library</li>
+                          <li><ul>
+                            <li class="dir">Ember Court/</li>
+                            <li><ul>
+                              <li>cover.jpg</li>
+                              <li>Ember Court Vol.5 Ch.39.cbz</li>
+                              <li>Ember Court Vol.5 Ch.40.cbz</li>
+                              <li><button type="button" class="cbz" id="cbzBtn" aria-expanded="false"><span class="car">&#9656;</span>Ember Court Vol.5 Ch.41.cbz</button>
+                                <ul class="inner" id="cbzInner">
+                                  <li>001.jpg</li><li>002.jpg</li><li>&#8230;</li><li>022.jpg</li><li class="xmlf">ComicInfo.xml</li>
+                                </ul>
+                              </li>
+                            </ul></li>
+                          </ul></li>
+                        </ul>
+                      </div>
+                      <div class="card xml" id="xml">
+                        <h4>ComicInfo.xml</h4>
+                        <span class="ln"><span class="tag">&lt;ComicInfo&gt;</span></span>
+                        <span class="ln" data-note="<b>Series</b> is how Kavita and other readers group chapters.">&nbsp;&nbsp;<span class="tag">&lt;Series&gt;</span><span class="val" data-v="Ember Court">Ember Court</span><span class="tag">&lt;/Series&gt;</span></span>
+                        <span class="ln" data-note="<b>Number</b> and <b>Volume</b> come from the source and the catalogue.">&nbsp;&nbsp;<span class="tag">&lt;Number&gt;</span><span class="val" data-v="41">41</span><span class="tag">&lt;/Number&gt;</span></span>
+                        <span class="ln" data-note="<b>Number</b> and <b>Volume</b> come from the source and the catalogue.">&nbsp;&nbsp;<span class="tag">&lt;Volume&gt;</span><span class="val" data-v="5">5</span><span class="tag">&lt;/Volume&gt;</span></span>
+                        <span class="ln" data-note="<b>Writer</b> and <b>Genre</b> come from the local MangaBaka catalogue.">&nbsp;&nbsp;<span class="tag">&lt;Writer&gt;</span><span class="val" data-v="Mika Arai">Mika Arai</span><span class="tag">&lt;/Writer&gt;</span></span>
+                        <span class="ln" data-note="<b>Writer</b> and <b>Genre</b> come from the local MangaBaka catalogue.">&nbsp;&nbsp;<span class="tag">&lt;Genre&gt;</span><span class="val" data-v="Drama, Mystery">Drama, Mystery</span><span class="tag">&lt;/Genre&gt;</span></span>
+                        <span class="ln" data-note="<b>LanguageISO</b> keeps a multilingual library apart.">&nbsp;&nbsp;<span class="tag">&lt;LanguageISO&gt;</span><span class="val" data-v="en">en</span><span class="tag">&lt;/LanguageISO&gt;</span></span>
+                        <span class="ln" data-note="<b>Manga</b> tells readers to page right to left.">&nbsp;&nbsp;<span class="tag">&lt;Manga&gt;</span><span class="val" data-v="YesAndRightToLeft">YesAndRightToLeft</span><span class="tag">&lt;/Manga&gt;</span></span>
+                        <span class="ln"><span class="tag">&lt;/ComicInfo&gt;</span></span>
+                      </div>
+                    </div>
+                    <div class="field-note" id="fieldNote">&nbsp;</div>
+                  </div>
+
+                  <div class="pane" data-pane="4">
+                    <div class="fan" id="fan">
+                      <svg class="lines" viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true">
+                        <path data-l="0" d="M80 50 C 60 50, 50 18, 26 18" vector-effect="non-scaling-stroke"></path>
+                        <path data-l="1" d="M80 50 C 60 50, 50 50, 22 50" vector-effect="non-scaling-stroke"></path>
+                        <path data-l="2" d="M80 50 C 60 50, 50 82, 26 82" vector-effect="non-scaling-stroke"></path>
+                        <path data-l="3" d="M80 50 C 100 50, 110 18, 134 18" vector-effect="non-scaling-stroke"></path>
+                        <path data-l="4" d="M80 50 C 100 50, 110 50, 138 50" vector-effect="non-scaling-stroke"></path>
+                        <path data-l="5" d="M80 50 C 100 50, 110 82, 134 82" vector-effect="non-scaling-stroke"></path>
+                      </svg>
+                      <div class="node center" style="left:50%;top:50%"><span class="zip" aria-hidden="true"></span><span>Ch.41.cbz<small>Your library folder</small></span></div>
+                      <button type="button" class="node" data-n="0" style="left:16%;top:18%">Maki<small>Built-in reader</small></button>
+                      <button type="button" class="node" data-n="1" style="left:14%;top:50%">Kavita<small>Same folder</small></button>
+                      <button type="button" class="node" data-n="2" style="left:16%;top:82%">KOReader<small>OPDS and sync</small></button>
+                      <button type="button" class="node" data-n="3" style="left:84%;top:18%">Panels<small>OPDS</small></button>
+                      <button type="button" class="node" data-n="4" style="left:86%;top:50%">Chunky<small>OPDS</small></button>
+                      <button type="button" class="node" data-n="5" style="left:84%;top:82%">Mihon<small>OPDS or Komga</small></button>
+                    </div>
+                    <div class="reader-line" id="readerLine" aria-live="polite">&nbsp;</div>
+                  </div>
+
+                  <div class="pane" data-pane="5">
+                    <div class="read-where"><span>Read in <b>KOReader</b> on the train, page 22 of 22</span><span class="pill ok"><svg><use href="#i-check"></use></svg>Read</span></div>
+                    <div class="card">
+                      <ul class="trackers" id="trackers">
+                        <li><span class="trk-ico" style="background:#2b6cb0">AL</span><span>AniList</span><span class="prog">40 &#8594; <b>41</b></span><span class="st"></span></li>
+                        <li><span class="trk-ico" style="background:#2e51a2">MAL</span><span>MyAnimeList</span><span class="prog">40 &#8594; <b>41</b></span><span class="st"></span></li>
+                        <li><span class="trk-ico" style="background:#c0392b">K</span><span>Kitsu</span><span class="prog">40 &#8594; <b>41</b></span><span class="st"></span></li>
+                        <li><span class="trk-ico" style="background:#6b4f8e">MB</span><span>MangaBaka</span><span class="prog">40 &#8594; <b>41</b></span><span class="st"></span></li>
+                        <li><span class="trk-ico" style="background:#a0602a">MU</span><span>MangaUpdates</span><span class="prog">40 &#8594; <b>41</b></span><span class="st"></span></li>
+                      </ul>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap" id="reco" data-rh="02|Recommendations on your server">
+        <div class="sec-head reveal">
+          <div class="sec-num">02</div>
+          <div class="sec-title">
+            <h2>What to read next, worked out at home</h2>
+            <p>Maki keeps a local copy of the MangaBaka catalogue and ranks it against your library on your own server, by more than shared genre tags.</p>
+          </div>
+        </div>
+        <div class="reco">
+          <div class="reco-copy reveal">
+            <p>Discover opens on a Start here pick from what you read lately. Its Recommended tab runs to a thousand picks and makes room for the smaller corners of your taste, not only the famous titles.</p>
+            <p>Your taste shows the themes behind the picks and every bit of feedback, each with undo. A thumbs down hides a title and pushes close matches down. Search is local too, so it has no rate limits.</p>
+            <div class="server" aria-label="What runs on your server">
+              <span class="lab">Your server</span>
+              <div class="blocks">
+                <div class="blk"><b>MangaBaka copy</b><span>Search and metadata</span></div>
+                <div class="blk"><b>Embeddings</b><span>ONNX, on the CPU</span></div>
+                <div class="flow" aria-hidden="true"></div>
+                <div class="blk wide"><b>Your next read</b><span class="pill brand">Discover</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="reco-view reveal">
+            <div class="tabs" role="tablist" aria-label="Discover views">
+              {discoverTabs.map((t, i) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={i === 0 ? 'true' : 'false'}
+                  aria-controls={`tp-${t.id}`}
+                  id={`tb-${t.id}`}
+                  tabindex={i === 0 ? undefined : -1}
+                >
+                  {t.tab}
+                </button>
+              ))}
+            </div>
+            {discoverTabs.map((t, i) => (
+              <div class="tab-panel" role="tabpanel" id={`tp-${t.id}`} aria-labelledby={`tb-${t.id}`} hidden={i !== 0}>
+                <Plate src={t.src} alt={t.alt} label={t.tab} caption={t.caption} sizes="(max-width: 1080px) 100vw, 720px" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap" id="plates" data-rh="03|Screens">
+        <div class="sec-head reveal">
+          <div class="sec-num">03</div>
+          <div class="sec-title">
+            <h2>Screens</h2>
+            <p>From the current release, on the dark theme. Click a plate to see it full size.</p>
+          </div>
+        </div>
+        <div class="gallery">
+          <Plate
+            class="g-home reveal"
+            src={home}
+            alt="Home with the last-read series, the reading weeks grid and the Next up tray"
+            label="Plate II"
+            caption="Home opens on the series you read last, with the rest of Continue reading under it and your last five weeks beside it."
+            sizes="(max-width: 900px) 100vw, 800px"
+          />
+          <Plate
+            class="g-stats reveal"
+            src={stats}
+            alt="Reading stats: chapters per day, top series and recent activity"
+            label="Plate III"
+            caption="Stats. Reading history, streaks and goals, and Rewind plays back your year."
+            sizes="(max-width: 900px) 420px, 400px"
+          />
+          <Plate
+            class="g-upcoming reveal"
+            src={upcoming}
+            alt="Upcoming: bars spanning the days each chapter is likely"
+            label="Plate IV"
+            caption="Upcoming. Each bar spans the days a chapter is likely."
+            sizes="(max-width: 900px) 100vw, 500px"
+          />
+          <Plate
+            class="g-reader reveal"
+            src={reader}
+            alt="The built-in reader showing a manga page"
+            label="Plate V"
+            caption="The reader. Hover the page bar along the bottom to preview any page, and click to jump to it."
+            sizes="(max-width: 900px) 420px, 300px"
+          />
+          <Plate
+            class="g-scrobble reveal"
+            src={scrobble}
+            alt="Scrobble page listing progress sent to trackers"
+            label="Plate VI"
+            caption="Scrobble. What went to each tracker, and when."
+            sizes="(max-width: 900px) 100vw, 700px"
+          />
+          <p class="g-note reveal"><b>Bring the library you have</b>Import the manga folders already on disk, from Kavita, Komga or anywhere else, or a Mihon backup with your categories and read chapters. <a href={docs('guides/getting-started/import-existing-library/')}>Import a library</a></p>
+        </div>
+      </section>
+
+      <section class="section wrap" id="more" data-rh="04|More in Maki">
+        <div class="sec-head reveal">
+          <div class="sec-num">04</div>
+          <div class="sec-title">
+            <h2>More in Maki</h2>
+          </div>
+        </div>
+        <div class="enhance">
+          <div class="enhance-copy reveal">
+            <h3>Sharper pages</h3>
+            <p>Maki 2x is Maki's own upscaling model. It runs on your server, redraws line art and lettering at twice the size, and smooths out JPEG blocks.</p>
+            <p>Pages are upscaled as you read, or the next chapter is prepared while the server is idle. The files on disk are never touched. Turning it on runs a short setup that times your server and picks the models, on the CPU or an Intel graphics card.</p>
+            <a href={docs('features/page-enhance/')}>Page enhance<svg><use href="#i-arrow"></use></svg></a>
+          </div>
+          <div class="enhance-view reveal"><EnhanceCompare /></div>
+        </div>
+        <ul class="more reveal">
+          {more.map((m) => (
+            <li>
+              <h3>{m.title}</h3>
+              <p>{m.text}</p>
+              {m.href && <a href={docs(m.href)}>{m.link}<svg><use href="#i-arrow"></use></svg></a>}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="section wrap" id="start" data-rh="05|Quick start">
+        <div class="sec-head reveal">
+          <div class="sec-num">05</div>
+          <div class="sec-title">
+            <h2>Running in five minutes</h2>
+            <p>One container. Companions like Kavita and Suwayomi are optional and can come later.</p>
+          </div>
+        </div>
+        <div class="qs">
+          <ol class="qs-steps reveal">
+            <li><span>Save the compose file, point <code>/library</code> at your manga folder and run <code>docker compose up -d</code>.</span></li>
+            <li><span>Open <code>http://localhost:8990</code> and create the administrator account.</span></li>
+            <li><span>The setup guide opens next. Add <code>/library</code> there while Maki downloads the MangaBaka catalogue in the background: about 350 MB, 3.5 GB on disk.</span></li>
+            <li><span>Click <b>Add series</b>, search for a title and pick it. Maki links sources and syncs chapters on its own.</span></li>
+          </ol>
+          <p class="qs-ask"><Mark mood="asking" /><span>Offline reading and push notifications need HTTPS. See <a href={docs('installation/reverse-proxy-https/')}>Reverse proxy and HTTPS</a> in the docs.</span></p>
+          <div class="code reveal">
+            <div class="code-bar"><span>docker-compose.yml</span><button type="button" class="btn btn-plain btn-sm copy-btn" id="copyBtn"><svg><use href="#i-copy"></use></svg><span aria-live="polite">Copy</span></button></div>
+<pre id="compose"><span class="k">services:</span>
+  <span class="k">maki:</span>
+    <span class="k">image:</span> <span class="s">ghcr.io/orbitmpgh/maki:latest</span>
+    <span class="k">container_name:</span> maki
+    <span class="k">environment:</span>
+      - PUID=1000
+      - PGID=1000
+    <span class="k">volumes:</span>
+      - ./maki-config:/config
+      - /path/to/manga-library:/library
+    <span class="k">ports:</span>
+      - <span class="s">"8990:8990"</span>
+    <span class="k">mem_reservation:</span> 512m
+    <span class="k">restart:</span> unless-stopped</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="section wrap" id="download" data-rh="06|Download">
+        <div class="sec-head reveal">
+          <div class="sec-num">06</div>
+          <div class="sec-title">
+            <h2>Download</h2>
+          </div>
+          <div class="sec-aside">No macOS build yet. Use Docker there.</div>
+        </div>
+        <table class="dl reveal">
+          <thead><tr><th>Platform</th><th>Status</th><th>Get it</th></tr></thead>
+          <tbody>
+            <tr><td>Docker</td><td><span class="pill ok">Supported</span></td><td><code>ghcr.io/orbitmpgh/maki:latest</code> for amd64 and arm64</td></tr>
+            <tr><td>Unraid</td><td><span class="pill ok">Supported</span></td><td>Search for Maki in the Apps tab. <a href={docs('installation/unraid/')}>Unraid guide</a></td></tr>
+            <tr><td>Windows installer</td><td><span class="pill ok">Supported</span></td><td><a href={releases}>Setup .exe from Releases</a>, Windows 10 and 11, x64. <a href={docs('installation/windows/')}>Windows guide</a></td></tr>
+            <tr><td>Windows portable</td><td><span class="pill ok">Supported</span></td><td><a href={releases}>Portable .zip from Releases</a>, x64</td></tr>
+            <tr><td>Linux x64</td><td><span class="pill neutral">Community</span></td><td><a href={releases}>Tarball from Releases</a>. <a href={docs('installation/linux/')}>Linux guide</a></td></tr>
+            <tr><td>Linux arm64</td><td><span class="pill neutral">Community</span></td><td><a href={releases}>Tarball from Releases</a>, tested by CI only</td></tr>
+            <tr><td>From source</td><td><span class="pill ok">Supported</span></td><td>.NET 10 and Node 24. <a href={docs('installation/from-source/')}>Build from source</a></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <footer class="foot wrap" data-rh="06|Download">
+      <div class="foot-grid">
+        <div class="foot-big">
+          <span class="wm">Maki</span>
+          <Mark mood="pleased" />
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <a href={docs('docs/')}>Documentation</a>
+          <a href={repo}>GitHub</a>
+          <a href={releases}>Releases</a>
+          <a href={`${repo}/issues`}>Issues</a>
+          <a href="https://hosted.weblate.org/engage/maki/">Translate on Weblate</a>
+          <a href={`${repo}/blob/main/LICENSE`}>GPLv3 licence</a>
+        </nav>
+      </div>
+      <div class="colophon">
+        <span>Maki is pre-1.0. The schema and API can still change between releases.</span>
+        <span>Set in Bricolage Grotesque and Onest.</span>
+      </div>
+    </footer>
+
+    <dialog class="lightbox" id="lightbox" aria-label="Screenshot">
+      <div class="lb-bar">
+        <p id="lbCap"></p>
+        <button type="button" class="btn btn-plain btn-sm" id="lbClose"><svg><use href="#i-x"></use></svg>Close</button>
+      </div>
+      <img id="lbImg" alt="" />
+    </dialog>
+
+    <script>
+      import '../scripts/landing.js';
+    </script>
+  </body>
+</html>
