@@ -45,14 +45,24 @@ interface Token {
 function scan(text: string): GlossaryMatch[] {
   const tokens: Token[] = []
   for (const m of text.matchAll(TOKEN)) {
-    tokens.push({ word: m[0].toLowerCase().replace(/’/g, "'"), start: m.index, end: m.index + m[0].length })
+    let word = m[0].toLowerCase().replace(/’/g, "'")
+    let end = m.index + m[0].length
+    // "his senpai's sword": the possessive is not part of the word.
+    if (word.length > 2 && word.endsWith("'s")) {
+      word = word.slice(0, -2)
+      end -= 2
+    }
+    tokens.push({ word, start: m.index, end })
   }
+  // A phrase only spans spaces and hyphens, never "mahou. Shoujo" across a sentence.
+  const joined = (a: Token, b: Token) => /^[ \u00a0\t-]+$/.test(text.slice(a.end, b.start))
 
   const found: GlossaryMatch[] = []
   let i = 0
   while (i < tokens.length) {
     let matched = false
     for (let n = Math.min(MAX_WORDS, tokens.length - i); n >= 1; n--) {
+      if (n > 1 && tokens.slice(i, i + n - 1).some((t, k) => !joined(t, tokens[i + k + 1]))) continue
       const key = tokens.slice(i, i + n).map((t) => t.word).join(' ')
       const entry = PHRASES.get(key)
       if (entry) {
@@ -91,21 +101,25 @@ export function matchTag(name: string, options: GlossaryOptions): GlossaryMatch[
 export interface SynopsisContext {
   /** The series' tag names, for terms that are only explained in a matching kind of story. */
   tags: readonly string[]
-  /** Raw text that was bold in the source: almost always a romanized title, so never explained. */
-  titles?: readonly string[]
+  /** Text that was bold in the source: almost always a romanized title, so never explained. */
+  titles?: readonly BoldTitle[]
+}
+
+/** A bold stretch of the source, and which occurrence of that text in the cleaned synopsis it is. */
+export interface BoldTitle {
+  text: string
+  nth: number
 }
 
 const isAcronym = (entry: GlossaryEntry) => entry.term.length <= 3 && entry.term === entry.term.toUpperCase()
 
-function rangesOf(text: string, needles: readonly string[]): [number, number][] {
+function rangesOf(text: string, titles: readonly BoldTitle[]): [number, number][] {
   const ranges: [number, number][] = []
-  for (const needle of needles) {
+  for (const { text: needle, nth } of titles) {
     if (!needle.trim()) continue
     let at = text.indexOf(needle)
-    while (at !== -1) {
-      ranges.push([at, at + needle.length])
-      at = text.indexOf(needle, at + needle.length)
-    }
+    for (let k = 0; k < nth && at !== -1; k++) at = text.indexOf(needle, at + needle.length)
+    if (at !== -1) ranges.push([at, at + needle.length])
   }
   for (const m of text.matchAll(URL_TOKEN)) ranges.push([m.index, m.index + m[0].length])
   return ranges
@@ -147,8 +161,23 @@ export function matchSynopsis(text: string, context: SynopsisContext, options: G
   return out
 }
 
-/** The text that was bold in a raw Markdown synopsis. */
-export function boldTitles(raw: string | null | undefined): string[] {
+const BOLD = /\*\*([\s\S]+?)\*\*|__([^_\n]+)__/g
+
+function occurrences(text: string, needle: string): number {
+  let count = 0
+  for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) count++
+  return count
+}
+
+/**
+ * The stretches that were bold in a raw Markdown synopsis, each pinned to its own occurrence, so a
+ * bold "senpai" skips that one and the plain "senpai" later in the text is still explained.
+ */
+export function boldTitles(raw: string | null | undefined): BoldTitle[] {
   if (!raw) return []
-  return [...raw.matchAll(/\*\*([\s\S]+?)\*\*|__([^_\n]+)__/g)].map((m) => cleanSynopsis(m[1] ?? m[2]) ?? '')
+  return [...raw.matchAll(BOLD)].map((m) => {
+    const text = cleanSynopsis(m[1] ?? m[2]) ?? ''
+    const before = cleanSynopsis(raw.slice(0, m.index).replace(/\*\*|__/g, '')) ?? ''
+    return { text, nth: text ? occurrences(before, text) : 0 }
+  })
 }

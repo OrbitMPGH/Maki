@@ -132,17 +132,23 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
                 </Tooltip>
               )}
               {spoilersShown &&
-                spoilers.map(({ name, description }) =>
-                  withTip(
-                    name,
-                    description ? t`Spoiler: ${description}` : null,
+                spoilers.map(({ name, description }) => {
+                  const glossed = glossName(name, gloss)
+                  const tip = description ? t`Spoiler: ${description}` : null
+                  const chip = (
                     <span className="tag-chip spoiler-tag" data-revealed>
                       <i className="tag-dot" />
                       <VisuallyHidden>{t`Spoiler:`} </VisuallyHidden>
-                      <span>{name}</span>
-                    </span>,
-                  ),
-                )}
+                      <span>{glossed.label}</span>
+                    </span>
+                  )
+                  if (glossed.entries.length === 0) return withTip(name, tip, chip)
+                  return (
+                    <GlossaryTip key={name} entries={glossed.entries} note={tip}>
+                      {chip}
+                    </GlossaryTip>
+                  )
+                })}
             </div>
           </div>
         )

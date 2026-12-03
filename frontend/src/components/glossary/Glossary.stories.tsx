@@ -7,7 +7,7 @@ import { GlossaryText } from './Glossary'
 
 const raw = [
   'After his senpai vanishes during the Sengoku period, a shy kouhai named Shota Aikawa joins a wandering ronin.',
-  'The senpai left one clue: a scroll from **Otome Youkai Zakuro**, and a note that the qi of the mountain is failing.',
+  'The senpai left one clue: a scroll from **Hanagumo Youkai Kitan**, and a note that the qi of the mountain is failing.',
   'Ritsu Sengoku, a rival from his old dojo, follows them.',
 ].join(' ')
 
@@ -82,5 +82,22 @@ export const MartialArtsSeries: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await waitFor(() => expect(canvas.getByText('qi')).toHaveClass('gloss-word'))
+  },
+}
+
+function Edges() {
+  const raw = "He reads **senpai** stories and greets his senpai's friend. Not mahou. shoujo manga is fine."
+  return (
+    <Text size="sm">
+      <GlossaryText text={raw.replace(/\*\*/g, '')} tags={[]} raw={raw} />
+    </Text>
+  )
+}
+
+/** A bold word skips only that occurrence, a possessive still matches, and no phrase spans a full stop. */
+export const MatcherEdges: StoryObj<typeof Edges> = {
+  render: () => <Edges />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(underlined(canvasElement)).toEqual(['senpai', 'shoujo']))
   },
 }

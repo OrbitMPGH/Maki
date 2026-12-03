@@ -30459,7 +30459,7 @@ msgstr "Период Сэнгоку (примерно с 1467 по 1615 год),
 #: src/lib/glossary/terms.ts
 #, fuzzy
 msgid "The world of martial artists, sects and clans in Korean stories."
-msgstr "Мир боевых художников, сект и кланов в корейских историях."
+msgstr "Мир мастеров боевых искусств, сект и кланов в корейских историях."
 
 #: src/pages/ImportPage.tsx
 #, fuzzy

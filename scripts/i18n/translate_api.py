@@ -6,10 +6,15 @@ Claude Code session. It follows the one write rule in scripts/i18n/TRANSLATING-A
 entry whose translation is empty or flagged fuzzy is written, and everything written keeps
 `#, fuzzy`, because a machine translation is exactly what that flag means.
 
-Each language is one request per chunk of entries, with TRANSLATING-AGENT.md and glossary.md as the
-instructions and a JSON schema for the answer. A translation that drops or invents a {placeholder},
-carries an em dash, or adds whitespace the English lacks is left empty and reported, so the
-validator never sees it. Run `node scripts/i18n/validate.mjs --locale <code>` afterwards anyway.
+Each language is one request per chunk of entries, with the brief's rules for the text and
+glossary.md as the instructions and a JSON schema for the answer. A translation that drops or
+invents a {placeholder}, carries an em dash or a control character, adds whitespace the English
+lacks, or is in the wrong language is left empty and reported, so the validator never sees it. Run
+`node scripts/i18n/validate.mjs --locale <code>` afterwards anyway.
+
+The catalogue is re-read and replaced after every chunk, writing only entries that are still
+eligible at that moment, so a translation somebody reviewed during the run is never overwritten and
+a failure late in a run keeps what earlier chunks wrote. Exits 1 when any entry was left empty.
 
 Usage, after `npx lingui extract --clean` in frontend/:
   python -I scripts/i18n/translate_api.py --locales de,fr --new-since "$(git merge-base HEAD origin/dev)" [--dry-run]
@@ -25,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -42,6 +48,7 @@ LANGUAGE_NAMES = {
 
 PLACEHOLDER = re.compile(r'\{([A-Za-z0-9_]+)')
 EM_DASH = '\u2014'
+CONTROL = re.compile(r'[\x00-\x08\x0b-\x1f\x7f]')
 
 
 @dataclass
@@ -50,10 +57,20 @@ class Entry:
     end: int
     lines: list[str]
     msgid: str
+    msgctxt: str | None
     msgstr: str
-    fuzzy: bool
+    flags: set[str]
+    plural: bool
     comments: list[str] = field(default_factory=list)
     references: list[str] = field(default_factory=list)
+
+    @property
+    def key(self) -> tuple[str | None, str]:
+        return self.msgctxt, self.msgid
+
+    @property
+    def fuzzy(self) -> bool:
+        return 'fuzzy' in self.flags
 
 
 def unescape(s: str) -> str:
@@ -75,7 +92,7 @@ def escape(s: str) -> str:
 
 
 def field_value(lines: list[str], name: str) -> tuple[str | None, int, int]:
-    """The value of `msgid`/`msgstr` across folded lines, and the line range it occupies."""
+    """The value of `msgid`/`msgstr`/`msgctxt` across folded lines, and the line range it occupies."""
     for i, line in enumerate(lines):
         if line.startswith(name + ' '):
             first = line[len(name) + 1:].strip()
@@ -100,9 +117,12 @@ def read_entries(text: str) -> list[Entry]:
         if not msgid:
             continue
         msgstr, _, _ = field_value(lines, 'msgstr')
+        msgctxt, _, _ = field_value(lines, 'msgctxt')
+        flags = {f.strip() for line in lines if line.startswith('#,') for f in line[2:].split(',') if f.strip()}
         entries.append(Entry(
-            start=m.start(1), end=m.end(1), lines=lines, msgid=msgid, msgstr=msgstr or '',
-            fuzzy=any(line.startswith('#,') and 'fuzzy' in line for line in lines),
+            start=m.start(1), end=m.end(1), lines=lines, msgid=msgid, msgctxt=msgctxt, msgstr=msgstr or '',
+            flags=flags,
+            plural=any(line.startswith(('msgid_plural', 'msgstr[')) for line in lines) or msgstr is None,
             comments=[line[2:].strip() for line in lines if line.startswith('#.')],
             references=[line[2:].strip() for line in lines if line.startswith('#:')],
         ))
@@ -112,20 +132,27 @@ def read_entries(text: str) -> list[Entry]:
 def rewrite(entry: Entry, translation: str) -> str:
     lines = list(entry.lines)
     _, s, e = field_value(lines, 'msgstr')
+    if s < 0:
+        raise ValueError(f'no msgstr line in entry {entry.msgid!r}')
     lines[s:e] = [f'msgstr "{escape(translation)}"']
     flags = next((i for i, line in enumerate(lines) if line.startswith('#,')), None)
     if flags is None:
         at = next(i for i, line in enumerate(lines) if line.startswith(('msgctxt ', 'msgid ')))
         lines.insert(at, '#, fuzzy')
-    elif 'fuzzy' not in lines[flags]:
+    elif not entry.fuzzy:
         lines[flags] = lines[flags] + ', fuzzy'
     return '\n'.join(lines)
 
 
 def msgids_at(ref: str, locale: str = 'en') -> set[str]:
-    text = subprocess.run(['git', 'show', f'{ref}:locales/{locale}/client.po'], cwd=ROOT, capture_output=True,
-                          text=True, encoding='utf-8', check=True).stdout.replace('\r\n', '\n')
-    return {e.msgid for e in read_entries(text)}
+    """Every msgid in a catalogue at a git ref; none when the file did not exist there yet."""
+    done = subprocess.run(['git', 'show', f'{ref}:locales/{locale}/client.po'], cwd=ROOT, capture_output=True,
+                          text=True, encoding='utf-8')
+    if done.returncode != 0:
+        if locale == 'en':
+            raise SystemExit(f'Cannot read locales/en/client.po at {ref}: {done.stderr.strip()}')
+        return set()
+    return {e.msgid for e in read_entries(done.stdout.replace('\r\n', '\n'))}
 
 
 def problems(english: str, translated: str) -> list[str]:
@@ -138,6 +165,8 @@ def problems(english: str, translated: str) -> list[str]:
         out.append('em dash')
     if translated != translated.strip() and english == english.strip():
         out.append('extra whitespace')
+    if CONTROL.search(translated) and not CONTROL.search(english):
+        out.append('control character')
     if '```' in translated:
         out.append('code fence')
     return out
@@ -153,9 +182,25 @@ STOPWORDS = {
     'en': {'the', 'and', 'of', 'to', 'with', 'for', 'is', 'who', 'that', 'in', 'or', 'by'},
 }
 
+# Languages written in their own script: an answer is in the right language only when that script
+# carries it. Romanized terms (uke, senpai) and names stay Latin, so a few Latin letters are fine.
+SCRIPTS = {
+    'ru': re.compile(r'[\u0400-\u04ff]'),
+    'ja': re.compile(r'[\u3040-\u30ff\u4e00-\u9fff]'),
+    'ko': re.compile(r'[\uac00-\ud7af\u1100-\u11ff]'),
+    'zh-Hans': re.compile(r'[\u4e00-\u9fff]'),
+}
+
 
 def wrong_language(translated: str, locale: str) -> str | None:
-    """The language a Latin-script answer is clearly written in, when that is not the target."""
+    """Why an answer is clearly not in the target language, or None."""
+    script = SCRIPTS.get(locale)
+    if script is not None:
+        native = len(script.findall(translated))
+        latin = len(re.findall(r'[A-Za-z]', translated))
+        if latin >= 4 and native * 2 < latin:
+            return 'Latin script'
+        return None
     if locale not in STOPWORDS:
         return None
     words = re.findall(r"[^\W\d_]+", translated.lower())
@@ -235,12 +280,45 @@ def translate_chunk(client, locale: str, chunk: list[Entry]) -> tuple[dict[int, 
     ) as stream:
         response = stream.get_final_message()
     if response.stop_reason == 'refusal':
-        category = getattr(response.stop_details, 'category', None) if response.stop_details else None
-        return {}, f'refused ({category})'
+        details = getattr(response, 'stop_details', None)
+        return {}, f'refused ({getattr(details, "category", None)})'
     if response.stop_reason == 'max_tokens':
         return {}, 'answer cut off at max_tokens'
-    text = next(b.text for b in response.content if b.type == 'text')
+    text = next((b.text for b in response.content if b.type == 'text'), None)
+    if text is None:
+        return {}, 'no text in the answer'
     return {t['id']: t['text'] for t in json.loads(text)['translations']}, None
+
+
+def eligible(entry: Entry, retranslate: bool) -> bool:
+    """The write rule: an empty entry, or a fuzzy one when asked to redo machine translations."""
+    if entry.plural:
+        return False
+    return not entry.msgstr or (retranslate and entry.fuzzy)
+
+
+def apply(path: Path, translations: dict[tuple[str | None, str], str], retranslate: bool) -> int:
+    """Writes translations into the catalogue as it is now, replacing the file atomically."""
+    raw = path.read_bytes().decode('utf-8')
+    crlf = '\r\n' in raw
+    text = raw.replace('\r\n', '\n')
+    out, last, written = [], 0, 0
+    for entry in read_entries(text):
+        translation = translations.get(entry.key)
+        if translation is None or not eligible(entry, retranslate):
+            continue
+        out.append(text[last:entry.start])
+        out.append(rewrite(entry, translation))
+        last = entry.end
+        written += 1
+    if not written:
+        return 0
+    out.append(text[last:])
+    result = ''.join(out)
+    tmp = path.with_suffix('.po.tmp')
+    tmp.write_bytes((result.replace('\n', '\r\n') if crlf else result).encode('utf-8'))
+    os.replace(tmp, path)
+    return written
 
 
 def main() -> int:
@@ -265,32 +343,31 @@ def main() -> int:
         path = LOCALES / locale / 'client.po'
         # New means new to this language too: a string the catalogue already carried at that ref
         # (an English entry that was dropped and has come back) keeps the translation it had.
-        known = source_known | msgids_at(args.new_since, locale) if source_known is not None else None
-        raw = path.read_bytes().decode('utf-8')
-        crlf = '\r\n' in raw
-        text = raw.replace('\r\n', '\n')
+        known = (source_known | msgids_at(args.new_since, locale)) if source_known is not None else None
+        text = path.read_bytes().decode('utf-8').replace('\r\n', '\n')
 
         pending = [
             e for e in read_entries(text)
-            if (not e.msgstr or e.fuzzy)
+            if eligible(e, args.retranslate)
             and (known is None or e.msgid not in known)
             and (not args.ref or any(r.startswith(p) for r in e.references for p in args.ref))
         ]
-        # A fuzzy entry already holds a machine translation; only redo it when asked to.
-        if not args.retranslate:
-            pending = [e for e in pending if not e.msgstr]
         print(f'{locale}: {len(pending)} to translate')
         if args.dry_run or not pending:
             continue
 
-        written: dict[int, str] = {}
+        written = 0
         for at in range(0, len(pending), args.chunk):
             chunk = pending[at:at + args.chunk]
-            result, error = translate_chunk(client, locale, chunk)
+            try:
+                result, error = translate_chunk(client, locale, chunk)
+            except Exception as e:  # noqa: BLE001 - one failed request must not lose the others
+                result, error = {}, f'{type(e).__name__}: {e}'
             if error:
                 failed += len(chunk)
                 print(f'  entries {at + 1}-{at + len(chunk)}: {error}, left empty')
                 continue
+            good: dict[tuple[str | None, str], str] = {}
             for i, entry in enumerate(chunk):
                 translated = result.get(i, '')
                 issues = problems(entry.msgid, translated)
@@ -301,22 +378,13 @@ def main() -> int:
                     failed += 1
                     print(f'  left empty ({", ".join(issues)}): {entry.msgid[:80]}')
                     continue
-                written[entry.start] = rewrite(entry, translated)
-
-        if written:
-            out, last = [], 0
-            for entry in sorted(pending, key=lambda e: e.start):
-                if entry.start in written:
-                    out.append(text[last:entry.start])
-                    out.append(written[entry.start])
-                    last = entry.end
-            out.append(text[last:])
-            result_text = ''.join(out)
-            path.write_bytes((result_text.replace('\n', '\r\n') if crlf else result_text).encode('utf-8'))
-        print(f'  wrote {len(written)}')
+                good[entry.key] = translated
+            written += apply(path, good, args.retranslate)
+        print(f'  wrote {written}')
 
     if failed:
         print(f'{failed} entries left empty; they fall back to English.')
+        return 1
     return 0
 
 

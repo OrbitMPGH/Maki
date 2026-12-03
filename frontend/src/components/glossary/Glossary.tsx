@@ -1,20 +1,18 @@
-import { useMemo, type ReactElement, type ReactNode } from 'react'
-import { Tooltip } from '@mantine/core'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactElement, type ReactNode } from 'react'
+import { Popover } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLabel } from '../../i18n-context'
 import { boldTitles, glossaryEntry, matchSynopsis, type GlossaryOptions } from '../../lib/glossary/match'
 import type { GlossaryEntry, GlossaryLanguage } from '../../lib/glossary/terms'
 import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
-import { glossName, underline } from './glossName'
+import { glossName, keyboardFocus, underline } from './glossName'
 
 const LANGUAGE: Record<GlossaryLanguage, MessageDescriptor> = {
   ja: msg`Japanese`,
   ko: msg`Korean`,
   zh: msg`Chinese`,
 }
-
-const TIP_EVENTS = { hover: true, focus: true, touch: true }
 
 /** The hover card: each word with its original script, language and meaning, then its counterpart. */
 export function GlossaryCard({ entries, note }: { entries: readonly GlossaryEntry[]; note?: string | null }) {
@@ -58,9 +56,14 @@ function useDescription(entries: readonly GlossaryEntry[]) {
   return entries.map((e) => `${e.term}: ${label(e.definition)}`).join(' ')
 }
 
+const OPEN_DELAY = 250
+const CLOSE_DELAY = 150
+
 /**
- * Wraps something that carries glossary words in the hover card. Touch opens it with a tap and the
- * keyboard on focus; screen readers get the meanings as the element's description.
+ * Wraps something that carries glossary words in the hover card. A mouse opens it on hover and it
+ * stays open while the pointer is over the word or the card, so a long card can be read at any
+ * zoom. A tap toggles it, keyboard focus opens it, Escape and a click elsewhere close it. Screen
+ * readers get the meanings as the element's description.
  */
 export function GlossaryTip({
   entries,
@@ -73,20 +76,70 @@ export function GlossaryTip({
   children: ReactElement
 }) {
   const description = useDescription(entries)
+  const [opened, setOpened] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  const pointer = useRef('mouse')
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const later = (open: boolean, delay: number) => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setOpened(open), delay)
+  }
+  const now = (open: boolean) => {
+    window.clearTimeout(timer.current)
+    setOpened(open)
+  }
+  const hover = {
+    onPointerEnter: (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') later(true, opened ? 0 : OPEN_DELAY)
+    },
+    onPointerLeave: (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') later(false, CLOSE_DELAY)
+    },
+  }
+
   return (
-    <Tooltip
-      label={<GlossaryCard entries={entries} note={note} />}
-      events={TIP_EVENTS}
+    <Popover
+      opened={opened}
+      onChange={now}
+      position="top"
       withArrow
-      multiline
-      maw={340}
-      openDelay={250}
+      shadow="md"
       zIndex={1001}
+      returnFocus={false}
+      trapFocus={false}
+      classNames={{ dropdown: 'gloss-pop' }}
     >
-      <span className="gloss-anchor" tabIndex={0} aria-description={description}>
-        {children}
-      </span>
-    </Tooltip>
+      <Popover.Target>
+        <span
+          className="gloss-anchor"
+          tabIndex={0}
+          aria-description={description}
+          // Escape closes the card, not a modal around it.
+          data-mantine-stop-propagation={opened ? 'true' : undefined}
+          {...hover}
+          onPointerDown={(e) => {
+            pointer.current = e.pointerType
+          }}
+          onClick={() => now(pointer.current === 'mouse' ? true : !opened)}
+          onFocus={(e) => {
+            if (keyboardFocus(e)) now(true)
+          }}
+          onBlur={() => later(false, CLOSE_DELAY)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && opened) {
+              e.preventDefault()
+              now(false)
+            }
+          }}
+        >
+          {children}
+        </span>
+      </Popover.Target>
+      <Popover.Dropdown {...hover} maw={340}>
+        <GlossaryCard entries={entries} note={note} />
+      </Popover.Dropdown>
+    </Popover>
   )
 }
 

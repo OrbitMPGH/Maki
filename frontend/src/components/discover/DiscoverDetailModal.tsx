@@ -227,9 +227,10 @@ export function DiscoverDetailModal({
   // `useLabel` does with a plain string.
   const genreLabel = (g: string) => renderLabel(GENRE_LABELS[g] ?? g)
   const glossary = useGlossaryOptions()
-  // The open synopsis, by its text, so the next title starts collapsed again.
+  // The series whose synopsis is open, so the next title starts collapsed again. Keyed by id, not
+  // text: the text changes once the detail loads.
   const [openSynopsis, setOpenSynopsis] = useState<string | null>(null)
-  const synopsisText = detail?.description ?? item?.description ?? null
+  const synopsisKey = item?.providerId ?? null
   const glossaryTags = detail?.tags.map((tag) => tag.name) ?? []
   const typeLabel = detail?.type ? renderLabel(TYPE_LABELS[detail.type] ?? detail.type) : null
   const titleLength = title.length > 70 ? 'long' : title.length > 36 ? 'medium' : undefined
@@ -578,8 +579,8 @@ export function DiscoverDetailModal({
                         showLabel={t`Show more`}
                         hideLabel={t`Show less`}
                         attributes={{ content: { 'aria-label': t`Synopsis` } }}
-                        expanded={openSynopsis !== null && openSynopsis === synopsisText}
-                        onExpandedChange={(open) => setOpenSynopsis(open ? synopsisText : null)}
+                        expanded={openSynopsis !== null && openSynopsis === synopsisKey}
+                        onExpandedChange={(open) => setOpenSynopsis(open ? synopsisKey : null)}
                       >
                         {/* A glossary word below the fold takes keyboard focus, so that opens the whole
                             text rather than scrolling the clipped box out from under the reader. A
@@ -589,7 +590,7 @@ export function DiscoverDetailModal({
                           c="var(--ink-3)"
                           style={{ whiteSpace: 'pre-line', lineHeight: 1.66 }}
                           onFocusCapture={(e) => {
-                            if (keyboardFocus(e)) setOpenSynopsis(synopsisText)
+                            if (keyboardFocus(e)) setOpenSynopsis(synopsisKey)
                           }}
                         >
                           <GlossaryText

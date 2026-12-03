@@ -8274,13 +8274,31 @@ button.site-chip:hover {
 .gloss-term {
   font-weight: var(--fw-semibold);
 }
+/* The card is a popover so it can stay open under the pointer, drawn like the app's tooltips:
+   the inverse of the surrounding scheme, keyed off the attribute Mantine keys off (see `.tip`). */
+[data-mantine-color-scheme] .mantine-Popover-dropdown.gloss-pop {
+  padding: 8px 12px;
+  border: 0;
+  background: var(--mantine-color-gray-9);
+  color: var(--mantine-color-white);
+  font-size: var(--type-body);
+  line-height: 1.55;
+}
+[data-mantine-color-scheme='dark'] .mantine-Popover-dropdown.gloss-pop {
+  background: var(--mantine-color-gray-2);
+  color: var(--mantine-color-black);
+}
+.gloss-pop .mantine-Popover-arrow {
+  border: 0;
+  background: inherit;
+}
 .gloss-script {
-  opacity: 0.8;
+  opacity: 0.85;
 }
 .gloss-lang {
   margin-inline-start: auto;
   font-size: var(--type-meta);
-  opacity: 0.65;
+  opacity: 0.75;
 }
 .gloss-def,
 .gloss-note {
@@ -8633,6 +8651,13 @@ button.site-chip:hover {
   background: var(--surface-2);
   color: var(--ink-2);
   font-size: var(--type-meta);
+}
+.term-page-gloss :is(.gloss-script, .gloss-lang) {
+  color: var(--ink-3);
+  opacity: 1;
+}
+.term-page-gloss .gloss-entry[data-related] {
+  border-top-color: var(--border);
 }
 .term-page-sep {
   height: 1px;
