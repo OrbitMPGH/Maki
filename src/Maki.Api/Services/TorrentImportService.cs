@@ -742,6 +742,24 @@ public class TorrentImportService(
     /// The files are deleted with it only when the setting allows and this import placed every one itself.
     /// </para>
     /// </summary>
+    /// <returns>False when the settings could not be read; the row is then left unmarked and the torrent stays.</returns>
+    public async Task<bool> TryMarkForClientRemovalAsync(
+        DownloadQueueItem item, TorrentImportOutcome outcome, bool settledByUser)
+    {
+        // The files are already in the library: neither a dropped request nor a shutdown may stop the row settling.
+        try
+        {
+            await MarkForClientRemovalAsync(item, outcome, settledByUser, CancellationToken.None);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not read the torrent removal settings after importing '{Title}'; leaving the torrent in the client",
+                item.Title);
+            return false;
+        }
+    }
+
     public async Task MarkForClientRemovalAsync(
         DownloadQueueItem item, TorrentImportOutcome outcome, bool settledByUser, CancellationToken ct)
     {
@@ -752,11 +770,13 @@ public class TorrentImportService(
             return;
         }
 
+        // Every read first, so one that throws leaves the row unmarked rather than half marked.
         var client = await DownloadClientSettingsStore.LoadAsync(settings, ct);
+        var deleteData = outcome is { Imported: > 0, PlacedFresh: true } &&
+            await settings.GetAsync(SettingKeys.DownloadClientRemoveData, ct) != "false";
         item.ClientRemovalPendingAt = DateTime.UtcNow;
         item.ClientRemovalMode = mode;
-        item.ClientRemovalDeleteData = outcome is { Imported: > 0, PlacedFresh: true } &&
-            await settings.GetAsync(SettingKeys.DownloadClientRemoveData, ct) != "false";
+        item.ClientRemovalDeleteData = deleteData;
         item.ClientRemovalClient = DownloadClientSettingsStore.Fingerprint(client);
         pollState?.RemovalMarked();
     }
