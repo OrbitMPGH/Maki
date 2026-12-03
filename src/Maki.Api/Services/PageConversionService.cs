@@ -2,7 +2,9 @@ using System.Globalization;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
+using Maki.Core.Inbox;
 using Maki.Core.Io;
+using Maki.Core.Notifications;
 using Maki.Core.Paths;
 using Maki.Core.Storage;
 using Maki.Data;
@@ -52,7 +54,7 @@ public sealed class PageConversionPassCache
 /// </summary>
 public class PageConversionService(
     MakiDbContext db, ReaderArchiveCache archives, KavitaScanService kavitaScans, IAppSettings appSettings,
-    ILogger<PageConversionService> logger)
+    InboxService inbox, ILogger<PageConversionService> logger)
 {
     public const string TrashPrefix = "conv-";
 
@@ -254,9 +256,18 @@ public class PageConversionService(
             using var keptAside = trashRelative is null
                 ? null
                 : UpgradeTrash.KeepWhileSwapping(LibraryPaths.Resolve(row.Root, trashRelative)!);
-            if (keepOriginal
-                    ? !Swap(row.Root, trashRelative!, path, tmp, hardlinks, (length, written))
-                    : !Replace(path, tmp))
+            var swap = keepOriginal
+                ? Swap(row.Root, trashRelative!, path, tmp, hardlinks, (length, written))
+                : Replace(path, tmp) ? SwapResult.Swapped : SwapResult.LeftAsItWas;
+            if (swap is SwapResult.OriginalInTrash or SwapResult.OriginalGone)
+            {
+                // The library file is neither the original nor the converted copy. A later pass would convert it
+                // again and leave the real original in the trash with no row, so it waits for an admin.
+                await MarkCheckedAsync(current, PlanAction.HardSkipName, CancellationToken.None);
+                RaiseRestoreFailed(current, chapterId, trashRelative!, swap == SwapResult.OriginalInTrash);
+            }
+
+            if (swap != SwapResult.Swapped)
             {
                 LeaveCold();
                 return new FileConversion(FileConversionStatus.Failed);
@@ -360,22 +371,44 @@ public class PageConversionService(
             $"{TrashPrefix}{file.Id.ToString(CultureInfo.InvariantCulture)}", Path.GetFileName(path));
     }
 
+    private enum SwapResult
+    {
+        Swapped,
+        LeftAsItWas,
+
+        /// <summary>The failed rename changed the library file and the original could not be put back; it stays in the trash.</summary>
+        OriginalInTrash,
+
+        /// <summary>As <see cref="OriginalInTrash"/>, but the trash copy is gone too.</summary>
+        OriginalGone
+    }
+
+    private void RaiseRestoreFailed(ChapterFile file, int? chapterId, string trashRelative, bool inTrash) =>
+        inbox.Raise(InboxEventType.UpgradeRestoreFailed, new InboxMessage(
+            Key: inTrash ? "inbox.conversion.restoreFailed" : "inbox.conversion.restoreFailedGone",
+            Params: inTrash
+                ? InboxMessage.Args(new { file = file.RelativePath, trashPath = trashRelative })
+                : InboxMessage.Args(new { file = file.RelativePath }),
+            Level: NotificationLevel.Error,
+            SeriesId: file.SeriesId,
+            ChapterId: chapterId,
+            Url: $"/series/{file.SeriesId}"), InboxAudience.Admins);
+
     /// <summary>
     /// Puts the original into the trash and the converted copy at its path: a hardlink (or, where the
     /// probe found none that hold up, a copy) into the trash first, then a rename over the original, so the
     /// library path holds a whole archive at every step. Moving the original out instead would leave
-    /// the path empty whenever moving a file back in failed too. False when the file was left as it was;
-    /// a library file the failed rename changed is put back from the trash, and when that fails too the
-    /// trash copy stays.
+    /// the path empty whenever moving a file back in failed too. A library file the failed rename changed
+    /// is put back from the trash, and when that fails too the trash copy stays.
     /// </summary>
-    private bool Swap(string root, string trashRelative, string path, string converted, bool hardlinks,
+    private SwapResult Swap(string root, string trashRelative, string path, string converted, bool hardlinks,
         (long Length, DateTime Written) original)
     {
         var trash = LibraryPaths.Resolve(root, trashRelative)!;
         if (UpgradeTrash.StampOf(converted) is not { } stamp)
         {
             logger.LogWarning("Could not replace {Path}: its converted copy {Converted} is gone", path, converted);
-            return false;
+            return SwapResult.LeftAsItWas;
         }
 
         try
@@ -391,7 +424,7 @@ public class PageConversionService(
         {
             TryDelete(trash);
             logger.LogWarning(ex, "Could not keep {Path} in the trash; left as it was", path);
-            return false;
+            return SwapResult.LeftAsItWas;
         }
 
         try
@@ -409,30 +442,33 @@ public class PageConversionService(
             {
                 TryDelete(trash);
                 logger.LogWarning(ex, "Could not replace {Path} with its converted copy; left as it was", path);
-                return false;
+                return SwapResult.LeftAsItWas;
             }
 
             logger.LogError(ex, "Replacing {Path} failed and left it changed; putting the original back from {Trash}", path, trash);
-            if (UpgradeTrash.StampOf(trash) is { } kept)
+            if (UpgradeTrash.StampOf(trash) is not { } kept)
             {
-                try
-                {
-                    MoveOver(trash, path);
-                    return false;
-                }
-                catch (Exception back) when ((back is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(trash, path, kept))
-                {
-                    return false;
-                }
-                catch (Exception back) when (back is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogDebug(back, "Putting {Trash} back failed", trash);
-                }
+                logger.LogError("Could not put the original back at {Path}: its trash copy {Trash} is gone", path, trash);
+                return SwapResult.OriginalGone;
             }
 
-            StampTrash(trash);
+            try
+            {
+                MoveOver(trash, path);
+                return SwapResult.LeftAsItWas;
+            }
+            catch (Exception back) when ((back is IOException or UnauthorizedAccessException) && UpgradeTrash.LandedAs(trash, path, kept))
+            {
+                return SwapResult.LeftAsItWas;
+            }
+            catch (Exception back) when (back is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(back, "Putting {Trash} back failed", trash);
+            }
+
+            StampTrash(trash, LogLevel.Warning);
             logger.LogError("Could not put {Trash} back at {Path}; the original is kept in the trash", trash, path);
-            return false;
+            return SwapResult.OriginalInTrash;
         }
 
         // Stamped only now: before the rename a hardlinked copy carried the library file's write time too.
@@ -440,10 +476,10 @@ public class PageConversionService(
 
         // The original, the same inode when hardlinked, is only read again by an undo.
         DropCache(trash);
-        return true;
+        return SwapResult.Swapped;
     }
 
-    private void StampTrash(string trash)
+    private void StampTrash(string trash, LogLevel failure = LogLevel.Debug)
     {
         try
         {
@@ -454,7 +490,7 @@ public class PageConversionService(
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogDebug(ex, "Could not stamp {Path} with its trash time", trash);
+            logger.Log(failure, ex, "Could not stamp {Path} with its trash time", trash);
         }
     }
 

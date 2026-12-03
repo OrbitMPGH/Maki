@@ -3357,6 +3357,26 @@ msgid "inbox.upgrade.restoreFailed.body"
 msgstr ""
 "{series}: chapter {chapter} could not be replaced or put back. The original file is at {trashPath}"
 
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.title"
+msgstr "Page conversion left a file changed"
+
+#. Admins only. {file} and {trashPath} are paths inside the root folder, shown as they are. The original
+#. file is still in the trash and has to be moved back by hand. The file is not converted again until then.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailed.body"
+msgstr "{series}: {file} could not be replaced with its converted copy or put back. The original file is at {trashPath}"
+
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.title"
+msgstr "Page conversion left a file changed"
+
+#. Admins only. {file} is a path inside the root folder, shown as it is. The original could not be put back,
+#. and its copy in the trash is gone too.
+#: src/Maki.Api/Services/PageConversionService.cs
+msgid "inbox.conversion.restoreFailedGone.body"
+msgstr "{series}: {file} could not be replaced with its converted copy or put back, and the original is no longer in the trash"
+
 #: src/Maki.Api/Services/DownloadBatchNotifier.cs
 msgid "inbox.upgrade.batch.title"
 msgstr "Chapters upgraded"

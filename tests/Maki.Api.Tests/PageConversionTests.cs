@@ -5,6 +5,7 @@ using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Images;
+using Maki.Core.Inbox;
 using Maki.Core.Kavita;
 using Maki.Core.Quality;
 using Maki.Core.Sources;
@@ -81,7 +82,7 @@ public sealed partial class PageConversionTests : IDisposable
         new(db, archives ?? _world.Archives,
             new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), _world.Settings, _world.Db.ScopeFactory(),
                 NullLogger<KavitaScanService>.Instance),
-            _world.Settings, NullLogger<PageConversionService>.Instance)
+            _world.Settings, _world.Inbox, NullLogger<PageConversionService>.Instance)
         {
             Hardlink = hardlink ?? FileLinker.TryHardlink,
             MoveOver = moveOver ?? UpgradeTrash.ReplaceFile,
@@ -1048,6 +1049,57 @@ public sealed partial class PageConversionTests : IDisposable
 
         Assert.Equal(originalHash, Hash(path));
         Assert.Empty(TrashedOriginals());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_original_that_cannot_be_put_back_marks_the_file_and_tells_an_admin(bool trashGone)
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var originalHash = Hash(path);
+        var converted = Path.Combine(_world.Library, ".maki", "tmp", $"{PageConversionService.TrashPrefix}{fileId}.cbz");
+
+        using (var db = _world.Db.NewContext())
+        {
+            var service = Service(db, hardlink: (_, _) => false, moveOver: (from, to) =>
+            {
+                if (from == converted)
+                {
+                    File.WriteAllBytes(to, [0x50, 0x4B]);
+                    if (trashGone)
+                    {
+                        File.Delete(TrashedOriginals().Single());
+                    }
+                }
+
+                throw new IOException("the share went away");
+            });
+            Assert.Equal(FileConversionStatus.Failed, (await service.ConvertAsync(fileId, Webp, CancellationToken.None)).Status);
+        }
+
+        var row = Row(fileId);
+        Assert.Equal(PlanAction.HardSkipName, row.CheckedWith);
+        Assert.NotNull(row.ConversionCheckedAtUtc);
+        var raised = Assert.Single(_world.Inbox.Raised);
+        Assert.Equal(InboxEventType.UpgradeRestoreFailed, raised.Type);
+        Assert.Equal(InboxAudience.Admins, raised.Audience);
+        if (trashGone)
+        {
+            Assert.Equal("inbox.conversion.restoreFailedGone", raised.Message.Key);
+            Assert.False(raised.Message.Params!.ContainsKey("trashPath"));
+            Assert.Empty(TrashedOriginals());
+        }
+        else
+        {
+            Assert.Equal("inbox.conversion.restoreFailed", raised.Message.Key);
+            var trashed = Assert.Single(TrashedOriginals());
+            Assert.Equal(originalHash, Hash(trashed));
+            Assert.True(File.GetLastWriteTimeUtc(trashed) > DateTime.UtcNow.AddMinutes(-5));
+        }
+
+        using var check = _world.Db.NewContext();
+        Assert.Empty(check.PageConversionHistory);
     }
 
     [Fact]
