@@ -166,7 +166,9 @@ msgstr "{0, plural, other {#章を再リンクしました}}"
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, other {#章を削除済み}}"
 
+#. placeholder {0}: chapters.length
 #. placeholder {0}: selected.size
+#: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
@@ -822,6 +824,11 @@ msgstr "{0, plural, other {#章を削除しました}}"
 #, fuzzy
 msgid "{0, plural, one {Removed # unsupported chapter} other {Removed # unsupported chapters}}"
 msgstr "{0, plural, other {サポート対象外の章を#件削除}}"
+
+#. placeholder {0}: chapters.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {Renumbered # chapter} other {Renumbered # chapters}}"
+msgstr ""
 
 #. placeholder {0}: plan.data.replacedFileCount
 #: src/components/import/ManualImport.tsx
@@ -2063,6 +2070,10 @@ msgstr "シリーズフォルダー{total}件中{found}件があります。残�
 #, fuzzy
 msgid "{free} free"
 msgstr "空き: {free}"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{from} becomes {to}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -4612,6 +4623,11 @@ msgstr "シリーズを読んでいる全員が読み終えた章は、ソース
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "章は、このリストで最初にアップロードしたグループから取得します。どのグループもアップロードしていない場合は、シリーズを最も多く翻訳したグループから取得します。"
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "A chapter with no number or volume needs a title."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "A connection has unsaved changes."
@@ -5199,6 +5215,10 @@ msgstr "シリーズを追加"
 msgid "Add a series and Maki starts tracking its chapters."
 msgstr "シリーズを追加すると、Makiがその章の追跡を開始します。"
 
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Add and link"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -5322,6 +5342,10 @@ msgstr "追加"
 #, fuzzy
 msgid "Added"
 msgstr "追加済み"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Added {label} and linked it to {fileName}"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -7281,6 +7305,7 @@ msgid "Can't sign in with the saved details."
 msgstr "保存された情報ではサインインできません。"
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/ImportMatchFinder.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -7700,6 +7725,8 @@ msgstr "変更すると、ほかのデバイスはサインアウトされます
 msgid "Channel"
 msgstr "チャンネル"
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -11130,6 +11157,10 @@ msgstr "JSONで編集"
 msgid "Edit categories"
 msgstr "カテゴリーを編集"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Edit chapter"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Edit connection"
@@ -11167,6 +11198,10 @@ msgstr "メタデータを編集"
 #, fuzzy
 msgid "Edit note"
 msgstr "ノートを編集"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit number"
+msgstr ""
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -17747,6 +17782,7 @@ msgid "New category"
 msgstr "新しいカテゴリー"
 
 #: src/components/home/ContinueHero.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "New chapter"
 msgstr "新しい章"
@@ -18832,6 +18868,7 @@ msgid "none"
 msgstr "なし"
 
 #: src/components/ChapterMapParts.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/LibraryPage.tsx
@@ -22977,6 +23014,14 @@ msgstr "おすすめを更新"
 msgid "Refresh started, downloading in the background if a new snapshot is available"
 msgstr "更新を開始しました。新しいスナップショットがあればバックグラウンドでダウンロードします"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Refreshes keep what you set here. A source that numbers this chapter differently stays linked."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "Refreshes keep what you set here. Sources that number these chapters differently stay linked."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Refreshing"
@@ -23698,6 +23743,14 @@ msgstr "フォルダー名を変更中"
 #, fuzzy
 msgid "Renaming series"
 msgstr "シリーズの名前を変更中"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Renumber"
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "Renumber chapters"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24831,6 +24884,7 @@ msgid "Samples a few pages from every linked source."
 msgstr "リンクされたすべてのソースから、数ページを取得して確認します。"
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -25014,6 +25068,11 @@ msgstr "復旧コードを保存"
 #, fuzzy
 msgid "Saved"
 msgstr "保存済み"
+
+#. placeholder {0}: singleNumber !== null ? chapterLabel(singleNumber, numberOrNull(volume)) : title.trim()
+#: src/components/EditChaptersModal.tsx
+msgid "Saved {0}"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -26286,6 +26345,10 @@ msgstr "監視を設定"
 msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "<0>設定→品質プロファイル</0>で設定してください。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Set the volume"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Set to <0>0</0> to disable lockout."
@@ -27557,6 +27620,10 @@ msgstr "ここから始める"
 #, fuzzy
 msgid "Start now"
 msgstr "今すぐ開始"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Start numbering at"
+msgstr ""
 
 #: src/pages/LoginPage.tsx
 #, fuzzy
@@ -29501,11 +29568,6 @@ msgstr "このリポジトリには定義が1つもありません。"
 msgid "This series has no chapter files to compare."
 msgstr "このシリーズには、比較できる章のファイルがありません。"
 
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "This series has no chapters yet. Add a source mapping first so Maki knows what to link."
-msgstr "このシリーズにはまだ章がありません。Makiがリンク先を判別できるよう、先にソースの対応付けを追加してください。"
-
 #: src/api/queue.ts
 #, fuzzy
 msgid "This series has no enabled sources"
@@ -29802,8 +29864,10 @@ msgstr "ティンテッドブラック"
 
 #: src/api/customRails.ts
 #: src/components/CatalogueBrowser.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -31491,6 +31555,8 @@ msgid "Vol.<0/>"
 msgstr "<0/>巻"
 
 #: src/api/upgrades.ts
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Volume"
 msgstr "巻"

@@ -166,7 +166,9 @@ msgstr "{0, plural, one {# chapitre réassocié} many {# chapitres réassociés}
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, one {# chapitre retiré} many {# chapitres retirés} other {# chapitres retirés}}"
 
+#. placeholder {0}: chapters.length
 #. placeholder {0}: selected.size
+#: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
@@ -822,6 +824,11 @@ msgstr "{0, plural, one {# chapitre retiré} many {# chapitres retirés} other {
 #, fuzzy
 msgid "{0, plural, one {Removed # unsupported chapter} other {Removed # unsupported chapters}}"
 msgstr "{0, plural, one {Supprimé : # chapitre non pris en charge} many {Supprimés : # chapitres non pris en charge} other {Supprimés : # chapitres non pris en charge}}"
+
+#. placeholder {0}: chapters.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {Renumbered # chapter} other {Renumbered # chapters}}"
+msgstr ""
 
 #. placeholder {0}: plan.data.replacedFileCount
 #: src/components/import/ManualImport.tsx
@@ -2063,6 +2070,10 @@ msgstr "{found} sur {total} dossiers de série sont présents. Les autres affich
 #, fuzzy
 msgid "{free} free"
 msgstr "{free} libres"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{from} becomes {to}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/pageconversion/PlanEstimate.tsx
@@ -4612,6 +4623,11 @@ msgstr "Un chapitre que tous les lecteurs de la série ont terminé ne reçoit a
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "Un chapitre vient du premier groupe de cette liste qui l'a publié. Si aucun ne l'a publié, on prend le groupe qui a traduit la plus grande part de la série."
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "A chapter with no number or volume needs a title."
+msgstr ""
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "A connection has unsaved changes."
@@ -5199,6 +5215,10 @@ msgstr "Ajouter une série"
 msgid "Add a series and Maki starts tracking its chapters."
 msgstr "Ajoutez une série et Maki commence à suivre ses chapitres."
 
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Add and link"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -5322,6 +5342,10 @@ msgstr "ajouté"
 #, fuzzy
 msgid "Added"
 msgstr "Ajouté"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Added {label} and linked it to {fileName}"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -7280,6 +7304,7 @@ msgid "Can't sign in with the saved details."
 msgstr "Impossible de se connecter avec les identifiants enregistrés."
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/ImportMatchFinder.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -7699,6 +7724,8 @@ msgstr "Changer le mot de passe déconnecte vos autres appareils."
 msgid "Channel"
 msgstr "Canal"
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -11129,6 +11156,10 @@ msgstr "Modifier en JSON"
 msgid "Edit categories"
 msgstr "Modifier les catégories"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Edit chapter"
+msgstr ""
+
 #: src/components/NotificationsSection.tsx
 #, fuzzy
 msgid "Edit connection"
@@ -11166,6 +11197,10 @@ msgstr "Modifier les métadonnées"
 #, fuzzy
 msgid "Edit note"
 msgstr "Modifier la note"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit number"
+msgstr ""
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -17746,6 +17781,7 @@ msgid "New category"
 msgstr "Nouvelle catégorie"
 
 #: src/components/home/ContinueHero.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "New chapter"
 msgstr "Nouveau chapitre"
@@ -18831,6 +18867,7 @@ msgid "none"
 msgstr "aucun"
 
 #: src/components/ChapterMapParts.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/LibraryPage.tsx
@@ -22976,6 +23013,14 @@ msgstr "Actualiser les suggestions"
 msgid "Refresh started, downloading in the background if a new snapshot is available"
 msgstr "Actualisation démarrée, téléchargement en arrière-plan si un nouvel instantané est disponible"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Refreshes keep what you set here. A source that numbers this chapter differently stays linked."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "Refreshes keep what you set here. Sources that number these chapters differently stay linked."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Refreshing"
@@ -23697,6 +23742,14 @@ msgstr "Renommage du dossier"
 #, fuzzy
 msgid "Renaming series"
 msgstr "Renommage des séries"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Renumber"
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "Renumber chapters"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -24830,6 +24883,7 @@ msgid "Samples a few pages from every linked source."
 msgstr "Échantillonne quelques pages de chaque source liée."
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -25013,6 +25067,11 @@ msgstr "Enregistrer vos codes de récupération"
 #, fuzzy
 msgid "Saved"
 msgstr "Enregistré"
+
+#. placeholder {0}: singleNumber !== null ? chapterLabel(singleNumber, numberOrNull(volume)) : title.trim()
+#: src/components/EditChaptersModal.tsx
+msgid "Saved {0}"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -26285,6 +26344,10 @@ msgstr "Définir le suivi"
 msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "Configurez-en un dans <0>Paramètres - Profils de qualité</0>."
 
+#: src/components/EditChaptersModal.tsx
+msgid "Set the volume"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Set to <0>0</0> to disable lockout."
@@ -27556,6 +27619,10 @@ msgstr "Commencer ici"
 #, fuzzy
 msgid "Start now"
 msgstr "Démarrer maintenant"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Start numbering at"
+msgstr ""
 
 #: src/pages/LoginPage.tsx
 #, fuzzy
@@ -29500,11 +29567,6 @@ msgstr "Ce dépôt ne liste aucune définition."
 msgid "This series has no chapter files to compare."
 msgstr "Cette série n'a aucun fichier de chapitre à comparer."
 
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "This series has no chapters yet. Add a source mapping first so Maki knows what to link."
-msgstr "Cette série n'a pas encore de chapitres. Ajoutez d'abord une correspondance avec une source pour que Maki sache quoi associer."
-
 #: src/api/queue.ts
 #, fuzzy
 msgid "This series has no enabled sources"
@@ -29801,8 +29863,10 @@ msgstr "Noir teinté"
 
 #: src/api/customRails.ts
 #: src/components/CatalogueBrowser.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -31490,6 +31554,8 @@ msgid "Vol.<0/>"
 msgstr "Vol.<0/>"
 
 #: src/api/upgrades.ts
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Volume"
 msgstr "Volume"

@@ -44,6 +44,7 @@ import {
   IconEyeCheck,
   IconHistory,
   IconLink,
+  IconPencil,
   IconHourglass,
   IconLinkOff,
   IconListCheck,
@@ -148,6 +149,7 @@ import { usePageLabel } from '../lib/navHistory'
 import { AnimeCoverageBar } from '../components/AnimeCoverageBar'
 import { TYPE_LABELS } from '../components/CatalogueFilters'
 import { LinkChaptersModal } from '../components/LinkChaptersModal'
+import { EditChaptersModal } from '../components/EditChaptersModal'
 import { RelinkFilesModal } from '../components/RelinkFilesModal'
 import { ScoreFigure } from '../components/discover/ScoreFigure'
 import { ScoredSiteChips } from '../components/ScoredSiteChips'
@@ -888,6 +890,7 @@ function SeriesDetailBody() {
   // Chapter ids the link dialog is working on; null keeps it closed. Set from the selection
   // bar or from a single missing row's link button.
   const [linkChapterIds, setLinkChapterIds] = useState<number[] | null>(null)
+  const [editChapterIds, setEditChapterIds] = useState<number[] | null>(null)
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [deleteChaptersModalOpen, setDeleteChaptersModalOpen] = useState(false)
   // Chapter ids the "Delete files" dialog is working on; null keeps it closed. Set from the
@@ -2339,6 +2342,12 @@ function SeriesDetailBody() {
       : [],
     canEditMetadata
       ? [
+          {
+            key: 'edit',
+            label: selected.size === 1 ? <Trans>Edit number</Trans> : <Trans>Renumber</Trans>,
+            icon: <IconPencil size={16} />,
+            run: () => setEditChapterIds([...selected]),
+          },
           {
             key: 'link',
             label: <Trans>Link to file</Trans>,
@@ -3818,6 +3827,15 @@ function SeriesDetailBody() {
             </ConfirmDialog>
 
             <RelinkFilesModal seriesId={seriesId} opened={relinkOpen} onClose={() => setRelinkOpen(false)} />
+
+            <EditChaptersModal
+                chapters={(chapters ?? []).filter((c) => editChapterIds?.includes(c.id))}
+                opened={editChapterIds !== null}
+                onClose={() => {
+                  setEditChapterIds(null)
+                  if (selectMode) exitSelectMode()
+                }}
+            />
 
             <LinkChaptersModal
                 seriesId={seriesId}
