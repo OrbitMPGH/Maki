@@ -32,8 +32,8 @@ public sealed class SignInMosaicService(
     internal const int MinCovers = 8;
 
     /// <summary>
-    /// Large enough that a wide screen does not stretch each tile several times over, which blurs
-    /// it far past <see cref="BlurSigma"/>.
+    /// Half-resolution tiles rendered behind the sign-in form and blurred server-side; the CSS
+    /// cover scaling adds further softening while keeping the payload small.
     /// </summary>
     internal const int TileWidth = 100;
     internal const int TileHeight = 150;

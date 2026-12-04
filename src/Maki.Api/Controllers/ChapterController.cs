@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using System.Text.Json.Serialization;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
 using Maki.Api.Localization;
@@ -137,24 +136,24 @@ public class ChapterController(
         int Id,
         int SeriesId,
         decimal? Number,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NumberRaw,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Volume,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsOneShot,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Language,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? ReleaseDate,
+        string? NumberRaw,
+        int? Volume,
+        string? Title,
+        bool IsOneShot,
+        string? Language,
+        DateTime? ReleaseDate,
         bool Wanted,
         bool HasFile,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? FileRemovedAt,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FileAutoRemoved,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? DelistedAt,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FileMissing,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? FileDeleteDueAt,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FilePath,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FileSourceName,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FileReleaseName,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FileVolume,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChapterFileQualityDto? FileQuality);
+        DateTime? FileRemovedAt,
+        bool FileAutoRemoved,
+        DateTime? DelistedAt,
+        bool FileMissing,
+        DateTime? FileDeleteDueAt,
+        string? FilePath,
+        string? FileSourceName,
+        string? FileReleaseName,
+        string? FileVolume,
+        ChapterFileQualityDto? FileQuality);
 
     /// <summary>The volume label ("3", "1-2") of a backing file when it is a volume compilation, else null.</summary>
     public static string? VolumeFileLabel(string? relativePath)

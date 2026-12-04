@@ -278,11 +278,18 @@ public class SearchController(
 
         try
         {
-            var encoded = await ImageWorkGate.RunAsync(() => Task.FromResult(acceptsWebp
-                ? ImageCodec.WebpThumbnail(bytes, ProxiedCoverMaxWidth, 80, enlarge: false)
-                : ImageCodec.JpegThumbnail(bytes, ProxiedCoverMaxWidth, 85, enlarge: false)),
-                ImageWorkGate.Weigh(bytes), ct);
-            if (encoded.Length < bytes.Length)
+            var encoded = await ImageWorkGate.RunAsync(() =>
+            {
+                if (ImageCodec.IsAnimated(bytes))
+                {
+                    return Task.FromResult<byte[]?>(null);
+                }
+
+                return Task.FromResult<byte[]?>(acceptsWebp
+                    ? ImageCodec.WebpThumbnail(bytes, ProxiedCoverMaxWidth, 80, enlarge: false)
+                    : ImageCodec.JpegThumbnail(bytes, ProxiedCoverMaxWidth, 85, enlarge: false));
+            }, ImageWorkGate.Weigh(bytes), ct);
+            if (encoded is not null && encoded.Length < bytes.Length)
             {
                 return (encoded, acceptsWebp ? "image/webp" : "image/jpeg");
             }

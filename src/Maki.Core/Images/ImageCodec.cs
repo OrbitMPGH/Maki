@@ -1055,6 +1055,19 @@ public static class ImageCodec
     internal static VipsImage FromMemory(byte[] pixels, int width, int height, int bands) =>
         VipsImage.NewFromMemory(pixels, width, height, bands, Enums.BandFormat.Uchar);
 
+    public static bool IsAnimated(byte[] bytes)
+    {
+        try
+        {
+            using var image = Load(bytes, access: Enums.Access.Sequential);
+            return image.Contains("n-pages") && image.Get("n-pages") is int frames && frames > 1;
+        }
+        catch (VipsException)
+        {
+            return false;
+        }
+    }
+
     private static ImageHeader Header(VipsImage image, ReadOnlySpan<byte> bytes)
     {
         var loader = image.Contains("vips-loader") ? image.Get("vips-loader") as string : null;

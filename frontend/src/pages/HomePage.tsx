@@ -144,8 +144,8 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     isLoading: readingLoading,
     isError: readingFailed,
     refetch: refetchReading,
-  } = useHomeReading(24, needsReading)
-  const { data: recent, isLoading: recentLoading } = useHomeRecentlyAdded(24, on('recent'))
+  } = useHomeReading(undefined, needsReading)
+  const { data: recent, isLoading: recentLoading } = useHomeRecentlyAdded(undefined, on('recent'))
   const { data: fromAnime, isLoading: fromAnimeLoading } = useHomeFromAnime(on('fromanime'))
   const { data: rails, isLoading: railsLoading } = useDiscover(0, needsDiscover && on('popular'), 'popular')
   // An empty request object is deliberate: it hits the same server-side cache slot as Discover's

@@ -8,7 +8,7 @@ namespace Maki.Api.Tests;
 public class ApiETagMiddlewareTests
 {
     [Fact]
-    public async Task AddsWeakETagAndPrivateNoCacheForJsonGet()
+    public async Task AddsWeakETagAndPrivateNoCacheForAllowlistedJsonGet()
     {
         var middleware = new ApiETagMiddleware(async ctx =>
         {
@@ -30,7 +30,7 @@ public class ApiETagMiddlewareTests
     }
 
     [Fact]
-    public async Task Returns304WithEmptyBodyWhenIfNoneMatchMatches()
+    public async Task Returns304WithEmptyBodyAndNoContentLengthWhenIfNoneMatchMatches()
     {
         var middleware = new ApiETagMiddleware(async ctx =>
         {
@@ -48,16 +48,45 @@ public class ApiETagMiddlewareTests
 
         Assert.Equal(StatusCodes.Status304NotModified, second.Response.StatusCode);
         Assert.Equal(etag, second.Response.Headers.ETag.ToString());
+        Assert.Null(second.Response.ContentLength);
         Assert.Equal(0, second.Response.Body.Length);
+    }
+
+    [Fact]
+    public async Task PreservesNoStoreOnCredentialBearingSettingsRoutes()
+    {
+        var middleware = new ApiETagMiddleware(async ctx =>
+        {
+            ctx.Response.Headers.CacheControl = "no-cache, no-store";
+            ctx.Response.ContentType = "application/json";
+            await ctx.Response.WriteAsync("""{"password":"secret"}""");
+        });
+
+        var context = CreateContext(HttpMethods.Get, "/api/v1/settings/downloadclients");
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal("no-cache, no-store", context.Response.Headers.CacheControl.ToString());
+        Assert.False(context.Response.Headers.ContainsKey(HeaderNames.ETag));
     }
 
     [Theory]
     [InlineData("POST", "/api/v1/series")]
     [InlineData("GET", "/api/v1/mediacover/1/cover.jpg")]
     [InlineData("GET", "/api/v1/reader/chapter/5/page/0")]
+    [InlineData("GET", "/api/v1/reader/chapter/5/thumb/0")]
     [InlineData("GET", "/api/v1/opds/v1.2/catalog")]
+    [InlineData("GET", "/api/v1/auth/me")]
+    [InlineData("GET", "/api/v1/settings/downloadclients")]
+    [InlineData("GET", "/api/v1/settings/kavita")]
+    [InlineData("GET", "/api/v1/settings/metadata")]
+    [InlineData("GET", "/api/v1/customsources")]
+    [InlineData("GET", "/api/v1/suwayomi/settings")]
+    [InlineData("GET", "/api/v1/backup/1")]
+    [InlineData("GET", "/api/v1/logs/download")]
+    [InlineData("GET", "/api/v1/sourcemapping/compare/image")]
+    [InlineData("GET", "/api/v1/preview/4/page/0")]
     [InlineData("GET", "/assets/index.js")]
-    public void SkipsNonGetAndNonJsonRoutes(string method, string path)
+    public void SkipsNonGetSecretAndBinaryRoutes(string method, string path)
     {
         var context = CreateContext(method, path);
         Assert.False(ApiETagMiddleware.ShouldHandle(context.Request));
@@ -65,9 +94,13 @@ public class ApiETagMiddlewareTests
 
     [Theory]
     [InlineData("/api/v1/series")]
+    [InlineData("/api/v1/chapter")]
     [InlineData("/api/v1/recommendations/discover")]
+    [InlineData("/api/v1/reader/chapter/5")]
+    [InlineData("/api/v1/reader/chapter/5/bookmarks")]
+    [InlineData("/api/v1/settings/ui")]
     [InlineData("/initialize.json")]
-    public void HandlesJsonApiAndInitializeRoutes(string path)
+    public void HandlesAllowlistedJsonApiRoutes(string path)
     {
         var context = CreateContext(HttpMethods.Get, path);
         Assert.True(ApiETagMiddleware.ShouldHandle(context.Request));

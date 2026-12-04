@@ -34,6 +34,9 @@ export function preferWebpCover(url: string | null | undefined): string | null {
   return url
 }
 
+const MANGABAKA_IMGPROXY_X1 = 'https://cdn.mangabaka.dev/imgproxy/plain/x250@1/'
+const MANGABAKA_IMGPROXY_X2 = 'https://cdn.mangabaka.dev/imgproxy/plain/x250@2/'
+
 /** Derives the 2x imgproxy URL from `thumbUrl` when the API omits redundant `thumbUrlHiDpi`. */
 export function thumbHiDpiOf(
   thumbUrl: string | null | undefined,
@@ -41,18 +44,19 @@ export function thumbHiDpiOf(
 ): string | null {
   if (thumbUrlHiDpi) return thumbUrlHiDpi
   if (!thumbUrl) return null
-  const mb = MANGABAKA_IMGPROXY.exec(thumbUrl)
-  if (mb && mb[2] === 'x250@1') return `${mb[1]}x250@2${mb[3]}`
+  if (thumbUrl.startsWith(MANGABAKA_IMGPROXY_X1)) {
+    return `${MANGABAKA_IMGPROXY_X2}${thumbUrl.slice(MANGABAKA_IMGPROXY_X1.length)}`
+  }
   return null
 }
 
 /** Falls back to the un-suffixed imgproxy URL once if `.webp` ever fails to load. */
 export function fallbackCoverOnError(e: SyntheticEvent<HTMLImageElement>): void {
   const img = e.currentTarget
-  if (img.dataset.webpFallback) return
   const src = img.currentSrc || img.src
+  if (img.dataset.webpFallback === src) return
   if (src.startsWith('https://cdn.mangabaka.dev/imgproxy/plain/') && src.endsWith('.webp')) {
-    img.dataset.webpFallback = '1'
+    img.dataset.webpFallback = src
     img.removeAttribute('srcset')
     img.src = src.slice(0, -5)
   }

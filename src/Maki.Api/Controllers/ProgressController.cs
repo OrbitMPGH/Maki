@@ -237,7 +237,10 @@ public class ProgressController(
         var rows = snapshot.Days.AsEnumerable();
         if (days is > 0)
         {
-            var cutoff = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-days.Value);
+            var tz = await metrics.TimeZoneForAsync(target, ct);
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, tz));
+            var clampedDays = Math.Clamp(days.Value, 1, 36500);
+            var cutoff = today.AddDays(-clampedDays);
             rows = rows.Where(d => d.Date >= cutoff);
         }
 

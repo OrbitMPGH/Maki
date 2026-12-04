@@ -81,12 +81,19 @@ export default function StatsPage() {
   const [introOpen, setIntroOpen] = useState(false)
   const rewindYear = preset === 'year' ? year : currentYear
   const rewindRange = useMemo(() => calendarRange(rewindYear, null), [rewindYear])
-  const { data: rewindStats } = useActivityStats(
+  const {
+    data: rewindStats,
+    isFetching: rewindLoading,
+    isError: rewindError,
+    refetch: refetchRewind,
+  } = useActivityStats(
     rewindRange.from,
     rewindRange.to,
     viewUserId,
     introOpen || (preset === 'year' && month === null),
   )
+
+  const rewindVisible = introOpen && !rewindError && Boolean(rewindStats)
 
   const canPlayRewind =
     years !== undefined
@@ -107,7 +114,7 @@ export default function StatsPage() {
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
-      {introOpen && rewindStats && (
+      {rewindVisible && rewindStats && (
         <RewindIntro
           stats={rewindStats}
           label={String(rewindYear)}
@@ -136,8 +143,12 @@ export default function StatsPage() {
             {viewUserId === undefined && (
               <Button
                 leftSection={<IconPlayerPlay size={16} />}
-                onClick={() => setIntroOpen(true)}
+                onClick={() => {
+                  if (rewindError) void refetchRewind()
+                  setIntroOpen(true)
+                }}
                 disabled={!canPlayRewind}
+                loading={introOpen && rewindLoading && !rewindStats}
                 title={t`Play the ${rewindYear} retrospective`}
               >
                 <Trans>Play Rewind</Trans>

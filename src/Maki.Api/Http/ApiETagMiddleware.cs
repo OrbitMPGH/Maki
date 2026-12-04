@@ -5,17 +5,52 @@ using Microsoft.Net.Http.Headers;
 namespace Maki.Api.Http;
 
 /// <summary>
-/// Adds weak ETags and conditional <c>304 Not Modified</c> responses for JSON <c>GET</c> endpoints
-/// under <c>/api/v1/</c> and <c>/initialize.json</c>.
+/// Adds weak ETags and conditional <c>304 Not Modified</c> responses for allowlisted non-secret
+/// JSON <c>GET</c> endpoints under <c>/api/v1/</c> and <c>/initialize.json</c>.
 /// <para>
 /// Sits inside <c>UseResponseCompression</c> so the hash covers uncompressed JSON bytes (stable
 /// across encodings), a <c>304</c> skips compression completely, and a <c>200</c> writes the whole
 /// payload in one call so Brotli/Gzip see the full buffer without mid-response flush boundaries.
+/// Endpoints not in the allowlist (including admin settings that return secrets, auth/account
+/// routes, and binary/image downloads) pass straight through and retain <c>no-store</c>.
 /// </para>
 /// </summary>
 public sealed class ApiETagMiddleware(RequestDelegate next)
 {
     private const int MaxBufferBytes = 4 * 1024 * 1024;
+
+    private static readonly PathString[] AllowedPrefixes =
+    [
+        "/api/v1/series",
+        "/api/v1/home",
+        "/api/v1/recommendations",
+        "/api/v1/rails",
+        "/api/v1/progress",
+        "/api/v1/queue",
+        "/api/v1/rootfolder",
+        "/api/v1/tags",
+        "/api/v1/library/filters",
+        "/api/v1/readingprofiles",
+        "/api/v1/inbox",
+        "/api/v1/requests",
+        "/api/v1/reader/series",
+    ];
+
+    private static readonly PathString[] AllowedExact =
+    [
+        "/initialize.json",
+        "/api/v1/chapter",
+        "/api/v1/reader/used",
+        "/api/v1/system/status",
+        "/api/v1/system/health",
+        "/api/v1/system/update",
+        "/api/v1/settings/ui",
+        "/api/v1/settings/reader",
+        "/api/v1/settings/shortcuts",
+        "/api/v1/settings/setup",
+        "/api/v1/settings/announcements",
+        "/api/v1/settings/metadata/dump-progress",
+    ];
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -46,16 +81,16 @@ public sealed class ApiETagMiddleware(RequestDelegate next)
             {
                 var etag = ComputeWeakETag(buffer);
                 context.Response.Headers.ETag = etag;
-                // Replace Antiforgery's no-store with private, no-cache so the browser keeps the
-                // ETag and revalidates with If-None-Match while still never serving stale data or
-                // letting a shared proxy cache a user-scoped response.
+                // Replace Antiforgery's no-store with private, no-cache on allowlisted non-secret
+                // reads so browsers keep the ETag and revalidate with If-None-Match while never
+                // serving stale data or letting a shared proxy cache a user-scoped response.
                 context.Response.Headers.CacheControl = "private, no-cache";
                 context.Response.Headers.Remove(HeaderNames.Pragma);
 
                 if (MatchesIfNoneMatch(context.Request, etag))
                 {
                     context.Response.StatusCode = StatusCodes.Status304NotModified;
-                    context.Response.ContentLength = 0;
+                    context.Response.ContentLength = null;
                     context.Response.Headers.Remove(HeaderNames.ContentType);
                     return;
                 }
@@ -82,23 +117,32 @@ public sealed class ApiETagMiddleware(RequestDelegate next)
         }
 
         var path = request.Path;
-        if (path.Equals("/initialize.json", StringComparison.OrdinalIgnoreCase))
+        foreach (var exact in AllowedExact)
         {
-            return true;
+            if (path.Equals(exact, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
         }
 
-        if (!path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase))
+        foreach (var prefix in AllowedPrefixes)
         {
-            return false;
+            if (path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
         }
 
-        // Skip binary/image/streaming/OPDS paths so they stream straight to Kestrel untouched.
-        return !path.StartsWithSegments("/api/v1/mediacover", StringComparison.OrdinalIgnoreCase) &&
-               !path.StartsWithSegments("/api/v1/opds", StringComparison.OrdinalIgnoreCase) &&
-               !path.StartsWithSegments("/api/v1/search/cover", StringComparison.OrdinalIgnoreCase) &&
-               !path.StartsWithSegments("/api/v1/suwayomi/thumbnail", StringComparison.OrdinalIgnoreCase) &&
-               !path.StartsWithSegments("/api/v1/signin/mosaic.webp", StringComparison.OrdinalIgnoreCase) &&
-               !path.StartsWithSegments("/api/v1/reader/chapter", StringComparison.OrdinalIgnoreCase);
+        // Allow JSON reader chapter metadata routes (/manifest, /bookmarks, /recap, /credits)
+        // while keeping binary page and thumbnail routes unbuffered.
+        if (path.StartsWithSegments("/api/v1/reader/chapter", StringComparison.OrdinalIgnoreCase))
+        {
+            var raw = path.Value ?? string.Empty;
+            return !raw.Contains("/page/", StringComparison.OrdinalIgnoreCase) &&
+                   !raw.Contains("/thumb/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 
     private static bool IsJson(string? contentType) =>

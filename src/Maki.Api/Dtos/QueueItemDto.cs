@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Maki.Core.Entities;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -39,24 +38,24 @@ public record QueueItemDto(
     int ChapterId,
     int SeriesId,
     string SeriesTitle,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReleaseTitle,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChapterTitle,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ChapterVolume,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ChapterNumber,
+    string? ReleaseTitle,
+    string? ChapterTitle,
+    int? ChapterVolume,
+    string? ChapterNumber,
     string SourceName,
     string Status,
     int PagesTotal,
     int PagesDone,
     int RetryCount,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? NextAttempt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorKey,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, JsonElement>? ErrorParams,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorMessage,
+    DateTime? NextAttempt,
+    string? ErrorKey,
+    IReadOnlyDictionary<string, JsonElement>? ErrorParams,
+    string? ErrorMessage,
     DateTime QueuedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? CompletedAt,
+    DateTime? CompletedAt,
     string Origin,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpgradeQueueInfoDto? Upgrade,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SeriesCoverUrl,
+    UpgradeQueueInfoDto? Upgrade,
+    string? SeriesCoverUrl,
     string Priority = "normal",
     int RootFolderId = 0)
 {

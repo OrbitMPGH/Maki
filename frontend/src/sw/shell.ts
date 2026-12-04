@@ -9,20 +9,34 @@ const SOURCE_ICON_CAP = 500
 
 /**
  * Populates the new shell cache, reusing unchanged content-hashed `/assets/*` entries from
- * earlier shell caches so upgrades only fetch files that actually changed.
+ * earlier shell caches so upgrades only fetch files that actually changed. Any unchanged
+ * current-build asset that moved out of precache is copied into `assets` before `activateShell`
+ * removes the old shell cache.
  */
 export async function installShell(): Promise<void> {
   const cache = await caches.open(SHELL)
-  const existingNames = (await caches.keys()).filter(
-    (name) => (name.startsWith(SHELL_CACHE_PREFIX) && name !== SHELL) || name === cacheNames.assets,
-  )
-  const existingCaches = await Promise.all(existingNames.map((name) => caches.open(name)))
+  const prevShellNames = (await caches.keys()).filter((name) => name.startsWith(SHELL_CACHE_PREFIX) && name !== SHELL)
+  const prevShells = await Promise.all(prevShellNames.map((name) => caches.open(name)))
+  const assetsCache = await caches.open(cacheNames.assets)
+  const lookupCaches = [...prevShells, assetsCache]
+
+  // Preserve unchanged current-build assets that used to live in an older shell cache (for
+  // example lazy reader enhancement chunks) so upgrading never drops them offline.
+  for (const prev of prevShells) {
+    for (const req of await prev.keys()) {
+      const pathname = new URL(req.url).pathname
+      if (!ALL_ASSETS.has(pathname) || PRECACHED.has(pathname)) continue
+      if (await assetsCache.match(pathname)) continue
+      const hit = await prev.match(req)
+      if (hit && hit.status === 200) await assetsCache.put(req, hit)
+    }
+  }
 
   const toFetch: string[] = []
   for (const url of PRECACHED) {
-    if (url.startsWith('/assets/') && existingCaches.length > 0) {
+    if (url.startsWith('/assets/') && lookupCaches.length > 0) {
       let reused = false
-      for (const prev of existingCaches) {
+      for (const prev of lookupCaches) {
         const hit = await prev.match(url)
         if (hit && hit.status === 200) {
           await cache.put(url, hit)
