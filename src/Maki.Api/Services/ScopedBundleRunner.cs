@@ -1,3 +1,4 @@
+using System.Collections;
 using Maki.Api.Auth;
 using Maki.Api.Localization;
 using Maki.Core.Security;
@@ -91,10 +92,22 @@ internal static class ScopedBundleRunner
         sp.GetRequiredService<RequestLocaleContext>().SetRequested(resolvedLocale, null);
     }
 
-    private static object? Unwrap(IActionResult result) => result switch
+    private static object? Unwrap(IActionResult result)
     {
-        OkObjectResult ok => ok.Value,
-        ObjectResult obj when obj.StatusCode is null or (>= 200 and < 300) => obj.Value,
-        _ => null,
-    };
+        var value = result switch
+        {
+            OkObjectResult ok => ok.Value,
+            ObjectResult obj when obj.StatusCode is null or (>= 200 and < 300) => obj.Value,
+            _ => null,
+        };
+        // Materialize deferred LINQ sequences before any child DI scope is disposed so serialization
+        // cannot enumerate iterators that capture scoped services (e.g. ILocalizer or DbContext).
+        if (value is IEnumerable seq and not string and not ICollection and not IDictionary)
+        {
+            var list = new List<object?>();
+            foreach (var item in seq) list.Add(item);
+            return list;
+        }
+        return value;
+    }
 }

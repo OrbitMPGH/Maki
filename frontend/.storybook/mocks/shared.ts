@@ -329,6 +329,7 @@ export const sharedHandlers = [
   http.get(api('/library/bundle'), () => new HttpResponse(null, { status: 404 })),
   http.get(api('/recommendations/discover/browse'), () => new HttpResponse(null, { status: 404 })),
   http.get(api('/series/:id/page'), () => new HttpResponse(null, { status: 404 })),
+  http.get(api('/series/:id/chapter-summary'), () => new HttpResponse(null, { status: 404 })),
   http.get('/initialize.json', () =>
     HttpResponse.json({
       apiRoot: '/api/v1',

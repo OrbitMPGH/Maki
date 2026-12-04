@@ -4,12 +4,22 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, currentSession, getInitialize, servedOffline, takePreload } from './client'
 import { ME_QUERY_KEY, type Me } from './auth'
 import { noteSignedInUser } from '../lib/pageState'
+import { setConnectivity } from '../lib/connectivity'
 import { SERIES_LOOKUP_KEY, type SeriesLookupRow } from './seriesLookup'
-import { DUMP_PROGRESS_KEY, HOME_RAIL_LIMIT, type DiscoverRail, type MangaBakaDetail, type RecommendationsResult } from './hooks'
+import {
+  DUMP_PROGRESS_KEY,
+  HOME_RAIL_LIMIT,
+  type DiscoverRail,
+  type MangaBakaDetail,
+  type MetadataSettings,
+  type RecommendationsResult,
+  type UiSettings,
+} from './hooks'
 import type { CustomRail } from './customRails'
 import { followingFeedRequest, type FollowedCreators } from './following'
 import type { SeriesDto } from './types'
 import { skipSpeculativeFetch } from '../lib/routePreload'
+import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '../lib/startPage'
 
 export interface NextChapterInfo {
   id: number
@@ -76,8 +86,10 @@ interface LibraryBundlePayload {
 }
 
 interface DiscoverBrowsePayload {
+  recentIncluded?: boolean
   recent?: DiscoverRail | null
   sideInterests?: DiscoverRail[] | null
+  cohortIncluded?: boolean
   cohort?: DiscoverRail | null
   rails?: DiscoverRail[] | null
   genres?: DiscoverRail[] | null
@@ -116,7 +128,8 @@ interface SeriesPagePayload {
 }
 
 async function readJsonOk<T>(res: Response | null): Promise<T | null> {
-  if (!res || !res.ok || servedOffline(res)) return null
+  if (!res || !res.ok) return null
+  if (servedOffline(res)) setConnectivity('offline')
   const text = await res.text()
   if (!text) return null
   try {
@@ -126,129 +139,156 @@ async function readJsonOk<T>(res: Response | null): Promise<T | null> {
   }
 }
 
-function seedIfPresent(qc: QueryClient, queryKey: readonly unknown[], value: unknown, updatedAt: number) {
+function seedDirect(
+  qc: QueryClient,
+  queryKey: readonly unknown[],
+  value: unknown,
+  updatedAt: number,
+  startedAt: number,
+) {
+  const existing = qc.getQueryState(queryKey)
+  if (existing && existing.dataUpdatedAt > startedAt) return
+  qc.setQueryData(queryKey, value, { updatedAt })
+}
+
+function seedIfPresent(
+  qc: QueryClient,
+  queryKey: readonly unknown[],
+  value: unknown,
+  updatedAt: number,
+  startedAt: number,
+) {
   if (value !== undefined && value !== null) {
-    qc.setQueryData(queryKey, value, { updatedAt })
+    seedDirect(qc, queryKey, value, updatedAt, startedAt)
   }
 }
 
-function applyBootstrap(qc: QueryClient, data: BootstrapPayload): boolean {
+function applyBootstrap(qc: QueryClient, data: BootstrapPayload, startedAt: number): boolean {
   if (!data.me) return false
   const now = Date.now()
   noteSignedInUser(data.me.id)
-  qc.setQueryData(ME_QUERY_KEY, data.me, { updatedAt: now })
-  seedIfPresent(qc, ['settings', 'ui'], data.ui, now)
-  seedIfPresent(qc, ['settings', 'metadata'], data.metadata, now)
-  seedIfPresent(qc, ['settings', 'setup'], data.setup, now)
-  seedIfPresent(qc, ['settings', 'shortcuts'], data.shortcuts, now)
-  seedIfPresent(qc, ['settings', 'announcements'], data.announcements, now)
-  seedIfPresent(qc, DUMP_PROGRESS_KEY, data.dumpProgress, now)
-  seedIfPresent(qc, ['inbox', 'unread'], data.unreadCount, now)
-  seedIfPresent(qc, ['queue-summary'], data.queueSummary, now)
-  seedIfPresent(qc, ['system-status'], data.systemStatus, now)
-  seedIfPresent(qc, ['system', 'update'], data.updateStatus, now)
-  seedIfPresent(qc, ['progress', 'summary', 'me'], data.progressSummary, now)
-  seedIfPresent(qc, ['reader-used'], data.readerUsed, now)
-  seedIfPresent(qc, ['rootfolders'], data.rootFolders, now)
-  seedIfPresent(qc, SERIES_LOOKUP_KEY, data.seriesLookup, now)
+  seedDirect(qc, ME_QUERY_KEY, data.me, now, startedAt)
+  seedIfPresent(qc, ['settings', 'ui'], data.ui, now, startedAt)
+  seedIfPresent(qc, ['settings', 'metadata'], data.metadata, now, startedAt)
+  seedIfPresent(qc, ['settings', 'setup'], data.setup, now, startedAt)
+  seedIfPresent(qc, ['settings', 'shortcuts'], data.shortcuts, now, startedAt)
+  seedIfPresent(qc, ['settings', 'announcements'], data.announcements, now, startedAt)
+  seedIfPresent(qc, ['inbox', 'unread'], data.unreadCount, now, startedAt)
+  seedIfPresent(qc, ['queue-summary'], data.queueSummary, now, startedAt)
+  seedIfPresent(qc, ['system-status'], data.systemStatus, now, startedAt)
+  seedIfPresent(qc, ['system', 'update'], data.updateStatus, now, startedAt)
+  seedIfPresent(qc, ['progress', 'summary', 'me'], data.progressSummary, now, startedAt)
+  seedIfPresent(qc, ['reader-used'], data.readerUsed, now, startedAt)
+  seedIfPresent(qc, ['rootfolders'], data.rootFolders, now, startedAt)
+  seedIfPresent(qc, SERIES_LOOKUP_KEY, data.seriesLookup, now, startedAt)
   if (data.customRails !== undefined && data.customRails !== null) {
-    qc.setQueryData(['custom-rails', 'all'], data.customRails, { updatedAt: now })
+    seedDirect(qc, ['custom-rails', 'all'], data.customRails, now, startedAt)
   }
   if (data.me.isAdmin) {
-    seedIfPresent(qc, ['health'], data.health, now)
+    seedIfPresent(qc, DUMP_PROGRESS_KEY, data.dumpProgress, now, startedAt)
+    seedIfPresent(qc, ['health'], data.health, now, startedAt)
     if (!data.me.singleUser) {
-      seedIfPresent(qc, ['requests', 'pending-count'], data.pendingRequests, now)
+      seedIfPresent(qc, ['requests', 'pending-count'], data.pendingRequests, now, startedAt)
     }
+  }
+  const ui = data.ui as UiSettings | undefined
+  const meta = data.metadata as MetadataSettings | undefined
+  if (ui && (ui.startPage !== 'discover' || meta !== undefined)) {
+    rememberStartPageTarget(resolveStartPageTarget(ui, isDiscoverAvailable(meta)))
   }
   return true
 }
 
-function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload): void {
+function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: number): void {
   const now = Date.now()
-  seedIfPresent(qc, ['home', 'reading', HOME_RAIL_LIMIT], data.reading, now)
-  seedIfPresent(qc, ['home', 'recently-added', HOME_RAIL_LIMIT], data.recentlyAdded, now)
-  seedIfPresent(qc, ['home', 'from-anime'], data.fromAnime, now)
-  seedIfPresent(qc, ['discover-rails', 0, 'popular'], data.popular, now)
+  seedIfPresent(qc, ['home', 'reading', HOME_RAIL_LIMIT], data.reading, now, startedAt)
+  seedIfPresent(qc, ['home', 'recently-added', HOME_RAIL_LIMIT], data.recentlyAdded, now, startedAt)
+  seedIfPresent(qc, ['home', 'from-anime'], data.fromAnime, now, startedAt)
+  seedIfPresent(qc, ['discover-rails', 0, 'popular'], data.popular, now, startedAt)
   if (data.recommended) {
     const infinite: InfiniteData<RecommendationsResult, { page: number; poolVersion: string | undefined; cursor: number | undefined }> = {
       pages: [data.recommended],
       pageParams: [{ page: 0, poolVersion: undefined, cursor: undefined }],
     }
-    qc.setQueryData(['recommendations', {}], infinite, { updatedAt: now })
+    seedDirect(qc, ['recommendations', {}], infinite, now, startedAt)
   }
-  seedIfPresent(qc, ['progress', 'heatmap', 'me', 42], data.heatmap, now)
-  seedIfPresent(qc, ['discover-following'], data.following, now)
+  seedIfPresent(qc, ['progress', 'heatmap', 'me', 42], data.heatmap, now, startedAt)
+  seedIfPresent(qc, ['discover-following'], data.following, now, startedAt)
   if (data.following?.creators?.length && data.followingFeed !== undefined && data.followingFeed !== null) {
     const req = followingFeedRequest(data.following.creators, 20)
-    if (req) qc.setQueryData(['discover-feed', req], data.followingFeed, { updatedAt: now })
+    if (req) seedDirect(qc, ['discover-feed', req], data.followingFeed, now, startedAt)
   }
-  seedIfPresent(qc, ['shortlist-ids'], data.shortlistIds, now)
+  seedIfPresent(qc, ['shortlist-ids'], data.shortlistIds, now, startedAt)
   qc.setQueryData(['home-bundle'], true, { updatedAt: now })
 }
 
-function applyLibraryBundle(qc: QueryClient, data: LibraryBundlePayload): void {
+function applyLibraryBundle(qc: QueryClient, data: LibraryBundlePayload, startedAt: number): void {
   const now = Date.now()
-  seedIfPresent(qc, ['series'], data.series, now)
-  seedIfPresent(qc, ['library-filters'], data.filters, now)
-  seedIfPresent(qc, ['tags'], data.tags, now)
-  seedIfPresent(qc, ['settings', 'ratings'], data.ratings, now)
-  seedIfPresent(qc, ['sources'], data.sources, now)
-  seedIfPresent(qc, ['upgrade-profiles'], data.upgradeProfiles, now)
+  seedIfPresent(qc, ['series'], data.series, now, startedAt)
+  seedIfPresent(qc, ['library-filters'], data.filters, now, startedAt)
+  seedIfPresent(qc, ['tags'], data.tags, now, startedAt)
+  seedIfPresent(qc, ['settings', 'ratings'], data.ratings, now, startedAt)
+  seedIfPresent(qc, ['sources'], data.sources, now, startedAt)
+  seedIfPresent(qc, ['upgrade-profiles'], data.upgradeProfiles, now, startedAt)
   qc.setQueryData(['library-bundle'], true, { updatedAt: now })
 }
 
-function applyDiscoverBrowse(qc: QueryClient, data: DiscoverBrowsePayload, refreshNonce: number): void {
+function applyDiscoverBrowse(qc: QueryClient, data: DiscoverBrowsePayload, refreshNonce: number, startedAt: number): void {
   const now = Date.now()
-  if (data.recent !== undefined) qc.setQueryData(['discover-recent-activity', refreshNonce], data.recent, { updatedAt: now })
-  if (data.sideInterests !== undefined && data.sideInterests !== null) {
-    qc.setQueryData(['discover-side-interests', refreshNonce], data.sideInterests, { updatedAt: now })
+  if (data.recentIncluded && data.recent !== undefined) {
+    seedDirect(qc, ['discover-recent-activity', refreshNonce], data.recent, now, startedAt)
   }
-  if (data.cohort !== undefined) qc.setQueryData(['discover-cohort', {}], data.cohort, { updatedAt: now })
-  seedIfPresent(qc, ['discover-rails', refreshNonce], data.rails, now)
-  seedIfPresent(qc, ['discover-genres', refreshNonce], data.genres, now)
-  seedIfPresent(qc, ['discover-following'], data.following, now)
+  if (data.sideInterests !== undefined && data.sideInterests !== null) {
+    seedDirect(qc, ['discover-side-interests', refreshNonce], data.sideInterests, now, startedAt)
+  }
+  if (data.cohortIncluded && data.cohort !== undefined) {
+    seedDirect(qc, ['discover-cohort', {}], data.cohort, now, startedAt)
+  }
+  seedIfPresent(qc, ['discover-rails', refreshNonce], data.rails, now, startedAt)
+  seedIfPresent(qc, ['discover-genres', refreshNonce], data.genres, now, startedAt)
+  seedIfPresent(qc, ['discover-following'], data.following, now, startedAt)
   if (data.following?.creators?.length && data.followingFeed !== undefined && data.followingFeed !== null) {
     const req = followingFeedRequest(data.following.creators, 40)
-    if (req) qc.setQueryData(['discover-feed', req], data.followingFeed, { updatedAt: now })
+    if (req) seedDirect(qc, ['discover-feed', req], data.followingFeed, now, startedAt)
   }
-  seedIfPresent(qc, ['shortlist-ids'], data.shortlistIds, now)
+  seedIfPresent(qc, ['shortlist-ids'], data.shortlistIds, now, startedAt)
   if (data.leadProviderId && data.leadDetail) {
-    qc.setQueryData(['recommendation-detail', data.leadProviderId], data.leadDetail, { updatedAt: now })
+    seedDirect(qc, ['recommendation-detail', data.leadProviderId], data.leadDetail, now, startedAt)
   }
   qc.setQueryData(['discover-browse-bundle', refreshNonce], true, { updatedAt: now })
 }
 
-function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayload): void {
+function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayload, startedAt: number): void {
   const now = Date.now()
   if (!data.series) return
-  qc.setQueryData(['series', seriesId], data.series, { updatedAt: now })
-  qc.setQueryData(['reader-continue', seriesId], data.continueAt ?? null, { updatedAt: now })
-  if (data.readingStats !== undefined) qc.setQueryData(['series', seriesId, 'reading-stats'], data.readingStats, { updatedAt: now })
-  seedIfPresent(qc, ['series-files', seriesId, 'summary'], data.filesSummary, now)
-  seedIfPresent(qc, ['queue', 'series', seriesId], data.queue, now)
-  seedIfPresent(qc, ['queue-pause'], data.queuePause, now)
-  seedIfPresent(qc, ['sources'], data.sources, now)
-  seedIfPresent(qc, ['upgrade-profiles'], data.upgradeProfiles, now)
-  seedIfPresent(qc, ['settings', 'ratings'], data.ratings, now)
-  seedIfPresent(qc, ['tags'], data.tags, now)
-  seedIfPresent(qc, ['series-scrobble', seriesId], data.scrobble, now)
-  seedIfPresent(qc, ['series', seriesId, 'outlook'], data.outlook, now)
-  if (data.scanStatus !== undefined) qc.setQueryData(['upgrade-scan-status', seriesId], data.scanStatus, { updatedAt: now })
-  seedIfPresent(qc, ['shortlist-ids'], data.shortlistIds, now)
-  seedIfPresent(qc, ['sourcemappings', seriesId], data.sourceMappings, now)
-  seedIfPresent(qc, ['sourcenearmisses', seriesId], data.nearMisses, now)
-  seedIfPresent(qc, ['source-order', seriesId], data.sourceQuality, now)
-  seedIfPresent(qc, ['settings', 'sources', 'priority'], data.sourcePriority, now)
+  seedDirect(qc, ['series', seriesId], data.series, now, startedAt)
+  seedDirect(qc, ['reader-continue', seriesId], data.continueAt ?? null, now, startedAt)
+  if (data.readingStats !== undefined) seedDirect(qc, ['series', seriesId, 'reading-stats'], data.readingStats, now, startedAt)
+  seedIfPresent(qc, ['series-files', seriesId, 'summary'], data.filesSummary, now, startedAt)
+  seedIfPresent(qc, ['queue', 'series', seriesId], data.queue, now, startedAt)
+  seedIfPresent(qc, ['queue-pause'], data.queuePause, now, startedAt)
+  seedIfPresent(qc, ['sources'], data.sources, now, startedAt)
+  seedIfPresent(qc, ['upgrade-profiles'], data.upgradeProfiles, now, startedAt)
+  seedIfPresent(qc, ['settings', 'ratings'], data.ratings, now, startedAt)
+  seedIfPresent(qc, ['tags'], data.tags, now, startedAt)
+  seedIfPresent(qc, ['series-scrobble', seriesId], data.scrobble, now, startedAt)
+  seedIfPresent(qc, ['series', seriesId, 'outlook'], data.outlook, now, startedAt)
+  if (data.scanStatus !== undefined) seedDirect(qc, ['upgrade-scan-status', seriesId], data.scanStatus, now, startedAt)
+  seedIfPresent(qc, ['shortlist-ids'], data.shortlistIds, now, startedAt)
+  seedIfPresent(qc, ['sourcemappings', seriesId], data.sourceMappings, now, startedAt)
+  seedIfPresent(qc, ['sourcenearmisses', seriesId], data.nearMisses, now, startedAt)
+  seedIfPresent(qc, ['source-order', seriesId], data.sourceQuality, now, startedAt)
+  seedIfPresent(qc, ['settings', 'sources', 'priority'], data.sourcePriority, now, startedAt)
   if (data.conversionHistory !== undefined && data.conversionHistory !== null) {
-    qc.setQueryData(['page-conversion', 'series', seriesId], data.conversionHistory, { updatedAt: now })
+    seedDirect(qc, ['page-conversion', 'series', seriesId], data.conversionHistory, now, startedAt)
   }
-  if (data.animeResume !== undefined) qc.setQueryData(['anime-resume', 'series', seriesId], data.animeResume, { updatedAt: now })
+  if (data.animeResume !== undefined) seedDirect(qc, ['anime-resume', 'series', seriesId], data.animeResume, now, startedAt)
   if (data.series.mangaBakaId != null && data.providerDetail) {
-    qc.setQueryData(['recommendation-detail', String(data.series.mangaBakaId)], data.providerDetail, { updatedAt: now })
+    seedDirect(qc, ['recommendation-detail', String(data.series.mangaBakaId)], data.providerDetail, now, startedAt)
   }
-  seedIfPresent(qc, ['series-related', seriesId], data.related, now)
-  seedIfPresent(qc, ['series-similar', seriesId], data.similar, now)
-  seedIfPresent(qc, ['series-chapter-summary', seriesId], data.chapterSummary, now)
+  seedIfPresent(qc, ['series-related', seriesId], data.related, now, startedAt)
+  seedIfPresent(qc, ['series-similar', seriesId], data.similar, now, startedAt)
+  seedIfPresent(qc, ['chapters', seriesId, 'summary'], data.chapterSummary, now, startedAt)
   qc.setQueryData(['series-page-bundle', seriesId], true, { updatedAt: now })
 }
 
@@ -260,24 +300,33 @@ let inflightLibrary: Promise<void> | null = null
 /**
  * Consumes preloaded boot requests started by `theme-init.js` (before main JS finished loading)
  * and hydrates the React Query cache so the first render skips the serial boot waterfall.
+ * Bounded so a slow server or proxy never leaves the app on a blank screen before React mounts.
  */
 export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   const session = currentSession()
+  const startedAt = Date.now()
   const bootPromise = takePreload('bootstrap')
   const homePromise = takePreload('home')
   const libraryPromise = takePreload('library')
   const discoverPromise = takePreload('discover')
   const seriesPreload = takePreload('series')
 
+  let bootSettled = false
+  let bootTask: Promise<void> | null = null
   if (bootPromise) {
     // Consume the preloaded /initialize.json in parallel so the first post-boot api() call does not wait on it.
     void getInitialize().catch(() => {})
-    try {
-      const data = await readJsonOk<BootstrapPayload>(await bootPromise)
-      if (data && session === currentSession()) applyBootstrap(qc, data)
-    } catch {
-      // Fall back to individual queries on offline or auth error.
-    }
+    bootTask = bootPromise
+      .then((res) => readJsonOk<BootstrapPayload>(res))
+      .then((data) => {
+        if (data && session === currentSession()) applyBootstrap(qc, data, startedAt)
+      })
+      .catch(() => {
+        // Fall back to individual queries on offline or auth error.
+      })
+      .finally(() => {
+        bootSettled = true
+      })
   }
 
   // Route bundles run in parallel and seed the cache as soon as they land.
@@ -287,7 +336,7 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
     const task = homePromise
       .then((res) => readJsonOk<HomeBundlePayload>(res))
       .then((data) => {
-        if (data && session === currentSession()) applyHomeBundle(qc, data)
+        if (data && session === currentSession()) applyHomeBundle(qc, data, startedAt)
       })
       .catch(() => {})
       .finally(() => {
@@ -300,7 +349,7 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
     const task = libraryPromise
       .then((res) => readJsonOk<LibraryBundlePayload>(res))
       .then((data) => {
-        if (data && session === currentSession()) applyLibraryBundle(qc, data)
+        if (data && session === currentSession()) applyLibraryBundle(qc, data, startedAt)
       })
       .catch(() => {})
       .finally(() => {
@@ -313,7 +362,7 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
     const task = discoverPromise
       .then((res) => readJsonOk<DiscoverBrowsePayload>(res))
       .then((data) => {
-        if (data && session === currentSession()) applyDiscoverBrowse(qc, data, 0)
+        if (data && session === currentSession()) applyDiscoverBrowse(qc, data, 0, startedAt)
       })
       .catch(() => {})
       .finally(() => {
@@ -327,7 +376,7 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
     const task = promise
       .then((res) => readJsonOk<SeriesPagePayload>(res))
       .then((data) => {
-        if (data && session === currentSession()) applySeriesPage(qc, id, data)
+        if (data && session === currentSession()) applySeriesPage(qc, id, data, startedAt)
       })
       .catch(() => {})
       .finally(() => {
@@ -337,7 +386,10 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
     routeTasks.push(task)
   }
 
-  if (routeTasks.length > 0) {
+  if (bootTask) {
+    await Promise.race([bootTask, new Promise<void>((r) => setTimeout(r, 250))])
+  }
+  if (bootSettled && routeTasks.length > 0) {
     // Wait briefly so a fast local/LAN response lands before first render without stalling on slow networks.
     await Promise.race([Promise.all(routeTasks), new Promise<void>((r) => setTimeout(r, 80))])
   }
@@ -347,9 +399,10 @@ function loadSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
   const active = inflightSeries.get(seriesId)
   if (active) return active
   const session = currentSession()
+  const startedAt = Date.now()
   const task = api<SeriesPagePayload>(`/series/${seriesId}/page`)
     .then((data) => {
-      if (data && session === currentSession()) applySeriesPage(qc, seriesId, data)
+      if (data && session === currentSession()) applySeriesPage(qc, seriesId, data, startedAt)
     })
     .finally(() => {
       if (inflightSeries.get(seriesId) === task) inflightSeries.delete(seriesId)
@@ -361,11 +414,12 @@ function loadSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
 function loadDiscoverBrowse(qc: QueryClient, refreshNonce: number): Promise<void> {
   if (refreshNonce === 0 && inflightDiscover) return inflightDiscover
   const session = currentSession()
+  const startedAt = Date.now()
   const task = api<DiscoverBrowsePayload>(
     `/recommendations/discover/browse${refreshNonce > 0 ? '?refresh=true' : ''}`,
   )
     .then((data) => {
-      if (data && session === currentSession()) applyDiscoverBrowse(qc, data, refreshNonce)
+      if (data && session === currentSession()) applyDiscoverBrowse(qc, data, refreshNonce, startedAt)
     })
     .finally(() => {
       if (inflightDiscover === task) inflightDiscover = null
@@ -377,9 +431,10 @@ function loadDiscoverBrowse(qc: QueryClient, refreshNonce: number): Promise<void
 function loadHomeBundle(qc: QueryClient): Promise<void> {
   if (inflightHome) return inflightHome
   const session = currentSession()
+  const startedAt = Date.now()
   const task = api<HomeBundlePayload>('/home/bundle')
     .then((data) => {
-      if (data && session === currentSession()) applyHomeBundle(qc, data)
+      if (data && session === currentSession()) applyHomeBundle(qc, data, startedAt)
     })
     .finally(() => {
       if (inflightHome === task) inflightHome = null
@@ -391,9 +446,10 @@ function loadHomeBundle(qc: QueryClient): Promise<void> {
 function loadLibraryBundle(qc: QueryClient): Promise<void> {
   if (inflightLibrary) return inflightLibrary
   const session = currentSession()
+  const startedAt = Date.now()
   const task = api<LibraryBundlePayload>('/library/bundle')
     .then((data) => {
-      if (data && session === currentSession()) applyLibraryBundle(qc, data)
+      if (data && session === currentSession()) applyLibraryBundle(qc, data, startedAt)
     })
     .finally(() => {
       if (inflightLibrary === task) inflightLibrary = null
@@ -456,12 +512,15 @@ export function useSeriesPageBundle(seriesId: number): boolean {
   return valid && query.isPending
 }
 
-export function useSeriesChapterSummary(seriesId: number) {
-  return useQuery<SeriesChapterSummary | null>({
-    queryKey: ['series-chapter-summary', seriesId],
-    queryFn: () => null,
-    enabled: false,
-    staleTime: Infinity,
+export function useSeriesChapterSummary(seriesId: number, enabled = true) {
+  const valid = Number.isFinite(seriesId) && seriesId > 0
+  return useQuery<SeriesChapterSummary>({
+    queryKey: ['chapters', seriesId, 'summary'],
+    queryFn: () => api<SeriesChapterSummary>(`/series/${seriesId}/chapter-summary`),
+    enabled: valid && enabled,
+    staleTime: 30_000,
+    retry: false,
+    meta: { silent: true },
   })
 }
 

@@ -108,7 +108,7 @@ public class SeriesPageController(
                 var upgradeProfiles = await ScopedBundleRunner.RunInlineAsync<UpgradeProfilesController>(ctx, (c, _) => c.List(ct));
                 var sCtrl = ScopedBundleRunner.CreateInline<SettingsController>(ctx);
                 var ratings = ScopedBundleRunner.UnwrapResult(await sCtrl.GetRatings(ct));
-                var sourcePriority = canManageSources
+                var sourcePriority = isAdmin
                     ? ScopedBundleRunner.UnwrapResult(await sCtrl.GetSourcePriority(ct))
                     : null;
                 var tags = await ScopedBundleRunner.RunInlineAsync<TagsController>(ctx, (c, _) => c.List(ct));
@@ -137,12 +137,7 @@ public class SeriesPageController(
             : Task.FromResult<(object? sourceMappings, object? nearMisses, object? sourceQuality)>((null, null, null));
 
         var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Continue(id, ct));
-        int? nextChapterId = null;
-        if (continueAt is not null)
-        {
-            var prop = continueAt.GetType().GetProperty("chapterId");
-            if (prop?.GetValue(continueAt) is int cid) nextChapterId = cid;
-        }
+        int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
 
         var chapterSummary = await BuildChapterSummaryAsync(db, id, nextChapterId, ct);
         var readingStats = ScopedBundleRunner.UnwrapResult(await seriesCtrl.ReadingStats(
@@ -193,6 +188,22 @@ public class SeriesPageController(
             similar = similarTask.Result,
             chapterSummary,
         });
+    }
+
+    [HttpGet("{id:int}/chapter-summary")]
+    public async Task<IActionResult> GetChapterSummary(
+        int id,
+        [FromServices] MakiDbContext db,
+        CancellationToken ct)
+    {
+        if (!await db.Series.AsNoTracking().AnyAsync(s => s.Id == id, ct))
+        {
+            return NotFound();
+        }
+
+        var continueAt = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Continue(id, ct));
+        int? nextChapterId = continueAt is ContinuePointDto point ? point.ChapterId : null;
+        return Ok(await BuildChapterSummaryAsync(db, id, nextChapterId, ct));
     }
 
     private static async Task<ChapterSummaryDto> BuildChapterSummaryAsync(

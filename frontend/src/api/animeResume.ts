@@ -90,6 +90,7 @@ export function useApplyAnimeResume(seriesId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['home'] })

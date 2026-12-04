@@ -97,8 +97,8 @@ export function SeriesHero({
     const author = series.authorStory ?? series.authorArt
     const rating = shownRating(series)
     const soFar = isProvisional(series)
-    const { data: chapterSummary } = useSeriesChapterSummary(series.id)
-    const { data: chapters } = useChapters(series.id, !bundlePending && !chapterSummary)
+    const { data: chapterSummary, isPending: summaryPending } = useSeriesChapterSummary(series.id, !bundlePending)
+    const { data: chapters } = useChapters(series.id, !bundlePending && !summaryPending && !chapterSummary)
     // Wherever you came from, not a fixed destination: reached from Discover with a panel full of
     // filters, this walks back to that panel with the filters still on it. The library is only the
     // fallback for a series opened cold, from a bookmark or a fresh tab.

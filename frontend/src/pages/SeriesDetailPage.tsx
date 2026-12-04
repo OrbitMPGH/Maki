@@ -536,15 +536,15 @@ function SeriesDetailBody() {
     })
     return () => cancelAnimationFrame(id)
   }, [seriesId])
-  const { data: chapterSummary } = useSeriesChapterSummary(seriesId)
+  const chaptersTabOpen = tab === 'chapters'
+  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId, chaptersTabOpen)
+  const { data: chapterSummary } = useSeriesChapterSummary(seriesId, bundleReady && !chapters)
   const { data: series, isLoading: seriesQueryLoading, error: seriesError } = useSeriesDetail(seriesId, bundleReady)
   const isLoading = (seriesQueryLoading || pageBundlePending) && !series
   // So that a series reached from another one (Similar, Related) offers a back link that names it
   // rather than the generic "Series".
   usePageLabel(series?.title)
   useDocumentTitle(series?.displayTitle)
-  const chaptersTabOpen = tab === 'chapters'
-  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId, chaptersTabOpen)
 
   /**
    * Series.Tags is a flat list of names: the weight, description and spoiler flag live only on

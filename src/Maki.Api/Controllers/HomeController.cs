@@ -489,7 +489,6 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         [FromServices] IRequestLocale requestLocale,
         [FromServices] IUserSettings userSettings,
         [FromServices] MangaBakaLocalStore mangaBakaStore,
-        [FromServices] IMemoryCache cache,
         CancellationToken ct)
     {
         var locale = requestLocale.Locale;
@@ -529,29 +528,6 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         }
 
         var followingJson = await userSettings.GetAsync(SettingKeys.DiscoverFollowing, ct);
-        var hiddenJson = await userSettings.GetAsync(SettingKeys.DiscoverHidden, ct);
-        var seriesCount = await db.Series.CountAsync(ct);
-        var maxSeriesAdded = await db.Series.MaxAsync(s => (DateTime?)s.Added, ct);
-        var maxArchived = await db.Series.MaxAsync(s => s.ArchivedAt, ct);
-        var maxFileAdded = await db.ChapterFiles.MaxAsync(f => (DateTime?)f.DateAdded, ct);
-        var maxProgress = await db.ChapterProgress.OwnedByScopeUser(db).MaxAsync(p => (DateTime?)p.UpdatedAt, ct);
-        var stateCount = await db.UserSeriesStates.CountAsync(ct);
-        var feedbackCount = await db.RecommendationFeedback.CountAsync(f => f.UserId == currentUser.UserId, ct);
-        var maxFeedback = await db.RecommendationFeedback.Where(f => f.UserId == currentUser.UserId).MaxAsync(f => (DateTime?)f.UpdatedAtUtc, ct);
-        var shortlistCount = await db.ShortlistEntries.CountAsync(s => s.UserId == currentUser.UserId, ct);
-        var maxShortlist = await db.ShortlistEntries.Where(s => s.UserId == currentUser.UserId).MaxAsync(s => (DateTime?)s.UpdatedAtUtc, ct);
-
-        var cacheKey =
-            $"home-bundle:v1:{currentUser.UserId}:{currentUser.MaxContentRating}:{locale}:" +
-            $"{layoutJson?.GetHashCode()}:{followingJson?.GetHashCode()}:{hiddenJson?.GetHashCode()}:" +
-            $"{seriesCount}:{maxSeriesAdded?.Ticks}:{maxArchived?.Ticks}:{maxFileAdded?.Ticks}:" +
-            $"{maxProgress?.Ticks}:{stateCount}:{feedbackCount}:{maxFeedback?.Ticks}:{shortlistCount}:{maxShortlist?.Ticks}";
-
-        if (cache.TryGetValue(cacheKey, out object? cached) && cached is not null)
-        {
-            return Ok(cached);
-        }
-
         var sections = layout.Sections ?? [];
         bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
         var continueSection = sections.FirstOrDefault(s => s.Key == HomeSections.ContinueReading);
@@ -607,7 +583,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
 
         await Task.WhenAll(recentTask, fromAnimeTask, popularTask, recommendedTask, followingFeedTask);
 
-        var payload = new
+        return Ok(new
         {
             reading,
             recentlyAdded = recentTask.Result,
@@ -618,15 +594,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             following = followingSpec,
             followingFeed = followingFeedTask.Result,
             shortlistIds,
-        };
-
-        cache.Set(cacheKey, payload, new MemoryCacheEntryOptions
-        {
-            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2),
-            SlidingExpiration = TimeSpan.FromMinutes(1),
         });
-
-        return Ok(payload);
     }
 
     /// <summary>Labels for a set of chapter ids, in one query.</summary>

@@ -24,13 +24,16 @@ type RailMeasureEntry = {
   lastRightPx: number
 }
 
-// Coalesce all Rail geometry reads before any CSS custom-property writes right after paint,
-// preventing N rails on Home/Discover from blocking FCP or cascading N style recalculations.
+// Coalesce all Rail geometry reads before any CSS custom-property writes. Initial post-mount
+// measurements defer via afterPaint so they never block FCP; interactive scroll/resize updates
+// flush on the next animation frame so edge fades stay responsive.
 const pendingRails = new Map<HTMLDivElement, RailMeasureEntry>()
 let cancelBatch: (() => void) | null = null
+let batchUrgent = false
 
 function flushRailBatch() {
   cancelBatch = null
+  batchUrgent = false
   const entries = [...pendingRails.values()]
   pendingRails.clear()
 
@@ -74,10 +77,20 @@ function flushRailBatch() {
   }
 }
 
-function enqueueRailMeasure(entry: RailMeasureEntry) {
+function enqueueRailMeasure(entry: RailMeasureEntry, urgent: boolean) {
   pendingRails.set(entry.rail, entry)
+  if (urgent && !batchUrgent && cancelBatch) {
+    cancelBatch()
+    cancelBatch = null
+  }
   if (!cancelBatch) {
-    cancelBatch = afterPaint(flushRailBatch)
+    batchUrgent = urgent
+    if (urgent) {
+      const id = requestAnimationFrame(flushRailBatch)
+      cancelBatch = () => cancelAnimationFrame(id)
+    } else {
+      cancelBatch = afterPaint(flushRailBatch)
+    }
   }
 }
 
@@ -123,7 +136,7 @@ export function Rail({
     .map((child) => (isValidElement(child) ? child.key : ''))
     .join('|')
 
-  const schedule = useCallback(() => {
+  const scheduleWith = useCallback((urgent: boolean) => {
     const rail = ref.current
     if (!rail) return
     if (!entryRef.current || entryRef.current.rail !== rail) {
@@ -134,8 +147,11 @@ export function Rail({
         apply: (left, right) => setReach((prev) => (prev.left === left && prev.right === right ? prev : { left, right })),
       }
     }
-    enqueueRailMeasure(entryRef.current)
+    enqueueRailMeasure(entryRef.current, urgent)
   }, [])
+
+  const scheduleDeferred = useCallback(() => scheduleWith(false), [scheduleWith])
+  const scheduleImmediate = useCallback(() => scheduleWith(true), [scheduleWith])
 
   // The header can mount after the rail, and a rail can be replaced under a stale slot, so the
   // lookup repeats whenever the children change or the stored slot has left the document.
@@ -147,31 +163,31 @@ export function Rail({
   }, [childKeys, slot?.isConnected])
 
   // Offscreen rails are content-visibility: auto, so their scrollWidth is only real once they have
-  // been laid out. Batch measurements through the shared read-then-write rAF queue so multiple
-  // rails never interleave reads and writes.
+  // been laid out. Batch measurements through the shared read-then-write queue so multiple rails
+  // never interleave reads and writes.
   useEffect(() => {
-    schedule()
+    scheduleDeferred()
     const rail = ref.current
     if (!rail) return
-    rail.addEventListener('scroll', schedule, { passive: true })
-    rail.addEventListener('load', schedule, { capture: true, passive: true })
-    rail.addEventListener('contentvisibilityautostatechange', schedule)
-    window.addEventListener('resize', schedule)
-    const resize = new ResizeObserver(schedule)
+    rail.addEventListener('scroll', scheduleImmediate, { passive: true })
+    rail.addEventListener('load', scheduleDeferred, { capture: true, passive: true })
+    rail.addEventListener('contentvisibilityautostatechange', scheduleImmediate)
+    window.addEventListener('resize', scheduleImmediate)
+    const resize = new ResizeObserver(scheduleDeferred)
     resize.observe(rail)
     if (rail.firstElementChild) resize.observe(rail.firstElementChild)
-    const visible = new IntersectionObserver(schedule)
+    const visible = new IntersectionObserver(scheduleDeferred)
     visible.observe(rail)
     return () => {
       pendingRails.delete(rail)
-      rail.removeEventListener('scroll', schedule)
-      rail.removeEventListener('load', schedule, { capture: true })
-      rail.removeEventListener('contentvisibilityautostatechange', schedule)
-      window.removeEventListener('resize', schedule)
+      rail.removeEventListener('scroll', scheduleImmediate)
+      rail.removeEventListener('load', scheduleDeferred, { capture: true })
+      rail.removeEventListener('contentvisibilityautostatechange', scheduleImmediate)
+      window.removeEventListener('resize', scheduleImmediate)
       resize.disconnect()
       visible.disconnect()
     }
-  }, [schedule, childKeys])
+  }, [scheduleDeferred, scheduleImmediate, childKeys])
 
   useEffect(() => {
     const rail = ref.current

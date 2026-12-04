@@ -91,39 +91,44 @@ class ConnectionStopped extends Error {}
 function ensureConnection(): Promise<HubConnection> {
   // Cache the promise, not the connection: concurrent callers during startup
   // must not each build their own connection.
-  connectionPromise ??= (async () => {
+  if (!connectionPromise) {
     const mine = generation
-    // Let initial page data finish before opening the SignalR chunk and WebSocket handshake.
-    await new Promise<void>((resolve) => {
-      const cancel = whenIdle(resolve)
-      window.setTimeout(() => {
-        cancel()
-        resolve()
-      }, 250)
-    })
-    if (mine !== generation) throw new ConnectionStopped()
-    for (let attempt = 0; ; attempt++) {
-      const conn = await build()
-      try {
-        await conn.start()
-        if (mine !== generation) {
-          void conn.stop()
-          throw new ConnectionStopped()
+    const pending = (async () => {
+      // Let initial page data finish before opening the SignalR chunk and WebSocket handshake.
+      await new Promise<void>((resolve) => {
+        const cancel = whenIdle(resolve)
+        window.setTimeout(() => {
+          cancel()
+          resolve()
+        }, 250)
+      })
+      if (mine !== generation) throw new ConnectionStopped()
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const conn = await build()
+          await conn.start()
+          if (mine !== generation) {
+            void conn.stop()
+            throw new ConnectionStopped()
+          }
+          connection = conn
+          setConnected(true)
+          return conn
+        } catch (err) {
+          if (err instanceof ConnectionStopped) throw err
+          if (mine !== generation) throw new ConnectionStopped()
+          // A rejected start or transient chunk load hiccup must not wedge connectionPromise forever.
+          checkSession()
+          await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)))
+          if (mine !== generation) throw new ConnectionStopped()
         }
-        connection = conn
-        setConnected(true)
-        return conn
-      } catch (err) {
-        if (err instanceof ConnectionStopped) throw err
-        if (mine !== generation) throw new ConnectionStopped()
-        // A rejected start used to be cached in connectionPromise for good, so a hiccup at page
-        // load (API still starting, proxy not ready) meant no live updates until a reload.
-        checkSession()
-        await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)))
-        if (mine !== generation) throw new ConnectionStopped()
       }
-    }
-  })()
+    })()
+    pending.catch(() => {
+      if (connectionPromise === pending) connectionPromise = null
+    })
+    connectionPromise = pending
+  }
   return connectionPromise
 }
 
@@ -331,17 +336,9 @@ export function useLiveEvents() {
     const unsubscribe = subscribe((conn) => {
       liveConn = conn
       // These stop polling once the socket is up, so whatever changed between their first fetch and
-      // the handlers below being registered would otherwise stay missed. Skip the immediate refetch
-      // when bootstrap/page bundle populated them moments ago.
-      const now = Date.now()
-      const summaryState = queryClient.getQueryState(['queue-summary'])
-      if (!summaryState || now - summaryState.dataUpdatedAt > 5_000) {
-        void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      }
-      const pauseState = queryClient.getQueryState(['queue-pause'])
-      if (!pauseState || now - pauseState.dataUpdatedAt > 5_000) {
-        void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
-      }
+      // the handlers below being registered would otherwise stay missed.
+      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+      void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
       listen(conn, 'queueUpdated', (item: QueueItemDto) => {
         const isDone = item.status === 'Completed' || item.status === 'Cancelled'
         // Only the paged lists ['queue', page, pageSize] and the per-series ['queue', 'series', id]
@@ -481,6 +478,7 @@ export function useLiveEvents() {
       listen(conn, 'readProgressChanged', ({ seriesId }: { seriesId: number }) => {
         void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
         void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
         void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()

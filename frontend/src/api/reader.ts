@@ -623,6 +623,7 @@ export function useSetChaptersState(seriesId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['home'] })
@@ -642,6 +643,7 @@ export function useSetChapterRead(seriesId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       // Both Home rails are derived from ChapterProgress, and marking unread can move a series

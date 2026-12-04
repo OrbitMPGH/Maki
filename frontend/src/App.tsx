@@ -59,6 +59,7 @@ import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
+import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { useShortcut } from './lib/shortcuts'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
@@ -783,16 +784,8 @@ function StartPageRedirect({
     return <DelayedLoader />
   }
 
-  // Home is the last resort only while it exists; with it off, the library is.
-  const homeEnabled = ui?.homeLayout.enabled ?? true
-  const target =
-    ui?.startPage === 'discover' && discoverAvailable
-      ? '/discover'
-      : ui?.startPage === 'library'
-        ? '/library'
-        : homeEnabled
-          ? '/home'
-          : '/library'
+  const target = resolveStartPageTarget(ui, discoverAvailable)
+  rememberStartPageTarget(target)
 
   return <Navigate to={target} replace />
 }

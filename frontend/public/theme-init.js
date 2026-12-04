@@ -113,12 +113,23 @@
     }
 
     var path = window.location.pathname || '/'
-    var seriesMatch = /^\/series\/(\d+)\/?$/.exec(path)
+    var effectivePath = path
+    var signedOut = false
+    try {
+      signedOut = localStorage.getItem('maki-signed-in') === '0'
+      if (path === '/') {
+        var savedStart = localStorage.getItem('maki-start-route')
+        if (savedStart === '/home' || savedStart === '/library' || savedStart === '/discover') {
+          effectivePath = savedStart
+        }
+      }
+    } catch {}
+    var seriesMatch = /^\/series\/(\d+)\/?$/.exec(effectivePath)
     var routeMeta = document.querySelector('meta[name="maki-routes"]')
     if (routeMeta) {
       var routes = JSON.parse(routeMeta.getAttribute('content') || '{}')
       var routeHrefs =
-        path === '/discover' || path.indexOf('/discover/') === 0
+        effectivePath === '/discover' || effectivePath.indexOf('/discover/') === 0
           ? routes.discover
           : seriesMatch
             ? routes.series
@@ -153,13 +164,18 @@
         discover: null,
         series: null,
       }
-      if (!isAuthRoute) {
+      if (!isAuthRoute && !signedOut) {
         preload.bootstrap = fetch('/api/v1/bootstrap', { credentials: 'same-origin', headers: bootHeaders })
-        if (path === '/' || path === '/home' || path === '/home/') {
+        if (effectivePath === '/' || effectivePath === '/home' || effectivePath === '/home/') {
           preload.home = fetch('/api/v1/home/bundle', { credentials: 'same-origin', headers: headers })
-        } else if (path === '/library' || path === '/library/' || path === '/library/archived' || path === '/library/archived/') {
+        } else if (
+          effectivePath === '/library' ||
+          effectivePath === '/library/' ||
+          effectivePath === '/library/archived' ||
+          effectivePath === '/library/archived/'
+        ) {
           preload.library = fetch('/api/v1/library/bundle', { credentials: 'same-origin', headers: headers })
-        } else if (path === '/discover' || path === '/discover/') {
+        } else if (effectivePath === '/discover' || effectivePath === '/discover/') {
           preload.discover = fetch('/api/v1/recommendations/discover/browse', { credentials: 'same-origin', headers: headers })
         } else if (seriesMatch) {
           preload.series = {

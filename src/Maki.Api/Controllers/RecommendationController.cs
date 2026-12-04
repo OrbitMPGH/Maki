@@ -254,8 +254,6 @@ public class RecommendationController(
     public async Task<IActionResult> DiscoverBrowse(
         [FromServices] IServiceScopeFactory scopeFactory,
         [FromServices] IRequestLocale requestLocale,
-        [FromServices] MakiDbContext db,
-        [FromServices] IMemoryCache cache,
         [FromQuery] bool refresh = false,
         CancellationToken ct = default)
     {
@@ -267,32 +265,6 @@ public class RecommendationController(
         var locale = requestLocale.Locale;
         var layoutJson = await userSettings.GetAsync(SettingKeys.UiDiscoverSections, ct);
         var followingJson = await userSettings.GetAsync(SettingKeys.DiscoverFollowing, ct);
-        var hiddenJson = await userSettings.GetAsync(SettingKeys.DiscoverHidden, ct);
-
-        // Compute a lightweight fingerprint of user-scoped tables so repeat Discover visits hit
-        // memory in ~2ms while any library, progress, feedback, shortlist, or preference edit
-        // invalidates immediately.
-        var seriesCount = await db.Series.CountAsync(ct);
-        var maxSeriesAdded = await db.Series.MaxAsync(s => (DateTime?)s.Added, ct);
-        var maxArchived = await db.Series.MaxAsync(s => s.ArchivedAt, ct);
-        var maxProgress = await db.ChapterProgress.OwnedByScopeUser(db).MaxAsync(p => (DateTime?)p.UpdatedAt, ct);
-        var feedbackCount = await db.RecommendationFeedback.CountAsync(f => f.UserId == currentUser.UserId, ct);
-        var maxFeedback = await db.RecommendationFeedback.Where(f => f.UserId == currentUser.UserId).MaxAsync(f => (DateTime?)f.UpdatedAtUtc, ct);
-        var shortlistCount = await db.ShortlistEntries.CountAsync(s => s.UserId == currentUser.UserId, ct);
-        var maxShortlist = await db.ShortlistEntries.Where(s => s.UserId == currentUser.UserId).MaxAsync(s => (DateTime?)s.UpdatedAtUtc, ct);
-        var stateCount = await db.UserSeriesStates.CountAsync(ct);
-
-        var cacheKey =
-            $"discover-browse:v1:{currentUser.UserId}:{currentUser.MaxContentRating}:{locale}:" +
-            $"{layoutJson?.GetHashCode()}:{followingJson?.GetHashCode()}:{hiddenJson?.GetHashCode()}:" +
-            $"{seriesCount}:{maxSeriesAdded?.Ticks}:{maxArchived?.Ticks}:{maxProgress?.Ticks}:" +
-            $"{feedbackCount}:{maxFeedback?.Ticks}:{shortlistCount}:{maxShortlist?.Ticks}:{stateCount}";
-
-        if (!refresh && cache.TryGetValue(cacheKey, out object? cached) && cached is not null)
-        {
-            return Ok(cached);
-        }
-
         var layout = DiscoverLayoutSpec.Parse(layoutJson, []);
         var sections = layout.Sections ?? [];
         bool On(string key) => sections.FirstOrDefault(s => s.Key == key)?.Enabled ?? false;
@@ -324,7 +296,7 @@ public class RecommendationController(
             : Task.FromResult<object?>(null);
         var genresTask = needGenres
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverGenres(refresh, 6, ct), ct)
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverGenres(refresh, 0, ct), ct)
             : Task.FromResult<object?>(null);
         var followingFeedTask = followingSpec is { IsEmpty: false }
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
@@ -362,10 +334,12 @@ public class RecommendationController(
             }
         }
 
-        var payload = new
+        return Ok(new
         {
+            recentIncluded = needRecent,
             recent = recentTask.Result,
             sideInterests = sideTask.Result,
+            cohortIncluded = needCohort,
             cohort = cohortTask.Result,
             rails = railsTask.Result,
             genres = genresTask.Result,
@@ -374,15 +348,7 @@ public class RecommendationController(
             shortlistIds,
             leadProviderId,
             leadDetail,
-        };
-
-        cache.Set(cacheKey, payload, new MemoryCacheEntryOptions
-        {
-            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
-            SlidingExpiration = TimeSpan.FromMinutes(2),
         });
-
-        return Ok(payload);
     }
 
     /// <summary>

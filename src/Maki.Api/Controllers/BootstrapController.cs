@@ -24,6 +24,7 @@ public class BootstrapController(
     {
         var locale = requestLocale.Locale;
         var isAdmin = currentUser.Has(MakiPermission.Admin);
+        var canAddSeries = currentUser.Has(MakiPermission.AddSeries);
         var sp = HttpContext.RequestServices;
 
         // Health inspects disk/background checks, so run it on a parallel scope while all
@@ -46,7 +47,9 @@ public class BootstrapController(
         var setup = ScopedBundleRunner.UnwrapResult(await settings.GetSetup(ct));
         var shortcuts = ScopedBundleRunner.UnwrapResult(await settings.GetShortcuts(ct));
         var announcements = ScopedBundleRunner.UnwrapResult(await settings.GetAnnouncements(ct));
-        var dumpProgress = ScopedBundleRunner.UnwrapResult(settings.GetMetadataDumpProgress());
+        var dumpProgress = isAdmin
+            ? ScopedBundleRunner.UnwrapResult(settings.GetMetadataDumpProgress())
+            : null;
 
         var unreadCount = await ScopedBundleRunner.RunInlineAsync<InboxController>(HttpContext, (c, _) => c.UnreadCount(ct));
         var queueSummary = await ScopedBundleRunner.RunInlineAsync<QueueController>(HttpContext, (c, _) => c.Summary(ct));
@@ -57,7 +60,9 @@ public class BootstrapController(
 
         var progressSummary = await ScopedBundleRunner.RunInlineAsync<ProgressController>(HttpContext, (c, _) => c.Summary(null, ct));
         var readerUsed = await ScopedBundleRunner.RunInlineAsync<ReaderController>(HttpContext, (c, _) => c.Used(ct));
-        var rootFolders = await ScopedBundleRunner.RunInlineAsync<RootFolderController>(HttpContext, (c, _) => c.List(ct));
+        var rootFolders = canAddSeries
+            ? await ScopedBundleRunner.RunInlineAsync<RootFolderController>(HttpContext, (c, _) => c.List(ct))
+            : null;
         var seriesLookup = await ScopedBundleRunner.RunInlineAsync<SeriesController>(HttpContext, (c, _) => c.Lookup(ct));
         var customRails = await ScopedBundleRunner.RunInlineAsync<CustomRailsController>(HttpContext, (c, _) => c.List(null, ct));
         var pendingRequests = isAdmin
