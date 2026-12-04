@@ -234,7 +234,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
 
         if (preColour)
         {
-            ColourTo(Math.Min(StripRows, _height));
+            ColourTo(Math.Min(StripRows + Border, _height), preColour: true);
         }
 
         lock (_lock)
@@ -546,7 +546,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     }
 
     /// <summary>Waits for the rows the colour pass needs, then colours every row above <paramref name="end"/>.</summary>
-    private void ColourTo(int end)
+    private void ColourTo(int end, bool preColour = false)
     {
         var needed = _colour.RowsNeededFor(end);
         lock (_lock)
@@ -561,6 +561,11 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
 
         // Stitched rows up to needed are complete and nothing writes them again; tiles still running write only below.
         var threads = _threads();
+        if (preColour)
+        {
+            threads = Math.Clamp(threads / 2, 1, 8);
+        }
+
         _colour.AddGuide(needed, _ownRow, threads);
         _colour.Colour(_coloured, end, _ownRow, threads);
         for (var y = _coloured; y < end; y++)

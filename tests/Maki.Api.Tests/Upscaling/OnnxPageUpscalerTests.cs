@@ -1124,6 +1124,189 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal(1, fired);
     }
 
+    [Theory]
+    [InlineData(1, 4)]
+    [InlineData(4, 4)]
+    [InlineData(6, 4)]
+    [InlineData(8, 5)]
+    [InlineData(10, 7)]
+    [InlineData(12, 8)]
+    [InlineData(16, 10)]
+    [InlineData(32, 10)]
+    public void Maki_overlap_limit_scales_monotonically_within_bounds(int threads, int expected)
+    {
+        Assert.Equal(expected, OnnxPageUpscaler.MakiOverlapLimit(threads));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(3, false)]
+    [InlineData(1, true)]
+    [InlineData(3, true)]
+    public void Snap_flat_fast_path_matches_3x3_flat_neighbourhood_rule(int bands, bool spanS)
+    {
+        const int w = 18, h = 16, scale = 2;
+        var src = new byte[w * h * bands];
+        var rng = new Random(bands * 97 + (spanS ? 1 : 0));
+        rng.NextBytes(src);
+        // Carve 3x3+ flat blocks: black (0), white (255), and mid-grey (128, only snapped by SPAN-S).
+        void FillBlock(int bx, int by, int bw, int bh, byte v)
+        {
+            for (var y = by; y < by + bh; y++)
+            for (var x = bx; x < bx + bw; x++)
+            {
+                var o = (y * w + x) * bands;
+                for (var c = 0; c < bands; c++) src[o + c] = v;
+            }
+        }
+
+        FillBlock(0, 0, 4, 4, 0);
+        FillBlock(5, 5, 5, 5, 255);
+        FillBlock(12, 10, 6, 6, 128);
+
+        Raster source;
+        if (bands == 3)
+        {
+            source = new Raster(w, h, bands: 3);
+            src.CopyTo(source.Pixels, 0);
+        }
+        else
+        {
+            using var img = NetVips.Image.NewFromMemory(src, w, h, 1, NetVips.Enums.BandFormat.Uchar);
+            var (decoded, _) = ImageCodec.DecodeForUpscale(img.PngsaveBuffer(compression: 0), preserveGrey: true);
+            source = decoded!;
+            Assert.Equal(1, source.Bands);
+        }
+        var info = _catalog.Get(spanS ? UpscaleModelId.SpanS : UpscaleModelId.Maki2x);
+        var tile = new UpscaleTile(0, 0, w, h, 0, w, h);
+        var outPixels = Enumerable.Repeat((byte)77, w * scale * h * scale * bands).ToArray();
+        var target = new OnnxPageUpscaler.StitchedPage(outPixels, w * scale, h * scale, bands);
+
+        OnnxPageUpscaler.SnapFlat(source, info, tile, scale, target, bands);
+
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            var c0 = src[(y * w + x) * bands];
+            var allEqual = (spanS || c0 is 0 or 255) && (bands == 1 || (src[(y * w + x) * bands + 1] == c0 && src[(y * w + x) * bands + 2] == c0));
+            if (allEqual)
+            {
+                for (var ny = Math.Max(0, y - 1); ny <= Math.Min(h - 1, y + 1) && allEqual; ny++)
+                for (var nx = Math.Max(0, x - 1); nx <= Math.Min(w - 1, x + 1) && allEqual; nx++)
+                {
+                    var no = (ny * w + nx) * bands;
+                    for (var c = 0; c < bands; c++)
+                    {
+                        if (src[no + c] != c0) allEqual = false;
+                    }
+                }
+            }
+
+            var expected = allEqual ? c0 : (byte)77;
+            for (var dy = 0; dy < scale; dy++)
+            for (var dx = 0; dx < scale; dx++)
+            {
+                var oo = ((y * scale + dy) * w * scale + (x * scale + dx)) * bands;
+                for (var c = 0; c < bands; c++)
+                {
+                    Assert.Equal(expected, outPixels[oo + c]);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Snap_flat_rejects_out_of_bounds_tile()
+    {
+        var source = new Raster(16, 16, bands: 3);
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var target = new OnnxPageUpscaler.StitchedPage(new byte[32 * 32 * 3], 32, 32, 3);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            OnnxPageUpscaler.SnapFlat(source, info, new UpscaleTile(-1, 0, 8, 8, 0, 8, 8), 2, target, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            OnnxPageUpscaler.SnapFlat(source, info, new UpscaleTile(0, 10, 8, 8, 0, 8, 8), 2, target, 3));
+    }
+
+    [Fact]
+    public async Task Maki_narrow_page_widened_during_heavy_encode_reaches_full_workers_when_encode_exits()
+    {
+        using var upscaler = NewUpscaler("identity-2x-crop12.onnx", UpscaleModelId.Maki2x);
+        var info = _catalog.Get(UpscaleModelId.Maki2x);
+        var source = Pattern(1000, 1400);
+
+        var startedWorkers = 0;
+        var reachedNarrow = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reachedOverlap = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reachedFull = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseTiles = new ManualResetEventSlim(false);
+
+        upscaler.LoadEngine = (m, c, path) => new PausingTileModel(OnnxTileModel.Load(path, m.InputName, c.IntraOpThreads), releaseTiles);
+        upscaler.WorkerStarted = _ =>
+        {
+            var count = Interlocked.Increment(ref startedWorkers);
+            if (count == 5) reachedNarrow.TrySetResult();
+            if (count == 7) reachedOverlap.TrySetResult();
+            if (count == 10) reachedFull.TrySetResult();
+        };
+
+        using var heavyLease = upscaler.HeavyTracker.Enter();
+        using var widenCts = new CancellationTokenSource();
+        var run = new UpscaleRun { Narrow = true, Widen = widenCts.Token };
+
+        var task = Task.Run(() => upscaler.Run(source, info, threads: 10, luma: false, CancellationToken.None, run));
+
+        // 1. Starts narrow at 5 workers (below MakiOverlapLimit(10) = 7).
+        await reachedNarrow.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(50);
+        Assert.Equal(5, Volatile.Read(ref startedWorkers));
+
+        // 2. Reader widens during active heavy encode: rises to MakiOverlapLimit(10) = 7 and registers idle callback.
+        widenCts.Cancel();
+        await reachedOverlap.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(50);
+        Assert.Equal(7, Volatile.Read(ref startedWorkers));
+
+        // 3. Heavy encode exits: remaining 3 workers spawn to reach full 10 workers.
+        heavyLease.Dispose();
+        await reachedFull.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(10, Volatile.Read(ref startedWorkers));
+
+        releaseTiles.Set();
+        await task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    private sealed class PausingTileModel(TileModel inner, ManualResetEventSlim release) : TileModel
+    {
+        public override UpscaleEngineKind Kind => inner.Kind;
+        public override int ContextCrop => inner.ContextCrop;
+        public override bool HalfInput => inner.HalfInput;
+        public override bool HalfOutput => inner.HalfOutput;
+        public override TilePage Prepare(int contextWidth, int contextHeight, int modelScale, int workers) =>
+            new PausingPage(inner.Prepare(contextWidth, contextHeight, modelScale, workers), release);
+        public override void Dispose() => inner.Dispose();
+
+        private sealed class PausingPage(TilePage inner, ManualResetEventSlim release) : TilePage
+        {
+            public override int Concurrency => inner.Concurrency;
+            public override TileBuffers CreateBuffers(TileModel model, int contextWidth, int contextHeight, int modelScale, int outputScale) =>
+                inner.CreateBuffers(model, contextWidth, contextHeight, modelScale, outputScale);
+            public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) =>
+                new PausingRunner(inner.CreateRunner(buffers, stop), release);
+            public override void Dispose() => inner.Dispose();
+        }
+
+        private sealed class PausingRunner(TileRunner inner, ManualResetEventSlim release) : TileRunner
+        {
+            public override void Run(CancellationToken ct)
+            {
+                release.Wait(ct);
+                inner.Run(ct);
+            }
+            public override void Dispose() => inner.Dispose();
+        }
+    }
+
     private sealed class GateTracker(IDisposable inner, Action onDispose) : IDisposable
     {
         private int _disposed;

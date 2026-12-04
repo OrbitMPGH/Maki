@@ -121,14 +121,25 @@ public sealed unsafe class UpscaleColourRows : IDisposable
             {
                 var r0 = rows(y * 2);
                 var r1 = rows(y * 2 + 1);
-                for (var x = 0; x < sourceWidth; x++)
+                var needBytes = checked(sourceWidth * 6);
+                if (r0.Length < needBytes || r1.Length < needBytes)
                 {
-                    var o = x * 6;
-                    var sum = UpscalePixels.Luma(r0[o], r0[o + 1], r0[o + 2])
-                        + UpscalePixels.Luma(r0[o + 3], r0[o + 4], r0[o + 5])
-                        + UpscalePixels.Luma(r1[o], r1[o + 1], r1[o + 2])
-                        + UpscalePixels.Luma(r1[o + 3], r1[o + 4], r1[o + 5]);
-                    gRow[x] = (byte)((sum + 2) >> 2);
+                    throw new ArgumentOutOfRangeException(nameof(rows));
+                }
+
+                fixed (byte* p0 = r0)
+                fixed (byte* p1 = r1)
+                {
+                    var s0 = p0;
+                    var s1 = p1;
+                    for (var x = 0; x < sourceWidth; x++, s0 += 6, s1 += 6)
+                    {
+                        var sum = UpscalePixels.LumaFast(s0[0], s0[1], s0[2])
+                            + UpscalePixels.LumaFast(s0[3], s0[4], s0[5])
+                            + UpscalePixels.LumaFast(s1[0], s1[1], s1[2])
+                            + UpscalePixels.LumaFast(s1[3], s1[4], s1[5]);
+                        gRow[x] = (byte)((sum + 2) >> 2);
+                    }
                 }
 
                 return;

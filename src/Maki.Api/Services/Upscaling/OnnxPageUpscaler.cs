@@ -43,10 +43,15 @@ public sealed class OnnxPageUpscaler(
     internal const int MaxHeavyIntraOpThreads = 8;
 
     /// <summary>
-    /// Concurrent workers Maki 2x runs while another page's heavy encode (libjxl or large WebP) is active
-    /// (~34 MB total activations), widening to full concurrency the moment that encode finishes.
+    /// Floor and ceiling on concurrent workers Maki 2x runs while another page's heavy encode (libjxl or large WebP)
+    /// is active: scales with <c>threads</c> (<see cref="MakiOverlapLimit"/>) so cores stay utilized without stacking
+    /// full 20-worker activations on top of the encoder, widening to full concurrency the moment that encode finishes.
     /// </summary>
     internal const int MakiOverlapWorkers = 4;
+    internal const int MaxMakiOverlapWorkers = 10;
+
+    internal static int MakiOverlapLimit(int threads) =>
+        Math.Clamp((threads * 2 + 1) / 3, MakiOverlapWorkers, MaxMakiOverlapWorkers);
 
     /// <summary>
     /// A worker's peak per context pixel: SPAN-S measured 22 MB on 120 px contexts (fp32 activations
@@ -89,6 +94,9 @@ public sealed class OnnxPageUpscaler(
 
     /// <summary>Tracks active heavy encodes so Maki 2x caps overlap workers instead of stalling cores idle.</summary>
     private readonly HeavyEncodeTracker _heavyTracker = new();
+
+    /// <summary>Exposes the tracker for deterministic concurrency tests.</summary>
+    internal HeavyEncodeTracker HeavyTracker => _heavyTracker;
 
     /// <summary>Called after each tile with its index. Tests only.</summary>
     internal Action<int>? TileCompleted { get; set; }
@@ -1167,8 +1175,9 @@ public sealed class OnnxPageUpscaler(
         var capMakiOverlap = !gpu && info.Id == UpscaleModelId.Maki2x;
         int TargetWorkers() => run.NarrowNow ? Math.Min(full, narrowMax) : full;
         var initialTarget = TargetWorkers();
-        var cappedByHeavy = capMakiOverlap && initialTarget > MakiOverlapWorkers && _heavyTracker.IsActive;
-        var workers = cappedByHeavy ? MakiOverlapWorkers : initialTarget;
+        var overlapLimit = capMakiOverlap ? MakiOverlapLimit(threads) : initialTarget;
+        var cappedByHeavy = capMakiOverlap && initialTarget > overlapLimit && _heavyTracker.IsActive;
+        var workers = cappedByHeavy ? overlapLimit : initialTarget;
         var next = -1;
         Exception? failure = null;
 
@@ -1206,10 +1215,18 @@ public sealed class OnnxPageUpscaler(
 
         // The calling thread is the first worker. A narrow page gets the rest once a reader waits on it.
         var helpers = new List<Task>(full - 1);
+        var closed = false;
+        var heavyRegistrations = new List<IDisposable>(2);
+
         void StartHelpers(int upTo)
         {
             lock (helpers)
             {
+                if (closed)
+                {
+                    return;
+                }
+
                 while (helpers.Count < upTo - 1)
                 {
                     helpers.Add(Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
@@ -1217,16 +1234,60 @@ public sealed class OnnxPageUpscaler(
             }
         }
 
+        void RegisterHeavyIdle()
+        {
+            lock (helpers)
+            {
+                if (closed)
+                {
+                    return;
+                }
+            }
+
+            var reg = _heavyTracker.RegisterIdle(() => StartHelpers(TargetWorkers()));
+            var disposeNow = false;
+            lock (helpers)
+            {
+                if (closed)
+                {
+                    disposeNow = true;
+                }
+                else
+                {
+                    heavyRegistrations.Add(reg);
+                }
+            }
+
+            if (disposeNow)
+            {
+                reg.Dispose();
+            }
+        }
+
         // Every helper that started is joined before the caller frees the model or the stitched page.
         var widen = default(CancellationTokenRegistration);
-        IDisposable? heavyCleared = null;
         try
         {
             StartHelpers(workers);
             widen = workers < full
-                ? run.Widen.Register(() => StartHelpers(capMakiOverlap && _heavyTracker.IsActive ? Math.Min(full, MakiOverlapWorkers) : full))
+                ? run.Widen.Register(() =>
+                {
+                    if (capMakiOverlap && full > overlapLimit && _heavyTracker.IsActive)
+                    {
+                        StartHelpers(Math.Min(full, overlapLimit));
+                        RegisterHeavyIdle();
+                    }
+                    else
+                    {
+                        StartHelpers(full);
+                    }
+                })
                 : default;
-            heavyCleared = cappedByHeavy ? _heavyTracker.RegisterIdle(() => StartHelpers(TargetWorkers())) : null;
+            if (cappedByHeavy)
+            {
+                RegisterHeavyIdle();
+            }
+
             Work();
         }
         catch
@@ -1237,11 +1298,19 @@ public sealed class OnnxPageUpscaler(
         finally
         {
             widen.Dispose();
-            heavyCleared?.Dispose();
             Task[] started;
+            IDisposable[] regsToDispose;
             lock (helpers)
             {
+                closed = true;
                 started = [.. helpers];
+                regsToDispose = [.. heavyRegistrations];
+                heavyRegistrations.Clear();
+            }
+
+            foreach (var reg in regsToDispose)
+            {
+                reg.Dispose();
             }
 
             Task.WaitAll(started);
@@ -1470,33 +1539,97 @@ public sealed class OnnxPageUpscaler(
     /// The first Maki 2x answered flats about a level off (black came back with green at 1), so on an OLED
     /// screen a black panel showed every inferred tile as a lit box beside the filled ones.
     /// </summary>
-    internal static void SnapFlat(
+    internal static unsafe void SnapFlat(
         UpscaleSource source, UpscaleModelInfo info, UpscaleTile tile, int scale, IStitchTarget output, int bands)
     {
         var pixels = source.Pixels;
         int width = source.Width, height = source.Height, srcBands = source.Bands, stride = source.Stride;
-        for (var y = tile.Y; y < tile.Y + tile.Height; y++)
+        if (width <= 0 || height <= 0 || stride < checked(width * srcBands) || pixels.Length < checked((long)height * stride))
         {
-            var centerRow = y * stride;
-            for (var x = tile.X; x < tile.X + tile.Width; x++)
+            throw new ArgumentOutOfRangeException(nameof(source));
+        }
+
+        if (tile.X < 0 || tile.Y < 0 || tile.Width < 0 || tile.Height < 0
+            || tile.X + tile.Width > width || tile.Y + tile.Height > height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tile));
+        }
+
+        var keepAll = info.Id == UpscaleModelId.SpanS;
+        var fillLen = scale * bands;
+        fixed (byte* pBase = pixels)
+        {
+            for (var y = tile.Y; y < tile.Y + tile.Height; y++)
             {
-                var p = centerRow + x * srcBands;
-                var value = pixels[p];
-                if (!KeepsFlat(info, value))
-                {
-                    continue;
-                }
+                var interiorY = y > 0 && y < height - 1;
+                var pCenter = pBase + (long)y * stride;
+                var pPrev = pCenter - stride;
+                var pNext = pCenter + stride;
+                Span<byte> out0 = default;
+                Span<byte> out1 = default;
+                var haveScale2Rows = false;
 
-                if (srcBands == 3 && (pixels[p + 1] != value || pixels[p + 2] != value))
+                for (var x = tile.X; x < tile.X + tile.Width; x++)
                 {
-                    continue;
-                }
-
-                if (FlatAround(pixels, width, height, srcBands, stride, x, y, value))
-                {
-                    for (var dy = 0; dy < scale; dy++)
+                    var p = x * srcBands;
+                    var value = pCenter[p];
+                    if (!keepAll && value != 0 && value != 255)
                     {
-                        output.Row(y * scale + dy).Slice(x * scale * bands, scale * bands).Fill(value);
+                        continue;
+                    }
+
+                    if (srcBands == 3 && (pCenter[p + 1] != value || pCenter[p + 2] != value))
+                    {
+                        continue;
+                    }
+
+                    bool isFlat;
+                    if (interiorY && x > 0 && x < width - 1)
+                    {
+                        if (srcBands == 3)
+                        {
+                            var pat = value * 0x0101010101010101UL;
+                            var off = (x - 1) * 3;
+                            isFlat = System.Runtime.CompilerServices.Unsafe.ReadUnaligned<ulong>(pPrev + off) == pat && pPrev[off + 8] == value
+                                && System.Runtime.CompilerServices.Unsafe.ReadUnaligned<ulong>(pCenter + off) == pat && pCenter[off + 8] == value
+                                && System.Runtime.CompilerServices.Unsafe.ReadUnaligned<ulong>(pNext + off) == pat && pNext[off + 8] == value;
+                        }
+                        else
+                        {
+                            isFlat = pPrev[x - 1] == value && pPrev[x] == value && pPrev[x + 1] == value
+                                && pCenter[x - 1] == value && pCenter[x + 1] == value
+                                && pNext[x - 1] == value && pNext[x] == value && pNext[x + 1] == value;
+                        }
+                    }
+                    else
+                    {
+                        isFlat = FlatAround(pixels, width, height, srcBands, stride, x, y, value);
+                    }
+
+                    if (!isFlat)
+                    {
+                        continue;
+                    }
+
+                    var dstX = x * fillLen;
+                    if (scale == 2)
+                    {
+                        if (!haveScale2Rows)
+                        {
+                            out0 = output.Row(y * 2);
+                            out1 = output.Row(y * 2 + 1);
+                            haveScale2Rows = true;
+                        }
+
+                        out0.Slice(dstX, fillLen).Fill(value);
+                        out1.Slice(dstX, fillLen).Fill(value);
+                    }
+                    else
+                    {
+                        for (var dy = 0; dy < scale; dy++)
+                        {
+                            output.Row(y * scale + dy).Slice(dstX, fillLen).Fill(value);
+                        }
                     }
                 }
             }
