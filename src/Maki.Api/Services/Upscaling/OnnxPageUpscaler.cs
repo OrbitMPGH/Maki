@@ -270,9 +270,8 @@ public sealed class OnnxPageUpscaler(
                 return wholeJxl;
             }
 
-            // 4x models call libvips ResizeRgb inside tile workers, which shares the native libvips thread pool with VipsStream
-            // and could deadlock under a bounded VIPS_MAX_THREADS. Keep those on the whole-page buffer.
-            if (VipsStream.IsAvailable && info.ModelScale == info.OutputScale)
+            // Stream non-JXL pages whenever tile halving stays out of libvips (2x direct and 4x -> 2x SIMD Lanczos3).
+            if (VipsStream.IsAvailable && CanStreamVips(info))
             {
                 var streamed = await StartStreamedVipsAsync(source, owned, info, grey, luma, threads, options, model, run, ct);
                 owned = null;
@@ -288,6 +287,9 @@ public sealed class OnnxPageUpscaler(
             owned?.Dispose();
         }
     }
+
+    private static bool CanStreamVips(UpscaleModelInfo info) =>
+        info.ModelScale == info.OutputScale || info.ModelScale == info.OutputScale * 2;
 
     /// <summary>The page's pixels, converted to sRGB, under <see cref="ImageWorkGate"/>; or why it cannot be upscaled.</summary>
     public async Task<DecodedPage?> DecodeAsync(byte[] page, CancellationToken ct) => await Decode(page, ct);
@@ -657,8 +659,9 @@ public sealed class OnnxPageUpscaler(
     }
 
     /// <summary>
-    /// Frees what each idle model can rebuild for its next page (OpenVINO's compiled model). The worker calls it
-    /// once the queue has been empty a while. True when anything was freed.
+    /// Frees what each idle model can rebuild for its next page (OpenVINO's compiled model) and drops any
+    /// idle pooled tile buffers. The worker calls it once the queue has been empty a while. True when an
+    /// engine compile was freed.
     /// </summary>
     public bool ReleaseWorkingMemory()
     {
@@ -670,6 +673,7 @@ public sealed class OnnxPageUpscaler(
                 if (loaded.InUse == 0)
                 {
                     released |= loaded.Model.ReleaseWorkingMemory();
+                    loaded.Model.ReleaseTileBuffers();
                 }
             }
         }
@@ -677,7 +681,28 @@ public sealed class OnnxPageUpscaler(
         return released;
     }
 
-    /// <summary>Whether a loaded model holds memory <see cref="ReleaseWorkingMemory"/> could free (only OpenVINO's compile).</summary>
+    /// <summary>
+    /// Drops pooled worker buffers on every idle model so the worker's drain collect reclaims them without
+    /// scheduling a second blocking collection later. True when any buffers were freed.
+    /// </summary>
+    public bool ReleaseTileBuffers()
+    {
+        var released = false;
+        lock (_gate)
+        {
+            foreach (var loaded in _sessions.Values)
+            {
+                if (loaded.InUse == 0)
+                {
+                    released |= loaded.Model.ReleaseTileBuffers();
+                }
+            }
+        }
+
+        return released;
+    }
+
+    /// <summary>Whether a loaded model holds memory <see cref="ReleaseWorkingMemory"/> could free (OpenVINO's compile).</summary>
     public bool HoldsWorkingMemory
     {
         get
@@ -1120,9 +1145,9 @@ public sealed class OnnxPageUpscaler(
     /// </summary>
     internal static int GpuHostWorkers(int threads, UpscaleTile tile, UpscaleModelInfo info, int crop)
     {
-        var input = (long)tile.ContextWidth * tile.ContextHeight * 3;
-        var result = (long)(tile.ContextWidth - 2 * crop) * (tile.ContextHeight - 2 * crop) * 3 * info.ModelScale * info.ModelScale;
-        var resized = info.ModelScale == info.OutputScale ? 0 : input * info.OutputScale * info.OutputScale;
+        var cropped = (long)(tile.ContextWidth - 2 * crop) * (tile.ContextHeight - 2 * crop) * 3;
+        var result = cropped * info.ModelScale * info.ModelScale;
+        var resized = info.ModelScale == info.OutputScale ? 0 : cropped * info.OutputScale * info.OutputScale;
         var perWorker = result + resized;
         return (int)Math.Min(Math.Clamp(threads, 1, 4), Math.Max(1, GpuHostBudgetBytes / perWorker));
     }
@@ -1138,9 +1163,18 @@ public sealed class OnnxPageUpscaler(
         if (info.ModelScale != scale)
         {
             var halved = buffers.Resized;
-            (tileWidth, tileHeight) = ImageWorkGate.RunAsync(
-                () => Task.FromResult(ImageCodec.ResizeRgb(rgb, tileWidth, tileHeight, (double)scale / info.ModelScale, halved)),
-                ct).GetAwaiter().GetResult();
+            if (info.ModelScale == scale * 2)
+            {
+                (tileWidth, tileHeight) = Lanczos3.DownscaleHalfRgb(
+                    rgb.AsSpan(0, tileWidth * tileHeight * 3), tileWidth, tileHeight, halved);
+            }
+            else
+            {
+                (tileWidth, tileHeight) = ImageWorkGate.RunAsync(
+                    () => Task.FromResult(ImageCodec.ResizeRgb(rgb, tileWidth, tileHeight, (double)scale / info.ModelScale, halved)),
+                    ct).GetAwaiter().GetResult();
+            }
+
             if ((tileWidth, tileHeight) != ((tile.ContextWidth - 2 * crop) * scale, (tile.ContextHeight - 2 * crop) * scale))
             {
                 throw new InvalidDataException($"Resizing a tile gave {tileWidth}x{tileHeight}.");

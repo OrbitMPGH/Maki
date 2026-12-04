@@ -318,12 +318,15 @@ public class OnnxPageUpscalerTests : IDisposable
             (whole[o], whole[o + 1], whole[o + 2]) = (p.R, p.G, p.B);
         }
 
-        var (expected, width, height) = ImageCodec.ResizeRgb(whole, source.Width * 4, source.Height * 4, 0.5);
+        var expected = new byte[Lanczos3.HalfLength(source.Width * 4) * Lanczos3.HalfLength(source.Height * 4) * 3];
+        var (width, height) = Lanczos3.DownscaleHalfRgb(whole, source.Width * 4, source.Height * 4, expected);
+        var (vipsExpected, _, _) = ImageCodec.ResizeRgb(whole, source.Width * 4, source.Height * 4, 0.5);
 
         var page = upscaler.Run(source, _catalog.Get(UpscaleModelId.RealEsrganAv3), threads: 2, luma: false, CancellationToken.None);
 
         Assert.Equal((width, height), (page.Width, page.Height));
         var edge = 0;
+        var vipsInteriorMax = 0;
         for (var y = 0; y < height; y++)
         for (var x = 0; x < width; x++)
         for (var c = 0; c < 3; c++)
@@ -335,14 +338,20 @@ public class OnnxPageUpscalerTests : IDisposable
             {
                 edge = Math.Max(edge, diff);
             }
-            else if (diff != 0)
+            else
             {
-                Assert.Fail($"Pixel ({x}, {y}) channel {c} is {page.Pixels[o]}, whole-page halving gives {expected[o]}.");
+                if (diff != 0)
+                {
+                    Assert.Fail($"Pixel ({x}, {y}) channel {c} is {page.Pixels[o]}, whole-page halving gives {expected[o]}.");
+                }
+
+                vipsInteriorMax = Math.Max(vipsInteriorMax, Math.Abs(page.Pixels[o] - vipsExpected[o]));
             }
         }
 
-        // A tile's context is reflected at the page edge where vips extends the edge pixel instead.
+        // A tile's context is reflected at the page edge where whole-page halving extends the edge pixel instead.
         Assert.True(edge <= 16, $"Border pixels differ by up to {edge}.");
+        Assert.True(vipsInteriorMax <= 1, $"Interior pixels differ from libvips by up to {vipsInteriorMax}.");
     }
 
     [Theory]
@@ -745,14 +754,19 @@ public class OnnxPageUpscalerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_4x_model_skips_vips_streaming_so_libvips_tile_halving_cannot_deadlock_workers()
+    public async Task A_4x_model_streams_through_vips_and_matches_the_whole_page_encode()
     {
         _settings.Set(SettingKeys.UpscalingJpegXl, "false");
         using var upscaler = NewUpscaler("identity-4x.onnx", UpscaleModelId.RealEsrganAv3);
         var gate = new CountingGate();
         upscaler.HoldGate = gate.HoldAsync;
         StreamedVipsPage? streamedPage = null;
-        upscaler.VipsStreamStarted = p => streamedPage = p;
+        var strips = 0;
+        upscaler.VipsStreamStarted = p =>
+        {
+            streamedPage = p;
+            p.StripReady = _ => Interlocked.Increment(ref strips);
+        };
         var png = Pattern(200, 1600).EncodePng(1);
         var source = ImageCodec.DecodeForUpscale(png).Raster!;
         var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.RealEsrganAv3), threads: 2, luma: false, CancellationToken.None);
@@ -761,10 +775,36 @@ public class OnnxPageUpscalerTests : IDisposable
 
         var result = await upscaler.UpscaleAsync(png, "realesrgan-av3", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(120));
 
-        Assert.Null(streamedPage);
+        Assert.NotNull(streamedPage);
+        Assert.True(streamedPage.Encoded.IsCompletedSuccessfully);
+        Assert.True(strips > 0);
         Assert.Equal((UpscaleOutcome.Ready, "webp", 400, 3200), (result.Outcome, result.Extension, result.Width, result.Height));
         Assert.Equal(expected.Bytes, result.Bytes);
         Assert.Equal(0, gate.Held);
+    }
+
+    [Fact]
+    public async Task A_tall_4x_page_streams_into_jpeg_with_bounded_chunks_and_matches_the_whole_page_encode()
+    {
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        using var upscaler = NewUpscaler("identity-4x.onnx", UpscaleModelId.RealEsrganAv3);
+        var png = Pattern(40, 8200).EncodePng(1);
+        var source = ImageCodec.DecodeForUpscale(png).Raster!;
+        var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.RealEsrganAv3), threads: 2, luma: false, CancellationToken.None);
+        UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
+        var expected = ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: false, jpegXl: false);
+
+        StreamedVipsPage? streamedPage = null;
+        upscaler.VipsStreamStarted = p => streamedPage = p;
+        upscaler.HoldGate = (_, _) => Task.FromResult<IDisposable>(new FreeGate());
+
+        var result = await upscaler.UpscaleAsync(png, "realesrgan-av3", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(120));
+
+        Assert.NotNull(streamedPage);
+        Assert.True(streamedPage.Encoded.IsCompletedSuccessfully);
+        Assert.InRange(streamedPage.MostChunksHeld, 1, StreamedVipsPage.Ahead + 2);
+        Assert.Equal((UpscaleOutcome.Ready, "jpg", 80, 16400), (result.Outcome, result.Extension, result.Width, result.Height));
+        Assert.Equal(expected.Bytes, result.Bytes);
     }
 
     [Fact]

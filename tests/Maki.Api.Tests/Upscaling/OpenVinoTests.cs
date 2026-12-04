@@ -270,7 +270,9 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         Assert.False(runtime.HasCore);
         Assert.Equal(TileConformanceTests.Reference(info, TileConformanceTests.Plan.Cpu, source, Fixture("identity-2x-crop12.onnx")),
             page.Pixels);
+        Assert.False(upscaler.HoldsWorkingMemory);
         Assert.False(upscaler.ReleaseWorkingMemory());
+        Assert.False(upscaler.ReleaseTileBuffers());
     }
 
     [OpenVinoFact]

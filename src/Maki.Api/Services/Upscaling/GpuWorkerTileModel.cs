@@ -1155,6 +1155,9 @@ internal sealed class GpuWorkerTileModel : TileModel
     private readonly string _model;
     private readonly string _path;
     private readonly GpuTarget _target;
+    private readonly SharedTileBufferPool _sharedPool = new();
+    private readonly Lock _pageGate = new();
+    private int _activePages;
     private int _loads;
     private int _disposed;
 
@@ -1173,6 +1176,14 @@ internal sealed class GpuWorkerTileModel : TileModel
     public override int ContextCrop { get; }
     public override bool HalfInput => false;
     public override bool HalfOutput => false;
+
+    public override bool ReleaseTileBuffers()
+    {
+        lock (_pageGate)
+        {
+            return _activePages == 0 && _sharedPool.Clear();
+        }
+    }
 
     internal override int Compiles => Volatile.Read(ref _loads);
 
@@ -1199,6 +1210,11 @@ internal sealed class GpuWorkerTileModel : TileModel
                 Interlocked.Increment(ref _loads);
             }
 
+            lock (_pageGate)
+            {
+                _activePages++;
+            }
+
             return new Page(this, lease, map, workers);
         }
         catch
@@ -1208,10 +1224,20 @@ internal sealed class GpuWorkerTileModel : TileModel
         }
     }
 
+    private void ReleasePage()
+    {
+        lock (_pageGate)
+        {
+            _activePages--;
+        }
+    }
+
     public override void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
+            _sharedPool.Dispose();
+            DisposeBufferPool();
             _worker.ModelClosed(_model);
         }
     }
@@ -1219,6 +1245,7 @@ internal sealed class GpuWorkerTileModel : TileModel
     private sealed class Page(GpuWorkerTileModel owner, IDisposable lease, GpuTileMap map, int workers) : TilePage
     {
         private int _slots;
+        private int _disposed;
 
         public override int Concurrency => workers;
 
@@ -1226,14 +1253,27 @@ internal sealed class GpuWorkerTileModel : TileModel
         {
             var slot = Interlocked.Increment(ref _slots) - 1;
             return slot < GpuTileMap.Slots
-                ? new SharedTileBuffers(map, slot, model.ContextCrop, contextWidth, contextHeight, modelScale, outputScale)
+                ? owner._sharedPool.Rent(map, slot, model.ContextCrop, contextWidth, contextHeight, modelScale, outputScale)
                 : throw new InvalidOperationException($"A GPU page has {GpuTileMap.Slots} slots.");
         }
 
         public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) =>
             new Runner(owner, ((SharedTileBuffers)buffers).Slot);
 
-        public override void Dispose() => lease.Dispose();
+        public override void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                try
+                {
+                    lease.Dispose();
+                }
+                finally
+                {
+                    owner.ReleasePage();
+                }
+            }
+        }
     }
 
     private sealed class Runner(GpuWorkerTileModel owner, int slot) : TileRunner

@@ -463,22 +463,23 @@ internal static class UpscaleGpuWorker
 
         public void Prepare(int width, int height, int modelScale)
         {
-            var buffers = new PinnedTileBuffers[GpuTileMap.Slots];
-            for (var i = 0; i < buffers.Length; i++)
+            var inputBytes = (long)width * height * 3;
+            var resultWidth = (width - 2 * Model.ContextCrop) * modelScale;
+            var resultHeight = (height - 2 * Model.ContextCrop) * modelScale;
+            var outputBytes = (long)resultWidth * resultHeight * 3;
+            if (inputBytes > GpuTileMap.InputBytes || outputBytes > GpuTileMap.OutputBytes)
             {
-                buffers[i] = new PinnedTileBuffers(Model, width, height, modelScale, modelScale);
-                if (buffers[i].InputLength > GpuTileMap.InputBytes || buffers[i].OutputLength > GpuTileMap.OutputBytes)
-                {
-                    throw new InvalidDataException($"A {width}x{height} context does not fit a slot.");
-                }
+                throw new InvalidDataException($"A {width}x{height} context does not fit a slot.");
             }
 
             Page = Model.Prepare(width, height, modelScale, GpuTileMap.Slots);
+            var buffers = new PinnedTileBuffers[GpuTileMap.Slots];
             var runners = new TileRunner[buffers.Length];
             try
             {
-                for (var i = 0; i < runners.Length; i++)
+                for (var i = 0; i < buffers.Length; i++)
                 {
+                    buffers[i] = (PinnedTileBuffers)Page.CreateBuffers(Model, width, height, modelScale, modelScale);
                     runners[i] = Page.CreateRunner(buffers[i], CancellationToken.None);
                 }
             }
@@ -487,6 +488,11 @@ internal static class UpscaleGpuWorker
                 foreach (var runner in runners)
                 {
                     runner?.Dispose();
+                }
+
+                foreach (var buffer in buffers)
+                {
+                    buffer?.Dispose();
                 }
 
                 Page.Dispose();
@@ -506,12 +512,17 @@ internal static class UpscaleGpuWorker
                 OutputHeight: buffers.ResultHeight);
         }
 
-        /// <summary>Frees the requests, then the page's hold on the compile, which the next shape's compile retires.</summary>
+        /// <summary>Frees the requests, returns the pooled buffers, then releases the page's hold on the compile.</summary>
         public void FreeShape()
         {
             foreach (var runner in Runners ?? [])
             {
                 runner.Dispose();
+            }
+
+            foreach (var buffer in Buffers ?? [])
+            {
+                buffer.Dispose();
             }
 
             Page?.Dispose();
