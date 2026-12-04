@@ -7,6 +7,7 @@ import { IconBook, IconCircleCheck, IconClockPause } from '../../../lib/icons'
 import type { TasteShelfPick } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
 import { formatNumber } from '../../../format'
+import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
 
 /** The library card's poster, scrim and title, as the theme stage draws its own series. */
 function ShelfCover({ pick }: { pick: TasteShelfPick }) {
@@ -14,7 +15,7 @@ function ShelfCover({ pick }: { pick: TasteShelfPick }) {
     <Link to={`/series/${pick.seriesId}`} className="cover-card">
       <div className="cover-poster">
         {pick.coverUrl ? (
-          <img src={pick.coverUrl} alt="" loading="lazy" decoding="async" />
+          <img src={smallCoverUrl(pick.coverUrl)} srcSet={coverSrcSet(pick.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
         ) : (
           <div className="cover-placeholder" aria-hidden>
             {pick.title}

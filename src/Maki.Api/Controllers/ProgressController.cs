@@ -221,7 +221,7 @@ public class ProgressController(
 
     /// <summary>The contribution grid: one entry per local day with activity.</summary>
     [HttpGet("heatmap")]
-    public async Task<IActionResult> Heatmap([FromQuery] int? userId, CancellationToken ct)
+    public async Task<IActionResult> Heatmap([FromQuery] int? userId, [FromQuery] int? days = null, CancellationToken ct = default)
     {
         if (Resolve(userId, out var target) is { } denied)
         {
@@ -234,7 +234,17 @@ public class ProgressController(
         }
 
         var snapshot = await metrics.GetAsync(target, ct);
-        return Ok(snapshot.Days
+        var rows = snapshot.Days.AsEnumerable();
+        if (days is > 0)
+        {
+            var tz = await metrics.TimeZoneForAsync(target, ct);
+            var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, tz));
+            var clampedDays = Math.Clamp(days.Value, 1, 36500);
+            var cutoff = today.AddDays(-clampedDays);
+            rows = rows.Where(d => d.Date >= cutoff);
+        }
+
+        return Ok(rows
             .OrderBy(d => d.Date)
             .Select(d => new HeatmapDayDto(d.Date, d.Chapters, d.Seconds))
             .ToList());

@@ -147,7 +147,10 @@ public class CustomRailsController(ILocalizer localizer, MakiDbContext db, Custo
             return NotFound();
         }
 
-        return Ok(await rails.ItemsAsync(CustomRailSpec.Parse(rail.Spec), Math.Clamp(limit, 1, 500), ct));
+        var result = await rails.ItemsAsync(CustomRailSpec.Parse(rail.Spec), Math.Clamp(limit, 1, 500), ct);
+        return Ok(result.Items is { Count: > 0 }
+            ? result with { Items = result.Items.Select(r => r.SlimForWire()).ToList() }
+            : result);
     }
 
     /// <summary>How many rows an unsaved spec would give, for the editor. <c>count</c> null means unknown.</summary>

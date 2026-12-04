@@ -126,7 +126,17 @@ public class AntiforgeryTokenMiddleware(RequestDelegate next, IAntiforgery antif
         }
 
         var path = context.Request.Path;
-        if (path.StartsWithSegments("/api/v1/mediacover", StringComparison.OrdinalIgnoreCase))
+        if (path.StartsWithSegments("/api/v1/mediacover", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/v1/search/cover", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/v1/suwayomi/thumbnail", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/v1/signin/mosaic.webp", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/api/v1/sourcemapping/compare/image", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (path.StartsWithSegments("/api/v1/preview", StringComparison.OrdinalIgnoreCase) &&
+            (path.Value ?? string.Empty).Contains("/page/", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

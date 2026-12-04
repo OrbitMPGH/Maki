@@ -1845,7 +1845,7 @@ try
         o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["application/atom+xml"]);
     });
     builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
-    builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+    builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Optimal);
 
     var app = builder.Build();
     DataDiagnostics.Logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Maki.Data");
@@ -2180,6 +2180,7 @@ try
     // refused cross-origin hub request is never handed an XSRF cookie.
     app.UseMiddleware<HubOriginMiddleware>();
     app.UseMiddleware<AntiforgeryTokenMiddleware>();
+    app.UseMiddleware<ApiETagMiddleware>();
 
     // Swagger documents every endpoint in the app including the ones that replace config.json and
     // the database. It stays available in Development and is otherwise off — it is not /api-prefixed,

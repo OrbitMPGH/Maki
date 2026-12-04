@@ -32,14 +32,14 @@ public sealed class SignInMosaicService(
     internal const int MinCovers = 8;
 
     /// <summary>
-    /// Large enough that a wide screen does not stretch each tile several times over, which blurs
-    /// it far past <see cref="BlurSigma"/>.
+    /// Half-resolution tiles rendered behind the sign-in form and blurred server-side; the CSS
+    /// cover scaling adds further softening while keeping the payload small.
     /// </summary>
-    internal const int TileWidth = 200;
-    internal const int TileHeight = 300;
-    internal const int Gap = 20;
+    internal const int TileWidth = 100;
+    internal const int TileHeight = 150;
+    internal const int Gap = 10;
 
-    internal const double BlurSigma = 5;
+    internal const double BlurSigma = 2.5;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SignInMosaic? _cached;
@@ -163,7 +163,7 @@ public sealed class SignInMosaicService(
             using var blurred = premultiplied.Gaussblur(blurSigma);
             using var straight = blurred.Unpremultiply();
             using var bytes = straight.Cast(Enums.BandFormat.Uchar);
-            return bytes.WebpsaveBuffer(q: 70, keep: Enums.ForeignKeep.None);
+            return bytes.WebpsaveBuffer(q: 65, keep: Enums.ForeignKeep.None);
         }
         finally
         {

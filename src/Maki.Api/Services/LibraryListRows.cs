@@ -142,11 +142,19 @@ internal static class LibraryListRows
                 notificationMode: userState?.NotificationMode ?? SeriesNotificationMode.Default,
                 titleLanguage: titleLanguage) with
             {
-                // The list is the heaviest response there is; nothing that reads it needs the links
-                // or the alt titles' languages, which the detail endpoint still sends.
+                // The list is the heaviest response there is; nothing that reads it needs the links,
+                // alt title languages, full multi-paragraph overview, or detail-only provider/anime fields.
                 AltTitles = null,
                 AltTitleNames = [.. s.AltTitles.Select(t => t.Title)],
                 Links = null,
+                Overview = TruncateOverview(s.Overview, 240),
+                TotalVolumes = null,
+                AniListId = null,
+                MalId = null,
+                KitsuId = null,
+                AnimeName = null,
+                AnimeStart = null,
+                AnimeEnd = null,
                 RemovedChapterCount = counts?.Removed ?? 0,
                 ProgressTotal = progress.Total,
                 ProgressHave = progress.Have,
@@ -507,6 +515,22 @@ internal static class LibraryListRows
 
     internal static async Task<bool> UnmonitorSpecialsAsync(IAppSettings appSettings, CancellationToken ct) =>
         await appSettings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
+
+    private static string? TruncateOverview(string? overview, int maxChars)
+    {
+        if (string.IsNullOrEmpty(overview) || overview.Length <= maxChars)
+        {
+            return overview;
+        }
+
+        var cut = overview.LastIndexOf(' ', maxChars);
+        if (cut < maxChars / 2)
+        {
+            cut = maxChars;
+        }
+
+        return string.Concat(overview.AsSpan(0, cut).TrimEnd(), "…");
+    }
 
     /// <summary>
     /// Per series, how many of its downloaded chapters are read — a straight count of completed

@@ -67,7 +67,7 @@ import { useShortcut } from './lib/shortcuts'
 // Discover are the two largest pages in the app, and none of which someone landing on Home needs.
 // Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
 // opened from covers all over the app and often by script, also load once the app is idle.
-const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'), '/series/', { idle: true })
+const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'), '/series/')
 const AddSeriesPage = lazyRoute(() => import('./pages/AddSeriesPage'), '/add')
 const CreatorPage = lazyRoute(() => import('./pages/CreatorPage'), '/creator/')
 const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity')
@@ -80,7 +80,7 @@ const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '
 const SettingsPage = lazyRoute(() => import('./pages/SettingsPage'), '/settings')
 const HealthPage = lazyRoute(() => import('./pages/HealthPage'), '/health')
 const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'), '/settings/page-conversion')
-const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
+const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/')
 
 const CommandPaletteModal = retryableLazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
 const SetupWizard = retryableLazy(() => import('./components/SetupWizard'))
