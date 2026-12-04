@@ -1,5 +1,6 @@
 using Maki.Api.Services;
 using Maki.Core.Entities;
+using Maki.Core.Metadata;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
@@ -10,10 +11,10 @@ namespace Maki.Api.Jobs;
 /// Daily metadata re-sync: status changes (Ongoing → Completed) matter for the
 /// ComicInfo Count field, and overview/genres drift over time.
 /// <para>
-/// Each series is loaded, refreshed and saved in its own scope, the same shape as
-/// <see cref="RefreshMonitoredSeriesJob.RefreshSeriesAsync"/>. On the rate-limited API path a pass
-/// runs for a long time, so a restart part way through keeps what it finished, and a row edited or
-/// deleted meanwhile costs that one series rather than the whole pass.
+/// Series are refreshed <see cref="ChunkSize"/> at a time, each chunk loaded, applied and saved in one
+/// scope and one transaction: a save per series cost a transaction each over a library of thousands. A
+/// restart part way through keeps the chunks it finished. A chunk whose save fails (a row edited or
+/// deleted meanwhile) is done again one series at a time, so that costs the one series rather than the pass.
 /// </para>
 /// </summary>
 [DisallowConcurrentExecution]
@@ -21,6 +22,9 @@ public class MetadataRefreshJob(
     IServiceScopeFactory scopeFactory,
     ILogger<MetadataRefreshJob> logger) : IJob
 {
+    /// <summary>Series refreshed and saved together.</summary>
+    internal const int ChunkSize = 50;
+
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
@@ -38,7 +42,7 @@ public class MetadataRefreshJob(
         }
 
         var done = 0;
-        foreach (var seriesId in staleIds)
+        foreach (var chunk in staleIds.Chunk(ChunkSize))
         {
             if (ct.IsCancellationRequested)
             {
@@ -48,10 +52,8 @@ public class MetadataRefreshJob(
 
             try
             {
-                if (await RefreshSeriesAsync(seriesId, ct))
-                {
-                    done++;
-                }
+                done += await RefreshChunkAsync(chunk, ct);
+                continue;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -60,13 +62,39 @@ public class MetadataRefreshJob(
                 logger.LogInformation("Metadata refresh cancelled after {Done} of {Total} series", done, staleIds.Count);
                 return;
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                logger.LogDebug("Series {SeriesId} changed or was deleted during metadata refresh; skipped", seriesId);
-            }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Metadata refresh failed for series {SeriesId}", seriesId);
+                logger.LogDebug(ex, "Metadata refresh of {Count} series failed together; retrying one at a time", chunk.Length);
+            }
+
+            foreach (var seriesId in chunk)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    logger.LogInformation("Metadata refresh cancelled after {Done} of {Total} series", done, staleIds.Count);
+                    return;
+                }
+
+                try
+                {
+                    if (await RefreshSeriesAsync(seriesId, ct))
+                    {
+                        done++;
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    logger.LogInformation("Metadata refresh cancelled after {Done} of {Total} series", done, staleIds.Count);
+                    return;
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    logger.LogDebug("Series {SeriesId} changed or was deleted during metadata refresh; skipped", seriesId);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Metadata refresh failed for series {SeriesId}", seriesId);
+                }
             }
         }
 
@@ -74,6 +102,47 @@ public class MetadataRefreshJob(
         {
             logger.LogInformation("Refreshed metadata for {Count} series", done);
         }
+    }
+
+    /// <summary>
+    /// Refreshes <paramref name="seriesIds"/> in one scope and one save. Every lookup runs before the series are
+    /// loaded for writing, so a hand edit and its lock saved while the provider was asked are what gets applied
+    /// against, as <see cref="RefreshSeriesAsync"/> reloads for. Throws when the save fails, leaving nothing saved.
+    /// </summary>
+    internal async Task<int> RefreshChunkAsync(IReadOnlyList<int> seriesIds, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+        var metadataRefresh = scope.ServiceProvider.GetRequiredService<SeriesMetadataRefreshService>();
+
+        var keys = await db.Series.AsNoTracking()
+            .Where(s => seriesIds.Contains(s.Id) && s.MangaBakaId != null)
+            .Select(s => new { s.Id, s.MangaBakaId })
+            .ToListAsync(ct);
+        var found = new Dictionary<int, SeriesMetadata>(keys.Count);
+        foreach (var key in keys)
+        {
+            if (await metadataRefresh.LookupAsync(new Series { Id = key.Id, MangaBakaId = key.MangaBakaId }, ct) is { } metadata)
+            {
+                found[key.Id] = metadata;
+            }
+        }
+
+        if (found.Count == 0)
+        {
+            return 0;
+        }
+
+        var ids = found.Keys.ToList();
+        var series = await db.Series.Where(s => ids.Contains(s.Id)).ToListAsync(ct);
+        foreach (var row in series)
+        {
+            await metadataRefresh.ApplyAsync(row, found[row.Id], includeCover: false, SeriesMetadataField.None, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await metadataRefresh.PublishChangesAsync(ct);
+        return series.Count;
     }
 
     internal async Task<bool> RefreshSeriesAsync(int seriesId, CancellationToken ct)

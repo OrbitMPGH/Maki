@@ -31,15 +31,13 @@ public static class ImageValidator
     {
         try
         {
-            var info = new FileInfo(filePath);
-            if (!info.Exists)
-            {
-                return (false, null);
-            }
-
             var header = new byte[12];
-            await using (var stream = File.OpenRead(filePath))
+            long length;
+            // One open gives the magic bytes and the length; a missing file throws and reads as invalid.
+            await using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                             bufferSize: 1, FileOptions.None))
             {
+                length = stream.Length;
                 if (await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct) < 4)
                 {
                     return (false, null);
@@ -50,7 +48,7 @@ public static class ImageValidator
             {
                 // AVIF/HEIF have an ftyp box at offset 4. The length test comes first: without it a
                 // 5-byte file would be read against the zero-filled tail of the header buffer.
-                if (info.Length < MinTrustedLength ||
+                if (length < MinTrustedLength ||
                     !(header[4] == 'f' && header[5] == 't' && header[6] == 'y' && header[7] == 'p'))
                 {
                     return (false, null);
@@ -71,6 +69,24 @@ public static class ImageValidator
         {
             return (false, null);
         }
+    }
+
+    /// <summary>Pages validated at once by <see cref="ValidateImagesAsync"/>. Header reads only, so memory stays flat.</summary>
+    public const int ValidationParallelism = 4;
+
+    /// <summary>
+    /// <see cref="ValidateImageAsync"/> over every file, <see cref="ValidationParallelism"/> at a time,
+    /// with the results in the order of <paramref name="filePaths"/>.
+    /// </summary>
+    public static async Task<(bool IsValid, ImageHeader? Header)[]> ValidateImagesAsync(
+        IReadOnlyList<string> filePaths, CancellationToken ct = default)
+    {
+        var results = new (bool IsValid, ImageHeader? Header)[filePaths.Count];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, filePaths.Count),
+            new ParallelOptions { MaxDegreeOfParallelism = ValidationParallelism, CancellationToken = ct },
+            async (index, token) => results[index] = await ValidateImageAsync(filePaths[index], token));
+        return results;
     }
 
     /// <summary>

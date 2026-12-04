@@ -147,8 +147,103 @@ public static class ChapterFileMeasurer
             }
         }
 
+        /// <summary>A page whose full header was already read, as <see cref="Add"/> would have recorded it.</summary>
+        public void AddKnown(string name, ImageHeader header)
+        {
+            _widths.Add(header.Width);
+            _heights.Add(header.Height);
+            _formats.Add(FormatName(header.Format) ?? FormatFromExtension(name));
+        }
+
         public ChapterFileMeasurement Result(int pageCount) =>
             new(pageCount, Median(_widths), Median(_heights), ResolveFormat(_formats));
+    }
+
+    /// <summary>A page still on local disk, under the name it gets in the archive, and its header when one was read.</summary>
+    public readonly record struct PageFile(string Name, string Path, ImageHeader? Header);
+
+    /// <summary>
+    /// <see cref="MeasureArchive"/> over pages that are about to be packaged, read from where they lie
+    /// rather than from the archive. <paramref name="pages"/> are the archive's image entries in its page
+    /// order. A page with a header already read is not opened again; any other sampled page has its first
+    /// <see cref="HeaderBytes"/> read, as from the archive. IO errors propagate.
+    /// </summary>
+    public static ChapterFileMeasurement MeasurePageFiles(IReadOnlyList<PageFile> pages, int sampleSize, CancellationToken ct)
+    {
+        var tally = new Tally();
+        byte[]? buffer = null;
+        try
+        {
+            foreach (var index in SampleIndexes(pages.Count, sampleSize))
+            {
+                ct.ThrowIfCancellationRequested();
+                var page = pages[index];
+                if (page.Header is { } header)
+                {
+                    tally.AddKnown(page.Name, header);
+                    continue;
+                }
+
+                buffer ??= ArrayPool<byte>.Shared.Rent(HeaderBytes);
+                int length;
+                using (var stream = new FileStream(page.Path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1))
+                {
+                    length = stream.ReadAtLeast(buffer.AsSpan(0, HeaderBytes), HeaderBytes, throwOnEndOfStream: false);
+                }
+
+                tally.Add(page.Name, buffer, length);
+            }
+
+            return tally.Result(pages.Count);
+        }
+        finally
+        {
+            if (buffer is not null)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="UpscaleFactorOfArchiveAsync"/> over pages still on local disk, in the archive's page order:
+    /// the same <see cref="UpscaleSample"/>, the same size limit, one page read and dropped at a time.
+    /// </summary>
+    public static async Task<double?> UpscaleFactorOfPageFilesAsync(IReadOnlyList<string> pagePaths, int? medianWidth, CancellationToken ct)
+    {
+        if (!UpscaleDetector.Judges(medianWidth))
+        {
+            return null;
+        }
+
+        var falloffs = new List<double>();
+        using var nativeBuffer = new NativePageBuffer();
+        foreach (var index in UpscaleSample(pagePaths.Count))
+        {
+            ct.ThrowIfCancellationRequested();
+            int length;
+            using (var stream = new FileStream(pagePaths[index], FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1))
+            {
+                if (stream.Length is <= 0 or > UpscaleDetector.MaxPageBytes)
+                {
+                    continue;
+                }
+
+                length = (int)stream.Length;
+                nativeBuffer.EnsureCapacity(length);
+                if (stream.ReadAtLeast(nativeBuffer.WritableSpan(length), length, throwOnEndOfStream: false) != length)
+                {
+                    continue;
+                }
+            }
+
+            if (await UpscaleDetector.AnalyseAsync(nativeBuffer.AsMemory(length), ct) is { } falloff)
+            {
+                falloffs.Add(falloff);
+            }
+        }
+
+        return UpscaleDetector.Combine(falloffs, medianWidth);
     }
 
     /// <summary>
@@ -396,17 +491,23 @@ public static class ChapterFileMeasurer
     }
 
     /// <summary>Every page name when there are fewer than <paramref name="sampleSize"/> or it is not positive.</summary>
-    private static List<string> Sample(List<string> pageNames, int sampleSize)
-    {
-        if (sampleSize <= 0 || pageNames.Count <= sampleSize) return pageNames;
+    private static List<string> Sample(List<string> pageNames, int sampleSize) =>
+        sampleSize <= 0 || pageNames.Count <= sampleSize
+            ? pageNames
+            : [.. SampleIndexes(pageNames.Count, sampleSize).Select(i => pageNames[i])];
 
-        var result = new List<string>(sampleSize);
-        for (var i = 0; i < sampleSize; i++)
+    private static IEnumerable<int> SampleIndexes(int count, int sampleSize)
+    {
+        if (sampleSize <= 0 || count <= sampleSize)
         {
-            result.Add(pageNames[(int)((long)i * pageNames.Count / sampleSize)]);
+            for (var i = 0; i < count; i++) yield return i;
+            yield break;
         }
 
-        return result;
+        for (var i = 0; i < sampleSize; i++)
+        {
+            yield return (int)((long)i * count / sampleSize);
+        }
     }
 
     /// <summary>

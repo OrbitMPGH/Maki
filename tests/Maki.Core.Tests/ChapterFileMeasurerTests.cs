@@ -320,4 +320,114 @@ public class ChapterFileMeasurerTests : IDisposable
         Assert.Equal([6, 10, 14], ChapterFileMeasurer.UpscaleSample(20));
         Assert.Equal([0, 1], ChapterFileMeasurer.UpscaleSample(2));
     }
+
+    /// <summary>Pages on disk named as <see cref="Download.CbzPackager"/> names them, packaged into an archive too.</summary>
+    private (List<ChapterFileMeasurer.PageFile> Pages, string Archive) Packaged(IReadOnlyList<(string Extension, byte[] Bytes)> source, bool withHeaders)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_root, "pages-" + Guid.NewGuid().ToString("N")[..6])).FullName;
+        var files = source.Select((p, i) =>
+        {
+            var path = Path.Combine(dir, $"{i}{p.Extension}");
+            File.WriteAllBytes(path, p.Bytes);
+            return path;
+        }).ToList();
+        var archive = Path.Combine(_root, Path.GetFileName(dir) + ".cbz");
+        Download.CbzPackager.Package(files, "<ComicInfo />", archive);
+        var pages = files.Select((f, i) =>
+        {
+            ImageHeader? header = null;
+            if (withHeaders)
+            {
+                try
+                {
+                    header = ImageCodec.IdentifyFile(f);
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            return new ChapterFileMeasurer.PageFile(Download.CbzPackager.EntryName(i, files.Count, f), f, header);
+        }).ToList();
+        return (pages, archive);
+    }
+
+    [Theory]
+    [InlineData(true, 12)]
+    [InlineData(false, 12)]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    public void Pages_on_disk_measure_as_the_archive_packaged_from_them(bool withHeaders, int sampleSize)
+    {
+        var source = Enumerable.Range(0, 30)
+            .Select(i => i % 7 == 6 ? (".png", Png(300 + i, 500)) : (".jpg", Jpeg(200 + i * 3, 400 + i)))
+            .Append((".avif", AvifStub()))
+            .ToList();
+        var (pages, archive) = Packaged(source, withHeaders);
+
+        Assert.Equal(
+            ChapterFileMeasurer.MeasureArchive(archive, sampleSize, CancellationToken.None),
+            ChapterFileMeasurer.MeasurePageFiles(pages, sampleSize, CancellationToken.None));
+    }
+
+    [Fact]
+    public void Pages_on_disk_of_one_format_report_it()
+    {
+        var (pages, archive) = Packaged([.. Enumerable.Range(0, 5).Select(i => (".jpg", Jpeg(640, 960)))], withHeaders: true);
+
+        var measured = ChapterFileMeasurer.MeasurePageFiles(pages, 0, CancellationToken.None);
+
+        Assert.Equal(new ChapterFileMeasurement(5, 640, 960, "jpg"), measured);
+        Assert.Equal(ChapterFileMeasurer.MeasureArchive(archive, 0, CancellationToken.None), measured);
+    }
+
+    [Fact]
+    public void A_missing_page_file_throws_rather_than_reading_as_corrupt()
+    {
+        var pages = new List<ChapterFileMeasurer.PageFile> { new("001.jpg", Path.Combine(_root, "gone.jpg"), null) };
+
+        Assert.ThrowsAny<IOException>(() => ChapterFileMeasurer.MeasurePageFiles(pages, 0, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Pages_on_disk_of_enlarged_pages_are_checked_as_the_archive_is()
+    {
+        var (pages, archive) = Packaged(
+            [.. Enumerable.Range(1, 9).Select(i => (".jpg", Quality.UpscaleDetectorTests.UpscaledPage(seed: i)))], withHeaders: true);
+
+        var fromArchive = await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(archive, 1600, CancellationToken.None);
+        var fromPages = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync([.. pages.Select(p => p.Path)], 1600, CancellationToken.None);
+
+        Assert.Equal(UpscaleDetector.Upscaled, fromPages);
+        Assert.Equal(fromArchive, fromPages);
+    }
+
+    [Fact]
+    public async Task Pages_on_disk_of_a_native_copy_are_checked_as_native()
+    {
+        var (pages, _) = Packaged(
+            [.. Enumerable.Range(1, 4).Select(i => (".jpg", Quality.UpscaleDetectorTests.NativePage(seed: i)))], withHeaders: true);
+
+        Assert.Equal(UpscaleDetector.Native,
+            await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync([.. pages.Select(p => p.Path)], 1600, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Narrow_pages_on_disk_are_never_opened()
+    {
+        string[] missing = [Path.Combine(_root, "missing.jpg")];
+
+        Assert.Null(await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(missing, UpscaleDetector.MinWidth - 1, CancellationToken.None));
+        Assert.Null(await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(missing, null, CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(0, 40, "a/page.jpg", "001.jpg")]
+    [InlineData(39, 40, "page.png", "040.png")]
+    [InlineData(0, 1200, "x.webp", "0001.webp")]
+    [InlineData(1199, 1200, "x", "1200")]
+    public void Packaged_entries_are_named_by_position(int index, int count, string source, string expected)
+    {
+        Assert.Equal(expected, Download.CbzPackager.EntryName(index, count, source));
+    }
 }

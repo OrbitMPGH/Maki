@@ -37,8 +37,10 @@ public class ChapterFromFilesService(
     /// <paramref name="chapters"/> points at, to the context and to the list. The caller saves.
     /// Returns how many files gained a chapter.
     /// </summary>
+    /// <param name="markers">A volume's chapter markers; a link pass hands over the ones it already read.</param>
     public async Task<int> BuildAsync(
-        Series series, List<Chapter> chapters, IReadOnlyCollection<FileOnDisk> files, CancellationToken ct)
+        Series series, List<Chapter> chapters, IReadOnlyCollection<FileOnDisk> files, CancellationToken ct,
+        Func<string, IReadOnlyList<decimal>>? markers = null)
     {
         var linked = chapters.Where(c => c.ChapterFileId != null).Select(c => c.ChapterFileId!.Value).ToHashSet();
         var unlinked = files.Where(f => f.Parsed.IsRecognized && !linked.Contains(f.FileId)).ToList();
@@ -49,7 +51,8 @@ public class ChapterFromFilesService(
 
         var sourceListed = await db.ChapterSourceLinks.AnyAsync(l => l.Chapter!.SeriesId == series.Id, ct);
         var skipSpecials = await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
-        var built = Plan(series, chapters, unlinked, volumeEntries: !sourceListed, VolumeChapterScanner.ScanCbz, skipSpecials);
+        var built = Plan(series, chapters, unlinked, volumeEntries: !sourceListed, markers ?? VolumeChapterScanner.ScanCbz,
+            skipSpecials);
         foreach (var chapter in built)
         {
             db.Chapters.Add(chapter);
@@ -72,7 +75,32 @@ public class ChapterFromFilesService(
     {
         var seriesLanguages = ChapterFileLanguage.SeriesLanguages(chapters);
         var built = new List<Chapter>();
-        IEnumerable<Chapter> All() => chapters.Concat(built);
+
+        // The languages each number and each volume entry already has, kept up to date as rows are built,
+        // so a file's numbers are checked against them rather than against every chapter of the series.
+        var numberLanguages = new Dictionary<decimal, List<string>>();
+        var volumeEntryLanguages = new Dictionary<int, List<string>>();
+        void Note(Chapter c)
+        {
+            if (c.Number is { } number)
+            {
+                (numberLanguages.TryGetValue(number, out var list) ? list : numberLanguages[number] = []).Add(ChapterFileLanguage.Of(c));
+            }
+
+            if (Chapter.IsVolumeEntry(c) && c.Volume is { } entryVolume)
+            {
+                (volumeEntryLanguages.TryGetValue(entryVolume, out var list) ? list : volumeEntryLanguages[entryVolume] = [])
+                    .Add(ChapterFileLanguage.Of(c));
+            }
+        }
+
+        static bool Has<TKey>(Dictionary<TKey, List<string>> languages, TKey key, string language) where TKey : notnull =>
+            languages.TryGetValue(key, out var list) && list.Any(l => SourceLanguages.Same(l, language));
+
+        foreach (var chapter in chapters)
+        {
+            Note(chapter);
+        }
 
         foreach (var file in unlinked.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
         {
@@ -92,11 +120,11 @@ public class ChapterFromFilesService(
             var volume = parsed.VolumeEnd is null ? parsed.Volume : null;
             List<decimal> numbers = parsed.IsChapter ? [parsed.Number!.Value] : [.. markers(file.Path)];
             var fresh = numbers
-                .Where(n => n > 0 && !All().Any(c => c.Number == n && SourceLanguages.Same(ChapterFileLanguage.Of(c), language)))
+                .Where(n => n > 0 && !Has(numberLanguages, n, language))
                 .ToList();
             foreach (var number in fresh)
             {
-                built.Add(new Chapter
+                Add(new Chapter
                 {
                     SeriesId = series.Id,
                     Number = number,
@@ -115,12 +143,12 @@ public class ChapterFromFilesService(
 
             for (var v = parsed.Volume!.Value; v <= (parsed.VolumeEnd ?? parsed.Volume.Value); v++)
             {
-                if (All().Any(c => Chapter.IsVolumeEntry(c) && c.Volume == v && SourceLanguages.Same(ChapterFileLanguage.Of(c), language)))
+                if (Has(volumeEntryLanguages, v, language))
                 {
                     continue;
                 }
 
-                built.Add(new Chapter
+                Add(new Chapter
                 {
                     SeriesId = series.Id,
                     Volume = v,
@@ -134,6 +162,12 @@ public class ChapterFromFilesService(
         }
 
         return built;
+
+        void Add(Chapter chapter)
+        {
+            built.Add(chapter);
+            Note(chapter);
+        }
     }
 
     /// <summary>

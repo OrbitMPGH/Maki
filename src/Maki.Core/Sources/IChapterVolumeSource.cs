@@ -9,4 +9,13 @@ public interface IChapterVolumeSource
 {
     /// <summary>Chapter number → volume number. Empty when the source has no volume data.</summary>
     Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(string sourceSeriesId, CancellationToken ct = default);
+
+    /// <summary>
+    /// As <see cref="GetChapterVolumesAsync(string, CancellationToken)"/> for a caller that only looks up
+    /// <paramref name="needed"/>: the answer for those numbers is the same, and a source may stop reading
+    /// once it has them.
+    /// </summary>
+    Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(
+        string sourceSeriesId, IReadOnlyCollection<decimal> needed, CancellationToken ct = default) =>
+        GetChapterVolumesAsync(sourceSeriesId, ct);
 }
