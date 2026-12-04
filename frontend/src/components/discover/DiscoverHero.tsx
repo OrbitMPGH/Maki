@@ -8,7 +8,7 @@ import { plural } from '@lingui/core/macro'
 import { useRecommendationDetail, type RecommendationItem } from '../../api/hooks'
 import type { ShortlistSource } from '../../api/shortlist'
 import { HeroBackdrop } from '../series/HeroBackdrop'
-import { fallbackCoverOnError, heroCoverUrl, recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { heroCoverUrl, recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { HeroChips } from '../series/HeroChips'
 import { ScoreInline } from '../ui/ScoreInline'
@@ -161,7 +161,6 @@ export function DiscoverHero({
                     fetchPriority="high"
                     decoding="async"
                     style={thumbHashStyle(item.thumbHash)}
-                    onError={fallbackCoverOnError}
                   />
                 </button>
               )}

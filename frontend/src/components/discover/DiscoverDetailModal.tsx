@@ -36,7 +36,7 @@ import { formatFixedDecimal } from '../../format'
 import { AnimeCoverageBar } from '../AnimeCoverageBar'
 import { AnimeResumeCallout } from '../series/AnimeResumeCallout'
 import { HeroBackdrop } from '../series/HeroBackdrop'
-import { fallbackCoverOnError, heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
+import { heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { HeroChips } from '../series/HeroChips'
 import { HeroLength } from './HeroLength'
@@ -477,7 +477,6 @@ export function DiscoverDetailModal({
                   src={cover}
                   alt=""
                   style={thumbHashStyle(item?.thumbHash)}
-                  onError={fallbackCoverOnError}
                 />
               )}
               <div className="discover-bar-identity">
@@ -549,7 +548,6 @@ export function DiscoverDetailModal({
                       src={cover}
                       alt=""
                       style={thumbHashStyle(item?.thumbHash)}
-                      onError={fallbackCoverOnError}
                     />
                   ) : (
                     // Sized here rather than through `.series-hero-poster`: Skeleton drives its own

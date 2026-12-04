@@ -79,10 +79,61 @@ public static class FileIdentity
         return null;
     }
 
+    /// <summary>Filesystem identity read directly from an already-opened handle, or null when unavailable.</summary>
+    internal static (ulong Device, ulong Index)? OfHandle(SafeFileHandle handle)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return OfWindowsHandle(handle);
+            }
+
+            if (OperatingSystem.IsLinux() && Environment.Is64BitProcess &&
+                RuntimeInformation.ProcessArchitecture is Architecture.X64 or Architecture.Arm64)
+            {
+                Span<byte> buffer = stackalloc byte[256];
+                var addedRef = false;
+                try
+                {
+                    handle.DangerousAddRef(ref addedRef);
+                    var fd = (int)handle.DangerousGetHandle();
+                    unsafe
+                    {
+                        fixed (byte* ptr = buffer)
+                        {
+                            if (fstat(fd, ptr) != 0) return null;
+                        }
+                    }
+
+                    var dev = BitConverter.ToUInt64(buffer);
+                    var ino = BitConverter.ToUInt64(buffer[8..]);
+                    return ino == 0 ? null : (dev, ino);
+                }
+                finally
+                {
+                    if (addedRef) handle.DangerousRelease();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EntryPointNotFoundException
+                                       or DllNotFoundException or ArgumentException or NotSupportedException or ObjectDisposedException)
+        {
+        }
+
+        return null;
+    }
+
     [SupportedOSPlatform("windows")]
     private static (ulong, ulong)? OfWindows(string path)
     {
         using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return OfWindowsHandle(handle);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static (ulong, ulong)? OfWindowsHandle(SafeFileHandle handle)
+    {
         if (!GetFileInformationByHandle(handle, out var info))
         {
             return null;
@@ -91,6 +142,42 @@ public static class FileIdentity
         var index = ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow;
         // Some network filesystems report no index at all, which would make every file the same.
         return index == 0 ? null : (info.VolumeSerialNumber, index);
+    }
+
+    /// <summary>
+    /// Kernel-maintained metadata change timestamp (NTFS <c>ChangeTime</c>) from an open handle on
+    /// Windows, or 0 where unavailable. Advances on writes and timestamp updates even when a caller
+    /// preserves <c>LastWriteTimeUtc</c>.
+    /// </summary>
+    internal static long ChangeTimeTicks(SafeFileHandle handle)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return 0;
+        }
+
+        try
+        {
+            return GetFileInformationByHandleEx(handle, FileBasicInfoClass, out var info, (uint)Marshal.SizeOf<FileBasicInfo>())
+                ? info.ChangeTime
+                : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private const int FileBasicInfoClass = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileBasicInfo
+    {
+        public long CreationTime;
+        public long LastAccessTime;
+        public long LastWriteTime;
+        public long ChangeTime;
+        public uint FileAttributes;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -112,7 +199,16 @@ public static class FileIdentity
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation information);
 
+    [SupportedOSPlatform("windows")]
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int fileInformationClass,
+        out FileBasicInfo information, uint bufferSize);
+
     [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi)]
     private static extern int stat(string path, [Out] byte[] buffer);
+
+    [DllImport("libc", SetLastError = true)]
+    private static extern unsafe int fstat(int fd, byte* buffer);
 #pragma warning restore SYSLIB1054, IDE1006
 }

@@ -327,3 +327,105 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Set(string key, TValue value) => GetOrCreateShard(key)[key] = value;
 }
+
+/// <summary>
+/// <see cref="long"/>-keyed dictionary split across 64 small shards so its hash buckets and entry
+/// arrays stay under the 85 KB LOH threshold during cold graph/table snapshot builds (up to ~120k
+/// distinct keys across the 64 shards; EASE, co-read, vote-graph and cohort artifacts hold ~40-65k).
+/// </summary>
+internal sealed class ShardedLongMap<TValue>
+{
+    private const int ShardCount = 64;
+    private const int ShardMask = ShardCount - 1;
+
+    private readonly Dictionary<long, TValue>?[] _shards = new Dictionary<long, TValue>?[ShardCount];
+    private int _count;
+
+    public int Count => _count;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int ShardIndex(long key)
+    {
+        var u = (ulong)key;
+        u ^= u >> 33;
+        u *= 0xff51afd7ed558ccdUL;
+        u ^= u >> 33;
+        return (int)(u & ShardMask);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Dictionary<long, TValue> GetOrCreateShard(long key) =>
+        _shards[ShardIndex(key)] ??= new Dictionary<long, TValue>();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryGetValue(long key, out TValue value)
+    {
+        var shard = _shards[ShardIndex(key)];
+        if (shard is null)
+        {
+            value = default!;
+            return false;
+        }
+
+        return shard.TryGetValue(key, out value!);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Set(long key, TValue value)
+    {
+        var shard = GetOrCreateShard(key);
+        ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(shard, key, out var exists);
+        slot = value;
+        if (!exists)
+        {
+            _count++;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryAdd(long key, TValue value)
+    {
+        var shard = GetOrCreateShard(key);
+        if (shard.TryAdd(key, value))
+        {
+            _count++;
+            return true;
+        }
+
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref TValue? GetValueRefOrAddDefault(long key, out bool exists)
+    {
+        var shard = GetOrCreateShard(key);
+        ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(shard, key, out exists);
+        if (!exists)
+        {
+            _count++;
+        }
+
+        return ref slot;
+    }
+
+    public void CopyKeysTo(Span<long> dest)
+    {
+        var offset = 0;
+        for (var i = 0; i < _shards.Length; i++)
+        {
+            if (_shards[i] is { } shard)
+            {
+                foreach (var key in shard.Keys)
+                {
+                    dest[offset++] = key;
+                }
+            }
+        }
+    }
+
+    public void Clear()
+    {
+        Array.Clear(_shards);
+        _count = 0;
+    }
+}

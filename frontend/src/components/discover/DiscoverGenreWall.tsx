@@ -1,5 +1,5 @@
 import { Text } from '@mantine/core'
-import { fallbackCoverOnError, smallCoverUrl } from '../../lib/coverSrcSet'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import type { DiscoverRail } from '../../api/hooks'
 
@@ -47,7 +47,6 @@ export function DiscoverGenreWall({
                     loading="lazy"
                     decoding="async"
                     style={thumbHashStyle(item.thumbHash)}
-                    onError={fallbackCoverOnError}
                   />
                 )}
               </span>

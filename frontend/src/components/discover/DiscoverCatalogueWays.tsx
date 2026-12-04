@@ -22,7 +22,7 @@ import { CatalogueFilterBar, useCatalogueFilterSlots } from '../CatalogueFilterB
 import { CATALOGUE_PAGE, useWholeRows } from '../../lib/wholeRows'
 import { FilterMatchCount, normalizeTerms } from '../CatalogueRules'
 import type { CatalogueSeed } from '../CatalogueBrowser'
-import { fallbackCoverOnError, smallCoverUrl } from '../../lib/coverSrcSet'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 
 interface Way {
@@ -247,7 +247,6 @@ function WayDoor({ way, load, active, onClick }: { way: Way; load: boolean; acti
               loading="lazy"
               decoding="async"
               style={thumbHashStyle(item.thumbHash)}
-              onError={fallbackCoverOnError}
             />
           ) : null
         })}

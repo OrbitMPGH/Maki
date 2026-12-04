@@ -19,7 +19,7 @@ import { Rail } from './Rail'
 import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
-import { fallbackCoverOnError, recommendationCoverProps, smallCoverUrl, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
+import { recommendationCoverProps, smallCoverUrl, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
@@ -611,7 +611,7 @@ export const EngineCard = memo(function EngineCard({
           {seed ? (
             <span className="engine-why-seed-row" title={text}>
               {seedCoverUrl && (
-                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} />
+                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
               )}
               <span className="engine-why-seed-body">
                 <span className="engine-why-kind">
@@ -686,7 +686,7 @@ export function EngineRailRow({
     <>
       {shared && SharedGlyph && (
         <p className="engine-rail-reason">
-          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} />}
+          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
           <SharedGlyph size={14} />
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>

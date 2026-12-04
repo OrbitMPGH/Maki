@@ -4,8 +4,8 @@ namespace Maki.Metadata.Embedding;
 
 /// <summary>
 /// Everything a <see cref="VectorIndex"/> is built from except what is cheap to read live (the tag
-/// vocabulary, the behavioural layer, the franchise components), as <see cref="VectorIndexCache"/>
-/// either scans it or reads it back from a snapshot.
+/// vocabulary and, when the dump has no prebuilt <c>maki_franchise</c> table, the franchise
+/// components), as <see cref="VectorIndexCache"/> either scans it or reads it back from a snapshot.
 /// </summary>
 internal sealed record VectorIndexParts(
     Column<long> Ids,
@@ -16,7 +16,7 @@ internal sealed record VectorIndexParts(
     Dictionary<string, byte> Types,
     Dictionary<string, byte> Statuses,
     Dictionary<string, int> Genres,
-    string[] AuthorsById,
+    NameMap Authors,
     Dictionary<string, byte> ContentRatings,
     TasteLayer? Taste = null,
     TasteLayer? Feel = null);
@@ -29,7 +29,7 @@ internal sealed record VectorIndexParts(
 /// </summary>
 internal static class VectorIndexSnapshot
 {
-    internal const ulong SnapshotMagic = 0x3258444E4B49414D; // "MAKINDX2"
+    internal const ulong SnapshotMagic = 0x3358444E4B49414D; // "MAKINDX3"
 
     public static void Write(string path, string key, VectorIndexParts parts) =>
         Save(path, SnapshotMagic, key, writer => WriteBody(writer, parts));
@@ -61,11 +61,7 @@ internal static class VectorIndexSnapshot
         Vocabulary(writer, parts.Types, (w, v) => w.Write(v));
         Vocabulary(writer, parts.Statuses, (w, v) => w.Write(v));
         Vocabulary(writer, parts.Genres, (w, v) => w.Write(v));
-        writer.Write(parts.AuthorsById.Length);
-        foreach (var name in parts.AuthorsById)
-        {
-            writer.Write(name);
-        }
+        parts.Authors.WriteTo(writer);
 
         Vocabulary(writer, parts.ContentRatings, (w, v) => w.Write(v));
 
@@ -85,6 +81,13 @@ internal static class VectorIndexSnapshot
             WriteArray(writer, feel.Slots.Span);
             WriteArray(writer, feel.Data.Span);
             WriteArray(writer, feel.Scales.Span);
+        }
+
+        var hasFranchise = columns.Franchise.Length == rows;
+        writer.Write(hasFranchise);
+        if (hasFranchise)
+        {
+            WriteArray(writer, columns.Franchise.AsSpan());
         }
     }
 
@@ -112,10 +115,10 @@ internal static class VectorIndexSnapshot
         var typeIds = Vocabulary(reader, r => r.ReadByte());
         var statusIds = Vocabulary(reader, r => r.ReadByte());
         var genreIds = Vocabulary(reader, r => r.ReadInt32());
-        var authorsById = new string[ReadCount(reader)];
-        for (var i = 0; i < authorsById.Length; i++)
+        var authorsMap = NameMap.ReadFrom(reader);
+        if (authorsMap is null)
         {
-            authorsById[i] = reader.ReadString();
+            return null;
         }
 
         var contentRatingIds = Vocabulary(reader, r => r.ReadByte());
@@ -149,6 +152,16 @@ internal static class VectorIndexSnapshot
             feel = new TasteLayer(slots, feelData, feelScales, feelDimensions);
         }
 
+        Column<int> franchise = default;
+        if (reader.ReadBoolean())
+        {
+            franchise = ReadArray<int>(reader);
+            if (franchise.Length != rows)
+            {
+                return null;
+            }
+        }
+
         if (ids.Length != rows || scales.Length != rows || years.Length != rows || ratings.Length != rows
             || chapters.Length != rows || types.Length != rows || statuses.Length != rows
             || popularity.Length != rows || contentRatings.Length != rows
@@ -163,8 +176,8 @@ internal static class VectorIndexSnapshot
             ids, data, scales, dimensions,
             new VectorIndexColumns(
                 years, ratings, chapters, types, statuses, genres, authors, artists, popularity, tags,
-                contentRatings, [], startDays),
-            typeIds, statusIds, genreIds, authorsById, contentRatingIds, taste, feel);
+                contentRatings, franchise, startDays),
+            typeIds, statusIds, genreIds, authorsMap, contentRatingIds, taste, feel);
     });
 
     private static void Jagged(BinaryWriter writer, JaggedInts column)

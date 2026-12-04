@@ -24,6 +24,27 @@ public sealed class SqlitePragmaInterceptor : DbConnectionInterceptor
     // Keyed weakly on the native handle wrapper, which lives exactly as long as the pooled connection.
     private static readonly ConditionalWeakTable<object, object> Configured = new();
     private static readonly object Marker = new();
+    private static int _handlesConfiguredSinceClear;
+
+    /// <summary>Distinct native SQLite handles configured since the last <see cref="ClearIdlePools"/>.</summary>
+    public static int HandlesConfiguredSinceClear => Volatile.Read(ref _handlesConfiguredSinceClear);
+
+    /// <summary>
+    /// Closes idle pooled SQLite connections so their native page caches return to the native
+    /// allocator. Active connections finish normally and close on return. On Linux, unpooled
+    /// <c>SqliteKeeper</c> connections stay open so WAL <c>-shm</c> stays pinned; on Windows and
+    /// macOS, closing the last handle performs SQLite's normal checkpoint.
+    /// </summary>
+    public static bool ClearIdlePools()
+    {
+        if (Interlocked.Exchange(ref _handlesConfiguredSinceClear, 0) == 0)
+        {
+            return false;
+        }
+
+        SqliteConnection.ClearAllPools();
+        return true;
+    }
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
@@ -60,6 +81,7 @@ public sealed class SqlitePragmaInterceptor : DbConnectionInterceptor
         if (connection is SqliteConnection { Handle: { } handle })
         {
             Configured.AddOrUpdate(handle, Marker);
+            Interlocked.Increment(ref _handlesConfiguredSinceClear);
         }
     }
 }

@@ -313,15 +313,20 @@ public class ChapterDownloadProcessor(
             // separator images (TopManhua does) are handled where the problem actually was — see
             // ImageValidator.MinTrustedLength — rather than by tolerating some number of broken
             // pages here, which shipped corrupt CBZs whenever the count happened to land under it.
+            var widePages = new List<bool>(pageFiles.Count);
             foreach (var file in pageFiles)
             {
-                if (!await ImageValidator.IsValidImageAsync(file, ct))
+                var (valid, header) = await ImageValidator.ValidateImageAsync(file, ct);
+                if (!valid)
                 {
                     File.Delete(file); // force re-download on retry
                     logger.LogWarning("Queue item {Id}: page {Page} is not an image", item.Id, Path.GetFileName(file));
                     await FailAsync(item, "error.download.invalidPage", ct, detail: Path.GetFileName(file));
                     return DownloadOutcome.Settled;
                 }
+
+                // Reuse the header validation already parsed; AVIF trusts magic without decoding, so fall back there.
+                widePages.Add(header is { } parsed ? parsed.Width > parsed.Height : ComicInfoPages.IsWideFile(file));
             }
 
             await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, parts.Count > 0, pageFiles, ct);
@@ -352,7 +357,7 @@ public class ChapterDownloadProcessor(
                 QualityTierResolver.Resolve(source.Kind, null, "", false));
             var comicInfo = ComicInfoBuilder.Serialize(
                 ComicInfoBuilder.Build(series, chapter, pageFiles.Count, group, userTags, provenance,
-                    ComicInfoPages.WideFromFiles(pageFiles)));
+                    widePages));
             var tmpDir = Path.Combine(rootFolder.Path, ".maki", "tmp");
             tmpCbz = Path.Combine(tmpDir, $"{item.Id}.cbz");
             CbzPackager.Package(pageFiles, comicInfo, tmpCbz);

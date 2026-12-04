@@ -13,7 +13,7 @@ namespace Maki.Metadata.Tests;
 /// <summary>
 /// Pins the bytes of the search vector snapshot a build writes for a fixed catalogue, so a change
 /// to how <see cref="VectorIndexCache"/> builds the index in memory cannot change what it builds.
-/// The expected hash was recorded on the build before the heap cleanup.
+/// The expected hashes reflect the MAKINDX3 layout (mapped author NameMap and optional mapped franchise column).
 /// </summary>
 public class VectorIndexBuildParityTests : IDisposable
 {
@@ -38,9 +38,9 @@ public class VectorIndexBuildParityTests : IDisposable
     }
 
     [Theory]
-    [InlineData(160, "B4EB13914D19A52C55DBEAEAD2F5933C6F8921D5F1D29F49A455876C67EF3230")]
-    [InlineData(90, "994CF2FE598415BE5226242576EBCB70BDD541A067C1A74DE10108EDFFB13AD8")]
-    [InlineData(20, "51594D4D007DDC0A13568B18EFD564C8AB55A570F216566B5D80FDBA007EFE4D")]
+    [InlineData(160, "3B2A254765EC5C21EDE18D41E53928B03259647244CAB63106C70A550B3328A8")]
+    [InlineData(90, "FBD03B565B7B1FF8FD807CF19F0411967C12EF6ED8ECA3ED9EDBE578548A7C85")]
+    [InlineData(20, "1FA95BFE6C740FC68E77A8530C32005D38047D45B79329586E5B94A322851B7C")]
     public async Task The_built_snapshot_matches_the_recorded_bytes(int tagLengths, string expected)
     {
         Seed(tagLengths);
@@ -54,6 +54,7 @@ public class VectorIndexBuildParityTests : IDisposable
         await cache.SnapshotSavedForTest;
 
         Assert.True(built.IsMapped);
+        Assert.True(built.AuthorsMapped);
         Assert.NotNull(built.Taste);
         Assert.NotNull(built.Feel);
         Assert.Equal(expected, PayloadHash(cache.SnapshotPath));

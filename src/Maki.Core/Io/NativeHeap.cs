@@ -93,6 +93,24 @@ public static unsafe class NativeHeap
     }
 
     /// <summary>
+    /// Like <see cref="CollectAndTrim"/>, with a second compacting pass after finalizers drain so
+    /// managed graphs and LOH buffers held reachable only by finalizable objects (such as closed
+    /// SQLite handles) are reclaimed immediately before purging native arenas. Use only on idle
+    /// paths when both HTTP traffic and background workers are quiet.
+    /// </summary>
+    public static void CollectFullyAndTrim()
+    {
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        Trim();
+    }
+
+    /// <summary>
     /// The active native allocator's own accounting: live allocations, resident/arena bytes,
     /// free/overhead bytes, mapped bytes, and purgeable/trimmable bytes. Null off Linux or when
     /// the active allocator is unrecognized or compiled without stats.

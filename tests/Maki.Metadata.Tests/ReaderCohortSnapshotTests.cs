@@ -51,7 +51,7 @@ public class ReaderCohortSnapshotTests : IDisposable
         var reloaded = (await Cache(logger).GetAsync())!;
 
         Assert.Contains(logger.Messages, m => m.Contains("from their snapshot"));
-        Assert.False(loaded.IsMapped);
+        Assert.True(loaded.IsMapped);
         Assert.True(reloaded.IsMapped);
         Assert.Equal(ReaderCohortFixture.Describe(loaded), ReaderCohortFixture.Describe(reloaded));
     }
@@ -178,8 +178,28 @@ public class ReaderCohortSnapshotTests : IDisposable
         await rebuilt.SnapshotSavedForTest;
 
         Assert.DoesNotContain(logger.Messages, m => m.Contains("from their snapshot"));
-        Assert.False(loaded.IsMapped);
+        Assert.True(loaded.IsMapped);
         Assert.Equal(expected, ReaderCohortFixture.Describe(loaded));
+    }
+
+    [Fact]
+    public void Streamed_snapshot_matches_in_memory_build()
+    {
+        var inMemory = ReaderCohortFixture.Build();
+        var path = Path.Combine(_dir, "streamed.cohorts");
+        SnapshotFile.Save(path, Magic, "parity", writer =>
+            Assert.True(ReaderCohortIndexBuilder.WriteSnapshotStreamed(
+                writer,
+                ReaderCohortFixture.Global(),
+                ReaderCohortFixture.Cells(),
+                ReaderCohortFixture.CohortReaders,
+                inMemory.CompletionP99,
+                inMemory.GeneratedAt)));
+
+        var streamed = SnapshotFile.Load(path, Magic, "parity", ReaderCohortIndex.ReadFrom)!;
+
+        Assert.True(streamed.IsMapped);
+        Assert.Equal(ReaderCohortFixture.Describe(inMemory), ReaderCohortFixture.Describe(streamed));
     }
 
     private ReaderCohortCache Cache(RecordingLogger? logger = null) =>

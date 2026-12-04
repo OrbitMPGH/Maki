@@ -335,13 +335,50 @@ public class MakiDbContext(DbContextOptions<MakiDbContext> options, DataScope? s
     {
         optionsBuilder.AddInterceptors(SqlitePragmaInterceptor.Instance);
         var core = optionsBuilder.Options.FindExtension<CoreOptionsExtension>();
-        if (core?.MemoryCache is null
-            && core?.InternalServiceProvider is null
-            && optionsBuilder.Options.Extensions.Any(e =>
-                e.Info.IsDatabaseProvider && e.GetType().Name.Contains("Sqlite", StringComparison.Ordinal)))
+        if (core?.InternalServiceProvider is null)
         {
-            optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+            if (!HasReplacedModelCacheKeyFactory(core))
+            {
+                optionsBuilder.ReplaceService<IModelCacheKeyFactory, MakiModelCacheKeyFactory>();
+            }
+
+            if (core?.MemoryCache is null && HasSqliteProvider(optionsBuilder.Options))
+            {
+                optionsBuilder.UseMemoryCache(EfQueryCache.Shared);
+            }
         }
+    }
+
+    private static bool HasReplacedModelCacheKeyFactory(CoreOptionsExtension? core)
+    {
+        if (core?.ReplacedServices is null)
+        {
+            return false;
+        }
+
+        foreach (var (serviceType, _) in core.ReplacedServices.Keys)
+        {
+            if (serviceType == typeof(IModelCacheKeyFactory))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasSqliteProvider(IDbContextOptions options)
+    {
+        foreach (var extension in options.Extensions)
+        {
+            if (extension.Info.IsDatabaseProvider
+                && extension.GetType().Name.Contains("Sqlite", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(

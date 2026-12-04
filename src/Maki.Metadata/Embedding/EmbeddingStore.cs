@@ -586,6 +586,141 @@ public class EmbeddingStore(EmbeddingOptions options)
         return map;
     }
 
+    /// <summary>
+    /// Quantized tag-name vectors packed into SOH chunks (each under 64 KB) instead of one
+    /// dequantized <c>float[]</c> per tag, cutting <c>SemanticSearcher</c>'s tag cache ~5x and
+    /// keeping it off the Large Object Heap. Preserves every row that <see cref="GetTagVectors"/>
+    /// would return (including any mismatched-width rows in a tiny overflow array).
+    /// </summary>
+    internal CompactTagVectors GetTagVectorsCompact(int expectedDimensions = 0)
+    {
+        if (!File.Exists(DbPath))
+        {
+            return CompactTagVectors.Empty;
+        }
+
+        using var conn = OpenReadOnly();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, scale, vec FROM tag_vectors";
+        using var reader = cmd.ExecuteReader();
+
+        var ids = new List<int>();
+        var scales = new List<float>();
+        var chunks = new List<sbyte[]>();
+        List<(int Id, float Scale, sbyte[] Vector)>? other = null;
+        var dimensions = expectedDimensions > 0 ? expectedDimensions : 0;
+        var rowsPerChunk = dimensions > 0 ? Math.Max(1, (64 * 1024) / dimensions) : 0;
+        var chunkRow = 0;
+        sbyte[]? currentChunk = null;
+
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(1) || reader.GetValue(2) is not byte[] blob)
+            {
+                continue;
+            }
+
+            var id = reader.GetInt32(0);
+            var scale = (float)reader.GetDouble(1);
+
+            if (dimensions == 0 && blob.Length > 0)
+            {
+                dimensions = blob.Length;
+                rowsPerChunk = Math.Max(1, (64 * 1024) / dimensions);
+            }
+
+            if (blob.Length == 0 || blob.Length != dimensions)
+            {
+                var copy = new sbyte[blob.Length];
+                if (blob.Length > 0)
+                {
+                    Buffer.BlockCopy(blob, 0, copy, 0, blob.Length);
+                }
+
+                (other ??= []).Add((id, scale, copy));
+                continue;
+            }
+
+            if (currentChunk is null || chunkRow == rowsPerChunk)
+            {
+                currentChunk = new sbyte[rowsPerChunk * dimensions];
+                chunks.Add(currentChunk);
+                chunkRow = 0;
+            }
+
+            Buffer.BlockCopy(blob, 0, currentChunk, chunkRow * dimensions, dimensions);
+            ids.Add(id);
+            scales.Add(scale);
+            chunkRow++;
+        }
+
+        if (ids.Count == 0 && other is null)
+        {
+            return CompactTagVectors.Empty;
+        }
+
+        // Trim the final partially-filled chunk so we never retain unused tail capacity.
+        if (chunkRow < rowsPerChunk && chunks.Count > 0)
+        {
+            var tail = new sbyte[chunkRow * dimensions];
+            Buffer.BlockCopy(chunks[^1], 0, tail, 0, tail.Length);
+            chunks[^1] = tail;
+        }
+
+        return new CompactTagVectors(
+            [.. ids], [.. scales], [.. chunks], dimensions, Math.Max(1, rowsPerChunk), other is null ? [] : [.. other]);
+    }
+
+    /// <summary>Sorted tag id -> series count for IDF lookup without loading TagInfo strings.</summary>
+    internal TagSeriesCounts GetTagSeriesCounts()
+    {
+        if (!File.Exists(DbPath))
+        {
+            return TagSeriesCounts.Empty;
+        }
+
+        using var conn = OpenReadOnly();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, series_count FROM tag_vocab ORDER BY id";
+        using var reader = cmd.ExecuteReader();
+        var ids = new List<int>();
+        var counts = new List<long>();
+        while (reader.Read())
+        {
+            ids.Add(reader.GetInt32(0));
+            counts.Add(reader.GetInt64(1));
+        }
+
+        return ids.Count == 0 ? TagSeriesCounts.Empty : new TagSeriesCounts([.. ids], [.. counts]);
+    }
+
+    /// <summary>Looks up display names for a small set of tag ids (debug logging only).</summary>
+    internal Dictionary<int, string> GetTagNames(IEnumerable<int> ids)
+    {
+        var map = new Dictionary<int, string>();
+        if (!File.Exists(DbPath))
+        {
+            return map;
+        }
+
+        var idList = ids.Distinct().ToList();
+        if (idList.Count == 0)
+        {
+            return map;
+        }
+
+        using var conn = OpenReadOnly();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT id, name FROM tag_vocab WHERE id IN ({string.Join(",", idList)})";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            map[reader.GetInt32(0)] = reader.GetString(1);
+        }
+
+        return map;
+    }
+
     private const string ModelVersionKey = "model_version";
 
     /// <summary>
@@ -1050,5 +1185,61 @@ public class EmbeddingStore(EmbeddingOptions options)
         var conn = new SqliteConnection($"Data Source={DbPath};Mode=ReadOnly;Pooling=False");
         conn.Open();
         return conn;
+    }
+}
+
+/// <summary>
+/// Quantized tag-name vectors stored in SOH chunks (each &lt;= 64 KB) with parallel id and scale
+/// arrays, avoiding per-tag <c>float[]</c> allocations in <see cref="SemanticSearcher"/>.
+/// </summary>
+internal sealed class CompactTagVectors(
+    int[] ids,
+    float[] scales,
+    sbyte[][] chunks,
+    int dimensions,
+    int rowsPerChunk,
+    (int Id, float Scale, sbyte[] Vector)[] other)
+{
+    public static readonly CompactTagVectors Empty = new([], [], [], 0, 1, []);
+
+    public int Count => ids.Length + other.Length;
+
+    public int Dimensions => dimensions;
+
+    public int IdAt(int index) => index < ids.Length ? ids[index] : other[index - ids.Length].Id;
+
+    public float ScaleAt(int index) => index < ids.Length ? scales[index] : other[index - ids.Length].Scale;
+
+    public ReadOnlySpan<sbyte> VectorAt(int index)
+    {
+        if (index >= ids.Length)
+        {
+            return other[index - ids.Length].Vector;
+        }
+
+        var chunk = index / rowsPerChunk;
+        var row = index - (chunk * rowsPerChunk);
+        return chunks[chunk].AsSpan(row * dimensions, dimensions);
+    }
+}
+
+/// <summary>Sorted tag id -&gt; series count table for IDF scoring without holding <see cref="TagInfo"/> strings.</summary>
+internal sealed class TagSeriesCounts(int[] ids, long[] counts)
+{
+    public static readonly TagSeriesCounts Empty = new([], []);
+
+    public int Count => ids.Length;
+
+    public bool TryGetSeriesCount(int tagId, out long count)
+    {
+        var at = Array.BinarySearch(ids, tagId);
+        if (at >= 0)
+        {
+            count = counts[at];
+            return true;
+        }
+
+        count = 0;
+        return false;
     }
 }

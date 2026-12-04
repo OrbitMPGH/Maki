@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using Maki.Core.Reading;
 using Maki.Core.Images;
@@ -93,7 +95,7 @@ public static class ChapterFileMeasurer
                 _formats.Add("jxl");
                 try
                 {
-                    var (width, height) = JpegXl.ReadSize(bytes.ToArray());
+                    var (width, height) = JpegXl.ReadSize(bytes);
                     _widths.Add(width);
                     _heights.Add(height);
                 }
@@ -191,12 +193,13 @@ public static class ChapterFileMeasurer
             return Unreadable;
         }
 
+        var rented = headerBuffer is { Length: >= HeaderBytes } ? null : ArrayPool<byte>.Shared.Rent(HeaderBytes);
         try
         {
             var pageNames = CbzReader.PageNames(archive);
             var tally = new Tally();
             // One buffer for every page, so a full pass over a large chapter holds 256 KB, not the chapter.
-            var buffer = headerBuffer is { Length: >= HeaderBytes } ? headerBuffer : new byte[HeaderBytes];
+            var buffer = rented ?? headerBuffer!;
             foreach (var name in Sample(pageNames, sampleSize))
             {
                 ct.ThrowIfCancellationRequested();
@@ -220,6 +223,11 @@ public static class ChapterFileMeasurer
         }
         finally
         {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+
             archive.Dispose();
         }
     }
@@ -252,23 +260,107 @@ public static class ChapterFileMeasurer
         using (archive)
         {
             var pageNames = CbzReader.PageNames(archive);
-            return await UpscaleDetector.FactorOfAsync(SampledPages(archive, pageNames, ct), medianWidth, ct);
+            var falloffs = new List<double>();
+            using var nativeBuffer = new NativePageBuffer();
+            foreach (var index in UpscaleSample(pageNames.Count))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (archive.GetEntry(pageNames[index]) is not { } entry || entry.Length > UpscaleDetector.MaxPageBytes)
+                {
+                    continue;
+                }
+
+                if (TryReadPageIntoNative(entry, nativeBuffer, out var length))
+                {
+                    if (await UpscaleDetector.AnalyseAsync(nativeBuffer.AsMemory(length), ct) is { } falloff)
+                    {
+                        falloffs.Add(falloff);
+                    }
+                }
+                else
+                {
+                    using var bounded = CbzReader.ReadEntry(archive, pageNames[index]);
+                    if (bounded is not null &&
+                        await UpscaleDetector.AnalyseAsync(bounded.ToArray(), ct) is { } falloff)
+                    {
+                        falloffs.Add(falloff);
+                    }
+                }
+            }
+
+            return UpscaleDetector.Combine(falloffs, medianWidth);
         }
     }
 
-    private static IEnumerable<byte[]> SampledPages(ZipArchive archive, List<string> pageNames, CancellationToken ct)
+    private static bool TryReadPageIntoNative(ZipArchiveEntry entry, NativePageBuffer buffer, out int length)
     {
-        foreach (var index in UpscaleSample(pageNames.Count))
+        length = 0;
+        if (entry.Length is <= 0 or > UpscaleDetector.MaxPageBytes)
         {
-            ct.ThrowIfCancellationRequested();
-            if (archive.GetEntry(pageNames[index]) is not { } entry || entry.Length > UpscaleDetector.MaxPageBytes)
+            return false;
+        }
+
+        var declared = (int)entry.Length;
+        buffer.EnsureCapacity(declared);
+        try
+        {
+            using var stream = entry.Open();
+            var span = buffer.WritableSpan(declared);
+            if (stream.ReadAtLeast(span, declared, throwOnEndOfStream: false) == declared &&
+                stream.ReadByte() < 0)
             {
-                continue;
+                length = declared;
+                return true;
+            }
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    private sealed unsafe class NativePageBuffer : MemoryManager<byte>
+    {
+        private byte* _ptr;
+        private int _capacity;
+
+        public void EnsureCapacity(int required)
+        {
+            if (required <= _capacity)
+            {
+                return;
             }
 
-            if (ReadPage(archive, entry, pageNames[index]) is { } bytes)
+            if (_ptr != null)
             {
-                yield return bytes;
+                NativeMemory.Free(_ptr);
+                _ptr = null;
+                _capacity = 0;
+            }
+
+            _ptr = (byte*)NativeMemory.Alloc((nuint)required);
+            _capacity = required;
+        }
+
+        public Span<byte> WritableSpan(int length) => new(_ptr, length);
+
+        public ReadOnlyMemory<byte> AsMemory(int length) => Memory.Slice(0, length);
+
+        public override Span<byte> GetSpan() => _ptr == null ? Span<byte>.Empty : new(_ptr, _capacity);
+
+        public override MemoryHandle Pin(int elementIndex = 0) => new(_ptr + elementIndex);
+
+        public override void Unpin() { }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (_ptr != null)
+            {
+                NativeMemory.Free(_ptr);
+                _ptr = null;
+                _capacity = 0;
             }
         }
     }

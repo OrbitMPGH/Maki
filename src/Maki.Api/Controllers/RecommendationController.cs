@@ -254,6 +254,7 @@ public class RecommendationController(
     public async Task<IActionResult> DiscoverBrowse(
         [FromServices] IServiceScopeFactory scopeFactory,
         [FromServices] IRequestLocale requestLocale,
+        [FromServices] IHostApplicationLifetime hostLifetime,
         [FromQuery] bool refresh = false,
         CancellationToken ct = default)
     {
@@ -276,6 +277,7 @@ public class RecommendationController(
         var needGenres = On(DiscoverSections.Genres) || On(DiscoverSections.Hero);
         var needFollowing = On(DiscoverSections.Following);
         var followingSpec = needFollowing ? FollowedCreatorsSpec.Parse(followingJson) : null;
+        var genreCt = refresh ? ct : hostLifetime.ApplicationStopping;
 
         var recentTask = needRecent
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
@@ -296,7 +298,7 @@ public class RecommendationController(
             : Task.FromResult<object?>(null);
         var genresTask = needGenres
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverGenres(refresh, 0, ct), ct)
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverGenres(refresh, 0, genreCt), genreCt)
             : Task.FromResult<object?>(null);
         var followingFeedTask = followingSpec is { IsEmpty: false }
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
@@ -315,7 +317,31 @@ public class RecommendationController(
 
         var shortlistIds = await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct));
 
-        await Task.WhenAll(recentTask, sideTask, cohortTask, railsTask, genresTask, followingFeedTask);
+        await Task.WhenAll(recentTask, sideTask, cohortTask, railsTask, followingFeedTask);
+
+        object? genresResult;
+        if (refresh)
+        {
+            genresResult = await genresTask;
+        }
+        else
+        {
+            if (!genresTask.IsCompleted)
+            {
+                await Task.WhenAny(genresTask, Task.Delay(HomeController.SlowSectionBudget, ct));
+                ct.ThrowIfCancellationRequested();
+            }
+
+            if (genresTask.IsCompletedSuccessfully)
+            {
+                genresResult = genresTask.Result;
+            }
+            else
+            {
+                ScopedBundleRunner.ObserveFaults(genresTask);
+                genresResult = null;
+            }
+        }
 
         // Preload detail for the Start here lead pick so DiscoverHero renders complete in one hop.
         object? leadDetail = null;
@@ -325,7 +351,7 @@ public class RecommendationController(
             var leadItem = (recentTask.Result as DiscoverRail)?.Items.FirstOrDefault()
                 ?? (cohortTask.Result as DiscoverRail)?.Items.FirstOrDefault()
                 ?? (sideTask.Result as IReadOnlyList<DiscoverRail>)?.SelectMany(r => r.Items).FirstOrDefault()
-                ?? (genresTask.Result as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => !string.IsNullOrEmpty(r.Genre) && r.Items.Count >= 3)?.Items.FirstOrDefault()
+                ?? (genresResult as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => !string.IsNullOrEmpty(r.Genre) && r.Items.Count >= 3)?.Items.FirstOrDefault()
                 ?? (railsTask.Result as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => r.Feed == "Trending")?.Items.FirstOrDefault();
             if (leadItem is not null && long.TryParse(leadItem.ProviderId, out var leadId))
             {
@@ -342,7 +368,7 @@ public class RecommendationController(
             cohortIncluded = needCohort,
             cohort = cohortTask.Result,
             rails = railsTask.Result,
-            genres = genresTask.Result,
+            genres = genresResult,
             following = followingSpec,
             followingFeed = followingFeedTask.Result,
             shortlistIds,

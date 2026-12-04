@@ -35,14 +35,17 @@ public record CoReadOptions(string DatabasePath, string StagingDirectory);
 /// </summary>
 public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logger)
 {
+    private sealed record Loaded(PairGraphIndex Graph, int Generation);
+
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private volatile PairGraphIndex? _graph;
+    private readonly object _publish = new();
+    private PairGraphIndex? _graph;
     private readonly IdleStamp _idle = new();
     private readonly LoadFailureMemo _failed = new();
-    private readonly SharedBuild<PairGraphIndex> _loads = new();
+    private readonly SharedBuild<Loaded> _loads = new();
 
     /// <summary>Whether the artifact is currently in memory, for the memory diagnostics.</summary>
-    public bool IsLoaded => _graph is not null;
+    public bool IsLoaded => Volatile.Read(ref _graph) is not null;
 
     /// <summary>How long since anything last read it. Meaningless while unloaded.</summary>
     public TimeSpan IdleFor => _idle.Idle;
@@ -70,10 +73,14 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     /// <summary>Drops the loaded graph so the next request reloads it. Cheap; safe any time.</summary>
     public void Invalidate()
     {
-        _graph = null;
-        _failed.Clear();
-        SnapshotFile.TryDelete(SnapshotPath);
-        Interlocked.Increment(ref _generation);
+        lock (_publish)
+        {
+            Volatile.Write(ref _graph, null);
+            Interlocked.Increment(ref _generation);
+            _failed.Clear();
+            SnapshotFile.TryDelete(SnapshotPath);
+        }
+
         logger.LogDebug("Co-read graph invalidated");
     }
 
@@ -89,8 +96,13 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
         try
         {
             await _loads.DrainAsync();
-            _graph = null;
-            SnapshotFile.TryDelete(SnapshotPath);
+            lock (_publish)
+            {
+                Volatile.Write(ref _graph, null);
+                Interlocked.Increment(ref _generation);
+                SnapshotFile.TryDelete(SnapshotPath);
+            }
+
             SqliteConnection.ClearAllPools();
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
@@ -103,7 +115,6 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
 
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
-            Interlocked.Increment(ref _generation);
             logger.LogInformation("Swapped in a new co-read graph at {Path}", options.DatabasePath);
         }
         finally
@@ -127,12 +138,12 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
         var idle = _idle.Idle;
-        if (_graph is null || idle < idleFor)
+        if (Volatile.Read(ref _graph) is null || idle < idleFor)
         {
             return false;
         }
 
-        _graph = null;
+        Interlocked.Exchange(ref _graph, null);
         logger.LogInformation(
             "Unloaded the co-read graph after {Minutes:F0} idle minute(s); it reloads on next use",
             idle.TotalMinutes);
@@ -145,67 +156,88 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     /// </summary>
     public async Task<PairGraphIndex?> GetAsync(CancellationToken ct = default)
     {
-        if (_graph is { } cached)
+        if (Volatile.Read(ref _graph) is { } cached)
         {
             _idle.Touch();
             return cached;
         }
 
-        Task<PairGraphIndex?> load;
-        await _lock.WaitAsync(ct);
-        try
+        while (true)
         {
-            if (_graph is { } raced)
+            var callerGen = Volatile.Read(ref _generation);
+            Task<Loaded?> load;
+            await _lock.WaitAsync(ct);
+            try
             {
-                _idle.Touch();
-                return raced;
-            }
-
-            if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
-            {
-                return null;
-            }
-
-            load = _loads.Join(() =>
-            {
-                var observed = _failed.Observe(options.DatabasePath);
-                try
+                if (Volatile.Read(ref _graph) is { } raced)
                 {
-                    var loaded = Load(CancellationToken.None);
-                    _graph = loaded;
-                    _published?.TrySetResult();
                     _idle.Touch();
-                    if (loaded is null)
+                    return raced;
+                }
+
+                if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
+                {
+                    return null;
+                }
+
+                load = _loads.Join(() =>
+                {
+                    var observed = _failed.Observe(options.DatabasePath);
+                    int generation;
+                    lock (_publish)
+                    {
+                        generation = Volatile.Read(ref _generation);
+                    }
+
+                    try
+                    {
+                        var loaded = Load(generation, CancellationToken.None);
+                        lock (_publish)
+                        {
+                            if (generation == Volatile.Read(ref _generation))
+                            {
+                                Volatile.Write(ref _graph, loaded);
+                            }
+                        }
+
+                        _published?.TrySetResult();
+                        _idle.Touch();
+                        if (loaded is null)
+                        {
+                            _failed.Record(observed);
+                        }
+                        else
+                        {
+                            _failed.Clear();
+                        }
+
+                        return loaded is null ? null : new Loaded(loaded, generation);
+                    }
+                    catch (Exception ex)
                     {
                         _failed.Record(observed);
+                        // Logged here because every caller may have stopped waiting by now.
+                        logger.LogWarning(ex, "Loading the co-read graph failed");
+                        throw;
                     }
-                    else
-                    {
-                        _failed.Clear();
-                    }
+                });
+            }
+            finally
+            {
+                _lock.Release();
+            }
 
-                    return loaded;
-                }
-                catch (Exception ex)
-                {
-                    _failed.Record(observed);
-                    // Logged here because every caller may have stopped waiting by now.
-                    logger.LogWarning(ex, "Loading the co-read graph failed");
-                    throw;
-                }
-            });
+            var result = await load.WaitAsync(ct);
+            if (result is null || result.Generation >= callerGen)
+            {
+                return result?.Graph;
+            }
         }
-        finally
-        {
-            _lock.Release();
-        }
-
-        return await load.WaitAsync(ct);
     }
 
     private volatile TaskCompletionSource? _published;
 
-    private PairGraphIndex? Load(CancellationToken ct)
+    private PairGraphIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
         var file = new FileInfo(options.DatabasePath);
@@ -226,6 +258,22 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
             logger.LogInformation(ex, "Ignoring an unreadable co-read snapshot; reloading");
         }
 
+        if (SnapshotFile.IsMappingEnabled)
+        {
+            try
+            {
+                var (handled, streamed) = LoadStreamedSnapshot(started, key, generation, ct);
+                if (handled)
+                {
+                    return streamed;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException)
+            {
+                logger.LogInformation(ex, "Could not stream the co-read snapshot; falling back to an in-memory build");
+            }
+        }
+
         var loaded = LoadFromDatabase(ct, started);
         if (loaded is not null)
         {
@@ -235,12 +283,24 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
             {
                 try
                 {
-                    SnapshotFile.Save(SnapshotPath, SnapshotMagic, key, loaded.WriteTo);
+                    using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+                    loaded.WriteTo(temp.Writer);
+                    temp.Finish();
                     // The caller publishes `loaded` after this task starts; the swap needs it in place.
                     await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, PairGraphIndex.ReadFrom) is { IsMapped: true } mapped)
+                    lock (_publish)
                     {
-                        Interlocked.CompareExchange(ref _graph, mapped, loaded);
+                        if (generation != Volatile.Read(ref _generation))
+                        {
+                            return;
+                        }
+
+                        temp.Commit(SnapshotPath);
+                        if (ReferenceEquals(Volatile.Read(ref _graph), loaded)
+                            && SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, PairGraphIndex.ReadFrom) is { IsMapped: true } mapped)
+                        {
+                            Interlocked.CompareExchange(ref _graph, mapped, loaded);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -251,6 +311,80 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
         }
 
         return loaded;
+    }
+
+    private (bool Handled, PairGraphIndex? Graph) LoadStreamedSnapshot(
+        DateTime started, string key, int generation, CancellationToken ct)
+    {
+        try
+        {
+            using var conn = new SqliteConnection(
+                $"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+
+            using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+            if (!PairGraphBuilder.WriteSnapshotStreamed(temp.Writer, () => ReadPairs(conn, ct), ReadGeneratedAt(conn)))
+            {
+                return (true, null);
+            }
+
+            temp.Finish();
+            PairGraphIndex? loaded = null;
+            bool readFromTemp;
+            lock (_publish)
+            {
+                if (generation != _generation)
+                {
+                    readFromTemp = true;
+                }
+                else
+                {
+                    try
+                    {
+                        temp.Commit(SnapshotPath);
+                        loaded = SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, PairGraphIndex.ReadFrom);
+                        readFromTemp = false;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogInformation(ex, "Could not commit the co-read snapshot; reading the completed temp copy");
+                        readFromTemp = true;
+                    }
+                }
+            }
+
+            if (readFromTemp)
+            {
+                temp.Detach();
+                try
+                {
+                    loaded = SnapshotFile.Load(temp.TempPath, SnapshotMagic, key, PairGraphIndex.ReadFrom);
+                }
+                finally
+                {
+                    SnapshotFile.TryDelete(temp.TempPath);
+                }
+            }
+
+            if (loaded is null)
+            {
+                return (false, null);
+            }
+
+            logger.LogInformation(
+                "Loaded co-read graph: {Series} series, {Pairs} pairs in {Elapsed:F0}ms",
+                loaded.Count, loaded.EdgeCount / 2, (DateTime.UtcNow - started).TotalMilliseconds);
+            return (true, loaded);
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogWarning(ex, "Could not read the co-read graph at {Path}", options.DatabasePath);
+            return (true, null);
+        }
+        finally
+        {
+            PageCache.DropAfterScan(options.DatabasePath);
+        }
     }
 
     private PairGraphIndex? LoadFromDatabase(CancellationToken ct, DateTime started)

@@ -19,14 +19,22 @@ public static class ImageValidator
     private const int MinTrustedLength = 128;
 
     /// <summary>Cheap validity check: known magic bytes plus a decodable image header.</summary>
-    public static async Task<bool> IsValidImageAsync(string filePath, CancellationToken ct = default)
+    public static async Task<bool> IsValidImageAsync(string filePath, CancellationToken ct = default) =>
+        (await ValidateImageAsync(filePath, ct)).IsValid;
+
+    /// <summary>
+    /// Validates the file as <see cref="IsValidImageAsync"/> and returns the parsed header when one
+    /// was read (null for AVIF, which trusts container magic without decoding), so callers can reuse
+    /// width and height without opening the file a second time.
+    /// </summary>
+    public static async Task<(bool IsValid, ImageHeader? Header)> ValidateImageAsync(string filePath, CancellationToken ct = default)
     {
         try
         {
             var info = new FileInfo(filePath);
             if (!info.Exists)
             {
-                return false;
+                return (false, null);
             }
 
             var header = new byte[12];
@@ -34,7 +42,7 @@ public static class ImageValidator
             {
                 if (await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct) < 4)
                 {
-                    return false;
+                    return (false, null);
                 }
             }
 
@@ -45,15 +53,15 @@ public static class ImageValidator
                 if (info.Length < MinTrustedLength ||
                     !(header[4] == 'f' && header[5] == 't' && header[6] == 'y' && header[7] == 'p'))
                 {
-                    return false;
+                    return (false, null);
                 }
 
-                return true; // Not every AVIF the browser renders decodes here; trust the container magic.
+                return (true, null); // Not every AVIF the browser renders decodes here; trust the container magic.
             }
 
             ct.ThrowIfCancellationRequested();
             var size = ImageCodec.IdentifyFile(filePath);
-            return size.Width > 0 && size.Height > 0;
+            return size.Width > 0 && size.Height > 0 ? (true, size) : (false, null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -61,7 +69,7 @@ public static class ImageValidator
         }
         catch
         {
-            return false;
+            return (false, null);
         }
     }
 

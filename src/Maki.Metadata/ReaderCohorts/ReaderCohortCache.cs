@@ -26,14 +26,18 @@ namespace Maki.Metadata.ReaderCohorts;
 /// </summary>
 public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<ReaderCohortCache> logger)
 {
+    private sealed record Loaded(ReaderCohortIndex Index, int Generation);
+
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private volatile ReaderCohortIndex? _index;
+    private readonly object _publish = new();
+    private ReaderCohortIndex? _index;
     private readonly IdleStamp _idle = new();
     private readonly LoadFailureMemo _failed = new();
-    private readonly SharedBuild<ReaderCohortIndex> _loads = new();
+    private readonly SharedBuild<Loaded> _loads = new();
+    private int _generation;
 
     /// <summary>Whether the artifact is currently in memory, for the memory diagnostics.</summary>
-    public bool IsLoaded => _index is not null;
+    public bool IsLoaded => Volatile.Read(ref _index) is not null;
 
     /// <summary>How long since anything last read it. Meaningless while unloaded.</summary>
     public TimeSpan IdleFor => _idle.Idle;
@@ -54,9 +58,14 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     /// <summary>Drops the loaded index so the next request reloads it. Cheap; safe any time.</summary>
     public void Invalidate()
     {
-        _index = null;
-        _failed.Clear();
-        SnapshotFile.TryDelete(SnapshotPath);
+        lock (_publish)
+        {
+            Volatile.Write(ref _index, null);
+            Interlocked.Increment(ref _generation);
+            _failed.Clear();
+            SnapshotFile.TryDelete(SnapshotPath);
+        }
+
         logger.LogDebug("Reader cohorts invalidated");
     }
 
@@ -72,8 +81,13 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         try
         {
             await _loads.DrainAsync();
-            _index = null;
-            SnapshotFile.TryDelete(SnapshotPath);
+            lock (_publish)
+            {
+                Volatile.Write(ref _index, null);
+                Interlocked.Increment(ref _generation);
+                SnapshotFile.TryDelete(SnapshotPath);
+            }
+
             SqliteConnection.ClearAllPools();
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
@@ -109,12 +123,12 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
         var idle = _idle.Idle;
-        if (_index is null || idle < idleFor)
+        if (Volatile.Read(ref _index) is null || idle < idleFor)
         {
             return false;
         }
 
-        _index = null;
+        Interlocked.Exchange(ref _index, null);
         logger.LogInformation(
             "Unloaded the reader cohorts after {Minutes:F0} idle minute(s); it reloads on next use",
             idle.TotalMinutes);
@@ -127,65 +141,86 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
     /// </summary>
     public async Task<ReaderCohortIndex?> GetAsync(CancellationToken ct = default)
     {
-        if (_index is { } cached)
+        if (Volatile.Read(ref _index) is { } cached)
         {
             _idle.Touch();
             return cached;
         }
 
-        Task<ReaderCohortIndex?> load;
-        await _lock.WaitAsync(ct);
-        try
+        while (true)
         {
-            if (_index is { } raced)
+            var callerGen = Volatile.Read(ref _generation);
+            Task<Loaded?> load;
+            await _lock.WaitAsync(ct);
+            try
             {
-                _idle.Touch();
-                return raced;
-            }
-
-            if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
-            {
-                return null;
-            }
-
-            load = _loads.Join(() =>
-            {
-                var observed = _failed.Observe(options.DatabasePath);
-                try
+                if (Volatile.Read(ref _index) is { } raced)
                 {
-                    var loaded = Load(CancellationToken.None);
-                    _index = loaded;
-                    _published?.TrySetResult();
                     _idle.Touch();
-                    if (loaded is null)
+                    return raced;
+                }
+
+                if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
+                {
+                    return null;
+                }
+
+                load = _loads.Join(() =>
+                {
+                    var observed = _failed.Observe(options.DatabasePath);
+                    int generation;
+                    lock (_publish)
+                    {
+                        generation = Volatile.Read(ref _generation);
+                    }
+
+                    try
+                    {
+                        var loaded = Load(generation, CancellationToken.None);
+                        lock (_publish)
+                        {
+                            if (generation == Volatile.Read(ref _generation))
+                            {
+                                Volatile.Write(ref _index, loaded);
+                            }
+                        }
+
+                        _published?.TrySetResult();
+                        _idle.Touch();
+                        if (loaded is null)
+                        {
+                            _failed.Record(observed);
+                        }
+                        else
+                        {
+                            _failed.Clear();
+                        }
+
+                        return loaded is null ? null : new Loaded(loaded, generation);
+                    }
+                    catch (Exception ex)
                     {
                         _failed.Record(observed);
+                        // Logged here because every caller may have stopped waiting by now.
+                        logger.LogWarning(ex, "Loading the reader cohorts failed");
+                        throw;
                     }
-                    else
-                    {
-                        _failed.Clear();
-                    }
+                });
+            }
+            finally
+            {
+                _lock.Release();
+            }
 
-                    return loaded;
-                }
-                catch (Exception ex)
-                {
-                    _failed.Record(observed);
-                    // Logged here because every caller may have stopped waiting by now.
-                    logger.LogWarning(ex, "Loading the reader cohorts failed");
-                    throw;
-                }
-            });
+            var result = await load.WaitAsync(ct);
+            if (result is null || result.Generation >= callerGen)
+            {
+                return result?.Index;
+            }
         }
-        finally
-        {
-            _lock.Release();
-        }
-
-        return await load.WaitAsync(ct);
     }
 
-    private ReaderCohortIndex? Load(CancellationToken ct)
+    private ReaderCohortIndex? Load(int generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
         var file = new FileInfo(options.DatabasePath);
@@ -206,6 +241,22 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             logger.LogInformation(ex, "Ignoring an unreadable reader cohort snapshot; reloading");
         }
 
+        if (SnapshotFile.IsMappingEnabled)
+        {
+            try
+            {
+                var (handled, streamed) = LoadStreamedSnapshot(started, key, generation, ct);
+                if (handled)
+                {
+                    return streamed;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                logger.LogInformation(ex, "Could not stream the reader cohort snapshot; falling back to an in-memory build");
+            }
+        }
+
         var loaded = LoadFromDatabase(ct, started);
         if (loaded is not null)
         {
@@ -215,12 +266,24 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             {
                 try
                 {
-                    SnapshotFile.Save(SnapshotPath, SnapshotMagic, key, loaded.WriteTo);
+                    using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+                    loaded.WriteTo(temp.Writer);
+                    temp.Finish();
                     // The caller publishes `loaded` after this task starts; the swap needs it in place.
                     await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom) is { IsMapped: true } mapped)
+                    lock (_publish)
                     {
-                        Interlocked.CompareExchange(ref _index, mapped, loaded);
+                        if (generation != Volatile.Read(ref _generation))
+                        {
+                            return;
+                        }
+
+                        temp.Commit(SnapshotPath);
+                        if (ReferenceEquals(Volatile.Read(ref _index), loaded)
+                            && SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom) is { IsMapped: true } mapped)
+                        {
+                            Interlocked.CompareExchange(ref _index, mapped, loaded);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -231,6 +294,94 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         }
 
         return loaded;
+    }
+
+    private (bool Handled, ReaderCohortIndex? Index) LoadStreamedSnapshot(
+        DateTime started, string key, int generation, CancellationToken ct)
+    {
+        try
+        {
+            using var conn = new SqliteConnection(
+                $"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+
+            var cohortReaders = ReadCohorts(conn);
+            if (cohortReaders.Length == 0)
+            {
+                return (true, null);
+            }
+
+            using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+            if (!ReaderCohortIndexBuilder.WriteSnapshotStreamed(
+                    temp.Writer,
+                    StreamGlobal(conn, ct),
+                    StreamCohortItems(conn, ct),
+                    cohortReaders,
+                    ReadInt(conn, "completionP99"),
+                    ReadGeneratedAt(conn)))
+            {
+                return (true, null);
+            }
+
+            temp.Finish();
+            ReaderCohortIndex? loaded = null;
+            bool readFromTemp;
+            lock (_publish)
+            {
+                if (generation != _generation)
+                {
+                    readFromTemp = true;
+                }
+                else
+                {
+                    try
+                    {
+                        temp.Commit(SnapshotPath);
+                        loaded = SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom);
+                        readFromTemp = false;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogInformation(ex, "Could not commit the reader cohort snapshot; reading the completed temp copy");
+                        readFromTemp = true;
+                    }
+                }
+            }
+
+            if (readFromTemp)
+            {
+                temp.Detach();
+                try
+                {
+                    loaded = SnapshotFile.Load(temp.TempPath, SnapshotMagic, key, ReaderCohortIndex.ReadFrom);
+                }
+                finally
+                {
+                    SnapshotFile.TryDelete(temp.TempPath);
+                }
+            }
+
+            if (loaded is null)
+            {
+                return (false, null);
+            }
+
+            logger.LogInformation(
+                "Loaded reader cohorts: {Cohorts} cohorts over {Readers} readers, {Series} series, "
+                + "{Rows} cohort rows in {Elapsed:F0}ms",
+                loaded.CohortCount, loaded.TotalReaders, loaded.Count, loaded.EntryCount,
+                (DateTime.UtcNow - started).TotalMilliseconds);
+            return (true, loaded);
+        }
+        catch (Exception ex) when (ex is SqliteException or ArgumentOutOfRangeException)
+        {
+            logger.LogWarning(ex, "Could not read reader cohorts at {Path}", options.DatabasePath);
+            return (true, null);
+        }
+        finally
+        {
+            PageCache.DropAfterScan(options.DatabasePath);
+        }
     }
 
     private ReaderCohortIndex? LoadFromDatabase(CancellationToken ct, DateTime started)
@@ -300,6 +451,38 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         }
 
         return [.. readers];
+    }
+
+    private static IEnumerable<(long Id, int Completions, int Raters, float? Mean)> StreamGlobal(
+        SqliteConnection conn, CancellationToken ct)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, completions, raters, mean FROM item_global";
+        cmd.CommandTimeout = 120;
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return (
+                reader.GetInt64(0), reader.GetInt32(1), reader.GetInt32(2),
+                reader.IsDBNull(3) ? null : (float)reader.GetDouble(3));
+        }
+    }
+
+    private static IEnumerable<(long Id, int Cohort, int Completions, int Raters, float? Mean)> StreamCohortItems(
+        SqliteConnection conn, CancellationToken ct)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id, cohort, completions, raters, mean FROM cohort_item";
+        cmd.CommandTimeout = 120;
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return (
+                reader.GetInt64(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3),
+                reader.IsDBNull(4) ? null : (float)reader.GetDouble(4));
+        }
     }
 
     private static List<(long Id, int Completions, int Raters, float? Mean)> ReadGlobal(

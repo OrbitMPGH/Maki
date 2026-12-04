@@ -84,6 +84,7 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
   const [focusedRow, setFocusedRow] = useState<number | null>(null)
   const sliceStart = useRef(0)
   const perRow = useRef(1)
+  const measuredFor = useRef('')
 
   /**
    * Re-reads the layout facts. Deliberately does not look at the wrapper's own height: that
@@ -92,23 +93,26 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
    */
   const measure = useCallback(() => {
     const grid = container
-    const first = grid?.firstElementChild
-    if (!grid || !(first instanceof HTMLElement)) return
+    if (!grid || !(grid.firstElementChild instanceof HTMLElement)) return
 
     const style = getComputedStyle(grid)
-    const next: Metrics = {
-      perRow:
-        style.display === 'grid'
-          ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
-          : 1,
-      rowHeight: first.offsetHeight,
-      gap: parseFloat(style.rowGap) || 0,
-    }
-    setMetrics((prev) =>
-      prev.perRow === next.perRow && prev.rowHeight === next.rowHeight && prev.gap === next.gap
+    const nextPerRow =
+      style.display === 'grid'
+        ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
+        : 1
+    const gap = parseFloat(style.rowGap) || 0
+    // Row height is read once per width and column count. Re-reading it as the slice moves makes it
+    // depend on the range (engine cards vary per row, unlaid-out ones report their placeholder),
+    // which fed back through the layout effect until React aborted with error #185.
+    const layoutKey = `${grid.clientWidth}|${nextPerRow}`
+    setMetrics((prev) => {
+      const rowHeight =
+        prev.rowHeight > 0 && measuredFor.current === layoutKey ? prev.rowHeight : laidOutHeight(grid)
+      measuredFor.current = layoutKey
+      return prev.perRow === nextPerRow && prev.rowHeight === rowHeight && prev.gap === gap
         ? prev
-        : next,
-    )
+        : { perRow: nextPerRow, rowHeight, gap }
+    })
   }, [container])
 
   /** Picks the row range covering the viewport plus overscan. */
@@ -195,6 +199,16 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
   })
 
   return { ...refs, ...result }
+}
+
+/** Height of the first child the browser has laid out, skipping content-visibility placeholders. */
+function laidOutHeight(grid: HTMLElement): number {
+  for (const child of grid.children) {
+    if (!(child instanceof HTMLElement)) continue
+    if (child.checkVisibility && !child.checkVisibility({ contentVisibilityAuto: true })) continue
+    return child.offsetHeight
+  }
+  return (grid.firstElementChild as HTMLElement).offsetHeight
 }
 
 function focusVisible(element: Element): boolean {
