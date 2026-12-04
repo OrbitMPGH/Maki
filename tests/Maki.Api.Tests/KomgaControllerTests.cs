@@ -326,6 +326,80 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_book_fetched_on_its_own_is_placed_as_in_its_series_list()
+    {
+        var seeded = SeedSeries("Placed", ["en", "es"], 3m, 1m, 2m, 2.5m);
+        var other = SeedSeries("Other", 7m, 8m);
+        var (userId, _) = SeedReader();
+
+        var listed = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).SeriesBooks(
+            seeded.SeriesId.ToString(), null, null, unpaged: true))).Content;
+        var latest = Assert.IsType<KomgaPage<KomgaBook>>(Ok(await Controller(userId).LatestBooks(null, unpaged: true))).Content;
+
+        foreach (var book in listed)
+        {
+            var alone = Assert.IsType<KomgaBook>(Ok(await Controller(userId).Book(book.Id, default)));
+            Assert.Equal((book.Number, book.Metadata.NumberSort, book.Name, book.Media.PagesCount),
+                (alone.Number, alone.Metadata.NumberSort, alone.Name, alone.Media.PagesCount));
+            var inLatest = Assert.Single(latest, b => b.Id == book.Id);
+            Assert.Equal((book.Number, book.Metadata.NumberSort, book.Name), (inLatest.Number, inLatest.Metadata.NumberSort, inLatest.Name));
+        }
+
+        Assert.Equal(listed.Count + other.Chapters.Count, latest.Count);
+    }
+
+    [Fact]
+    public async Task The_status_filter_pages_with_the_right_total()
+    {
+        var ended = Enumerable.Range(0, 3).Select(i => SeedSeries($"Ended {i}", 1m)).ToList();
+        var ongoing = Enumerable.Range(0, 2).Select(i => SeedSeries($"Ongoing {i}", 1m)).ToList();
+        using (var db = _db.NewContext())
+        {
+            foreach (var series in db.Series.Where(s => s.Title.StartsWith("Ended")))
+            {
+                series.Status = SeriesStatus.Completed;
+            }
+
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+
+        var first = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await Controller(userId).Series(
+            null, null, null, ["ended"], null, null, null, null, ["metadata.titleSort,asc"], page: 0, size: 2)));
+        var second = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await Controller(userId).Series(
+            null, null, null, ["ENDED"], null, null, null, null, ["metadata.titleSort,asc"], page: 1, size: 2)));
+        var withLibrary = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await Controller(userId).Series(
+            null, [RootFolderOf(ongoing[0].SeriesId).ToString()], null, ["ONGOING"], null, null, null, null, null)));
+
+        Assert.Equal(3, first.TotalElements);
+        Assert.Equal(ended.Select(e => e.SeriesId.ToString()),
+            first.Content.Concat(second.Content).Select(s => s.Id));
+        Assert.All(first.Content.Concat(second.Content), s => Assert.Equal("ENDED", s.Metadata.Status));
+        Assert.Equal([ongoing[0].SeriesId.ToString()], withLibrary.Content.Select(s => s.Id));
+    }
+
+    [Fact]
+    public async Task A_memory_filter_still_sends_each_series_summary()
+    {
+        var tagged = SeedSeries("Summarised", 1m);
+        using (var db = _db.NewContext())
+        {
+            var series = db.Series.Single(s => s.Id == tagged.SeriesId);
+            series.Overview = "What happens";
+            series.Tags = ["Drama"];
+            db.SaveChanges();
+        }
+
+        var (userId, _) = SeedReader();
+
+        var page = Assert.IsType<KomgaPage<KomgaSeries>>(Ok(await Controller(userId).Series(
+            null, null, null, null, null, ["Drama"], null, null, null)));
+
+        Assert.Equal("What happens", Assert.Single(page.Content).Metadata.Summary);
+    }
+
+    [Fact]
     public async Task Pages_are_one_based_and_fetching_one_records_nothing()
     {
         var seeded = SeedSeries("Paged", 1m);
@@ -378,6 +452,47 @@ public sealed class KomgaControllerTests : IDisposable
 
         var jpegAsJpeg = Assert.IsType<FileContentResult>(await controller.Page(book, 3, "jpeg", default));
         Assert.Equal(jpeg, jpegAsJpeg.FileContents);
+    }
+
+    [Fact]
+    public async Task Page_thumbnails_are_the_strip_thumbnails_not_the_pages()
+    {
+        var big = new Maki.Core.Images.Raster(1200, 1800, new Maki.Core.Images.Rgba(80, 40, 160), bands: 3).EncodeJpeg(90);
+        var seeded = SeedImageSeries("Thumbs", ("001.jpg", big), ("002.png", new Maki.Core.Images.Raster(1000, 1500, bands: 3).EncodePng()));
+        var (userId, _) = SeedReader();
+        var book = seeded.ChapterId.ToString();
+
+        foreach (var number in new[] { 1, 2 })
+        {
+            var thumbnail = Assert.IsType<PhysicalFileResult>(await Controller(userId).PageThumbnail(book, number, default));
+            Assert.Equal("image/jpeg", thumbnail.ContentType);
+            Assert.Equal((200, 300, Maki.Core.Images.ImageFormat.Jpeg), Header(System.IO.File.ReadAllBytes(thumbnail.FileName)));
+            Assert.EndsWith("-thumb\"", thumbnail.EntityTag!.Tag.ToString());
+        }
+
+        var cover = Assert.IsType<PhysicalFileResult>(await Controller(userId).BookThumbnail(book, default));
+        Assert.Equal((200, 300, Maki.Core.Images.ImageFormat.Jpeg), Header(System.IO.File.ReadAllBytes(cover.FileName)));
+        Assert.IsType<NotFoundResult>(await Controller(userId).PageThumbnail(book, 3, default));
+
+        var cached = Controller(userId);
+        cached.HttpContext.Request.Headers.IfNoneMatch =
+            Assert.IsType<PhysicalFileResult>(await Controller(userId).PageThumbnail(book, 1, default)).EntityTag!.Tag.ToString();
+        Assert.Equal(StatusCodes.Status304NotModified,
+            Assert.IsType<StatusCodeResult>(await cached.PageThumbnail(book, 1, default)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_page_with_no_thumbnail_goes_out_as_it_is()
+    {
+        var bmp = new byte[] { 0x42, 0x4D, 1, 2, 3, 4 };
+        var seeded = SeedImageSeries("Odd", ("001.bmp", bmp));
+        var (userId, _) = SeedReader();
+
+        var page = Assert.IsType<FileStreamResult>(await Controller(userId).PageThumbnail(seeded.ChapterId.ToString(), 1, default));
+
+        using var copy = new MemoryStream();
+        await page.FileStream.CopyToAsync(copy);
+        Assert.Equal(bmp, copy.ToArray());
     }
 
     [Fact]
@@ -623,7 +738,8 @@ public sealed class KomgaControllerTests : IDisposable
         var catalog = new KomgaCatalogService(db, reader, new ContinueReadingService(db));
         var http = new DefaultHttpContext();
         http.Items[typeof(OpdsAccess)] = new OpdsAccess(true, userId, allRootFolders, Komga: true);
-        return new KomgaController(catalog, reader, db, _paths)
+        return new KomgaController(catalog, reader, db, _paths,
+            new ReaderThumbnailCache(_paths, reader, NullLogger<ReaderThumbnailCache>.Instance))
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };

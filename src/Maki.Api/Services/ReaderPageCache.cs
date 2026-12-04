@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Api.Configuration;
 using Maki.Core.Io;
 using Maki.Core.Reading;
@@ -10,6 +11,61 @@ namespace Maki.Api.Services;
 /// </summary>
 public static class ReaderPageCache
 {
+    private static readonly ConcurrentDictionary<string, Task<string?>> Flights = new(StringComparer.Ordinal);
+
+    /// <summary>Renders in flight, keyed by the cache file they write. For tests.</summary>
+    internal static int InFlight => Flights.Count;
+
+    /// <summary>
+    /// Runs <paramref name="render"/> once per <paramref name="key"/> at a time: a reader's strip prefetch, a
+    /// second tab or an OPDS client asking for the same uncached page wait for the one render already
+    /// running and get its file. The render runs on the first caller's token; when that caller gives up,
+    /// a waiter whose own request is still live starts it again rather than failing with it.
+    /// </summary>
+    internal static async Task<string?> SingleFlightAsync(string key, Func<CancellationToken, Task<string?>> render,
+        CancellationToken ct)
+    {
+        while (true)
+        {
+            var mine = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var running = Flights.GetOrAdd(key, mine.Task);
+            if (running != mine.Task)
+            {
+                try
+                {
+                    return await running.WaitAsync(ct);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    // The caller that ran it gave up. Its entry may still be there for a moment.
+                    Flights.TryRemove(new KeyValuePair<string, Task<string?>>(key, running));
+                    continue;
+                }
+            }
+
+            try
+            {
+                var result = await render(ct);
+                mine.SetResult(result);
+                return result;
+            }
+            catch (OperationCanceledException e)
+            {
+                mine.SetCanceled(e.CancellationToken);
+                throw;
+            }
+            catch (Exception e)
+            {
+                mine.SetException(e);
+                _ = mine.Task.Exception;
+                throw;
+            }
+            finally
+            {
+                Flights.TryRemove(new KeyValuePair<string, Task<string?>>(key, mine.Task));
+            }
+        }
+    }
     /// <summary>
     /// Deletes the cached page renders and thumbnails of these chapter files. Best effort: a folder
     /// that cannot be deleted now is left for the housekeeping sweep.
@@ -67,6 +123,17 @@ public static class ReaderPageCache
     {
         var dir = Path.Combine(paths.ReaderCacheDir, slice.ChapterFileId.ToString());
         var cached = Path.Combine(dir, $"{slice.ArchiveVersion}-{absoluteIndex}.full.jpg");
+        if (File.Exists(cached))
+        {
+            return cached;
+        }
+
+        return await SingleFlightAsync(cached, token => RenderFullPageAsync(dir, cached, slice, entry, token), ct);
+    }
+
+    private static async Task<string?> RenderFullPageAsync(
+        string dir, string cached, ReaderService.PageSlice slice, string entry, CancellationToken ct)
+    {
         if (File.Exists(cached))
         {
             return cached;

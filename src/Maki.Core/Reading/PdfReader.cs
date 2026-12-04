@@ -169,16 +169,60 @@ public static class PdfReader
     /// Renders a page and returns its pixel dimensions alongside the JPEG stream so callers such as
     /// health verification do not re-parse the JPEG header through libvips just to read its size.
     /// </summary>
+    /// <remarks>
+    /// Async callers queue on <see cref="RenderGate"/> before they take an <see cref="ImageWorkGate"/>
+    /// permit. Taking the permit first parked one thread and one permit per queued PDF request on
+    /// <see cref="PdfiumLock"/>, so a burst of PDF pages held every permit and the thumbnails and pages
+    /// of every other chapter waited behind them. The gate is let go once the page is rasterized, so
+    /// one page's JPEG encode still overlaps the next page's render.
+    /// </remarks>
     internal static async Task<RenderedPdfPage> RenderPageWithSizeAsync(string path, int index,
         int maxEdge = MaxEdge, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return await ImageWorkGate.RunAsync(() =>
+        await RenderGate.WaitAsync(ct);
+        var held = 1;
+        void Release()
         {
-            ct.ThrowIfCancellationRequested();
-            return Task.FromResult(RenderPageWithSize(path, index, maxEdge));
-        }, ct);
+            if (Interlocked.Exchange(ref held, 0) == 1)
+            {
+                RenderGate.Release();
+            }
+        }
+
+        try
+        {
+            return await ImageWorkGate.RunAsync(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                RasterizedPage raw;
+                try
+                {
+                    raw = Rasterize(path, index, maxEdge);
+                }
+                finally
+                {
+                    Release();
+                }
+
+                try
+                {
+                    return Task.FromResult(Encode(raw));
+                }
+                finally
+                {
+                    ReturnBuffer(raw.Buffer);
+                }
+            }, ct);
+        }
+        finally
+        {
+            Release();
+        }
     }
+
+    /// <summary>One async render rasterizing at a time, ahead of <see cref="ImageWorkGate"/>; see <see cref="RenderPageWithSizeAsync"/>.</summary>
+    private static readonly SemaphoreSlim RenderGate = new(1, 1);
 
     /// <summary>
     /// Drops any cached parsed handle for <paramref name="path"/> without blocking on an in-flight
@@ -636,6 +680,7 @@ public static class PdfReader
         }
     }
 
+    /// <remarks>Call under <see cref="PdfiumLock"/>: it reads <see cref="DocumentCache"/>.</remarks>
     private static SafeFileHandle OpenReadHandle(string fullPath, out FileStamp stamp)
     {
         var handle = File.OpenHandle(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -645,7 +690,8 @@ public static class PdfReader
             var written = File.GetLastWriteTimeUtc(handle);
             var changeTicks = FileIdentity.ChangeTimeTicks(handle);
             var identity = FileIdentity.OfHandle(handle);
-            var edgeHash = ComputeEdgeFingerprint(handle, length);
+            var edgeHash = KnownEdgeHash(fullPath, length, written, changeTicks, identity) ??
+                           ComputeEdgeFingerprint(handle, length);
             stamp = new FileStamp(length, written, changeTicks, identity, edgeHash);
             return handle;
         }
@@ -654,6 +700,33 @@ public static class PdfReader
             handle.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The edge fingerprint of the cached document for this path when the file still has the same
+    /// length, write time, change time and file id, so a page turn skips the three reads. Only where the
+    /// filesystem reports a change time and a file id: those change on any rewrite, which is what the
+    /// fingerprint stands in for elsewhere. Null means read it.
+    /// </summary>
+    private static ulong? KnownEdgeHash(string fullPath, long length, DateTime written, long changeTicks,
+        (ulong Device, ulong Index)? identity)
+    {
+        if (changeTicks == 0 || identity is null)
+        {
+            return null;
+        }
+
+        foreach (var entry in DocumentCache)
+        {
+            if (PathComparer.Equals(entry.Path, fullPath) && entry.Stamp is var known &&
+                known.Length == length && known.LastWriteTimeUtc == written &&
+                known.ChangeTimeTicks == changeTicks && known.Identity == identity)
+            {
+                return known.EdgeHash;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1063,6 +1136,7 @@ public static class PdfReader
         }
 
         public string Path { get; }
+        public FileStamp Stamp => _stamp;
         public long LastUsedTick { get; set; }
         public nint Document => _document;
         public int PageCount { get; }

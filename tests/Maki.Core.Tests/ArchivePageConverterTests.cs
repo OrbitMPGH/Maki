@@ -292,6 +292,71 @@ public class ArchivePageConverterTests : IDisposable
     }
 
     [Fact]
+    public async Task The_probe_hands_its_converted_pages_to_the_full_pass()
+    {
+        var entries = Enumerable.Range(0, 9).Select(i => ($"{i:000}.jpg", Scan(600, 900, 400 + i).EncodeJpeg(95))).ToArray();
+        var source = Cbz("probed.cbz", entries);
+
+        var probe = await ArchivePageConverter.ProbePagesAsync(source, Webp, CancellationToken.None);
+
+        Assert.True(probe.Worth);
+        Assert.NotEmpty(probe.Pages);
+        using (var zip = ZipFile.OpenRead(source))
+        {
+            Assert.All(probe.Pages, p =>
+            {
+                var entry = zip.GetEntry(p.Name)!;
+                Assert.Equal((entry.Crc32, entry.Length), (p.Crc32, p.Length));
+                Assert.True(p.Page.Converted);
+                Assert.InRange(Array.IndexOf(entries.Select(e => e.Item1).ToArray(), p.Name), 3, 5);
+            });
+        }
+
+        // A carried page goes into the archive as it came out of the probe, not encoded again.
+        var carried = probe.Pages[0];
+        var marked = carried with { Page = carried.Page with { Bytes = [.. carried.Page.Bytes, 0x42] } };
+        var target = Path.Combine(_dir, "out.cbz");
+        var result = await ArchivePageConverter.ConvertAsync(source, target, Webp, [marked], CancellationToken.None);
+
+        Assert.Equal(ArchiveConversionOutcome.Converted, result.Outcome);
+        Assert.Equal(9, result.PagesConverted);
+        using var written = ZipFile.OpenRead(target);
+        await using var stream = written.GetEntry(Path.ChangeExtension(carried.Name, ".webp"))!.Open();
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy);
+        Assert.Equal(marked.Page.Bytes, copy.ToArray());
+    }
+
+    [Fact]
+    public async Task A_carried_page_from_other_bytes_is_encoded_again()
+    {
+        var source = Cbz("changed.cbz",
+            ("001.jpg", Scan(600, 900, 501).EncodeJpeg(95)),
+            ("002.jpg", Scan(600, 900, 502).EncodeJpeg(95)));
+        var stale = new ProbedPage("002.jpg", 12345, 678, new PageConversion.Page([1, 2, 3], ".webp", "jpg", null));
+        var target = Path.Combine(_dir, "out.cbz");
+
+        var result = await ArchivePageConverter.ConvertAsync(source, target, Webp, [stale], CancellationToken.None);
+
+        Assert.Equal(ArchiveConversionOutcome.Converted, result.Outcome);
+        using var written = ZipFile.OpenRead(target);
+        Assert.True(written.GetEntry("002.webp")!.Length > 1000);
+    }
+
+    [Fact]
+    public void The_written_names_are_checked_as_the_archive_would_read_them()
+    {
+        var order = new List<string> { "1.jpg", "2.jpg", "10.jpg" };
+        var renamed = new Dictionary<string, IReadOnlyList<string>> { ["2.jpg"] = ["2.webp"] };
+
+        Assert.True(ArchivePageConverter.SameOrder(order, renamed, ["ComicInfo.xml", "1.jpg", "10.jpg", "2.webp"]));
+        Assert.False(ArchivePageConverter.SameOrder(order, renamed, ["1.jpg", "2.webp", "10.jpg", "2.WEBP"]));
+        Assert.False(ArchivePageConverter.SameOrder(order, [], ["1.jpg", "2.webp", "10.jpg"]));
+        Assert.True(ArchivePageConverter.SameOrder(["a.jpg"], new() { ["a.jpg"] = ["a-01.webp", "a-02.webp"] },
+            ["a-02.webp", "a-01.webp", "__MACOSX/._a-01.webp"]));
+    }
+
+    [Fact]
     public async Task A_broken_page_ahead_of_pages_still_encoding_leaves_no_partial()
     {
         var entries = Enumerable.Range(0, ImageWorkGate.Parallelism * 3)
