@@ -115,9 +115,9 @@ export function SourceCompareModal({
   // never schedules another interval.
   const { data: snapshot } = useSourceCompare(seriesId, opened && start.isSuccess)
   const reorder = useReorderMappings()
-  const { data: globalPriority } = useSourcePriority(isAdmin)
+  const { data: globalPriority } = useSourcePriority(opened && isAdmin)
   const saveGlobal = useSaveSourcePriority()
-  const { data: chapters } = useChapters(seriesId)
+  const { data: chapters } = useChapters(seriesId, opened)
   const { data: allSources } = useSources()
   const redownload = useRedownloadFromSource()
   const downloadFrom = useDownloadChapterFrom()

@@ -9,6 +9,7 @@ import { randomUUID } from '../lib/uuid'
 import { queueOfflineWrite } from '../pwa/progressQueue'
 import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, trackedFetch } from './client'
 import { optimisticMerge } from './optimistic'
+import { whenIdle } from '../lib/routePreload'
 
 export interface ReaderManifest {
   chapterId: number
@@ -327,13 +328,15 @@ const warmed = new Set<number>()
 
 /**
  * Has the server start a chapter's credit page search before the reader asks, from where the next
- * chapter to read is shown (the series page, Home's Continue). The server checks the series' settings
- * and does nothing when credit pages are not hidden. Once per chapter per page load.
+ * chapter to read is shown (the series page, Home's Continue). Deferred until idle so it does not
+ * compete with initial page rendering or API bundles. Once per chapter per page load.
  */
 export function warmReaderCredits(chapterId: number): void {
   if (warmed.has(chapterId)) return
   warmed.add(chapterId)
-  api(`${readerCreditsUrl(chapterId)}/warm`, { method: 'POST' }).catch(() => warmed.delete(chapterId))
+  whenIdle(() => {
+    api(`${readerCreditsUrl(chapterId)}/warm`, { method: 'POST' }).catch(() => warmed.delete(chapterId))
+  })
 }
 
 /**
@@ -620,6 +623,7 @@ export function useSetChaptersState(seriesId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['home'] })
@@ -639,6 +643,7 @@ export function useSetChapterRead(seriesId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+      void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       // Both Home rails are derived from ChapterProgress, and marking unread can move a series

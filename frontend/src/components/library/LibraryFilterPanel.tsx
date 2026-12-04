@@ -427,7 +427,7 @@ export function LibraryFilterPanel({
   onManageTags,
 }: LibraryFilterPanelProps) {
   const { t } = useLingui()
-  const { precision: ratingPrecision } = useRatingFormat()
+  const { precision: ratingPrecision } = useRatingFormat(opened)
   const pages = useDrillPages<FilterPage>('root', PARENTS)
   const { page, open, back, backRef } = pages
 

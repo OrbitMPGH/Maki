@@ -24,7 +24,7 @@ const COLORS = ['blue', 'grape', 'teal', 'orange', 'violet', 'cyan', 'pink', 'li
 /** Library-wide tag admin: create, rename, recolour, delete. Deleting unlinks it everywhere. */
 export function TagManagerModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useLingui()
-  const { data: tags } = useTags()
+  const { data: tags } = useTags(opened)
   const createTag = useCreateTag()
   const updateTag = useUpdateTag()
   const deleteTag = useDeleteTag()

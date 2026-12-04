@@ -40,6 +40,7 @@ export const CoverCard = memo(function CoverCard({
   onToggle,
   offline,
   menu = false,
+  eager = false,
 }: {
   series: SeriesDto
   selectMode: boolean
@@ -58,6 +59,8 @@ export const CoverCard = memo(function CoverCard({
   onToggle: (id: number, shiftKey?: boolean) => void
   /** The library grid's menu button. Hidden in select mode and offline, where its actions cannot run. */
   menu?: boolean
+  /** Hints the browser to load above-the-fold covers immediately with high priority. */
+  eager?: boolean
 }) {
   const renderLabel = useLabel()
   const { t } = useLingui()
@@ -176,7 +179,8 @@ export const CoverCard = memo(function CoverCard({
             srcSet={coverSrcSet(series.coverUrl)}
             sizes={COVER_CARD_SIZES}
             alt=""
-            loading="lazy"
+            loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : undefined}
             decoding="async"
           />
         ) : (

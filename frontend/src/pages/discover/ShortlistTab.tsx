@@ -48,7 +48,7 @@ import {
 import { useAuth } from '../../auth/AuthProvider'
 import { GENRE_LABELS, TYPE_LABELS } from '../../components/CatalogueFilters'
 import { SortControl, type SortOption } from '../../components/ListControls'
-import { DiscoverDetailModal } from '../../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'

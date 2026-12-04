@@ -10,7 +10,7 @@ import {
   useUiSettings,
   type RecommendationItem,
 } from '../api/hooks'
-import { DiscoverDetailModal } from './discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { EngineRailRow } from './ui/DiscoverRail'
 import { SERIES_SOURCE } from '../api/shortlist'
 import { SectionHeader } from './ui/SectionHeader'
@@ -59,7 +59,7 @@ export function SimilarSeriesSection({ seriesId }: { seriesId: number }) {
       <SectionHeader icon={IconIntersect} title={t`More like this`} />
       <EngineRailRow items={similar} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={SERIES_SOURCE} />
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'similar' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}

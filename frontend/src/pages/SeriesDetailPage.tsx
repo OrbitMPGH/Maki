@@ -1,6 +1,6 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { Fragment, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
@@ -121,7 +121,7 @@ import {
   warmReaderCredits,
   type ChapterReadState,
 } from '../api/reader'
-import { useSeriesNoteCounts } from '../api/notes'
+import { noteCountsKey, useSeriesNoteCounts } from '../api/notes'
 import NotesPanel from '../components/notes/NotesPanel'
 import { useApplyAnimeResume, useDismissAnimeResume, useSeriesAnimeResume } from '../api/animeResume'
 import { useCreateSeriesRequest } from '../api/requests'
@@ -140,7 +140,8 @@ import {
   useVolumeSearch,
 } from '../api/upgrades'
 import type { UpgradeScanResultDto } from '../api/upgrades'
-import { ApiError, isOfflineUnavailable } from '../api/client'
+import { useSeriesChapterSummary, useSeriesPageBundle } from '../api/bundles'
+import { api, ApiError, isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
 import { useDocumentTitle } from '../lib/documentTitle'
@@ -425,6 +426,7 @@ type RenderedRow =
 
 const NO_ROWS: RenderedRow[] = []
 const NO_VOLUME_KEYS: string[] = []
+const NO_CHAPTER_IDS: number[] = []
 
 type ReadTimeEstimate = {
   seconds: number
@@ -522,12 +524,27 @@ function SeriesDetailBody() {
     setSearchParams(next, { replace: true })
   }
   const isMobile = useMediaQuery('(max-width: 47.99em)')
-  const { data: series, isLoading, error: seriesError } = useSeriesDetail(seriesId)
+  const pageBundlePending = useSeriesPageBundle(seriesId)
+  const bundleReady = !pageBundlePending
+  // Mount below-the-fold sections (100+ tag chips, scrobble, related/similar rails) on the frame
+  // after first paint so the series hero and synopsis paint in one minimal commit.
+  const [belowFoldReady, setBelowFoldReady] = useState(false)
+  useEffect(() => {
+    setBelowFoldReady(false)
+    const id = requestAnimationFrame(() => {
+      startTransition(() => setBelowFoldReady(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [seriesId])
+  const chaptersTabOpen = tab === 'chapters'
+  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId, chaptersTabOpen)
+  const { data: chapterSummary } = useSeriesChapterSummary(seriesId, bundleReady && !chapters)
+  const { data: series, isLoading: seriesQueryLoading, error: seriesError } = useSeriesDetail(seriesId, bundleReady)
+  const isLoading = (seriesQueryLoading || pageBundlePending) && !series
   // So that a series reached from another one (Similar, Related) offers a back link that names it
   // rather than the generic "Series".
   usePageLabel(series?.title)
   useDocumentTitle(series?.displayTitle)
-  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId)
 
   /**
    * Series.Tags is a flat list of names: the weight, description and spoiler flag live only on
@@ -536,7 +553,7 @@ function SeriesDetailBody() {
    * Falls back to the flat names when the series has no MangaBaka id or the local dump is absent.
    */
   const { data: providerDetail } = useRecommendationDetail(
-      series?.mangaBakaId != null ? String(series.mangaBakaId) : null,
+      bundleReady && series?.mangaBakaId != null ? String(series.mangaBakaId) : null,
   )
   const providerTags = providerDetail?.tags ?? []
   const glossary = useGlossaryOptions()
@@ -597,20 +614,20 @@ function SeriesDetailBody() {
     wasLinking.current = linking
   }, [series?.importLinkPending, seriesId, queryClient])
   const readTracking = useReadTracking()
-  const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking)
-  const { data: progressRows } = useSeriesReadProgress(seriesId)
-  const { data: continueAt } = useContinueReading(seriesId)
+  const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking && bundleReady)
+  const { data: progressRows } = useSeriesReadProgress(seriesId, chaptersTabOpen)
+  const { data: continueAt } = useContinueReading(seriesId, bundleReady)
   // Read opens this chapter, so its credit page search starts while the page is looked at.
   useEffect(() => {
     if (continueAt?.chapterId != null) warmReaderCredits(continueAt.chapterId)
   }, [continueAt?.chapterId])
-  const { data: filesSummary } = useSeriesFilesSummary(seriesId)
+  const { data: filesSummary } = useSeriesFilesSummary(seriesId, bundleReady)
   const setRead = useSetChapterRead(seriesId)
   // Only worth asking once there is an anime to have finished, and only meaningful with read
   // tracking on: the callout's own "Read ch. N" action needs somewhere to record progress.
   const { data: animeResume } = useSeriesAnimeResume(
       seriesId,
-      readTracking && Boolean(series?.animeStart || series?.animeEnd),
+      bundleReady && readTracking && Boolean(series?.animeStart || series?.animeEnd),
   )
   const applyAnimeResume = useApplyAnimeResume(seriesId)
   const dismissAnimeResumeMutation = useDismissAnimeResume(seriesId)
@@ -622,7 +639,7 @@ function SeriesDetailBody() {
       (c: ChapterDto) => readStateOf(readProgress.get(c.id)),
       [readProgress],
   )
-  const { data: noteCountRows } = useSeriesNoteCounts(seriesId)
+  const { data: noteCountRows } = useSeriesNoteCounts(seriesId, chaptersTabOpen)
   const noteCounts = useMemo(
       () => new Map((noteCountRows ?? []).map((n) => [n.chapterId, n])),
       [noteCountRows],
@@ -634,7 +651,7 @@ function SeriesDetailBody() {
       () => [...offlineRecords.values()].filter((r) => r.seriesId === seriesId).length,
       [offlineRecords, seriesId],
   )
-  const { data: queue } = useSeriesQueue(seriesId)
+  const { data: queue } = useSeriesQueue(seriesId, bundleReady)
   const queueByChapterId = useMemo(
       () => new Map((queue?.items ?? []).filter((q) => q.seriesId === seriesId).map((q) => [q.chapterId, q])),
       [queue, seriesId],
@@ -699,7 +716,7 @@ function SeriesDetailBody() {
   const setFileTrusted = useSetFileTrusted()
   const upgradeChapterNow = useUpgradeChapterNow()
   const runUpgradeScan = useRunUpgradeScan()
-  const { data: scanStatus } = useSeriesUpgradeScanStatus(seriesId)
+  const { data: scanStatus } = useSeriesUpgradeScanStatus(seriesId, bundleReady)
   const scanning = scanStatus?.state === 'queued' || scanStatus?.state === 'running'
   const scanWasRunning = useRef(false)
 
@@ -918,7 +935,7 @@ function SeriesDetailBody() {
 
   // Without DownloadChapters the two buttons that queue downloads become one that asks an admin to.
   const { can, me, singleUser } = useAuth()
-  const { data: conversionHistory } = useSeriesConversion(seriesId, can('Admin'))
+  const { data: conversionHistory } = useSeriesConversion(seriesId, bundleReady && can('Admin'))
   const [undoConversionOpen, setUndoConversionOpen] = useState(false)
   const canDownload = can('DownloadChapters')
   const canEditMetadata = can('EditMetadata')
@@ -934,7 +951,7 @@ function SeriesDetailBody() {
   // Already in cache: the sources section below this page fetches the same query. Two enabled
   // mappings is the floor for "find better copy" having anything to show.
   const canManageSources = can('ManageSources')
-  const { data: sourceMappings } = useSourceMappings(seriesId, canManageSources)
+  const { data: sourceMappings } = useSourceMappings(seriesId, bundleReady && canManageSources)
   const enabledMappings = (sourceMappings ?? []).filter((m) => m.enabled).length
   const [groupsOpen, setGroupsOpen] = useState(false)
   const hasGroupSource = (sourceMappings ?? []).some(
@@ -1077,10 +1094,18 @@ function SeriesDetailBody() {
   // the user open the Chapters tab to find out.
   const unlinkedFilesOnDisk = filesSummary?.unlinkedOnDisk ?? 0
   const missingWanted = useMemo(
-      () => (chapters ?? []).filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt && !queueByChapterId.has(c.id)).length,
-      [chapters, queueByChapterId],
+      () =>
+        chapters !== undefined
+          ? chapters.filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt && !queueByChapterId.has(c.id)).length
+          : (chapterSummary?.missingWanted ?? 0),
+      [chapters, queueByChapterId, chapterSummary?.missingWanted],
   )
-  const allWantedOnDisk = chapters !== undefined && missingWanted === 0
+  const allWantedOnDisk =
+      chapters !== undefined
+        ? missingWanted === 0
+        : chapterSummary != null
+          ? chapterSummary.missingWanted === 0
+          : false
 
   // What "Delete files" will actually touch: a volume file backs several chapters, and the server
   // removes it from all of them, so the dialog has to say so before anyone confirms.
@@ -1102,9 +1127,10 @@ function SeriesDetailBody() {
 
   /** Highest chapter number the library knows about, null when nothing is numbered yet. */
   const lastChapterNumber = useMemo(() => {
-    const numbered = (chapters ?? []).map((c) => c.number).filter((n): n is number => n !== null)
+    if (chapters === undefined) return chapterSummary?.lastChapterNumber ?? null
+    const numbered = chapters.map((c) => c.number).filter((n): n is number => n !== null)
     return numbered.length === 0 ? null : Math.max(...numbered)
-  }, [chapters])
+  }, [chapters, chapterSummary?.lastChapterNumber])
 
   // A season is a run of chapter numbers, so it only means something while the table is in number
   // order. Sorted by release date the markers stay as plain badges and nothing folds.
@@ -1349,13 +1375,14 @@ function SeriesDetailBody() {
    * chapter number and drifts from one as soon as the library has gaps.
    */
   const highestReadChapter = useMemo(() => {
+    if (chapters === undefined) return chapterSummary?.highestReadChapter ?? null
     let max: number | null = null
-    for (const c of chapters ?? []) {
+    for (const c of chapters) {
       if (c.number === null || !readStateFor(c).read) continue
       if (max === null || c.number > max) max = c.number
     }
     return max
-  }, [chapters, readStateFor])
+  }, [chapters, readStateFor, chapterSummary?.highestReadChapter])
 
   const chapterPageSize =
       chapterPageSizePreference === 'all'
@@ -1759,16 +1786,19 @@ function SeriesDetailBody() {
 
   const nextChapter = useMemo(
       () => {
-        if (!chapters) return null
-
-        const next = chapters.find((c) => c.id === continueAt?.chapterId) ?? null
-        if (!next) return null
-
-        return chapterLabel(next)
+        if (chapters) {
+          const next = chapters.find((c) => c.id === continueAt?.chapterId) ?? null
+          return next ? chapterLabel(next) : null
+        }
+        const summaryNext = chapterSummary?.nextChapter
+        if (summaryNext && summaryNext.id === continueAt?.chapterId) {
+          return chapterLabel(summaryNext as ChapterDto)
+        }
+        return null
       },
       // `continueAt` resolves after `chapters` on a cold load, so without it in the deps the button
       // renders without its chapter number until something else changes the chapter list's identity.
-      [chapters, continueAt?.chapterId, i18n.locale]
+      [chapters, chapterSummary?.nextChapter, continueAt?.chapterId, i18n.locale]
   )
 
   // Arrived by a dice roll: offer another. Local state so a tab switch, which drops router state,
@@ -1797,6 +1827,67 @@ function SeriesDetailBody() {
       }}
     />
   ) : null
+
+  const filterCounts = useMemo(() => {
+    if (!chapters) {
+      return {
+        wanted: 0,
+        missing: 0,
+        fileMissing: chapterSummary?.fileMissingCount ?? 0,
+        downloaded: 0,
+        unread: 0,
+        specials: 0,
+        main: 0,
+        read: 0,
+        cutoffUnmet: 0,
+        skipped: 0,
+        delisted: 0,
+        delistedWithFileIds: chapterSummary?.delistedWithFileIds ?? NO_CHAPTER_IDS,
+      }
+    }
+    let wanted = 0
+    let missing = 0
+    let fileMissing = 0
+    let downloaded = 0
+    let unread = 0
+    let specials = 0
+    let main = 0
+    let read = 0
+    let cutoffUnmet = 0
+    let skipped = 0
+    let delisted = 0
+    const delistedWithFileIds: number[] = []
+    for (const c of chapters) {
+      if (chapterFilters.wanted(c)) wanted++
+      if (chapterFilters.missing(c)) missing++
+      if (chapterFilters.fileMissing(c)) fileMissing++
+      if (chapterFilters.downloaded(c)) downloaded++
+      if (filters.unread(c)) unread++
+      if (chapterFilters.specials(c)) specials++
+      else main++
+      if (filters.read(c)) read++
+      if (chapterFilters.cutoffUnmet(c)) cutoffUnmet++
+      if (filters.skipped(c)) skipped++
+      if (chapterFilters.delisted(c)) {
+        delisted++
+        if (c.hasFile) delistedWithFileIds.push(c.id)
+      }
+    }
+    return {
+      wanted,
+      missing,
+      fileMissing,
+      downloaded,
+      unread,
+      specials,
+      main,
+      read,
+      cutoffUnmet,
+      skipped,
+      delisted,
+      delistedWithFileIds,
+    }
+  }, [chapters, filters, chapterSummary?.fileMissingCount, chapterSummary?.delistedWithFileIds])
 
   if (isLoading) {
     return (
@@ -1894,18 +1985,18 @@ function SeriesDetailBody() {
         )
       },
     })
-  const wantedFilterCount = chapters?.filter(chapterFilters.wanted).length ?? 0
-  const missingFilterCount = chapters?.filter(chapterFilters.missing).length ?? 0
-  const fileMissingFilterCount = chapters?.filter(chapterFilters.fileMissing).length ?? 0
-  const downloadedFilterCount = chapters?.filter(chapterFilters.downloaded).length ?? 0
-  const unreadFilterCount = chapters?.filter(filters.unread).length ?? 0
-  const specialsFilterCount = chapters?.filter(chapterFilters.specials).length ?? 0
-  const mainFilterCount = chapters?.filter(chapterFilters.main).length ?? 0
-  const readFilterCount = chapters?.filter(filters.read).length ?? 0
-  const cutoffUnmetFilterCount = chapters?.filter(chapterFilters.cutoffUnmet).length ?? 0
-  const skippedFilterCount = chapters?.filter(filters.skipped).length ?? 0
-  const delistedFilterCount = chapters?.filter(chapterFilters.delisted).length ?? 0
-  const delistedWithFileIds = (chapters ?? []).filter((c) => c.delistedAt && c.hasFile).map((c) => c.id)
+  const wantedFilterCount = filterCounts.wanted
+  const missingFilterCount = filterCounts.missing
+  const fileMissingFilterCount = filterCounts.fileMissing
+  const downloadedFilterCount = filterCounts.downloaded
+  const unreadFilterCount = filterCounts.unread
+  const specialsFilterCount = filterCounts.specials
+  const mainFilterCount = filterCounts.main
+  const readFilterCount = filterCounts.read
+  const cutoffUnmetFilterCount = filterCounts.cutoffUnmet
+  const skippedFilterCount = filterCounts.skipped
+  const delistedFilterCount = filterCounts.delisted
+  const delistedWithFileIds = filterCounts.delistedWithFileIds
   if (delistedWithFileIds.length > 0 && delistedWithFileIds.join() !== alertDelistedIds.join()) {
     setAlertDelistedIds(delistedWithFileIds)
   }
@@ -2420,6 +2511,24 @@ function SeriesDetailBody() {
       },
     )
 
+  const prefetchChaptersTab = () => {
+    void queryClient.prefetchQuery({
+      queryKey: ['chapters', seriesId],
+      queryFn: () => api<ChapterDto[]>(`/chapter?seriesId=${seriesId}`),
+      staleTime: 60_000,
+    })
+    void queryClient.prefetchQuery({
+      queryKey: ['reader-progress', seriesId],
+      queryFn: () => api(`/reader/series/${seriesId}/progress`),
+      staleTime: 60_000,
+    })
+    void queryClient.prefetchQuery({
+      queryKey: noteCountsKey(seriesId),
+      queryFn: () => api(`/series/${seriesId}/notes/counts`),
+      staleTime: 60_000,
+    })
+  }
+
   return (
     <SurfaceFrame width="full" pageStyle="editorial" className="series-page">
       <Tabs
@@ -2435,6 +2544,7 @@ function SeriesDetailBody() {
       >
         <SeriesHero
             series={series}
+            bundlePending={pageBundlePending}
             onRate={submitRating}
             onSetReadingStatus={(status) => changeReadingStatus(seriesId, status)}
             onFinalize={keepRating}
@@ -2463,7 +2573,7 @@ function SeriesDetailBody() {
                       )}
                     </Button>
                 )}
-                <SeriesPausedButton seriesId={seriesId} />
+                {bundleReady && <SeriesPausedButton seriesId={seriesId} />}
                 {canDownload ? (
                     <>
                       {/* Unticking chapters used to be the only way to download a series a bit at a time,
@@ -2739,7 +2849,7 @@ function SeriesDetailBody() {
             tabs={
               <Tabs.List>
                 <Tabs.Tab value="details"><Trans>Details</Trans></Tabs.Tab>
-                <Tabs.Tab value="chapters">
+                <Tabs.Tab value="chapters" onPointerEnter={prefetchChaptersTab} onFocus={prefetchChaptersTab}>
                   <Trans>Chapters</Trans>
                   <span className="series-tab-count tnum">{series.knownChapterCount}</span>
                 </Tabs.Tab>
@@ -2918,7 +3028,7 @@ function SeriesDetailBody() {
                         </div>
                       </div>
                   )}
-                  {(providerTags.length > 0 || series.metadataTags.length > 0) && (
+                  {belowFoldReady && (providerTags.length > 0 || series.metadataTags.length > 0) && (
                       <div>
                         <Divider my="md" color="var(--hairline)" />
                         <PanelTitle>
@@ -3052,7 +3162,7 @@ function SeriesDetailBody() {
                       </Callout>
                     )}
                   </FigureStripReveal>
-                  {canManageSources && (
+                  {canManageSources && bundleReady && (
                     <>
                       {/* The inner div is inert rather than every control inside getting a disabled
                           prop: the section is shared, and the outer one stays hoverable so the reason
@@ -3073,6 +3183,7 @@ function SeriesDetailBody() {
                       <Divider my="md" color="var(--hairline)" />
                     </>
                   )}
+                  {bundleReady && (
                   <ReleaseOutlookSummary
                       seriesId={seriesId}
                       divided
@@ -3087,6 +3198,7 @@ function SeriesDetailBody() {
                               : undefined
                       }
                   />
+                  )}
                   <Text size="xs" c="var(--ink-3)">
                     {scanning ? (
                         <Group gap={6} component="span" wrap="nowrap">
@@ -3208,9 +3320,9 @@ function SeriesDetailBody() {
               </div>
             </div>
 
-            <SeriesScrobbleSection seriesId={seriesId} />
-            <RelatedSeriesSection seriesId={seriesId} />
-            <SimilarSeriesSection seriesId={seriesId} />
+            {bundleReady && belowFoldReady && <SeriesScrobbleSection seriesId={seriesId} />}
+            {bundleReady && belowFoldReady && <RelatedSeriesSection seriesId={seriesId} />}
+            {bundleReady && belowFoldReady && <SimilarSeriesSection seriesId={seriesId} />}
           </Stack>
         </Tabs.Panel>
 

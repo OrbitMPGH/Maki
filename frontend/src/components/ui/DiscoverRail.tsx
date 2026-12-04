@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from 'react'
+import { memo, startTransition, useEffect, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   IconAffiliate,
@@ -651,6 +651,21 @@ export const EngineCard = memo(function EngineCard({
  * does the reader-cohort rail, whose items hydrate from the dump and carry none of the per-item
  * grounds this card is built to show.
  */
+/** Cards rendered synchronously on first paint; fills wide viewports while deferring offscreen tail cards. */
+const INITIAL_RAIL_CARDS = 10
+
+function useProgressiveItems<T>(items: T[]): T[] {
+  const [expanded, setExpanded] = useState(items.length <= INITIAL_RAIL_CARDS)
+  useEffect(() => {
+    if (expanded || items.length <= INITIAL_RAIL_CARDS) return
+    const id = requestAnimationFrame(() => {
+      startTransition(() => setExpanded(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [expanded, items.length])
+  return expanded || items.length <= INITIAL_RAIL_CARDS ? items : items.slice(0, INITIAL_RAIL_CARDS)
+}
+
 export function EngineRailRow({
   items,
   seriesIdFor,
@@ -666,6 +681,7 @@ export function EngineRailRow({
   const shared = sharedWhy(items)
   const sharedCover = shared ? seedCover(items[0]) : null
   const SharedGlyph = shared?.Glyph
+  const visibleItems = useProgressiveItems(items)
   return (
     <>
       {shared && SharedGlyph && (
@@ -676,7 +692,7 @@ export function EngineRailRow({
         </p>
       )}
       <Rail engine>
-        {items.map((item) => (
+        {visibleItems.map((item) => (
           <div key={item.providerId} className="discover-rail-item">
             <EngineCard
               item={item}
@@ -713,9 +729,10 @@ export function DiscoverRailRow({
    */
   showReason?: boolean
 }) {
+  const visibleItems = useProgressiveItems(items)
   return (
     <Rail>
-      {items.map((item) => (
+      {visibleItems.map((item) => (
         <div key={item.providerId} className="discover-rail-item">
           <RecommendationCard
             item={item}

@@ -53,7 +53,7 @@ import {
 import { MetaList } from './ui/MetaList'
 import { FilterMatchCount } from './CatalogueRules'
 import { PresetMenu } from './DiscoverPresets'
-import { DiscoverDetailModal } from './discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { NextPageSkeleton, PosterSkeletons } from './PosterSkeletons'
 import { EmptyState } from './ui/EmptyState'
 import { RecommendationCard, RecommendationRow, type OpenItem } from './ui/DiscoverRail'
@@ -464,7 +464,7 @@ export function CatalogueBrowser({
         </>
       )}
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
         rootFolders={rootFolders}

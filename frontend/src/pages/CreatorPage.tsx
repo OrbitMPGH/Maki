@@ -32,7 +32,7 @@ import type { ShortlistSource } from '../api/shortlist'
 import { CREDIT_ROLE_LABELS } from '../components/CreditPicker'
 import { PresetMenu } from '../components/DiscoverPresets'
 import { SortControl } from '../components/ListControls'
-import { DiscoverDetailModal } from '../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -345,7 +345,7 @@ export default function CreatorPage() {
         </Callout>
       )}
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
         rootFolders={rootFolders}

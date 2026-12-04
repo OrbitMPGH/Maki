@@ -1215,13 +1215,15 @@ public class ReaderController(
             .FirstOrDefaultAsync(ct);
         if (inProgress is not null)
         {
-            return Ok(new { chapterId = inProgress.ChapterId, page = inProgress.PageIndex });
+            return Ok(new ContinuePointDto(inProgress.ChapterId, inProgress.PageIndex));
         }
 
         var next = await continueReading.NextForAsync(seriesId, ct);
 
         return next is null
             ? this.NotFoundMessage(localizer, "error.reader.nothingToRead")
-            : Ok(new { chapterId = next.ChapterId, page = 0 });
+            : Ok(new ContinuePointDto(next.ChapterId, 0));
     }
 }
+
+public sealed record ContinuePointDto(int ChapterId, int Page);

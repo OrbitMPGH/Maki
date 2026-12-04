@@ -356,7 +356,7 @@ export function DiscoverDetailModal({
   const volumes = detail?.finalVolume ?? null
   // The reader's own median, so the estimate is theirs rather than a site average. Null until the
   // native reader has timed enough chapters, and then the figure stays out rather than guessing.
-  const { data: behaviour } = useReadingBehaviour()
+  const { data: behaviour } = useReadingBehaviour(0, Boolean(openedItem))
   const pace = behaviour?.medianSecondsPerChapter ?? null
   const catchUpMinutes = pace != null && chapters ? Math.max(1, Math.round((pace * chapters) / 60)) : null
   const paceMinutes = pace != null ? Math.max(1, Math.round(pace / 60)) : 0

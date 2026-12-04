@@ -54,6 +54,7 @@ export function noteSignedInUser(id: number): void {
     const previous = sessionStorage.getItem(USER_KEY)
     if (previous !== null && previous !== String(id)) clearTabState()
     sessionStorage.setItem(USER_KEY, String(id))
+    localStorage.setItem('maki-signed-in', '1')
   } catch { /* storage unavailable; nothing is remembered between users either */ }
 }
 
@@ -63,6 +64,8 @@ export function noteSignedOut(): void {
   clearQueueUser()
   try {
     sessionStorage.removeItem(USER_KEY)
+    localStorage.setItem('maki-signed-in', '0')
+    localStorage.removeItem('maki-start-route')
   } catch { /* see noteSignedInUser */ }
   clearTabState()
 }

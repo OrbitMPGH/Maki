@@ -111,8 +111,8 @@ export interface LibraryStats {
  * Shared by the Library page and the Home dashboard so the two can't quote different numbers:
  * a server-side copy would be a second implementation free to drift.
  */
-export function useLibraryStats(): LibraryStats {
-  const { data: series } = useSeries()
+export function useLibraryStats(enabled = true): LibraryStats {
+  const { data: series } = useSeries(enabled)
   return useMemo(() => {
     const list = activeSeries(series ?? [])
     let downloaded = 0
@@ -161,12 +161,20 @@ function pendingPollInterval(id: number, pending: boolean): number | false {
 const seriesDetailQuery = (id: number) => ({
   queryKey: ['series', id],
   queryFn: () => api<SeriesDto>(`/series/${id}`),
-  meta: { inlineNotFound: true },
+  meta: { inlineNotFound: true, transitionCritical: true },
 })
 
-export function useSeriesDetail(id: number) {
+export function useSeriesDetail(id: number, enabled = true) {
+  const queryClient = useQueryClient()
   return useQuery({
     ...seriesDetailQuery(id),
+    enabled: enabled && Number.isFinite(id) && id > 0,
+    // Seed hero instantly from the cached library list when navigating from Library while the full
+    // series detail loads in the background.
+    placeholderData: () => {
+      const list = queryClient.getQueryData<SeriesDto[]>(['series'])
+      return list?.find((s) => s.id === id)
+    },
     // Background source matching ends with a `sourceMatchFinished` push. A dropped hub connection
     // would otherwise leave the Sources card spinning with nothing to end it, so poll while, and
     // only while, there is something to wait for.
@@ -581,13 +589,14 @@ export interface FormatPace {
 }
 
 /** Needs no catalogue, so this one answers even on an install with no MangaBaka database. */
-export function useReadingBehaviour(refreshNonce = 0) {
+export function useReadingBehaviour(refreshNonce = 0, enabled = true) {
   return useQuery({
     queryKey: ['reading-behaviour', refreshNonce],
     queryFn: () =>
       api<ReadingBehaviour>(
         `/recommendations/reading-behaviour${refreshNonce > 0 ? '?refresh=true' : ''}`,
       ),
+    enabled,
     staleTime: 30 * 60 * 1000,
     retry: false,
   })
@@ -1240,7 +1249,9 @@ export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
     queryFn: () => api<HomeReadingResponse>(`/home/reading?limit=${limit}`),
     enabled,
     staleTime: 30_000,
-    refetchOnMount: 'always',
+    // Refetch on return from the reader without duplicating a bundle fetch that just landed.
+    refetchOnMount: (query) => Date.now() - query.state.dataUpdatedAt > 2000,
+    meta: { transitionCritical: true },
   })
 }
 
@@ -2205,10 +2216,11 @@ export function useSeriesFiles(seriesId: number, enabled = true) {
  * Keyed under ['series-files', seriesId] so every invalidation of the listing refreshes it too.
  * Opening a series reads this instead of the listing, which walks the folder on disk.
  */
-export function useSeriesFilesSummary(seriesId: number) {
+export function useSeriesFilesSummary(seriesId: number, enabled = true) {
   return useQuery({
     queryKey: ['series-files', seriesId, 'summary'],
     queryFn: () => api<SeriesFilesSummaryDto>(`/series/${seriesId}/files/summary`),
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     meta: { inlineNotFound: true },
   })
 }
@@ -3484,11 +3496,12 @@ export function useRateSeries() {
   }
 }
 
-export function useTags() {
+export function useTags(enabled = true) {
   return useQuery({
     queryKey: ['tags'],
     queryFn: () => api<TagDto[]>('/tags'),
     staleTime: 60 * 1000,
+    enabled,
   })
 }
 
@@ -3561,10 +3574,12 @@ export function useBulkTag() {
   })
 }
 
-export function useSavedFilters() {
+export function useSavedFilters(enabled = true) {
   return useQuery({
     queryKey: ['library-filters'],
     queryFn: () => api<SavedFilterDto[]>('/library/filters'),
+    staleTime: 60 * 1000,
+    enabled,
   })
 }
 
@@ -3908,11 +3923,12 @@ export type SourceKind = 'official' | 'scanlator' | 'aggregator'
 export type SourceContent = 'manga' | 'manhwa' | 'manhua' | 'webtoon' | 'doujinshi'
 export type SourceRating = 'general' | 'mature' | 'adult'
 
-export function useSources() {
+export function useSources(enabled = true) {
   return useQuery({
     queryKey: ['sources'],
     queryFn: () => api<SourceInfo[]>('/search/sources'),
     staleTime: Infinity,
+    enabled,
   })
 }
 

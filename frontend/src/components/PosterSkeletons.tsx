@@ -44,13 +44,20 @@ export function PosterSkeletons({
       setVisibleCount(Math.max(count, viewMode === 'list' ? 6 : columns * 3, needed))
     }
 
-    update()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    let raf = 0
+    const schedule = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(update)
+    }
+
+    schedule()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
     observer?.observe(node)
-    window.addEventListener('resize', update)
+    window.addEventListener('resize', schedule)
     return () => {
+      cancelAnimationFrame(raf)
       observer?.disconnect()
-      window.removeEventListener('resize', update)
+      window.removeEventListener('resize', schedule)
     }
   }, [columns, count, density, viewMode])
 

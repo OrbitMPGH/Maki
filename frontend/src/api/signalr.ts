@@ -1,8 +1,9 @@
-import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr'
+import type { HubConnection } from '@microsoft/signalr'
 import { createElement, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
+import { whenIdle } from '../lib/routePreload'
 import { api } from './client'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
@@ -57,7 +58,8 @@ function checkSession(): void {
   void api('/auth/me').catch(() => {})
 }
 
-function build(): HubConnection {
+async function build(): Promise<HubConnection> {
+  const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr')
   // No credential in the URL: the handshake is same-origin, so the browser sends the session
   // cookie with it. The hub requires an authenticated user and puts the connection in that user's
   // group, which is how instance events reach admins only.
@@ -89,30 +91,44 @@ class ConnectionStopped extends Error {}
 function ensureConnection(): Promise<HubConnection> {
   // Cache the promise, not the connection: concurrent callers during startup
   // must not each build their own connection.
-  connectionPromise ??= (async () => {
+  if (!connectionPromise) {
     const mine = generation
-    for (let attempt = 0; ; attempt++) {
-      const conn = build()
-      try {
-        await conn.start()
-        if (mine !== generation) {
-          void conn.stop()
-          throw new ConnectionStopped()
+    const pending = (async () => {
+      // Let initial page data finish before opening the SignalR chunk and WebSocket handshake.
+      await new Promise<void>((resolve) => {
+        const cancel = whenIdle(resolve)
+        window.setTimeout(() => {
+          cancel()
+          resolve()
+        }, 250)
+      })
+      if (mine !== generation) throw new ConnectionStopped()
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const conn = await build()
+          await conn.start()
+          if (mine !== generation) {
+            void conn.stop()
+            throw new ConnectionStopped()
+          }
+          connection = conn
+          setConnected(true)
+          return conn
+        } catch (err) {
+          if (err instanceof ConnectionStopped) throw err
+          if (mine !== generation) throw new ConnectionStopped()
+          // A rejected start or transient chunk load hiccup must not wedge connectionPromise forever.
+          checkSession()
+          await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)))
+          if (mine !== generation) throw new ConnectionStopped()
         }
-        connection = conn
-        setConnected(true)
-        return conn
-      } catch (err) {
-        if (err instanceof ConnectionStopped) throw err
-        if (mine !== generation) throw new ConnectionStopped()
-        // A rejected start used to be cached in connectionPromise for good, so a hiccup at page
-        // load (API still starting, proxy not ready) meant no live updates until a reload.
-        checkSession()
-        await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)))
-        if (mine !== generation) throw new ConnectionStopped()
       }
-    }
-  })()
+    })()
+    pending.catch(() => {
+      if (connectionPromise === pending) connectionPromise = null
+    })
+    connectionPromise = pending
+  }
   return connectionPromise
 }
 
@@ -462,6 +478,7 @@ export function useLiveEvents() {
       listen(conn, 'readProgressChanged', ({ seriesId }: { seriesId: number }) => {
         void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
         void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
+        void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })
         void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
         seriesList.mark(seriesId)
         scheduleSeriesRefresh()
