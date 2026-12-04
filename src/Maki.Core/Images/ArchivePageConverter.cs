@@ -41,6 +41,19 @@ public sealed record ArchiveConversionResult(
     public long SavedBytes => Outcome == ArchiveConversionOutcome.Converted ? SourceBytes - ResultBytes : 0;
 }
 
+/// <summary>A page the probe already converted, with the zip directory's checksum and size of the entry it came from.</summary>
+public sealed record ProbedPage(string Name, uint Crc32, long Length, PageConversion.Page Page);
+
+/// <summary>
+/// What <see cref="ArchivePageConverter.ProbePagesAsync"/> found: whether a full conversion is worth running,
+/// and the pages it converted on the way, which <see cref="ArchivePageConverter.ConvertAsync(string, string, PageConversionSettings, IReadOnlyList{ProbedPage}?, CancellationToken)"/>
+/// writes instead of encoding them a second time.
+/// </summary>
+public sealed record ArchiveProbe(bool Worth, IReadOnlyList<ProbedPage> Pages)
+{
+    public static readonly ArchiveProbe Run = new(true, []);
+}
+
 /// <summary>
 /// Rewrites a CBZ with its JPEG and PNG pages converted (<see cref="PageConversion"/>). Every other
 /// entry, ComicInfo.xml included, is copied byte for byte in its original order. A page keeps its
@@ -52,9 +65,22 @@ public sealed record ArchiveConversionResult(
 /// </summary>
 public static class ArchivePageConverter
 {
+    public static Task<ArchiveConversionResult> ConvertAsync(
+        string sourcePath, string targetPath, PageConversionSettings settings, CancellationToken ct) =>
+        ConvertAsync(sourcePath, targetPath, settings, carried: null, ct);
+
+    /// <param name="carried">
+    /// Pages the probe converted. One is written as it is when an entry of that name has the same checksum and
+    /// size, so the bytes it came from are the ones here; anything else is encoded as usual.
+    /// </param>
     public static async Task<ArchiveConversionResult> ConvertAsync(
-        string sourcePath, string targetPath, PageConversionSettings settings, CancellationToken ct)
+        string sourcePath, string targetPath, PageConversionSettings settings, IReadOnlyList<ProbedPage>? carried,
+        CancellationToken ct)
     {
+        var probed = carried is { Count: > 0 } && settings.SplitHeight is null
+            ? carried.GroupBy(p => p.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal)
+            : null;
+        var written = new List<string>();
         var sourceBytes = new FileInfo(sourcePath).Length;
         var partial = targetPath + ".partial";
         var skipped = new Dictionary<PageSkip, int>();
@@ -69,6 +95,7 @@ public static class ArchivePageConverter
         var kept = 0;
         var expanded = 0L;
         var pending = new Queue<Pending>();
+        var sameOrder = false;
         using var encodes = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         ArchiveConversionResult Result(ArchiveConversionOutcome outcome, long resultBytes = 0) => new(
@@ -98,6 +125,7 @@ public static class ArchivePageConverter
                     if (item.IsDirectory)
                     {
                         target.CreateEntry(entry.FullName).LastWriteTime = entry.LastWriteTime;
+                        written.Add(entry.FullName);
                         return;
                     }
 
@@ -144,9 +172,10 @@ public static class ArchivePageConverter
                         bytes = item.Bytes!;
                     }
 
-                    var written = target.CreateEntry(name, level);
-                    written.LastWriteTime = entry.LastWriteTime;
-                    await using var stream = written.Open();
+                    var created = target.CreateEntry(name, level);
+                    created.LastWriteTime = entry.LastWriteTime;
+                    written.Add(name);
+                    await using var stream = created.Open();
                     if (bytes is not null)
                     {
                         await stream.WriteAsync(bytes, ct);
@@ -171,9 +200,10 @@ public static class ArchivePageConverter
                         var name = $"{stem}-{(i + 1).ToString(digits, CultureInfo.InvariantCulture)}{split[i].Extension}";
                         names.Add(name);
                         resultFormats.Add(PageConversion.FormatOf(split[i].Bytes, split[i].Extension));
-                        var written = target.CreateEntry(name, CompressionLevel.NoCompression);
-                        written.LastWriteTime = entry.LastWriteTime;
-                        await using var stream = written.Open();
+                        var created = target.CreateEntry(name, CompressionLevel.NoCompression);
+                        created.LastWriteTime = entry.LastWriteTime;
+                        written.Add(name);
+                        await using var stream = created.Open();
                         await stream.WriteAsync(split[i].Bytes, ct);
                     }
 
@@ -260,6 +290,15 @@ public static class ArchivePageConverter
                     }
 
                     expanded += entry.Length;
+                    if (isPage && probed is not null && probed.Remove(entry.FullName, out var carriedPage) &&
+                        carriedPage.Crc32 == entry.Crc32 && carriedPage.Length == entry.Length)
+                    {
+                        pendingPages++;
+                        pending.Enqueue(new Pending(entry, null, null,
+                            Task.FromResult<IReadOnlyList<PageConversion.Page>>([carriedPage.Page]), IsDirectory: false));
+                        continue;
+                    }
+
                     if (!isPage)
                     {
                         var bytes = ReadAll(entry, expanded);
@@ -353,9 +392,10 @@ public static class ArchivePageConverter
                 if (comicInfo is var (infoEntry, infoBytes))
                 {
                     var newCount = order.Count + pieces.Values.Sum(n => n - 1);
-                    var written = target.CreateEntry(infoEntry.FullName);
-                    written.LastWriteTime = infoEntry.LastWriteTime;
-                    await using var stream = written.Open();
+                    var created = target.CreateEntry(infoEntry.FullName);
+                    created.LastWriteTime = infoEntry.LastWriteTime;
+                    written.Add(infoEntry.FullName);
+                    await using var stream = created.Open();
                     await stream.WriteAsync(pieces.Count > 0 ? WithPageCount(infoBytes, newCount, pieces) : infoBytes, ct);
                 }
 
@@ -363,7 +403,8 @@ public static class ArchivePageConverter
                 // landed, and clean, so the caller can drop it from the page cache. A copy that will not
                 // be kept is not worth the flush.
                 target.Dispose();
-                if (converted > 0 && (pieces.Count > 0 || output.Length <= sourceBytes * (1 - PageConversion.MinFileSaving)))
+                sameOrder = converted > 0 && SameOrder(order, renamed, written);
+                if (sameOrder && (pieces.Count > 0 || output.Length <= sourceBytes * (1 - PageConversion.MinFileSaving)))
                 {
                     output.Flush(flushToDisk: true);
                 }
@@ -375,7 +416,7 @@ public static class ArchivePageConverter
                 return Result(ArchiveConversionOutcome.NotSmaller);
             }
 
-            if (!SameOrder(order, renamed, partial))
+            if (!sameOrder)
             {
                 TryDelete(partial);
                 return Result(ArchiveConversionOutcome.NamesConflict);
@@ -624,68 +665,81 @@ public static class ArchivePageConverter
     /// Anything it cannot read, or a file with nothing to probe, answers true so the full pass decides.
     /// When the settings split, any page that is a strip over the height answers true first.
     /// </summary>
-    public static async Task<bool> ProbeAsync(string path, PageConversionSettings settings, CancellationToken ct)
+    public static async Task<bool> ProbeAsync(string path, PageConversionSettings settings, CancellationToken ct) =>
+        (await ProbePagesAsync(path, settings, ct)).Worth;
+
+    /// <summary>
+    /// <see cref="ProbeAsync"/>, keeping the pages it converted so the full pass does not encode them again.
+    /// </summary>
+    public static async Task<ArchiveProbe> ProbePagesAsync(string path, PageConversionSettings settings, CancellationToken ct)
     {
         try
         {
-            List<(byte[] Bytes, string Extension)> picked;
+            List<MiddleEntry> picked;
             using (var zip = ZipFile.OpenRead(path))
             {
                 if (settings.SplitHeight is { } height && HasTallPage(zip, height, ct))
                 {
-                    return true;
+                    return ArchiveProbe.Run;
                 }
 
                 if (settings.SplitOnly)
                 {
-                    return false;
+                    return new ArchiveProbe(false, []);
                 }
 
-                picked = MiddlePages(zip, 2, ct);
+                picked = MiddleEntries(zip, 2, ct);
             }
 
             if (picked.Count == 0)
             {
-                return true;
+                return ArchiveProbe.Run;
             }
 
             // Both pages encode at once, as the full pass would; the first one that clears the floor
             // answers, and an encode still waiting on the gate is called off.
             using var probes = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var pending = picked
-                .Select(p => Task.Run(() =>
+                .Select(p => (Entry: p, Task: Task.Run(() =>
                 {
                     var weight = PageConversion.WeightOf(p.Bytes, p.Extension, settings);
                     var jxlThreads = ImageWorkGate.JxlThreadsFor(weight, background: true);
                     return ImageWorkGate.RunConversionAsync(
                         () => PageConversion.Convert(p.Bytes, p.Extension, settings, jxlThreads),
                         weight, probes.Token, background: true);
-                }, probes.Token))
+                }, probes.Token)))
                 .ToList();
             try
             {
                 while (pending.Count > 0)
                 {
-                    var done = await Task.WhenAny(pending);
-                    pending.Remove(done);
-                    if ((await done).Converted)
+                    var done = await Task.WhenAny(pending.Select(p => p.Task));
+                    var index = pending.FindIndex(p => p.Task == done);
+                    var entry = pending[index].Entry;
+                    pending.RemoveAt(index);
+                    var page = await done;
+                    if (page.Converted)
                     {
-                        return true;
+                        List<ProbedPage> kept = [new(entry.Name, entry.Crc32, entry.Length, page)];
+                        kept.AddRange(pending
+                            .Where(p => p.Task.IsCompletedSuccessfully && p.Task.Result.Converted)
+                            .Select(p => new ProbedPage(p.Entry.Name, p.Entry.Crc32, p.Entry.Length, p.Task.Result)));
+                        return new ArchiveProbe(true, kept);
                     }
                 }
 
-                return false;
+                return new ArchiveProbe(false, []);
             }
             finally
             {
                 await probes.CancelAsync();
-                await Task.WhenAll(pending.Cast<Task>()).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await Task.WhenAll(pending.Select(p => (Task)p.Task)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
         catch (Exception ex) when (ex is VipsException or InvalidDataException or EndOfStreamException or IOException
                                        or UnauthorizedAccessException or NotSupportedException)
         {
-            return true;
+            return ArchiveProbe.Run;
         }
     }
 
@@ -695,13 +749,20 @@ public static class ArchivePageConverter
     /// the two formats the pages alternate between them. Reads at most twelve entries. Throws what
     /// reading a damaged archive throws.
     /// </summary>
-    public static List<(byte[] Bytes, string Extension)> MiddlePages(ZipArchive zip, int wanted, CancellationToken ct)
+    public static List<(byte[] Bytes, string Extension)> MiddlePages(ZipArchive zip, int wanted, CancellationToken ct) =>
+        MiddleEntries(zip, wanted, ct).Select(p => (p.Bytes, p.Extension)).ToList();
+
+    /// <summary>A page <see cref="MiddleEntries"/> picked, with what its zip directory entry says about it.</summary>
+    internal sealed record MiddleEntry(string Name, uint Crc32, long Length, byte[] Bytes, string Extension);
+
+    /// <inheritdoc cref="MiddlePages"/>
+    internal static List<MiddleEntry> MiddleEntries(ZipArchive zip, int wanted, CancellationToken ct)
     {
         var order = CbzReader.PageNames(zip);
         var entries = zip.Entries
             .GroupBy(e => e.FullName, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var formats = new Dictionary<string, List<(byte[] Bytes, string Extension)>>(StringComparer.Ordinal);
+        var formats = new Dictionary<string, List<MiddleEntry>>(StringComparer.Ordinal);
         var looked = 0;
         for (var i = order.Count / 3; i < Math.Max(order.Count / 3 + 1, order.Count * 2 / 3); i++)
         {
@@ -731,12 +792,12 @@ public static class ArchivePageConverter
                 var list = formats.TryGetValue(format, out var found) ? found : formats[format] = [];
                 if (list.Count < wanted)
                 {
-                    list.Add((bytes, extension));
+                    list.Add(new MiddleEntry(entry.FullName, entry.Crc32, entry.Length, bytes, extension));
                 }
             }
         }
 
-        var picked = new List<(byte[] Bytes, string Extension)>();
+        var picked = new List<MiddleEntry>();
         for (var round = 0; picked.Count < wanted && formats.Values.Any(l => l.Count > round); round++)
         {
             foreach (var list in formats.Values)
@@ -760,19 +821,19 @@ public static class ArchivePageConverter
 
     /// <summary>
     /// The written archive has to list the same pages in the same order, each under its new name,
-    /// and no two entries may share a name.
+    /// and no two entries may share a name. Checked on the names as they were written, the same list
+    /// and order <see cref="CbzReader.PageNames(ZipArchive)"/> reads back from the archive.
     /// </summary>
-    private static bool SameOrder(List<string> order, Dictionary<string, IReadOnlyList<string>> renamed, string partial)
+    internal static bool SameOrder(List<string> order, Dictionary<string, IReadOnlyList<string>> renamed, List<string> written)
     {
-        using var written = ZipFile.OpenRead(partial);
-        var names = written.Entries.Select(e => e.FullName).ToList();
-        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
+        if (written.Distinct(StringComparer.OrdinalIgnoreCase).Count() != written.Count)
         {
             return false;
         }
 
         var expected = order.SelectMany(n => renamed.TryGetValue(n, out var names) ? names : [n]);
-        return CbzReader.PageNames(written).SequenceEqual(expected, StringComparer.Ordinal);
+        return written.Where(CbzReader.IsImage).Order(NaturalFileNameComparer.Instance)
+            .SequenceEqual(expected, StringComparer.Ordinal);
     }
 
     /// <summary>

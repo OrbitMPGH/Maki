@@ -8,8 +8,9 @@ namespace Maki.Api.Services;
 /// <summary>
 /// The disk cache of page thumbnails, one 200px JPEG per page under
 /// <c>{ReaderCacheDir}/{ChapterFileId}/{ArchiveVersion}-{index}.jpg</c>, shared by the native
-/// reader's strip and the OPDS chapter thumbnail so both serve the same file and neither renders
-/// what the other already has.
+/// reader's strip, the OPDS chapter thumbnail and Komga's page and book thumbnails so they serve the
+/// same file and none renders what another already has. Concurrent requests for one uncached page
+/// share one render (<see cref="ReaderPageCache.SingleFlightAsync"/>).
 /// </summary>
 public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, ILogger<ReaderThumbnailCache> logger)
 {
@@ -21,7 +22,11 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
     /// </summary>
     internal static byte[] Render(byte[] page) => ImageCodec.JpegThumbnail(page, ThumbnailWidth, 80, enlarge: true);
 
-    internal static byte[] RenderWebp(byte[] page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true);
+    /// <summary>
+    /// The strip's WebP thumbnail. Effort 2 encodes a 200 px page 2.3 to 2.9 times faster than the default 4,
+    /// and at this size the few percent it adds is a few hundred bytes.
+    /// </summary>
+    internal static byte[] RenderWebp(byte[] page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 2);
 
     /// <summary>
     /// The cached thumbnail of a page, rendered on the first request. <paramref name="page"/> is
@@ -39,6 +44,18 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
         var ext = webp ? "webp" : "jpg";
         var cached = Path.Combine(dir, $"{slice.ArchiveVersion}-{absoluteIndex}.{ext}");
 
+        if (File.Exists(cached))
+        {
+            return cached;
+        }
+
+        return await ReaderPageCache.SingleFlightAsync(cached,
+            token => RenderAsync(slice, page, absoluteIndex, dir, cached, webp, token), ct);
+    }
+
+    private async Task<string?> RenderAsync(ReaderService.PageSlice slice, int page, int absoluteIndex, string dir,
+        string cached, bool webp, CancellationToken ct)
+    {
         if (File.Exists(cached))
         {
             return cached;
@@ -128,7 +145,7 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
 
             return missing ? null : cached;
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // A page format libvips is not allowed to open (BMP among them) has no thumbnail.
             logger.LogDebug(e, "Thumbnail failed for chapter {ChapterId} page {Page}", slice.ChapterId, page);

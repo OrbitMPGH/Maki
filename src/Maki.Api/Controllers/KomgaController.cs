@@ -40,7 +40,8 @@ public class KomgaController(
     KomgaCatalogService catalog,
     ReaderService reader,
     MakiDbContext db,
-    AppPaths paths) : ControllerBase
+    AppPaths paths,
+    ReaderThumbnailCache thumbnails) : ControllerBase
 {
     private const int DefaultPageSize = 20;
     private const int MaxPageSize = 1000;
@@ -314,7 +315,7 @@ public class KomgaController(
             ? Ok(book)
             : NotFound();
 
-    /// <summary>The series cover, falling back to the book's first page.</summary>
+    /// <summary>The series cover, falling back to the book's first page as a strip thumbnail.</summary>
     [HttpGet("v1/books/{id}/thumbnail")]
     public async Task<IActionResult> BookThumbnail(string id, CancellationToken ct)
     {
@@ -332,7 +333,7 @@ public class KomgaController(
             return NotFound();
         }
 
-        return (IActionResult?)Cover(seriesId.Value) ?? await PageAsync(chapterId, 1, TranscodeFormat.Jpeg, ct);
+        return (IActionResult?)Cover(seriesId.Value) ?? await ThumbnailAsync(chapterId, 1, ct);
     }
 
     /// <summary>The chapter's archive. A volume archive backing several chapters is served whole, as over OPDS.</summary>
@@ -364,7 +365,6 @@ public class KomgaController(
     /// already are that format. Any other value is a 400, as on Komga.
     /// </summary>
     [HttpGet("v1/books/{id}/pages/{number:int}")]
-    [HttpGet("v1/books/{id}/pages/{number:int}/thumbnail")]
     public async Task<IActionResult> Page(string id, int number, [FromQuery] string? convert = null,
         CancellationToken ct = default)
     {
@@ -391,6 +391,14 @@ public class KomgaController(
 
         return await PageAsync(chapterId, number, target, ct);
     }
+
+    /// <summary>
+    /// A page's thumbnail, 1-based: the reader strip's 200 px JPEG out of <see cref="ReaderThumbnailCache"/>,
+    /// which OPDS shares, not the full page a client would shrink itself.
+    /// </summary>
+    [HttpGet("v1/books/{id}/pages/{number:int}/thumbnail")]
+    public async Task<IActionResult> PageThumbnail(string id, int number, CancellationToken ct = default) =>
+        int.TryParse(id, out var chapterId) ? await ThumbnailAsync(chapterId, number, ct) : NotFound();
 
     [HttpPatch("v1/books/{id}/read-progress")]
     public async Task<IActionResult> SetBookProgress(
@@ -476,6 +484,34 @@ public class KomgaController(
     /// </summary>
     [HttpGet("{**rest}", Order = int.MaxValue)]
     public IActionResult Unsupported() => NotFound();
+
+    /// <summary>
+    /// The cached thumbnail of a page. A page with no thumbnail (one libvips may not open, a BMP) goes out
+    /// as JPEG at full size, as before thumbnails were cached, so a client still gets an image it can show.
+    /// </summary>
+    private async Task<IActionResult> ThumbnailAsync(int chapterId, int number, CancellationToken ct)
+    {
+        var slice = await catalog.ServesChapterAsync(chapterId, ct) ? await reader.PageSliceAsync(chapterId, ct) : null;
+        var index = number - 1;
+        if (slice is null || index < 0 || index >= slice.PageCount)
+        {
+            return NotFound();
+        }
+
+        var etag = new EntityTagHeaderValue($"\"{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + index}-thumb\"");
+        if (Request.GetTypedHeaders().IfNoneMatch?.Any(t => t.Compare(etag, useStrongComparison: false)) == true)
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        if (await thumbnails.GetOrRenderAsync(slice, index, ct) is not { } cached)
+        {
+            return await PageAsync(chapterId, number, TranscodeFormat.Jpeg, ct);
+        }
+
+        Response.Headers.CacheControl = "private, no-cache";
+        return PhysicalFile(cached, "image/jpeg", lastModified: null, entityTag: etag, enableRangeProcessing: false);
+    }
 
     private async Task<IActionResult> PageAsync(int chapterId, int number, TranscodeFormat? target, CancellationToken ct)
     {

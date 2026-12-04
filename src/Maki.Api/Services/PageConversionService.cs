@@ -81,11 +81,12 @@ public class PageConversionService(
     /// </summary>
     internal bool CopiesSource { get; init; } = OperatingSystem.IsWindows();
 
-    internal Func<string, string, PageConversionSettings, CancellationToken, Task<ArchiveConversionResult>> Converter { get; init; } =
+    /// <summary>Rewrites the archive; the pages the probe converted are passed in so they are not encoded twice.</summary>
+    internal Func<string, string, PageConversionSettings, IReadOnlyList<ProbedPage>?, CancellationToken, Task<ArchiveConversionResult>> Converter { get; init; } =
         ArchivePageConverter.ConvertAsync;
 
-    internal Func<string, PageConversionSettings, CancellationToken, Task<bool>> Probe { get; init; } =
-        ArchivePageConverter.ProbeAsync;
+    internal Func<string, PageConversionSettings, CancellationToken, Task<ArchiveProbe>> Probe { get; init; } =
+        ArchivePageConverter.ProbePagesAsync;
 
     public Task<FileConversion> ConvertAsync(int fileId, PageConversionSettings settings, CancellationToken ct) =>
         ConvertAsync(fileId, PageConversionPlan.For(settings), new PageConversionPassCache(), ct);
@@ -173,7 +174,8 @@ public class PageConversionService(
             }
         }
 
-        if (!await Probe(path, settings, ct))
+        var probe = await Probe(path, settings, ct);
+        if (!probe.Worth)
         {
             await MarkCheckedAsync(file, action.Name, ct);
             LeaveCold();
@@ -208,7 +210,7 @@ public class PageConversionService(
                 File.SetLastWriteTimeUtc(source, DateTime.UtcNow);
             }
 
-            result = await Converter(source, tmp, settings, ct);
+            result = await Converter(source, tmp, settings, probe.Pages, ct);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

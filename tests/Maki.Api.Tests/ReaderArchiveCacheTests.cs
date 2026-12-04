@@ -294,4 +294,134 @@ public sealed class ReaderArchiveCacheTests : IDisposable
 
         Assert.Null(stream);
     }
+
+    private string WriteStoredZip(string relative, params (string Name, byte[] Body)[] entries)
+    {
+        var path = Path.Combine(_root, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var staging = path + ".tmp";
+        using (var archive = ZipFile.Open(staging, ZipArchiveMode.Create))
+        {
+            foreach (var (name, body) in entries)
+            {
+                using var stream = archive.CreateEntry(name, CompressionLevel.NoCompression).Open();
+                stream.Write(body);
+            }
+        }
+
+        File.Move(staging, path, overwrite: true);
+        return path;
+    }
+
+    private static byte[] Body(int seed, int length)
+    {
+        var bytes = new byte[length];
+        new Random(seed).NextBytes(bytes);
+        return bytes;
+    }
+
+    private static async Task<byte[]?> ReadBytesAsync(ReaderArchiveCache cache, string path, string entry)
+    {
+        await using var stream = await cache.OpenPageAsync(path, entry, CancellationToken.None);
+        if (stream is null) return null;
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy);
+        return copy.ToArray();
+    }
+
+    [Fact]
+    public async Task Stored_pages_are_read_side_by_side_without_the_archive()
+    {
+        var bodies = Enumerable.Range(1, 40).Select(i => Body(i, 50_000 + i * 997)).ToArray();
+        var path = WriteStoredZip("s/vol.cbz", bodies.Select((b, i) => ($"{i + 1:000}.jpg", b)).ToArray());
+        var cache = NewCache();
+        await cache.GetAsync(1, new FileInfo(path).Length, path);
+
+        var pages = await Task.WhenAll(Enumerable.Range(0, 120)
+            .Select(i => Task.Run(() => ReadBytesAsync(cache, path, $"{i % 40 + 1:000}.jpg"))));
+
+        for (var i = 0; i < pages.Length; i++)
+        {
+            Assert.Equal(bodies[i % 40], pages[i]);
+        }
+
+        Assert.Equal(120, cache.Handles.StoredReads);
+        Assert.Equal(1, cache.Handles.Parses);
+    }
+
+    [Fact]
+    public async Task Deflated_pages_still_go_through_the_archive()
+    {
+        var path = WriteZip("s/deflated.cbz", ("001.jpg", new string('a', 50_000)), ("002.jpg", "page 2"));
+        var cache = NewCache();
+
+        Assert.Equal(new string('a', 50_000), await ReadAsync(cache, path, "001.jpg"));
+        Assert.Equal(new string('a', 50_000), await ReadAsync(cache, path, "001.jpg"));
+
+        Assert.Equal(0, cache.Handles.StoredReads);
+    }
+
+    [Fact]
+    public async Task A_rewritten_stored_archive_is_read_through_its_new_directory()
+    {
+        var path = WriteStoredZip("s/ch.cbz", ("001.jpg", Body(1, 4000)), ("002.jpg", Body(2, 4000)));
+        var cache = NewCache();
+        Assert.Equal(Body(2, 4000), await ReadBytesAsync(cache, path, "002.jpg"));
+        Assert.Equal(Body(2, 4000), await ReadBytesAsync(cache, path, "002.jpg"));
+
+        // Same length, pages in another order: only the write time tells the files apart.
+        WriteStoredZip("s/ch.cbz", ("002.jpg", Body(3, 4000)), ("001.jpg", Body(4, 4000)));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(5));
+
+        Assert.Equal(Body(3, 4000), await ReadBytesAsync(cache, path, "002.jpg"));
+        Assert.Equal(Body(4, 4000), await ReadBytesAsync(cache, path, "001.jpg"));
+        Assert.Equal(2, cache.Handles.Parses);
+    }
+
+    [Fact]
+    public async Task A_stored_read_holds_no_file_handle_afterwards()
+    {
+        var path = WriteStoredZip("held/ch.cbz", ("001.jpg", Body(1, 4000)), ("002.jpg", Body(2, 4000)));
+        var cache = NewCache();
+        await ReadBytesAsync(cache, path, "001.jpg");
+        Assert.Equal(Body(2, 4000), await ReadBytesAsync(cache, path, "002.jpg"));
+        Assert.Equal(1, cache.Handles.StoredReads);
+
+        File.Move(path, path + ".moved");
+        Directory.Move(Path.GetDirectoryName(path)!, Path.Combine(_root, "held-renamed"));
+        File.Delete(Path.Combine(_root, "held-renamed", "ch.cbz.moved"));
+
+        Assert.Null(await ReadBytesAsync(cache, path, "002.jpg"));
+    }
+
+    [Fact]
+    public async Task A_name_stored_twice_is_left_to_the_archive()
+    {
+        var path = Path.Combine(_root, "dup", "ch.cbz");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            foreach (var body in new[] { Body(1, 3000), Body(2, 3000) })
+            {
+                using var stream = archive.CreateEntry("001.jpg", CompressionLevel.NoCompression).Open();
+                stream.Write(body);
+            }
+
+            using var other = archive.CreateEntry("002.jpg", CompressionLevel.NoCompression).Open();
+            other.Write(Body(3, 3000));
+        }
+
+        var cache = NewCache();
+        using (var zip = ZipFile.OpenRead(path))
+        {
+            await using var expected = zip.GetEntry("001.jpg")!.Open();
+            using var copy = new MemoryStream();
+            await expected.CopyToAsync(copy);
+            await ReadBytesAsync(cache, path, "002.jpg");
+            Assert.Equal(copy.ToArray(), await ReadBytesAsync(cache, path, "001.jpg"));
+        }
+
+        Assert.Equal(Body(3, 3000), await ReadBytesAsync(cache, path, "002.jpg"));
+        Assert.Equal(1, cache.Handles.StoredReads);
+    }
 }

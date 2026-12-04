@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Core.Entities;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
@@ -240,6 +241,89 @@ public class ReaderService(
             slices[row.Chapter.Id] = new ChapterSlice(
                 row.Chapter, row.Series, row.File.Id, absolute, row.File.Size, info.Pages, start, count, stamp,
                 EdgeKeyOf(info, start, count), info.Entries);
+        }
+
+        return slices;
+    }
+
+    /// <summary>What a feed entry needs of a chapter's slice: its file, version and page range.</summary>
+    public sealed record FeedSlice(int ChapterFileId, string ArchivePath, long ArchiveSize, int StartPage, int PageCount, long ArchiveStamp)
+    {
+        public string ArchiveVersion => ArchiveVersionOf(ArchiveSize, ArchiveStamp);
+    }
+
+    /// <summary>How many archives <see cref="FeedSlicesAsync"/> opens at once.</summary>
+    internal const int FeedReadParallelism = 4;
+
+    /// <summary>
+    /// <see cref="SlicesAsync"/> for an OPDS feed, which needs only each chapter's file, version and page
+    /// range. A file backing one chapter is read whole, so its stored page count
+    /// (<see cref="ChapterFile.SplitPageCount"/> or <see cref="ChapterFile.PageCount"/>) answers without
+    /// opening it, as Komga's book list does; a cold feed of a long series otherwise opened every archive
+    /// on it one after another. The rest (a volume's chapters, a file never measured) are read through
+    /// <see cref="ReaderArchiveCache"/>, a few at a time. Same drops as <see cref="SlicesAsync"/>, except
+    /// that a file with a stored count is not opened to see whether it reads.
+    /// </summary>
+    public async Task<Dictionary<int, FeedSlice>> FeedSlicesAsync(IReadOnlyCollection<int> chapterIds, CancellationToken ct)
+    {
+        if (chapterIds.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.Chapters
+            .AsNoTracking()
+            .Where(c => chapterIds.Contains(c.Id) && c.ChapterFileId != null)
+            .Select(c => new
+            {
+                c.Id,
+                c.Number,
+                FileId = c.ChapterFile!.Id,
+                c.ChapterFile.RelativePath,
+                c.ChapterFile.Size,
+                Pages = c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
+                RootPath = c.Series!.RootFolder!.Path,
+                SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
+            })
+            .ToListAsync(ct);
+
+        var slices = new Dictionary<int, FeedSlice>();
+        var misses = new List<(int Id, decimal? Number, int FileId, long Size, bool SharesFile, string Path, long Stamp)>();
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrEmpty(row.RootPath) ||
+                LibraryPaths.Resolve(row.RootPath, row.RelativePath) is not { } absolute ||
+                StampOf(absolute) is not { } stamp)
+            {
+                continue;
+            }
+
+            if (!row.SharesFile && row.Pages is > 0 and var pages)
+            {
+                slices[row.Id] = new FeedSlice(row.FileId, absolute, row.Size, 0, pages, stamp);
+            }
+            else
+            {
+                misses.Add((row.Id, row.Number, row.FileId, row.Size, row.SharesFile, absolute, stamp));
+            }
+        }
+
+        var read = new ConcurrentDictionary<int, FeedSlice>();
+        await Parallel.ForEachAsync(misses,
+            new ParallelOptions { MaxDegreeOfParallelism = FeedReadParallelism, CancellationToken = ct },
+            async (miss, token) =>
+            {
+                var info = await archives.GetAsync(miss.FileId, miss.Size, miss.Path, token);
+                if (info.Pages.Count > 0)
+                {
+                    var (start, count) = SliceBounds(info, miss.Number, miss.SharesFile);
+                    read[miss.Id] = new FeedSlice(miss.FileId, miss.Path, miss.Size, start, count, miss.Stamp);
+                }
+            });
+
+        foreach (var (id, slice) in read)
+        {
+            slices[id] = slice;
         }
 
         return slices;

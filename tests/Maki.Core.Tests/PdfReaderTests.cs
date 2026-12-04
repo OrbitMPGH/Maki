@@ -27,6 +27,62 @@ public class PdfReaderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_burst_of_async_renders_all_finish_and_a_failed_or_cancelled_one_frees_the_gate()
+    {
+        var pdf = Pdf(8);
+
+        var sizes = await Task.WhenAll(Enumerable.Range(0, 32).Select(i => Task.Run(async () =>
+        {
+            await using var page = await PdfReader.RenderPageAsync(pdf, i % 8, 300);
+            return Identify(page);
+        })));
+        Assert.All(sizes, s => Assert.Equal((200, 300), (s.Width, s.Height)));
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => PdfReader.RenderPageAsync(pdf, 99, 300));
+        await Assert.ThrowsAnyAsync<Exception>(() => PdfReader.RenderPageAsync(Garbage(), 0, 300));
+        using (var cancelled = new CancellationTokenSource())
+        {
+            await cancelled.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PdfReader.RenderPageAsync(pdf, 0, 300, cancelled.Token));
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var after = await PdfReader.RenderPageAsync(pdf, 1, 300, timeout.Token);
+        Assert.Equal(300, Identify(after).Height);
+    }
+
+    [Fact]
+    public async Task A_rewritten_pdf_of_the_same_length_is_not_read_through_its_old_document()
+    {
+        // The cached fingerprint is reused only where the file reports a change time, which is Windows.
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var path = Path.Combine(root, "same-length.pdf");
+        PdfFixture.Write(path, 2, width: 300, height: 450);
+        await using (var first = await PdfReader.RenderPageAsync(path, 0, 300))
+        {
+            var shape = Identify(first);
+            Assert.Equal((200, 300), (shape.Width, shape.Height));
+        }
+
+        await using (var again = await PdfReader.RenderPageAsync(path, 1, 300))
+        {
+            Assert.Equal(300, Identify(again).Height);
+        }
+
+        var written = File.GetLastWriteTimeUtc(path);
+        PdfFixture.Write(path, 2, width: 450, height: 300);
+        File.SetLastWriteTimeUtc(path, written);
+
+        await using var second = await PdfReader.RenderPageAsync(path, 0, 300);
+        var header = Identify(second);
+        Assert.Equal((300, 200), (header.Width, header.Height));
+    }
+
+    [Fact]
     public void Counts_pages_and_never_throws_on_rubbish()
     {
         Assert.Equal(3, PdfReader.PageCount(Pdf()));

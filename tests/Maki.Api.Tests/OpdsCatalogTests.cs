@@ -37,6 +37,10 @@ public sealed class OpdsCatalogTests : IDisposable
 
     private OpdsCatalogService Catalog() => Catalog(_db.NewContext());
 
+    private ReaderService Reader(Maki.Data.MakiDbContext context) =>
+        new(context, _archives, new ReadingProgressService(context, _gate, NullLogger<ReadingProgressService>.Instance),
+            InertKavitaPusher.For(_db.ScopeFactory()), new ReadingSessionService(context), NullLogger<ReaderService>.Instance);
+
     private OpdsCatalogService Catalog(Maki.Data.MakiDbContext context)
     {
         var scopeFactory = _db.ScopeFactory();
@@ -126,6 +130,47 @@ public sealed class OpdsCatalogTests : IDisposable
         Assert.StartsWith($"{Ctx.Base}/chapter/{chapters[0]}/thumbnail?v=", image);
         Assert.Equal(image, entry.Links!.Single(l => l.Rel == OpdsXml.ThumbnailRel).Href);
         Assert.DoesNotContain(entry.Links!, l => l.Href.Contains("/page/0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AMeasuredSingleChapterFileIsListedWithoutOpeningIt()
+    {
+        var (seriesId, chapters) = SeedSeriesWithChapters("Measured", "m.cbz", ["001.jpg", "002.jpg", "003.jpg"], [1m]);
+        var (_, unmeasured) = SeedSeriesWithChapters("Unmeasured", "u.cbz", ["001.jpg", "002.jpg"], [1m]);
+        using (var db = _db.NewContext())
+        {
+            var file = db.ChapterFiles.Single(f => f.RelativePath == "m.cbz");
+            file.PageCount = 3;
+            file.SplitPageCount = 5;
+            db.SaveChanges();
+        }
+
+        var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
+
+        var entry = Assert.Single(feed!.Entries);
+        Assert.Equal(5, entry.Stream!.Count);
+        Assert.Equal(0, _archives.Loads);
+
+        var slices = await Reader(_db.NewContext()).FeedSlicesAsync([chapters[0], unmeasured[0]], CancellationToken.None);
+        Assert.Equal(2, slices[unmeasured[0]].PageCount);
+        Assert.Equal(1, _archives.Loads);
+    }
+
+    [Fact]
+    public async Task ChaptersSharingAVolumeAreSlicedFromTheArchiveEvenWhenMeasured()
+    {
+        var (seriesId, chapters) = SeedSeriesWithChapters(
+            "Volume", "v.cbz", ["S - c001 - p001.png", "S - c001 - p002.png", "S - c002 - p001.png"], [1m, 2m]);
+        using (var db = _db.NewContext())
+        {
+            db.ChapterFiles.Single(f => f.RelativePath == "v.cbz").PageCount = 3;
+            db.SaveChanges();
+        }
+
+        var slices = await Reader(_db.NewContext()).FeedSlicesAsync(chapters, CancellationToken.None);
+
+        Assert.Equal((0, 2), (slices[chapters[0]].StartPage, slices[chapters[0]].PageCount));
+        Assert.Equal((2, 1), (slices[chapters[1]].StartPage, slices[chapters[1]].PageCount));
     }
 
     [Fact]

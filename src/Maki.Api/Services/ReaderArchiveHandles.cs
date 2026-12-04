@@ -1,6 +1,10 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using Maki.Core.Io;
 using Maki.Core.Reading;
+using Microsoft.Win32.SafeHandles;
 
 namespace Maki.Api.Services;
 
@@ -15,8 +19,12 @@ namespace Maki.Api.Services;
 /// folder, even with <see cref="FileShare.Delete"/>.
 /// </para>
 /// <para>
-/// <see cref="ZipArchive"/> is not thread-safe, so reads of one archive are serialized and the
-/// page is copied into memory before the lock is released.
+/// <see cref="ZipArchive"/> is not thread-safe, so reads of one archive through it are serialized and
+/// the page is copied into memory before the lock is released. Stored (uncompressed) entries skip it:
+/// the parse also records where each one's bytes sit (<see cref="StoredIndex"/>), and a read of one
+/// opens its own handle, checks the same length and write time, reads the range with
+/// <see cref="RandomAccess"/> and closes the handle again, so a burst of page requests for one
+/// archive runs side by side.
 /// </para>
 /// </summary>
 public sealed class ReaderArchiveHandles(TimeProvider? time = null)
@@ -33,9 +41,122 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
 
     internal int Count => _handles.Count;
 
+    private int _storedReads;
+
+    /// <summary>How many pages were read without the archive's lock. For tests.</summary>
+    internal int StoredReads => Volatile.Read(ref _storedReads);
+
+    /// <summary>The same ceiling <see cref="CbzReader.ReadEntry"/> puts on one page.</summary>
+    private const long MaxEntryBytes = 64 * 1024 * 1024;
+
     /// <summary>One page copied into memory, or null when the entry is missing or unreadable.</summary>
-    public Task<MemoryStream?> ReadPageAsync(string path, string entryName, CancellationToken ct) =>
-        WithArchiveAsync(path, archive => CbzReader.ReadEntry(archive, entryName), ct);
+    public async Task<MemoryStream?> ReadPageAsync(string path, string entryName, CancellationToken ct)
+    {
+        if (_handles.TryGetValue(path, out var handle) && handle.Stored is { } index &&
+            index.Entries.TryGetValue(entryName, out var stored))
+        {
+            handle.LastUsed = _time.GetTimestamp();
+            if (await ReadStoredAsync(path, index, stored, ct) is { } page)
+            {
+                Interlocked.Increment(ref _storedReads);
+                return page;
+            }
+        }
+
+        return await WithArchiveAsync(path, archive => CbzReader.ReadEntry(archive, entryName), ct);
+    }
+
+    /// <summary>
+    /// A stored entry read straight off the file, or null when the file is no longer the one the index
+    /// came from (or the entry is not where it said), so the caller goes through the archive instead.
+    /// </summary>
+    private static async Task<MemoryStream?> ReadStoredAsync(string path, StoredIndex index, StoredEntry entry,
+        CancellationToken ct)
+    {
+        if (entry.Length > MaxEntryBytes)
+        {
+            return null;
+        }
+
+        SafeFileHandle file;
+        try
+        {
+            file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                FileOptions.Asynchronous);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+
+        using (file)
+        {
+            if (RandomAccess.GetLength(file) != index.Length || File.GetLastWriteTimeUtc(file) != index.Written)
+            {
+                return null;
+            }
+
+            var offset = Volatile.Read(ref entry.DataOffset);
+            if (offset < 0)
+            {
+                offset = await DataOffsetAsync(file, entry, index.Length, ct);
+                if (offset < 0)
+                {
+                    return null;
+                }
+
+                Volatile.Write(ref entry.DataOffset, offset);
+            }
+
+            var copy = PooledStreams.Get("page", entry.Length is > 0 and < int.MaxValue ? entry.Length : 0);
+            var chunk = ArrayPool<byte>.Shared.Rent((int)Math.Min(Math.Max(entry.Length, 1), 128 * 1024));
+            try
+            {
+                var done = 0L;
+                while (done < entry.Length)
+                {
+                    var want = (int)Math.Min(chunk.Length, entry.Length - done);
+                    var read = await RandomAccess.ReadAsync(file, chunk.AsMemory(0, want), offset + done, ct);
+                    if (read <= 0)
+                    {
+                        copy.Dispose();
+                        return null;
+                    }
+
+                    copy.Write(chunk, 0, read);
+                    done += read;
+                }
+            }
+            catch
+            {
+                copy.Dispose();
+                throw;
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(chunk);
+            }
+
+            copy.Position = 0;
+            return copy;
+        }
+    }
+
+    /// <summary>Where the entry's bytes start: past its local header, whose name and extra field lengths only it records.</summary>
+    private static async Task<long> DataOffsetAsync(SafeFileHandle file, StoredEntry entry, long length, CancellationToken ct)
+    {
+        var header = new byte[30];
+        if (entry.HeaderOffset + header.Length > length ||
+            await RandomAccess.ReadAsync(file, header, entry.HeaderOffset, ct) != header.Length ||
+            BinaryPrimitives.ReadUInt32LittleEndian(header) != 0x04034b50)
+        {
+            return -1;
+        }
+
+        var data = entry.HeaderOffset + 30 + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(26)) +
+                   BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
+        return data + entry.Length <= length ? data : -1;
+    }
 
     /// <summary>Page entries with their checksums in reading order, or null when the file is not a readable zip.</summary>
     public Task<List<PageEntry>?> PageEntriesAsync(string path, CancellationToken ct) =>
@@ -100,6 +221,9 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
         public readonly SemaphoreSlim Gate = new(1, 1);
         public long LastUsed;
 
+        /// <summary>Where the stored entries of the parsed file sit, or null before a parse or when it has none.</summary>
+        public volatile StoredIndex? Stored;
+
         private ZipArchive? _archive;
         private ParkedFileStream? _stream;
         private long _length;
@@ -126,6 +250,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
 
                 _archive = null;
                 _stream = null;
+                Stored = null;
                 var stream = new ParkedFileStream(file, length);
                 Interlocked.Increment(ref owner._parses);
                 ZipArchive archive;
@@ -141,6 +266,7 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
                 }
 
                 (_archive, _stream, _length, _written) = (archive, stream, length, written);
+                Stored = StoredIndex.Read(file.SafeFileHandle, archive, length, written);
                 return archive;
             }
             catch
@@ -151,6 +277,221 @@ public sealed class ReaderArchiveHandles(TimeProvider? time = null)
         }
 
         public void Park() => _stream?.Park();
+    }
+
+    /// <summary>A stored entry's place in the file. <see cref="DataOffset"/> is filled on its first read.</summary>
+    private sealed class StoredEntry(long headerOffset, long length)
+    {
+        public readonly long HeaderOffset = headerOffset;
+        public readonly long Length = length;
+        public long DataOffset = -1;
+    }
+
+    /// <summary>
+    /// The stored entries of one parsed file, by the names <see cref="ZipArchive"/> gave them, and the
+    /// length and write time of the file they describe.
+    /// </summary>
+    private sealed class StoredIndex(long length, DateTime written, Dictionary<string, StoredEntry> entries)
+    {
+        public readonly long Length = length;
+        public readonly DateTime Written = written;
+        public readonly Dictionary<string, StoredEntry> Entries = entries;
+
+        /// <summary>
+        /// Reads the central directory again for what <see cref="ZipArchive"/> keeps to itself (each entry's
+        /// method and local header offset), pairing records with <see cref="ZipArchive.Entries"/> by
+        /// position. Null when anything disagrees, the directory cannot be read, or nothing is stored;
+        /// every read then goes through the archive as before.
+        /// </summary>
+        public static StoredIndex? Read(SafeFileHandle file, ZipArchive archive, long length, DateTime written)
+        {
+            try
+            {
+                var records = CentralDirectory(file, length);
+                var entries = archive.Entries;
+                if (records is null || records.Count != entries.Count)
+                {
+                    return null;
+                }
+
+                var stored = new Dictionary<string, StoredEntry>(StringComparer.Ordinal);
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < records.Count; i++)
+                {
+                    var (method, flags, compressed, size, header) = records[i];
+                    var entry = entries[i];
+                    if (entry.CompressedLength != compressed || entry.Length != size)
+                    {
+                        return null;
+                    }
+
+                    // Method 0 with no encryption: the bytes on disk are the page. A name seen twice is
+                    // left to the archive, which decides which one GetEntry answers.
+                    if (!seen.Add(entry.FullName))
+                    {
+                        stored.Remove(entry.FullName);
+                    }
+                    else if (method == 0 && (flags & 1) == 0 && compressed == size)
+                    {
+                        stored[entry.FullName] = new StoredEntry(header, size);
+                    }
+                }
+
+                return stored.Count == 0 ? null : new StoredIndex(length, written, stored);
+            }
+            catch (Exception e) when (e is IOException or ArgumentException or InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        private static List<(int Method, int Flags, long Compressed, long Size, long Header)>? CentralDirectory(
+            SafeFileHandle file, long length)
+        {
+            const int eocdSize = 22;
+            if (length < eocdSize)
+            {
+                return null;
+            }
+
+            var tailLength = (int)Math.Min(length, eocdSize + ushort.MaxValue + 20);
+            var tail = new byte[tailLength];
+            if (RandomAccess.Read(file, tail, length - tailLength) != tailLength)
+            {
+                return null;
+            }
+
+            var eocd = -1;
+            for (var i = tailLength - eocdSize; i >= 0; i--)
+            {
+                if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i)) == 0x06054b50)
+                {
+                    eocd = i;
+                    break;
+                }
+            }
+
+            if (eocd < 0)
+            {
+                return null;
+            }
+
+            long count = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(eocd + 10));
+            long size = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(eocd + 12));
+            long start = BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(eocd + 16));
+            if (count == ushort.MaxValue || size == uint.MaxValue || start == uint.MaxValue)
+            {
+                // Zip64: the locator sits just before the record above and names the real one.
+                var locator = eocd - 20;
+                if (locator < 0 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(locator)) != 0x07064b50)
+                {
+                    return null;
+                }
+
+                var at = BinaryPrimitives.ReadInt64LittleEndian(tail.AsSpan(locator + 8));
+                var record = new byte[56];
+                if (at < 0 || at + record.Length > length || RandomAccess.Read(file, record, at) != record.Length ||
+                    BinaryPrimitives.ReadUInt32LittleEndian(record) != 0x06064b50)
+                {
+                    return null;
+                }
+
+                count = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(32));
+                size = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(40));
+                start = BinaryPrimitives.ReadInt64LittleEndian(record.AsSpan(48));
+            }
+
+            if (count < 0 || size < 0 || start < 0 || start + size > length || size > 64 * 1024 * 1024 || count > size / 46)
+            {
+                return null;
+            }
+
+            var directory = new byte[size];
+            if (RandomAccess.Read(file, directory, start) != size)
+            {
+                return null;
+            }
+
+            var records = new List<(int, int, long, long, long)>((int)count);
+            var position = 0;
+            while (records.Count < count)
+            {
+                var span = directory.AsSpan(position);
+                if (span.Length < 46 || BinaryPrimitives.ReadUInt32LittleEndian(span) != 0x02014b50)
+                {
+                    return null;
+                }
+
+                int flags = BinaryPrimitives.ReadUInt16LittleEndian(span[8..]);
+                int method = BinaryPrimitives.ReadUInt16LittleEndian(span[10..]);
+                long compressed = BinaryPrimitives.ReadUInt32LittleEndian(span[20..]);
+                long uncompressed = BinaryPrimitives.ReadUInt32LittleEndian(span[24..]);
+                int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(span[28..]);
+                int extraLength = BinaryPrimitives.ReadUInt16LittleEndian(span[30..]);
+                int commentLength = BinaryPrimitives.ReadUInt16LittleEndian(span[32..]);
+                long header = BinaryPrimitives.ReadUInt32LittleEndian(span[42..]);
+                var recordLength = 46 + nameLength + extraLength + commentLength;
+                if (span.Length < recordLength)
+                {
+                    return null;
+                }
+
+                if (uncompressed == uint.MaxValue || compressed == uint.MaxValue || header == uint.MaxValue)
+                {
+                    // Zip64 extra field: the 64-bit values follow, in this order, for each field that overflowed.
+                    var extra = span.Slice(46 + nameLength, extraLength);
+                    var found = false;
+                    while (extra.Length >= 4)
+                    {
+                        int id = BinaryPrimitives.ReadUInt16LittleEndian(extra);
+                        int dataLength = BinaryPrimitives.ReadUInt16LittleEndian(extra[2..]);
+                        if (extra.Length < 4 + dataLength)
+                        {
+                            return null;
+                        }
+
+                        if (id == 1)
+                        {
+                            var data = extra.Slice(4, dataLength);
+                            if (uncompressed == uint.MaxValue)
+                            {
+                                if (data.Length < 8) return null;
+                                uncompressed = BinaryPrimitives.ReadInt64LittleEndian(data);
+                                data = data[8..];
+                            }
+
+                            if (compressed == uint.MaxValue)
+                            {
+                                if (data.Length < 8) return null;
+                                compressed = BinaryPrimitives.ReadInt64LittleEndian(data);
+                                data = data[8..];
+                            }
+
+                            if (header == uint.MaxValue)
+                            {
+                                if (data.Length < 8) return null;
+                                header = BinaryPrimitives.ReadInt64LittleEndian(data);
+                            }
+
+                            found = true;
+                            break;
+                        }
+
+                        extra = extra[(4 + dataLength)..];
+                    }
+
+                    if (!found)
+                    {
+                        return null;
+                    }
+                }
+
+                records.Add((method, flags, compressed, uncompressed, header));
+                position += recordLength;
+            }
+
+            return records;
+        }
     }
 
     /// <summary>

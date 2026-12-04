@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Maki.Api.Localization;
 using System.Text;
 using System.Text.Json;
@@ -860,12 +861,36 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             .Skip((Math.Max(1, page) - 1) * OperationGroupPage).Take(OperationGroupPage)
             .ToListAsync(ct);
 
-        var previews = new List<List<HealthOperation>>(groups.Count);
-        foreach (var g in groups)
+        // Each group's newest rows, picked from one newest-first read of the keys rather than one query per
+        // group, which stops as soon as every group on the page has its rows.
+        var kinds = groups.Select(g => g.Kind).Distinct().ToList();
+        var picked = groups.ToDictionary(g => (g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error), _ => new List<int>());
+        var missing = groups.Sum(g => Math.Min(g.Count, OperationGroupPreview));
+        if (missing > 0)
         {
-            var key = OperationGroupKey.From(g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error);
-            previews.Add(await (await key.ApplyAsync(Listed(), ct)).OrderByDescending(o => o.Id).Take(OperationGroupPreview).ToListAsync(ct));
+            await foreach (var o in Listed()
+                               .Where(o => kinds.Contains(o.Kind))
+                               .OrderByDescending(o => o.Id)
+                               .Select(o => new { o.Id, o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error })
+                               .AsAsyncEnumerable().WithCancellation(ct))
+            {
+                if (picked.TryGetValue((o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error), out var ids) &&
+                    ids.Count < OperationGroupPreview)
+                {
+                    ids.Add(o.Id);
+                    if (--missing == 0)
+                    {
+                        break;
+                    }
+                }
+            }
         }
+
+        var wanted = picked.Values.SelectMany(ids => ids).ToList();
+        var rows = await db.HealthOperations.AsNoTracking().Where(o => wanted.Contains(o.Id)).ToDictionaryAsync(o => o.Id, ct);
+        var previews = groups
+            .Select(g => picked[(g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error)].Select(id => rows[id]).ToList())
+            .ToList();
 
         var rendered = await RenderedOperationsAsync(previews.SelectMany(p => p).ToList(), userSettings, ct);
         var items = new List<object>(groups.Count);
@@ -1174,10 +1199,32 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         }
     }
 
+    /// <summary>
+    /// Archives whose whole-file hash a preview already checked, by path, with the length and write time
+    /// they had then. Clicking through a volume's pages hashed all of it (hundreds of MB, often over SMB)
+    /// on every click; now only the first click does, and each page is still checked against its own
+    /// <see cref="PageFingerprint.RawHash"/> before it is served.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Hash)> VerifiedArchives =
+        new(StringComparer.Ordinal);
+
+    private const int MaxVerifiedArchives = 64;
+
     private async Task<IActionResult> VerifiedPreview(string path, string? hash, PageFingerprint page, CancellationToken ct)
     {
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (hash == null || Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != hash) return this.Conflict(localizer, "error.health.previewContentChanged");
+        if (hash == null) return this.Conflict(localizer, "error.health.previewContentChanged");
+        // Stat by path rather than through input.SafeFileHandle: exposing the handle makes every later read
+        // of the stream query the file position again, which doubled the time of the hash below.
+        var key = Path.GetFullPath(path);
+        var written = System.IO.File.GetLastWriteTimeUtc(key);
+        if (!(VerifiedArchives.TryGetValue(key, out var known) && known == (input.Length, written, hash)))
+        {
+            if (Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != hash) return this.Conflict(localizer, "error.health.previewContentChanged");
+            if (VerifiedArchives.Count >= MaxVerifiedArchives) VerifiedArchives.Clear();
+            // Kept only when nothing replaced the file while it was hashed.
+            if (System.IO.File.GetLastWriteTimeUtc(key) == written) VerifiedArchives[key] = (input.Length, written, hash);
+        }
 
         if (ComicFile.IsPdf(path))
         {
