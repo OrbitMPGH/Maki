@@ -69,8 +69,10 @@ public static class ComicSourceConverter
     /// Writes <paramref name="source"/> to <paramref name="targetPath"/>, hardlinking instead of
     /// copying where the bytes can be shared. Returns how the file got there.
     /// </summary>
-    public static FilePlacement Materialize(ComicSource source, string targetPath, bool useHardlinks = true)
+    public static FilePlacement Materialize(
+        ComicSource source, string targetPath, bool useHardlinks = true, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
 
         // A zip already is a CBZ container, so the file itself is what goes in the library and the
@@ -82,11 +84,11 @@ public static class ComicSourceConverter
 
         if (source.Entry is null && IsSameFile(source.Path, targetPath))
         {
-            RepackOverOwnName(source, targetPath);
+            RepackOverOwnName(source, targetPath, ct);
             return FilePlacement.Copied;
         }
 
-        Pack(source, targetPath);
+        Pack(source, targetPath, ct);
         return FilePlacement.Copied;
     }
 
@@ -95,8 +97,9 @@ public static class ComicSourceConverter
     /// Returns false when the file already is a zip, or is nothing this can name. Every reader in
     /// Maki opens a CBZ as a zip, so such a file links and then reads as having no pages.
     /// </summary>
-    public static bool RepackMislabelled(string cbzPath)
+    public static bool RepackMislabelled(string cbzPath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (ComicExtensionOf(cbzPath) is null)
         {
             return false;
@@ -104,7 +107,7 @@ public static class ComicSourceConverter
 
         var source = new ComicSource(
             Path.GetFileName(cbzPath), ComicSourceKind.Repack, cbzPath, new FileInfo(cbzPath).Length, []);
-        RepackOverOwnName(source, cbzPath);
+        RepackOverOwnName(source, cbzPath, ct);
         return true;
     }
 
@@ -112,7 +115,7 @@ public static class ComicSourceConverter
     /// The original keeps its bytes under the extension that says what it is (".cb7", ".cbr",
     /// ".cbt"), and its name goes to the CBZ built from it. Put back if the build fails.
     /// </summary>
-    private static void RepackOverOwnName(ComicSource source, string targetPath)
+    private static void RepackOverOwnName(ComicSource source, string targetPath, CancellationToken ct)
     {
         var aside = AsideFor(source.Path)
             ?? throw new InvalidDataException($"{Path.GetFileName(source.Path)} is not an archive that can be repacked");
@@ -124,7 +127,7 @@ public static class ComicSourceConverter
         File.Move(source.Path, aside);
         try
         {
-            Pack(source with { Path = aside }, targetPath);
+            Pack(source with { Path = aside }, targetPath, ct);
         }
         catch
         {
@@ -186,41 +189,55 @@ public static class ComicSourceConverter
     /// record of which chapters the file holds. Images are stored uncompressed, as Maki's own
     /// downloads are — they are already compressed formats.
     /// </summary>
-    private static void Pack(ComicSource source, string targetPath)
+    private static void Pack(ComicSource source, string targetPath, CancellationToken ct)
     {
         var partialPath = targetPath + ".partial";
         string? scratch = null;
+        string? scratchWorkspace = null;
 
         try
         {
-            using (var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create))
+            if (source.Kind == ComicSourceKind.LooseImages)
             {
-                if (source.Kind == ComicSourceKind.LooseImages)
+                using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
+                foreach (var file in Directory
+                             .GetFiles(source.Path)
+                             .Where(CbzReader.IsImage)
+                             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                 {
-                    foreach (var file in Directory
-                                 .GetFiles(source.Path)
-                                 .Where(CbzReader.IsImage)
-                                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                    ct.ThrowIfCancellationRequested();
+                    archive.CreateEntryFromFile(
+                        file, Path.GetFileName(file), CompressionLevel.NoCompression);
+                }
+            }
+            else
+            {
+                // A nested archive has to come out to its own file first: SharpCompress reads
+                // from a stream, and the RAR reader needs one it can seek. Prefer native 7-Zip
+                // for 7z/RAR outer archives so their dictionary stays out of Maki's managed heap.
+                var readFrom = source.Path;
+                if (source.Entry is not null)
+                {
+                    if (SevenZipExtractor.TryExtractSingleEntry(
+                            source.Path, source.Entry, targetPath, ct, out var extracted))
                     {
-                        archive.CreateEntryFromFile(
-                            file, Path.GetFileName(file), CompressionLevel.NoCompression);
+                        scratchWorkspace = extracted!.WorkspaceDir;
+                        readFrom = extracted.ExtractedFilePath;
+                    }
+                    else
+                    {
+                        RunOnRepackLane(() => scratch = ExtractToTemp(source.Path, source.Entry));
+                        readFrom = scratch!;
                     }
                 }
-                else
-                {
-                    RunOnRepackLane(() =>
-                    {
-                        // A nested archive has to come out to its own file first: SharpCompress
-                        // reads from a stream, and the RAR reader needs one it can seek.
-                        var readFrom = source.Path;
-                        if (source.Entry is not null)
-                        {
-                            scratch = ExtractToTemp(source.Path, source.Entry);
-                            readFrom = scratch;
-                        }
 
-                        CopyImages(readFrom, archive, source.Slice);
-                    });
+                // Prefer native 7-Zip for large compressed 7z and RAR archives; small archives,
+                // stored RARs, plain zip slices and tars stay in-process, and any archive native
+                // 7-Zip cannot handle falls back to SharpCompress.
+                if (!SevenZipExtractor.TryRepackImages(readFrom, partialPath, source.Slice, targetPath, ct))
+                {
+                    using var archive = ZipFile.Open(partialPath, ZipArchiveMode.Create);
+                    RunOnRepackLane(() => CopyImages(readFrom, archive, source.Slice, ct));
                 }
             }
 
@@ -241,10 +258,15 @@ public static class ComicSourceConverter
             {
                 File.Delete(scratch);
             }
+
+            if (scratchWorkspace is not null)
+            {
+                SevenZipExtractor.TryDeleteDirectory(scratchWorkspace);
+            }
         }
     }
 
-    private static void CopyImages(string archivePath, ZipArchive target, string? slice = null)
+    private static void CopyImages(string archivePath, ZipArchive target, string? slice = null, CancellationToken ct = default)
     {
         using var source = ArchiveFactory.OpenArchive(archivePath);
 
@@ -257,6 +279,7 @@ public static class ComicSourceConverter
             using var reader = source.ExtractAllEntries();
             while (reader.MoveToNextEntry())
             {
+                ct.ThrowIfCancellationRequested();
                 if (reader.Entry.IsDirectory || reader.Entry.Key is not { Length: > 0 } solidKey ||
                     !CbzReader.IsImage(solidKey) || !InSlice(solidKey, slice))
                 {
@@ -276,6 +299,7 @@ public static class ComicSourceConverter
                                  && InSlice(key, slice))
                      .OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
         {
+            ct.ThrowIfCancellationRequested();
             using var writing = Entry(target, WithoutSlice(entry.Key!, slice));
             using var reading = entry.OpenEntryStream();
             reading.CopyTo(writing);

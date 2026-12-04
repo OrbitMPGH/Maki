@@ -41,6 +41,7 @@ jobs:
               - 'Maki.sln'
               - 'scripts/ci/**'
               - 'distribution/libjxl/**'
+              - 'distribution/7zip/**'
               - '.github/actions/libjxl/**'
               - '.github/workflows/ci.yml'
             frontend:
@@ -79,9 +80,15 @@ jobs:
       - name: Put libjxl beside the test assemblies
         run: for dir in tests/*/bin/Release/net10.0; do cp .artifacts/libjxl/* "$dir/"; done
 
+      - name: Fetch 7-Zip and put it beside the test assemblies
+        run: |
+          sh distribution/7zip/fetch.sh linux-x64
+          for dir in tests/*/bin/Release/net10.0; do mkdir -p "$dir/7zip" && cp .artifacts/7zip/linux-x64/* "$dir/7zip/"; done
+
       - run: dotnet test --no-build -c Release --filter 'FullyQualifiedName!~Maki.Api.Tests.'
         env:
           MAKI_REQUIRE_LIBJXL: '1'
+          MAKI_REQUIRE_7ZIP: '1'
 
   # Maki.Api.Tests is most of the backend's test time, and the classes that boot a host run one at a
   # time inside a process (ConfigDirCollection). Four processes on four runners split both.
