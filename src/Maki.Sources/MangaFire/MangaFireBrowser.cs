@@ -48,7 +48,7 @@ public sealed partial class MangaFireBrowser(
     private const string KeyProperty = "__makiMfKey";
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private IBrowser? _browser;
+    private HeadlessBrowserLauncher.BrowserLease? _lease;
     private IBrowserContext? _context;
     private BrowserProfile? _profile;
 
@@ -58,15 +58,15 @@ public sealed partial class MangaFireBrowser(
 
     public string BrowserName => "MangaFire";
 
-    public bool IsRunning => _browser is not null;
+    public bool IsRunning => _lease is not null;
 
     /// <summary>
-    /// Closes the browser once nothing has scraped for
+    /// Closes the browser session once nothing has scraped for
     /// <paramref name="idleFor"/>. See <see cref="IIdleBrowser"/> for what that is worth.
     /// </summary>
     public async Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor)
     {
-        if (_browser is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
+        if (_lease is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
         {
             return false;
         }
@@ -81,7 +81,7 @@ public sealed partial class MangaFireBrowser(
 
         try
         {
-            if (_browser is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
+            if (_lease is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
             {
                 return false;
             }
@@ -107,22 +107,35 @@ public sealed partial class MangaFireBrowser(
         }
     }
 
-    /// <summary>Closes the context, then the browser process tree.</summary>
-    private async Task ShutdownAsync()
+    /// <summary>Closes the context, then releases the shared browser lease.</summary>
+    private async Task ShutdownAsync(bool faulted = false)
     {
         var context = _context;
-        var browser = _browser;
+        var lease = _lease;
         _context = null;
-        _browser = null;
+        _lease = null;
         _profile = null;
 
+        var closed = false;
         try
         {
-            await BrowserSupport.CloseQuietlyAsync(context);
+            closed = await BrowserSupport.TryCloseAsync(context);
         }
         finally
         {
-            await launcher.CloseAsync(browser);
+            if (lease is not null)
+            {
+                // Retire the shared slot if context disposal could not be confirmed so a leaked
+                // context does not remain resident inside a process kept alive by another source.
+                if (faulted || !closed)
+                {
+                    await lease.InvalidateAsync();
+                }
+                else
+                {
+                    await lease.DisposeAsync();
+                }
+            }
         }
     }
 
@@ -349,9 +362,25 @@ public sealed partial class MangaFireBrowser(
     private async Task<T> WithPageAsync<T>(Func<IPage, Task<T>> action, CancellationToken ct)
     {
         _idle.Touch();
-        for (var attempt = 0; ; attempt++)
+        var challenged = false;
+        var resetContext = false;
+        var relaunched = false;
+        while (true)
         {
-            var (context, profile) = await EnsureContextAsync(ct);
+            IBrowserContext context;
+            BrowserProfile profile;
+            try
+            {
+                (context, profile) = await EnsureContextAsync(ct);
+            }
+            catch (PuppeteerException) when (!relaunched && _lease is not { Browser.IsConnected: true })
+            {
+                relaunched = true;
+                logger.LogWarning("MangaFire browser disconnected while creating a context; relaunching it");
+                await ShutdownAsync(faulted: true);
+                continue;
+            }
+
             IPage? opened = null;
             try
             {
@@ -361,13 +390,41 @@ public sealed partial class MangaFireBrowser(
             catch (Exception ex)
             {
                 await BrowserSupport.CloseQuietlyAsync(opened);
-                if (attempt > 0 || ex is not PuppeteerException)
+                if (ex is not PuppeteerException)
                 {
                     throw;
                 }
 
-                logger.LogWarning("MangaFire browser could not open a page; relaunching it");
-                await ShutdownAsync();
+                if (_lease is not { Browser.IsConnected: true })
+                {
+                    if (relaunched)
+                    {
+                        throw;
+                    }
+
+                    relaunched = true;
+                    logger.LogWarning("MangaFire browser process disconnected while opening a page; relaunching it");
+                    await ShutdownAsync(faulted: true);
+                    continue;
+                }
+
+                // Retry a context-local failure on the connected shared process before retiring it.
+                if (!resetContext)
+                {
+                    resetContext = true;
+                    logger.LogWarning("MangaFire browser could not open a page; resetting its context");
+                    await ResetContextAsync();
+                    continue;
+                }
+
+                if (relaunched)
+                {
+                    throw;
+                }
+
+                relaunched = true;
+                logger.LogWarning("MangaFire browser could not open a page after context reset; relaunching it");
+                await ShutdownAsync(faulted: true);
                 continue;
             }
 
@@ -381,8 +438,9 @@ public sealed partial class MangaFireBrowser(
             {
                 throw proxyFailure;
             }
-            catch (ChallengeException) when (attempt == 0)
+            catch (ChallengeException) when (!challenged)
             {
+                challenged = true;
                 logger.LogInformation("MangaFire browser hit a challenge; re-solving clearance and retrying");
                 fetcher.InvalidateSession(Host, _route);
                 await ResetContextAsync();
@@ -397,10 +455,15 @@ public sealed partial class MangaFireBrowser(
 
     private async Task<(IBrowserContext Context, BrowserProfile Profile)> EnsureContextAsync(CancellationToken ct)
     {
-        if (_browser is { IsConnected: false })
+        if (_lease is { Browser.IsConnected: false })
         {
             logger.LogWarning("The MangaFire browser process is gone; relaunching it");
-            await ShutdownAsync();
+            await ShutdownAsync(faulted: true);
+        }
+        else if (_lease is { IsEvicted: true })
+        {
+            logger.LogInformation("The shared MangaFire browser slot was retired; migrating to a fresh process");
+            await ShutdownAsync(faulted: false);
         }
 
         // Resolved once per context: the context's proxy, its clearance and every request it makes
@@ -419,23 +482,33 @@ public sealed partial class MangaFireBrowser(
 
         var session = await fetcher.GetBrowserSessionAsync($"{BaseUrl}/home", route, ct);
 
-        if (_browser == null)
+        if (_lease == null)
         {
             // The ~100 MB headless shell, not full Chromium: we never render headed, and it keeps the
-            // Docker image far smaller.
+            // Docker image far smaller. With no custom resolver rules, this shares one process with
+            // TopManhua through isolated browser contexts.
             var args = new List<string>();
             var resolverRules = await settings.GetAsync(SettingKeys.MangaFireBrowserHostResolverRules, ct);
             if (!string.IsNullOrWhiteSpace(resolverRules))
             {
-                args.Add($"--host-resolver-rules={resolverRules}");
+                args.Add($"--host-resolver-rules={resolverRules.Trim()}");
             }
 
-            _browser = await launcher.LaunchAsync(args, ct, this);
+            _lease = await launcher.AcquireAsync(args, ct, this);
         }
 
-        var context = await _browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));
+        var context = await _lease.Browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));
+        try
+        {
+            await context.SetCookieAsync(BrowserSupport.SessionCookies(session.Cookies, Host));
+        }
+        catch
+        {
+            await BrowserSupport.CloseQuietlyAsync(context);
+            throw;
+        }
+
         _route = route;
-        await context.SetCookieAsync(BrowserSupport.SessionCookies(session.Cookies, Host));
 
         _profile = new BrowserProfile(
             session.UserAgent,
@@ -471,7 +544,11 @@ public sealed partial class MangaFireBrowser(
         var context = _context;
         _context = null;
         _profile = null;
-        await BrowserSupport.CloseQuietlyAsync(context);
+        if (!await BrowserSupport.TryCloseAsync(context) && _lease is { } lease)
+        {
+            _lease = null;
+            await lease.InvalidateAsync();
+        }
     }
 
     /// <summary>

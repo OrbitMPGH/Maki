@@ -37,6 +37,8 @@ public sealed class TopManhuaImageBrowser(
     private const int MaxCaptureTimeoutMs = 180_000;
     private const int ImageBatchSize = 4;
     private const int MaxBodiesInFlight = 2;
+    internal const int ViewportWidth = 1280;
+    internal const int ViewportHeight = 900;
     private static readonly TimeSpan StaleStagingAge = TimeSpan.FromHours(1);
     private static readonly ConcurrentDictionary<string, byte> ActiveStagingDirs = new(StringComparer.OrdinalIgnoreCase);
 
@@ -80,7 +82,7 @@ public sealed class TopManhuaImageBrowser(
     }
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private IBrowser? _browser;
+    private HeadlessBrowserLauncher.BrowserLease? _lease;
     private IBrowserContext? _context;
     private BrowserProfile? _profile;
 
@@ -90,15 +92,15 @@ public sealed class TopManhuaImageBrowser(
 
     public string BrowserName => "TopManhua";
 
-    public bool IsRunning => _browser is not null;
+    public bool IsRunning => _lease is not null;
 
     /// <summary>
-    /// Closes the browser once nothing has scraped for
+    /// Closes the browser session once nothing has scraped for
     /// <paramref name="idleFor"/>. See <see cref="IIdleBrowser"/> for what that is worth.
     /// </summary>
     public async Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor)
     {
-        if (_browser is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
+        if (_lease is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
         {
             return false;
         }
@@ -113,7 +115,7 @@ public sealed class TopManhuaImageBrowser(
 
         try
         {
-            if (_browser is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
+            if (_lease is null || (idleFor > TimeSpan.Zero && _idle.Idle < idleFor))
             {
                 return false;
             }
@@ -139,22 +141,35 @@ public sealed class TopManhuaImageBrowser(
         }
     }
 
-    /// <summary>Closes the context, then the browser process tree.</summary>
-    private async Task ShutdownAsync()
+    /// <summary>Closes the context, then releases the shared browser lease.</summary>
+    private async Task ShutdownAsync(bool faulted = false)
     {
         var context = _context;
-        var browser = _browser;
+        var lease = _lease;
         _context = null;
-        _browser = null;
+        _lease = null;
         _profile = null;
 
+        var closed = false;
         try
         {
-            await BrowserSupport.CloseQuietlyAsync(context);
+            closed = await BrowserSupport.TryCloseAsync(context);
         }
         finally
         {
-            await launcher.CloseAsync(browser);
+            if (lease is not null)
+            {
+                // Retire the shared slot if context disposal could not be confirmed so a leaked
+                // context does not remain resident inside a process kept alive by another source.
+                if (faulted || !closed)
+                {
+                    await lease.InvalidateAsync();
+                }
+                else
+                {
+                    await lease.DisposeAsync();
+                }
+            }
         }
     }
 
@@ -172,9 +187,25 @@ public sealed class TopManhuaImageBrowser(
         _idle.Touch();
         try
         {
-            for (var attempt = 0; ; attempt++)
+            var challenged = false;
+            var resetContext = false;
+            var relaunched = false;
+            while (true)
             {
-                var (context, profile) = await EnsureContextAsync(ct);
+                IBrowserContext context;
+                BrowserProfile profile;
+                try
+                {
+                    (context, profile) = await EnsureContextAsync(ct);
+                }
+                catch (PuppeteerException) when (!relaunched && _lease is not { Browser.IsConnected: true })
+                {
+                    relaunched = true;
+                    logger.LogWarning("TopManhua browser disconnected while creating a context; relaunching it");
+                    await ShutdownAsync(faulted: true);
+                    continue;
+                }
+
                 IPage? opened = null;
                 try
                 {
@@ -184,13 +215,41 @@ public sealed class TopManhuaImageBrowser(
                 catch (Exception ex)
                 {
                     await BrowserSupport.CloseQuietlyAsync(opened);
-                    if (attempt > 0 || ex is not PuppeteerException)
+                    if (ex is not PuppeteerException)
                     {
                         throw;
                     }
 
-                    logger.LogWarning("TopManhua browser could not open a page; relaunching it");
-                    await ShutdownAsync();
+                    if (_lease is not { Browser.IsConnected: true })
+                    {
+                        if (relaunched)
+                        {
+                            throw;
+                        }
+
+                        relaunched = true;
+                        logger.LogWarning("TopManhua browser process disconnected while opening a page; relaunching it");
+                        await ShutdownAsync(faulted: true);
+                        continue;
+                    }
+
+                    // Retry a context-local failure on the connected shared process before retiring it.
+                    if (!resetContext)
+                    {
+                        resetContext = true;
+                        logger.LogWarning("TopManhua browser could not open a page; resetting its context");
+                        await ResetContextAsync();
+                        continue;
+                    }
+
+                    if (relaunched)
+                    {
+                        throw;
+                    }
+
+                    relaunched = true;
+                    logger.LogWarning("TopManhua browser could not open a page after context reset; relaunching it");
+                    await ShutdownAsync(faulted: true);
                     continue;
                 }
 
@@ -205,8 +264,9 @@ public sealed class TopManhuaImageBrowser(
                 {
                     throw proxyFailure;
                 }
-                catch (ChallengeException) when (attempt == 0)
+                catch (ChallengeException) when (!challenged)
                 {
+                    challenged = true;
                     logger.LogInformation("TopManhua browser hit a challenge; re-solving clearance and retrying");
                     fetcher.InvalidateSession(Host, _route);
                     await ResetContextAsync();
@@ -402,6 +462,28 @@ public sealed class TopManhuaImageBrowser(
 
     internal sealed record ActivationBatch(string[] Urls, int Remaining);
 
+    internal const string ActivateImagesScript =
+        """
+        (needed) => {
+            const imgs = document.querySelectorAll('.reading-content img[data-src]');
+            const urls = [];
+            for (const img of imgs) {
+                if (urls.length >= needed) break;
+                const url = (img.dataset.src || '').trim();
+                img.removeAttribute('data-src');
+                if (!url) continue;
+                img.dataset.makiUrl = url;
+                // Override native loading="lazy" so offscreen images fetch immediately even with a 900px viewport.
+                img.removeAttribute('loading');
+                img.loading = 'eager';
+                img.src = url;
+                urls.push(url);
+            }
+            const remaining = document.querySelectorAll('.reading-content img[data-src]').length;
+            return { urls, remaining };
+        }
+        """;
+
     private static async Task NavigateAndCaptureAsync(
         IPage page, string chapterUrl, HashSet<string> wanted,
         ConcurrentDictionary<string, string> captured, ConcurrentDictionary<string, byte> failed,
@@ -428,25 +510,7 @@ public sealed class TopManhuaImageBrowser(
             failed,
             async needed =>
             {
-                var result = await page.EvaluateFunctionAsync<ActivationBatch>(
-                    """
-                    (needed) => {
-                        const imgs = document.querySelectorAll('.reading-content img[data-src]');
-                        const urls = [];
-                        for (const img of imgs) {
-                            if (urls.length >= needed) break;
-                            const url = (img.dataset.src || '').trim();
-                            img.removeAttribute('data-src');
-                            if (!url) continue;
-                            img.dataset.makiUrl = url;
-                            img.src = url;
-                            urls.push(url);
-                        }
-                        const remaining = document.querySelectorAll('.reading-content img[data-src]').length;
-                        return { urls, remaining };
-                    }
-                    """,
-                    needed);
+                var result = await page.EvaluateFunctionAsync<ActivationBatch>(ActivateImagesScript, needed);
                 return result ?? new ActivationBatch([], 0);
             },
             urls => page.EvaluateFunctionAsync(
@@ -632,10 +696,15 @@ public sealed class TopManhuaImageBrowser(
 
     private async Task<(IBrowserContext Context, BrowserProfile Profile)> EnsureContextAsync(CancellationToken ct)
     {
-        if (_browser is { IsConnected: false })
+        if (_lease is { Browser.IsConnected: false })
         {
             logger.LogWarning("The TopManhua browser process is gone; relaunching it");
-            await ShutdownAsync();
+            await ShutdownAsync(faulted: true);
+        }
+        else if (_lease is { IsEvicted: true })
+        {
+            logger.LogInformation("The shared TopManhua browser slot was retired; migrating to a fresh process");
+            await ShutdownAsync(faulted: false);
         }
 
         var route = await fetcher.RouteForAsync(SourceName, ct);
@@ -652,16 +721,28 @@ public sealed class TopManhuaImageBrowser(
 
         var session = await fetcher.GetBrowserSessionAsync($"{BaseUrl}/", route, ct);
 
-        _browser ??= await launcher.LaunchAsync(ct: ct, owner: this);
+        _lease ??= await launcher.AcquireAsync(ct: ct, owner: this);
 
-        var context = await _browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));
+        var context = await _lease.Browser.CreateBrowserContextAsync(BrowserSupport.ContextOptions(route));
+        try
+        {
+            await context.SetCookieAsync(BrowserSupport.SessionCookies(session.Cookies, Host));
+        }
+        catch
+        {
+            await BrowserSupport.CloseQuietlyAsync(context);
+            throw;
+        }
+
         _route = route;
-        await context.SetCookieAsync(BrowserSupport.SessionCookies(session.Cookies, Host));
 
+        // Lazy images are activated in JS batches and removed from the DOM as they settle, so a
+        // taller viewport only enlarges Blink's compositor and raster tile cache. 1280x900 also
+        // matches landscapePrimary orientation and MangaFire's desktop viewport.
         _profile = new BrowserProfile(
             session.UserAgent,
-            1280,
-            2400,
+            ViewportWidth,
+            ViewportHeight,
             // The headless shell advertises itself in the client hints ("HeadlessChrome") even
             // though the UA header is overridden; restate them so they agree with the UA
             // FlareSolverr earned the clearance cookie with (see MangaFireBrowser for the same fix).
@@ -682,7 +763,11 @@ public sealed class TopManhuaImageBrowser(
         var context = _context;
         _context = null;
         _profile = null;
-        await BrowserSupport.CloseQuietlyAsync(context);
+        if (!await BrowserSupport.TryCloseAsync(context) && _lease is { } lease)
+        {
+            _lease = null;
+            await lease.InvalidateAsync();
+        }
     }
 
     private static readonly string[] BlockedTitleContains = ["Attention Required"];
