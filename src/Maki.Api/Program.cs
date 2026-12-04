@@ -1842,7 +1842,9 @@ try
     // through untouched. MVC writes JSON in flushes of about 4 KB, and Brotli at Fastest (quality 1)
     // compresses each flushed block on its own, which left large lists at about half their size.
     // Optimal (quality 4) keeps the window across flushes: /series went 242 to 113 KB for about the
-    // same CPU. Gzip keeps its window across flushes at any level, so it stays at Fastest.
+    // same CPU. Gzip keeps its window across flushes at any level; it is at Optimal for its size,
+    // since browsers only send br over HTTPS and a LAN install on plain HTTP gets gzip. Fastest
+    // takes about half the CPU for 17 to 27 percent more bytes on list payloads.
     builder.Services.AddResponseCompression(o =>
     {
         o.EnableForHttps = true;
@@ -1963,10 +1965,12 @@ try
             .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         // Entries saved under a MangaBaka id that a dump installed while Maki was down merged away.
+        // Skipped while neither the dump nor the shortlist changed since the last clean pass.
         try
         {
             scope.ServiceProvider.GetRequiredService<ShortlistMergeService>()
-                .RekeyAsync(CancellationToken.None).GetAwaiter().GetResult();
+                .RekeyIfChangedAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), CancellationToken.None)
+                .GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {

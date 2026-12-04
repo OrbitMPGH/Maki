@@ -6,6 +6,7 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Maki.Api.Services;
 
@@ -20,9 +21,15 @@ namespace Maki.Api.Services;
 /// </summary>
 public class ActivityStatsService(
     MakiDbContext db, IAppSettings appSettings, IUserSettingsStore userSettings,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser, IMemoryCache? cache = null)
 {
     internal const int TimelineDayBucketMaxDays = 62;
+
+    /// <summary>
+    /// How long one window's answer is reused. The key carries every input that can move it (see
+    /// <see cref="FreshnessAsync"/>), so this only bounds how long an idle entry holds memory.
+    /// </summary>
+    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// Events for one reader: their own, plus the library-wide ones that belong to nobody.
@@ -64,7 +71,13 @@ public class ActivityStatsService(
         var zone = await ResolveZoneAsync(userId, utcOffsetMinutes, ct);
         if (!currentUser.AllRootFolders)
         {
-            var all = await EventsFor(userId).ToListAsync(ct);
+            // Only what the visibility check and the year need, not each event's title and payload.
+            var all = await EventsFor(userId)
+                .Select(e => new StatsEvent
+                {
+                    Id = e.Id, UserId = e.UserId, SeriesId = e.SeriesId, SeriesKey = e.SeriesKey, Timestamp = e.Timestamp,
+                })
+                .ToListAsync(ct);
             var ids = all.Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).Distinct().ToList();
             var visibleIds = (await db.Series.AsNoTracking().Where(s => ids.Contains(s.Id)).Select(s => s.Id)
                 .ToListAsync(ct)).ToHashSet();
@@ -135,6 +148,62 @@ public class ActivityStatsService(
         int userId, DateOnly from, DateOnly to, int utcOffsetMinutes, CancellationToken ct)
     {
         var zone = await ResolveZoneAsync(userId, utcOffsetMinutes, ct);
+        if (cache is null)
+        {
+            return await ComputeAsync(userId, from, to, zone, ct);
+        }
+
+        // The caller's own access is in the key: the series join and the removed-series check answer
+        // differently for a caller limited to some root folders.
+        var access = ReadingBehaviourService.AccessKey(currentUser.AllRootFolders, currentUser.RootFolderIds);
+        var freshness = await FreshnessAsync(userId, ct);
+        var key = string.Create(CultureInfo.InvariantCulture,
+            $"activity:{currentUser.UserId}:{access}:{userId}:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{zone.Id}:{zone.BaseUtcOffset.Ticks}:{StatsEventService.VisibilityVersion}:{freshness}");
+        if (cache.TryGetValue<ActivityStatsDto>(key, out var hit) && hit is not null)
+        {
+            return hit;
+        }
+
+        var dto = await ComputeAsync(userId, from, to, zone, ct);
+        cache.Set(key, dto, CacheFor);
+        return dto;
+    }
+
+    /// <summary>
+    /// Moves whenever anything the answer reads changes: any new event (the newest id, one read of
+    /// the primary key), the reader's progress (index on user and time), their reading statuses and
+    /// tracker marks, which series are fully incognito, and whether Kavita is set up. The zone and
+    /// <see cref="StatsEventService.VisibilityVersion"/> are in the key beside it.
+    /// </summary>
+    private async Task<string> FreshnessAsync(int userId, CancellationToken ct)
+    {
+        var kavita = !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaUrl, ct)) &&
+                     !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaApiKey, ct));
+        var hidden = await db.Series.IgnoreQueryFilters()
+            .Where(x => x.Incognito == IncognitoMode.Full)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Ids = g.Sum(x => (long)x.Id) })
+            .FirstOrDefaultAsync(ct);
+        var newestEvent = await db.StatsEvents.IgnoreQueryFilters().MaxAsync(e => (int?)e.Id, ct);
+        var newestProgress = await db.ChapterProgress.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId).MaxAsync(p => (DateTime?)p.UpdatedAt, ct);
+        var states = await db.UserSeriesStates.IgnoreQueryFilters()
+            .Where(s => s.UserId == userId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Changed = g.Max(s => s.StatusChangedAt) })
+            .FirstOrDefaultAsync(ct);
+        var marks = await db.ReadingStates.IgnoreQueryFilters()
+            .Where(r => r.UserId == userId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Last = g.Max(r => r.LastProgressAt), Chapter = g.Max(r => r.MaxChapter) })
+            .FirstOrDefaultAsync(ct);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{kavita}:{hidden?.Count}:{hidden?.Ids}:{newestEvent}:{newestProgress?.Ticks}:{states?.Count}:{states?.Changed?.Ticks}:{marks?.Count}:{marks?.Last.Ticks}:{marks?.Chapter}");
+    }
+
+    private async Task<ActivityStatsDto> ComputeAsync(
+        int userId, DateOnly from, DateOnly to, TimeZoneInfo zone, CancellationToken ct)
+    {
 
         // [from, to] are inclusive local dates; convert the window edges to UTC.
         var utcStart = StatsInsightsService.ToUtc(from.ToDateTime(TimeOnly.MinValue), zone);

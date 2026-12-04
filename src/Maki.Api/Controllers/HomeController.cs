@@ -127,6 +127,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         // On hold, Dropped and hidden-from-home rows in one pass over UserSeriesStates.
         var stateRows = await db.UserSeriesStates
             .AsNoTracking()
+            .OwnedByScopeUser(db)
             .Where(s => s.Status == ReadingStatus.OnHold || s.Status == ReadingStatus.Dropped || s.HiddenFromHomeAt != null)
             .Select(s => new { s.SeriesId, s.Status, s.HiddenFromHomeAt })
             .ToListAsync(ct);

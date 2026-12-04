@@ -105,9 +105,12 @@ public class HealthScanService(MakiDbContext db)
                         Status = f.Status, AnalyzedAt = f.AnalyzedAt, Removed = f.Removed,
                     })
                     .ToListAsync(ct);
+                // Read once: every read of Local runs DetectChanges over everything tracked, which per
+                // row made this loop quadratic (gigabytes of snapshots on a few thousand files).
+                var local = db.HealthFiles.Local;
                 for (var i = 0; i < knownFiles.Count; i++)
                 {
-                    if (db.HealthFiles.Local.FindEntry(knownFiles[i].Id) is { } entry) knownFiles[i] = entry.Entity;
+                    if (local.FindEntry(knownFiles[i].Id) is { } entry) knownFiles[i] = entry.Entity;
                     else db.HealthFiles.Attach(knownFiles[i]);
                 }
                 var trackedByKey = new Dictionary<string, TrackedFile>(seen.Comparer);
@@ -221,6 +224,11 @@ public class HealthScanService(MakiDbContext db)
         var busyReadAt = DateTime.MinValue;
         int? busySeriesOf = null;
         var unwritten = 0;
+        // Files found unchanged are only re-stamped, so they are stamped together at the next write
+        // instead of each costing a commit. The stamp is the time the first of them was looked at,
+        // never later than any of their own looks.
+        var unchanged = new List<int>();
+        DateTime? unchangedSince = null;
         try
         {
             for (var position = 0; position < pending.Count; position++)
@@ -228,7 +236,13 @@ public class HealthScanService(MakiDbContext db)
                 var id = pending[position];
                 current = await db.HealthScans.FindAsync([scanId], ct);
                 if (current == null || current.Status == "cancelled") return;
-                var file = await db.HealthFiles.FindAsync([id], ct);
+                // The columns the unchanged check reads, not the row: its analysis is tens of KB of
+                // page fingerprints, and most files of a sweep are unchanged and never need it.
+                var file = await db.HealthFiles.AsNoTracking()
+                    .Where(f => f.Id == id)
+                    .Select(f => new FileStamp(f.Id, f.RootFolderId, f.SeriesId, f.RelativePath, f.Status, f.Size,
+                        f.ModifiedAt, f.AnalyzerVersion, f.VerifiedVersion))
+                    .FirstOrDefaultAsync(ct);
                 var errored = false;
                 if (file != null)
                 {
@@ -255,10 +269,15 @@ public class HealthScanService(MakiDbContext db)
                         // not cost the file its analysis.
                         var busy = busySeries.Contains(file.SeriesId) && await db.DownloadQueue.AnyAsync(q => q.SeriesId == file.SeriesId && q.Status != QueueStatus.Completed && q.Status != QueueStatus.Failed && q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Waiting, ct)
                             || busyFiles.Contains(file.Id) && await db.HealthOperations.AnyAsync(o => o.FileId == file.Id && o.Status != "completed" && o.Status != "cancelled" && o.Status != "failed", ct);
-                        if (!busy)
-                            await AnalyzeAsync(file, rootPaths[file.RootFolderId], force, ct, workers, verify);
-                        else
+                        if (busy)
                             skippedForQueue++;
+                        else if (!force && IsCurrent(file, HealthPaths.Resolve(rootPaths[file.RootFolderId], file.RelativePath), verify))
+                        {
+                            unchangedSince ??= DateTime.UtcNow;
+                            unchanged.Add(file.Id);
+                        }
+                        else if (await db.HealthFiles.FindAsync([id], ct) is { } row)
+                            await AnalyzeAsync(row, rootPaths[row.RootFolderId], force, ct, workers, verify, save: false);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                     {
@@ -274,7 +293,8 @@ public class HealthScanService(MakiDbContext db)
                 if (touched || unwritten >= ProgressFlushEvery || position == pending.Count - 1)
                 {
                     current.Completed += unwritten;
-                    await db.SaveChangesAsync(ct);
+                    await FlushAsync(unchanged, unchangedSince, ct);
+                    unchangedSince = null;
                     unwritten = 0;
                 }
 
@@ -289,11 +309,8 @@ public class HealthScanService(MakiDbContext db)
             {
                 db.ChangeTracker.Clear();
                 var row = await db.HealthScans.FindAsync([scanId], CancellationToken.None);
-                if (row != null)
-                {
-                    row.Completed += unwritten;
-                    await db.SaveChangesAsync(CancellationToken.None);
-                }
+                if (row != null) row.Completed += unwritten;
+                await FlushAsync(unchanged, unchangedSince, CancellationToken.None);
             }
         }
 
@@ -326,24 +343,63 @@ public class HealthScanService(MakiDbContext db)
         scan.FinishedAt = current.FinishedAt;
     }
 
+    /// <summary>
+    /// Stamps the files a scan found unchanged and writes the scan row's progress, in one commit.
+    /// </summary>
+    private async Task FlushAsync(List<int> unchanged, DateTime? since, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (unchanged.Count > 0)
+        {
+            var stamp = since ?? DateTime.UtcNow;
+            await db.HealthFiles.Where(f => unchanged.Contains(f.Id))
+                .ExecuteUpdateAsync(u => u.SetProperty(f => f.AnalyzedAt, stamp), ct);
+            unchanged.Clear();
+        }
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private sealed record FileStamp(int Id, int RootFolderId, int? SeriesId, string RelativePath, string Status,
+        long Size, DateTime ModifiedAt, int AnalyzerVersion, int VerifiedVersion);
+
+    private static bool IsCurrent(FileStamp file, string path, bool verify)
+    {
+        var info = new FileInfo(path);
+        return IsCurrent(file.AnalyzerVersion, file.VerifiedVersion, file.Status, file.Size, file.ModifiedAt,
+            info.Exists ? info.Length : -1, info.Exists ? info.LastWriteTimeUtc : DateTime.MinValue, verify);
+    }
+
+    /// <summary>Whether the stored analysis still describes the file on disk, so there is nothing to redo.</summary>
+    private static bool IsCurrent(int analyzerVersion, int verifiedVersion, string status, long storedSize,
+        DateTime storedModified, long size, DateTime modified, bool verify)
+    {
+        // A file that has been verified stays verified. Without this an index-level rerun would
+        // quietly downgrade it, replacing what was read from the bytes with what the directory
+        // claims - and silently dropping the content hash that repair and deletion check against.
+        verify |= verifiedVersion == ArchiveHealthAnalyzer.VerifyVersion;
+        // Verify is otherwise only run when it was asked for, so bumping the verify analyzer costs
+        // an indexed library nothing, and bumping the index analyzer never reads a file that was
+        // not going to be read anyway.
+        var stale = analyzerVersion != ArchiveHealthAnalyzer.IndexVersion ||
+                    (verify && verifiedVersion != ArchiveHealthAnalyzer.VerifyVersion);
+        return !stale && status == "complete" && storedSize == size && storedModified == modified;
+    }
+
     /// <param name="verify">Read the archive's contents. Indexing is the default because it reads
     /// only the zip's directory, which is seconds for a whole library against a full read of it.</param>
-    public async Task AnalyzeAsync(HealthFile file, string root, bool force, CancellationToken ct, int workers = 0, bool verify = false)
+    public Task AnalyzeAsync(HealthFile file, string root, bool force, CancellationToken ct, int workers = 0, bool verify = false) =>
+        AnalyzeAsync(file, root, force, ct, workers, verify, save: true);
+
+    /// <param name="save">False when the caller saves, as the scan loop does with its progress.</param>
+    private async Task AnalyzeAsync(HealthFile file, string root, bool force, CancellationToken ct, int workers, bool verify, bool save)
     {
         var path = HealthPaths.Resolve(root, file.RelativePath);
         var before = new FileInfo(path);
         var size = before.Exists ? before.Length : -1;
         var modified = before.Exists ? before.LastWriteTimeUtc : DateTime.MinValue;
-        // A file that has been verified stays verified. Without this an index-level rerun would
-        // quietly downgrade it, replacing what was read from the bytes with what the directory
-        // claims - and silently dropping the content hash that repair and deletion check against.
         verify |= file.VerifiedVersion == ArchiveHealthAnalyzer.VerifyVersion;
-        // Verify is otherwise only run when it was asked for, so bumping the verify analyzer costs
-        // an indexed library nothing, and bumping the index analyzer never reads a file that was
-        // not going to be read anyway.
-        var stale = file.AnalyzerVersion != ArchiveHealthAnalyzer.IndexVersion ||
-                    (verify && file.VerifiedVersion != ArchiveHealthAnalyzer.VerifyVersion);
-        if (!force && !stale && file.Status == "complete" && file.Size == size && file.ModifiedAt == modified)
+        if (!force && IsCurrent(file.AnalyzerVersion, file.VerifiedVersion, file.Status, file.Size, file.ModifiedAt, size, modified, verify))
         {
             // Nothing to redo, but the worker re-queues a series whose files were added after they were
             // last analysed, so say they have been looked at.
@@ -465,7 +521,7 @@ public class HealthScanService(MakiDbContext db)
                 });
             else if (finding.State == "resolved") finding.State = "open";
         }
-        await db.SaveChangesAsync(ct);
+        if (save) await db.SaveChangesAsync(ct);
     }
 
     private sealed record TrackedFile(int Id, int SeriesId, string RelativePath);

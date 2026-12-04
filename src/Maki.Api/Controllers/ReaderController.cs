@@ -281,6 +281,7 @@ public class ReaderController(
             .ToListAsync(ct);
         // A stored answer rides along, so the first paint is already trimmed and nothing waits for it.
         var pageWidth = await db.UserSeriesStates.AsNoTracking()
+            .OwnedByScopeUser(db)
             .Where(s => s.SeriesId == slice.Series.Id)
             .Select(s => s.ReaderPageWidth)
             .FirstOrDefaultAsync(ct);

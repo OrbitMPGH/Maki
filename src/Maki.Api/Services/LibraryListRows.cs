@@ -54,14 +54,14 @@ internal static class LibraryListRows
         // rows, so a shared library shows each reader their own score and their own notification
         // mode with no per-series lookup. Unfiltered on Rating now that a row can exist for the
         // mode alone: filtering on it would report every muted-but-unrated series as Default.
-        var userStates = await ForSeries(db.UserSeriesStates, ids, x => x.SeriesId)
+        var userStates = await ForSeries(db.UserSeriesStates.OwnedByScopeUser(db), ids, x => x.SeriesId)
             .Select(x => new
             {
                 x.SeriesId, x.Rating, x.ProvisionalRating, x.ProvisionalAtChapter, x.NotificationMode, x.Status,
                 x.StatusAuto,
             })
             .ToDictionaryAsync(x => x.SeriesId, x => x, ct);
-        var finishedIds = (await ForSeries(db.ReadingStates, ids, r => r.SeriesId)
+        var finishedIds = (await ForSeries(db.ReadingStates.OwnedByScopeUser(db), ids, r => r.SeriesId)
             .Where(r => r.Finished)
             .Select(r => r.SeriesId)
             .ToListAsync(ct)).ToHashSet();
@@ -273,6 +273,7 @@ internal static class LibraryListRows
                 select c.Id)
             .ToListAsync(ct)).Distinct().ToArray();
         var reads = (await db.ChapterProgress.AsNoTracking()
+                .OwnedByScopeUser(db)
                 .Where(p => p.Completed && EF.Parameter(deciders).Contains(p.ChapterId))
                 .Join(db.Chapters, p => p.ChapterId, c => c.Id,
                     (p, c) => new { ProgressSeriesId = p.SeriesId, c.Id, c.SeriesId, c.Number, c.Volume })

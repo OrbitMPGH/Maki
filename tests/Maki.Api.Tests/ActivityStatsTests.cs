@@ -1,8 +1,10 @@
 using Maki.Api.Services;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
+using Maki.Core.Security;
 using Maki.Data.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -356,7 +358,47 @@ public sealed class ActivityStatsTests : IDisposable
             ? new HashSet<int>()
             : _db.NewContext().UserRootFolders.Where(g => g.UserId == caller).Select(g => g.RootFolderId).ToHashSet();
         return new ActivityStatsService(_db.NewContext(caller, allRootFolders), settings, _timeZones,
-            new TestCurrentUser(caller, allRootFolders: allRootFolders, rootFolderIds: rootFolderIds));
+            new TestCurrentUser(caller, allRootFolders: allRootFolders, rootFolderIds: rootFolderIds), _cache);
+    }
+
+    // One per test, shared by every service a test builds, so each test also proves the cache
+    // never hands back an answer from before a change.
+    private readonly MemoryCache _cache = new(new MemoryCacheOptions());
+
+    [Fact]
+    public async Task A_cached_window_moves_with_a_new_read_and_new_progress()
+    {
+        AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc), 2, userId: TestUser);
+        var first = await Activity().StatsAsync(TestUser, Y26Start, Y26End, 0, CancellationToken.None);
+        Assert.Equal(2, first.Totals.ChaptersRead);
+        Assert.Same(first, await Activity().StatsAsync(TestUser, Y26Start, Y26End, 0, CancellationToken.None));
+
+        AddEvent(StatsEventType.ChaptersRead, new DateTime(2026, 3, 2, 12, 0, 0, DateTimeKind.Utc), 3, userId: TestUser);
+        var second = await Activity().StatsAsync(TestUser, Y26Start, Y26End, 0, CancellationToken.None);
+        Assert.Equal(5, second.Totals.ChaptersRead);
+    }
+
+    [Fact]
+    public async Task A_cached_window_is_not_shared_between_callers_with_different_folders()
+    {
+        var visible = _db.SeedSeries("Visible");
+        var hidden = _db.SeedSeries("Hidden");
+        var limited = _db.SeedUser("limited", MakiPermission.Admin, allRootFolders: false);
+        using (var db = _db.NewContext())
+        {
+            var folder = db.Series.IgnoreQueryFilters().Where(s => s.Id == visible).Select(s => s.RootFolderId).Single();
+            db.UserRootFolders.Add(new UserRootFolder { UserId = limited, RootFolderId = folder });
+            db.SaveChanges();
+        }
+
+        AddEvent(StatsEventType.SeriesAdded, new DateTime(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc), seriesId: visible);
+        AddEvent(StatsEventType.SeriesAdded, new DateTime(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc), seriesId: hidden);
+
+        var everything = await Activity().StatsAsync(TestUser, Y26Start, Y26End, 0, CancellationToken.None);
+        var some = await Activity(caller: limited, allRootFolders: false).StatsAsync(TestUser, Y26Start, Y26End, 0, CancellationToken.None);
+
+        Assert.Equal(2, everything.Totals.SeriesAdded);
+        Assert.Equal(1, some.Totals.SeriesAdded);
     }
 
     /// <summary>

@@ -47,6 +47,7 @@ public class ContinueReadingService(MakiDbContext db)
         // A tombstone (explicitly marked unread) is Completed = false, so it correctly falls out of
         // this set and the chapter is offered again as next-to-read.
         var completed = (await db.ChapterProgress
+                .OwnedByScopeUser(db)
                 .Where(p => seriesIds.Contains(p.SeriesId) && p.Completed)
                 .Select(p => p.ChapterId)
                 .ToListAsync(ct))
