@@ -1,0 +1,1026 @@
+/* --- Stats ---------------------------------------------------------------- */
+/* Rank rows and feed rows share a thumbnail. Small enough that a missing cover reads as a plain
+   placeholder block rather than a hole in the layout. */
+.stats-avatar {
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stats-row.stats-row-ranked {
+  grid-template-columns: 18px auto minmax(0, 1fr) auto;
+}
+.stats-row-rank {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-bold);
+  text-align: end;
+}
+.stats-rank-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.stats-rank-empty > svg {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.stats-rank-empty-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* --- Stats: the period figures row ----------------------------------------- */
+/* Six figures in fixed thirds and halves below desktop, so a wrapped strip never leaves one cell
+   alone on its last row. */
+.figure-strip.stats-figures {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+.chart-skeleton {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding-top: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--hairline);
+  opacity: 0.55;
+}
+.chart-skeleton > * {
+  flex: 1;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+@media (max-width: 61.9375em) {
+  .figure-strip.stats-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A phone gets two figures per row, and the rank rows drop the thumbnail and put the value under
+   the title: at 360px a cover, a title and a right-aligned number leave the title two words wide. */
+@media (max-width: 47.9375em) {
+  .figure-strip.stats-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats-row.stats-row-ranked {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+  }
+  .stats-row-ranked .stats-thumb {
+    display: none;
+  }
+  /* Mid-way: the count goes under the meter, so the title gets the row's full width. */
+  .stats-row.stats-row-midway {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .stats-row-midway > .stats-thumb {
+    grid-row: span 2;
+  }
+  .stats-row-midway > .stats-row-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    text-align: start;
+  }
+  .stats-row-midway > .stats-row-value small {
+    display: inline;
+  }
+}
+
+/* --- Stats: one scrolling page --------------------------------------------- */
+/* Six sections under a rail of links pinned below the app header. Each section is the house
+   section header, one sentence in the display face, then panels. */
+.stats-layout {
+  display: grid;
+  gap: clamp(2rem, 4vw, 3rem);
+  min-width: 0;
+}
+.stats-section {
+  min-width: 0;
+  scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
+}
+.stats-section > .section-header {
+  margin-top: 0;
+}
+/* Rows stacked directly in a section keep the same gap the two-panel grids use inside a row. */
+.stats-section > * + * {
+  margin-top: var(--mantine-spacing-lg);
+}
+.stats-section > .section-header + * {
+  margin-top: 0;
+}
+/* A heading inside a section (Reading's "What you read") sits one tier down, and closer to the
+   panels above it than one section sits to the next. */
+.stats-section > :not(.section-header) .section-header {
+  margin-top: 12px;
+}
+.stats-section > :not(.section-header) .section-header-title {
+  font-size: var(--type-section);
+}
+/* A phone gives the reader picker the row's spare width, so it and Rewind reach the gutter. */
+@media (max-width: 36em) {
+  .stats-page-header .page-header-actions {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+  .stats-page-header .page-header-actions > .mantine-Select-root {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .stats-page-header .page-header-actions > .mantine-Button-root {
+    flex-shrink: 0;
+  }
+}
+
+/* Scrolls sideways on a phone rather than pushing the page wider; `min-width: 0` overrides a flex item's content-sized default minimum. */
+.stats-range {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.stats-range > * {
+  flex-shrink: 0;
+}
+.stats-range::-webkit-scrollbar {
+  display: none;
+}
+/* RangeControl gives each preset a full and a short label. Six full ones need about 470px, so a phone
+   shows the short ones ("30d", "Month") and the row fits instead of scrolling a word in half. */
+.stats-range-short {
+  display: none;
+}
+@media (max-width: 36em) {
+  .stats-range-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stats-range-short {
+    display: inline;
+  }
+}
+/* The ground bleeds to the shell's padding so content never shows beside it while pinned, but the
+   hairline is drawn on the content column, where every other page's tab rule sits. Solid
+   background rather than a blur: content scrolls under it on every frame. */
+.stats-rail,
+.stats-rail-bar {
+  --stats-rail-ground:
+    linear-gradient(var(--hairline), var(--hairline)) center bottom / calc(100% - 2 * var(--mantine-spacing-lg)) 1px
+      no-repeat border-box,
+    var(--app-bg);
+}
+.stats-rail {
+  position: sticky;
+  top: var(--app-shell-header-offset, 58px);
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 var(--mantine-spacing-md);
+  margin: 0 calc(-1 * var(--mantine-spacing-lg)) var(--mantine-spacing-lg);
+  padding-inline: var(--mantine-spacing-lg);
+  background: var(--stats-rail-ground);
+  border-bottom: 1px solid transparent;
+}
+.stats-rail-bar {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Pinned, the bar casts a short shadow under its rule (StatsRail sets data-stuck, like the Library
+   toolbar), and the ground fades out below it, so a heading scrolling under it meets an edge
+   instead of looking sliced. The shadow alone barely shows on a dark ground. */
+.stats-rail[data-stuck],
+.stats-rail-bar[data-stuck] {
+  box-shadow: var(--shadow-stuck);
+}
+.stats-rail[data-stuck]::after,
+.stats-rail-bar[data-stuck]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  height: 12px;
+  background: linear-gradient(var(--app-bg), transparent);
+  pointer-events: none;
+}
+.stats-rail-links {
+  /* The links' offset parent, so StatsRail measures a link against the strip's own scroll. */
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 32px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+@media (max-width: 47.9375em) {
+  .stats-rail-links {
+    gap: 24px;
+  }
+}
+/* A phone pins only the links. The rail stops being a box, so the bar is pinned against the page
+   and the window picker under it scrolls away with the content. */
+@media (max-width: 36em) {
+  .stats-rail {
+    display: contents;
+  }
+  .stats-rail-bar {
+    position: sticky;
+    top: var(--app-shell-header-offset, 58px);
+    z-index: var(--z-sticky);
+    margin-inline: calc(-1 * var(--mantine-spacing-lg));
+    padding-inline: var(--mantine-spacing-lg);
+    background: var(--stats-rail-ground);
+    border-bottom: 1px solid transparent;
+  }
+  .stats-rail .stats-rail-end {
+    margin-bottom: var(--mantine-spacing-lg);
+    padding-block: 10px 0;
+  }
+  .stats-layout .stats-section {
+    scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
+  }
+}
+.stats-rail-links::-webkit-scrollbar {
+  display: none;
+}
+/* The window picker rides the strip so the period can change while scrolled down. On a phone it
+   drops to its own line under the links. */
+.stats-rail-end {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding-block: 0 6px;
+}
+.stats-range-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 61.9375em) {
+  .stats-rail-end {
+    /* `max-width` clamps it; `flex-basis: 100%` alone can leave it at content width once shrink is 0. */
+    flex-basis: 100%;
+    max-width: 100%;
+    padding-block: 4px 8px;
+  }
+  .stats-section {
+    scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 6.5rem);
+  }
+}
+.stats-rail-link {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: -1px;
+  padding: 11px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-3);
+  font-size: var(--type-body);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  transition: color var(--dur-base) var(--ease), border-color var(--dur-base) var(--ease);
+}
+/* Labels sit on the rule at the same height as every other page's tabs. Narrower, the strip pins
+   on a line of its own, so it keeps the padding above to clear the app header. */
+@media (min-width: 62em) {
+  .stats-rail-link {
+    padding: 0 0 13px;
+  }
+  /* Room above the labels once pinned, taken from the header's margin so nothing moves at rest. */
+  .stats-rail {
+    margin-top: -8px;
+    padding-top: 8px;
+  }
+}
+.stats-rail-link:hover {
+  color: var(--ink-2);
+}
+.stats-rail-link.is-active {
+  border-bottom-color: var(--brand);
+  color: var(--ink-hi);
+}
+.stats-rail-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-control);
+}
+.stats-rail-chip,
+.stats-scope {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.stats-scope {
+  padding: 2px 9px;
+  font-size: var(--type-label);
+}
+
+.stats-insight {
+  max-width: 60ch;
+  margin: 0 0 var(--mantine-spacing-md);
+  color: var(--ink-hi);
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+  font-weight: var(--fw-bold);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.stats-insight em {
+  color: var(--brand-fg);
+  font-style: normal;
+}
+.stats-insight-dim {
+  color: var(--ink-3);
+  font-weight: var(--fw-semibold);
+}
+
+/* Two-panel rows where one side carries the chart and the other the facts beside it. */
+.stats-grid-main,
+.stats-grid-side {
+  display: grid;
+  gap: var(--mantine-spacing-lg);
+  min-width: 0;
+}
+.stats-grid-main {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
+.stats-grid-side {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+}
+.stats-grid-main[data-empty] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The one line under a panel's title that says what is being counted. */
+.stats-panel-sub {
+  margin: 0 0 var(--mantine-spacing-sm);
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+
+.stats-chart .recharts-cartesian-axis-tick text {
+  font-size: var(--type-micro);
+}
+/* The chart tooltip is a popover surface like Menu and Popover, not Mantine's stock paper. */
+[data-mantine-color-scheme] .mantine-ChartTooltip-tooltip {
+  padding: 8px 10px;
+  border: 1px solid var(--border-raised);
+  border-radius: var(--mantine-radius-default);
+  background-color: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
+  font-size: var(--type-meta);
+}
+.mantine-ChartTooltip-tooltipLabel {
+  margin-bottom: 4px;
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+}
+.mantine-ChartTooltip-tooltipItemName {
+  color: var(--ink-2);
+}
+.mantine-ChartTooltip-tooltipItemData {
+  color: var(--ink-hi);
+  font-variant-numeric: tabular-nums;
+}
+.stats-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+}
+.stats-legend b {
+  color: var(--ink-hi);
+  font-weight: var(--fw-bold);
+}
+.stats-legend-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-inline-end: 6px;
+  border-radius: var(--radius-2xs);
+  vertical-align: -1px;
+}
+
+/* Cover, title with a sub line or meter, value on the right. Covers use .thumb. */
+.stats-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stats-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+}
+/* Mid-way rows share one value width, so their meters end in one column. */
+@media (min-width: 48em) {
+  .stats-row-midway > .stats-row-value {
+    min-width: 11.5rem;
+  }
+}
+.stats-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.stats-row-title {
+  overflow: hidden;
+  color: var(--ink-hi);
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-row-sub {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-row-value {
+  color: var(--ink);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+/* A sentence under the figure, so proportional: Onest's tabular 1 sits in a wide cell ("1 14 left"). */
+.stats-row-value small {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--type-label);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: normal;
+}
+.stats-row-meter {
+  height: 4px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+.stats-row-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+/* 100% stacked bar. The 2px gaps separate segments without relying on their colours. */
+.stats-split {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+.stats-split-seg {
+  min-width: 3px;
+  height: 100%;
+}
+
+/* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
+   --surface-2; the minimum width makes the grid scroll sideways on a phone instead of shrinking
+   to dots. */
+.stats-matrix-scroll {
+  overflow-x: auto;
+}
+.stats-matrix {
+  display: grid;
+  grid-template-columns: max-content repeat(24, minmax(12px, 1fr));
+  gap: 3px;
+  align-items: center;
+  min-width: 26rem;
+}
+.stats-matrix-label {
+  padding-inline-end: 6px;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.stats-matrix-hour {
+  color: var(--ink-4);
+  font-size: var(--type-micro);
+  text-align: center;
+  white-space: nowrap;
+}
+.stats-matrix-cell {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+.stats-matrix-scale {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: var(--type-label);
+}
+.stats-matrix-scale > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* Column histogram: value above each bar, bucket label under it. Bar height is inline. */
+.stats-hist {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  align-items: end;
+  height: 140px;
+}
+.stats-hist-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+  min-width: 0;
+}
+.stats-hist-bar {
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--brand);
+}
+.stats-hist-value {
+  color: var(--ink-2);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-bold);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stats-hist-note {
+  display: flex;
+  justify-content: center;
+  min-height: calc(var(--type-micro) * 1.4);
+  color: var(--neutral);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-bold);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.stats-hist-label {
+  padding-top: 4px;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Your rating against the community's on a 0-10 track. Dot and line positions are inline. */
+.stats-dumbbell {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: var(--type-meta);
+}
+.stats-dumbbell-title {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-dumbbell-track {
+  position: relative;
+  height: 14px;
+}
+.stats-dumbbell-track::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--hairline);
+}
+.stats-dumbbell-line {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: var(--border-strong);
+}
+.stats-dumbbell-dot {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--neutral);
+}
+.stats-dumbbell-dot.is-you {
+  background: var(--brand);
+}
+.stats-dumbbell-gap {
+  min-width: 3ch;
+  color: var(--ink-3);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.stats-dumbbell-gap.pos {
+  color: var(--brand-fg);
+}
+
+/* Diverging bars around a centre line: right is read more than owned, left owned more than read. */
+.stats-lean {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 3.5rem;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: var(--type-meta);
+}
+.stats-lean-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-lean-track {
+  position: relative;
+  height: 12px;
+}
+.stats-lean-track::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 1px;
+  background: var(--border-strong);
+}
+.stats-lean-bar {
+  position: absolute;
+  top: 1px;
+  height: 10px;
+  border-radius: 3px;
+}
+.stats-lean-bar.pos {
+  left: 50%;
+  background: var(--brand);
+}
+.stats-lean-bar.neg {
+  right: 50%;
+  background: var(--neutral);
+}
+.stats-lean-value {
+  color: var(--ink-3);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.stats-lean-value.pos {
+  color: var(--brand-fg);
+}
+.stats-lean-value.neg {
+  color: var(--ink-3);
+}
+
+/* Stacked read/unread bars per series. The bar's own width is inline, relative to the largest. */
+.stats-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: var(--type-meta);
+}
+.stats-stack-label {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stats-stack-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+.stats-stack-seg {
+  min-width: 2px;
+  height: 100%;
+}
+.stats-stack-seg.is-read {
+  background: var(--brand);
+}
+.stats-stack-seg.is-unread {
+  background: var(--neutral);
+}
+.stats-stack-value {
+  color: var(--ink-3);
+  font-weight: var(--fw-bold);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 61.9375em) {
+  .stats-grid-main,
+  .stats-grid-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 47.9375em) {
+  .stats-lean {
+    grid-template-columns: minmax(0, 6rem) minmax(0, 1fr) 3rem;
+  }
+  .stats-dumbbell,
+  .stats-stack {
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
+  }
+}
+
+/* --- Rewind --------------------------------------------------------------- */
+
+/* Fullscreen story overlay. Deliberately always dark, Wrapped-style, in both themes. */
+.rewind-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  cursor: pointer;
+  user-select: none;
+  color: #fff;
+  background:
+    radial-gradient(90rem 60rem at 85% -10%, color-mix(in srgb, var(--brand) 34%, transparent), transparent 60%),
+    radial-gradient(70rem 50rem at -10% 110%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 55%),
+    #0b0d12;
+}
+
+.rewind-progress {
+  position: absolute;
+  top: calc(16px + var(--safe-top));
+  left: 16px;
+  right: 104px;
+  display: flex;
+  gap: 6px;
+}
+.rewind-progress-track {
+  flex: 1;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.22);
+}
+.rewind-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: #fff;
+}
+/* A CSS animation rather than a motion one so pausing Rewind can freeze it where it is. */
+.rewind-progress-timed {
+  width: 0;
+  animation-name: rewind-progress-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes rewind-progress-fill {
+  to {
+    width: 100%;
+  }
+}
+
+.rewind-controls {
+  position: absolute;
+  top: calc(10px + var(--safe-top));
+  right: 12px;
+  display: flex;
+  gap: 4px;
+}
+
+.rewind-slide {
+  max-width: 640px;
+  text-align: center;
+}
+
+.rewind-title {
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  font-weight: var(--fw-heavy);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.rewind-sub {
+  font-size: 1.05rem;
+  opacity: 0.8;
+}
+/* Under the figure, finishing its sentence at reading weight, so the figure stays the loudest thing
+   on the slide. */
+.rewind-caption {
+  margin-top: 4px;
+  font-size: 1.2rem;
+  font-weight: var(--fw-medium);
+  opacity: 0.85;
+  text-wrap: balance;
+}
+.rewind-big-number {
+  font-size: clamp(3.5rem, 12vw, 6.5rem);
+  font-weight: var(--fw-heavy);
+  line-height: 1;
+}
+.rewind-big-suffix {
+  font-size: 1.1rem;
+  font-weight: var(--fw-semibold);
+  opacity: 0.8;
+  margin-top: 4px;
+}
+.rewind-list-line {
+  font-size: 1rem;
+  opacity: 0.9;
+}
+.rewind-rank {
+  display: inline-block;
+  min-width: 1.4em;
+  font-weight: var(--fw-heavy);
+  opacity: 0.55;
+}
+.rewind-dim {
+  opacity: 0.55;
+  white-space: nowrap;
+}
+.rewind-summary-number {
+  font-size: 2rem;
+  font-weight: var(--fw-heavy);
+  line-height: 1.1;
+}
+.rewind-summary-label {
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+  opacity: 0.7;
+}
+
+/* The covers. A slide about one series puts its art behind it the way the series page does,
+   blurred and pushed into the dark; the opening slide is the sign-in band (AuthFrame) tiled with
+   the whole period's covers, drifting, with the lockup set low on the left like the wordmark. Slides about numbers keep the plain brand dark, which is what gives the
+   cover slides their weight. */
+.rewind-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rewind-backdrop {
+  position: absolute;
+  inset: -8%;
+  background-size: cover;
+  background-position: center 25%;
+  filter: blur(30px) saturate(1.2) brightness(0.48);
+  will-change: transform;
+}
+/* The band's colours read --app-bg, which is light in the light theme; Rewind is always dark. */
+.rewind-stage {
+  --app-bg: #0b0d12;
+}
+.rewind-wall {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.rewind-wall-covers {
+  opacity: 0.6;
+}
+.rewind-wall-covers > img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-cover);
+}
+.rewind-slide[data-wall] {
+  position: absolute;
+  inset: auto 0 0;
+  max-width: none;
+  text-align: start;
+}
+.rewind-overlay:has(> .rewind-stage) .rewind-slide[data-wall]::before {
+  content: none;
+}
+.rewind-slide .auth-wordmark {
+  margin-top: 8px;
+  color: inherit;
+}
+/* The centre, where every slide's text sits, is held dark enough that the brightest cover in the
+   wall (a yellow or white one) still leaves the subtitle above 7:1; the edges keep
+   the art. The text shadow is the second line of defence for a lockup taller than the pool. */
+.rewind-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 46% 40% at 50% 50%, rgba(11, 13, 18, 0.82), rgba(11, 13, 18, 0.55) 55%, rgba(11, 13, 18, 0.15) 100%),
+    linear-gradient(180deg, rgba(11, 13, 18, 0.55), rgba(11, 13, 18, 0.1) 35%, rgba(11, 13, 18, 0.1) 65%, rgba(11, 13, 18, 0.8));
+}
+.rewind-overlay:has(> .rewind-stage) .rewind-slide {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 0 18px rgba(11, 13, 18, 0.85);
+}
+/* A soft pool hugging the text block itself, so a bright cover right behind the lockup cannot
+   wash it out without darkening the whole wall. */
+.rewind-overlay:has(> .rewind-stage) .rewind-slide::before {
+  content: '';
+  position: absolute;
+  inset: -32px -56px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(11, 13, 18, 0.8), rgba(11, 13, 18, 0.5) 60%, rgba(11, 13, 18, 0));
+  pointer-events: none;
+}
+.rewind-slide,
+.rewind-progress,
+.rewind-controls {
+  z-index: 1;
+}
+.rewind-slide {
+  position: relative;
+}
+.rewind-poster {
+  display: block;
+  width: clamp(120px, 20vw, 172px);
+  aspect-ratio: 2 / 3;
+  margin: 0 auto 18px;
+  object-fit: cover;
+  border-radius: var(--radius-hero);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 30px 60px -18px rgba(0, 0, 0, 0.9);
+}
+.rewind-fan {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 26px;
+}
+.rewind-fan img {
+  width: clamp(72px, 12vw, 104px);
+  aspect-ratio: 2 / 3;
+  margin-inline: -8px;
+  object-fit: cover;
+  border-radius: var(--radius-surface);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.85);
+}
+.rewind-fan[data-muted] img {
+  filter: grayscale(0.75) brightness(0.8);
+}
+.rewind-list {
+  margin-inline: auto;
+}
+.rewind-list-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+}
+.rewind-thumb {
+  width: 26px;
+  height: 38px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: var(--mantine-radius-xs);
+  background: rgba(255, 255, 255, 0.08);
+}
+.rewind-list-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 28ch;
+}

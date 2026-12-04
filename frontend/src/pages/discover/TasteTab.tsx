@@ -1,3 +1,4 @@
+import '../../styles/taste.css'
 import { errorText } from '../../api/errorText'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'

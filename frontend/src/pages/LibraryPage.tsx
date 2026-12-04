@@ -1,6 +1,9 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../lib/retryableLazy'
+import { LazyBoundary } from '../components/LazyOverlay'
+import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
 import { onPageScroll } from '../lib/pageScroll'
@@ -133,12 +136,12 @@ import { SeriesRow } from '../components/ui/SeriesRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DrillChoices } from '../components/ui/DrillPanel'
 import {
-  LibraryFilterPanel,
   useActiveFilterChips,
+  type FilterOption,
   type LibraryFilterOptions,
   type LibraryFilterSetters,
   type LibraryFilterValues,
-} from '../components/library/LibraryFilterPanel'
+} from '../components/library/libraryFilterChips'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { FigureStrip } from '../components/ui/FigureStrip'
@@ -149,19 +152,41 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { LuckyButton } from '../components/LuckyButton'
 import { isUnfinished } from '../lib/lucky'
 import { WINDOW_MIN_ITEMS } from '../components/ui/useWindowedRows'
-import { TagManagerModal } from '../components/TagManagerModal'
-import { RemoveSeriesDialog } from '../components/series/RemoveSeriesDialog'
-import { ArchiveSeriesDialog } from '../components/series/ArchiveSeriesDialog'
-import { RestoreSeriesDialog } from '../components/series/RestoreSeriesDialog'
-import { RemoveArchivedFilesDialog } from '../components/series/RemoveArchivedFilesDialog'
 import { ArchivedSeriesCard, type ArchivedCardAction } from '../components/series/ArchivedSeriesCard'
 import { ArchivedList } from '../components/library/ArchivedList'
-import {
-  LibraryTableBody,
-  LibraryTableFrame,
-  LibraryTableHeader,
-  LibraryTableRow,
-} from '../components/library/LibraryTable'
+
+const LazyLibraryFilterPanel = retryableLazy(() =>
+  import('../components/library/LibraryFilterPanel').then((m) => ({ default: m.LibraryFilterPanel })),
+)
+const LazyTagManagerModal = retryableLazy(() =>
+  import('../components/TagManagerModal').then((m) => ({ default: m.TagManagerModal })),
+)
+const LazyRemoveSeriesDialog = retryableLazy(() =>
+  import('../components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })),
+)
+const LazyArchiveSeriesDialog = retryableLazy(() =>
+  import('../components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })),
+)
+const LazyRestoreSeriesDialog = retryableLazy(() =>
+  import('../components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })),
+)
+const LazyRemoveArchivedFilesDialog = retryableLazy(() =>
+  import('../components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })),
+)
+const loadLibraryTable = () => import('../components/library/LibraryTable')
+const LazyLibraryTableFrame = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableFrame })),
+)
+const LazyLibraryTableHeader = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableHeader })),
+)
+const LazyLibraryTableBody = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableBody })),
+)
+const LazyLibraryTableRow = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableRow })),
+)
+const EMPTY_FACET_OPTIONS: FilterOption[] = []
 import {
   GROUP_BY_LABELS,
   GROUP_BY_VALUES,
@@ -273,11 +298,26 @@ function statusRank(status: string): number {
 }
 
 /**
- * Orders two series by `sort` in `dir`. A series with no value for a nullable key (never read,
- * unrated, no files) sorts after every series that has one, whichever way the list is facing.
+ * Orders a list of series in place by `sort` in `dir`. Pre-extracts timestamps once per series
+ * (O(N)) rather than parsing dates on every O(N log N) comparator call. Nullable keys always sort
+ * after series that carry a value.
  */
-function compareSeries(sort: string, dir: SortDir): (a: SeriesDto, b: SeriesDto) => number {
+function sortSeriesList(list: SeriesDto[], sort: string, dir: SortDir): void {
   const sign = dir === 'asc' ? 1 : -1
+  const sortByTime = (pick: (s: SeriesDto) => string | null | undefined, nonNull = false) => {
+    const times = new Map<number, number | null>()
+    for (const s of list) times.set(s.id, toTime(pick(s)))
+    if (nonNull) {
+      list.sort((a, b) => ((times.get(a.id) ?? 0) - (times.get(b.id) ?? 0)) * sign)
+      return
+    }
+    list.sort((a, b) => {
+      const x = times.get(a.id) ?? null
+      const y = times.get(b.id) ?? null
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
+      return (x - y) * sign
+    })
+  }
   const nullable = (pick: (s: SeriesDto) => number | null) => (a: SeriesDto, b: SeriesDto) => {
     const x = pick(a)
     const y = pick(b)
@@ -292,33 +332,46 @@ function compareSeries(sort: string, dir: SortDir): (a: SeriesDto, b: SeriesDto)
   }
   switch (sort) {
     case 'title':
-      return (a, b) => titleSortKey(a).localeCompare(titleSortKey(b)) * sign
+      list.sort((a, b) => titleSortKey(a).localeCompare(titleSortKey(b)) * sign)
+      return
     case 'incomplete':
-      return (a, b) => (missingCount(a) - missingCount(b)) * sign
+      list.sort((a, b) => (missingCount(a) - missingCount(b)) * sign)
+      return
     case 'status':
-      return (a, b) => (statusRank(a.status) - statusRank(b.status)) * sign
+      list.sort((a, b) => (statusRank(a.status) - statusRank(b.status)) * sign)
+      return
     case 'read':
-      return nullable((s) => toTime(s.lastReadAt))
+      sortByTime((s) => s.lastReadAt)
+      return
     case 'rating':
-      return nullable(shownRating)
+      list.sort(nullable(shownRating))
+      return
     case 'downloaded':
-      return nullable((s) => toTime(s.lastDownloadedAt))
+      sortByTime((s) => s.lastDownloadedAt)
+      return
     case 'year':
-      return nullable((s) => s.year)
+      list.sort(nullable((s) => s.year))
+      return
     case 'score':
-      return nullable((s) => s.communityRating ?? null)
+      list.sort(nullable((s) => s.communityRating ?? null))
+      return
     case 'unread':
-      return (a, b) => (unreadCount(a) - unreadCount(b)) * sign
+      list.sort((a, b) => (unreadCount(a) - unreadCount(b)) * sign)
+      return
     case 'released':
-      return nullable((s) => toTime(s.latestChapterAt))
+      sortByTime((s) => s.latestChapterAt)
+      return
     case 'chapters':
-      return (a, b) => (chapterCount(a, 'total') - chapterCount(b, 'total')) * sign
+      list.sort((a, b) => (chapterCount(a, 'total') - chapterCount(b, 'total')) * sign)
+      return
     case 'author':
-      return nullableText(authorOf)
+      list.sort(nullableText(authorOf))
+      return
     case 'archived':
-      return nullable((s) => toTime(s.archivedAt))
+      sortByTime((s) => s.archivedAt)
+      return
     default:
-      return (a, b) => (new Date(a.added).getTime() - new Date(b.added).getTime()) * sign
+      sortByTime((s) => s.added, true)
   }
 }
 
@@ -773,10 +826,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [deleteOne, setDeleteOne] = useState<{ series: SeriesDto; binRefused: boolean } | null>(null)
   const [deleteOneFiles, setDeleteOneFiles] = useState(false)
 
+  const hasQuery = debouncedQuery.trim().length > 0
   const titlesOf = useMemo(
     () =>
-      titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])]),
-    [series],
+      hasQuery
+        ? titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])])
+        : null,
+    [series, hasQuery],
   )
 
   // Home rails built from a saved filter run this same chain on the server
@@ -883,9 +939,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         return pct >= readRange[0] && pct <= readRange[1]
       })
     }
-    list.sort(compareSeries(sort, sortDir))
+    sortSeriesList(list, sort, sortDir)
     // After the other filters, so a typo fallback only kicks in when nothing in the filtered view matches.
-    list = fuzzyFilter(list, debouncedQuery, titlesOf)
+    if (titlesOf) list = fuzzyFilter(list, debouncedQuery, titlesOf)
     if (isOffline) {
       // A stable partition, so the chosen sort still orders each half.
       list = [...list.filter((s) => availableOffline.has(s.id)), ...list.filter((s) => !availableOffline.has(s.id))]
@@ -944,10 +1000,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setExcludeTagFilter(dropStale)
   }, [tags, tagOptions, setTagFilter, setExcludeTagFilter])
 
-  const creditOptions = useMemo(() => facetOptions(series, creditsOf), [series])
+  const creditOptions = useMemo(
+    () => (filtersOpen || creditFilter.length > 0 ? facetOptions(series, creditsOf) : EMPTY_FACET_OPTIONS),
+    [series, filtersOpen, creditFilter.length],
+  )
   const publisherOptions = useMemo(
-    () => facetOptions(series, (s) => (s.publisher ? [s.publisher] : undefined)),
-    [series],
+    () =>
+      filtersOpen || publisherFilter.length > 0
+        ? facetOptions(series, (s) => (s.publisher ? [s.publisher] : undefined))
+        : EMPTY_FACET_OPTIONS,
+    [series, filtersOpen, publisherFilter.length],
   )
   const rootFolderOptions = useMemo(
     () => (rootFolders ?? []).map((f) => ({ value: String(f.id), label: f.path })),
@@ -959,16 +1021,29 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   )
   const showRootFolderFilter = rootFolderOptions.length > 1 || rootFolderFilter.length > 0
 
-  const genreOptions = useMemo(() => facetOptions(series, (s) => s.genres), [series])
-  const metaTagOptions = useMemo(() => facetOptions(series, (s) => s.metadataTags), [series])
+  const genreOptions = useMemo(
+    () =>
+      filtersOpen || genreFilter.length > 0 || excludeGenreFilter.length > 0
+        ? facetOptions(series, (s) => s.genres)
+        : EMPTY_FACET_OPTIONS,
+    [series, filtersOpen, genreFilter.length, excludeGenreFilter.length],
+  )
+  const metaTagOptions = useMemo(
+    () => (filtersOpen || metaTagFilter.length > 0 ? facetOptions(series, (s) => s.metadataTags) : EMPTY_FACET_OPTIONS),
+    [series, filtersOpen, metaTagFilter.length],
+  )
 
   const sourceOptions = useMemo(
-    () => facetOptions(series, (s) => s.sources, sourceLabel),
-    [series, sourceLabel],
+    () =>
+      filtersOpen || sourceFilter.length > 0 ? facetOptions(series, (s) => s.sources, sourceLabel) : EMPTY_FACET_OPTIONS,
+    [series, sourceLabel, filtersOpen, sourceFilter.length],
   )
   const fileSourceOptions = useMemo(
-    () => facetOptions(series, (s) => s.fileSources, sourceLabel),
-    [series, sourceLabel],
+    () =>
+      filtersOpen || fileSourceFilter.length > 0
+        ? facetOptions(series, (s) => s.fileSources, sourceLabel)
+        : EMPTY_FACET_OPTIONS,
+    [series, sourceLabel, filtersOpen, fileSourceFilter.length],
   )
   // Gated by the signed-in user's own ceiling: picking a rating they can't see would just come
   // back empty, and the option shouldn't be offered in the first place.
@@ -2030,9 +2105,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const renderItems = (items: SeriesDto[], innerRef: (el: HTMLDivElement | null) => void, last: boolean) => {
     if (shownView === 'table') {
       return (
-        <LibraryTableBody innerRef={innerRef}>
+        <LazyLibraryTableBody innerRef={innerRef}>
           {items.map((s) => (
-            <LibraryTableRow
+            <LazyLibraryTableRow
               key={s.id}
               series={s}
               columns={tableColumns}
@@ -2046,7 +2121,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               sourceLabel={sourceLabel}
             />
           ))}
-        </LibraryTableBody>
+        </LazyLibraryTableBody>
       )
     }
     if (shownView === 'list') {
@@ -2625,27 +2700,33 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )}
 
       {filtersOpen && (
-      <LibraryFilterPanel
-        opened
-        onClose={() => setFiltersOpen(false)}
-        values={filterValues}
-        set={filterSetters}
-        options={filterOptions}
-        hasCommunityRatings={hasCommunityRatings}
-        readTracking={readTracking}
-        showRootFolder={showRootFolderFilter}
-        shownCount={shownCount}
-        activeCount={activeFilterCount}
-        onReset={() => applySpec(DEFAULT_SPEC, null)}
-        onManageTags={() => {
-          setFiltersOpen(false)
-          setTagManagerOpen(true)
-        }}
-      />
+        <LazyBoundary onError={() => setFiltersOpen(false)}>
+          <Suspense fallback={null}>
+            <LazyLibraryFilterPanel
+              opened
+              onClose={() => setFiltersOpen(false)}
+              values={filterValues}
+              set={filterSetters}
+              options={filterOptions}
+              hasCommunityRatings={hasCommunityRatings}
+              readTracking={readTracking}
+              showRootFolder={showRootFolderFilter}
+              shownCount={shownCount}
+              activeCount={activeFilterCount}
+              onReset={() => applySpec(DEFAULT_SPEC, null)}
+              onManageTags={() => {
+                setFiltersOpen(false)
+                setTagManagerOpen(true)
+              }}
+            />
+          </Suspense>
+        </LazyBoundary>
       )}
 
       {tagManagerOpen && (
-        <TagManagerModal opened onClose={() => setTagManagerOpen(false)} />
+        <Suspense fallback={null}>
+          <LazyTagManagerModal opened onClose={() => setTagManagerOpen(false)} />
+        </Suspense>
       )}
 
       {saveFilterOpen && (
@@ -2979,92 +3060,102 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       )}
 
       {deleteModalOpen && (
-      <RemoveSeriesDialog
-        opened
-        onClose={() => setDeleteModalOpen(false)}
-        title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
-        deleteFiles={deleteFiles}
-        onDeleteFilesChange={setDeleteFiles}
-        onConfirm={() => {
-          setDeleteModalOpen(false)
-          void runBulk(removeKey, (id) =>
-            api(`/series/${id}?deleteFiles=${deleteFiles}`, { method: 'DELETE' }),
-          ).then(exitSelectMode)
-        }}
-      >
-        <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
-      </RemoveSeriesDialog>
+        <Suspense fallback={null}>
+          <LazyRemoveSeriesDialog
+            opened
+            onClose={() => setDeleteModalOpen(false)}
+            title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
+            deleteFiles={deleteFiles}
+            onDeleteFilesChange={setDeleteFiles}
+            onConfirm={() => {
+              setDeleteModalOpen(false)
+              void runBulk(removeKey, (id) =>
+                api(`/series/${id}?deleteFiles=${deleteFiles}`, { method: 'DELETE' }),
+              ).then(exitSelectMode)
+            }}
+          >
+            <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
+          </LazyRemoveSeriesDialog>
+        </Suspense>
       )}
 
       {archiveModalOpen && (
-      <ArchiveSeriesDialog
-        opened
-        onClose={() => {
-          setArchiveModalOpen(false)
-          setArchiveBinRefused([])
-        }}
-        title={plural(archiveCount, { one: '# series', other: '# series' })}
-        removeFiles={archiveRemoveFiles}
-        onRemoveFilesChange={setArchiveRemoveFiles}
-        canRemoveFiles={canDelete}
-        loading={bulkArchive.isPending}
-        onConfirm={() => archiveSelected()}
-        onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
-      />
+        <Suspense fallback={null}>
+          <LazyArchiveSeriesDialog
+            opened
+            onClose={() => {
+              setArchiveModalOpen(false)
+              setArchiveBinRefused([])
+            }}
+            title={plural(archiveCount, { one: '# series', other: '# series' })}
+            removeFiles={archiveRemoveFiles}
+            onRemoveFilesChange={setArchiveRemoveFiles}
+            canRemoveFiles={canDelete}
+            loading={bulkArchive.isPending}
+            onConfirm={() => archiveSelected()}
+            onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
+          />
+        </Suspense>
       )}
 
       {restoreAsk != null && (
-      <RestoreSeriesDialog
-        opened
-        onClose={() => setRestoreAsk(null)}
-        seriesId={restoreAsk?.series?.id ?? null}
-        removedCount={restoreAsk?.removed ?? 0}
-        canDownload={can('DownloadChapters')}
-        loading={restoreSeries.isPending}
-        onRestore={(redownload) => {
-          const target = restoreAsk?.series
-          if (target) restoreOne(target.id, redownload)
-          else runRestoreBulk(redownload)
-        }}
-      />
+        <Suspense fallback={null}>
+          <LazyRestoreSeriesDialog
+            opened
+            onClose={() => setRestoreAsk(null)}
+            seriesId={restoreAsk?.series?.id ?? null}
+            removedCount={restoreAsk?.removed ?? 0}
+            canDownload={can('DownloadChapters')}
+            loading={restoreSeries.isPending}
+            onRestore={(redownload) => {
+              const target = restoreAsk?.series
+              if (target) restoreOne(target.id, redownload)
+              else runRestoreBulk(redownload)
+            }}
+          />
+        </Suspense>
       )}
 
       {removeFilesAsk != null && (
-      <RemoveArchivedFilesDialog
-        opened
-        onClose={() => setRemoveFilesAsk(null)}
-        title={
-          removeFilesAsk?.series
-            ? t`Remove the files of ${removeFilesTitle}?`
-            : plural(selectedCount, { one: 'Remove the files of # series?', other: 'Remove the files of # series?' })
-        }
-        loading={removeArchivedFiles.isPending}
-        onConfirm={() => {
-          const target = removeFilesAsk?.series
-          if (target) removeFilesOne(target, false)
-          else removeFilesSelected()
-        }}
-        onConfirmPermanent={
-          removeFilesAsk?.series && removeFilesAsk.binRefused
-            ? () => removeFilesAsk.series && removeFilesOne(removeFilesAsk.series, true)
-            : undefined
-        }
-      />
+        <Suspense fallback={null}>
+          <LazyRemoveArchivedFilesDialog
+            opened
+            onClose={() => setRemoveFilesAsk(null)}
+            title={
+              removeFilesAsk?.series
+                ? t`Remove the files of ${removeFilesTitle}?`
+                : plural(selectedCount, { one: 'Remove the files of # series?', other: 'Remove the files of # series?' })
+            }
+            loading={removeArchivedFiles.isPending}
+            onConfirm={() => {
+              const target = removeFilesAsk?.series
+              if (target) removeFilesOne(target, false)
+              else removeFilesSelected()
+            }}
+            onConfirmPermanent={
+              removeFilesAsk?.series && removeFilesAsk.binRefused
+                ? () => removeFilesAsk.series && removeFilesOne(removeFilesAsk.series, true)
+                : undefined
+            }
+          />
+        </Suspense>
       )}
 
       {deleteOne != null && (
-      <RemoveSeriesDialog
-        opened
-        onClose={() => setDeleteOne(null)}
-        title={<Trans>Remove series?</Trans>}
-        deleteFiles={deleteOneFiles}
-        onDeleteFilesChange={setDeleteOneFiles}
-        loading={deleteSeries.isPending}
-        onConfirm={() => deleteOneNow(false)}
-        onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
-      >
-        <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
-      </RemoveSeriesDialog>
+        <Suspense fallback={null}>
+          <LazyRemoveSeriesDialog
+            opened
+            onClose={() => setDeleteOne(null)}
+            title={<Trans>Remove series?</Trans>}
+            deleteFiles={deleteOneFiles}
+            onDeleteFilesChange={setDeleteOneFiles}
+            loading={deleteSeries.isPending}
+            onConfirm={() => deleteOneNow(false)}
+            onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
+          >
+            <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+          </LazyRemoveSeriesDialog>
+        </Suspense>
       )}
 
       {monitorModalOpen && (
@@ -3418,17 +3509,21 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           its own window. Bulk selection is unaffected: "select filtered" works off `visible`,
           never off what is mounted. */}
       {visible.length > 0 && shownView === 'table' && (
-        <LibraryTableFrame columns={tableColumns} selectMode={selectMode}>
-          <LibraryTableHeader
-            columns={tableColumns}
-            selectMode={selectMode}
-            sort={sort}
-            sortDir={sortDir}
-            sorts={scopeSorts}
-            onSort={sortByColumn}
-          />
-          {itemsBody}
-        </LibraryTableFrame>
+        <SectionErrorBoundary>
+          <Suspense fallback={null}>
+            <LazyLibraryTableFrame columns={tableColumns} selectMode={selectMode}>
+              <LazyLibraryTableHeader
+                columns={tableColumns}
+                selectMode={selectMode}
+                sort={sort}
+                sortDir={sortDir}
+                sorts={scopeSorts}
+                onSort={sortByColumn}
+              />
+              {itemsBody}
+            </LazyLibraryTableFrame>
+          </Suspense>
+        </SectionErrorBoundary>
       )}
       {visible.length > 0 && shownView !== 'table' && itemsBody}
       {columnsOpen && (

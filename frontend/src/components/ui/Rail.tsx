@@ -94,6 +94,80 @@ function enqueueRailMeasure(entry: RailMeasureEntry, urgent: boolean) {
   }
 }
 
+// Shared module-level observers and window resize listener across every mounted Rail so Home and
+// Discover don't allocate a separate ResizeObserver, IntersectionObserver, and window listener per rail.
+const activeRails = new Set<RailMeasureEntry>()
+const resizeTargets = new WeakMap<Element, RailMeasureEntry>()
+const visibleTargets = new WeakMap<Element, RailMeasureEntry>()
+let sharedResizeObserver: ResizeObserver | null = null
+let sharedIntersectionObserver: IntersectionObserver | null = null
+
+function onWindowResize() {
+  for (const entry of activeRails) enqueueRailMeasure(entry, true)
+}
+
+function getSharedResizeObserver(): ResizeObserver | null {
+  if (typeof ResizeObserver === 'undefined') return null
+  sharedResizeObserver ??= new ResizeObserver((entries) => {
+    for (const r of entries) {
+      const entry = resizeTargets.get(r.target)
+      if (entry) enqueueRailMeasure(entry, false)
+    }
+  })
+  return sharedResizeObserver
+}
+
+function getSharedIntersectionObserver(): IntersectionObserver | null {
+  if (typeof IntersectionObserver === 'undefined') return null
+  sharedIntersectionObserver ??= new IntersectionObserver((entries) => {
+    for (const r of entries) {
+      const entry = visibleTargets.get(r.target)
+      if (entry) enqueueRailMeasure(entry, false)
+    }
+  })
+  return sharedIntersectionObserver
+}
+
+function observeRail(entry: RailMeasureEntry): () => void {
+  const { rail } = entry
+  const firstChild = rail.firstElementChild
+  if (activeRails.size === 0) window.addEventListener('resize', onWindowResize)
+  activeRails.add(entry)
+
+  const ro = getSharedResizeObserver()
+  if (ro) {
+    resizeTargets.set(rail, entry)
+    ro.observe(rail)
+    if (firstChild) {
+      resizeTargets.set(firstChild, entry)
+      ro.observe(firstChild)
+    }
+  }
+  const io = getSharedIntersectionObserver()
+  if (io) {
+    visibleTargets.set(rail, entry)
+    io.observe(rail)
+  }
+
+  return () => {
+    pendingRails.delete(rail)
+    activeRails.delete(entry)
+    if (activeRails.size === 0) window.removeEventListener('resize', onWindowResize)
+    if (ro) {
+      ro.unobserve(rail)
+      resizeTargets.delete(rail)
+      if (firstChild) {
+        ro.unobserve(firstChild)
+        resizeTargets.delete(firstChild)
+      }
+    }
+    if (io) {
+      io.unobserve(rail)
+      visibleTargets.delete(rail)
+    }
+  }
+}
+
 /**
  * The `.section-header` a rail belongs to: the nearest one before it among its siblings, looking
  * through single-child wrappers (Discover's ranked wrapper) and stopping at another rail. A rail
@@ -136,9 +210,7 @@ export function Rail({
     .map((child) => (isValidElement(child) ? child.key : ''))
     .join('|')
 
-  const scheduleWith = useCallback((urgent: boolean) => {
-    const rail = ref.current
-    if (!rail) return
+  const getEntry = useCallback((rail: HTMLDivElement): RailMeasureEntry => {
     if (!entryRef.current || entryRef.current.rail !== rail) {
       entryRef.current = {
         rail,
@@ -147,11 +219,13 @@ export function Rail({
         apply: (left, right) => setReach((prev) => (prev.left === left && prev.right === right ? prev : { left, right })),
       }
     }
-    enqueueRailMeasure(entryRef.current, urgent)
+    return entryRef.current
   }, [])
 
-  const scheduleDeferred = useCallback(() => scheduleWith(false), [scheduleWith])
-  const scheduleImmediate = useCallback(() => scheduleWith(true), [scheduleWith])
+  const scheduleImmediate = useCallback(() => {
+    const rail = ref.current
+    if (rail) enqueueRailMeasure(getEntry(rail), true)
+  }, [getEntry])
 
   // The header can mount after the rail, and a rail can be replaced under a stale slot, so the
   // lookup repeats whenever the children change or the stored slot has left the document.
@@ -166,28 +240,19 @@ export function Rail({
   // been laid out. Batch measurements through the shared read-then-write queue so multiple rails
   // never interleave reads and writes.
   useEffect(() => {
-    scheduleDeferred()
     const rail = ref.current
     if (!rail) return
+    const entry = getEntry(rail)
+    enqueueRailMeasure(entry, false)
     rail.addEventListener('scroll', scheduleImmediate, { passive: true })
-    rail.addEventListener('load', scheduleDeferred, { capture: true, passive: true })
     rail.addEventListener('contentvisibilityautostatechange', scheduleImmediate)
-    window.addEventListener('resize', scheduleImmediate)
-    const resize = new ResizeObserver(scheduleDeferred)
-    resize.observe(rail)
-    if (rail.firstElementChild) resize.observe(rail.firstElementChild)
-    const visible = new IntersectionObserver(scheduleDeferred)
-    visible.observe(rail)
+    const unobserve = observeRail(entry)
     return () => {
-      pendingRails.delete(rail)
       rail.removeEventListener('scroll', scheduleImmediate)
-      rail.removeEventListener('load', scheduleDeferred, { capture: true })
       rail.removeEventListener('contentvisibilityautostatechange', scheduleImmediate)
-      window.removeEventListener('resize', scheduleImmediate)
-      resize.disconnect()
-      visible.disconnect()
+      unobserve()
     }
-  }, [scheduleDeferred, scheduleImmediate, childKeys])
+  }, [getEntry, scheduleImmediate, childKeys])
 
   useEffect(() => {
     const rail = ref.current

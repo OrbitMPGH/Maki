@@ -74,8 +74,15 @@ function sampleTint(img: HTMLImageElement): string | null {
 const ACCENT = 'var(--brand)'
 /** What the property holds now: the last value written, or the accent when it is unset. */
 let current = ACCENT
-let clock: Animation | null = null
-let frame = 0
+let veilAnim: Animation | null = null
+let veilEl: HTMLDivElement | null = null
+
+function clearVeil() {
+  veilAnim?.cancel()
+  veilAnim = null
+  veilEl?.remove()
+  veilEl = null
+}
 
 /**
  * Held by lib/pageTransition.ts while a page transition prepares the new page, which is captured on
@@ -103,15 +110,10 @@ let settling: Promise<void> = Promise.resolve()
 export const tintSettled = () => settling
 
 /**
- * Eases the ground to `tint`, or back to the accent for null. Scripted rather than a CSS transition
- * on the property: while Chrome animates a custom property it can paint what depends on it from the
- * fallback, so on some GPUs default buttons drew in the primary pink and pill borders in the text
- * colour for the length of the ease, with every computed value correct. Written frame by frame, the
- * tint stays an ordinary property.
- *
- * It still eases like the transition did: the blend is the same oklab mix, and the progress comes
- * from an animation with no target, which moves nothing but runs the easing on the document
- * timeline. Nothing is read back from the page, so each frame costs one restyle and no more.
+ * Moves the ground to `tint`, or back to the accent for null. Writes `--ground-tint` on `:root`
+ * once (avoiding 60-120fps full-document style recalcs during route transitions) and cross-fades
+ * the old ground colour out on a dedicated `z-index: -1` backdrop veil via a GPU-composited
+ * opacity animation.
  */
 function easeTint(tint: string | null) {
   if (holds > 0) {
@@ -119,8 +121,7 @@ function easeTint(tint: string | null) {
     return
   }
   const root = document.documentElement
-  clock?.cancel()
-  cancelAnimationFrame(frame)
+  clearVeil()
   const from = current
   const to = tint ?? ACCENT
   const write = (value: string) => {
@@ -128,31 +129,46 @@ function easeTint(tint: string | null) {
     if (value === ACCENT) root.style.removeProperty(PROPERTY)
     else root.style.setProperty(PROPERTY, value)
   }
-  if (from === to || prefersReducedMotion()) return write(to)
+  if (from === to) return write(to)
 
-  const timer = new Animation(new KeyframeEffect(null, null, { duration: pacedMs(PAGE.rise), easing: EASE_LOOP_CSS }))
-  clock = timer
-  timer.finished.then(
-    () => {
-      if (clock !== timer) return
-      cancelAnimationFrame(frame)
-      write(to)
-    },
-    () => {},
-  )
-  const step = () => {
-    if (clock !== timer || timer.playState === 'finished') return
-    const p = timer.effect?.getComputedTiming().progress
-    if (p != null) write(`color-mix(in oklab, ${from}, ${to} ${(p * 100).toFixed(2)}%)`)
-    frame = requestAnimationFrame(step)
+  const duration = pacedMs(PAGE.rise)
+  if (
+    prefersReducedMotion() ||
+    duration <= 0 ||
+    root.dataset.ground !== 'cover' ||
+    root.dataset.contrast === 'more' ||
+    !document.body
+  ) {
+    return write(to)
   }
-  // Started from a frame rather than mid-task, where the page that set the tint is usually still
-  // mounting.
-  frame = requestAnimationFrame(() => {
-    if (clock !== timer) return
-    timer.play()
-    step()
+
+  // Capture the old ground colour on a dedicated backdrop layer, write the final tint once, and
+  // fade the veil away on the compositor thread.
+  const veil = document.createElement('div')
+  veil.setAttribute('aria-hidden', 'true')
+  veil.style.cssText =
+    'position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:' +
+    `color-mix(in srgb, #0b0b0b 93%, ${from});`
+  document.body.prepend(veil)
+  veilEl = veil
+
+  write(to)
+
+  if (typeof veil.animate !== 'function') {
+    clearVeil()
+    return
+  }
+  const anim = veil.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration,
+    easing: EASE_LOOP_CSS,
+    fill: 'forwards',
   })
+  veilAnim = anim
+  const cleanup = () => {
+    if (veilAnim !== anim) return
+    clearVeil()
+  }
+  void anim.finished.then(cleanup, cleanup)
 }
 
 /**

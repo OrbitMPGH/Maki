@@ -49,6 +49,7 @@ import { EmptyState } from './components/ui/EmptyState'
 import { DelayedLoader } from './components/ui/DelayedLoader'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { useLanguageSync } from './i18n-context'
+import { ensureCatalogGroup } from './i18n'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
@@ -60,6 +61,7 @@ import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
 import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
+import { pageScroller } from './lib/pageScroll'
 import { useShortcut } from './lib/shortcuts'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
@@ -67,23 +69,68 @@ import { useShortcut } from './lib/shortcuts'
 // Discover are the two largest pages in the app, and none of which someone landing on Home needs.
 // Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
 // opened from covers all over the app and often by script, also load once the app is idle.
-const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'), '/series/', { idle: true })
-const AddSeriesPage = lazyRoute(() => import('./pages/AddSeriesPage'), '/add')
-const CreatorPage = lazyRoute(() => import('./pages/CreatorPage'), '/creator/')
+const SeriesDetailPage = lazyRoute(
+  () =>
+    Promise.all([
+      import('./pages/SeriesDetailPage'),
+      ensureCatalogGroup('glossary').catch(() => {}),
+      ensureCatalogGroup('ops').catch(() => {}),
+    ]).then(([m]) => m),
+  '/series/',
+  { idle: true },
+)
+const AddSeriesPage = lazyRoute(
+  () => Promise.all([import('./pages/AddSeriesPage'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => m),
+  '/add',
+)
+const CreatorPage = lazyRoute(
+  () => Promise.all([import('./pages/CreatorPage'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => m),
+  '/creator/',
+)
 const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity')
 const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
-const DiscoverPage = lazyRoute(() => import('./pages/DiscoverPage'), '/discover', { idle: true })
-const ImportPage = lazyRoute(() => import('./pages/ImportPage'), '/import')
-const ScrobblePage = lazyRoute(() => import('./pages/ScrobblePage'), '/scrobble')
-const StatsPage = lazyRoute(() => import('./pages/StatsPage'), '/stats')
+const DiscoverPage = lazyRoute(
+  () =>
+    Promise.all([
+      import('./pages/DiscoverPage'),
+      ensureCatalogGroup('discover'),
+      ensureCatalogGroup('glossary'),
+    ]).then(([m]) => m),
+  '/discover',
+  { idle: true },
+)
+const ImportPage = lazyRoute(
+  () => Promise.all([import('./pages/ImportPage'), ensureCatalogGroup('ops')]).then(([m]) => m),
+  '/import',
+)
+const ScrobblePage = lazyRoute(
+  () => Promise.all([import('./pages/ScrobblePage'), ensureCatalogGroup('ops')]).then(([m]) => m),
+  '/scrobble',
+)
+const StatsPage = lazyRoute(
+  () => Promise.all([import('./pages/StatsPage'), ensureCatalogGroup('stats')]).then(([m]) => m),
+  '/stats',
+)
 const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '/notifications')
-const SettingsPage = lazyRoute(() => import('./pages/SettingsPage'), '/settings')
-const HealthPage = lazyRoute(() => import('./pages/HealthPage'), '/health')
-const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'), '/settings/page-conversion')
+const SettingsPage = lazyRoute(
+  () => Promise.all([import('./pages/SettingsPage'), ensureCatalogGroup('settings')]).then(([m]) => m),
+  '/settings',
+)
+const HealthPage = lazyRoute(
+  () => Promise.all([import('./pages/HealthPage'), ensureCatalogGroup('health')]).then(([m]) => m),
+  '/health',
+)
+const PageConversionWizardPage = lazyRoute(
+  () =>
+    Promise.all([import('./pages/PageConversionWizardPage'), ensureCatalogGroup('settings')]).then(([m]) => m),
+  '/settings/page-conversion',
+)
 const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
 
 const CommandPaletteModal = retryableLazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
-const SetupWizard = retryableLazy(() => import('./components/SetupWizard'))
+const SetupWizard = retryableLazy(() =>
+  Promise.all([import('./components/SetupWizard'), ensureCatalogGroup('settings').catch(() => {})]).then(([m]) => m),
+)
 
 const NAV_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -289,19 +336,34 @@ function usePageTitleAway(active: boolean, pathname: string) {
   const [away, setAway] = useState(false)
   useEffect(() => {
     if (!active) return
-    const check = () => {
+    setAway(false)
+    let observer: IntersectionObserver | null = null
+    const attach = () => {
       // The first one drawn: a kept page (KeptPages) holds its hidden heading ahead of this page's.
       const heading = [...document.querySelectorAll('main h1')].find((h) => h.getClientRects().length > 0)
-      setAway(!heading || heading.getBoundingClientRect().bottom < 64)
+      if (!heading) {
+        setAway(true)
+        return
+      }
+      if (typeof IntersectionObserver === 'undefined') {
+        setAway(heading.getBoundingClientRect().bottom < 64)
+        return
+      }
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1]
+          if (entry) setAway(!entry.isIntersecting)
+        },
+        { root: pageScroller(), rootMargin: '-64px 0px 0px 0px', threshold: 0 },
+      )
+      observer.observe(heading)
     }
     // A lazy route renders its heading a moment after the path changes; checking at once would
     // flash the name in before the heading exists.
-    setAway(false)
-    const settle = window.setTimeout(check, 400)
-    document.addEventListener('scroll', check, { capture: true, passive: true })
+    const settle = window.setTimeout(attach, 400)
     return () => {
       window.clearTimeout(settle)
-      document.removeEventListener('scroll', check, { capture: true })
+      observer?.disconnect()
     }
   }, [active, pathname])
   return away

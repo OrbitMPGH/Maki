@@ -10,8 +10,6 @@ import {
 } from '@mantine/core'
 import { IconInfoCircle } from '../../../lib/icons'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
-import { msg, plural } from '@lingui/core/macro'
-import type { MessageDescriptor } from '@lingui/core'
 import { useAchievements, useProgressSummary, useLeaderboard } from '../../../api/hooks'
 import { useAuth } from '../../../auth/AuthProvider'
 import type { ReadingGoal } from '../../../api/hooks'
@@ -29,24 +27,8 @@ import { StatsInsight } from '../StatsSection'
 import type { StatsSectionProps } from './types'
 import { Callout } from '../../../components/ui/Callout'
 
-export const GOAL_LABELS: Record<ReadingGoal['period'], MessageDescriptor> = {
-  Day: msg`Today`,
-  Week: msg`This week`,
-  Month: msg`This month`,
-  Year: msg`This year`,
-}
-
-/** Target count, pluralised by metric: "12 / 50 chapters", "1 / 30 minutes". */
-export function metricProgress(metric: ReadingGoal['metric'], target: number): string {
-  switch (metric) {
-    case 'Chapters':
-      return plural(target, { one: '# chapter', other: '# chapters' })
-    case 'Minutes':
-      return plural(target, { one: '# minute', other: '# minutes' })
-    case 'SeriesFinished':
-      return plural(target, { one: '# series finished', other: '# series finished' })
-  }
-}
+import { GOAL_LABELS, metricProgress } from '../../../lib/readingMetrics'
+export { GOAL_LABELS, metricProgress }
 
 function GoalRow({ goal }: { goal: ReadingGoal }) {
   const renderLabel = useLabel()

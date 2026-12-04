@@ -1070,7 +1070,7 @@ msgstr ""
 msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
 msgstr "{addedWithin, plural, one {# день} few {# дня} many {# дней} other {# дня}}"
@@ -1553,7 +1553,7 @@ msgstr "{count, plural, one {Сохранено: #} few {Сохранено: #} 
 msgid "{count, plural, one {# seen} other {# seen}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, one {Выбрано: #} few {Выбрано: #} many {Выбрано: #} other {Выбрано: #}}"
@@ -2084,7 +2084,7 @@ msgstr "Найдено {found} из {total} папок серий. Осталь�
 msgid "{free} free"
 msgstr "{free} свободно"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "{from} to {to}"
@@ -2245,12 +2245,12 @@ msgstr "{importedCount, plural, one {Импортировать # файл} few 
 msgid "{importShown, plural, one {Import it} other {Import all #}}"
 msgstr "{importShown, plural, one {Импортировать} few {Импортировать все #} many {Импортировать все #} other {Импортировать все #}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{included}, not {excluded}"
 msgstr "{included}, не {excluded}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "{inCount} включено, {outCount} исключено"
@@ -2861,7 +2861,7 @@ msgstr "{name}: {read} в ваших прочтениях, {anime} в аниме
 msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
@@ -3776,17 +3776,17 @@ msgstr "{support} из {pushedDown} понижено, {positiveSupport} из {sh
 msgid "{tagged, plural, one {Tagged # series} other {Tagged # series}}"
 msgstr "{tagged, plural, one {Помечена # серия} few {Помечены # серии} many {Помечены # серий} other {Помечены # серии}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# chapter} other {# chapters}}"
 msgstr "{target, plural, one {# глава} few {# главы} many {# глав} other {# главы}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# minute} other {# minutes}}"
 msgstr "{target, plural, one {# минута} few {# минуты} many {# минут} other {# минуты}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# series finished} other {# series finished}}"
 msgstr "{target, plural, one {# серия завершена} few {# серии завершены} many {# серий завершено} other {# серии завершены}}"
@@ -6025,7 +6025,7 @@ msgstr "Добавлено вами"
 msgid "Added manually"
 msgstr "Добавлено вручную"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Added within"
 msgstr "Добавлено за"
@@ -6748,7 +6748,7 @@ msgstr "любой"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/settings/RuleConditions.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -7163,6 +7163,7 @@ msgstr "Учитывать чтение Kavita для"
 msgid "Author"
 msgstr "Автор"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Author or artist"
@@ -7628,7 +7629,7 @@ msgstr "Перед загрузкой из источников новая се�
 msgid "Before exposing Maki to the internet"
 msgstr "Перед публикацией Maki в интернете"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Behind (missing chapters)"
 msgstr "Позади (не хватает глав)"
@@ -8652,6 +8653,7 @@ msgstr "главы"
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/import/ManualImport.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -9518,7 +9520,7 @@ msgstr "Разделитель сравнения"
 msgid "Comparisons against the wider catalogue need the embedding index."
 msgstr "Для сравнений с общим каталогом нужен индекс эмбеддингов."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Complete"
@@ -9747,6 +9749,7 @@ msgstr "Содержимое"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/ContentRatingChip.tsx
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -11636,6 +11639,7 @@ msgstr "Загружено {installedDate}."
 msgid "Downloaded chapters no longer listed"
 msgstr "Загруженные главы больше не указаны в источниках"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Downloaded from"
@@ -13673,7 +13677,7 @@ msgstr "Французский"
 msgid "From"
 msgstr "От"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "From {from}"
 msgstr "С {from}"
@@ -13836,6 +13840,7 @@ msgstr "Счётчики жанров и тегов в статистике"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -14267,7 +14272,7 @@ msgstr "Есть аниме"
 msgid "Has an anime adaptation"
 msgstr "Есть аниме-адаптация"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Has anime"
 msgstr "Есть аниме"
@@ -15257,6 +15262,7 @@ msgid "Including root folders added later."
 msgstr "Включая корневые папки, добавленные позже."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -18096,7 +18102,7 @@ msgstr "Найдено монитором"
 msgid "Monitor for new chapters"
 msgstr "Следить за новыми главами"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -18488,7 +18494,7 @@ msgstr "Многопользовательский режим включён, п
 msgid "Mute notifications"
 msgstr "Выключить уведомления"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
@@ -18516,6 +18522,7 @@ msgid "My phone"
 msgstr "Мой телефон"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -19067,7 +19074,7 @@ msgstr "Нет активности за период {windowLabel}."
 msgid "No activity yet."
 msgstr "Пока нет активности."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No anime"
 msgstr "Без аниме"
@@ -19511,7 +19518,7 @@ msgstr "Без номера"
 msgid "no number in the name, links if the series has exactly one chapter"
 msgstr "в имени нет номера, привяжется, если в серии ровно одна глава"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No numbering clash"
 msgstr "Конфликтов нумерации нет"
@@ -19944,7 +19951,7 @@ msgstr "Обычный"
 msgid "not {excluded}"
 msgstr "не {excluded}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not {excluded}"
 msgstr "Не {excluded}"
@@ -20140,7 +20147,7 @@ msgstr "Нет в библиотеке"
 msgid "Not in your library yet"
 msgstr "Пока нет в библиотеке"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not incognito"
 msgstr "Не инкогнито"
@@ -20201,7 +20208,7 @@ msgstr "Ещё не измерено, {name}"
 msgid "Not monitored"
 msgstr "Не отслеживается"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not muted"
 msgstr "Не заглушено"
@@ -20892,7 +20899,7 @@ msgstr "Номер"
 msgid "Number 1"
 msgstr "Номер 1"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Numbering clash"
 msgstr "Конфликт нумерации"
@@ -21762,6 +21769,7 @@ msgstr "Обзор"
 msgid "Own more than you read"
 msgstr "У тебя больше, чем ты прочитал"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Own settings"
@@ -22809,6 +22817,7 @@ msgstr "Психологическое"
 msgid "Published"
 msgstr "Опубликовано"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -22923,6 +22932,7 @@ msgstr "Форматы качества"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -23175,6 +23185,7 @@ msgstr "Выше всего оценено"
 msgid "Rating"
 msgstr "Рейтинг"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
@@ -23254,6 +23265,7 @@ msgid "read"
 msgstr "прочитано"
 
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -23506,6 +23518,7 @@ msgid "Reader profiles"
 msgstr "Профили читалки"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "Настройки читалки"
@@ -25652,6 +25665,7 @@ msgstr "Название в латинице"
 #: src/api/autoTagRules.ts
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/libraryGroups.ts
 #: src/pages/HealthPage.tsx
@@ -27388,7 +27402,7 @@ msgstr "Задано: {user}"
 msgid "Set by another user"
 msgstr "Задано другим пользователем"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand"
 msgstr "Задано вручную"
@@ -27398,7 +27412,7 @@ msgstr "Задано вручную"
 msgid "Set by hand."
 msgstr "Задано вручную."
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "Задано вручную. Обновления метаданных его не трогают."
@@ -28541,6 +28555,7 @@ msgstr "Источник удалён без очистки"
 msgid "Source search, chapter sync, downloads"
 msgstr "Поиск по источникам, синхронизация глав, загрузки"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Source state"
@@ -28552,6 +28567,7 @@ msgid "Source: {synopsisSource}"
 msgstr "Источник: {synopsisSource}"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -29308,6 +29324,7 @@ msgstr "Тег для добавления"
 #: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverTags.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -30806,7 +30823,7 @@ msgstr "В ссылке не указано имя автора."
 msgid "this month"
 msgstr "в этом месяце"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "This month"
@@ -31025,7 +31042,7 @@ msgstr "Это улучшение уже откачено"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This week"
 msgstr "На этой неделе"
@@ -31035,7 +31052,7 @@ msgstr "На этой неделе"
 msgid "This week: {currentTime}"
 msgstr "На этой неделе: {currentTime}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This year"
 msgstr "В этом году"
@@ -31310,10 +31327,10 @@ msgstr "До"
 msgid "toast, notification timing, how long, stay, dismiss, timeout"
 msgstr "всплывающее уведомление, время показа уведомлений, сколько, оставаться, закрыть, таймаут"
 
+#: src/lib/readingMetrics.ts
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Today"
 msgstr "Сегодня"
@@ -32016,7 +32033,7 @@ msgstr "Разблокировано. Значение провайдера ве
 msgid "Unmatched"
 msgstr "Не сопоставлено"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Unmonitored"
 msgstr "Не отслеживается"
@@ -32134,6 +32151,7 @@ msgstr "Не указано"
 msgid "Unsupported file type"
 msgstr "Неподдерживаемый тип файла"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Untagged only"
@@ -32195,7 +32213,7 @@ msgstr "Не больше {MAX_ENABLED_CATEGORIES} одновременно. И�
 msgid "Up to {max}"
 msgstr "До {max}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Up to {to}"
 msgstr "До {to}"
@@ -33736,6 +33754,7 @@ msgstr "Написано на другом языке, чем ваши файл�
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -34181,6 +34200,7 @@ msgstr "Ваши источники доходят только до главы 
 msgid "Your sources only reach chapter {highest}, but the total you set is {listed}. Roughly {missing, plural, one {# chapter} other {# chapters}} can't be downloaded from the sources linked here. Link another source to close the gap."
 msgstr "Ваши источники доходят только до главы {highest}, а заданное вами общее число: {listed}. Примерно {missing, plural, one {# глава} few {# главы} many {# глав} other {# главы}} нельзя загрузить из привязанных здесь источников. Привяжите другой источник, чтобы закрыть разрыв."
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/SeriesTagsEditor.tsx
 #, fuzzy

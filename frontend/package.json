@@ -35,7 +35,6 @@
     "@microsoft/signalr": "^10.0.0",
     "@tanstack/react-query": "^5.101.2",
     "idb": "^8.0.4",
-    "motion": "^12.42.2",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

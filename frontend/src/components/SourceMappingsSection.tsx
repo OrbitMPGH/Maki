@@ -93,9 +93,12 @@ import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
 import { ApiError } from '../api/client'
 import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
 import { retryableLazy } from '../lib/retryableLazy'
+import { ensureCatalogGroup } from '../i18n'
 
 const LazyManageSourcesModal = retryableLazy(() =>
-  import('../pages/settings/ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })),
+  Promise.all([import('../pages/settings/ManageSourcesModal'), ensureCatalogGroup('settings')]).then(([m]) => ({
+    default: m.ManageSourcesModal,
+  })),
 )
 import { useSourceLabel } from '../sourceLabels'
 import { MonoValue } from './ui/MonoValue'

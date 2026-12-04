@@ -148,16 +148,15 @@ export function isFull(region: Region): boolean {
 // Height over width at which a page counts as a webtoon slice. Print pages sit near 1.4 to 1.6.
 const TALL_RATIO = 2
 const PROBE_PAGES = 4
-// Dimensions arrive with the image header, well before the pixels, so this waits for that and no
-// longer. Past the deadline the guess is made from whatever reported in.
-const PROBE_POLL_MS = 40
+// Past the deadline the guess is made from whatever reported in.
 const PROBE_DEADLINE_MS = 2500
 
 const guesses = new Map<string, boolean>()
 
 /**
- * Whether a chapter looks like a webtoon: most of a few sampled pages are very tall. Reads only the
- * image headers of pages the reader is about to load anyway, starting at `from`.
+ * Whether a chapter looks like a webtoon: most of a few sampled pages are very tall. Sets `src`
+ * directly so browsers report `naturalWidth` as soon as image headers arrive (without waiting for
+ * full body downloads on slow connections), checking headers on animation frames and load/error.
  */
 export function probeWebtoon(urls: string[], from: number, signal: AbortSignal): Promise<boolean> {
   const start = Math.max(0, Math.min(from, urls.length - PROBE_PAGES))
@@ -166,31 +165,72 @@ export function probeWebtoon(urls: string[], from: number, signal: AbortSignal):
   const known = guesses.get(key)
   if (known !== undefined) return Promise.resolve(known)
   if (sample.length === 0) return Promise.resolve(false)
+  if (signal.aborted) return Promise.resolve(false)
 
   return new Promise((resolve) => {
-    const images = sample.map((src) => {
-      const image = new Image()
-      image.src = src
-      return image
-    })
-    const startedAt = Date.now()
-    const finish = (verdict: boolean, remember: boolean) => {
-      clearInterval(timer)
+    let done = false
+    let frame = 0
+    const images: HTMLImageElement[] = []
+    const settled = new Set<HTMLImageElement>()
+
+    const cleanup = (abortLoads: boolean) => {
+      clearTimeout(deadline)
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
       signal.removeEventListener('abort', abort)
+      for (const image of images) {
+        image.onload = null
+        image.onerror = null
+        if (abortLoads) image.src = ''
+      }
+    }
+
+    const computeAndFinish = (remember: boolean) => {
+      if (done) return
+      done = true
+      cleanup(false)
+      const sized = images.filter((image) => image.naturalWidth > 0)
+      const tall = sized.filter((image) => image.naturalHeight / image.naturalWidth >= TALL_RATIO).length
+      const verdict = sized.length > 0 && tall * 2 > sized.length
       if (remember) guesses.set(key, verdict)
       resolve(verdict)
     }
+
     const check = () => {
-      const sized = images.filter((image) => image.naturalWidth > 0)
-      const settled = images.every((image) => image.naturalWidth > 0 || image.complete)
-      const late = Date.now() - startedAt >= PROBE_DEADLINE_MS
-      if (!settled && !late) return
-      const tall = sized.filter((image) => image.naturalHeight / image.naturalWidth >= TALL_RATIO).length
-      finish(sized.length > 0 && tall * 2 > sized.length, settled)
+      if (done) return
+      frame = 0
+      for (const image of images) {
+        if (image.naturalWidth > 0 || image.complete) settled.add(image)
+      }
+      if (settled.size >= images.length) {
+        computeAndFinish(true)
+        return
+      }
+      frame = requestAnimationFrame(check)
     }
-    const abort = () => finish(false, false)
+
+    const abort = () => {
+      if (done) return
+      done = true
+      cleanup(true)
+      resolve(false)
+    }
+
     signal.addEventListener('abort', abort)
-    const timer = setInterval(check, PROBE_POLL_MS)
+    const deadline = setTimeout(() => computeAndFinish(false), PROBE_DEADLINE_MS)
+
+    for (const src of sample) {
+      const image = new Image()
+      images.push(image)
+      const settleOne = () => {
+        if (done) return
+        settled.add(image)
+        if (settled.size >= images.length) computeAndFinish(true)
+      }
+      image.onload = settleOne
+      image.onerror = settleOne
+      image.src = src
+    }
     check()
   })
 }

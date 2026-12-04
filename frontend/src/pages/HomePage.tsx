@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Box, Button, Group, Title, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -41,8 +41,15 @@ import {
 import { useCustomRails } from '../api/customRails'
 import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
 import type { CatalogueSeed } from '../components/CatalogueBrowser'
-import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
+import { retryableLazy } from '../lib/retryableLazy'
 import { useLayoutDraft } from '../components/layout/useLayoutDraft'
+
+const LazyLayoutEditSurface = retryableLazy(() =>
+  import('../components/layout/LayoutEditSurface').then((m) => ({ default: m.LayoutEditSurface })),
+)
+const LazyLayoutEditLoading = retryableLazy(() =>
+  import('../components/layout/LayoutEditSurface').then((m) => ({ default: m.LayoutEditLoading })),
+)
 import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
 import { reconcileLayout, sectionVisible } from '../components/layout/pageLayout'
 import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '../components/home/homeSectionDefs'
@@ -334,11 +341,13 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
             chevron
           />
           <AnimeResumeRail items={fromAnime.items} onOpen={openFromAnime} />
-          <AnimeResumeExpandModal
-            opened={fromAnimeExpanded}
-            onClose={() => setFromAnimeExpanded(false)}
-            onOpen={openFromAnime}
-          />
+          {fromAnimeExpanded && (
+            <AnimeResumeExpandModal
+              opened
+              onClose={() => setFromAnimeExpanded(false)}
+              onOpen={openFromAnime}
+            />
+          )}
         </>
       )
     ),
@@ -404,60 +413,64 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     return (
       <SurfaceFrame width="full" pageStyle="editorial">
         {homeTitle}
-        <LayoutEditLoading failed={uiFailed || railsFailed} onExit={exitEditing} />
+        <Suspense fallback={null}>
+          <LazyLayoutEditLoading failed={uiFailed || railsFailed} onExit={exitEditing} />
+        </Suspense>
       </SurfaceFrame>
     )
   }
 
   const covers = (items: { coverUrl?: string | null; thumbUrl?: string | null }[] | undefined) =>
     (items ?? []).map((i) => i.thumbUrl ?? i.coverUrl ?? null)
-  // The sections are drawn in the same frames in and out of edit mode, so entering it never
-  // rebuilds them; edit mode only adds the frames' own chrome and shrinks the sections.
-  const surface = (
-    <LayoutEditSurface
-      page="home"
-      placement="home"
-      registry={HOME_SECTION_DEFS}
-      editing={editing}
-      draft={draft}
-      sections={visible}
-      rails={homeRails ?? []}
-      railLimit={RAIL_SIZE}
-      render={(key) => renderSection(key as HomeLayoutKey)}
-      preview={(key) =>
-        key === 'continue'
-          ? covers(continueReading)
-          : key === 'recent'
-            ? covers(recent)
-            : key === 'recommended'
-              ? covers(youMightLike)
-              : key === 'popular'
-                ? covers(popular)
-                : key === 'fromanime'
-                  ? covers(fromAnime?.items)
-                  : []
-      }
-      unavailable={(key) =>
-        !discoverAvailable &&
-        (key === 'recommended' ||
-          key === 'popular' ||
-          key === 'following' ||
-          (isRailKey(key) && homeRails?.find((r) => r.id === railIdOf(key))?.spec.source !== 'library'))
-          ? msg`Needs the local MangaBaka database`
-          : null
-      }
-      optionHint={(key, option) =>
-        key === 'continue' && option === 'glance'
-          ? !readTracking
-            ? msg`Needs read tracking: use the reader or connect Kavita.`
-            : progress && !progress.enabled
-              ? msg`Hidden while progression is switched off.`
-              : null
-          : null
-      }
-      onExit={exitEditing}
-    />
-  )
+  // Load LayoutEditSurface only once the user enters edit mode; outside edit mode the sections
+  // render directly without pulling the 1,600-line drag/drop layout editor into the boot bundle.
+  const surface = editing ? (
+    <Suspense fallback={null}>
+      <LazyLayoutEditSurface
+        page="home"
+        placement="home"
+        registry={HOME_SECTION_DEFS}
+        editing={editing}
+        draft={draft}
+        sections={visible}
+        rails={homeRails ?? []}
+        railLimit={RAIL_SIZE}
+        render={(key) => renderSection(key as HomeLayoutKey)}
+        preview={(key) =>
+          key === 'continue'
+            ? covers(continueReading)
+            : key === 'recent'
+              ? covers(recent)
+              : key === 'recommended'
+                ? covers(youMightLike)
+                : key === 'popular'
+                  ? covers(popular)
+                  : key === 'fromanime'
+                    ? covers(fromAnime?.items)
+                    : []
+        }
+        unavailable={(key) =>
+          !discoverAvailable &&
+          (key === 'recommended' ||
+            key === 'popular' ||
+            key === 'following' ||
+            (isRailKey(key) && homeRails?.find((r) => r.id === railIdOf(key))?.spec.source !== 'library'))
+            ? msg`Needs the local MangaBaka database`
+            : null
+        }
+        optionHint={(key, option) =>
+          key === 'continue' && option === 'glance'
+            ? !readTracking
+              ? msg`Needs read tracking: use the reader or connect Kavita.`
+              : progress && !progress.enabled
+                ? msg`Hidden while progression is switched off.`
+                : null
+            : null
+        }
+        onExit={exitEditing}
+      />
+    </Suspense>
+  ) : null
 
   const inLibraryZone = (key: HomeLayoutKey) =>
     isRailKey(key)
@@ -508,7 +521,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           actionLabel={t`Edit layout`}
           onAction={enterEditing}
         />
-      ) : separation === 'none' || editing ? (
+      ) : editing ? (
         surface
       ) : (
         body

@@ -1,6 +1,7 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { Fragment, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../lib/retryableLazy'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
@@ -121,7 +122,6 @@ import {
   type ChapterReadState,
 } from '../api/reader'
 import { noteCountsKey, useSeriesNoteCounts } from '../api/notes'
-import NotesPanel from '../components/notes/NotesPanel'
 import { useApplyAnimeResume, useDismissAnimeResume, useSeriesAnimeResume } from '../api/animeResume'
 import { useCreateSeriesRequest } from '../api/requests'
 import { altTitleLabel, otherTitles, readableTitles } from '../api/titles'
@@ -147,16 +147,12 @@ import { useDocumentTitle } from '../lib/documentTitle'
 import { usePageLabel } from '../lib/navHistory'
 import { AnimeCoverageBar } from '../components/AnimeCoverageBar'
 import { TYPE_LABELS } from '../components/CatalogueFilters'
-import { LinkChaptersModal } from '../components/LinkChaptersModal'
-import { RelinkFilesModal } from '../components/RelinkFilesModal'
 import { ScoreFigure } from '../components/discover/ScoreFigure'
 import { ScoredSiteChips } from '../components/ScoredSiteChips'
 import { RelatedSeriesSection } from '../components/RelatedSeriesSection'
 import { TagBuckets } from '../components/TagBuckets'
 import { SimilarSeriesSection } from '../components/SimilarSeriesSection'
-import { ReleaseSearchModal } from '../components/ReleaseSearchModal'
 import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
-import { RenameSeriesModal } from '../components/RenameSeriesModal'
 import { RequestForm } from '../components/RequestForm'
 import { AnimeResumeCallout } from '../components/series/AnimeResumeCallout'
 import { ChapterViewMenu } from '../components/series/ChapterViewMenu'
@@ -199,30 +195,20 @@ import { CompleteHint } from '../components/series/CompleteHint'
 import { RateHint } from '../components/series/RateHint'
 import { RatingCheckpointPrompt } from '../components/series/RatingCheckpointPrompt'
 import { ratesProvisionally } from '../lib/rating'
-import { RemoveArchivedFilesDialog } from '../components/series/RemoveArchivedFilesDialog'
-import { ArchiveSeriesDialog } from '../components/series/ArchiveSeriesDialog'
-import { RemoveSeriesDialog } from '../components/series/RemoveSeriesDialog'
-import { UndoConversionModal } from '../components/series/UndoConversionModal'
 import { useSeriesConversion } from '../api/pageConversion'
-import { RestoreSeriesDialog } from '../components/series/RestoreSeriesDialog'
 import { SeriesActionsMenu } from '../components/series/SeriesActionsMenu'
 import { SeriesPausedButton, SeriesPauseMenuItem } from '../components/series/SeriesQueuePause'
-import { EditMetadataModal, MetadataLock } from '../components/series/EditMetadataModal'
-import { MetadataHistoryModal } from '../components/series/MetadataHistoryModal'
-import { ImportMatchFinder } from '../components/import/ImportMatchFinder'
+import { MetadataLock } from '../components/series/MetadataLock'
 import { useLinkSeriesMetadata } from '../api/seriesMetadata'
-import { UpgradeNowResultModal } from '../components/series/UpgradeNowResultModal'
 import { SeriesHero, SeriesHeroSkeleton } from '../components/series/SeriesHero'
 import { SeriesReviews } from '../components/series/SeriesReviews'
 import { useChangeReadingStatus } from '../components/series/ReadingStatus'
 import { ReadingFootLine, SeriesReadingPanel } from '../components/series/SeriesReadingPanel'
 import { useSeriesReadingStats } from '../api/seriesReadingStats'
-import { SeriesFilesSection } from '../components/SeriesFilesSection'
 import { SeriesTagsEditor } from '../components/SeriesTagsEditor'
 import { SeriesScrobbleSection } from '../components/SeriesScrobbleSection'
 import { SourceMappingsSection } from '../components/SourceMappingsSection'
 import { ReleaseOutlookSummary } from '../components/releases/ReleaseOutlookSummary'
-import { SourceCompareModal } from '../components/SourceCompareModal'
 import type { PickChapter } from '../components/SourceCompareModal'
 import { formatDate, formatDateTime, formatDecimal, formatReadingTime } from '../format'
 import {
@@ -260,8 +246,57 @@ import { useSeriesNotificationOptions } from '../components/ui/seriesNotificatio
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
-import { SeriesScanlationGroupsModal } from '../components/ScanlationGroupsModal'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
+
+const LazyNotesPanel = retryableLazy(() => import('../components/notes/NotesPanel'))
+const LazyLinkChaptersModal = retryableLazy(() =>
+  import('../components/LinkChaptersModal').then((m) => ({ default: m.LinkChaptersModal })),
+)
+const LazyRelinkFilesModal = retryableLazy(() =>
+  import('../components/RelinkFilesModal').then((m) => ({ default: m.RelinkFilesModal })),
+)
+const LazyReleaseSearchModal = retryableLazy(() =>
+  import('../components/ReleaseSearchModal').then((m) => ({ default: m.ReleaseSearchModal })),
+)
+const LazyRenameSeriesModal = retryableLazy(() =>
+  import('../components/RenameSeriesModal').then((m) => ({ default: m.RenameSeriesModal })),
+)
+const LazyRemoveArchivedFilesDialog = retryableLazy(() =>
+  import('../components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })),
+)
+const LazyArchiveSeriesDialog = retryableLazy(() =>
+  import('../components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })),
+)
+const LazyRemoveSeriesDialog = retryableLazy(() =>
+  import('../components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })),
+)
+const LazyUndoConversionModal = retryableLazy(() =>
+  import('../components/series/UndoConversionModal').then((m) => ({ default: m.UndoConversionModal })),
+)
+const LazyRestoreSeriesDialog = retryableLazy(() =>
+  import('../components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })),
+)
+const LazyEditMetadataModal = retryableLazy(() =>
+  import('../components/series/EditMetadataModal').then((m) => ({ default: m.EditMetadataModal })),
+)
+const LazyMetadataHistoryModal = retryableLazy(() =>
+  import('../components/series/MetadataHistoryModal').then((m) => ({ default: m.MetadataHistoryModal })),
+)
+const LazyImportMatchFinder = retryableLazy(() =>
+  import('../components/import/ImportMatchFinder').then((m) => ({ default: m.ImportMatchFinder })),
+)
+const LazyUpgradeNowResultModal = retryableLazy(() =>
+  import('../components/series/UpgradeNowResultModal').then((m) => ({ default: m.UpgradeNowResultModal })),
+)
+const LazySeriesFilesSection = retryableLazy(() =>
+  import('../components/SeriesFilesSection').then((m) => ({ default: m.SeriesFilesSection })),
+)
+const LazySourceCompareModal = retryableLazy(() =>
+  import('../components/SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })),
+)
+const LazySeriesScanlationGroupsModal = retryableLazy(() =>
+  import('../components/ScanlationGroupsModal').then((m) => ({ default: m.SeriesScanlationGroupsModal })),
+)
 import {
   removeChaptersOffline,
   removeSeriesOffline,
@@ -3402,58 +3437,68 @@ function SeriesDetailBody() {
         )}
 
         {releaseModalOpen && (
-        <ReleaseSearchModal
-            seriesId={seriesId}
-            titles={releaseSearchTitles}
-            opened
-            onClose={() => setReleaseModalOpen(false)}
-        />
+          <Suspense fallback={null}>
+            <LazyReleaseSearchModal
+              seriesId={seriesId}
+              titles={releaseSearchTitles}
+              opened
+              onClose={() => setReleaseModalOpen(false)}
+            />
+          </Suspense>
         )}
 
         {renameModalOpen && (
-        <RenameSeriesModal
-            seriesId={seriesId}
-            opened
-            onClose={() => setRenameModalOpen(false)}
-        />
+          <Suspense fallback={null}>
+            <LazyRenameSeriesModal
+              seriesId={seriesId}
+              opened
+              onClose={() => setRenameModalOpen(false)}
+            />
+          </Suspense>
         )}
 
         {metadataHistoryOpen && (
-        <MetadataHistoryModal
-            seriesId={seriesId}
-            opened
-            onClose={() => setMetadataHistoryOpen(false)}
-        />
+          <Suspense fallback={null}>
+            <LazyMetadataHistoryModal
+              seriesId={seriesId}
+              opened
+              onClose={() => setMetadataHistoryOpen(false)}
+            />
+          </Suspense>
         )}
 
         {canEditMetadata && editMetadataOpen && (
-            <EditMetadataModal
-                series={series}
-                opened
-                onClose={() => setEditMetadataOpen(false)}
+          <Suspense fallback={null}>
+            <LazyEditMetadataModal
+              series={series}
+              opened
+              onClose={() => setEditMetadataOpen(false)}
             />
+          </Suspense>
         )}
 
         {canEditMetadata && linkMetadataOpen && (
-            <ImportMatchFinder
-                name={series.title}
-                initialQuery={series.title}
-                allowPaste={can('ImportLibrary')}
-                picking={linkMetadata.isPending}
-                onPick={(match) => {
-                  const { title } = match
-                  linkMetadata.mutate(
-                      { seriesId, providerId: match.providerId },
-                      {
-                        onSuccess: () => {
-                          setLinkMetadataOpen(false)
-                          notify.ok(staticT`Linked to ${title}`)
-                        },
-                      },
-                  )
-                }}
-                onClose={() => setLinkMetadataOpen(false)}
+          <Suspense fallback={null}>
+            <LazyImportMatchFinder
+              name={series.title}
+              initialQuery={series.title}
+              allowPaste={can('ImportLibrary')}
+              picking={linkMetadata.isPending}
+              onPick={(match) => {
+                const { title } = match
+                linkMetadata.mutate(
+                  { seriesId, providerId: match.providerId },
+                  {
+                    onSuccess: () => {
+                      setLinkMetadataOpen(false)
+                      notify.ok(staticT`Linked to ${title}`)
+                    },
+                  },
+                )
+              }}
+              onClose={() => setLinkMetadataOpen(false)}
             />
+          </Suspense>
         )}
 
         {moveModalOpen && (
@@ -3981,17 +4026,25 @@ function SeriesDetailBody() {
               </Stack>
             </ConfirmDialog>
 
-            <RelinkFilesModal seriesId={seriesId} opened={relinkOpen} onClose={() => setRelinkOpen(false)} />
+            {relinkOpen && (
+              <Suspense fallback={null}>
+                <LazyRelinkFilesModal seriesId={seriesId} opened onClose={() => setRelinkOpen(false)} />
+              </Suspense>
+            )}
 
-            <LinkChaptersModal
-                seriesId={seriesId}
-                chapterIds={linkChapterIds ?? []}
-                opened={linkChapterIds !== null}
-                onClose={() => {
-                  setLinkChapterIds(null)
-                  if (selectMode) exitSelectMode()
-                }}
-            />
+            {linkChapterIds !== null && (
+              <Suspense fallback={null}>
+                <LazyLinkChaptersModal
+                  seriesId={seriesId}
+                  chapterIds={linkChapterIds}
+                  opened
+                  onClose={() => {
+                    setLinkChapterIds(null)
+                    if (selectMode) exitSelectMode()
+                  }}
+                />
+              </Suspense>
+            )}
 
             {(chapters === undefined && chaptersFailed) || chapters?.length === 0 ? (
                 <EmptyState
@@ -4226,102 +4279,118 @@ function SeriesDetailBody() {
 
         <Tabs.Panel value="files">
           <div className="series-detail-files">
-            <SeriesFilesSection seriesId={seriesId} />
+            {tab === 'files' && (
+              <Suspense fallback={null}>
+                <LazySeriesFilesSection seriesId={seriesId} />
+              </Suspense>
+            )}
           </div>
         </Tabs.Panel>
         </div>
 
         {/* This action lives in the hero, so its dialog must not be deactivated with any tab panel. */}
         {archiveModalOpen && (
-        <ArchiveSeriesDialog
-          opened
-          onClose={() => {
-            setArchiveModalOpen(false)
-            setBinRefused(null)
-          }}
-          title={seriesTitle}
-          seriesId={series.id}
-          removeFiles={archiveRemoveFiles}
-          onRemoveFilesChange={setArchiveRemoveFiles}
-          canRemoveFiles={canDelete}
-          loading={archiveSeries.isPending}
-          onConfirm={() => archiveCurrent()}
-          onConfirmPermanent={binRefused === 'archive' ? () => archiveCurrent(true) : undefined}
-          leavingRating={
-            ratesProvisionally(series)
-              ? {
-                  value: leavingRating,
-                  soFar: series.provisionalRating ?? null,
-                  onChange: setLeavingRating,
-                  breakdown: series.ratingBreakdown ?? null,
-                }
-              : undefined
-          }
-        />
+          <Suspense fallback={null}>
+            <LazyArchiveSeriesDialog
+              opened
+              onClose={() => {
+                setArchiveModalOpen(false)
+                setBinRefused(null)
+              }}
+              title={seriesTitle}
+              seriesId={series.id}
+              removeFiles={archiveRemoveFiles}
+              onRemoveFilesChange={setArchiveRemoveFiles}
+              canRemoveFiles={canDelete}
+              loading={archiveSeries.isPending}
+              onConfirm={() => archiveCurrent()}
+              onConfirmPermanent={binRefused === 'archive' ? () => archiveCurrent(true) : undefined}
+              leavingRating={
+                ratesProvisionally(series)
+                  ? {
+                      value: leavingRating,
+                      soFar: series.provisionalRating ?? null,
+                      onChange: setLeavingRating,
+                      breakdown: series.ratingBreakdown ?? null,
+                    }
+                  : undefined
+              }
+            />
+          </Suspense>
         )}
 
         {removeFilesModalOpen && (
-        <RemoveArchivedFilesDialog
-          opened
-          onClose={() => {
-            setRemoveFilesModalOpen(false)
-            setBinRefused(null)
-          }}
-          title={t`Remove the files of ${seriesTitle}?`}
-          loading={removeArchivedFiles.isPending}
-          onConfirm={() => removeArchivedSeriesFiles()}
-          onConfirmPermanent={binRefused === 'archiveFiles' ? () => removeArchivedSeriesFiles(true) : undefined}
-        />
+          <Suspense fallback={null}>
+            <LazyRemoveArchivedFilesDialog
+              opened
+              onClose={() => {
+                setRemoveFilesModalOpen(false)
+                setBinRefused(null)
+              }}
+              title={t`Remove the files of ${seriesTitle}?`}
+              loading={removeArchivedFiles.isPending}
+              onConfirm={() => removeArchivedSeriesFiles()}
+              onConfirmPermanent={binRefused === 'archiveFiles' ? () => removeArchivedSeriesFiles(true) : undefined}
+            />
+          </Suspense>
         )}
 
         {restoreModalOpen && (
-        <RestoreSeriesDialog
-          opened
-          onClose={() => setRestoreModalOpen(false)}
-          seriesId={series.id}
-          canDownload={canDownload}
-          loading={restoreSeries.isPending}
-          onRestore={restoreArchived}
-        />
+          <Suspense fallback={null}>
+            <LazyRestoreSeriesDialog
+              opened
+              onClose={() => setRestoreModalOpen(false)}
+              seriesId={series.id}
+              canDownload={canDownload}
+              loading={restoreSeries.isPending}
+              onRestore={restoreArchived}
+            />
+          </Suspense>
         )}
 
         {deleteSeriesModalOpen && (
-        <RemoveSeriesDialog
-          opened
-          onClose={() => {
-            setDeleteSeriesModalOpen(false)
-            setBinRefused(null)
-          }}
-          title={<Trans>Remove series?</Trans>}
-          deleteFiles={deleteSeriesFiles}
-          onDeleteFilesChange={setDeleteSeriesFiles}
-          loading={deleteSeries.isPending}
-          onConfirm={() => removeSeries()}
-          onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
-        >
-          <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
-        </RemoveSeriesDialog>
+          <Suspense fallback={null}>
+            <LazyRemoveSeriesDialog
+              opened
+              onClose={() => {
+                setDeleteSeriesModalOpen(false)
+                setBinRefused(null)
+              }}
+              title={<Trans>Remove series?</Trans>}
+              deleteFiles={deleteSeriesFiles}
+              onDeleteFilesChange={setDeleteSeriesFiles}
+              loading={deleteSeries.isPending}
+              onConfirm={() => removeSeries()}
+              onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
+            >
+              <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+            </LazyRemoveSeriesDialog>
+          </Suspense>
         )}
 
         {hasGroupSource && groupsOpen && (
-          <SeriesScanlationGroupsModal
-            seriesId={seriesId}
-            opened
-            onClose={() => setGroupsOpen(false)}
-            onSaved={() => {
-              notify.ok(staticT`Saved. Refreshing chapters to pick up the change.`)
-              refresh.mutate(seriesId)
-            }}
-          />
+          <Suspense fallback={null}>
+            <LazySeriesScanlationGroupsModal
+              seriesId={seriesId}
+              opened
+              onClose={() => setGroupsOpen(false)}
+              onSaved={() => {
+                notify.ok(staticT`Saved. Refreshing chapters to pick up the change.`)
+                refresh.mutate(seriesId)
+              }}
+            />
+          </Suspense>
         )}
 
         {conversionHistory && undoConversionOpen && (
-          <UndoConversionModal
-            opened
-            onClose={() => setUndoConversionOpen(false)}
-            seriesId={seriesId}
-            history={conversionHistory}
-          />
+          <Suspense fallback={null}>
+            <LazyUndoConversionModal
+              opened
+              onClose={() => setUndoConversionOpen(false)}
+              seriesId={seriesId}
+              history={conversionHistory}
+            />
+          </Suspense>
         )}
 
         {requestModalOpen && (
@@ -4364,34 +4433,40 @@ function SeriesDetailBody() {
         {/* Keyed on the chapter so each open starts a fresh comparison rather than reusing the
             previous chapter's panels. */}
         {pickChapter && (
-            <SourceCompareModal
-                key={pickChapter.id}
-                seriesId={seriesId}
-                mode="pick"
-                chapter={pickChapter}
-                opened
-                onClose={() => setPickChapter(null)}
+          <Suspense fallback={null}>
+            <LazySourceCompareModal
+              key={pickChapter.id}
+              seriesId={seriesId}
+              mode="pick"
+              chapter={pickChapter}
+              opened
+              onClose={() => setPickChapter(null)}
             />
+          </Suspense>
         )}
 
         {notesPanel && notesChapter && (
-            <NotesPanel
-                key={notesChapter.id}
-                opened={notesPanel.open}
-                onClose={() => setNotesPanel({ ...notesPanel, open: false })}
-                chapterId={notesChapter.id}
-                seriesId={seriesId}
-                chapterLabel={chapterLabel(notesChapter)}
-                spoilerGuard={!(notesChapterRead?.read || notesChapterRead?.watched)}
+          <Suspense fallback={null}>
+            <LazyNotesPanel
+              key={notesChapter.id}
+              opened={notesPanel.open}
+              onClose={() => setNotesPanel({ ...notesPanel, open: false })}
+              chapterId={notesChapter.id}
+              seriesId={seriesId}
+              chapterLabel={chapterLabel(notesChapter)}
+              spoilerGuard={!(notesChapterRead?.read || notesChapterRead?.watched)}
             />
+          </Suspense>
         )}
 
         {upgradeNowModalOpen && (
-        <UpgradeNowResultModal
-            opened
-            result={upgradeNowResult}
-            onClose={() => setUpgradeNowModalOpen(false)}
-        />
+          <Suspense fallback={null}>
+            <LazyUpgradeNowResultModal
+              opened
+              result={upgradeNowResult}
+              onClose={() => setUpgradeNowModalOpen(false)}
+            />
+          </Suspense>
         )}
       </Tabs>
       {luckyPill}

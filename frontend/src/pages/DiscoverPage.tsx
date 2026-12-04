@@ -1,3 +1,4 @@
+import '../styles/discover.css'
 import { errorText } from '../api/errorText'
 import { smallCoverUrl } from '../lib/coverSrcSet'
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -350,20 +351,19 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   const [contentRatings, setContentRatings] = usePageState<string[]>(`${MEM}:content-ratings`, [])
   const [credits, setCredits] = usePageState<CatalogueCredit[]>(`${MEM}:credits`, [])
 
-  // MangaBaka id → title, accumulated from the library and every seed search so selected
-  // seeds keep their labels even after the search box clears.
-  // Remembered too, or restored seeds would come back as bare ids until the library query lands.
+  // MangaBaka id → title for picked seeds, kept small in sessionStorage so restored seeds don't
+  // show as bare ids before the library query lands. Library titles stay in memory rather than
+  // serializing the entire library into sessionStorage on every mount/update.
   const [labelCache, setLabelCache] = usePageState<Record<string, string>>(`${MEM}:seed-labels`, {})
   const [coverCache, setCoverCache] = usePageState<Record<string, string | null>>(`${MEM}:seed-covers`, {})
-  useEffect(() => {
-    setLabelCache((prev) => {
-      const next = { ...prev }
-      for (const s of library ?? []) {
-        if (s.mangaBakaId != null && s.displayTitle) next[String(s.mangaBakaId)] = s.displayTitle
-      }
-      return next
-    })
-  }, [library, setLabelCache])
+  const seedLabels = useMemo(() => {
+    if (!library || library.length === 0) return labelCache
+    const merged: Record<string, string> = {}
+    for (const s of library) {
+      if (s.mangaBakaId != null && s.displayTitle) merged[String(s.mangaBakaId)] = s.displayTitle
+    }
+    return Object.assign(merged, labelCache)
+  }, [library, labelCache])
 
   // The request actually driving the query; `nonce` forces a refetch on Apply/Refresh.
   const [applied, setApplied] = usePageState<RecommendationRequest & { nonce: number }>(
@@ -656,7 +656,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   const saveAsDefault = () => {
     const spec: RecommendationDefaults = {
       ...currentFilters(),
-      seeds: seedIds.map((id) => ({ id: Number(id), title: labelCache[id] ?? null })),
+      seeds: seedIds.map((id) => ({ id: Number(id), title: seedLabels[id] ?? null })),
       obscurity,
       diversity,
     }
@@ -754,7 +754,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
     credits, setCredits,
   }, { creators: true })
   const firstSeed = seedIds[0]
-  const firstSeedTitle = firstSeed == null ? null : (labelCache[firstSeed] ?? firstSeed)
+  const firstSeedTitle = firstSeed == null ? null : (seedLabels[firstSeed] ?? firstSeed)
   const firstSeedCover = firstSeed == null ? null : (coverFor(firstSeed) ?? coverCache[firstSeed] ?? null)
   const extraSeeds = seedIds.length - 1
   const tuningParts = [
@@ -774,7 +774,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
       editor: (
         <SeedPicker
           value={seedIds}
-          labels={labelCache}
+          labels={seedLabels}
           covers={coverCache}
           onPick={(pick) => {
             setLabelCache((prev) => ({ ...prev, [pick.id]: pick.title }))
@@ -887,7 +887,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
               railDraft={() => ({
                 source: 'recommendations',
                 filters: currentFilters(),
-                seeds: seedIds.map((id) => ({ id: Number(id), title: labelCache[id] ?? null })),
+                seeds: seedIds.map((id) => ({ id: Number(id), title: seedLabels[id] ?? null })),
                 obscurity,
                 diversity,
               })}
@@ -985,18 +985,22 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
                 )}
               </WindowedItems>
             ) : (
-              <Stack gap="xs">
-                {similar.map((item) => (
-                  <RecommendationRow
-                    key={item.providerId}
-                    item={item}
-                    inLibrarySeriesId={seriesIdFor(item)}
-                    density={density}
-                    onOpen={setDetailItem}
-                    reasonOverride={engineReason(item)?.text}
-                  />
-                ))}
-              </Stack>
+              <WindowedItems items={similar} enabled={similar.length >= RECOMMENDED_WINDOW_MIN}>
+                {(slice, innerRef) => (
+                  <Stack ref={innerRef} gap="xs">
+                    {slice.map((item) => (
+                      <RecommendationRow
+                        key={item.providerId}
+                        item={item}
+                        inLibrarySeriesId={seriesIdFor(item)}
+                        density={density}
+                        onOpen={setDetailItem}
+                        reasonOverride={engineReason(item)?.text}
+                      />
+                    ))}
+                  </Stack>
+                )}
+              </WindowedItems>
             )}
             {isFetchingNextPage && <NextPageSkeleton density={density} viewMode={viewMode} />}
             {isFetchNextPageError && (
@@ -1047,18 +1051,22 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
               )}
             </WindowedItems>
           ) : (
-            <Stack gap="xs">
-              {visibleRelated.map((item) => (
-                <RecommendationRow
-                  key={item.providerId}
-                  item={item}
-                  inLibrarySeriesId={seriesIdFor(item)}
-                  density={density}
-                  onOpen={setDetailItem}
-                  reasonOverride={engineReason(item)?.text}
-                />
-              ))}
-            </Stack>
+            <WindowedItems items={visibleRelated} enabled={visibleRelated.length >= RECOMMENDED_WINDOW_MIN}>
+              {(slice, innerRef) => (
+                <Stack ref={innerRef} gap="xs">
+                  {slice.map((item) => (
+                    <RecommendationRow
+                      key={item.providerId}
+                      item={item}
+                      inLibrarySeriesId={seriesIdFor(item)}
+                      density={density}
+                      onOpen={setDetailItem}
+                      reasonOverride={engineReason(item)?.text}
+                    />
+                  ))}
+                </Stack>
+              )}
+            </WindowedItems>
           )
         )}
       </div>

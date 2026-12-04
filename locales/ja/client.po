@@ -1070,7 +1070,7 @@ msgstr ""
 msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
 msgstr "{addedWithin, plural, other {#日}}"
@@ -1553,7 +1553,7 @@ msgstr "{count, plural, other {#件保存}}"
 msgid "{count, plural, one {# seen} other {# seen}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, other {#件選択中}}"
@@ -2084,7 +2084,7 @@ msgstr "シリーズフォルダー{total}件中{found}件があります。残�
 msgid "{free} free"
 msgstr "空き: {free}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "{from} to {to}"
@@ -2245,12 +2245,12 @@ msgstr "{importedCount, plural, other {#件のファイルをインポート}}"
 msgid "{importShown, plural, one {Import it} other {Import all #}}"
 msgstr "{importShown, plural, other {すべての#件をインポート}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{included}, not {excluded}"
 msgstr "{included}、{excluded}ではない"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "含む{inCount}、除外{outCount}"
@@ -2861,7 +2861,7 @@ msgstr "{name}: 読書のうち{read}、アニメのうち{anime}"
 msgid "{name}: {reason}"
 msgstr "{name}：{reason}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
@@ -3776,17 +3776,17 @@ msgstr "{pushedDown}件中{support}件を順位下げ、{shelfCount}件中{posit
 msgid "{tagged, plural, one {Tagged # series} other {Tagged # series}}"
 msgstr "{tagged, plural, other {#シリーズにタグを付けました}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# chapter} other {# chapters}}"
 msgstr "{target, plural, other {#章}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# minute} other {# minutes}}"
 msgstr "{target, plural, other {#分}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# series finished} other {# series finished}}"
 msgstr "{target, plural, other {#シリーズ完了}}"
@@ -5915,7 +5915,7 @@ msgstr "自分で追加"
 msgid "Added manually"
 msgstr "手動で追加"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Added within"
 msgstr "追加された期間"
@@ -6630,7 +6630,7 @@ msgstr "任意"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/settings/RuleConditions.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -7045,6 +7045,7 @@ msgstr "Kavitaの読書を帰属させる先"
 msgid "Author"
 msgstr "作者"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Author or artist"
@@ -7510,7 +7511,7 @@ msgstr "ソースからダウンロードする前に、新しいシリーズで
 msgid "Before exposing Maki to the internet"
 msgstr "Makiをインターネットに公開する前に"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Behind (missing chapters)"
 msgstr "遅れ（不足している章）"
@@ -8530,6 +8531,7 @@ msgstr "章"
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/import/ManualImport.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -9385,7 +9387,7 @@ msgstr "比較の区切り線"
 msgid "Comparisons against the wider catalogue need the embedding index."
 msgstr "より広いカタログとの比較には埋め込みインデックスが必要です。"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Complete"
@@ -9614,6 +9616,7 @@ msgstr "コンテンツ"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/ContentRatingChip.tsx
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -11503,6 +11506,7 @@ msgstr "ダウンロード済み（{installedDate}）。"
 msgid "Downloaded chapters no longer listed"
 msgstr "掲載されなくなったダウンロード済みの章"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Downloaded from"
@@ -13537,7 +13541,7 @@ msgstr "フランス語"
 msgid "From"
 msgstr "開始"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "From {from}"
 msgstr "{from}から"
@@ -13699,6 +13703,7 @@ msgstr "統計にあるジャンルとタグの件数"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -14124,7 +14129,7 @@ msgstr "アニメ化作品あり"
 msgid "Has an anime adaptation"
 msgstr "アニメ化あり"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Has anime"
 msgstr "アニメあり"
@@ -15114,6 +15119,7 @@ msgid "Including root folders added later."
 msgstr "後から追加したルートフォルダーも含む。"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -17939,7 +17945,7 @@ msgstr "監視で取得"
 msgid "Monitor for new chapters"
 msgstr "新しい章を監視"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -18331,7 +18337,7 @@ msgstr "アカウントが2つ以上有効なため、マルチユーザーモ�
 msgid "Mute notifications"
 msgstr "通知をミュート"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
@@ -18359,6 +18365,7 @@ msgid "My phone"
 msgstr "自分のスマートフォン"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18910,7 +18917,7 @@ msgstr "{windowLabel}の活動はありません。"
 msgid "No activity yet."
 msgstr "まだアクティビティはありません。"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No anime"
 msgstr "アニメなし"
@@ -19354,7 +19361,7 @@ msgstr "番号なし"
 msgid "no number in the name, links if the series has exactly one chapter"
 msgstr "名前に番号がなく、シリーズに章が1つだけある場合にリンクします"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No numbering clash"
 msgstr "番号の衝突はありません"
@@ -19787,7 +19794,7 @@ msgstr "通常"
 msgid "not {excluded}"
 msgstr "{excluded}を除く"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not {excluded}"
 msgstr "{excluded}以外"
@@ -19983,7 +19990,7 @@ msgstr "ライブラリにありません"
 msgid "Not in your library yet"
 msgstr "まだライブラリにありません"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not incognito"
 msgstr "シークレットではない"
@@ -20044,7 +20051,7 @@ msgstr "まだ測定されていません、{name}"
 msgid "Not monitored"
 msgstr "未監視"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not muted"
 msgstr "ミュートしていない"
@@ -20735,7 +20742,7 @@ msgstr "番号"
 msgid "Number 1"
 msgstr "1位"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Numbering clash"
 msgstr "番号の衝突"
@@ -21604,6 +21611,7 @@ msgstr "概要"
 msgid "Own more than you read"
 msgstr "読んだ数より多く所蔵しています"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Own settings"
@@ -22651,6 +22659,7 @@ msgstr "心理"
 msgid "Published"
 msgstr "公開済み"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -22765,6 +22774,7 @@ msgstr "品質フォーマット"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -23017,6 +23027,7 @@ msgstr "最高評価"
 msgid "Rating"
 msgstr "評価"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
@@ -23096,6 +23107,7 @@ msgid "read"
 msgstr "読んだ"
 
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -23348,6 +23360,7 @@ msgid "Reader profiles"
 msgstr "リーダーのプロファイル"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "リーダー設定"
@@ -25487,6 +25500,7 @@ msgstr "ローマ字のタイトル"
 #: src/api/autoTagRules.ts
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/libraryGroups.ts
 #: src/pages/HealthPage.tsx
@@ -27220,7 +27234,7 @@ msgstr "{user}が設定"
 msgid "Set by another user"
 msgstr "別のユーザーが設定"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand"
 msgstr "手動で設定"
@@ -27230,7 +27244,7 @@ msgstr "手動で設定"
 msgid "Set by hand."
 msgstr "手動で設定。"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "手動で設定。メタデータの更新では変更されません。"
@@ -28361,6 +28375,7 @@ msgstr "整理せずにソースを削除しました"
 msgid "Source search, chapter sync, downloads"
 msgstr "ソース検索、章の同期、ダウンロード"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Source state"
@@ -28372,6 +28387,7 @@ msgid "Source: {synopsisSource}"
 msgstr "ソース：{synopsisSource}"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -29123,6 +29139,7 @@ msgstr "追加するタグ"
 #: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverTags.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -30596,7 +30613,7 @@ msgstr "このリンクには作者名がありません。"
 msgid "this month"
 msgstr "今月"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "This month"
@@ -30815,7 +30832,7 @@ msgstr "このアップグレードはすでに元に戻されています"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This week"
 msgstr "今週"
@@ -30825,7 +30842,7 @@ msgstr "今週"
 msgid "This week: {currentTime}"
 msgstr "今週: {currentTime}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This year"
 msgstr "今年"
@@ -31100,10 +31117,10 @@ msgstr "終了"
 msgid "toast, notification timing, how long, stay, dismiss, timeout"
 msgstr "トースト, 通知の時間, 表示時間, 表示し続ける, 閉じる, タイムアウト"
 
+#: src/lib/readingMetrics.ts
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Today"
 msgstr "今日"
@@ -31802,7 +31819,7 @@ msgstr "ロックを解除しました。プロバイダーの値は次回のメ
 msgid "Unmatched"
 msgstr "未照合"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Unmonitored"
 msgstr "未監視"
@@ -31920,6 +31937,7 @@ msgstr "未指定"
 msgid "Unsupported file type"
 msgstr "未対応のファイル形式"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Untagged only"
@@ -31981,7 +31999,7 @@ msgstr "同時に有効にできるのは最大{MAX_ENABLED_CATEGORIES}件です
 msgid "Up to {max}"
 msgstr "最大 {max} 件"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Up to {to}"
 msgstr "{to}まで"
@@ -33515,6 +33533,7 @@ msgstr "ファイルとは異なる言語で書かれている"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -33960,6 +33979,7 @@ msgstr "ソースは{highest}章までしか届いていませんが、MangaBaka
 msgid "Your sources only reach chapter {highest}, but the total you set is {listed}. Roughly {missing, plural, one {# chapter} other {# chapters}} can't be downloaded from the sources linked here. Link another source to close the gap."
 msgstr "ソースは{highest}章までしか届いていませんが、設定した総数は{listed}章です。ここにリンクされたソースからは、約{missing, plural, other {#章}}をダウンロードできません。別のソースをリンクすると、この差を埋められます。"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/SeriesTagsEditor.tsx
 #, fuzzy

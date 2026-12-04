@@ -58,6 +58,14 @@ export interface CoverSourceItem {
   thumbHash?: string | null
 }
 
+type RecommendationCoverProps = {
+  src: string
+  srcSet?: string
+  style?: CSSProperties
+}
+
+const coverPropsCache = new WeakMap<CoverSourceItem, RecommendationCoverProps | null>()
+
 /**
  * Responsive cover props (`src`, `srcSet`, and the ThumbHash placeholder as `style`) for
  * Discover/recommendation cards. Uses MangaBaka's 1x preset (`x250@1.webp`) on 1x screens and 2x
@@ -66,21 +74,20 @@ export interface CoverSourceItem {
 export function recommendationCoverProps(
   item: CoverSourceItem,
   _sizes?: string,
-): {
-  src: string
-  srcSet?: string
-  style?: CSSProperties
-} | null {
+): RecommendationCoverProps | null {
+  const cached = coverPropsCache.get(item)
+  if (cached !== undefined) return cached
   const lo = preferWebpCover(item.thumbUrl)
   const hi = preferWebpCover(thumbHiDpiOf(item.thumbUrl, item.thumbUrlHiDpi))
   const fallback = preferWebpCover(item.coverUrl)
   const src = lo ?? hi ?? fallback
-  if (!src) return null
-  const style = thumbHashStyle(item.thumbHash)
-  if (lo && hi && lo !== hi) {
-    return { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style }
-  }
-  return { src, style }
+  const result = !src
+    ? null
+    : lo && hi && lo !== hi
+      ? { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style: thumbHashStyle(item.thumbHash) }
+      : { src, style: thumbHashStyle(item.thumbHash) }
+  coverPropsCache.set(item, result)
+  return result
 }
 
 /** Full-resolution poster for hero/detail views (334w WebP or raw cover), falling back cleanly. */

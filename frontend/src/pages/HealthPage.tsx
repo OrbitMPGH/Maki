@@ -1,3 +1,4 @@
+import '../styles/health.css'
 import { SearchInput } from '../components/ui/SearchInput'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { FilterMenuButton } from '../components/ListControls'

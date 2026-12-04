@@ -1,3 +1,4 @@
+import '../../styles/stats.css'
 import { SegmentedControl, Select } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { useLabel } from '../../i18n-context'

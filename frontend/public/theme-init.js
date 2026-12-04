@@ -125,6 +125,7 @@
       }
     } catch {}
     var seriesMatch = /^\/series\/(\d+)\/?$/.exec(effectivePath)
+    var readerMatch = /^\/read\/(\d+)\/?$/.exec(effectivePath)
     var routeMeta = document.querySelector('meta[name="maki-routes"]')
     if (routeMeta) {
       var routes = JSON.parse(routeMeta.getAttribute('content') || '{}')
@@ -133,7 +134,9 @@
           ? routes.discover
           : seriesMatch
             ? routes.series
-            : null
+            : readerMatch
+              ? routes.reader
+              : null
       if (typeof routeHrefs === 'string') routeHrefs = [routeHrefs]
       if (Array.isArray(routeHrefs)) {
         for (var r = 0; r < routeHrefs.length; r++) {

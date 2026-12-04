@@ -1070,7 +1070,7 @@ msgstr ""
 msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
 msgstr "{addedWithin, plural, other {#일}}"
@@ -1553,7 +1553,7 @@ msgstr "{count, plural, other {#개 저장됨}}"
 msgid "{count, plural, one {# seen} other {# seen}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, other {#개 선택됨}}"
@@ -2084,7 +2084,7 @@ msgstr "시리즈 폴더 {total}개 중 {found}개가 있습니다. 나머지는
 msgid "{free} free"
 msgstr "{free} 여유 공간"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "{from} to {to}"
@@ -2245,12 +2245,12 @@ msgstr "{importedCount, plural, other {파일 #개 가져오기}}"
 msgid "{importShown, plural, one {Import it} other {Import all #}}"
 msgstr "{importShown, plural, other {#개 모두 가져오기}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{included}, not {excluded}"
 msgstr "{included} 포함, {excluded} 제외"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "포함 {inCount}, 제외 {outCount}"
@@ -2861,7 +2861,7 @@ msgstr "{name}: 읽은 작품 {read}, 애니메이션 {anime}"
 msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
@@ -3776,17 +3776,17 @@ msgstr "순위 하락 {pushedDown}개 중 {support}개, 라이브러리 {shelfCo
 msgid "{tagged, plural, one {Tagged # series} other {Tagged # series}}"
 msgstr "{tagged, plural, other {시리즈 #개에 태그 지정}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# chapter} other {# chapters}}"
 msgstr "{target, plural, other {챕터 #개}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# minute} other {# minutes}}"
 msgstr "{target, plural, other {#분}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# series finished} other {# series finished}}"
 msgstr "{target, plural, other {완료한 시리즈 #개}}"
@@ -5915,7 +5915,7 @@ msgstr "직접 추가함"
 msgid "Added manually"
 msgstr "수동으로 추가됨"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Added within"
 msgstr "추가 기간"
@@ -6629,7 +6629,7 @@ msgstr "임의"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/settings/RuleConditions.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -7044,6 +7044,7 @@ msgstr "Kavita 읽기 기록의 사용자"
 msgid "Author"
 msgstr "작가"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Author or artist"
@@ -7509,7 +7510,7 @@ msgstr "소스에서 다운로드하기 전에, 새 시리즈는 인덱서에 �
 msgid "Before exposing Maki to the internet"
 msgstr "Maki를 인터넷에 공개하기 전에"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Behind (missing chapters)"
 msgstr "뒤처짐 (누락된 챕터)"
@@ -8529,6 +8530,7 @@ msgstr "챕터"
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/import/ManualImport.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -9384,7 +9386,7 @@ msgstr "비교 구분선"
 msgid "Comparisons against the wider catalogue need the embedding index."
 msgstr "더 넓은 카탈로그와 비교하려면 임베딩 인덱스가 필요합니다."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Complete"
@@ -9613,6 +9615,7 @@ msgstr "콘텐츠"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/ContentRatingChip.tsx
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -11502,6 +11505,7 @@ msgstr "{installedDate}에 다운로드됨."
 msgid "Downloaded chapters no longer listed"
 msgstr "다운로드한 챕터가 더 이상 목록에 없음"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Downloaded from"
@@ -13536,7 +13540,7 @@ msgstr "프랑스어"
 msgid "From"
 msgstr "출처"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "From {from}"
 msgstr "{from}에서"
@@ -13698,6 +13702,7 @@ msgstr "통계의 장르 및 태그 수"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -14123,7 +14128,7 @@ msgstr "애니메이션 있음"
 msgid "Has an anime adaptation"
 msgstr "애니메이션 각색 있음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Has anime"
 msgstr "애니메이션 있음"
@@ -15113,6 +15118,7 @@ msgid "Including root folders added later."
 msgstr "나중에 추가한 루트 폴더도 포함."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -17938,7 +17944,7 @@ msgstr "모니터 감지 수"
 msgid "Monitor for new chapters"
 msgstr "새 챕터 모니터링"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -18330,7 +18336,7 @@ msgstr "계정이 둘 이상 켜져 있어 다중 사용자 모드가 켜져 있
 msgid "Mute notifications"
 msgstr "알림 음소거"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
@@ -18358,6 +18364,7 @@ msgid "My phone"
 msgstr "내 휴대폰"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18909,7 +18916,7 @@ msgstr "{windowLabel}에 활동이 없습니다."
 msgid "No activity yet."
 msgstr "아직 활동이 없습니다."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No anime"
 msgstr "애니메이션 없음"
@@ -19353,7 +19360,7 @@ msgstr "번호 없음"
 msgid "no number in the name, links if the series has exactly one chapter"
 msgstr "이름에 번호가 없고, 시리즈에 챕터가 하나뿐이면 연결합니다"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No numbering clash"
 msgstr "번호 충돌 없음"
@@ -19786,7 +19793,7 @@ msgstr "기본"
 msgid "not {excluded}"
 msgstr "{excluded} 제외"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not {excluded}"
 msgstr "{excluded} 제외"
@@ -19982,7 +19989,7 @@ msgstr "라이브러리에 없음"
 msgid "Not in your library yet"
 msgstr "아직 라이브러리에 없음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not incognito"
 msgstr "시크릿 아님"
@@ -20043,7 +20050,7 @@ msgstr "아직 측정하지 않음, {name}"
 msgid "Not monitored"
 msgstr "모니터링하지 않음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not muted"
 msgstr "음소거 아님"
@@ -20734,7 +20741,7 @@ msgstr "번호"
 msgid "Number 1"
 msgstr "1위"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Numbering clash"
 msgstr "번호 충돌"
@@ -21603,6 +21610,7 @@ msgstr "개요"
 msgid "Own more than you read"
 msgstr "읽은 것보다 더 많이 소유함"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Own settings"
@@ -22650,6 +22658,7 @@ msgstr "심리"
 msgid "Published"
 msgstr "게시됨"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -22764,6 +22773,7 @@ msgstr "품질 형식"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -23016,6 +23026,7 @@ msgstr "가장 높게 평가함"
 msgid "Rating"
 msgstr "평점"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
@@ -23095,6 +23106,7 @@ msgid "read"
 msgstr "읽음"
 
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -23347,6 +23359,7 @@ msgid "Reader profiles"
 msgstr "리더 프로필"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "리더 설정"
@@ -25486,6 +25499,7 @@ msgstr "로마자 제목"
 #: src/api/autoTagRules.ts
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/libraryGroups.ts
 #: src/pages/HealthPage.tsx
@@ -27219,7 +27233,7 @@ msgstr "{user} 설정"
 msgid "Set by another user"
 msgstr "다른 사용자 설정"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand"
 msgstr "직접 설정함"
@@ -27229,7 +27243,7 @@ msgstr "직접 설정함"
 msgid "Set by hand."
 msgstr "직접 설정함."
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "직접 설정함. 메타데이터 새로 고침이 건드리지 않습니다."
@@ -28360,6 +28374,7 @@ msgstr "정리하지 않고 소스 제거됨"
 msgid "Source search, chapter sync, downloads"
 msgstr "소스 검색, 챕터 동기화, 다운로드"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Source state"
@@ -28371,6 +28386,7 @@ msgid "Source: {synopsisSource}"
 msgstr "출처: {synopsisSource}"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -29122,6 +29138,7 @@ msgstr "추가할 태그"
 #: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverTags.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -30595,7 +30612,7 @@ msgstr "이 링크에는 창작자 이름이 없습니다."
 msgid "this month"
 msgstr "이번 달"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "This month"
@@ -30814,7 +30831,7 @@ msgstr "이 업그레이드는 이미 되돌려졌습니다"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This week"
 msgstr "이번 주"
@@ -30824,7 +30841,7 @@ msgstr "이번 주"
 msgid "This week: {currentTime}"
 msgstr "이번 주: {currentTime}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This year"
 msgstr "올해"
@@ -31099,10 +31116,10 @@ msgstr "까지"
 msgid "toast, notification timing, how long, stay, dismiss, timeout"
 msgstr "토스트, 알림 표시 시간, 얼마나, 유지, 닫기, 시간 초과"
 
+#: src/lib/readingMetrics.ts
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Today"
 msgstr "오늘"
@@ -31801,7 +31818,7 @@ msgstr "잠금을 해제했습니다. 제공자의 값은 다음 메타데이터
 msgid "Unmatched"
 msgstr "일치하지 않음"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Unmonitored"
 msgstr "모니터링하지 않음"
@@ -31919,6 +31936,7 @@ msgstr "지정되지 않음"
 msgid "Unsupported file type"
 msgstr "지원하지 않는 파일 형식"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Untagged only"
@@ -31980,7 +31998,7 @@ msgstr "동시에 최대 {MAX_ENABLED_CATEGORIES}개까지 켤 수 있습니다.
 msgid "Up to {max}"
 msgstr "최대 {max}개"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Up to {to}"
 msgstr "{to}까지"
@@ -33514,6 +33532,7 @@ msgstr "파일과 다른 언어로 쓰임"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -33959,6 +33978,7 @@ msgstr "소스는 챕터 {highest}까지만 있지만 MangaBaka에는 {listed}�
 msgid "Your sources only reach chapter {highest}, but the total you set is {listed}. Roughly {missing, plural, one {# chapter} other {# chapters}} can't be downloaded from the sources linked here. Link another source to close the gap."
 msgstr "소스는 챕터 {highest}까지만 있지만 직접 설정한 총계는 {listed}개입니다. 여기 연결된 소스에서 약 {missing, plural, other {챕터 #개}}를 다운로드할 수 없습니다. 다른 소스를 연결해 간격을 메우세요."
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/SeriesTagsEditor.tsx
 #, fuzzy

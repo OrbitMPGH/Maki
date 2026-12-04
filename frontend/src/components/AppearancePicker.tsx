@@ -1,3 +1,4 @@
+import '../styles/appearance-picker.css'
 import type { ReactNode } from 'react'
 import { UnstyledButton } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'

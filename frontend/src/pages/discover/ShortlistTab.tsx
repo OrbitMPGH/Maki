@@ -1,3 +1,4 @@
+import '../../styles/shortlist.css'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
