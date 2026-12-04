@@ -429,6 +429,18 @@ public static class ImageCodec
         return SaveJpeg(thumb, quality);
     }
 
+    public static byte[] WebpThumbnail(byte[] source, int width, int quality, bool enlarge, int effort = 4)
+    {
+        using var thumb = Thumbnail(source, width, 10_000_000, enlarge ? Enums.Size.Both : Enums.Size.Down, "srgb");
+        if (thumb.HasAlpha())
+        {
+            using var flat = thumb.Flatten(background: [255, 255, 255]);
+            return flat.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
+        }
+
+        return thumb.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
+    }
+
     /// <summary>
     /// The top <paramref name="share"/> of the image, or the bottom one when <paramref name="bottom"/>, as a JPEG
     /// at most <paramref name="width"/> wide (never enlarged). Shrunk before the crop, as
@@ -575,8 +587,9 @@ public static class ImageCodec
     /// cleanly (<see cref="UpscaleReasons.Unreadable"/>), more than 8 bits per channel, or over
     /// <see cref="PageConversion.MaxEdge"/> or <see cref="MaxUpscalePixels"/>.
     /// Orientation is applied, transparency lands on white, an embedded profile, CMYK and greyscale
-    /// become sRGB, and the result always has 3 bands. The output is untagged sRGB, so a page in
-    /// another profile (Adobe RGB colour pages) has to be converted here or it shows washed out.
+    /// become sRGB, and the result has 3 bands (or 1 when <paramref name="preserveGrey"/> is set and
+    /// the page is greyscale). The output is untagged sRGB, so a page in another profile (Adobe RGB
+    /// colour pages) has to be converted here or it shows washed out.
     /// </summary>
     public static (Raster? Raster, string? SkipReason) DecodeForUpscale(byte[] source, bool preserveGrey = false)
     {
@@ -593,16 +606,83 @@ public static class ImageCodec
                 return (JpegXlForUpscale(source, preserveGrey), null);
             }
 
-            using var loaded = Load(source, failOn: Enums.FailOn.Error);
+            using var u8 = OpenForUpscale(source, preserveGrey, out var skip);
+            if (u8 is null)
+            {
+                return (null, skip);
+            }
+
+            return (Raster.Wrap(u8.Width, u8.Height, u8.Bands, u8.WriteToMemory<byte>()), null);
+        }
+        catch (VipsException)
+        {
+            return (null, UpscaleReasons.Unreadable);
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="DecodeForUpscale"/>, keeping the decoded pixels in native memory rather than a
+    /// managed large-object array. Avoids the native-to-managed copy on libvips decodes and frees
+    /// the buffer immediately on dispose instead of waiting for a gen2 collection.
+    /// </summary>
+    public static (NativeRaster? Raster, string? SkipReason) DecodeForUpscaleNative(byte[] source, bool preserveGrey = false)
+    {
+        try
+        {
+            if (JpegXl.HasSignature(source))
+            {
+                var (width, height, _) = JpegXlHeader(source);
+                if (Math.Max(width, height) > PageConversion.MaxEdge || (long)width * height > MaxUpscalePixels)
+                {
+                    return (null, UpscaleReasons.TooLarge);
+                }
+
+                return (JpegXlForUpscaleNative(source, preserveGrey), null);
+            }
+
+            using var u8 = OpenForUpscale(source, preserveGrey, out var skip);
+            if (u8 is null)
+            {
+                return (null, skip);
+            }
+
+            var ptr = u8.WriteToMemory(out var size);
+            return (NativeRaster.FromVipsMemory(ptr, size, u8.Width, u8.Height, u8.Bands), null);
+        }
+        catch (VipsException)
+        {
+            return (null, UpscaleReasons.Unreadable);
+        }
+    }
+
+    /// <summary>
+    /// Opens a non-JXL page sequentially for upscaling so JPEG and PNG loaders stream scanlines without
+    /// buffering a whole extra raster; pages carrying an EXIF orientation tag reload with random access
+    /// since rotation reads rows out of order.
+    /// </summary>
+    private static VipsImage? OpenForUpscale(byte[] source, bool preserveGrey, out string? skipReason)
+    {
+        skipReason = null;
+        var loaded = VipsImage.NewFromBuffer(source, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error);
+        try
+        {
             if (loaded.Format != Enums.BandFormat.Uchar)
             {
-                return (null, UpscaleReasons.HighBitDepth);
+                skipReason = UpscaleReasons.HighBitDepth;
+                return null;
             }
 
             if (Math.Max(loaded.Width, loaded.Height) > PageConversion.MaxEdge ||
                 (long)loaded.Width * loaded.Height > MaxUpscalePixels)
             {
-                return (null, UpscaleReasons.TooLarge);
+                skipReason = UpscaleReasons.TooLarge;
+                return null;
+            }
+
+            if (loaded.Contains("orientation") && loaded.Get("orientation") is int orientation and >= 2 and <= 8)
+            {
+                loaded.Dispose();
+                loaded = VipsImage.NewFromBuffer(source, failOn: Enums.FailOn.Error);
             }
 
             using var rotated = loaded.Autorot();
@@ -612,8 +692,7 @@ public static class ImageCodec
             using var srgb = flat.Bands == 1 && converted.Bands > 1 ? converted.ExtractBand(1) : converted.Copy();
             if (preserveGrey && srgb.Bands == 1)
             {
-                using var greyBytes = srgb.Format == Enums.BandFormat.Uchar ? srgb.Copy() : srgb.Cast(Enums.BandFormat.Uchar);
-                return (Raster.Wrap(greyBytes.Width, greyBytes.Height, 1, greyBytes.WriteToMemory<byte>()), null);
+                return srgb.Format == Enums.BandFormat.Uchar ? srgb.Copy() : srgb.Cast(Enums.BandFormat.Uchar);
             }
 
             using var rgb = srgb.Bands switch
@@ -622,12 +701,60 @@ public static class ImageCodec
                 3 => srgb.Copy(),
                 _ => srgb.ExtractBand(0, n: 3)
             };
-            using var bytes = rgb.Format == Enums.BandFormat.Uchar ? rgb.Copy() : rgb.Cast(Enums.BandFormat.Uchar);
-            return (Raster.Wrap(bytes.Width, bytes.Height, 3, bytes.WriteToMemory<byte>()), null);
+            return rgb.Format == Enums.BandFormat.Uchar ? rgb.Copy() : rgb.Cast(Enums.BandFormat.Uchar);
         }
-        catch (VipsException)
+        finally
         {
-            return (null, UpscaleReasons.Unreadable);
+            loaded.Dispose();
+        }
+    }
+
+    private static unsafe NativeRaster JpegXlForUpscaleNative(byte[] source, bool preserveGrey)
+    {
+        IntPtr pixels;
+        long length;
+        int width, height, bands;
+        try
+        {
+            (pixels, length, width, height, bands) = JpegXl.DecodeNative(source, Reading.ArchiveHealthAnalyzer.MaxPixels);
+        }
+        catch (JpegXlException ex)
+        {
+            throw new VipsException($"JPEG XL: {ex.Message}");
+        }
+
+        if (bands == 3 || preserveGrey)
+        {
+            return NativeRaster.FromHGlobal(pixels, length, width, height, bands);
+        }
+
+        var rgbLength = length * 3;
+        var rgb = IntPtr.Zero;
+        try
+        {
+            rgb = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)rgbLength);
+            var src = (byte*)pixels;
+            var dst = (byte*)rgb;
+            for (long i = 0, o = 0; i < length; i++, o += 3)
+            {
+                var v = src[i];
+                dst[o] = v;
+                dst[o + 1] = v;
+                dst[o + 2] = v;
+            }
+
+            var result = rgb;
+            rgb = IntPtr.Zero;
+            return NativeRaster.FromHGlobal(result, rgbLength, width, height, 3);
+        }
+        finally
+        {
+            if (rgb != IntPtr.Zero)
+            {
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(rgb);
+            }
+
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(pixels);
         }
     }
 
@@ -772,6 +899,20 @@ public static class ImageCodec
     /// </summary>
     public static UpscaledImage EncodeUpscaledJpegXl(IJpegXlRows rows, int width, int height, int threads = 1) =>
         new(JpegXl.EncodeRows(rows, width, height, 3, UpscaledJpegXlDistance, UpscaledJpegXlEffort, threads), "jxl", width, height, 3);
+
+    /// <summary>
+    /// Encodes an upscaled page directly from streamed rows through libvips (<see cref="VipsStream"/>):
+    /// JPEG q90 when either edge exceeds <see cref="MaxWebpEdge"/>, otherwise WebP at the upscaler's quality
+    /// and effort. Output bytes match <see cref="EncodeUpscaled"/>.
+    /// </summary>
+    public static UpscaledImage EncodeUpscaledStream(IVipsRows rows, int width, int height, int bands)
+    {
+        var grey = bands == 1;
+        return Math.Max(width, height) > MaxWebpEdge
+            ? new UpscaledImage(VipsStream.EncodeJpeg(rows, width, height, bands, 90), "jpg", width, height, bands)
+            : new UpscaledImage(VipsStream.EncodeWebp(rows, width, height, bands,
+                grey ? UpscaledGreyQuality : UpscaledColourQuality, UpscaledWebpEffort), "webp", width, height, bands);
+    }
 
     /// <summary>
     /// A cached JPEG XL page as the WebP or JPEG <see cref="EncodeUpscaled"/> would have written, for a
@@ -1042,6 +1183,19 @@ public static class ImageCodec
 
     internal static VipsImage FromMemory(byte[] pixels, int width, int height, int bands) =>
         VipsImage.NewFromMemory(pixels, width, height, bands, Enums.BandFormat.Uchar);
+
+    public static bool IsAnimated(byte[] bytes)
+    {
+        try
+        {
+            using var image = Load(bytes, access: Enums.Access.Sequential);
+            return image.Contains("n-pages") && image.Get("n-pages") is int frames && frames > 1;
+        }
+        catch (VipsException)
+        {
+            return false;
+        }
+    }
 
     private static ImageHeader Header(VipsImage image, ReadOnlySpan<byte> bytes)
     {

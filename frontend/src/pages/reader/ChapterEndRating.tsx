@@ -46,12 +46,12 @@ export default function ChapterEndRating({ seriesId, soFar }: { seriesId: number
   const rate = (rating: number) => setRating.mutate({ seriesId, rating }, { onSuccess: () => settle(rating) })
 
   const panel =
-    series && series.ratingBreakdown !== undefined
+    series
       ? {
           seriesId,
           value: answer?.rating ?? series.rating,
           finished: true,
-          breakdown: series.ratingBreakdown,
+          breakdown: series.ratingBreakdown ?? null,
           onChange: rate,
         }
       : undefined

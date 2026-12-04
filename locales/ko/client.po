@@ -1062,6 +1062,14 @@ msgstr "{active, plural, other {활동, 다운로드 #개 진행 중}}"
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, other {필터, 활성 #개}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
@@ -1541,6 +1549,10 @@ msgstr "{count, plural, other {규칙 #개, {active} 켜짐}}"
 msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, other {#개 저장됨}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# seen} other {# seen}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
@@ -1555,6 +1567,10 @@ msgstr "{count, plural, other {소스에서 새로 고치지 못하는 시리즈
 #, fuzzy
 msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, other {#개 시리즈 일치}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -1931,6 +1947,10 @@ msgstr "{expiringSoon, plural, other {#개가 {SOON_DAYS}일 안에 삭제됩니
 #, fuzzy
 msgid "{exposed} read or watched elsewhere"
 msgstr "다른 곳에서 읽거나 본 항목 {exposed}개"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -6261,6 +6281,10 @@ msgstr "각 권이 끝날 때마다 묻기"
 msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "모든 곳에서도 차단됨: {inheritedBlocked}"
 
+#: src/components/discover/hopLens.ts
+msgid "Also by {author}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Also delete detached files from disk"
@@ -6275,6 +6299,10 @@ msgstr "디스크의 파일도 삭제"
 #, fuzzy
 msgid "Also delete the downloaded files"
 msgstr "다운로드한 파일도 함께 삭제"
+
+#: src/components/discover/hopLens.ts
+msgid "Also finished"
+msgstr ""
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -6320,6 +6348,10 @@ msgstr "파일도 함께 제거"
 #, fuzzy
 msgid "Also remove the files to free {size}"
 msgstr "파일도 함께 제거하여 {size} 확보"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Also seen"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -7206,6 +7238,7 @@ msgstr "AVIF"
 msgid "Avoided"
 msgstr "회피됨"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
@@ -7240,6 +7273,14 @@ msgstr "다시 후보에 포함됨"
 #, fuzzy
 msgid "Back to {0}"
 msgstr "{0}(으)로 돌아가기"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {previousTitle}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {title} in your library"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -10568,6 +10609,14 @@ msgstr "거부된 릴리스"
 msgid "Deeper"
 msgstr "더 깊은 작품"
 
+#: src/components/discover/hopLens.ts
+msgid "Deeper cut"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Deeper cuts"
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -11833,6 +11882,10 @@ msgstr "레이아웃 편집"
 msgid "Edit metadata"
 msgstr "메타데이터 편집"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit metadata to add one."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Edit note"
@@ -12090,6 +12143,10 @@ msgstr "이미지 확대"
 #, fuzzy
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+msgid "Enter a title"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -12388,6 +12445,10 @@ msgstr "그 외 모든 항목"
 #, fuzzy
 msgid "Everything is passing"
 msgstr "모든 항목이 통과했습니다"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Everything on this trail is already on your shortlist."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -13741,6 +13802,10 @@ msgstr "그래도 진행"
 msgid "Go back"
 msgstr "뒤로"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Go to {title}"
+msgstr ""
+
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
 msgid "Go to library"
@@ -14835,6 +14900,10 @@ msgstr "연결되지 않은 항목 가져오기"
 #, fuzzy
 msgid "Import what you have"
 msgstr "보유 항목 가져오기"
+
+#: src/pages/ImportPage.tsx
+msgid "Import without a match"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -16292,6 +16361,10 @@ msgstr ""
 msgid "Light"
 msgstr "밝은"
 
+#: src/components/discover/hopLens.ts
+msgid "Like {from}, less known"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -16420,6 +16493,10 @@ msgstr "디스크에 있는 파일에 연결"
 msgid "Link to file"
 msgstr "파일에 연결"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "Link to MangaBaka"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -16455,6 +16532,10 @@ msgstr "연결된 파일"
 #, fuzzy
 msgid "Linked here"
 msgstr "여기에 연결됨"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Linked to {title}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -17803,6 +17884,7 @@ msgstr "권당 허용되는 누락 챕터 수"
 msgid "Missing posters"
 msgstr "포스터 누락"
 
+#: src/components/discover/WhereNext.tsx
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
 msgid "Mixed"
@@ -17905,6 +17987,10 @@ msgstr "{chapterLbl} 추가 작업"
 msgid "More actions for {title}"
 msgstr "{title}의 추가 작업"
 
+#: src/components/discover/hopLens.ts
+msgid "More by {author}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "More download options"
@@ -17929,6 +18015,10 @@ msgstr "{label} 추가 설정"
 #, fuzzy
 msgid "More from these"
 msgstr "이런 작품 더 보기"
+
+#: src/components/discover/DiscoverDetailModal.tsx
+msgid "More like {origin}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -23246,6 +23336,10 @@ msgstr "읽기 쉬운 글꼴, 난독증, 가독성, atkinson hyperlegible, 서�
 msgid "Reader"
 msgstr "리더"
 
+#: src/components/discover/hopLens.ts
+msgid "Reader pick"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -23266,6 +23360,10 @@ msgstr "리더 썸네일"
 #, fuzzy
 msgid "Reader, OPDS, Komga and KOReader"
 msgstr "리더, OPDS, Komga, KOReader"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers also finished"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -23292,6 +23390,18 @@ msgstr "나와 비슷한 독자도 이 항목을 추천함"
 #, fuzzy
 msgid "Readers like you finished this"
 msgstr "나와 비슷한 독자가 완독했습니다"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} also finished this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} recommend this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers recommend"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -24089,6 +24199,7 @@ msgstr "이 기기에서 {seriesTitle} 제거"
 msgid "Remove {text}"
 msgstr "{text} 제거"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -25612,6 +25723,14 @@ msgstr "흑백과 같음"
 msgid "same author"
 msgstr "같은 작가"
 
+#: src/components/discover/hopLens.ts
+msgid "Same author"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same author as {from}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Same bytes as before"
@@ -25621,6 +25740,14 @@ msgstr "바이트가 이전과 같음"
 #, fuzzy
 msgid "Same copy as the file on disk"
 msgstr "디스크의 파일과 같은 사본"
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel as {from}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -26982,6 +27109,10 @@ msgstr "시리즈 태그"
 msgid "Series that override the default for this"
 msgstr "이 설정에서 기본값을 재정의하는 시리즈"
 
+#: src/pages/ImportPage.tsx
+msgid "Series title for {folderName}"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
 msgid "Series type"
@@ -27369,10 +27500,15 @@ msgstr ""
 msgid "Shortlist"
 msgstr "찜 목록"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Shortlist {title}"
 msgstr "{title}을(를) 찜 목록에 추가"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Shortlist trail ({count})"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -28472,6 +28608,7 @@ msgstr "여기서 시작"
 msgid "Start now"
 msgstr "지금 시작"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
 msgid "Start over"
@@ -28660,6 +28797,14 @@ msgstr "중지"
 msgid "Stop {jobLabel}"
 msgstr "{jobLabel} 중지"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stop} of {total}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stopNumber}: {title}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -28811,6 +28956,10 @@ msgstr "초자연"
 #. Glossary: what the manga term "Youkai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Supernatural creatures and spirits from Japanese folklore."
+msgstr ""
+
+#: src/components/discover/WhereNext.tsx
+msgid "Surprise hop"
 msgstr ""
 
 #: src/pages/settings/registry.ts
@@ -30654,6 +30803,10 @@ msgstr "스냅샷마다 한두 분 정도 걸리며 한 번만 실행됩니다."
 msgid "this title only"
 msgstr "이 작품만"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "This trail"
+msgstr ""
+
 #: src/pages/ActivityPage.tsx
 #, fuzzy
 msgid "This upgrade was already reverted"
@@ -31175,6 +31328,10 @@ msgstr ""
 msgid "Tragedy"
 msgstr "비극"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Trail"
+msgstr ""
+
 #. Glossary: what the manga term "Xiuxian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Training body and spirit to become an immortal."
@@ -31495,6 +31652,7 @@ msgstr "링크 밑줄, 링크, 밑줄"
 msgid "Underscore (_)"
 msgstr "밑줄 (_)"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/discover/shortlistActions.tsx
 #: src/components/DiscoverPresets.tsx
@@ -33056,6 +33214,12 @@ msgstr "어디에서 읽나요?"
 msgid "Where it appears"
 msgstr "표시 위치"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/WhereNext.tsx
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Where next"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Where should pages be upscaled?"
@@ -33065,6 +33229,10 @@ msgstr "페이지는 어디에서 업스케일할까요?"
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
 msgstr "디스크의 파일 출처이며, 연결보다 오래 유지될 수 있습니다"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Where the picks come from"
+msgstr ""
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy

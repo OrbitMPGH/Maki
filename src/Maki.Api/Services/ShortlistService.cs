@@ -42,7 +42,7 @@ public sealed record ShortlistList(bool CatalogueAvailable, IReadOnlyList<Shortl
 public sealed record ShortlistIds(IReadOnlyList<int> Ids, int Count);
 
 /// <summary>An entry as it is stored, which DELETE returns and restore takes back.</summary>
-public sealed record ShortlistEntryDto(
+public record ShortlistEntryDto(
     int MangaBakaId,
     string Title,
     string? Note,
@@ -55,6 +55,18 @@ public sealed record ShortlistEntryDto(
     public static ShortlistEntryDto From(ShortlistEntry e) => new(
         e.MangaBakaId, e.Title, e.Note, e.SavedFrom, e.SavedFromDetail, e.SavedStatus,
         e.SavedTotalChapters, e.CreatedAtUtc);
+}
+
+/// <summary>What a save answers: the entry, and whether this call added it rather than finding it there.</summary>
+public sealed record ShortlistSavedDto : ShortlistEntryDto
+{
+    public ShortlistSavedDto(ShortlistEntryDto entry, bool created)
+        : base(entry)
+    {
+        Created = created;
+    }
+
+    public bool Created { get; init; }
 }
 
 public enum ShortlistInsertOutcome { Inserted, Existing, NotInCatalogue, InLibrary, Full }
@@ -73,7 +85,7 @@ public class ShortlistService(
 
     private static readonly HashSet<string> PlainSources = new(StringComparer.Ordinal)
     {
-        "search", "catalogue", "creator", "series", "anime", FromImportList, FromOther,
+        "search", "catalogue", "creator", "series", "anime", "wherenext", FromImportList, FromOther,
     };
 
     private sealed record Visible(ShortlistEntry Entry, long CanonicalId, MangaBakaShortlistRow Row)

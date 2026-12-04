@@ -43,13 +43,20 @@ public static class FolderMetadataHints
 
     private static (string? Series, IReadOnlyList<string> Links) ReadComicInfo(IReadOnlyList<ComicSource> comics)
     {
+        var info = FirstComicInfo(comics);
+        return (Clean(info?.Series), SplitLinks(info?.Web));
+    }
+
+    /// <summary>The ComicInfo.xml of the first ready CBZ in name order, or null.</summary>
+    public static ComicInfo.ComicInfo? FirstComicInfo(IReadOnlyList<ComicSource> comics)
+    {
         var first = comics
             .Where(c => c.Kind is ComicSourceKind.Cbz or ComicSourceKind.Zip && c.Entry is null && c.Slice is null)
             .OrderBy(c => c.Name, StringComparer.Ordinal)
             .FirstOrDefault();
         if (first is null)
         {
-            return (null, []);
+            return null;
         }
 
         try
@@ -61,16 +68,15 @@ public static class FolderMetadataHints
                 .FirstOrDefault();
             if (entry is null || entry.Length > MaxEntryBytes)
             {
-                return (null, []);
+                return null;
             }
 
             using var reader = new StreamReader(entry.Open());
-            var info = ComicInfo.ComicInfoBuilder.Deserialize(new StringReader(reader.ReadToEnd()));
-            return (Clean(info?.Series), SplitLinks(info?.Web));
+            return ComicInfo.ComicInfoBuilder.Deserialize(new StringReader(reader.ReadToEnd()));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            return (null, []);
+            return null;
         }
     }
 

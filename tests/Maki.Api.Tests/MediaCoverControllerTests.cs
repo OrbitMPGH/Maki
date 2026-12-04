@@ -71,6 +71,34 @@ public class MediaCoverControllerTests : IDisposable
         Assert.IsType<NotFoundResult>(await Controller(reader).SmallCover(ungranted, default));
     }
 
+    [Fact]
+    public async Task ServesWebpWhenClientAcceptsWebpAndFallsBackToJpegOtherwise()
+    {
+        var (granted, _, reader) = Seed();
+        var dir = Path.Combine(_paths.MediaCoverDir, granted.ToString());
+        File.WriteAllBytes(Path.Combine(dir, "cover.webp"), [0x52, 0x49, 0x46, 0x46]);
+        File.WriteAllBytes(Path.Combine(dir, "cover-sm.webp"), [0x52, 0x49, 0x46, 0x46]);
+
+        var webpController = Controller(reader);
+        webpController.Request.Headers.Accept = "image/avif,image/webp,image/*,*/*;q=0.8";
+        var fullWebp = Assert.IsType<PhysicalFileResult>(await webpController.Cover(granted, default));
+        Assert.EndsWith("cover.webp", fullWebp.FileName);
+        Assert.Equal("image/webp", fullWebp.ContentType);
+        Assert.Contains("Accept", webpController.Response.Headers.Vary.ToString());
+
+        var smallWebpController = Controller(reader);
+        smallWebpController.Request.Headers.Accept = "image/webp";
+        var smallWebp = Assert.IsType<PhysicalFileResult>(await smallWebpController.SmallCover(granted, default));
+        Assert.EndsWith("cover-sm.webp", smallWebp.FileName);
+        Assert.Equal("image/webp", smallWebp.ContentType);
+
+        var jpegController = Controller(reader);
+        jpegController.Request.Headers.Accept = "image/jpeg";
+        var fullJpeg = Assert.IsType<PhysicalFileResult>(await jpegController.Cover(granted, default));
+        Assert.EndsWith("cover.jpg", fullJpeg.FileName);
+        Assert.Equal("image/jpeg", fullJpeg.ContentType);
+    }
+
     /// <summary>
     /// Two series in two root folders, a cover file on disk for each, and a reader granted only the
     /// first. <c>SeedSeries</c> creates a root folder per call, so the two are genuinely separate.

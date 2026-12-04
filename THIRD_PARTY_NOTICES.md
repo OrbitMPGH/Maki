@@ -1,7 +1,7 @@
 # Third-party notices
 
 Maki's own code is GPL-3.0 (see [LICENSE](LICENSE)). Page Enhance, the reader's "Hide credit
-pages" setting and the headless browser behind MangaFire and TopManhua use the third-party works below. Each keeps its own licence, and none of them is relicensed by being used here.
+pages" setting, the headless browser behind MangaFire and TopManhua, and Chinese title matching use the third-party works below. Each keeps its own licence, and none of them is relicensed by being used here.
 
 ## Server upscaling models
 
@@ -339,6 +339,17 @@ SOFTWARE.
 - Author: bloc97
 - Licence: MIT. The copyright and permission notice is kept in the header of each file.
 - Source: https://github.com/bloc97/Anime4K, commit `7684e9586f8dcc738af08a1cdceb024cc184f426`
+
+## Chinese title matching
+
+### OpenCC 1.1.9 character tables
+
+- Files: `src/Maki.Core/Text/OpenCC/STCharacters.txt` and `TSCharacters.txt`, vendored unmodified
+  and embedded in `Maki.Core.dll`
+- Author: Carbo Kuo (BYVoid) and the OpenCC contributors
+- Licence: Apache License 2.0, whose text is kept beside the tables as `src/Maki.Core/Text/OpenCC/LICENSE.txt`
+  and ships with the server as `Text/OpenCC/LICENSE.txt`
+- Source: https://github.com/BYVoid/OpenCC, tag `ver.1.1.9`
 
 ## Archive extraction for 7z and RAR imports
 

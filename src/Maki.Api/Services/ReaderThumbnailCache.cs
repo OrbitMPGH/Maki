@@ -21,11 +21,13 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
     /// </summary>
     internal static byte[] Render(byte[] page) => ImageCodec.JpegThumbnail(page, ThumbnailWidth, 80, enlarge: true);
 
+    internal static byte[] RenderWebp(byte[] page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true);
+
     /// <summary>
     /// The cached thumbnail of a page, rendered on the first request. <paramref name="page"/> is
     /// zero-based and relative to the chapter's slice. Null when the page cannot be read or decoded.
     /// </summary>
-    public async Task<string?> GetOrRenderAsync(ReaderService.PageSlice slice, int page, CancellationToken ct)
+    public async Task<string?> GetOrRenderAsync(ReaderService.PageSlice slice, int page, CancellationToken ct, bool webp = false)
     {
         if (page < 0 || page >= slice.PageCount)
         {
@@ -34,7 +36,8 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
 
         var absoluteIndex = slice.StartPage + page;
         var dir = Path.Combine(paths.ReaderCacheDir, slice.ChapterFileId.ToString());
-        var cached = Path.Combine(dir, $"{slice.ArchiveVersion}-{absoluteIndex}.jpg");
+        var ext = webp ? "webp" : "jpg";
+        var cached = Path.Combine(dir, $"{slice.ArchiveVersion}-{absoluteIndex}.{ext}");
 
         if (File.Exists(cached))
         {
@@ -95,7 +98,7 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
                     }
                 }
 
-                var thumbnail = Render(bytes);
+                var thumbnail = webp ? RenderWebp(bytes) : Render(bytes);
 
                 // Written aside and moved into place: an aborted request would otherwise leave a
                 // truncated JPEG at the final path, served as immutable for a year.

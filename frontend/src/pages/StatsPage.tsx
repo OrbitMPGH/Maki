@@ -81,16 +81,30 @@ export default function StatsPage() {
   const [introOpen, setIntroOpen] = useState(false)
   const rewindYear = preset === 'year' ? year : currentYear
   const rewindRange = useMemo(() => calendarRange(rewindYear, null), [rewindYear])
-  const { data: rewindStats } = useActivityStats(rewindRange.from, rewindRange.to, viewUserId)
+  const {
+    data: rewindStats,
+    isFetching: rewindLoading,
+    isError: rewindError,
+    refetch: refetchRewind,
+  } = useActivityStats(
+    rewindRange.from,
+    rewindRange.to,
+    viewUserId,
+    introOpen || (preset === 'year' && month === null),
+  )
+
+  const rewindVisible = introOpen && !rewindError && Boolean(rewindStats)
 
   const canPlayRewind =
-    rewindStats !== undefined &&
-    (rewindStats.totals.chaptersRead > 0 ||
-      rewindStats.totals.volumesRead > 0 ||
-      rewindStats.totals.readingSeconds > 0 ||
-      rewindStats.totals.chaptersDownloaded > 0 ||
-      rewindStats.totals.seriesAdded > 0 ||
-      rewindStats.totals.seriesRemoved > 0)
+    years !== undefined
+      ? years.includes(rewindYear)
+      : rewindStats !== undefined &&
+        (rewindStats.totals.chaptersRead > 0 ||
+          rewindStats.totals.volumesRead > 0 ||
+          rewindStats.totals.readingSeconds > 0 ||
+          rewindStats.totals.chaptersDownloaded > 0 ||
+          rewindStats.totals.seriesAdded > 0 ||
+          rewindStats.totals.seriesRemoved > 0)
 
   const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
   const scopes: Partial<Record<StatsSectionKey, string>> = {
@@ -100,7 +114,7 @@ export default function StatsPage() {
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
-      {introOpen && rewindStats && (
+      {rewindVisible && rewindStats && (
         <RewindIntro
           stats={rewindStats}
           label={String(rewindYear)}
@@ -129,8 +143,12 @@ export default function StatsPage() {
             {viewUserId === undefined && (
               <Button
                 leftSection={<IconPlayerPlay size={16} />}
-                onClick={() => setIntroOpen(true)}
+                onClick={() => {
+                  if (rewindError) void refetchRewind()
+                  setIntroOpen(true)
+                }}
                 disabled={!canPlayRewind}
+                loading={introOpen && rewindLoading && !rewindStats}
                 title={t`Play the ${rewindYear} retrospective`}
               >
                 <Trans>Play Rewind</Trans>

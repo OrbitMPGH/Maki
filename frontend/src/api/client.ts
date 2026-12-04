@@ -144,11 +144,12 @@ function readCookie(name: string): string | null {
  * requires this header on any cookie-authenticated mutation; being able to read the cookie at all is
  * what same-origin policy denies an attacker's page.
  */
-export function authHeaders(extra?: HeadersInit): HeadersInit {
+export function authHeaders(extra?: HeadersInit, method?: string): HeadersInit {
+  const safe = method === 'GET' || method === 'HEAD'
   return {
-    'Content-Type': 'application/json',
+    ...(safe ? {} : { 'Content-Type': 'application/json' }),
     ...languageHeader(),
-    ...xsrfHeader(),
+    ...(safe ? {} : xsrfHeader()),
     ...(extra as Record<string, string> | undefined),
   }
 }
@@ -188,12 +189,13 @@ export async function apiWithOrigin<T>(
 ): Promise<{ data: T; servedOffline: boolean }> {
   const generation = sessionGeneration
   const init = await getInitialize()
+  const method = (options.method ?? 'GET').toUpperCase()
   const res = await trackedFetch(`${init.apiRoot}${path}`, {
     ...options,
     // Explicit rather than relying on the default: the session cookie is the only credential now,
     // so a request that silently omitted it would fail in a way that looks like a server bug.
     credentials: 'same-origin',
-    headers: authHeaders(options.headers),
+    headers: authHeaders(options.headers, method),
   })
   return { data: await readResponse<T>(res, generation), servedOffline: servedOffline(res) }
 }
@@ -208,10 +210,11 @@ export async function apiBlob(
 ): Promise<{ blob: Blob; headers: Headers }> {
   const generation = sessionGeneration
   const init = await getInitialize()
+  const method = (options.method ?? 'GET').toUpperCase()
   const res = await trackedFetch(`${init.apiRoot}${path}`, {
     ...options,
     credentials: 'same-origin',
-    headers: authHeaders(options.headers),
+    headers: authHeaders(options.headers, method),
   })
   if (!res.ok) await readResponse<never>(res, generation)
   return { blob: await res.blob(), headers: res.headers }
