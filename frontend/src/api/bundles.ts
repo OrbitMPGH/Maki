@@ -17,7 +17,9 @@ import {
 } from './hooks'
 import type { CustomRail } from './customRails'
 import { followingFeedRequest, type FollowedCreators } from './following'
+import type { ShortlistIdsResponse } from './shortlist'
 import type { SeriesDto } from './types'
+import { heroCoverUrl } from '../lib/coverSrcSet'
 import { skipSpeculativeFetch } from '../lib/routePreload'
 import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } from '../lib/startPage'
 
@@ -73,7 +75,7 @@ interface HomeBundlePayload {
   heatmap?: unknown
   following?: FollowedCreators | null
   followingFeed?: unknown
-  shortlistIds?: number[] | null
+  shortlistIds?: ShortlistIdsResponse | null
 }
 
 interface LibraryBundlePayload {
@@ -95,7 +97,7 @@ interface DiscoverBrowsePayload {
   genres?: DiscoverRail[] | null
   following?: FollowedCreators | null
   followingFeed?: unknown
-  shortlistIds?: number[] | null
+  shortlistIds?: ShortlistIdsResponse | null
   leadProviderId?: string | null
   leadDetail?: MangaBakaDetail | null
 }
@@ -114,7 +116,7 @@ interface SeriesPagePayload {
   scrobble?: unknown
   outlook?: unknown
   scanStatus?: unknown
-  shortlistIds?: number[] | null
+  shortlistIds?: ShortlistIdsResponse | null
   sourceMappings?: unknown
   nearMisses?: unknown
   sourceQuality?: unknown
@@ -125,6 +127,43 @@ interface SeriesPagePayload {
   related?: unknown
   similar?: unknown
   chapterSummary?: SeriesChapterSummary | null
+}
+
+const preloadedImages = new Set<string>()
+
+function preloadHeroImage(url: string | null | undefined) {
+  if (!url || typeof document === 'undefined' || skipSpeculativeFetch() || preloadedImages.has(url)) return
+  preloadedImages.add(url)
+  if (preloadedImages.size > 40) {
+    const oldest = preloadedImages.values().next().value
+    if (oldest) preloadedImages.delete(oldest)
+  }
+  const link = document.createElement('link')
+  link.rel = 'preload'
+  link.as = 'image'
+  link.href = url
+  link.setAttribute('fetchpriority', 'high')
+  const cleanup = () => link.remove()
+  link.addEventListener('load', cleanup, { once: true })
+  link.addEventListener('error', cleanup, { once: true })
+  document.head.appendChild(link)
+}
+
+function findDiscoverLeadCover(data: DiscoverBrowsePayload): string | null {
+  if (data.leadProviderId) {
+    const pools = [
+      data.recent?.items,
+      ...(data.sideInterests ?? []).map((r) => r.items),
+      data.cohort?.items,
+      ...(data.rails ?? []).map((r) => r.items),
+      ...(data.genres ?? []).map((r) => r.items),
+    ]
+    for (const items of pools) {
+      const hit = items?.find((it) => it.providerId === data.leadProviderId)
+      if (hit) return heroCoverUrl(hit)
+    }
+  }
+  return data.leadDetail ? heroCoverUrl(data.leadDetail) : null
 }
 
 async function readJsonOk<T>(res: Response | null): Promise<T | null> {
@@ -220,6 +259,9 @@ function applyHomeBundle(qc: QueryClient, data: HomeBundlePayload, startedAt: nu
   }
   seedIfPresent(qc, ['shortlist-ids'], data.shortlistIds, now, startedAt)
   qc.setQueryData(['home-bundle'], true, { updatedAt: now })
+  const leadCover = (data.reading as { continueReading?: Array<{ coverUrl?: string | null }> } | undefined)
+    ?.continueReading?.[0]?.coverUrl
+  preloadHeroImage(leadCover)
 }
 
 function applyLibraryBundle(qc: QueryClient, data: LibraryBundlePayload, startedAt: number): void {
@@ -256,6 +298,7 @@ function applyDiscoverBrowse(qc: QueryClient, data: DiscoverBrowsePayload, refre
     seedDirect(qc, ['recommendation-detail', data.leadProviderId], data.leadDetail, now, startedAt)
   }
   qc.setQueryData(['discover-browse-bundle', refreshNonce], true, { updatedAt: now })
+  preloadHeroImage(findDiscoverLeadCover(data))
 }
 
 function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayload, startedAt: number): void {
@@ -290,6 +333,7 @@ function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayl
   seedIfPresent(qc, ['series-similar', seriesId], data.similar, now, startedAt)
   seedIfPresent(qc, ['chapters', seriesId, 'summary'], data.chapterSummary, now, startedAt)
   qc.setQueryData(['series-page-bundle', seriesId], true, { updatedAt: now })
+  preloadHeroImage(data.series.coverUrl)
 }
 
 const inflightSeries = new Map<number, Promise<void>>()
@@ -391,7 +435,7 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   }
   if (bootSettled && routeTasks.length > 0) {
     // Wait briefly so a fast local/LAN response lands before first render without stalling on slow networks.
-    await Promise.race([Promise.all(routeTasks), new Promise<void>((r) => setTimeout(r, 80))])
+    await Promise.race([Promise.all(routeTasks), new Promise<void>((r) => setTimeout(r, 150))])
   }
 }
 

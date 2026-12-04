@@ -20,6 +20,7 @@ import { StatusMark } from './StatusMark'
 import { RestoreArchivedButton, useIsArchivedSeries } from './ArchivedRestore'
 import { useLabel } from '../../i18n-context'
 import { cleanSynopsis } from '../../lib/synopsis'
+import { afterPaint } from '../../lib/afterPaint'
 import { MetaList } from '../ui/MetaList'
 
 /** One pick in Start here: the series, the line that says why it is there, and the section it came from. */
@@ -42,25 +43,40 @@ function useTitleFit(title: string | undefined) {
     if (!el) return
     // The button's own height, not the heading's scrollHeight: at a 0.94 line height the glyphs
     // overhang their lines, so a title that fits still reports overflow.
-    let raf = 0
+    let cancel = () => {}
     const fit = () => {
       if (el.dataset.fit === 'small') el.dataset.fit = 'full'
       const lines = el.firstElementChild?.getBoundingClientRect().height ?? 0
       const next = lines > el.clientHeight + 1 ? 'small' : 'full'
       if (el.dataset.fit !== next) el.dataset.fit = next
     }
-    const schedule = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(fit)
+    let mounted = false
+    const schedule = (urgent: boolean) => {
+      cancel()
+      if (urgent) {
+        const raf = requestAnimationFrame(fit)
+        cancel = () => cancelAnimationFrame(raf)
+      } else {
+        cancel = afterPaint(fit)
+      }
     }
-    schedule()
+    schedule(false)
     let live = true
-    void document.fonts?.ready.then(() => live && schedule())
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    void document.fonts?.ready.then(() => live && schedule(false))
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            if (!mounted) {
+              mounted = true
+              return
+            }
+            schedule(true)
+          })
     observer?.observe(el)
     return () => {
       live = false
-      cancelAnimationFrame(raf)
+      cancel()
       observer?.disconnect()
     }
   }, [title])
@@ -142,6 +158,8 @@ export function DiscoverHero({
                     className="series-hero-poster"
                     src={cover}
                     alt=""
+                    fetchPriority="high"
+                    decoding="async"
                     style={thumbHashStyle(item.thumbHash)}
                     onError={fallbackCoverOnError}
                   />

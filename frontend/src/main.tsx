@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppToaster, notifications } from './lib/toast'
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import { unstable_HistoryRouter as HistoryRouter } from 'react-router-dom'
 import '@mantine/core/styles.css'
 // Bundled rather than linked from a font CDN: a self-hosted instance may have no internet, and
@@ -31,6 +31,9 @@ import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
 import { AppMotionConfig } from './components/AppMotionConfig'
 
 syncSkeletonPulses()
+// Replace TanStack Query's default setTimeout(cb, 0) notification scheduler with queueMicrotask
+// to avoid Chrome Windows timer-queue overhead when dozens of queries mount or settle together.
+notifyManager.setScheduler(queueMicrotask)
 
 // A tab that loaded index.html before an upgrade asks for hashed chunk names that no longer exist
 // on its next navigation; the import rejects and the page would go blank. Reload once so the new

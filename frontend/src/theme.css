@@ -18382,26 +18382,13 @@ button.settings-row-head:hover,
 }
 /* Grid / list, shared by every poster grid. */
 .view-mode-toggle {
+  display: inline-flex;
+  align-items: center;
   flex: none;
   padding: 2px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   background: transparent;
-}
-.view-mode-toggle .mantine-SegmentedControl-indicator {
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--brand) 18%, transparent);
-  box-shadow: none;
-}
-.view-mode-toggle .mantine-SegmentedControl-label {
-  padding: 0;
-  color: var(--ink-3);
-}
-.view-mode-toggle .mantine-SegmentedControl-label:hover {
-  color: var(--ink-hi);
-}
-.view-mode-toggle .mantine-SegmentedControl-label[data-active] {
-  color: var(--brand-fg);
 }
 .view-mode-option {
   display: inline-flex;
@@ -18409,6 +18396,70 @@ button.settings-row-head:hover,
   justify-content: center;
   width: 30px;
   height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.view-mode-option:hover {
+  color: var(--ink-hi);
+}
+.view-mode-option[data-active] {
+  color: var(--brand-fg);
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.view-mode-option:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+/* Library / Archived scope switch: matches Mantine SegmentedControl without FloatingIndicator layout reads. */
+.library-scope-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.library-scope-switch[data-phone] {
+  display: flex;
+  width: 100%;
+  margin-bottom: var(--mantine-spacing-md);
+}
+.library-scope-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 2px);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.library-scope-switch[data-phone] .library-scope-option {
+  flex: 1;
+}
+.library-scope-option:hover {
+  color: var(--ink-hi);
+}
+.library-scope-option[data-active] {
+  color: var(--ink-hi);
+  background: var(--surface-2);
+  box-shadow: var(--mantine-shadow-xs);
+}
+.library-scope-option:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
 }
 .library-saved-filters {
   min-height: 1.75rem;
@@ -24171,15 +24222,20 @@ button.shortlist-title:hover {
   }
   /* The moving indicator is a background, so without this the chosen segment looks like the rest.
      :root lifts these over styled toggles such as .view-mode-toggle. */
-  :root .mantine-SegmentedControl-root {
+  :root .mantine-SegmentedControl-root,
+  .view-mode-toggle,
+  .library-scope-switch {
     border: 1px solid CanvasText;
   }
   :root .mantine-SegmentedControl-indicator {
     forced-color-adjust: none;
     background: Highlight;
   }
-  :root .mantine-SegmentedControl-root .mantine-SegmentedControl-label[data-active] {
+  :root .mantine-SegmentedControl-root .mantine-SegmentedControl-label[data-active],
+  .view-mode-option[data-active],
+  .library-scope-option[data-active] {
     forced-color-adjust: none;
+    background: Highlight;
     color: HighlightText;
   }
   .ground-tile[data-active] .ground-tile-screen,

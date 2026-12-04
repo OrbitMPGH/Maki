@@ -5,6 +5,7 @@ import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
 import { onPageScroll } from '../lib/pageScroll'
 import { afterPaint } from '../lib/afterPaint'
+import { onRovingKeyDown } from '../lib/rovingFocus'
 import { shownRating } from '../lib/rating'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { useStableActions } from '../lib/useStableActions'
@@ -1923,20 +1924,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   useEffect(() => {
     const panel = indexRef.current
     const strip = panel?.querySelector<HTMLElement>('.library-index-metrics')
-    if (!panel || !strip) return
-    let cancel = () => {}
-    const apply = () => panel.style.setProperty('--library-strip-h', `${strip.offsetHeight}px`)
-    const schedule = () => {
-      cancel()
-      cancel = afterPaint(apply)
-    }
-    schedule()
-    const observer = new ResizeObserver(schedule)
+    if (!panel || !strip || typeof ResizeObserver === 'undefined') return
+    let last = -1
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry) return
+      const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
+      if (h !== last) {
+        last = h
+        panel.style.setProperty('--library-strip-h', `${h}px`)
+      }
+    })
     observer.observe(strip)
-    return () => {
-      cancel()
-      observer.disconnect()
-    }
+    return () => observer.disconnect()
   }, [showChrome])
 
   // Marks the toolbar while it is pinned, so it can draw the edge the grid scrolls under.
@@ -1995,22 +1995,36 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // Absent while nothing is archived, so the library looks exactly as it did before archiving existed.
   const showScopeSwitch = (archivedScope || archivedCount > 0) && !selectMode
   const scopeSwitch = (phone: boolean) => (
-    <SegmentedControl
+    <div
+      role="radiogroup"
       aria-label={t`Library view`}
-      visibleFrom={phone ? undefined : 'sm'}
-      hiddenFrom={phone ? 'sm' : undefined}
-      fullWidth={phone}
-      mb={phone ? 'md' : undefined}
-      value={scope}
-      onChange={(v) => navigate(v === 'archived' ? '/library/archived' : '/library')}
-      data={[
-        { value: 'library', label: t`Library` },
-        {
-          value: 'archived',
-          label: <Plural value={archivedCount} one="Archived (#)" other="Archived (#)" context="series" />,
-        },
-      ]}
-    />
+      data-phone={phone || undefined}
+      className={`library-scope-switch ${phone ? 'mantine-hidden-from-sm' : 'mantine-visible-from-sm'}`}
+      onKeyDown={onRovingKeyDown}
+    >
+      <button
+        type="button"
+        role="radio"
+        aria-checked={scope === 'library'}
+        tabIndex={scope === 'library' ? 0 : -1}
+        className="library-scope-option"
+        data-active={scope === 'library' || undefined}
+        onClick={() => navigate('/library')}
+      >
+        {t`Library`}
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={scope === 'archived'}
+        tabIndex={scope === 'archived' ? 0 : -1}
+        className="library-scope-option"
+        data-active={scope === 'archived' || undefined}
+        onClick={() => navigate('/library/archived')}
+      >
+        <Plural value={archivedCount} one="Archived (#)" other="Archived (#)" context="series" />
+      </button>
+    </div>
   )
 
   const renderItems = (items: SeriesDto[], innerRef: (el: HTMLDivElement | null) => void, last: boolean) => {
@@ -2610,8 +2624,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Group>
       )}
 
+      {filtersOpen && (
       <LibraryFilterPanel
-        opened={filtersOpen}
+        opened
         onClose={() => setFiltersOpen(false)}
         values={filterValues}
         set={filterSetters}
@@ -2627,11 +2642,15 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           setTagManagerOpen(true)
         }}
       />
+      )}
 
-      <TagManagerModal opened={tagManagerOpen} onClose={() => setTagManagerOpen(false)} />
+      {tagManagerOpen && (
+        <TagManagerModal opened onClose={() => setTagManagerOpen(false)} />
+      )}
 
+      {saveFilterOpen && (
       <Modal
-        opened={saveFilterOpen}
+        opened
         onClose={() => setSaveFilterOpen(false)}
         title={
           <ModalHeading
@@ -2685,8 +2704,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
+      )}
 
-      <Modal opened={renameTarget != null} onClose={() => setRenameTarget(null)} title={<ModalHeading title={t`Rename saved filter`} />}>
+      {renameTarget != null && (
+      <Modal opened onClose={() => setRenameTarget(null)} title={<ModalHeading title={t`Rename saved filter`} />}>
         <Stack
           component="form"
           gap="md"
@@ -2723,9 +2744,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
+      )}
 
+      {tagModalOpen && (
       <Modal
-        opened={tagModalOpen}
+        opened
         onClose={() => setTagModalOpen(false)}
         title={
           <ModalHeading
@@ -2787,9 +2810,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
+      )}
 
+      {autoMatchModalOpen && (
       <Modal
-        opened={autoMatchModalOpen}
+        opened
         onClose={() => setAutoMatchModalOpen(false)}
         title={
           <ModalHeading
@@ -2828,9 +2853,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {renameModalOpen && (
       <Modal
-        opened={renameModalOpen}
+        opened
         onClose={() => setRenameModalOpen(false)}
         title={
           <ModalHeading
@@ -2862,9 +2889,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {readStateModalOpen && (
       <Modal
-        opened={readStateModalOpen}
+        opened
         onClose={() => setReadStateModalOpen(false)}
         title={
           <ModalHeading
@@ -2893,9 +2922,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {settingModal != null && (
       <Modal
-        opened={settingModal != null}
+        opened
         onClose={() => setSettingModal(null)}
         title={
           settingModal ? (
@@ -2945,9 +2976,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {deleteModalOpen && (
       <RemoveSeriesDialog
-        opened={deleteModalOpen}
+        opened
         onClose={() => setDeleteModalOpen(false)}
         title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
         deleteFiles={deleteFiles}
@@ -2961,9 +2994,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       >
         <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
       </RemoveSeriesDialog>
+      )}
 
+      {archiveModalOpen && (
       <ArchiveSeriesDialog
-        opened={archiveModalOpen}
+        opened
         onClose={() => {
           setArchiveModalOpen(false)
           setArchiveBinRefused([])
@@ -2976,9 +3011,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         onConfirm={() => archiveSelected()}
         onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
       />
+      )}
 
+      {restoreAsk != null && (
       <RestoreSeriesDialog
-        opened={restoreAsk != null}
+        opened
         onClose={() => setRestoreAsk(null)}
         seriesId={restoreAsk?.series?.id ?? null}
         removedCount={restoreAsk?.removed ?? 0}
@@ -2990,9 +3027,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           else runRestoreBulk(redownload)
         }}
       />
+      )}
 
+      {removeFilesAsk != null && (
       <RemoveArchivedFilesDialog
-        opened={removeFilesAsk != null}
+        opened
         onClose={() => setRemoveFilesAsk(null)}
         title={
           removeFilesAsk?.series
@@ -3011,9 +3050,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             : undefined
         }
       />
+      )}
 
+      {deleteOne != null && (
       <RemoveSeriesDialog
-        opened={deleteOne != null}
+        opened
         onClose={() => setDeleteOne(null)}
         title={<Trans>Remove series?</Trans>}
         deleteFiles={deleteOneFiles}
@@ -3024,9 +3065,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       >
         <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
       </RemoveSeriesDialog>
+      )}
 
+      {monitorModalOpen && (
       <Modal
-        opened={monitorModalOpen}
+        opened
         onClose={() => setMonitorModalOpen(false)}
         title={
           <ModalHeading
@@ -3071,9 +3114,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {profileModalOpen && (
       <Modal
-        opened={profileModalOpen}
+        opened
         onClose={() => setProfileModalOpen(false)}
         title={
           <ModalHeading
@@ -3139,9 +3184,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {readingStatusModalOpen && (
       <Modal
-        opened={readingStatusModalOpen}
+        opened
         onClose={() => setReadingStatusModalOpen(false)}
         title={
           <ModalHeading
@@ -3194,9 +3241,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {notifyModalOpen && (
       <Modal
-        opened={notifyModalOpen}
+        opened
         onClose={() => setNotifyModalOpen(false)}
         title={
           <ModalHeading
@@ -3251,9 +3300,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {moveModalOpen && (
       <Modal
-        opened={moveModalOpen}
+        opened
         onClose={() => setMoveModalOpen(false)}
         title={
           <ModalHeading
@@ -3310,6 +3361,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
+      )}
 
       {isLoading && (
         <PosterSkeletons
@@ -3379,12 +3431,14 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </LibraryTableFrame>
       )}
       {visible.length > 0 && shownView !== 'table' && itemsBody}
+      {columnsOpen && (
       <LibraryColumnsModal
-        opened={columnsOpen}
+        opened
         onClose={() => setColumnsOpen(false)}
         columns={tableColumns}
         onChange={changeColumns}
       />
+      )}
     </SurfaceFrame>
   )
 }

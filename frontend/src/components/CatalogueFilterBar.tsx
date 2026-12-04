@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { afterPaint } from '../lib/afterPaint'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ActionIcon, Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useElementSize } from '@mantine/hooks'
@@ -127,7 +128,7 @@ export function CatalogueFilterBar({
   useEffect(() => {
     const row = rowRef.current
     if (!row || openId !== null) return
-    const raf = requestAnimationFrame(() => {
+    return afterPaint(() => {
       row.querySelectorAll<HTMLElement>('[data-slot]').forEach((el) => {
         widths.current[el.dataset.slot!] = el.offsetWidth
       })
@@ -145,7 +146,6 @@ export function CatalogueFilterBar({
       }
       setShown((prev) => (prev === fit ? prev : fit))
     })
-    return () => cancelAnimationFrame(raf)
   }, [leadingKey, trailingKey, openId, rowWidth])
   // Stable, or React re-attaches it every render and Mantine's observer reports a fresh size each time.
   const rowCallbackRef = useCallback(

@@ -28,10 +28,9 @@ import {
   Table,
   Tabs,
   Text,
-  
-  Tooltip,
   VisuallyHidden,
 } from '@mantine/core'
+import { HoverTooltip } from '../components/series/HoverTooltip'
 import {
   IconArrowLeft,
   IconBook,
@@ -2063,9 +2062,9 @@ function SeriesDetailBody() {
         </button>
     )
     return chapterFilterTips[o.value] ? (
-        <Tooltip key={o.value} label={chapterFilterTips[o.value]} withArrow multiline maw={260}>
+        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} withArrow multiline maw={260}>
           {chip}
-        </Tooltip>
+        </HoverTooltip>
     ) : chip
   })
 
@@ -2584,7 +2583,7 @@ function SeriesDetailBody() {
                         <Button.Group>
                         {/* data-disabled rather than disabled: a disabled button gets no hover, so the
                             tooltip saying why an archived series cannot download would never show. */}
-                        <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                         <Button
                             variant="default"
                             size="md"
@@ -2605,9 +2604,9 @@ function SeriesDetailBody() {
                               <Trans>Download all wanted</Trans>
                           )}
                         </Button>
-                        </Tooltip>
+                        </HoverTooltip>
                         {archived ? (
-                        <Tooltip label={archivedReason} withArrow events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} withArrow events={TOOLTIP_EVENTS}>
                           <Button
                               variant="default"
                               size="md"
@@ -2619,7 +2618,7 @@ function SeriesDetailBody() {
                           >
                             <IconChevronDown size={16} />
                           </Button>
-                        </Tooltip>
+                        </HoverTooltip>
                         ) : (
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
@@ -2648,7 +2647,7 @@ function SeriesDetailBody() {
                         )}
                         </Button.Group>
                       )}
-                      <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                       <Button
                           variant="default"
                           size="md"
@@ -2662,10 +2661,10 @@ function SeriesDetailBody() {
                       >
                         <Trans>Search releases</Trans>
                       </Button>
-                      </Tooltip>
+                      </HoverTooltip>
                     </>
                 ) : (
-                    <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                    <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                     <Button
                         variant="default"
                         size="md"
@@ -2683,7 +2682,7 @@ function SeriesDetailBody() {
                     >
                       <Trans>Request chapters</Trans>
                     </Button>
-                    </Tooltip>
+                    </HoverTooltip>
                 )}
                 <SeriesActionsMenu
                     monitorMode={series.monitorNewItems}
@@ -3167,7 +3166,7 @@ function SeriesDetailBody() {
                       {/* The inner div is inert rather than every control inside getting a disabled
                           prop: the section is shared, and the outer one stays hoverable so the reason
                           can show. */}
-                      <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                         <div style={archived ? { cursor: 'not-allowed' } : undefined}>
                           <div inert={archived} style={archived ? { opacity: 0.55 } : undefined}>
                             <SourceMappingsSection
@@ -3179,7 +3178,7 @@ function SeriesDetailBody() {
                             />
                           </div>
                         </div>
-                      </Tooltip>
+                      </HoverTooltip>
                       <Divider my="md" color="var(--hairline)" />
                     </>
                   )}
@@ -3326,8 +3325,9 @@ function SeriesDetailBody() {
           </Stack>
         </Tabs.Panel>
 
+        {downloadAllConfirmOpen && (
         <Modal
-            opened={downloadAllConfirmOpen}
+            opened
             onClose={() => setDownloadAllConfirmOpen(false)}
             title={
               <ModalHeading
@@ -3363,9 +3363,11 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
+        )}
 
+        {nextCountOpen && (
         <Modal
-            opened={nextCountOpen}
+            opened
             onClose={() => setNextCountOpen(false)}
             title={<ModalHeading title={t`Download next chapters`} />}
         >
@@ -3397,30 +3399,37 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
+        )}
 
+        {releaseModalOpen && (
         <ReleaseSearchModal
             seriesId={seriesId}
             titles={releaseSearchTitles}
-            opened={releaseModalOpen}
+            opened
             onClose={() => setReleaseModalOpen(false)}
         />
+        )}
 
+        {renameModalOpen && (
         <RenameSeriesModal
             seriesId={seriesId}
-            opened={renameModalOpen}
+            opened
             onClose={() => setRenameModalOpen(false)}
         />
+        )}
 
+        {metadataHistoryOpen && (
         <MetadataHistoryModal
             seriesId={seriesId}
-            opened={metadataHistoryOpen}
+            opened
             onClose={() => setMetadataHistoryOpen(false)}
         />
+        )}
 
-        {canEditMetadata && (
+        {canEditMetadata && editMetadataOpen && (
             <EditMetadataModal
                 series={series}
-                opened={editMetadataOpen}
+                opened
                 onClose={() => setEditMetadataOpen(false)}
             />
         )}
@@ -3447,8 +3456,9 @@ function SeriesDetailBody() {
             />
         )}
 
+        {moveModalOpen && (
         <Modal
-            opened={moveModalOpen}
+            opened
             onClose={() => setMoveModalOpen(false)}
             title={
               <ModalHeading
@@ -3512,6 +3522,7 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
+        )}
 
 
         <Tabs.Panel value="chapters">
@@ -3589,7 +3600,7 @@ function SeriesDetailBody() {
                             {chapterFilterChips}
                           </div>
                       )}
-                      <Tooltip
+                      <HoverTooltip
                           label={
                             chapterSortedByRelease
                                 ? chapterSortDescending ? t`Newest release first` : t`Oldest release first`
@@ -3613,7 +3624,7 @@ function SeriesDetailBody() {
                                   ? <IconSortDescendingNumbers size={16} />
                                   : <IconSortAscendingNumbers size={16} />}
                         </ActionIcon>
-                      </Tooltip>
+                      </HoverTooltip>
                       <ChapterViewMenu
                           sortKey={chapterSortedByRelease ? 'released' : 'number'}
                           onSortKey={chooseChapterSortKey}
@@ -3714,9 +3725,9 @@ function SeriesDetailBody() {
                               </Button>
                             )
                             return a.key === 'download' ? (
-                                <Tooltip key={a.key} label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                                <HoverTooltip key={a.key} label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                                   {button}
-                                </Tooltip>
+                                </HoverTooltip>
                             ) : (
                                 button
                             )
@@ -4221,8 +4232,9 @@ function SeriesDetailBody() {
         </div>
 
         {/* This action lives in the hero, so its dialog must not be deactivated with any tab panel. */}
+        {archiveModalOpen && (
         <ArchiveSeriesDialog
-          opened={archiveModalOpen}
+          opened
           onClose={() => {
             setArchiveModalOpen(false)
             setBinRefused(null)
@@ -4246,9 +4258,11 @@ function SeriesDetailBody() {
               : undefined
           }
         />
+        )}
 
+        {removeFilesModalOpen && (
         <RemoveArchivedFilesDialog
-          opened={removeFilesModalOpen}
+          opened
           onClose={() => {
             setRemoveFilesModalOpen(false)
             setBinRefused(null)
@@ -4258,18 +4272,22 @@ function SeriesDetailBody() {
           onConfirm={() => removeArchivedSeriesFiles()}
           onConfirmPermanent={binRefused === 'archiveFiles' ? () => removeArchivedSeriesFiles(true) : undefined}
         />
+        )}
 
+        {restoreModalOpen && (
         <RestoreSeriesDialog
-          opened={restoreModalOpen}
+          opened
           onClose={() => setRestoreModalOpen(false)}
           seriesId={series.id}
           canDownload={canDownload}
           loading={restoreSeries.isPending}
           onRestore={restoreArchived}
         />
+        )}
 
+        {deleteSeriesModalOpen && (
         <RemoveSeriesDialog
-          opened={deleteSeriesModalOpen}
+          opened
           onClose={() => {
             setDeleteSeriesModalOpen(false)
             setBinRefused(null)
@@ -4283,11 +4301,12 @@ function SeriesDetailBody() {
         >
           <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
         </RemoveSeriesDialog>
+        )}
 
-        {hasGroupSource && (
+        {hasGroupSource && groupsOpen && (
           <SeriesScanlationGroupsModal
             seriesId={seriesId}
-            opened={groupsOpen}
+            opened
             onClose={() => setGroupsOpen(false)}
             onSaved={() => {
               notify.ok(staticT`Saved. Refreshing chapters to pick up the change.`)
@@ -4296,17 +4315,18 @@ function SeriesDetailBody() {
           />
         )}
 
-        {conversionHistory && (
+        {conversionHistory && undoConversionOpen && (
           <UndoConversionModal
-            opened={undoConversionOpen}
+            opened
             onClose={() => setUndoConversionOpen(false)}
             seriesId={seriesId}
             history={conversionHistory}
           />
         )}
 
+        {requestModalOpen && (
         <Modal
-            opened={requestModalOpen}
+            opened
             onClose={() => setRequestModalOpen(false)}
             title={<ModalHeading title={t`Request chapters of ${seriesTitle}`} />}
         >
@@ -4339,6 +4359,7 @@ function SeriesDetailBody() {
               }
           />
         </Modal>
+        )}
 
         {/* Keyed on the chapter so each open starts a fresh comparison rather than reusing the
             previous chapter's panels. */}
@@ -4365,11 +4386,13 @@ function SeriesDetailBody() {
             />
         )}
 
+        {upgradeNowModalOpen && (
         <UpgradeNowResultModal
-            opened={upgradeNowModalOpen}
+            opened
             result={upgradeNowResult}
             onClose={() => setUpgradeNowModalOpen(false)}
         />
+        )}
       </Tabs>
       {luckyPill}
     </SurfaceFrame>

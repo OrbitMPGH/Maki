@@ -1,3 +1,5 @@
+import { afterPaint } from './afterPaint'
+
 // Sideways strips (tab rows, the stats range, saved filters) clip on a phone with no hint that more
 // sits off screen. This marks each strip's overflowing edges so theme.css can fade them, and on
 // first sight scrolls the active item into view so a deep tab is never hidden past the edge.
@@ -106,12 +108,11 @@ if (typeof document !== 'undefined') {
     },
     { capture: true, passive: true },
   )
-  let queued = false
+  let cancelAdopt: (() => void) | null = null
   new MutationObserver(() => {
-    if (queued) return
-    queued = true
-    requestAnimationFrame(() => {
-      queued = false
+    if (cancelAdopt) return
+    cancelAdopt = afterPaint(() => {
+      cancelAdopt = null
       adopt()
     })
   }).observe(document.documentElement, { childList: true, subtree: true })
