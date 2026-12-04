@@ -94,7 +94,7 @@ public static class ArchivePageConverter
                 async Task WriteAsync(Pending item)
                 {
                     var entry = item.Entry;
-                    if (item.Bytes is not { } bytes)
+                    if (item.IsDirectory)
                     {
                         target.CreateEntry(entry.FullName).LastWriteTime = entry.LastWriteTime;
                         return;
@@ -102,12 +102,13 @@ public static class ArchivePageConverter
 
                     if (settings.SplitHeight is not null && IsComicInfo(entry))
                     {
-                        comicInfo = (entry, bytes);
+                        comicInfo = (entry, item.Bytes!);
                         return;
                     }
 
                     var name = entry.FullName;
                     var level = CompressionLevel.Optimal;
+                    byte[] bytes;
                     if (item.Page is { } encoding)
                     {
                         var result = await encoding;
@@ -118,13 +119,13 @@ public static class ArchivePageConverter
                         }
 
                         var page = result[0];
+                        bytes = page.Bytes;
                         sourceFormats.Add(page.SourceFormat);
                         if (page.Converted)
                         {
                             converted++;
                             name = name[..^Path.GetExtension(name).Length] + page.Extension;
                             renamed[entry.FullName] = [name];
-                            bytes = page.Bytes;
                             resultFormats.Add(page.Extension.TrimStart('.'));
                         }
                         else
@@ -135,6 +136,10 @@ public static class ArchivePageConverter
                         }
 
                         level = CompressionLevel.NoCompression;
+                    }
+                    else
+                    {
+                        bytes = item.Bytes!;
                     }
 
                     var written = target.CreateEntry(name, level);
@@ -173,7 +178,7 @@ public static class ArchivePageConverter
                     ct.ThrowIfCancellationRequested();
                     if (entry.FullName.EndsWith('/'))
                     {
-                        pending.Enqueue(new Pending(entry, null, null));
+                        pending.Enqueue(new Pending(entry, null, null, IsDirectory: true));
                         continue;
                     }
 
@@ -189,7 +194,9 @@ public static class ArchivePageConverter
                             encodes.Token);
                     }
 
-                    pending.Enqueue(new Pending(entry, bytes, page));
+                    // Converted pages carry their own output bytes (or original bytes when kept), so
+                    // Pending only keeps raw source bytes for non-page entries.
+                    pending.Enqueue(new Pending(entry, page is null ? bytes : null, page, IsDirectory: false));
                     while (pending.Count(p => p.Page is not null) > ImageWorkGate.ConversionLimit)
                     {
                         await WriteAsync(pending.Peek());
@@ -262,8 +269,8 @@ public static class ArchivePageConverter
         }
     }
 
-    /// <summary>An entry read and waiting to be written; <see cref="Bytes"/> is null for a directory.</summary>
-    private sealed record Pending(ZipArchiveEntry Entry, byte[]? Bytes, Task<IReadOnlyList<PageConversion.Page>>? Page);
+    /// <summary>An entry read and waiting to be written; <see cref="Bytes"/> is set only for non-page file entries.</summary>
+    private sealed record Pending(ZipArchiveEntry Entry, byte[]? Bytes, Task<IReadOnlyList<PageConversion.Page>>? Page, bool IsDirectory);
 
     private static bool IsComicInfo(ZipArchiveEntry entry) =>
         string.Equals(entry.FullName, "ComicInfo.xml", StringComparison.OrdinalIgnoreCase);
