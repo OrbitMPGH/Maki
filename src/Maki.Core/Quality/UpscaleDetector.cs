@@ -104,9 +104,13 @@ public static class UpscaleDetector
     /// decodes more pages at once than the reader's budget allows; the FFT runs after it is released.
     /// Never call it from inside gated work: the gate is not reentrant.
     /// </summary>
-    public static async Task<double?> AnalyseAsync(byte[] page, CancellationToken ct = default)
+    public static Task<double?> AnalyseAsync(byte[] page, CancellationToken ct = default) =>
+        AnalyseAsync(page.AsMemory(), ct);
+
+    /// <inheritdoc cref="AnalyseAsync(byte[], CancellationToken)"/>
+    internal static async Task<double?> AnalyseAsync(ReadOnlyMemory<byte> page, CancellationToken ct = default)
     {
-        if (ImageCodec.TryShape(page) is not { } shape ||
+        if (ImageCodec.TryShape(page.Span) is not { } shape ||
             (long)shape.Width * shape.Height > MaxPixels ||
             Math.Min(shape.Width, shape.Height) < MinTileSize)
         {
@@ -122,7 +126,7 @@ public static class UpscaleDetector
             {
                 try
                 {
-                    using var loaded = ImageCodec.Load(page, failOn: Enums.FailOn.None);
+                    using var loaded = ImageCodec.Load(page.Span, failOn: Enums.FailOn.None);
                     (tile, size) = BusiestTile(loaded, floats);
                 }
                 catch (VipsException)

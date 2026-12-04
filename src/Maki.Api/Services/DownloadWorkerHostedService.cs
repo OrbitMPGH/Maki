@@ -3,6 +3,7 @@ using Maki.Api.Hubs;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Io;
+using Maki.Core.Quality;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -130,6 +131,7 @@ public class DownloadWorkerHostedService(
             await RefreshDiskHoldsAsync(ct);
             if (_idleRelease.Due(queue.HandedOut, queue.Busy, queue.UtcNow))
             {
+                UpscaleDetector.ResetPools();
                 NativeHeap.CollectAndTrim();
             }
 

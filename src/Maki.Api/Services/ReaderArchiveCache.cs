@@ -200,7 +200,14 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
 
         if (_cache.TryRemove(chapterFileId, out var entry))
         {
-            _handles.Invalidate(entry.Path);
+            if (ComicFile.IsPdf(entry.Path))
+            {
+                PdfReader.Evict(entry.Path);
+            }
+            else
+            {
+                _handles.Invalidate(entry.Path);
+            }
         }
     }
 
