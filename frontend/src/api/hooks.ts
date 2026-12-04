@@ -1581,7 +1581,7 @@ export function useHiddenContent() {
 const HIDDEN_SHAPED = new Set([
   'discover-rails', 'discover-genres', 'discover-recent-activity', 'discover-side-interests',
   'discover-cohort', 'discover-feed', 'discover-search', 'discover-count', 'creator',
-  'recommendations', 'custom-rail-items', 'custom-rail-count',
+  'recommendations', 'custom-rail-items', 'custom-rail-count', 'rabbit-hole',
 ])
 
 export function useSaveHiddenContent() {

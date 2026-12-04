@@ -894,6 +894,14 @@ msgstr "{active, plural, one {Activity, # download in progress} other {Activity,
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
+msgstr "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
+
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "{addedWithin, plural, one {# day} other {# days}}"
 msgstr "{addedWithin, plural, one {# day} other {# days}}"
@@ -1280,6 +1288,10 @@ msgstr "{count, plural, one {# rule, {active} on} other {# rules, {active} on}}"
 msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, one {# saved} other {# saved}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# seen} other {# seen}}"
+msgstr "{count, plural, one {# seen} other {# seen}}"
+
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, one {# selected} other {# selected}}"
@@ -1291,6 +1303,10 @@ msgstr "{count, plural, one {# series is failing to refresh from its source} oth
 #: src/components/CatalogueRules.tsx
 msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, one {# series matches} other {# series match}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
+msgstr "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
 
 #: src/pages/discover/taste/TasteHabits.tsx
 msgid "{count, plural, one {# series stopped between {from} and {to}} other {# series stopped between {from} and {to}}}"
@@ -1592,6 +1608,10 @@ msgstr "{expiringSoon, plural, one {# goes within {SOON_DAYS} days} other {# go 
 #: src/pages/discover/FeedbackLab.tsx
 msgid "{exposed} read or watched elsewhere"
 msgstr "{exposed} read or watched elsewhere"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
+msgstr "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
 
 #: src/components/SourceMappingsSection.tsx
 msgid "{failedCount, plural, one {# could not be deleted} other {# could not be deleted}}"
@@ -5195,6 +5215,10 @@ msgstr "Also ask at the end of each volume"
 msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "Also blocked everywhere: {inheritedBlocked}"
 
+#: src/components/discover/hopLens.ts
+msgid "Also by {author}"
+msgstr "Also by {author}"
+
 #: src/components/SourceMappingsSection.tsx
 msgid "Also delete detached files from disk"
 msgstr "Also delete detached files from disk"
@@ -5206,6 +5230,10 @@ msgstr "Also delete files on disk"
 #: src/components/settings/TorrentLifecycleFields.tsx
 msgid "Also delete the downloaded files"
 msgstr "Also delete the downloaded files"
+
+#: src/components/discover/hopLens.ts
+msgid "Also finished"
+msgstr "Also finished"
 
 #: src/components/pageconversion/recommendation.ts
 msgid "Also in apps like Mihon"
@@ -5242,6 +5270,10 @@ msgstr "Also remove the files"
 #: src/components/series/ArchiveSeriesDialog.tsx
 msgid "Also remove the files to free {size}"
 msgstr "Also remove the files to free {size}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Also seen"
+msgstr "Also seen"
 
 #: src/components/series/UndoConversionModal.tsx
 msgid "Also set this series to Never"
@@ -5975,6 +6007,7 @@ msgstr "AVIF"
 msgid "Avoided"
 msgstr "Avoided"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
@@ -6004,6 +6037,14 @@ msgstr "back in the running"
 #: src/pages/reader/useReaderBack.ts
 msgid "Back to {0}"
 msgstr "Back to {0}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {previousTitle}"
+msgstr "Back to {previousTitle}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {title} in your library"
+msgstr "Back to {title} in your library"
 
 #: src/pages/CreatorPage.tsx
 msgid "Back to Discover"
@@ -8734,6 +8775,14 @@ msgstr "Declined releases"
 msgid "Deeper"
 msgstr "Deeper"
 
+#: src/components/discover/hopLens.ts
+msgid "Deeper cut"
+msgstr "Deeper cut"
+
+#: src/components/discover/hopLens.ts
+msgid "Deeper cuts"
+msgstr "Deeper cuts"
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -10223,6 +10272,10 @@ msgstr "Everything else"
 msgid "Everything is passing"
 msgstr "Everything is passing"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Everything on this trail is already on your shortlist."
+msgstr "Everything on this trail is already on your shortlist."
+
 #: src/components/SetupWizard.tsx
 msgid "Everything saves as you go."
 msgstr "Everything saves as you go."
@@ -11330,6 +11383,10 @@ msgstr "Go ahead anyway"
 #: src/components/settings/FolderBrowserModal.tsx
 msgid "Go back"
 msgstr "Go back"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Go to {title}"
+msgstr "Go to {title}"
 
 #: src/pages/DiscoverPage.tsx
 msgid "Go to library"
@@ -13417,6 +13474,10 @@ msgstr "Life energy that fighters build up and control to grow stronger."
 msgid "Light"
 msgstr "Light"
 
+#: src/components/discover/hopLens.ts
+msgid "Like {from}, less known"
+msgstr "Like {from}, less known"
+
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
 #: src/pages/discover/taste/TasteSignalsTop.tsx
@@ -14654,6 +14715,7 @@ msgstr "Missing chapters allowed per volume"
 msgid "Missing posters"
 msgstr "Missing posters"
 
+#: src/components/discover/WhereNext.tsx
 #: src/components/series/FileQualityBadge.tsx
 msgid "Mixed"
 msgstr "Mixed"
@@ -14738,6 +14800,10 @@ msgstr "More actions for {chapterLbl}"
 msgid "More actions for {title}"
 msgstr "More actions for {title}"
 
+#: src/components/discover/hopLens.ts
+msgid "More by {author}"
+msgstr "More by {author}"
+
 #: src/pages/SeriesDetailPage.tsx
 msgid "More download options"
 msgstr "More download options"
@@ -14757,6 +14823,10 @@ msgstr "More for {label}"
 #: src/pages/discover/taste/TasteThemes.tsx
 msgid "More from these"
 msgstr "More from these"
+
+#: src/components/discover/DiscoverDetailModal.tsx
+msgid "More like {origin}"
+msgstr "More like {origin}"
 
 #: src/pages/discover/taste/TasteThemes.tsx
 msgid "More like it"
@@ -19083,6 +19153,10 @@ msgstr "readable font, dyslexia, legible, atkinson hyperlegible, typeface, font"
 msgid "Reader"
 msgstr "Reader"
 
+#: src/components/discover/hopLens.ts
+msgid "Reader pick"
+msgstr "Reader pick"
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
 msgid "Reader profiles"
@@ -19099,6 +19173,10 @@ msgstr "Reader thumbnails"
 #: src/pages/MetadataGatePage.tsx
 msgid "Reader, OPDS, Komga and KOReader"
 msgstr "Reader, OPDS, Komga and KOReader"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers also finished"
+msgstr "Readers also finished"
 
 #: src/components/settings/CreditGroupsModal.tsx
 msgid "Readers get it"
@@ -19120,6 +19198,18 @@ msgstr "Readers like you also recommended this"
 #: src/pages/DiscoverPage.tsx
 msgid "Readers like you finished this"
 msgstr "Readers like you finished this"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} also finished this"
+msgstr "Readers of {from} also finished this"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} recommend this"
+msgstr "Readers of {from} recommend this"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers recommend"
+msgstr "Readers recommend"
 
 #: src/components/ui/DiscoverRail.tsx
 msgid "Readers who finished {finished} also finished these"
@@ -19770,6 +19860,7 @@ msgstr "Remove {seriesTitle} from this device"
 msgid "Remove {text}"
 msgstr "Remove {text}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Remove {title} from your shortlist"
@@ -21020,6 +21111,14 @@ msgstr "Same as black-and-white"
 msgid "same author"
 msgstr "same author"
 
+#: src/components/discover/hopLens.ts
+msgid "Same author"
+msgstr "Same author"
+
+#: src/components/discover/hopLens.ts
+msgid "Same author as {from}"
+msgstr "Same author as {from}"
+
 #: src/pages/HealthPage.tsx
 msgid "Same bytes as before"
 msgstr "Same bytes as before"
@@ -21027,6 +21126,14 @@ msgstr "Same bytes as before"
 #: src/api/upgrades.ts
 msgid "Same copy as the file on disk"
 msgstr "Same copy as the file on disk"
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel"
+msgstr "Same feel"
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel as {from}"
+msgstr "Same feel as {from}"
 
 #: src/pages/HealthPage.tsx
 msgid "Same page count and nearly the same size"
@@ -22462,9 +22569,14 @@ msgstr "Shortcut: Alt+Shift+D"
 msgid "Shortlist"
 msgstr "Shortlist"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 msgid "Shortlist {title}"
 msgstr "Shortlist {title}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Shortlist trail ({count})"
+msgstr "Shortlist trail ({count})"
 
 #: src/components/discover/ShortlistButton.tsx
 msgid "Shortlisted"
@@ -23367,6 +23479,7 @@ msgstr "Start here"
 msgid "Start now"
 msgstr "Start now"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
 msgid "Start over"
 msgstr "Start over"
@@ -23521,6 +23634,14 @@ msgstr "Stop"
 msgid "Stop {jobLabel}"
 msgstr "Stop {jobLabel}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stop} of {total}"
+msgstr "Stop {stop} of {total}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stopNumber}: {title}"
+msgstr "Stop {stopNumber}: {title}"
+
 #: src/pages/reader/ReaderToolbar.tsx
 msgid "Stop auto-scroll"
 msgstr "Stop auto-scroll"
@@ -23647,6 +23768,10 @@ msgstr "Supernatural"
 #: src/lib/glossary/terms.ts
 msgid "Supernatural creatures and spirits from Japanese folklore."
 msgstr "Supernatural creatures and spirits from Japanese folklore."
+
+#: src/components/discover/WhereNext.tsx
+msgid "Surprise hop"
+msgstr "Surprise hop"
 
 #: src/pages/settings/registry.ts
 msgid "Suwayomi"
@@ -25162,6 +25287,10 @@ msgstr "This takes a minute or two and only happens once per snapshot."
 msgid "this title only"
 msgstr "this title only"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "This trail"
+msgstr "This trail"
+
 #: src/pages/ActivityPage.tsx
 msgid "This upgrade was already reverted"
 msgstr "This upgrade was already reverted"
@@ -25590,6 +25719,10 @@ msgstr "Traditional Japanese theatre with stylised acting, bold makeup and lavis
 msgid "Tragedy"
 msgstr "Tragedy"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Trail"
+msgstr "Trail"
+
 #. Glossary: what the manga term "Xiuxian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "Training body and spirit to become an immortal."
@@ -25853,6 +25986,7 @@ msgstr "underline links, links, underline"
 msgid "Underscore (_)"
 msgstr "Underscore (_)"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/discover/shortlistActions.tsx
 #: src/components/DiscoverPresets.tsx
@@ -27126,6 +27260,12 @@ msgstr "Where do you read?"
 msgid "Where it appears"
 msgstr "Where it appears"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/WhereNext.tsx
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Where next"
+msgstr "Where next"
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Where should pages be upscaled?"
 msgstr "Where should pages be upscaled?"
@@ -27133,6 +27273,10 @@ msgstr "Where should pages be upscaled?"
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Where the files on disk came from, which can outlive the link"
 msgstr "Where the files on disk came from, which can outlive the link"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Where the picks come from"
+msgstr "Where the picks come from"
 
 #: src/components/series/EditMetadataModal.tsx
 msgid "Where the series sits in a list sorted by title"

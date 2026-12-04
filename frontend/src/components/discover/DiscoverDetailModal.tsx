@@ -14,7 +14,9 @@ import {
   Tooltip,
 } from '@mantine/core'
 import {
+  IconArrowDown,
   IconClock,
+  IconIntersect,
   IconFileText,
   IconStarFilled,
   IconTrendingDown,
@@ -26,6 +28,7 @@ import {
   useCatalogueReviews,
   useReadingBehaviour,
   useRecommendationDetail,
+  useSeriesIdLookup,
   type RecommendationItem,
 } from '../../api/hooks'
 import type { RootFolder } from '../../api/types'
@@ -50,7 +53,20 @@ import { ScoreFigure, scoreWord } from './ScoreFigure'
 import { RecommendationFeedbackMenu } from './RecommendationFeedbackMenu'
 import { PreviewChapterButton } from './PreviewChapterButton'
 import { ShortlistButton, ShortlistNote } from './ShortlistButton'
-import { useIsShortlisted, type ShortlistSource } from '../../api/shortlist'
+import { WHERE_NEXT_SOURCE, useIsShortlisted, type ShortlistSource } from '../../api/shortlist'
+import { useRabbitHole, type HopLens } from '../../api/rabbitHole'
+import { WhereNext, type LensChoice } from './WhereNext'
+import { hopReason } from './hopLens'
+import { TrailBar, TrailBarBack, TrailBarStops, type TrailActions } from './RabbitHoleTrail'
+import {
+  firstStop,
+  goTo,
+  hop,
+  startOver,
+  startTrail,
+  visitedIds,
+  type Trail,
+} from './hopTrail'
 import { SeriesPreviewReader } from './SeriesPreviewReader'
 import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
@@ -70,13 +86,14 @@ import { useModalHistory } from '../../lib/useModalHistory'
 const BAR_HEIGHT = 64
 
 export function DiscoverDetailModal({
-  item,
-  inLibrarySeriesId,
+  item: openedItem,
+  inLibrarySeriesId: openedInLibrary,
   rootFolders,
   onClose,
   feedbackContext,
   onReroll,
-  savedFrom,
+  savedFrom: openedFrom,
+  trailOrigin,
 }: {
   /** The card that was clicked; null closes the modal. Used for an instant header while detail loads. */
   item: RecommendationItem | null
@@ -90,9 +107,95 @@ export function DiscoverDetailModal({
   onReroll?: () => void
   /** Where the card was opened from, kept with the title when it is shortlisted. Saves as "other" without it. */
   savedFrom?: ShortlistSource
+  /**
+   * The reader's own series the card was opened from (the series page's "More like this"). It is
+   * the trail's first stop, ringed as theirs, and going back to it closes the modal.
+   */
+  trailOrigin?: RecommendationItem | null
 }) {
+  // The trail of hops from "Where next". It starts again whenever the parent opens another series
+  // (a new card, or the dice), and the series shown is always the trail's current stop.
+  const startKey = openedItem ? `${openedItem.providerId}|${trailOrigin?.providerId ?? ''}` : null
+  const [trailKey, setTrailKey] = useState(startKey)
+  const [trailState, setTrail] = useState<Trail | null>(() =>
+    openedItem ? startTrail(openedItem, trailOrigin, openedFrom) : null,
+  )
+  const [lens, setLens] = useState<LensChoice>('mixed')
+  // Which control's trail panel is open: the band's count or the collapsed bar's stop count.
+  const [panel, setPanel] = useState<'band' | 'bar' | null>(null)
+  // "Where next" is asked for once the reader nears it or jumps to it, not on every open.
+  const [whereNextWanted, setWhereNextWanted] = useState(false)
+  if (trailKey !== startKey) {
+    setTrailKey(startKey)
+    setTrail(openedItem ? startTrail(openedItem, trailOrigin, openedFrom) : null)
+    setLens('mixed')
+    setPanel(null)
+    setWhereNextWanted(false)
+  }
+  const trail =
+    trailKey === startKey ? trailState : openedItem ? startTrail(openedItem, trailOrigin, openedFrom) : null
+  const first = trail ? firstStop(trail) : 0
+  const stop = trail?.stops[trail.at] ?? null
+  const item = openedItem ? (stop?.item ?? openedItem) : null
+  const onOpenedStop = !trail || trail.at === first
+  const seriesIdFor = useSeriesIdLookup()
+  const inLibrarySeriesId = onOpenedStop ? openedInLibrary : item ? seriesIdFor(item) : null
+  const savedFrom = onOpenedStop ? openedFrom : WHERE_NEXT_SOURCE
+  const trailing = trail != null && trail.stops.length > 1
+  const hopped = trail != null && (trail.stops.length > first + 1 || trail.seen.length > 0)
+
+  const trailRef = useRef(trail)
+  trailRef.current = trail
+  const actions: TrailActions = {
+    goTo: (index) => setTrail((t) => (t ? goTo(t, index) : t)),
+    hopTo: (next) => setTrail((t) => (t ? hop(t, next) : t)),
+    startOver: () => setTrail((t) => (t ? startOver(t) : t)),
+    closeToOrigin: onClose,
+  }
+  const back = () => {
+    const current = trailRef.current
+    if (!current || current.at === 0) return
+    if (current.stops[current.at - 1]?.origin) onClose()
+    else actions.goTo(current.at - 1)
+  }
+  const onHop = (picked: RecommendationItem, from: HopLens) => {
+    // The picks on screen while the next stop loads are the previous stop's.
+    if (rabbit.isPlaceholderData) return
+    const answered = rabbit.data
+    setPanel(null)
+    setTrail((t) => {
+      if (!t) return t
+      // The stop whose lanes the pick came from, named by its own title.
+      const source = t.stops[t.at]
+      const sourceTitle =
+        source.item.title || (detail?.providerId === source.item.providerId ? detail.title : '') || null
+      return hop(t, {
+        item: picked,
+        lens: from,
+        from: sourceTitle,
+        author: from === 'author' ? (answered?.author ?? null) : null,
+      })
+    })
+  }
+
   const shortlisted = useIsShortlisted(item?.providerId ?? '')
-  useModalHistory(item !== null, onClose)
+  useModalHistory(openedItem !== null, onClose, {
+    canStepBack: trail != null && trail.at > first,
+    stepBack: () => {
+      const current = trailRef.current
+      if (!current || current.at <= firstStop(current)) return false
+      actions.goTo(current.at - 1)
+      return current.at - 1 > firstStop(current)
+    },
+  })
+  const rabbit = useRabbitHole(item?.providerId ?? null, trail ? visitedIds(trail) : [], whereNextWanted)
+  const whereNextRef = useRef<HTMLElement>(null)
+  // Known to have nothing for this stop, so the jump to it goes.
+  const whereNextEmpty = rabbit.isSuccess && !rabbit.isPlaceholderData && rabbit.data.lanes.length === 0
+  const jumpToWhereNext = () => {
+    setWhereNextWanted(true)
+    whereNextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const { data: detail, isLoading, isError, refetch } = useRecommendationDetail(item?.providerId ?? null, true)
   // Started here so the external review sites are asked while the detail is still loading.
   useCatalogueReviews(item?.providerId ?? null)
@@ -106,6 +209,22 @@ export function DiscoverDetailModal({
   // The band scrolls away with the body, and once the add card has gone under the top edge a slim
   // bar slides in with the title and the add button, so the one thing to do stays in reach.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  // Observed only until "Where next" first comes within a screen of view, in whichever ancestor
+  // scrolls (the card on desktop, the whole modal on a phone).
+  useEffect(() => {
+    const section = whereNextRef.current
+    if (whereNextWanted || !scroller || !section) return
+    let root: HTMLElement | null = section.parentElement
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setWhereNextWanted(true)
+      },
+      { root, rootMargin: '600px' },
+    )
+    observer.observe(section)
+    return () => observer.disconnect()
+  }, [whereNextWanted, scroller, item?.providerId])
   const [actionCard, setActionCard] = useState<HTMLDivElement | null>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   const [barShown, setBarShown] = useState(false)
@@ -198,6 +317,24 @@ export function DiscoverDetailModal({
   }
 
   const title = detail?.title ?? item?.title ?? ''
+  // A modal opened from a link starts from a bare id, so the trail's first stop learns its title and
+  // cover once the detail is in.
+  const detailId = detail?.providerId
+  useEffect(() => {
+    if (!detail || !detailId) return
+    setTrail((t) => {
+      if (!t) return t
+      const index = t.stops.findIndex((s) => s.item.providerId === detailId && (!s.item.title || !s.item.coverUrl))
+      if (index < 0) return t
+      const stops = [...t.stops]
+      const was = stops[index].item
+      stops[index] = {
+        ...stops[index],
+        item: { ...was, title: was.title || detail.title, coverUrl: was.coverUrl ?? detail.coverUrl },
+      }
+      return { ...t, stops }
+    })
+  }, [detail, detailId])
   // The card's 334x500 thumbnail stands in until the detail row's full-size art arrives: it is
   // already in the browser's image cache, so the modal opens with a cover rather than a hole.
   const cover = detail?.coverUrl ?? item?.thumbUrlHiDpi ?? item?.coverUrl ?? null
@@ -222,7 +359,12 @@ export function DiscoverDetailModal({
   const catchUpMinutes = pace != null && chapters ? Math.max(1, Math.round((pace * chapters) / 60)) : null
   const paceMinutes = pace != null ? Math.max(1, Math.round(pace / 60)) : 0
   const catchUpHours = catchUpMinutes != null ? Math.round(catchUpMinutes / 60) : 0
-  const reason = item ? engineReason(item) : null
+  // Opened from the reader's own series: the rail it came from is "More like this", said of that series.
+  const origin = trail?.stops[0]?.origin ? trail.stops[0].item.title : null
+  const reason = stop?.lens
+    ? hopReason(stop)
+    : ((item ? engineReason(item) : null) ??
+      (origin && trail?.at === 1 ? { Glyph: IconIntersect, text: t`More like ${origin}` } : null))
   // The wire value picks the label and an unknown one falls through as itself, which is what
   // `useLabel` does with a plain string.
   const genreLabel = (g: string) => renderLabel(GENRE_LABELS[g] ?? g)
@@ -258,10 +400,13 @@ export function DiscoverDetailModal({
     <Modal
       opened={item !== null}
       onClose={onClose}
+      // Once the reader has hopped, a stray click beside the card must not throw the trail away.
+      closeOnClickOutside={!hopped}
       // The preview reader portals out of the card, so while it is up the card must neither take
       // Escape for itself nor pull focus back from the reader's controls.
       // A deeper page of the add card takes Escape to step back a page.
-      closeOnEscape={!previewing && !cardDeep}
+      // So does an open trail panel, which closes on its own Escape.
+      closeOnEscape={!previewing && !cardDeep && panel == null}
       trapFocus={!previewing}
       // A width, not a Mantine size step: the two-column body wants ~1180px, and the calc keeps it
       // off the edges of a laptop screen rather than relying on the modal's own max-width.
@@ -305,7 +450,7 @@ export function DiscoverDetailModal({
             aria-label={t`Close`}
             onClick={onClose}
           />
-          {onReroll && (
+          {onReroll && !hopped && (
             <Tooltip label={t`Roll again`} withArrow zIndex={1001}>
               <ActionIcon
                 className="discover-modal-reroll"
@@ -323,6 +468,7 @@ export function DiscoverDetailModal({
           {/* Sticky at zero height, so it costs the band no room and only shows once scrolled. */}
           <div className="discover-bar-anchor">
             <div className="discover-bar" data-shown={barShown || undefined} inert={!barShown}>
+              {trail && trailing && <TrailBarBack trail={trail} onBack={back} />}
               {cover && <img className="discover-bar-poster" src={cover} alt="" />}
               <div className="discover-bar-identity">
                 <div className="discover-bar-title">{title}</div>
@@ -347,6 +493,15 @@ export function DiscoverDetailModal({
                 </Text>
               </div>
               <div className="discover-bar-actions">
+                {trail && trailing && (
+                  <TrailBarStops
+                    trail={trail}
+                    actions={actions}
+                    seriesIdFor={seriesIdFor}
+                    open={panel === 'bar'}
+                    setOpen={(opened) => setPanel(opened ? 'bar' : null)}
+                  />
+                )}
                 {inLibrarySeriesId == null && (
                   <ShortlistButton compact providerId={item.providerId} title={title} source={savedFrom} />
                 )}
@@ -358,10 +513,20 @@ export function DiscoverDetailModal({
             </div>
           </div>
 
-          <Box className="series-hero" data-compact>
+          <Box className="series-hero" data-compact data-trail={trailing || undefined}>
             <div className="discover-hero-art-clip" aria-hidden>
               <HeroBackdrop coverUrl={cover} />
             </div>
+            {trail && trailing && (
+              <TrailBar
+                trail={trail}
+                actions={actions}
+                onBack={back}
+                panelOpen={panel === 'band'}
+                onPanel={(opened) => setPanel(opened ? 'band' : null)}
+                seriesIdFor={seriesIdFor}
+              />
+            )}
 
             <div className="series-hero-body">
               {/* Identity against the one thing there is to do with it, the way the series page
@@ -534,6 +699,17 @@ export function DiscoverDetailModal({
                           />
                         )}
                         <RecommendationFeedbackMenu providerId={item.providerId} compact />
+                        {!whereNextEmpty && (
+                          <Button
+                            className="where-next-jump"
+                            size="compact-sm"
+                            variant="subtle"
+                            leftSection={<IconArrowDown size={14} />}
+                            onClick={jumpToWhereNext}
+                          >
+                            <Trans>Where next</Trans>
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -660,6 +836,18 @@ export function DiscoverDetailModal({
                 </div>
               )}
             </div>
+            <WhereNext
+              ref={whereNextRef}
+              data={rabbit.data}
+              loading={rabbit.isFetching}
+              stale={rabbit.isPlaceholderData}
+              pending={!whereNextWanted}
+              stopId={item.providerId}
+              lens={lens}
+              onLens={setLens}
+              onHop={onHop}
+              seriesIdFor={seriesIdFor}
+            />
           </div>
           </div>
           {previewing && (

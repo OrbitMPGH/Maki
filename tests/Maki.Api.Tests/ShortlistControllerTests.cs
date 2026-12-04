@@ -130,17 +130,19 @@ public sealed class ShortlistControllerTests : IDisposable
     [Fact]
     public async Task A_repeat_save_keeps_the_first_provenance_and_snapshot_and_only_changes_a_sent_note()
     {
-        var first = Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren,
+        var first = Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren,
             new ShortlistSaveRequest("rail:trending", null, "  later  "), default));
+        Assert.True(first.Created);
         Assert.Equal("Frieren", first.Title);
         Assert.Equal("later", first.Note);
         Assert.Equal(SeriesStatus.Ongoing, first.SavedStatus);
         Assert.Equal(120, first.SavedTotalChapters);
 
         UpdateDump($"UPDATE series SET status = 'completed', total_chapters = '140' WHERE id = {Frieren}");
-        var again = Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren,
+        var again = Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren,
             new ShortlistSaveRequest("search", "x"), default));
-        var noted = Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren,
+        Assert.False(again.Created);
+        var noted = Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren,
             new ShortlistSaveRequest("search", null, "new note"), default));
 
         Assert.Equal("later", again.Note);
@@ -264,7 +266,7 @@ public sealed class ShortlistControllerTests : IDisposable
         Assert.IsType<NotFoundResult>(await Controller(_reader).UpdateNote(Frieren, new ShortlistNoteRequest("mine"), default));
         Assert.IsType<NotFoundResult>(await Controller(_reader).Acknowledge(Frieren, default));
 
-        var saved = Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren, new ShortlistSaveRequest("search"), default));
+        var saved = Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren, new ShortlistSaveRequest("search"), default));
         Assert.Null(saved.Note);
         Assert.Equal("theirs", Assert.Single(Rows(_other)).Note);
     }
@@ -492,7 +494,7 @@ public sealed class ShortlistControllerTests : IDisposable
             e.SavedTotalChapters = 10;
         });
 
-        var saved = Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren, new("search", null, "put"), default));
+        var saved = Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren, new("search", null, "put"), default));
         Assert.Equal(MergedIntoFrieren, saved.MangaBakaId);
         Assert.Equal("put", Assert.Single(Rows(_reader)).Note);
 
@@ -528,7 +530,7 @@ public sealed class ShortlistControllerTests : IDisposable
     [Fact]
     public async Task A_status_change_is_reported_chapter_growth_is_a_count_and_got_it_resets_both()
     {
-        Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren, new("search"), default));
+        Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren, new("search"), default));
         UpdateDump($"UPDATE series SET total_chapters = '134' WHERE id = {Frieren}");
 
         var grown = Assert.Single(await ListOf(Controller(_reader)));
@@ -549,7 +551,7 @@ public sealed class ShortlistControllerTests : IDisposable
     [Fact]
     public async Task The_list_serializes_to_the_contract_the_client_reads()
     {
-        Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren, new("rail:trending", null, "n"), default));
+        Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren, new("rail:trending", null, "n"), default));
         UpdateDump($"UPDATE series SET status = 'completed', total_chapters = '130' WHERE id = {Frieren}");
         _db.SeedSeries("Frieren", configure: s => s.MangaBakaId = Frieren);
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
@@ -606,7 +608,7 @@ public sealed class ShortlistControllerTests : IDisposable
         }
 
         var before = await StateAsync();
-        Ok<ShortlistEntryDto>(await Controller(_reader).Save(Frieren, new("search", null, "n"), default));
+        Ok<ShortlistSavedDto>(await Controller(_reader).Save(Frieren, new("search", null, "n"), default));
         Ok<ShortlistEntryDto>(await Controller(_reader).Acknowledge(Frieren, default));
 
         Assert.Equal(before, await StateAsync());
