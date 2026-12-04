@@ -960,12 +960,15 @@ public class OnnxPageUpscalerTests : IDisposable
     public async Task Prepare_async_loads_tuned_heavy_onnx_session_without_reloading_on_timed_run()
     {
         _settings.Set(SettingKeys.UpscalingThreads, "10");
+        var effectiveThreads = Math.Clamp(10, 1, Math.Max(Environment.ProcessorCount, 1));
+        var expectedIntraOp = OnnxPageUpscaler.TuneOnnxCpuChoice(
+            EngineChoice.OnnxRuntime, _catalog.Get(UpscaleModelId.RealEsrganAv3), effectiveThreads).IntraOpThreads;
         using var upscaler = NewUpscaler("identity-4x.onnx", UpscaleModelId.RealEsrganAv3);
 
         var prepared = await upscaler.PrepareAsync(UpscaleModelId.RealEsrganAv3, 320, 420, CancellationToken.None);
         var loadedBefore = Assert.IsType<OnnxTileModel>(upscaler.LoadedModelOf(UpscaleModelId.RealEsrganAv3, UpscaleEngineKind.OnnxCpu));
-        Assert.Equal(5, prepared.IntraOpThreads);
-        Assert.Equal(5, loadedBefore.IntraOpThreads);
+        Assert.Equal(expectedIntraOp, prepared.IntraOpThreads);
+        Assert.Equal(expectedIntraOp, loadedBefore.IntraOpThreads);
 
         var result = await upscaler.UpscaleAsync(Pattern(320, 420).EncodePng(), UpscaleModelId.RealEsrganAv3, CancellationToken.None);
         var loadedAfter = upscaler.LoadedModelOf(UpscaleModelId.RealEsrganAv3, UpscaleEngineKind.OnnxCpu);
