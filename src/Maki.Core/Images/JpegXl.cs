@@ -657,6 +657,72 @@ public static unsafe class JpegXl
         }
     }
 
+    /// <summary>
+    /// Decodes a JPEG XL image into a native buffer allocated with <see cref="Marshal.AllocHGlobal(nint)"/>,
+    /// avoiding a large managed array copy. Caller owns and must free the returned pointer.
+    /// </summary>
+    internal static (IntPtr Pixels, long ByteLength, int Width, int Height, int Bands) DecodeNative(byte[] data, long maxPixels)
+    {
+        EnsureAvailable();
+        var decoder = JxlDecoderCreate(IntPtr.Zero);
+        if (decoder == IntPtr.Zero) throw new JpegXlException("JxlDecoderCreate");
+        var input = GCHandle.Alloc(data, GCHandleType.Pinned);
+        var pixels = IntPtr.Zero;
+        try
+        {
+            CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
+            CheckDec(JxlDecoderSetInput(decoder, input.AddrOfPinnedObject(), (nuint)data.Length), "JxlDecoderSetInput");
+            JxlDecoderCloseInput(decoder);
+
+            long byteLength = 0;
+            int width = 0, height = 0, bands = 0;
+            var format = default(PixelFormat);
+            while (true)
+            {
+                var status = JxlDecoderProcessInput(decoder);
+                switch (status)
+                {
+                    case DecBasicInfo:
+                        var info = new int[BasicInfoInts];
+                        CheckDec(JxlDecoderGetBasicInfo(decoder, info), "JxlDecoderGetBasicInfo");
+                        width = info[InfoXSize];
+                        height = info[InfoYSize];
+                        bands = info[InfoColorChannels] == 1 ? 1 : 3;
+                        if (width <= 0 || height <= 0 || (long)width * height > maxPixels)
+                        {
+                            throw new JpegXlException($"{width}x{height} is over the size limit");
+                        }
+
+                        format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
+                        break;
+                    case DecNeedImageOutBuffer:
+                        if (pixels != IntPtr.Zero) throw new JpegXlException("more than one frame");
+                        CheckDec(JxlDecoderImageOutBufferSize(decoder, ref format, out var size), "JxlDecoderImageOutBufferSize");
+                        if ((long)size != (long)width * height * bands) throw new JpegXlException("unexpected output size");
+                        byteLength = (long)size;
+                        pixels = Marshal.AllocHGlobal((nint)byteLength);
+                        CheckDec(JxlDecoderSetImageOutBuffer(decoder, ref format, pixels, size), "JxlDecoderSetImageOutBuffer");
+                        break;
+                    case DecFullImage:
+                        break;
+                    case DecSuccess:
+                        if (pixels == IntPtr.Zero) throw new JpegXlException("no image");
+                        var result = pixels;
+                        pixels = IntPtr.Zero;
+                        return (result, byteLength, width, height, bands);
+                    default:
+                        throw new JpegXlException($"JxlDecoderProcessInput returned {status}");
+                }
+            }
+        }
+        finally
+        {
+            if (pixels != IntPtr.Zero) Marshal.FreeHGlobal(pixels);
+            input.Free();
+            JxlDecoderDestroy(decoder);
+        }
+    }
+
     /// <summary>A bare JPEG XL codestream or the ISO container that wraps one.</summary>
     public static bool HasSignature(ReadOnlySpan<byte> bytes) =>
         bytes.StartsWith(CodestreamSignature) || bytes.StartsWith(ContainerSignature);

@@ -841,18 +841,9 @@ public class DiscoverService(
     internal static IReadOnlyList<long> OrderRows(
         VectorIndex index, FilterPlan plan, string sort, int offset, int limit, int? today = null)
     {
-        if (plan.Impossible)
+        if (plan.Impossible || limit <= 0)
         {
             return [];
-        }
-
-        var rows = new List<int>(Math.Min(index.Count, 8192));
-        for (var row = 0; row < index.Count; row++)
-        {
-            if (index.Matches(row, plan))
-            {
-                rows.Add(row);
-            }
         }
 
         // Unknown is stored as -1, which a plain ascending compare would rank as the most popular
@@ -898,7 +889,76 @@ public class DiscoverService(
             },
         };
 
-        rows.Sort(order);
+        // Tie-break by ascending row so bounded pages and deep-page fallbacks agree across the cutoff.
+        Comparison<int> totalOrder = (a, b) =>
+        {
+            var cmp = order(a, b);
+            return cmp != 0 ? cmp : a.CompareTo(b);
+        };
+
+        // Keep only the top offset+limit rows in a bounded heap for normal pages so concurrent
+        // browse requests avoid allocating catalogue-sized LOH lists and sorting every survivor.
+        const int BoundedSelectionLimit = 4096;
+        var needed = (long)offset + limit;
+        if (needed <= BoundedSelectionLimit)
+        {
+            var cap = (int)Math.Min(needed, index.Count);
+            if (cap == 0)
+            {
+                return [];
+            }
+
+            // Reversed comparer so the root of the PriorityQueue is the worst kept row.
+            var worstFirst = Comparer<int>.Create((a, b) => totalOrder(b, a));
+            var heap = new PriorityQueue<int, int>(cap, worstFirst);
+            for (var row = 0; row < index.Count; row++)
+            {
+                if (!index.Matches(row, plan))
+                {
+                    continue;
+                }
+
+                if (heap.Count < cap)
+                {
+                    heap.Enqueue(row, row);
+                }
+                else if (heap.TryPeek(out var worst, out _) && worstFirst.Compare(row, worst) > 0)
+                {
+                    heap.DequeueEnqueue(row, row);
+                }
+            }
+
+            if (heap.Count <= offset)
+            {
+                return [];
+            }
+
+            var top = new int[heap.Count];
+            for (var i = top.Length - 1; i >= 0; i--)
+            {
+                top[i] = heap.Dequeue();
+            }
+
+            var take = Math.Min(limit, top.Length - offset);
+            var ids = new List<long>(take);
+            for (var i = offset; i < offset + take; i++)
+            {
+                ids.Add(index.IdAt(top[i]));
+            }
+
+            return ids;
+        }
+
+        var rows = new List<int>(Math.Min(index.Count, 8192));
+        for (var row = 0; row < index.Count; row++)
+        {
+            if (index.Matches(row, plan))
+            {
+                rows.Add(row);
+            }
+        }
+
+        rows.Sort(totalOrder);
         return rows.Skip(offset).Take(limit).Select(index.IdAt).ToList();
     }
 

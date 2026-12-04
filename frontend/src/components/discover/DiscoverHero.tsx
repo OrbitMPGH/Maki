@@ -9,6 +9,7 @@ import { useRecommendationDetail, type RecommendationItem } from '../../api/hook
 import type { ShortlistSource } from '../../api/shortlist'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { fallbackCoverOnError, heroCoverUrl, recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
 import { HeroChips } from '../series/HeroChips'
 import { ScoreInline } from '../ui/ScoreInline'
 import { TagChip } from '../ui/TagChip'
@@ -137,7 +138,13 @@ export function DiscoverHero({
                   onClick={open}
                   aria-label={t`View ${title}`}
                 >
-                  <img className="series-hero-poster" src={cover} alt="" onError={fallbackCoverOnError} />
+                  <img
+                    className="series-hero-poster"
+                    src={cover}
+                    alt=""
+                    style={thumbHashStyle(item.thumbHash)}
+                    onError={fallbackCoverOnError}
+                  />
                 </button>
               )}
 

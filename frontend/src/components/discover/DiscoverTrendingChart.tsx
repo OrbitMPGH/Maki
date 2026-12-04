@@ -10,6 +10,7 @@ import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
 import { fallbackCoverOnError, heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
 import { StatusMark } from './StatusMark'
 
 /** The most ranks on the page, on the widest chart: number one plus five columns of three. CSS hides
@@ -46,7 +47,18 @@ export function DiscoverTrendingChart({
           <VisuallyHidden>{t`Number 1`}</VisuallyHidden>
         </span>
         <button type="button" className="discover-chart-poster" onClick={() => onOpen(first, source)} aria-label={t`View ${first.title}`}>
-          {cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} /> : <span className="discover-chart-blank" />}
+          {cover ? (
+            <img
+              src={cover}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              style={thumbHashStyle(first.thumbHash)}
+              onError={fallbackCoverOnError}
+            />
+          ) : (
+            <span className="discover-chart-blank" />
+          )}
         </button>
         <div className="discover-chart-first-copy">
           <button type="button" className="discover-chart-first-title" onClick={() => onOpen(first, source)}>

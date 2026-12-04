@@ -1,0 +1,629 @@
+using System.Buffers.Binary;
+using NetVips;
+using VipsImage = NetVips.Image;
+
+namespace Maki.Core.Images;
+
+/// <summary>Tile layout for a standard ISO/IEC 23008-12 AVIF grid item.</summary>
+internal readonly record struct AvifGridPlan(int Cols, int Rows, int TileWidth, int TileHeight)
+{
+    public long TilePixels => (long)TileWidth * TileHeight;
+}
+
+/// <summary>
+/// Encodes large or tall pages as a standard AVIF <c>grid</c> derived image item (ISO/IEC 23008-12 / MIAF).
+/// libvips's <c>heifsave</c> encodes a whole frame at once, so libaom allocates up to ~50 bytes per pixel
+/// across the full page (over 500 MB on a 14 MP webtoon strip). Tiling into uniform AV1 grid items keeps
+/// libaom's working set bounded to one tile while streaming rows top-to-bottom through a single libvips region.
+/// </summary>
+internal static class AvifGrid
+{
+    internal const int MaxSingleFrameEdge = 4096;
+    internal const long MaxSingleFramePixels = 5_000_000;
+    internal const int MaxTileEdge = 2560;
+    internal const long MaxTilePixels = 2_500_000;
+    private const int MinTileEdge = 64;
+    private const int MaxGridAxis = 256;
+    private const int MaxTileCount = ushort.MaxValue - 1;
+    private const int LoaderOverheadBytesPerPixel = 5;
+    private const int GridOverheadMegabytes = 20;
+
+    /// <summary>
+    /// Computes the uniform grid tile layout for an image of <paramref name="width"/> by
+    /// <paramref name="height"/>, or null when a single AV1 frame should be used.
+    /// MIAF 7.3.11.4.2 requires even output dimensions for 4:2:0 grids, so odd dimensions stay single-frame.
+    /// </summary>
+    internal static AvifGridPlan? Plan(int width, int height)
+    {
+        if (width < MinTileEdge || height < MinTileEdge || (width & 1) != 0 || (height & 1) != 0)
+        {
+            return null;
+        }
+
+        if (width <= MaxSingleFrameEdge && height <= MaxSingleFrameEdge && (long)width * height <= MaxSingleFramePixels)
+        {
+            return null;
+        }
+
+        var cols = (width + MaxTileEdge - 1) / MaxTileEdge;
+        var rows = (height + MaxTileEdge - 1) / MaxTileEdge;
+        while ((double)width / cols * ((double)height / rows) > MaxTilePixels)
+        {
+            if ((double)width / cols >= (double)height / rows && cols < MaxGridAxis)
+            {
+                cols++;
+            }
+            else if (rows < MaxGridAxis)
+            {
+                rows++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        // Align multi-tile axes to 16 px (matches JPEG 4:2:0 MCUs and PNG strips); single-axis dims are already even.
+        var tileW = cols == 1 ? width : Math.Max(MinTileEdge, AlignUp((width + cols - 1) / cols, 16));
+        var tileH = rows == 1 ? height : Math.Max(MinTileEdge, AlignUp((height + rows - 1) / rows, 16));
+
+        // Ensure no trailing tile lies completely outside the output canvas (MIAF 7.3.11.4.2).
+        while (cols > 1 && (long)(cols - 1) * tileW >= width) cols--;
+        while (rows > 1 && (long)(rows - 1) * tileH >= height) rows--;
+
+        if (cols > MaxGridAxis || rows > MaxGridAxis || (cols == 1 && rows == 1) || (long)cols * rows > MaxTileCount)
+        {
+            return null;
+        }
+
+        return new AvifGridPlan(cols, rows, tileW, tileH);
+    }
+
+    /// <summary>
+    /// Peak memory estimate in megabytes for encoding an image of this shape as AVIF.
+    /// Covers libaom's tile working set, any multi-column row band, and worst-case full-frame loader
+    /// buffers (progressive JPEG, interlaced PNG, or EXIF-rotated random access).
+    /// </summary>
+    internal static long EstimatedPeakMegabytes(int width, int height, int bands, int bytesPerPixel, int overheadMegabytes)
+    {
+        var hasAlpha = bands is 2 or 4;
+        if (hasAlpha || Plan(width, height) is not { } plan)
+        {
+            return (long)width * height * bytesPerPixel / (1 << 20) + overheadMegabytes;
+        }
+
+        var tileBytes = plan.TilePixels * bytesPerPixel;
+        var bandBytes = plan.Cols > 1 ? (long)width * plan.TileHeight * Math.Max(bands, 1) : 0;
+        var loaderBytes = (long)width * height * LoaderOverheadBytesPerPixel;
+        return (tileBytes + bandBytes + loaderBytes) / (1 << 20) + Math.Max(overheadMegabytes, GridOverheadMegabytes);
+    }
+
+    /// <summary>
+    /// Largest height (up to <paramref name="maxPieceHeight"/>) of an untiled single-frame AVIF piece for
+    /// <paramref name="width"/>, so split-page weighting covers the heaviest legal piece even when a taller
+    /// piece would cross into grid tiling.
+    /// </summary>
+    internal static int MaxUntiledHeight(int width, int maxPieceHeight)
+    {
+        if (width <= 0 || maxPieceHeight <= 0) return 0;
+        var byPixels = (int)Math.Min(maxPieceHeight, MaxSingleFramePixels / width);
+        return Math.Min(byPixels, MaxSingleFrameEdge);
+    }
+
+    /// <summary>
+    /// Attempts to encode <paramref name="image"/> as a tiled AVIF <c>grid</c>, returning null when the
+    /// image should be encoded as a single frame (below threshold, odd dimensions, alpha channel, or
+    /// mismatched codec configuration across tiles).
+    /// </summary>
+    internal static byte[]? TryEncode(VipsImage image, int quality, int effort)
+    {
+        if (image.HasAlpha() || Plan(image.Width, image.Height) is not { } plan)
+        {
+            return null;
+        }
+
+        var tiles = new ParsedTile[plan.Rows * plan.Cols];
+        for (var r = 0; r < plan.Rows; r++)
+        {
+            var y = r * plan.TileHeight;
+            var cropH = Math.Min(plan.TileHeight, image.Height - y);
+            // Materialize one row band in native memory (freed immediately on Dispose, zero LOH) so each
+            // tile's HeifsaveBuffer never pulls from the sequential loader out of order.
+            using var bandCrop = image.Crop(0, y, image.Width, cropH);
+            using var rowImage = bandCrop.CopyMemory();
+
+            for (var c = 0; c < plan.Cols; c++)
+            {
+                var x = c * plan.TileWidth;
+                var cropW = Math.Min(plan.TileWidth, image.Width - x);
+                using var cropped = plan.Cols > 1 ? rowImage.Crop(x, 0, cropW, cropH) : null;
+                var slice = cropped ?? rowImage;
+                using var padded = cropW < plan.TileWidth || cropH < plan.TileHeight
+                    ? slice.Embed(0, 0, plan.TileWidth, plan.TileHeight, extend: Enums.Extend.Copy)
+                    : null;
+                var tileImage = padded ?? slice;
+
+                var keep = r == 0 && c == 0 ? Enums.ForeignKeep.Icc : Enums.ForeignKeep.None;
+                var avif = tileImage.HeifsaveBuffer(q: quality, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
+                    effort: effort, keep: keep);
+                var parsed = ParseSingleAvif(avif);
+
+                if (r > 0 || c > 0)
+                {
+                    if (!TileConfigMatches(tiles[0], parsed))
+                    {
+                        return null;
+                    }
+                }
+
+                tiles[r * plan.Cols + c] = parsed;
+            }
+        }
+
+        return MuxGrid(image.Width, image.Height, plan, tiles);
+    }
+
+    private static bool TileConfigMatches(ParsedTile first, ParsedTile other)
+    {
+        if (!first.Av1C.AsSpan().SequenceEqual(other.Av1C) || !first.Pixi.AsSpan().SequenceEqual(other.Pixi))
+        {
+            return false;
+        }
+
+        // Compare any nclx colr properties across tiles (ICC profiles are only requested on tile 0).
+        var firstNclx = first.NclxColr;
+        var otherNclx = other.NclxColr;
+        if (firstNclx is null && otherNclx is null) return true;
+        return firstNclx is not null && otherNclx is not null && firstNclx.AsSpan().SequenceEqual(otherNclx);
+    }
+
+    private static int AlignUp(int value, int alignment) => (value + alignment - 1) / alignment * alignment;
+
+    private readonly record struct ParsedTile(byte[] Av1C, byte[] Pixi, List<byte[]> Colr, byte[]? NclxColr, byte[] Payload);
+
+    private static ParsedTile ParseSingleAvif(byte[] data)
+    {
+        byte[]? av1C = null;
+        byte[]? pixi = null;
+        var colr = new List<byte[]>(2);
+        byte[]? nclxColr = null;
+        (int Start, int End)? mdatSpan = null;
+        var hasIloc = false;
+        (int Offset, int Length)? ilocRange = null;
+
+        var pos = 0;
+        while (pos + 8 <= data.Length)
+        {
+            var (boxEnd, headerLen) = ReadBoxHeader(data, pos, data.Length);
+            var type = data.AsSpan(pos + 4, 4);
+            if (type.SequenceEqual("mdat"u8))
+            {
+                if (mdatSpan is not null)
+                {
+                    throw new InvalidDataException("Encoded AVIF tile contained multiple mdat boxes.");
+                }
+
+                mdatSpan = (pos + headerLen, boxEnd);
+            }
+            else if (type.SequenceEqual("meta"u8))
+            {
+                if (pos + headerLen + 4 > boxEnd)
+                {
+                    throw new InvalidDataException("Truncated meta box in encoded AVIF tile.");
+                }
+
+                ParseMeta(data, pos + headerLen + 4, boxEnd, ref av1C, ref pixi, colr, ref nclxColr, ref hasIloc, ref ilocRange);
+            }
+
+            pos = boxEnd;
+        }
+
+        if (av1C is null || pixi is null || mdatSpan is not { } mdat || !hasIloc || ilocRange is not { } range)
+        {
+            throw new InvalidDataException("Encoded AVIF tile did not contain the expected ISOBMFF boxes.");
+        }
+
+        var rangeEnd = (long)range.Offset + range.Length;
+        if (range.Offset < mdat.Start || range.Length <= 0 || rangeEnd > mdat.End)
+        {
+            throw new InvalidDataException("Encoded AVIF tile iloc extent fell outside mdat bounds.");
+        }
+
+        var payload = data[range.Offset..(int)rangeEnd];
+        return new ParsedTile(av1C, pixi, colr, nclxColr, payload);
+    }
+
+    private static void ParseMeta(byte[] data, int start, int end, ref byte[]? av1C, ref byte[]? pixi,
+        List<byte[]> colr, ref byte[]? nclxColr, ref bool hasIloc, ref (int Offset, int Length)? ilocRange)
+    {
+        var pos = start;
+        while (pos + 8 <= end)
+        {
+            var (boxEnd, headerLen) = ReadBoxHeader(data, pos, end);
+            var type = data.AsSpan(pos + 4, 4);
+            if (type.SequenceEqual("iprp"u8) || type.SequenceEqual("ipco"u8))
+            {
+                ParseMeta(data, pos + headerLen, boxEnd, ref av1C, ref pixi, colr, ref nclxColr, ref hasIloc, ref ilocRange);
+            }
+            else if (type.SequenceEqual("av1C"u8))
+            {
+                av1C = data[pos..boxEnd];
+            }
+            else if (type.SequenceEqual("pixi"u8))
+            {
+                pixi = data[pos..boxEnd];
+            }
+            else if (type.SequenceEqual("colr"u8))
+            {
+                var box = data[pos..boxEnd];
+                colr.Add(box);
+                if (box.Length >= 12 && box.AsSpan(8, 4).SequenceEqual("nclx"u8))
+                {
+                    nclxColr = box;
+                }
+            }
+            else if (type.SequenceEqual("iloc"u8))
+            {
+                hasIloc = true;
+                ilocRange = ParseSingleItemIloc(data, pos + headerLen, boxEnd);
+            }
+
+            pos = boxEnd;
+        }
+    }
+
+    private static (int Offset, int Length)? ParseSingleItemIloc(byte[] data, int start, int end)
+    {
+        if (start + 6 > end) return null;
+        var version = data[start];
+        if (version > 2) return null;
+        var p = start + 4; // skip version + flags
+        var offsetSize = data[p] >> 4;
+        var lengthSize = data[p] & 0x0F;
+        var baseOffsetSize = data[p + 1] >> 4;
+        var indexSize = version is 1 or 2 ? data[p + 1] & 0x0F : 0;
+        p += 2;
+
+        uint itemCount;
+        if (version < 2)
+        {
+            if (p + 2 > end) return null;
+            itemCount = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(p, 2));
+            p += 2;
+        }
+        else
+        {
+            if (p + 4 > end) return null;
+            itemCount = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(p, 4));
+            p += 4;
+        }
+
+        if (itemCount != 1) return null;
+        var itemIdBytes = version < 2 ? 2 : 4;
+        if (p + itemIdBytes > end) return null;
+        p += itemIdBytes;
+
+        if (version is 1 or 2)
+        {
+            if (p + 2 > end) return null;
+            var constructionMethod = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(p, 2)) & 0x0F;
+            if (constructionMethod != 0) return null;
+            p += 2;
+        }
+
+        if (p + 2 > end) return null;
+        var dataRefIndex = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(p, 2));
+        if (dataRefIndex != 0) return null;
+        p += 2;
+
+        if (!TryReadSizedUInt(data, ref p, end, baseOffsetSize, out var baseOffset)) return null;
+        if (p + 2 > end) return null;
+        var extentCount = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(p, 2));
+        p += 2;
+        if (extentCount != 1) return null;
+
+        if (indexSize > 0 && !TryReadSizedUInt(data, ref p, end, indexSize, out _)) return null;
+        if (!TryReadSizedUInt(data, ref p, end, offsetSize, out var extentOffset)) return null;
+        if (!TryReadSizedUInt(data, ref p, end, lengthSize, out var extentLength)) return null;
+
+        if (extentOffset > ulong.MaxValue - baseOffset) return null;
+        var totalOffset = baseOffset + extentOffset;
+        if (totalOffset > int.MaxValue || extentLength == 0 || extentLength > int.MaxValue) return null;
+        if (totalOffset > (ulong)int.MaxValue - extentLength) return null;
+        return ((int)totalOffset, (int)extentLength);
+    }
+
+    private static bool TryReadSizedUInt(byte[] data, ref int pos, int end, int size, out ulong value)
+    {
+        value = 0;
+        if (size == 0) return true;
+        if (size is not (4 or 8) || pos + size > end) return false;
+        value = size == 4
+            ? BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(pos, 4))
+            : BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(pos, 8));
+        pos += size;
+        return true;
+    }
+
+    private static (int End, int HeaderLen) ReadBoxHeader(byte[] data, int pos, int limit)
+    {
+        var size = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(pos, 4));
+        var headerLen = 8;
+        ulong boxSize;
+        if (size == 0)
+        {
+            boxSize = (ulong)(limit - pos);
+        }
+        else if (size == 1)
+        {
+            if (pos + 16 > limit) throw new InvalidDataException("Truncated extended ISOBMFF box.");
+            boxSize = BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(pos + 8, 8));
+            headerLen = 16;
+        }
+        else
+        {
+            boxSize = size;
+        }
+
+        if (boxSize < (ulong)headerLen || boxSize > (ulong)(limit - pos))
+        {
+            throw new InvalidDataException("Invalid ISOBMFF box size.");
+        }
+
+        return (pos + (int)boxSize, headerLen);
+    }
+
+    private static byte[] MuxGrid(int width, int height, AvifGridPlan plan, ParsedTile[] tiles)
+    {
+        var ftyp = Box("ftyp"u8, [
+            (byte)'a', (byte)'v', (byte)'i', (byte)'f',
+            0, 0, 0, 0,
+            (byte)'m', (byte)'i', (byte)'f', (byte)'1',
+            (byte)'a', (byte)'v', (byte)'i', (byte)'f',
+            (byte)'m', (byte)'i', (byte)'a', (byte)'f',
+        ]);
+
+        var hdlr = FullBox("hdlr"u8, 0, 0, [
+            0, 0, 0, 0,
+            (byte)'p', (byte)'i', (byte)'c', (byte)'t',
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0
+        ]);
+
+        var pitm = FullBox("pitm"u8, 0, 0, U16(1));
+
+        var iinfBody = new MemoryStream(2 + (1 + tiles.Length) * 21);
+        iinfBody.Write(U16((ushort)(1 + tiles.Length)));
+        iinfBody.Write(Infe(1, flags: 0, "grid"u8));
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            // Flag 1 marks constituent grid tiles as hidden items (ISO/IEC 23008-12).
+            iinfBody.Write(Infe((ushort)(2 + i), flags: 1, "av01"u8));
+        }
+
+        var iinf = FullBox("iinf"u8, 0, 0, iinfBody.ToArray());
+
+        var dimgBody = new MemoryStream(4 + tiles.Length * 2);
+        dimgBody.Write(U16(1));
+        dimgBody.Write(U16((ushort)tiles.Length));
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            dimgBody.Write(U16((ushort)(2 + i)));
+        }
+
+        var iref = FullBox("iref"u8, 0, 0, Box("dimg"u8, dimgBody.ToArray()));
+
+        var ipcoList = new List<byte[]>(8);
+        var propGridIspe = AddProp(ipcoList, Ispe(width, height));
+        var propTileIspe = AddProp(ipcoList, Ispe(plan.TileWidth, plan.TileHeight));
+        var propPixi = AddProp(ipcoList, tiles[0].Pixi);
+        var propAv1C = AddProp(ipcoList, tiles[0].Av1C);
+
+        var propColr = new List<(int Idx, bool IsNclx)>(tiles[0].Colr.Count);
+        foreach (var colr in tiles[0].Colr)
+        {
+            var isNclx = colr.Length >= 12 && colr.AsSpan(8, 4).SequenceEqual("nclx"u8);
+            propColr.Add((AddProp(ipcoList, colr), isNclx));
+        }
+
+        var ipco = Box("ipco"u8, Concat(ipcoList));
+
+        var ipmaBody = new MemoryStream(4 + (1 + tiles.Length) * 8);
+        ipmaBody.Write(U32((uint)(1 + tiles.Length)));
+        {
+            var gridProps = new List<(int Idx, bool Essential)>(2 + propColr.Count)
+            {
+                (propGridIspe, false),
+                (propPixi, false)
+            };
+            foreach (var (idx, _) in propColr)
+            {
+                gridProps.Add((idx, false));
+            }
+
+            WriteIpmaEntry(ipmaBody, 1, gridProps);
+        }
+
+        var tileProps = new List<(int Idx, bool Essential)>(4)
+        {
+            (propAv1C, true),
+            (propTileIspe, false),
+            (propPixi, false)
+        };
+        foreach (var (idx, isNclx) in propColr)
+        {
+            if (isNclx)
+            {
+                tileProps.Add((idx, false));
+            }
+        }
+
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            WriteIpmaEntry(ipmaBody, (ushort)(2 + i), tileProps);
+        }
+
+        var ipma = FullBox("ipma"u8, 0, 0, ipmaBody.ToArray());
+        var iprp = Box("iprp"u8, Concat([ipco, ipma]));
+
+        var wideGrid = width > ushort.MaxValue || height > ushort.MaxValue;
+        var gridDesc = new byte[wideGrid ? 12 : 8];
+        gridDesc[0] = 0;
+        gridDesc[1] = wideGrid ? (byte)1 : (byte)0;
+        gridDesc[2] = (byte)(plan.Rows - 1);
+        gridDesc[3] = (byte)(plan.Cols - 1);
+        if (wideGrid)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(gridDesc.AsSpan(4, 4), (uint)width);
+            BinaryPrimitives.WriteUInt32BigEndian(gridDesc.AsSpan(8, 4), (uint)height);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(gridDesc.AsSpan(4, 2), (ushort)width);
+            BinaryPrimitives.WriteUInt16BigEndian(gridDesc.AsSpan(6, 2), (ushort)height);
+        }
+
+        var idat = Box("idat"u8, gridDesc);
+
+        long totalPayload = 0;
+        foreach (var t in tiles)
+        {
+            totalPayload += t.Payload.Length;
+        }
+
+        // Use base_offset_size = 0 with absolute file offsets: libavif 1.0.4 rejects non-zero base_offset_size.
+        // Header: 12 (fullbox) + 2 (size fields) + 2 (item_count) = 16 bytes; 16 bytes per item.
+        var ilocSize = 16 + (1 + tiles.Length) * 16;
+        var metaSize = 12 + hdlr.Length + pitm.Length + iinf.Length + iref.Length + iprp.Length + ilocSize + idat.Length;
+        var totalSize = (long)ftyp.Length + metaSize + 8 + totalPayload;
+        if (totalSize > int.MaxValue)
+        {
+            throw new InvalidDataException("Muxed AVIF grid exceeds maximum buffer size.");
+        }
+
+        var mdatDataOffset = (uint)(ftyp.Length + metaSize + 8);
+        var ilocBody = new MemoryStream(ilocSize - 12);
+        ilocBody.WriteByte(0x44); // offset_size=4, length_size=4
+        ilocBody.WriteByte(0x00); // base_offset_size=0, index_size=0
+        ilocBody.Write(U16((ushort)(1 + tiles.Length)));
+        WriteIlocItem(ilocBody, 1, constructionMethod: 1, offset: 0, length: (uint)gridDesc.Length);
+        uint cursor = mdatDataOffset;
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            var len = (uint)tiles[i].Payload.Length;
+            WriteIlocItem(ilocBody, (ushort)(2 + i), constructionMethod: 0, offset: cursor, length: len);
+            cursor += len;
+        }
+
+        var iloc = FullBox("iloc"u8, 1, 0, ilocBody.ToArray());
+        var meta = FullBox("meta"u8, 0, 0, Concat([hdlr, pitm, iinf, iref, iprp, iloc, idat]));
+
+        var output = new byte[totalSize];
+        var offset = 0;
+        ftyp.CopyTo(output, offset); offset += ftyp.Length;
+        meta.CopyTo(output, offset); offset += meta.Length;
+        BinaryPrimitives.WriteUInt32BigEndian(output.AsSpan(offset, 4), (uint)(8 + totalPayload)); offset += 4;
+        "mdat"u8.CopyTo(output.AsSpan(offset, 4)); offset += 4;
+        foreach (var t in tiles)
+        {
+            t.Payload.CopyTo(output, offset);
+            offset += t.Payload.Length;
+        }
+
+        return output;
+    }
+
+    private static int AddProp(List<byte[]> list, byte[] prop)
+    {
+        list.Add(prop);
+        return list.Count;
+    }
+
+    private static void WriteIlocItem(Stream stream, ushort id, ushort constructionMethod, uint offset, uint length)
+    {
+        stream.Write(U16(id));
+        stream.Write(U16(constructionMethod));
+        stream.Write(U16(0));
+        stream.Write(U16(1));
+        stream.Write(U32(offset));
+        stream.Write(U32(length));
+    }
+
+    private static void WriteIpmaEntry(Stream stream, ushort itemId, List<(int Idx, bool Essential)> props)
+    {
+        stream.Write(U16(itemId));
+        stream.WriteByte((byte)props.Count);
+        foreach (var (idx, essential) in props)
+        {
+            stream.WriteByte((byte)((essential ? 0x80 : 0) | (idx & 0x7F)));
+        }
+    }
+
+    private static byte[] Infe(ushort itemId, uint flags, ReadOnlySpan<byte> itemType)
+    {
+        var body = new byte[9];
+        BinaryPrimitives.WriteUInt16BigEndian(body.AsSpan(0, 2), itemId);
+        itemType.CopyTo(body.AsSpan(4, 4));
+        body[8] = 0;
+        return FullBox("infe"u8, 2, flags, body);
+    }
+
+    private static byte[] Ispe(int width, int height)
+    {
+        var body = new byte[8];
+        BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(0, 4), (uint)width);
+        BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(4, 4), (uint)height);
+        return FullBox("ispe"u8, 0, 0, body);
+    }
+
+    private static byte[] Box(ReadOnlySpan<byte> type, byte[] payload)
+    {
+        var result = new byte[8 + payload.Length];
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(0, 4), (uint)result.Length);
+        type.CopyTo(result.AsSpan(4, 4));
+        payload.CopyTo(result, 8);
+        return result;
+    }
+
+    private static byte[] FullBox(ReadOnlySpan<byte> type, byte version, uint flags, byte[] payload)
+    {
+        var result = new byte[12 + payload.Length];
+        BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(0, 4), (uint)result.Length);
+        type.CopyTo(result.AsSpan(4, 4));
+        result[8] = version;
+        result[9] = (byte)((flags >> 16) & 0xFF);
+        result[10] = (byte)((flags >> 8) & 0xFF);
+        result[11] = (byte)(flags & 0xFF);
+        payload.CopyTo(result, 12);
+        return result;
+    }
+
+    private static byte[] Concat(IReadOnlyList<byte[]> parts)
+    {
+        var total = 0;
+        foreach (var part in parts) total += part.Length;
+        var result = new byte[total];
+        var offset = 0;
+        foreach (var part in parts)
+        {
+            part.CopyTo(result, offset);
+            offset += part.Length;
+        }
+
+        return result;
+    }
+
+    private static byte[] U16(ushort value)
+    {
+        var bytes = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(bytes, value);
+        return bytes;
+    }
+
+    private static byte[] U32(uint value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+        return bytes;
+    }
+}

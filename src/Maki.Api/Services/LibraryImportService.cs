@@ -1235,7 +1235,7 @@ public class LibraryImportService(
     {
         using var seriesLock = locked ? null : await SeriesLocks.SeriesAsync(series.Id, ct);
         await events.ImportProgress(item.FolderName, ImportStage.AddingFiles, operationId: operationId);
-        var (cbzFiles, unreadable, built) = MaterializeComics(targetDir);
+        var (cbzFiles, unreadable, built) = MaterializeComics(targetDir, ct);
         var added = await cbzLinkService.RegisterFilesAsync(series, targetDir, cbzFiles, "import", ct);
         series.SourceMatchPending = true;
         series.PendingImportLink = owedLink;
@@ -1767,7 +1767,7 @@ public class LibraryImportService(
         operations.PreviousFileRemovedAt = await db.Chapters
             .Where(c => c.SeriesId == series.Id && c.FileRemovedAt != null)
             .ToDictionaryAsync(c => c.Id, c => c.FileRemovedAt!.Value, ct);
-        var (cbzFiles, unreadable, built) = MaterializeComics(targetDir);
+        var (cbzFiles, unreadable, built) = MaterializeComics(targetDir, ct);
         var linkStage = updateComicInfo ? ImportStage.UpdatingComicInfo : ImportStage.LinkingFiles;
         var (linked, unrecognized) = await cbzLinkService.LinkFilesAsync(
             series, targetDir, cbzFiles, "import",
@@ -1841,7 +1841,8 @@ public class LibraryImportService(
     /// hardlinked under its new name, so the common case costs no disk either.
     /// </para>
     /// </summary>
-    internal (List<string> Files, List<string> Unreadable, List<PlannedComic> Built) MaterializeComics(string targetDir)
+    internal (List<string> Files, List<string> Unreadable, List<PlannedComic> Built) MaterializeComics(
+        string targetDir, CancellationToken ct = default)
     {
         var plan = PlanComics(targetDir);
         var files = new List<string>();
@@ -1850,6 +1851,7 @@ public class LibraryImportService(
 
         foreach (var comic in plan.Comics)
         {
+            ct.ThrowIfCancellationRequested();
             if (comic.Action is ImportFileAction.Register or ImportFileAction.UseExisting)
             {
                 files.Add(comic.Target);
@@ -1866,13 +1868,13 @@ public class LibraryImportService(
 
             try
             {
-                ComicSourceConverter.Materialize(comic.Source, comic.Target);
+                ComicSourceConverter.Materialize(comic.Source, comic.Target, ct: ct);
                 logger.LogInformation(
                     "Built {Target} from {Source}", comic.Source.Name, Path.GetFileName(comic.Source.Path));
                 files.Add(comic.Target);
                 built.Add(comic);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // One unreadable archive must not cost the folder its other files.
                 logger.LogWarning(ex, "Could not build a CBZ from {Source}", comic.Source.Path);

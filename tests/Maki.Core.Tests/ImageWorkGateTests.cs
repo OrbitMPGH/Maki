@@ -176,13 +176,42 @@ public class ImageWorkGateTests
         Assert.InRange(ImageWorkGate.ConversionBudgetMegabytes, 64, 1024);
         var avif = ImageWorkGate.WeighConversion(1115, 1600, 3, PageEncoding.Avif);
         Assert.Equal(new ConversionWeight(1115 * 1600 * 50 / (1 << 20) + 10, true), avif);
-        var colour = ImageWorkGate.WeighConversion(1115, 1600, 3, PageEncoding.Webp);
-        var grey = ImageWorkGate.WeighConversion(1115, 1600, 1, PageEncoding.Webp);
+        var webp = ImageWorkGate.WeighConversion(1115, 1600, 3, PageEncoding.Webp);
         var lossless = ImageWorkGate.WeighConversion(1115, 1600, 3, PageEncoding.LosslessWebp);
-        Assert.True(grey.Megabytes < colour.Megabytes && colour.Megabytes < lossless.Megabytes && lossless.Megabytes < avif.Megabytes);
-        Assert.False(colour.Avif);
+        Assert.True(webp.Megabytes < lossless.Megabytes && lossless.Megabytes < avif.Megabytes);
+        Assert.False(webp.Avif);
+
+        // Tall even AVIF strips tile via AvifGrid so their weight stays bounded well below single-frame 50 B/px.
+        var tallAvif = ImageWorkGate.WeighConversion(900, 16_000, 3, PageEncoding.Avif);
+        Assert.True(tallAvif.Avif);
+        Assert.InRange(tallAvif.Megabytes, 150, 230);
+
+        // Odd-dimension and alpha pages fall back to single-frame AVIF and keep the full single-frame weight.
         Assert.Equal(ImageWorkGate.ConversionBudgetMegabytes,
-            ImageWorkGate.WeighConversion(16_000, 16_000, 3, PageEncoding.Avif).Megabytes);
+            ImageWorkGate.WeighConversion(16_001, 16_000, 3, PageEncoding.Avif).Megabytes);
+        Assert.Equal(ImageWorkGate.ConversionBudgetMegabytes,
+            ImageWorkGate.WeighConversion(16_000, 16_000, 4, PageEncoding.Avif).Megabytes);
+        Assert.Equal(ImageWorkGate.ConversionBudgetMegabytes,
+            ImageWorkGate.WeighConversion(16_000, 16_000, 3, PageEncoding.LosslessWebp).Megabytes);
+
+        // Split weighting covers the heaviest legal untiled AVIF piece even when maxPieceHeight would tile.
+        var splitAt5000 = ImageWorkGate.WeighSplitConversion(900, 16_000, 6000, 3, PageEncoding.Avif, heavySourceDecoder: false);
+        var untiledPiece = ImageWorkGate.WeighConversion(900, 4096, 3, PageEncoding.Avif);
+        Assert.True(splitAt5000.Megabytes >= untiledPiece.Megabytes + (int)((long)900 * 16_000 * 3 / (1 << 20)));
+
+        // Heavy source decoders (WebP/AVIF/JXL) add extra buffer weight on splits.
+        var splitWebpSource = ImageWorkGate.WeighSplitConversion(900, 16_000, 6000, 3, PageEncoding.Webp, heavySourceDecoder: true);
+        var splitJpegSource = ImageWorkGate.WeighSplitConversion(900, 16_000, 6000, 3, PageEncoding.Webp, heavySourceDecoder: false);
+        Assert.True(splitWebpSource.Megabytes > splitJpegSource.Megabytes);
+
+        // 90-degree EXIF orientation swaps width and height before weighing a tiled AVIF strip.
+        using var tall = NetVips.Image.Black(900, 6000, bands: 3).Cast(NetVips.Enums.BandFormat.Uchar);
+        using var turned = tall.Rot90();
+        using var tagged = turned.Mutate(m => m.Set(NetVips.GValue.GIntType, "orientation", 6));
+        var rotatedJpeg = tagged.JpegsaveBuffer(q: 80);
+        var avifSettings = new PageConversionSettings(PageConversionFormat.Avif, PageConversionStop.High, false);
+        Assert.Equal(ImageWorkGate.WeighConversion(900, 6000, 3, PageEncoding.Avif),
+            PageConversion.WeightOf(rotatedJpeg, ".jpg", avifSettings));
 
         var settings = new PageConversionSettings(PageConversionFormat.Avif, PageConversionStop.High, false);
         var page = ArchivePageConverterTests.Scan(600, 900, 1).EncodeJpeg(95);

@@ -344,7 +344,8 @@ public class CbzLinkService(
         // A 7z or RAR under a ".cbz" name links fine and then reads as having no pages.
         foreach (var file in onDisk.Where(f => ComicFile.IsCbz(f.AbsolutePath)))
         {
-            if (RepackMislabelled(file.AbsolutePath) &&
+            ct.ThrowIfCancellationRequested();
+            if (RepackMislabelled(file.AbsolutePath, ct) &&
                 dbFiles.FirstOrDefault(f => LibraryPaths.ComparisonKey(f.RelativePath)
                     .Equals(LibraryPaths.ComparisonKey(file.RelativePath), StringComparison.OrdinalIgnoreCase)) is { } known)
             {
@@ -687,17 +688,17 @@ public class CbzLinkService(
         }
     }
 
-    private bool RepackMislabelled(string path)
+    private bool RepackMislabelled(string path, CancellationToken ct)
     {
         try
         {
-            if (ComicSourceConverter.RepackMislabelled(path))
+            if (ComicSourceConverter.RepackMislabelled(path, ct))
             {
                 logger.LogInformation("Rebuilt {File} as a CBZ; it held a 7z, RAR or tar archive", path);
                 return true;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Could not rebuild {File} as a CBZ", path);
         }

@@ -37,6 +37,7 @@ import { AnimeCoverageBar } from '../AnimeCoverageBar'
 import { AnimeResumeCallout } from '../series/AnimeResumeCallout'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { fallbackCoverOnError, heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
 import { HeroChips } from '../series/HeroChips'
 import { HeroLength } from './HeroLength'
 import { engineReason } from '../ui/DiscoverRail'
@@ -470,7 +471,15 @@ export function DiscoverDetailModal({
           <div className="discover-bar-anchor">
             <div className="discover-bar" data-shown={barShown || undefined} inert={!barShown}>
               {trail && trailing && <TrailBarBack trail={trail} onBack={back} />}
-              {cover && <img className="discover-bar-poster" src={cover} alt="" onError={fallbackCoverOnError} />}
+              {cover && (
+                <img
+                  className="discover-bar-poster"
+                  src={cover}
+                  alt=""
+                  style={thumbHashStyle(item?.thumbHash)}
+                  onError={fallbackCoverOnError}
+                />
+              )}
               <div className="discover-bar-identity">
                 <div className="discover-bar-title">{title}</div>
                 <Text component="div" size="xs" c="var(--ink-3)" className="discover-bar-meta">
@@ -535,7 +544,13 @@ export function DiscoverDetailModal({
               <div className="series-hero-content">
                 <Group align="flex-start" gap={26} wrap="nowrap" className="series-hero-row">
                   {cover ? (
-                    <img className="series-hero-poster" src={cover} alt="" onError={fallbackCoverOnError} />
+                    <img
+                      className="series-hero-poster"
+                      src={cover}
+                      alt=""
+                      style={thumbHashStyle(item?.thumbHash)}
+                      onError={fallbackCoverOnError}
+                    />
                   ) : (
                     // Sized here rather than through `.series-hero-poster`: Skeleton drives its own
                     // height from a CSS variable at the same specificity, so which one wins would

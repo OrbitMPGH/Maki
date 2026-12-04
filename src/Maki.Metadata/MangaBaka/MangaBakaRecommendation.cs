@@ -24,6 +24,10 @@ namespace Maki.Metadata.MangaBaka;
 /// visibly fails to keep up. At x250 the same page is ~44 MB and stays cached. Null only when the
 /// dump has no cover at all, in which case the card falls back to <see cref="CoverUrl"/>.
 /// </param>
+/// <param name="ThumbHash">
+/// The dump's ThumbHash of the cover (`cover_raw_thumbhash`, base64, ~28 bytes), which the card
+/// decodes into a blurred placeholder while the image loads.
+/// </param>
 /// <param name="CoRecommended">
 /// Readers recommended this one for something in the seed library — the co-recommendation graph
 /// vouched for it (<see cref="RecoGraph.RecoGraphScorer"/>), from submitted "if you liked X, try Y"
@@ -111,6 +115,7 @@ public record MangaBakaRecommendation(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelatedToThumbUrl = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BecauseOfThumbUrl = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CoReadWithThumbUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ThumbHash = null,
     [property: JsonIgnore] IReadOnlyList<ReasonSeed>? FeelSeeds = null,
     [property: JsonIgnore] IReadOnlyList<ReasonSeed>? CoReadSeeds = null)
 {
