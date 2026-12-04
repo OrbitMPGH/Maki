@@ -1,7 +1,9 @@
 using Maki.Core.Io;
 using Maki.Core;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
@@ -207,7 +209,7 @@ public sealed class VectorIndexCache(
         }
 
         _loaded = null;
-        ScanPools.Reset();
+        SohPools.Reset();
         logger.LogInformation(
             "Unloaded the search vectors after {Minutes:F0} idle minute(s); they rebuild on next use",
             idle.TotalMinutes);
@@ -483,7 +485,7 @@ public sealed class VectorIndexCache(
         var vectors = VectorFileStamp();
         try
         {
-            var (built, fresh, key) = Build(ticks, length, CancellationToken.None);
+            var (built, fresh, key) = Build(ticks, length, generation, CancellationToken.None);
             AfterBuildForTest?.Invoke();
             var loaded = built is null ? null : new Loaded(built, ticks, length, generation);
             var current = false;
@@ -535,7 +537,8 @@ public sealed class VectorIndexCache(
         }
     }
 
-    private (VectorIndex? Index, VectorIndexParts? Fresh, string Key) Build(long dumpTicks, long dumpLength, CancellationToken ct)
+    private (VectorIndex? Index, VectorIndexParts? Fresh, string Key) Build(
+        long dumpTicks, long dumpLength, long generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
         SqliteKeeper.For(options.VectorDbPath).Attach();
@@ -568,7 +571,7 @@ public sealed class VectorIndexCache(
         }
 
         var key = SnapshotKey(conn, dumpTicks, dumpLength);
-        if (TryReadSnapshot(key) is { } saved)
+        if (TryReadSnapshot(SnapshotPath, key) is { } saved)
         {
             logger.LogInformation(
                 "Loaded the search vector index from its snapshot: {Rows} series × {Dim} dims in {Elapsed:F1}s",
@@ -595,26 +598,6 @@ public sealed class VectorIndexCache(
             return (null, null, key);
         }
 
-        var ids = new long[total];
-        var scales = new float[total];
-        var years = new int[total];
-        var ratings = new float[total];
-        var chapters = new int[total];
-        var typeIdx = new byte[total];
-        var statusIdx = new byte[total];
-        // Flat as rows arrive rather than an array per row; see JaggedInts and PackedTags.
-        var genreValues = new List<int>(total * 2);
-        var genreOffsets = new int[total + 1];
-        var authorValues = new List<int>(total * 2);
-        var authorOffsets = new int[total + 1];
-        var artistValues = new List<int>(total);
-        var artistOffsets = new int[total + 1];
-        var popularity = new int[total];
-        var tagBytes = new byte[Math.Max(1, total) * 40];
-        var tagOffsets = new int[total + 1];
-        var contentRatingIdx = new byte[total];
-        var startDays = new int[total];
-
         // The configured model's dimensionality is authoritative, not whatever the first row
         // happens to be: after a model change the table holds both old and new vectors until the
         // re-embed finishes, and inferring the width from row one would throw away whichever
@@ -627,107 +610,395 @@ public sealed class VectorIndexCache(
             return (null, null, key);
         }
 
-        // Packed as it is read, never materialized as int8: the int8 form of this table is 93 MB
-        // at catalogue scale and would be a second allocation of that size alive during the build.
         var stride = EmbeddingMath.PackedStride(dimensions);
-        var data = new byte[(long)total * stride];
-        var mismatched = 0;
-
-        var typeIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
-        var statusIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
-        var genreIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var contentRatingIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
-        // Authors are far higher-cardinality than the other vocabularies (tens of thousands of
-        // names against a few hundred genres), which is a few MB of strings — worth it, because it
-        // is what lets the recommender answer its author-match term without touching SQLite.
-        var authorIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-        // The browse table carries every dump column this reads, keyed and typed like series, so
-        // the 127k lookups below stay inside it instead of reading the 6 KB series rows, which after
-        // an idle unload are cold (the dump is dropped from the page cache after each scan).
-        var dumpTable = MangaBakaDumpService.BrowseSource(conn, "dump");
-
-        // Older dumps have no publication date, and a missing column would fail the whole build
-        // rather than just the date sort, which falls back to the year.
-        var startDateColumn = HasDumpColumn(conn, dumpTable, "published_start_date")
-            ? "d.published_start_date"
-            : "NULL";
-
-        var rows = 0;
-        using (var scan = conn.CreateCommand())
+        if (SnapshotFile.IsMappingEnabled)
         {
-            scan.CommandText = $"""
-                SELECT v.id, v.scale, v.vec, d.year, d.rating, d.total_chapters, d.type, d.status,
-                       d.genres, t.tags, d.authors, d.popularity_global_current, d.content_rating,
-                       d.artists, {startDateColumn}
-                FROM series_vectors v
-                CROSS JOIN dump.{dumpTable} d ON d.id = v.id
-                LEFT JOIN series_tags t ON t.id = v.id
-                WHERE {CandidateWhere}
-                """;
-            // CROSS JOIN keeps vectors outermost: visit only embedded dump rows by primary key,
-            // rather than letting SQLite scan the whole catalogue through an unrelated index.
-            scan.CommandTimeout = 600;
-            using var reader = scan.ExecuteReader();
-            while (reader.Read())
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                if (rows >= total || reader.IsDBNull(1) || reader.GetValue(2) is not byte[] blob)
+                var streamed = BuildStreamed(conn, total, dimensions, stride, key, generation, started, ct);
+                if (streamed.Handled)
                 {
-                    continue;
+                    return (streamed.Index, null, key);
                 }
-
-                // Stored vectors are already int8 at the width this index wants, so the payload
-                // copies straight in — no dequantize/requantize round trip.
-                if (blob.Length != dimensions)
-                {
-                    mismatched++; // a row from an older model version; the next pass re-embeds it
-                    continue;
-                }
-
-                ids[rows] = reader.GetInt64(0);
-                // The scale carries the packing step, so a level still stands for the number the
-                // stored int8 did.
-                var step = EmbeddingMath.PackQuantized(
-                    MemoryMarshal.Cast<byte, sbyte>(blob), data.AsSpan(rows * stride, stride));
-                scales[rows] = (float)reader.GetDouble(1) * step;
-                years[rows] = reader.IsDBNull(3) ? VectorIndex.Unknown : reader.GetInt32(3);
-                ratings[rows] = (float)reader.GetDouble(4);
-                chapters[rows] = ParseCount(GetString(reader, 5)) ?? VectorIndex.Unknown;
-                typeIdx[rows] = Intern(typeIds, GetString(reader, 6));
-                statusIdx[rows] = Intern(statusIds, GetString(reader, 7));
-                ParseNames(GetString(reader, 8), genreIds, genreValues);
-                genreOffsets[rows + 1] = genreValues.Count;
-                // Packed tag blobs ride along so the tag channel can score the whole catalogue
-                // instead of only re-ranking what the dense pass already found (~10 MB).
-                var tagEnd = tagOffsets[rows];
-                if (reader.GetValue(9) is byte[] tags)
-                {
-                    if (tagEnd + tags.Length > tagBytes.Length)
-                    {
-                        Array.Resize(ref tagBytes, Math.Max(tagEnd + tags.Length, tagBytes.Length * 2));
-                    }
-
-                    tags.CopyTo(tagBytes, tagEnd);
-                    tagEnd += tags.Length;
-                }
-
-                tagOffsets[rows + 1] = tagEnd;
-                // One vocabulary for both roles, so a person who writes one series and draws
-                // another matches across them. Sentinel names ("Anthology" is the most common value
-                // in the whole column) are dropped here rather than at query time: a non-person is
-                // not a credit, and filtering it once costs nothing per request.
-                ParseNames(GetString(reader, 10), authorIds, authorValues, ignoreSentinels: true);
-                authorOffsets[rows + 1] = authorValues.Count;
-                ParseNames(GetString(reader, 13), authorIds, artistValues, ignoreSentinels: true);
-                artistOffsets[rows + 1] = artistValues.Count;
-                popularity[rows] = reader.IsDBNull(11) ? VectorIndex.Unknown : reader.GetInt32(11);
-                contentRatingIdx[rows] = Intern(contentRatingIds, GetString(reader, 12));
-                startDays[rows] = ParseStartDay(GetString(reader, 14)) ?? VectorIndex.Unknown;
-                rows++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                logger.LogInformation(ex, "Could not stream the search vector snapshot; falling back to an in-memory build");
             }
         }
 
+        return BuildInMemory(conn, total, dimensions, stride, key, started, ct);
+    }
+
+    private sealed class BaseScanResult(
+        NativeBuffer? nativeIds,
+        NativeBuffer? nativeData,
+        long[]? managedIds,
+        byte[]? managedData,
+        PagedBuffer<float> scales,
+        PagedBuffer<int> years,
+        PagedBuffer<float> ratings,
+        PagedBuffer<int> chapters,
+        PagedBuffer<byte> typeIdx,
+        PagedBuffer<byte> statusIdx,
+        PagedBuffer<int> genreValues,
+        PagedBuffer<int> genreOffsets,
+        PagedBuffer<int> authorValues,
+        PagedBuffer<int> authorOffsets,
+        PagedBuffer<int> artistValues,
+        PagedBuffer<int> artistOffsets,
+        PagedBuffer<int> popularity,
+        PagedBuffer<byte> tagBytes,
+        PagedBuffer<int> tagOffsets,
+        PagedBuffer<byte> contentRatingIdx,
+        PagedBuffer<int> startDays,
+        Dictionary<string, byte> typeIds,
+        Dictionary<string, byte> statusIds,
+        Dictionary<string, int> genreIds,
+        string[] authorsById,
+        Dictionary<string, byte> contentRatingIds,
+        int rows,
+        int mismatched) : IDisposable
+    {
+        public NativeBuffer? NativeIds { get; } = nativeIds;
+        public NativeBuffer? NativeData { get; } = nativeData;
+        public long[]? ManagedIds { get; } = managedIds;
+        public byte[]? ManagedData { get; } = managedData;
+        public PagedBuffer<float> Scales { get; } = scales;
+        public PagedBuffer<int> Years { get; } = years;
+        public PagedBuffer<float> Ratings { get; } = ratings;
+        public PagedBuffer<int> Chapters { get; } = chapters;
+        public PagedBuffer<byte> TypeIdx { get; } = typeIdx;
+        public PagedBuffer<byte> StatusIdx { get; } = statusIdx;
+        public PagedBuffer<int> GenreValues { get; } = genreValues;
+        public PagedBuffer<int> GenreOffsets { get; } = genreOffsets;
+        public PagedBuffer<int> AuthorValues { get; } = authorValues;
+        public PagedBuffer<int> AuthorOffsets { get; } = authorOffsets;
+        public PagedBuffer<int> ArtistValues { get; } = artistValues;
+        public PagedBuffer<int> ArtistOffsets { get; } = artistOffsets;
+        public PagedBuffer<int> Popularity { get; } = popularity;
+        public PagedBuffer<byte> TagBytes { get; } = tagBytes;
+        public PagedBuffer<int> TagOffsets { get; } = tagOffsets;
+        public PagedBuffer<byte> ContentRatingIdx { get; } = contentRatingIdx;
+        public PagedBuffer<int> StartDays { get; } = startDays;
+        public Dictionary<string, byte> TypeIds { get; } = typeIds;
+        public Dictionary<string, byte> StatusIds { get; } = statusIds;
+        public Dictionary<string, int> GenreIds { get; } = genreIds;
+        public string[] AuthorsById { get; } = authorsById;
+        public Dictionary<string, byte> ContentRatingIds { get; } = contentRatingIds;
+        public int Rows { get; } = rows;
+        public int Mismatched { get; } = mismatched;
+
+        /// <summary>Releases everything except <see cref="NativeIds"/>, which layer projection still needs.</summary>
+        public void ReleaseColumnsExceptIds()
+        {
+            NativeData?.Dispose();
+            Scales.Clear();
+            Years.Clear();
+            Ratings.Clear();
+            Chapters.Clear();
+            TypeIdx.Clear();
+            StatusIdx.Clear();
+            GenreValues.Clear();
+            GenreOffsets.Clear();
+            AuthorValues.Clear();
+            AuthorOffsets.Clear();
+            ArtistValues.Clear();
+            ArtistOffsets.Clear();
+            Popularity.Clear();
+            TagBytes.Clear();
+            TagOffsets.Clear();
+            ContentRatingIdx.Clear();
+            StartDays.Clear();
+        }
+
+        public void Dispose()
+        {
+            ReleaseColumnsExceptIds();
+            NativeIds?.Dispose();
+        }
+    }
+
+    private BaseScanResult ScanBaseColumns(
+        SqliteConnection conn, int total, int dimensions, int stride, bool useNative, CancellationToken ct)
+    {
+        NativeBuffer? nativeIds = null;
+        NativeBuffer? nativeData = null;
+        long[]? managedIds = null;
+        byte[]? managedData = null;
+        try
+        {
+            if (useNative)
+            {
+                nativeIds = NativeBuffer.Alloc((long)total * sizeof(long));
+                nativeData = NativeBuffer.Alloc((long)total * stride);
+            }
+            else
+            {
+                managedIds = new long[total];
+                managedData = new byte[(long)total * stride];
+            }
+
+            var scales = new PagedBuffer<float>();
+            var years = new PagedBuffer<int>();
+            var ratings = new PagedBuffer<float>();
+            var chapters = new PagedBuffer<int>();
+            var typeIdx = new PagedBuffer<byte>();
+            var statusIdx = new PagedBuffer<byte>();
+            var genreValues = new PagedBuffer<int>();
+            var genreOffsets = new PagedBuffer<int>();
+            genreOffsets.Add(0);
+            var authorValues = new PagedBuffer<int>();
+            var authorOffsets = new PagedBuffer<int>();
+            authorOffsets.Add(0);
+            var artistValues = new PagedBuffer<int>();
+            var artistOffsets = new PagedBuffer<int>();
+            artistOffsets.Add(0);
+            var popularity = new PagedBuffer<int>();
+            var tagBytes = new PagedBuffer<byte>();
+            var tagOffsets = new PagedBuffer<int>();
+            tagOffsets.Add(0);
+            var contentRatingIdx = new PagedBuffer<byte>();
+            var startDays = new PagedBuffer<int>();
+
+            var typeIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var statusIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var genreIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var genreLookup = genreIds.GetAlternateLookup<ReadOnlySpan<char>>();
+            var contentRatingIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var authorIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var authorLookup = authorIds.GetAlternateLookup<ReadOnlySpan<char>>();
+
+            var dumpTable = MangaBakaDumpService.BrowseSource(conn, "dump");
+            var startDateColumn = HasDumpColumn(conn, dumpTable, "published_start_date")
+                ? "d.published_start_date"
+                : "NULL";
+
+            var utf8Scratch = new byte[512];
+            var charScratch = new char[256];
+            var plainSlicesScratch = new List<(int Start, int Length)>(8);
+            var escapedNamesScratch = new List<string>(8);
+            var rows = 0;
+            var mismatched = 0;
+
+            using (var scan = conn.CreateCommand())
+            {
+                scan.CommandText = $"""
+                    SELECT v.id, v.scale, v.vec, d.year, d.rating, d.total_chapters, d.type, d.status,
+                           d.genres, t.tags, d.authors, d.popularity_global_current, d.content_rating,
+                           d.artists, {startDateColumn}
+                    FROM series_vectors v
+                    CROSS JOIN dump.{dumpTable} d ON d.id = v.id
+                    LEFT JOIN series_tags t ON t.id = v.id
+                    WHERE {CandidateWhere}
+                    """;
+                // CROSS JOIN keeps vectors outermost: visit only embedded dump rows by primary key,
+                // rather than letting SQLite scan the whole catalogue through an unrelated index.
+                scan.CommandTimeout = 600;
+                using var reader = scan.ExecuteReader();
+                var idSpan = useNative ? nativeIds!.AsSpan<long>(total) : managedIds.AsSpan();
+                var dataSpan = useNative ? nativeData!.AsSpan<byte>((long)total * stride) : managedData.AsSpan();
+                while (reader.Read())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (rows >= total || reader.IsDBNull(1) || reader.GetValue(2) is not byte[] blob)
+                    {
+                        continue;
+                    }
+
+                    if (blob.Length != dimensions)
+                    {
+                        mismatched++; // a row from an older model version; the next pass re-embeds it
+                        continue;
+                    }
+
+                    idSpan[rows] = reader.GetInt64(0);
+                    var step = EmbeddingMath.PackQuantized(
+                        MemoryMarshal.Cast<byte, sbyte>(blob), dataSpan.Slice(rows * stride, stride));
+                    scales.Add((float)reader.GetDouble(1) * step);
+                    years.Add(reader.IsDBNull(3) ? VectorIndex.Unknown : reader.GetInt32(3));
+                    ratings.Add((float)reader.GetDouble(4));
+                    chapters.Add(ParseCount(GetString(reader, 5)) ?? VectorIndex.Unknown);
+                    typeIdx.Add(Intern(typeIds, GetString(reader, 6)));
+                    statusIdx.Add(Intern(statusIds, GetString(reader, 7)));
+                    ParseNames(GetString(reader, 8), genreIds, genreLookup, genreValues, ref utf8Scratch, ref charScratch, plainSlicesScratch, escapedNamesScratch);
+                    genreOffsets.Add(genreValues.Count);
+                    if (reader.GetValue(9) is byte[] tags && tags.Length > 0)
+                    {
+                        tagBytes.AddRange(tags);
+                    }
+
+                    tagOffsets.Add(tagBytes.Count);
+                    ParseNames(GetString(reader, 10), authorIds, authorLookup, authorValues, ref utf8Scratch, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
+                    authorOffsets.Add(authorValues.Count);
+                    ParseNames(GetString(reader, 13), authorIds, authorLookup, artistValues, ref utf8Scratch, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
+                    artistOffsets.Add(artistValues.Count);
+                    popularity.Add(reader.IsDBNull(11) ? VectorIndex.Unknown : reader.GetInt32(11));
+                    contentRatingIdx.Add(Intern(contentRatingIds, GetString(reader, 12)));
+                    startDays.Add(ParseStartDay(GetString(reader, 14)) ?? VectorIndex.Unknown);
+                    rows++;
+                }
+            }
+
+            if (!useNative && rows < total)
+            {
+                Array.Resize(ref managedIds, rows);
+                Array.Resize(ref managedData, rows * stride);
+            }
+
+            var authorsById = new string[authorIds.Count];
+            foreach (var (name, id) in authorIds)
+            {
+                authorsById[id] = name;
+            }
+
+            return new BaseScanResult(
+                nativeIds, nativeData, managedIds, managedData,
+                scales, years, ratings, chapters, typeIdx, statusIdx,
+                genreValues, genreOffsets, authorValues, authorOffsets, artistValues, artistOffsets,
+                popularity, tagBytes, tagOffsets, contentRatingIdx, startDays,
+                typeIds, statusIds, genreIds, authorsById, contentRatingIds, rows, mismatched);
+        }
+        catch
+        {
+            nativeData?.Dispose();
+            nativeIds?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Streams a cold build directly to the snapshot file section by section, freeing each layer's
+    /// buffers before reading the next, then maps the finished file. Avoids holding text vectors,
+    /// tags, authors, taste vectors, and feel vectors on the managed heap at once.
+    /// </summary>
+    private (bool Handled, VectorIndex? Index) BuildStreamed(
+        SqliteConnection conn, int total, int dimensions, int stride, string key, long generation,
+        DateTime started, CancellationToken ct)
+    {
+        using var scanned = ScanBaseColumns(conn, total, dimensions, stride, useNative: true, ct);
+        // Drop scanned embeddings.db pages before reading the layer databases and writing the snapshot.
+        PageCache.DropAfterScan(options.VectorDbPath);
+        var rows = scanned.Rows;
+        var mismatched = scanned.Mismatched;
+        if (rows == 0)
+        {
+            logger.LogInformation(
+                "Search vector index empty: no eligible catalogue rows with usable vectors " +
+                "({Mismatched} stored vector(s) have the wrong model width)",
+                mismatched);
+            return (true, null);
+        }
+
+        using var temp = SnapshotFile.BeginSave(SnapshotPath, VectorIndexSnapshot.SnapshotMagic, key);
+        var writer = temp.Writer;
+        writer.Write(rows);
+        writer.Write(dimensions);
+        SnapshotFile.WriteArray(writer, scanned.NativeIds!.AsSpan<long>(rows));
+        SnapshotFile.WriteArray(writer, scanned.NativeData!.AsSpan<byte>((long)rows * stride));
+        scanned.Scales.WriteTo(writer);
+        scanned.Years.WriteTo(writer);
+        scanned.Ratings.WriteTo(writer);
+        scanned.Chapters.WriteTo(writer);
+        scanned.TypeIdx.WriteTo(writer);
+        scanned.StatusIdx.WriteTo(writer);
+        scanned.GenreValues.WriteTo(writer);
+        scanned.GenreOffsets.WriteTo(writer);
+        scanned.AuthorValues.WriteTo(writer);
+        scanned.AuthorOffsets.WriteTo(writer);
+        scanned.ArtistValues.WriteTo(writer);
+        scanned.ArtistOffsets.WriteTo(writer);
+        scanned.Popularity.WriteTo(writer);
+        scanned.TagBytes.WriteTo(writer);
+        scanned.TagOffsets.WriteTo(writer);
+        scanned.ContentRatingIdx.WriteTo(writer);
+        scanned.StartDays.WriteTo(writer);
+
+        VectorIndexSnapshot.Vocabulary(writer, scanned.TypeIds, (w, v) => w.Write(v));
+        VectorIndexSnapshot.Vocabulary(writer, scanned.StatusIds, (w, v) => w.Write(v));
+        VectorIndexSnapshot.Vocabulary(writer, scanned.GenreIds, (w, v) => w.Write(v));
+        writer.Write(scanned.AuthorsById.Length);
+        foreach (var name in scanned.AuthorsById)
+        {
+            writer.Write(name);
+        }
+
+        VectorIndexSnapshot.Vocabulary(writer, scanned.ContentRatingIds, (w, v) => w.Write(v));
+
+        // Base columns are on disk now; release them before reading taste and feel layers.
+        scanned.ReleaseColumnsExceptIds();
+        scanned.TypeIds.Clear();
+        scanned.StatusIds.Clear();
+        scanned.GenreIds.Clear();
+        scanned.ContentRatingIds.Clear();
+        Array.Clear(scanned.AuthorsById);
+
+        StreamLayerToSnapshot(writer, scanned.NativeIds!.AsSpan<long>(rows), tasteOptions?.DatabasePath, "behavioural");
+        StreamLayerToSnapshot(writer, scanned.NativeIds!.AsSpan<long>(rows), FeelDatabasePath(), FeelLabel);
+        scanned.NativeIds!.Dispose();
+
+        temp.Finish();
+
+        VectorIndexParts? loaded = null;
+        bool readFromTemp;
+        lock (_publish)
+        {
+            var outdated = generation != _generation;
+            if (outdated)
+            {
+                readFromTemp = true;
+            }
+            else
+            {
+                try
+                {
+                    temp.Commit(SnapshotPath);
+                    // Open under _publish so a concurrent Invalidate() cannot delete the file first.
+                    loaded = TryReadSnapshot(SnapshotPath, key);
+                    readFromTemp = false;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogInformation(ex, "Could not commit the search vector snapshot; reading the completed temp copy");
+                    readFromTemp = true;
+                }
+            }
+        }
+
+        if (readFromTemp)
+        {
+            temp.Detach();
+            try
+            {
+                loaded = TryReadSnapshot(temp.TempPath, key);
+            }
+            finally
+            {
+                SnapshotFile.TryDelete(temp.TempPath);
+            }
+        }
+
+        if (loaded is null)
+        {
+            return (false, null);
+        }
+
+        logger.LogInformation(
+            "Built the search vector index: {Rows} series × {Dim} dims ({Mb:F0} MB) in {Elapsed:F1}s" +
+            "{Stale}",
+            rows, dimensions, rows * (double)stride / (1024 * 1024), (DateTime.UtcNow - started).TotalSeconds,
+            mismatched > 0 ? $"; skipped {mismatched} vector(s) from an older model" : string.Empty);
+
+        return (true, Assemble(loaded, conn));
+    }
+
+    private (VectorIndex? Index, VectorIndexParts? Fresh, string Key) BuildInMemory(
+        SqliteConnection conn, int total, int dimensions, int stride, string key, DateTime started, CancellationToken ct)
+    {
+        using var scanned = ScanBaseColumns(conn, total, dimensions, stride, useNative: false, ct);
+        PageCache.DropAfterScan(options.VectorDbPath);
+        var rows = scanned.Rows;
+        var mismatched = scanned.Mismatched;
         if (rows == 0)
         {
             logger.LogInformation(
@@ -737,56 +1008,28 @@ public sealed class VectorIndexCache(
             return (null, null, key);
         }
 
-        // The vector count includes missing/ineligible dump rows and old model widths. Trim to
-        // what was actually read so no zeroed rows are searchable.
-        if (rows != total)
-        {
-            Array.Resize(ref ids, rows);
-            Array.Resize(ref scales, rows);
-            Array.Resize(ref years, rows);
-            Array.Resize(ref ratings, rows);
-            Array.Resize(ref chapters, rows);
-            Array.Resize(ref typeIdx, rows);
-            Array.Resize(ref statusIdx, rows);
-            Array.Resize(ref genreOffsets, rows + 1);
-            Array.Resize(ref authorOffsets, rows + 1);
-            Array.Resize(ref artistOffsets, rows + 1);
-            Array.Resize(ref popularity, rows);
-            Array.Resize(ref tagOffsets, rows + 1);
-            Array.Resize(ref contentRatingIdx, rows);
-            Array.Resize(ref startDays, rows);
-
-            // Not resized with the rest. Array.Resize allocates a second array and copies, and this
-            // one is ~100 MB at catalogue scale: the copy doubles peak footprint during the build
-            // and leaves the original as dead Large Object Heap that is never compacted back. Every
-            // reader bounds itself on ids.Length, so trailing slack is unreachable rather than
-            // searchable. It is only worth paying the copy when a model change has left enough of
-            // the table at the wrong width for the slack itself to be the bigger cost.
-            var slack = (long)(total - rows) * stride;
-            if (slack > data.Length / 8)
-            {
-                Array.Resize(ref data, rows * stride);
-            }
-        }
-
-        // The same rule for the tag payload, which grows by doubling: the snapshot writes only the
-        // used part, so slack is never stored.
-        if (tagBytes.Length - tagOffsets[rows] > tagBytes.Length / 8)
-        {
-            Array.Resize(ref tagBytes, tagOffsets[rows]);
-        }
+        var ids = scanned.ManagedIds!;
+        var data = scanned.ManagedData!;
+        var scales = scanned.Scales.ToArray();
+        var years = scanned.Years.ToArray();
+        var ratings = scanned.Ratings.ToArray();
+        var chapters = scanned.Chapters.ToArray();
+        var typeIdx = scanned.TypeIdx.ToArray();
+        var statusIdx = scanned.StatusIdx.ToArray();
+        var genres = JaggedInts.FromParts(scanned.GenreValues.ToArray(), scanned.GenreOffsets.ToArray());
+        var authors = JaggedInts.FromParts(scanned.AuthorValues.ToArray(), scanned.AuthorOffsets.ToArray());
+        var artists = JaggedInts.FromParts(scanned.ArtistValues.ToArray(), scanned.ArtistOffsets.ToArray());
+        var popularity = scanned.Popularity.ToArray();
+        var tags = new PackedTags(scanned.TagBytes.ToArray(), scanned.TagOffsets.ToArray());
+        var contentRatingIdx = scanned.ContentRatingIdx.ToArray();
+        var startDays = scanned.StartDays.ToArray();
+        scanned.Dispose();
 
         logger.LogInformation(
             "Built the search vector index: {Rows} series × {Dim} dims ({Mb:F0} MB) in {Elapsed:F1}s" +
             "{Stale}",
             rows, dimensions, rows * (double)stride / (1024 * 1024), (DateTime.UtcNow - started).TotalSeconds,
             mismatched > 0 ? $"; skipped {mismatched} vector(s) from an older model" : string.Empty);
-
-        var authorsById = new string[authorIds.Count];
-        foreach (var (name, id) in authorIds)
-        {
-            authorsById[id] = name;
-        }
 
         var parts = new VectorIndexParts(
             ids,
@@ -795,12 +1038,8 @@ public sealed class VectorIndexCache(
             dimensions,
             new VectorIndexColumns(
                 years, ratings, chapters, typeIdx, statusIdx,
-                JaggedInts.FromParts(genreValues.ToArray(), genreOffsets),
-                JaggedInts.FromParts(authorValues.ToArray(), authorOffsets),
-                JaggedInts.FromParts(artistValues.ToArray(), artistOffsets),
-                popularity, new PackedTags(tagBytes, tagOffsets),
-                contentRatingIdx, [], startDays),
-            typeIds, statusIds, genreIds, authorsById, contentRatingIds,
+                genres, authors, artists, popularity, tags, contentRatingIdx, [], startDays),
+            scanned.TypeIds, scanned.StatusIds, scanned.GenreIds, scanned.AuthorsById, scanned.ContentRatingIds,
             LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
             LoadLayer(ids, FeelDatabasePath(), FeelLabel));
         return (Assemble(parts, conn), parts, key);
@@ -894,11 +1133,11 @@ public sealed class VectorIndexCache(
         return content;
     }
 
-    private VectorIndexParts? TryReadSnapshot(string key)
+    private VectorIndexParts? TryReadSnapshot(string path, string key)
     {
         try
         {
-            return VectorIndexSnapshot.TryRead(SnapshotPath, key);
+            return VectorIndexSnapshot.TryRead(path, key);
         }
         catch (Exception ex)
         {
@@ -921,33 +1160,29 @@ public sealed class VectorIndexCache(
             try
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                VectorIndexSnapshot.Write(SnapshotPath, key, parts);
+                using var temp = SnapshotFile.BeginSave(SnapshotPath, VectorIndexSnapshot.SnapshotMagic, key);
+                VectorIndexSnapshot.WriteBody(temp.Writer, parts);
+                temp.Finish();
+                VectorIndexParts? mapped = null;
                 lock (_publish)
                 {
-                    if (generation != _generation)
+                    if (generation != _generation || _loaded is not { } current
+                        || !ReferenceEquals(current.Index, built))
                     {
-                        DeleteSnapshot();
                         return;
+                    }
+
+                    temp.Commit(SnapshotPath);
+                    // A heap reread (mapping off or unavailable) would only be a second copy.
+                    if (SnapshotFile.IsMappingEnabled
+                        && TryReadSnapshot(SnapshotPath, key) is { Ids.IsMapped: true } m)
+                    {
+                        mapped = m;
+                        _loaded = current with { Index = Rehome(current.Index, mapped) };
                     }
                 }
 
                 logger.LogDebug("Saved the search vector snapshot in {Elapsed:F1}s", clock.Elapsed.TotalSeconds);
-                // A heap reread (mapping off or unavailable) would only be a second copy.
-                if (TryReadSnapshot(key) is not { Ids.IsMapped: true } mapped)
-                {
-                    return;
-                }
-
-                lock (_publish)
-                {
-                    // The exact index these parts built, not merely one of the same generation: a
-                    // dump swap rebuilds without bumping it, and this snapshot is the older dump's.
-                    if (generation == _generation && _loaded is { } current
-                        && ReferenceEquals(current.Index, built))
-                    {
-                        _loaded = current with { Index = Rehome(current.Index, mapped) };
-                    }
-                }
             }
             catch (Exception ex)
             {
@@ -1032,6 +1267,170 @@ public sealed class VectorIndexCache(
         }
 
         return franchise;
+    }
+
+    /// <summary>
+    /// Streams a taste or feel layer straight from SQLite into the snapshot writer without
+    /// materializing the full int8 vector matrix (up to ~32 MB) on the managed heap.
+    /// </summary>
+    private void StreamLayerToSnapshot(BinaryWriter writer, ReadOnlySpan<long> ids, string? path, string label)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            writer.Write(false);
+            return;
+        }
+
+        var stream = writer.BaseStream;
+        writer.Flush();
+        var layerStart = stream.Position;
+
+        try
+        {
+            using var conn = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            DuringLayerReadForTest?.Invoke(label);
+
+            int dimensions;
+            using (var meta = conn.CreateCommand())
+            {
+                meta.CommandText = "SELECT value FROM meta WHERE key = 'dimensions'";
+                if (meta.ExecuteScalar()?.ToString() is not { Length: > 0 } value
+                    || !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out dimensions)
+                    || dimensions <= 0)
+                {
+                    logger.LogWarning("{Label} vectors at {Path} declare no usable dimension; ignored", label, path);
+                    writer.Write(false);
+                    return;
+                }
+            }
+
+            Dictionary<long, int>? rowById = null;
+            if (!VectorIndex.IsSorted(ids))
+            {
+                rowById = new Dictionary<long, int>(ids.Length);
+                for (var i = 0; i < ids.Length; i++)
+                {
+                    rowById[ids[i]] = i;
+                }
+            }
+
+            long artifactRows;
+            using (var count = conn.CreateCommand())
+            {
+                count.CommandText = "SELECT COUNT(*) FROM item_vectors";
+                artifactRows = Math.Min(ids.Length, Convert.ToInt64(count.ExecuteScalar(), CultureInfo.InvariantCulture));
+            }
+
+            if (artifactRows * dimensions > int.MaxValue)
+            {
+                throw new InvalidOperationException($"{label} layer too large");
+            }
+
+            if (artifactRows == 0)
+            {
+                logger.LogInformation(
+                    "Loaded {Label} vectors: 0 of {Rows} index rows ({Percent:P1}), {Dim} dims",
+                    label, ids.Length, 0.0, dimensions);
+                writer.Write(false);
+                return;
+            }
+
+            using var slotsBuffer = NativeBuffer.Alloc((long)ids.Length * sizeof(int));
+            var slots = slotsBuffer.AsSpan<int>(ids.Length);
+            slots.Fill(-1);
+            var scales = new PagedBuffer<float>();
+            var covered = 0;
+
+            writer.Write(true);
+            writer.Write(dimensions);
+            SnapshotFile.WriteArrayHeader(writer, ids.Length);
+            var slotsPayloadPos = stream.Position;
+            stream.Position = slotsPayloadPos + ((long)ids.Length * sizeof(int));
+
+            var dataHeaderPos = stream.Position;
+            SnapshotFile.WriteArrayHeader(writer, 0);
+
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT id, scale, vec FROM item_vectors";
+                cmd.CommandTimeout = 300;
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    var id = reader.GetInt64(0);
+                    int row;
+                    if (rowById is null)
+                    {
+                        row = ids.BinarySearch(id);
+                        if (row < 0)
+                        {
+                            continue;
+                        }
+                    }
+                    else if (!rowById.TryGetValue(id, out row))
+                    {
+                        continue;
+                    }
+
+                    if (reader.GetValue(2) is not byte[] blob || blob.Length != dimensions)
+                    {
+                        continue;
+                    }
+
+                    var scale = (float)reader.GetDouble(1);
+                    if (scale == 0 || slots[row] >= 0 || covered >= artifactRows)
+                    {
+                        continue;
+                    }
+
+                    stream.Write(blob, 0, dimensions);
+                    scales.Add(scale);
+                    slots[row] = covered++;
+                }
+            }
+
+            var share = ids.Length == 0 ? 0 : (double)covered / ids.Length;
+            logger.LogInformation(
+                "Loaded {Label} vectors: {Covered} of {Rows} index rows ({Percent:P1}), {Dim} dims",
+                label, covered, ids.Length, share, dimensions);
+            if (label == FeelLabel && covered > 0 && share < FeelCoverageWarning)
+            {
+                logger.LogWarning(
+                    "Feel vectors cover {Percent:P1} of the index; {Missing} series rank on text vectors until feel-vectors-latest is rebuilt",
+                    share, ids.Length - covered);
+            }
+
+            if (covered == 0)
+            {
+                stream.Position = layerStart;
+                stream.SetLength(layerStart);
+                writer.Write(false);
+                return;
+            }
+
+            scales.WriteTo(writer);
+            writer.Flush();
+            var endPos = stream.Position;
+
+            stream.Position = slotsPayloadPos;
+            stream.Write(MemoryMarshal.AsBytes(slots));
+            stream.Position = dataHeaderPos;
+            writer.Write(covered * dimensions);
+            writer.Flush();
+            stream.Position = endPos;
+        }
+        catch (Exception ex) when (ex is not IOException and not UnauthorizedAccessException and not NotSupportedException)
+        {
+            logger.LogWarning(ex, "Could not read {Label} vectors at {Path}; the layer stays off", label, path);
+            stream.Position = layerStart;
+            stream.SetLength(layerStart);
+            writer.Write(false);
+        }
+        finally
+        {
+            PageCache.DropAfterScan(path);
+        }
     }
 
     /// <summary>
@@ -1230,40 +1629,78 @@ public sealed class VectorIndexCache(
         return id;
     }
 
-    /// <summary>
-    /// Reads one of the dump's JSON string arrays (genres, authors) into interned ids appended to
-    /// <paramref name="result"/>, growing the vocabulary as it goes.
-    /// </summary>
+    private static bool IsJsonWhiteSpace(char c) => c is ' ' or '\t' or '\r' or '\n';
+
+    private static ReadOnlySpan<char> TrimJsonWhiteSpace(ReadOnlySpan<char> span)
+    {
+        var start = 0;
+        while (start < span.Length && IsJsonWhiteSpace(span[start]))
+        {
+            start++;
+        }
+
+        var end = span.Length;
+        while (end > start && IsJsonWhiteSpace(span[end - 1]))
+        {
+            end--;
+        }
+
+        return span[start..end];
+    }
+
     private static void ParseNames(
-        string? json, Dictionary<string, int> vocab, List<int> result, bool ignoreSentinels = false)
+        string? json,
+        Dictionary<string, int> vocab,
+        Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> lookup,
+        PagedBuffer<int> result,
+        ref byte[] utf8Scratch,
+        ref char[] charScratch,
+        List<(int Start, int Length)> plainSlices,
+        List<string> escapedNames,
+        bool ignoreSentinels = false)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
             return;
         }
 
-        List<string>? names;
-        try
-        {
-            names = JsonSerializer.Deserialize<List<string>>(json);
-        }
-        catch (JsonException)
+        var span = TrimJsonWhiteSpace(json.AsSpan());
+        if (span.Length < 2 || span[0] != '[' || span[^1] != ']')
         {
             return;
         }
 
-        if (names is not { Count: > 0 })
+        if (span.IndexOf('\\') < 0)
         {
-            return;
-        }
-
-        foreach (var name in names)
-        {
-            if (ignoreSentinels && !CreditNames.IsPerson(name))
+            plainSlices.Clear();
+            if (!TryParsePlainStringArray(span, plainSlices, ignoreSentinels))
             {
-                continue;
+                return;
             }
 
+            foreach (var (start, length) in plainSlices)
+            {
+                var nameSpan = span.Slice(start, length);
+                if (!lookup.TryGetValue(nameSpan, out var id))
+                {
+                    id = vocab.Count;
+                    vocab[new string(nameSpan)] = id;
+                }
+
+                result.Add(id);
+            }
+
+            return;
+        }
+
+        escapedNames.Clear();
+        if (!TryParseEscapedStringArray(span, ref utf8Scratch, ref charScratch, escapedNames, ignoreSentinels))
+        {
+            return;
+        }
+
+        foreach (var name in escapedNames)
+        {
             if (!vocab.TryGetValue(name, out var id))
             {
                 id = vocab.Count;
@@ -1271,6 +1708,268 @@ public sealed class VectorIndexCache(
             }
 
             result.Add(id);
+        }
+    }
+
+    private static bool TryParsePlainStringArray(
+        ReadOnlySpan<char> span,
+        List<(int Start, int Length)> slices,
+        bool ignoreSentinels)
+    {
+        var i = 1;
+        var end = span.Length - 1;
+        while (i < end && IsJsonWhiteSpace(span[i]))
+        {
+            i++;
+        }
+
+        if (i == end)
+        {
+            return true;
+        }
+
+        while (true)
+        {
+            if (i >= end)
+            {
+                return false;
+            }
+
+            if (span[i] == '"')
+            {
+                var start = ++i;
+                var relEnd = span[start..end].IndexOf('"');
+                if (relEnd < 0)
+                {
+                    return false;
+                }
+
+                var nameSpan = span.Slice(start, relEnd);
+                // Control characters inside unescaped JSON strings are invalid JSON.
+                for (var c = 0; c < nameSpan.Length; c++)
+                {
+                    if (nameSpan[c] < 0x20)
+                    {
+                        return false;
+                    }
+                }
+
+                i = start + relEnd + 1;
+                if (!ignoreSentinels || CreditNames.IsPerson(nameSpan))
+                {
+                    slices.Add((start, relEnd));
+                }
+            }
+            else if (i + 4 <= end && span.Slice(i, 4).SequenceEqual("null"))
+            {
+                if (!ignoreSentinels)
+                {
+                    return false;
+                }
+
+                i += 4;
+            }
+            else
+            {
+                return false;
+            }
+
+            while (i < end && IsJsonWhiteSpace(span[i]))
+            {
+                i++;
+            }
+
+            if (i == end)
+            {
+                return true;
+            }
+
+            if (span[i] != ',')
+            {
+                return false;
+            }
+
+            i++;
+            while (i < end && IsJsonWhiteSpace(span[i]))
+            {
+                i++;
+            }
+        }
+    }
+
+    private static bool TryParseEscapedStringArray(
+        ReadOnlySpan<char> span,
+        ref byte[] utf8Scratch,
+        ref char[] charScratch,
+        List<string> names,
+        bool ignoreSentinels)
+    {
+        var maxBytes = Encoding.UTF8.GetMaxByteCount(span.Length);
+        if (maxBytes > utf8Scratch.Length)
+        {
+            utf8Scratch = new byte[Math.Max(maxBytes, utf8Scratch.Length * 2)];
+        }
+
+        var byteLen = Encoding.UTF8.GetBytes(span, utf8Scratch);
+        try
+        {
+            var reader = new Utf8JsonReader(utf8Scratch.AsSpan(0, byteLen));
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
+            {
+                return false;
+            }
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndArray)
+                {
+                    return !reader.Read();
+                }
+
+                if (reader.TokenType == JsonTokenType.Null)
+                {
+                    if (ignoreSentinels)
+                    {
+                        continue;
+                    }
+
+                    return false;
+                }
+
+                if (reader.TokenType != JsonTokenType.String)
+                {
+                    return false;
+                }
+
+                var valueLen = reader.ValueSpan.Length;
+                if (valueLen > charScratch.Length)
+                {
+                    charScratch = new char[Math.Max(valueLen, charScratch.Length * 2)];
+                }
+
+                var charLen = reader.CopyString(charScratch);
+                var nameSpan = charScratch.AsSpan(0, charLen);
+                if (ignoreSentinels && !CreditNames.IsPerson(nameSpan))
+                {
+                    continue;
+                }
+
+                names.Add(new string(nameSpan));
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Append-only buffer of unmanaged values stored in 64 KB small-object-heap chunks, avoiding
+    /// LOH allocations and doubling copies during a cold index build.
+    /// </summary>
+    private sealed class PagedBuffer<T> where T : unmanaged
+    {
+        private static readonly int ChunkLength = Math.Max(1, (64 * 1024) / Unsafe.SizeOf<T>());
+        private readonly List<T[]> _chunks = [];
+        private T[]? _current;
+        private int _offset;
+
+        public int Count { get; private set; }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Add(T value)
+        {
+            if (_current is null || _offset == _current.Length)
+            {
+                _current = new T[ChunkLength];
+                _chunks.Add(_current);
+                _offset = 0;
+            }
+
+            _current[_offset++] = value;
+            Count++;
+        }
+
+        public void AddRange(ReadOnlySpan<T> values)
+        {
+            while (values.Length > 0)
+            {
+                if (_current is null || _offset == _current.Length)
+                {
+                    _current = new T[ChunkLength];
+                    _chunks.Add(_current);
+                    _offset = 0;
+                }
+
+                var take = Math.Min(values.Length, _current.Length - _offset);
+                values[..take].CopyTo(_current.AsSpan(_offset, take));
+                _offset += take;
+                Count += take;
+                values = values[take..];
+            }
+        }
+
+        public void WriteTo(BinaryWriter writer)
+        {
+            SnapshotFile.WriteArrayHeader(writer, Count);
+            var stream = writer.BaseStream;
+            for (var i = 0; i < _chunks.Count; i++)
+            {
+                var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
+                if (len > 0)
+                {
+                    stream.Write(MemoryMarshal.AsBytes(_chunks[i].AsSpan(0, len)));
+                }
+            }
+        }
+
+        public T[] ToArray()
+        {
+            var result = new T[Count];
+            var dst = 0;
+            for (var i = 0; i < _chunks.Count; i++)
+            {
+                var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
+                if (len > 0)
+                {
+                    _chunks[i].AsSpan(0, len).CopyTo(result.AsSpan(dst, len));
+                    dst += len;
+                }
+            }
+
+            return result;
+        }
+
+        public void Clear()
+        {
+            _chunks.Clear();
+            _current = null;
+            _offset = 0;
+            Count = 0;
+        }
+    }
+
+    private sealed unsafe class NativeBuffer : IDisposable
+    {
+        private void* _ptr;
+
+        private NativeBuffer(void* ptr) => _ptr = ptr;
+
+        public static NativeBuffer Alloc(long byteCount) =>
+            byteCount <= 0 ? new(null) : new(NativeMemory.Alloc((nuint)byteCount));
+
+        public Span<T> AsSpan<T>(long count) where T : unmanaged =>
+            _ptr is null || count <= 0 ? [] : new Span<T>(_ptr, checked((int)count));
+
+        public void Dispose()
+        {
+            if (_ptr is not null)
+            {
+                NativeMemory.Free(_ptr);
+                _ptr = null;
+            }
         }
     }
 
