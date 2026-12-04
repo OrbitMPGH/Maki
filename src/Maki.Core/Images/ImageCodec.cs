@@ -101,7 +101,7 @@ public static class ImageCodec
         if (TryBmp(bytes, out var bmp)) return bmp;
         if (JpegXl.HasSignature(bytes))
         {
-            var (width, height, _) = JpegXlHeader(bytes.ToArray());
+            var (width, height, _) = JpegXlHeader(bytes);
             return new ImageHeader(width, height, ImageFormat.Jxl);
         }
 
@@ -112,15 +112,26 @@ public static class ImageCodec
     /// <inheritdoc cref="Identify(byte[])"/>
     public static ImageHeader IdentifyFile(string path)
     {
-        var start = new byte[JpegXlHeaderBytes];
+        Span<byte> probe = stackalloc byte[BmpHeaderBytes];
         using (var stream = File.OpenRead(path))
         {
-            var read = stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
-            if (TryBmp(start.AsSpan(0, read), out var bmp)) return bmp;
-            if (JpegXl.HasSignature(start.AsSpan(0, read)))
+            var read = stream.ReadAtLeast(probe, probe.Length, throwOnEndOfStream: false);
+            var prefix = probe[..read];
+            if (TryBmp(prefix, out var bmp)) return bmp;
+            if (JpegXl.HasSignature(prefix))
             {
-                var (width, height, _) = JpegXlHeader(start[..read]);
-                return new ImageHeader(width, height, ImageFormat.Jxl);
+                var buffer = ArrayPool<byte>.Shared.Rent(JpegXlHeaderBytes);
+                try
+                {
+                    prefix.CopyTo(buffer);
+                    var more = stream.ReadAtLeast(buffer.AsSpan(read, JpegXlHeaderBytes - read), JpegXlHeaderBytes - read, throwOnEndOfStream: false);
+                    var (width, height, _) = JpegXlHeader(buffer.AsSpan(0, read + more));
+                    return new ImageHeader(width, height, ImageFormat.Jxl);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
             }
         }
 
@@ -129,7 +140,10 @@ public static class ImageCodec
     }
 
     /// <summary>Width, height and bands from the header, or null when no permitted loader reads it.</summary>
-    public static (int Width, int Height, int Bands)? TryShape(byte[] bytes)
+    public static (int Width, int Height, int Bands)? TryShape(byte[] bytes) => TryShape(bytes.AsSpan());
+
+    /// <inheritdoc cref="TryShape(byte[])"/>
+    public static (int Width, int Height, int Bands)? TryShape(ReadOnlySpan<byte> bytes)
     {
         try
         {
@@ -170,7 +184,9 @@ public static class ImageCodec
         }
     }
 
-    public static ImageHeader? TryIdentify(byte[] bytes)
+    public static ImageHeader? TryIdentify(byte[] bytes) => TryIdentify(bytes.AsSpan());
+
+    public static ImageHeader? TryIdentify(ReadOnlySpan<byte> bytes)
     {
         try
         {
@@ -1173,14 +1189,14 @@ public static class ImageCodec
 
     internal static VipsImage ThumbnailFile(string path, int width, int height)
     {
-        var start = new byte[JpegXlHeaderBytes];
+        Span<byte> start = stackalloc byte[12];
         int read;
         using (var stream = File.OpenRead(path))
         {
             read = stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
         }
 
-        if (!JpegXl.HasSignature(start.AsSpan(0, read)))
+        if (!JpegXl.HasSignature(start[..read]))
         {
             return VipsImage.Thumbnail(path, width, height: height, size: Enums.Size.Force, noRotate: true);
         }
@@ -1194,6 +1210,10 @@ public static class ImageCodec
     /// bundled libvips has no loader for. A JPEG XL page is decoded whole, so access does not apply.
     /// </summary>
     public static VipsImage Load(byte[] bytes, Enums.Access? access = null, Enums.FailOn? failOn = null) =>
+        Load(bytes.AsSpan(), access, failOn);
+
+    /// <inheritdoc cref="Load(byte[], Enums.Access?, Enums.FailOn?)"/>
+    public static VipsImage Load(ReadOnlySpan<byte> bytes, Enums.Access? access = null, Enums.FailOn? failOn = null) =>
         JpegXl.HasSignature(bytes)
             ? DecodeJpegXl(bytes)
             : VipsImage.NewFromBuffer(bytes, access: access, failOn: failOn);
@@ -1218,7 +1238,9 @@ public static class ImageCodec
     /// is rethrown as <see cref="VipsException"/>, so every caller that reads that as "does not decode"
     /// (the health scan, conversion, the colour check) treats a broken or unreadable JPEG XL page alike.
     /// </summary>
-    internal static VipsImage DecodeJpegXl(byte[] bytes)
+    internal static VipsImage DecodeJpegXl(byte[] bytes) => DecodeJpegXl(bytes.AsSpan());
+
+    internal static VipsImage DecodeJpegXl(ReadOnlySpan<byte> bytes)
     {
         try
         {
@@ -1232,8 +1254,8 @@ public static class ImageCodec
         }
     }
 
-    /// <inheritdoc cref="DecodeJpegXl"/>
-    private static (int Width, int Height, int Bands) JpegXlHeader(byte[] bytes)
+    /// <inheritdoc cref="DecodeJpegXl(byte[])"/>
+    private static (int Width, int Height, int Bands) JpegXlHeader(ReadOnlySpan<byte> bytes)
     {
         try
         {

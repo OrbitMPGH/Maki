@@ -1,3 +1,4 @@
+using System.Buffers;
 using Maki.Api.Jobs;
 using Maki.Api.Services.Upscaling;
 using Maki.Core.Entities;
@@ -65,7 +66,7 @@ public class ChapterFileMeasureService(
         var measured = 0;
         var skipped = 0;
         var checkedFiles = 0;
-        var headerBuffer = new byte[ChapterFileMeasurer.HeaderBytes];
+        var headerBuffer = ArrayPool<byte>.Shared.Rent(ChapterFileMeasurer.HeaderBytes);
         Collect.Busy();
         try
         {
@@ -175,6 +176,7 @@ public class ChapterFileMeasureService(
         }
         finally
         {
+            ArrayPool<byte>.Shared.Return(headerBuffer);
             if (measured > 0 || checkedFiles > 0)
             {
                 Collect.Worked();

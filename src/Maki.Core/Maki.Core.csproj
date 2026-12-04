@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Kept for its cross-platform native pdfium binaries (win/linux/osx); PdfReader calls pdfium directly via P/Invoke. -->
     <PackageReference Include="Docnet.Core" Version="2.6.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.9" />

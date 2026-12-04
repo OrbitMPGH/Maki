@@ -32,8 +32,8 @@ public static class PerceptualHash
     {
         // Box averaging, not a smoothing filter: no ringing or sharpening, so two copies of the
         // same page at different resolutions land on the same gradients.
-        var cells = new long[9 * 8];
-        var counts = new long[9 * 8];
+        Span<long> cells = stackalloc long[9 * 8];
+        Span<long> counts = stackalloc long[9 * 8];
         for (var y = 0; y < height; y++)
         {
             var cy = y * 8 / height;

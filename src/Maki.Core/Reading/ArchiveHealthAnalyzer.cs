@@ -1,9 +1,12 @@
-using Maki.Core.Io;
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Maki.Core.Images;
+using Maki.Core.Io;
 
 namespace Maki.Core.Reading;
 
@@ -136,12 +139,30 @@ public static class ArchiveHealthAnalyzer
             string? stopped = null;
             long expanded = 0;
 
+            // `budget` alone bounds the COUNT of decompressed entries in flight, not their size, so
+            // the ceiling it implied was budget × MaxEntryBytes — a gigabyte at the default worker
+            // count and four at the maximum. Entry lengths are already known from the directory, so
+            // narrow the fan-out until the bytes fit instead. A library of ordinary 1-3 MB pages is
+            // nowhere near the cap and keeps every worker; one archive holding a few very large
+            // entries drops to as few as one rather than multiplying them.
+            var largestEntry = archive.Entries
+                .Where(e => CbzReader.IsImage(e.FullName))
+                .Aggregate(0L, (max, e) => Math.Max(max, e.Length));
+            var affordable = largestEntry > 0
+                ? (int)Math.Min(budget, Math.Max(1, MaxInFlightBytes / largestEntry))
+                : budget;
+
+            using var bufferPool = new NativeEntryPool(MaxInFlightBytes);
+            var nonImageScratch = ArrayPool<byte>.Shared.Rent(65536);
+
             // Decompression and the CRC check stay sequential - a ZipArchive is not thread-safe -
             // while hashing and header parsing fan out. Parallel.ForEachAsync holds the
             // enumerator's own lock across each MoveNext, so the archive is only ever touched by
-            // one thread and at most `budget` decompressed entries exist at a time. Reading
-            // everything up front would be simpler and would hold the whole archive in memory.
-            IEnumerable<(string Name, byte[] Bytes)> Entries()
+            // one thread and at most `affordable` decompressed entries exist at a time. Image entries
+            // read into one exact-size native buffer pooled for this verify (bounded by
+            // MaxInFlightBytes); non-image entries stream through a small scratch buffer so a huge
+            // attachment never inflates the native pool.
+            IEnumerable<(string Name, NativeEntryBuffer Buffer, int Length)> Entries()
             {
                 foreach (var entry in archive.Entries)
                 {
@@ -157,76 +178,95 @@ public static class ArchiveHealthAnalyzer
                         stopped = "health.finding.expandedTooLarge";
                         yield break;
                     }
-                    // One buffer of exactly the declared size. Filling a MemoryStream that doubles
-                    // as it grows and then calling ToArray allocated 1.7 GB to read 435 MB of
-                    // pages, nearly all of it on the large object heap, and cost 579 gen2
-                    // collections across 36 archives against 126 after.
-                    var bytes = new byte[entry.Length];
-                    int filled;
-                    bool overrun;
-                    using (var stream = entry.Open())
+
+                    if (!CbzReader.IsImage(entry.FullName))
                     {
-                        filled = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-                        overrun = stream.ReadByte() != -1;
-                    }
-                    // Sizing the buffer from the index means trusting it, so check the trust rather
-                    // than assume it: an entry that does not hold what the directory claims is a
-                    // damaged archive, and saying so beats failing the read.
-                    if (filled != bytes.Length || overrun)
-                    {
-                        problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = entry.FullName })));
+                        VerifyNonImageEntry(entry, nonImageScratch, problems);
                         continue;
                     }
-                    uint crc = uint.MaxValue;
-                    foreach (var b in bytes) crc = CrcTable[(crc ^ b) & 255] ^ (crc >> 8);
-                    if (~crc != entry.Crc32) problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed", Params(new { entry = entry.FullName })));
-                    if (!CbzReader.IsImage(entry.FullName)) continue;
-                    yield return (entry.FullName, bytes);
+
+                    var length = (int)entry.Length;
+                    var buffer = bufferPool.Rent(length);
+                    var handedOff = false;
+                    try
+                    {
+                        var span = buffer.Span(length);
+                        int filled;
+                        bool overrun;
+                        using (var stream = entry.Open())
+                        {
+                            filled = stream.ReadAtLeast(span, length, throwOnEndOfStream: false);
+                            overrun = stream.ReadByte() != -1;
+                        }
+                        // Sizing the buffer from the index means trusting it, so check the trust rather
+                        // than assume it: an entry that does not hold what the directory claims is a
+                        // damaged archive, and saying so beats failing the read.
+                        if (filled != length || overrun)
+                        {
+                            problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = entry.FullName })));
+                            continue;
+                        }
+                        if (~UpdateCrc32(uint.MaxValue, span) != entry.Crc32)
+                            problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed", Params(new { entry = entry.FullName })));
+                        handedOff = true;
+                        yield return (entry.FullName, buffer, length);
+                    }
+                    finally
+                    {
+                        if (!handedOff)
+                        {
+                            bufferPool.Return(buffer);
+                        }
+                    }
                 }
             }
 
-            // `budget` alone bounds the COUNT of decompressed entries in flight, not their size, so
-            // the ceiling it implied was budget × MaxEntryBytes — a gigabyte at the default worker
-            // count and four at the maximum. Entry lengths are already known from the directory, so
-            // narrow the fan-out until the bytes fit instead. A library of ordinary 1-3 MB pages is
-            // nowhere near the cap and keeps every worker; one archive holding a few very large
-            // entries drops to as few as one rather than multiplying them.
-            var largestEntry = archive.Entries
-                .Where(e => CbzReader.IsImage(e.FullName))
-                .Aggregate(0L, (max, e) => Math.Max(max, e.Length));
-            var affordable = largestEntry > 0
-                ? (int)Math.Min(budget, Math.Max(1, MaxInFlightBytes / largestEntry))
-                : budget;
+            try
+            {
+                await Parallel.ForEachAsync(Entries(),
+                    new ParallelOptions { MaxDegreeOfParallelism = affordable, CancellationToken = token },
+                    (entry, cancel) =>
+                    {
+                        var (name, buffer, length) = entry;
+                        try
+                        {
+                            var bytes = buffer.ReadOnlySpan(length);
+                            var rawHash = Convert.ToHexString(SHA256.HashData(bytes));
+                            try
+                            {
+                                cancel.ThrowIfCancellationRequested();
+                                var info = ImageCodec.Identify(bytes);
+                                if ((long)info.Width * info.Height > MaxPixels)
+                                    incomplete.Add("health.finding.pixelLimit");
+                                fingerprints.Add(new(name, rawHash, info.Width, info.Height));
+                            }
+                            // A malformed header surfaces as more than the two documented types (BMP throws
+                            // NotSupportedException, JPEG and PNG can throw NullReference or range errors),
+                            // and none of them should abort the whole archive's analysis.
+                            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+                            {
+                                // libheif does not cover every AVIF a browser shows, so an unreadable one
+                                // says more about the decoder than about the file; so does a JPEG XL page on
+                                // an install without libjxl.
+                                if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
+                                    (!JpegXl.IsAvailable && JpegXl.HasSignature(bytes)))
+                                    incomplete.Add("health.finding.unsupportedDecoder");
+                                else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
+                                fingerprints.Add(new(name, rawHash, 0, 0));
+                            }
+                        }
+                        finally
+                        {
+                            bufferPool.Return(buffer);
+                        }
 
-            await Parallel.ForEachAsync(Entries(),
-                new ParallelOptions { MaxDegreeOfParallelism = affordable, CancellationToken = token },
-                async (entry, cancel) =>
-                {
-                    var (name, bytes) = entry;
-                    var rawHash = Convert.ToHexString(SHA256.HashData(bytes));
-                    try
-                    {
-                        cancel.ThrowIfCancellationRequested();
-                        var info = ImageCodec.Identify(bytes);
-                        if ((long)info.Width * info.Height > MaxPixels)
-                            incomplete.Add("health.finding.pixelLimit");
-                        fingerprints.Add(new(name, rawHash, info.Width, info.Height));
-                    }
-                    // A malformed header surfaces as more than the two documented types (BMP throws
-                    // NotSupportedException, JPEG and PNG can throw NullReference or range errors),
-                    // and none of them should abort the whole archive's analysis.
-                    catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
-                    {
-                        // libheif does not cover every AVIF a browser shows, so an unreadable one
-                        // says more about the decoder than about the file; so does a JPEG XL page on
-                        // an install without libjxl.
-                        if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
-                            (!JpegXl.IsAvailable && JpegXl.HasSignature(bytes)))
-                            incomplete.Add("health.finding.unsupportedDecoder");
-                        else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
-                        fingerprints.Add(new(name, rawHash, 0, 0));
-                    }
-                });
+                        return ValueTask.CompletedTask;
+                    });
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(nonImageScratch);
+            }
 
             result.Problems.AddRange(problems);
             result.Pages.AddRange(fingerprints);
@@ -296,11 +336,11 @@ public static class ArchiveHealthAnalyzer
                 // FingerprintEdge, not MaxEdge: the hash only has to be stable and comparable, and
                 // the health preview renders at the same edge so the two agree. A reader-sized
                 // render would cost four times the pixels on every page of the library.
-                using var rendered = await PdfReader.RenderPageAsync(path, i, PdfReader.FingerprintEdge, token);
+                var page = await PdfReader.RenderPageWithSizeAsync(path, i, PdfReader.FingerprintEdge, token);
+                using var rendered = page.Stream;
                 var bytes = rendered.GetBuffer().AsSpan(0, (int)rendered.Length);
                 var rawHash = Convert.ToHexString(SHA256.HashData(bytes));
-                var info = ImageCodec.Identify(bytes);
-                result.Pages.Add(new(name, rawHash, info.Width, info.Height));
+                result.Pages.Add(new(name, rawHash, page.Width, page.Height));
             }
             catch (OperationCanceledException) { throw; }
             catch
@@ -321,10 +361,217 @@ public static class ArchiveHealthAnalyzer
 
     private static string Params(object args) => JsonSerializer.Serialize(args);
 
-    private static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(value =>
+    private static void VerifyNonImageEntry(ZipArchiveEntry entry, byte[] scratch, ConcurrentBag<ArchiveProblem> problems)
     {
-        var crc = (uint)value;
-        for (var bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? 0xedb88320 ^ (crc >> 1) : crc >> 1;
+        var expected = entry.Length;
+        long total = 0;
+        var crc = uint.MaxValue;
+        var overrun = false;
+        using (var stream = entry.Open())
+        {
+            while (total < expected)
+            {
+                var toRead = (int)Math.Min(scratch.Length, expected - total);
+                var read = stream.Read(scratch, 0, toRead);
+                if (read <= 0) break;
+                crc = UpdateCrc32(crc, scratch.AsSpan(0, read));
+                total += read;
+            }
+
+            if (total == expected)
+            {
+                overrun = stream.ReadByte() != -1;
+            }
+        }
+
+        if (total != expected || overrun)
+        {
+            problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = entry.FullName })));
+            return;
+        }
+
+        if (~crc != entry.Crc32)
+        {
+            problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed", Params(new { entry = entry.FullName })));
+        }
+    }
+
+    private static uint UpdateCrc32(uint crc, ReadOnlySpan<byte> data)
+    {
+        var tables = CrcTables;
+        var i = 0;
+        var limit = data.Length - 8;
+        for (; i <= limit; i += 8)
+        {
+            var lo = crc ^ BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(i, 4));
+            var hi = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(i + 4, 4));
+            crc = tables[7 * 256 + (lo & 0xFF)]
+                ^ tables[6 * 256 + ((lo >> 8) & 0xFF)]
+                ^ tables[5 * 256 + ((lo >> 16) & 0xFF)]
+                ^ tables[4 * 256 + (lo >> 24)]
+                ^ tables[3 * 256 + (hi & 0xFF)]
+                ^ tables[2 * 256 + ((hi >> 8) & 0xFF)]
+                ^ tables[1 * 256 + ((hi >> 16) & 0xFF)]
+                ^ tables[hi >> 24];
+        }
+
+        for (; i < data.Length; i++)
+        {
+            crc = tables[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+        }
+
         return crc;
-    }).ToArray();
+    }
+
+    private static readonly uint[] CrcTables = BuildCrcTables();
+
+    private static uint[] BuildCrcTables()
+    {
+        var tables = new uint[8 * 256];
+        for (uint i = 0; i < 256; i++)
+        {
+            var crc = i;
+            for (var bit = 0; bit < 8; bit++)
+                crc = (crc & 1) != 0 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+            tables[i] = crc;
+        }
+
+        for (var t = 1; t < 8; t++)
+        {
+            var prev = (t - 1) * 256;
+            var curr = t * 256;
+            for (var i = 0; i < 256; i++)
+            {
+                var c = tables[prev + i];
+                tables[curr + i] = (c >> 8) ^ tables[c & 0xFF];
+            }
+        }
+
+        return tables;
+    }
+
+    private sealed unsafe class NativeEntryBuffer : IDisposable
+    {
+        public static readonly NativeEntryBuffer Empty = new();
+
+        private byte* _ptr;
+        private int _capacity;
+
+        public int Capacity => _capacity;
+
+        public Span<byte> Span(int length) => length == 0 ? System.Span<byte>.Empty : new(_ptr, length);
+
+        public ReadOnlySpan<byte> ReadOnlySpan(int length) => length == 0 ? System.ReadOnlySpan<byte>.Empty : new(_ptr, length);
+
+        public void EnsureCapacity(int required)
+        {
+            if (required <= _capacity)
+            {
+                return;
+            }
+
+            if (_ptr != null)
+            {
+                NativeMemory.Free(_ptr);
+                _ptr = null;
+                _capacity = 0;
+            }
+
+            _ptr = (byte*)NativeMemory.Alloc((nuint)required);
+            _capacity = required;
+        }
+
+        public void Dispose()
+        {
+            if (_ptr != null)
+            {
+                NativeMemory.Free(_ptr);
+                _ptr = null;
+                _capacity = 0;
+            }
+        }
+    }
+
+    private sealed class NativeEntryPool(long maxRetainedBytes) : IDisposable
+    {
+        private readonly Lock _gate = new();
+        private readonly List<NativeEntryBuffer> _free = [];
+        private readonly HashSet<NativeEntryBuffer> _all = [];
+        private long _retainedBytes;
+
+        public NativeEntryBuffer Rent(int required)
+        {
+            if (required <= 0)
+            {
+                return NativeEntryBuffer.Empty;
+            }
+
+            NativeEntryBuffer? buffer = null;
+            lock (_gate)
+            {
+                if (_free.Count > 0)
+                {
+                    var last = _free.Count - 1;
+                    buffer = _free[last];
+                    _free.RemoveAt(last);
+                    _retainedBytes -= buffer.Capacity;
+                }
+            }
+
+            if (buffer is null)
+            {
+                buffer = new NativeEntryBuffer();
+                lock (_gate)
+                {
+                    _all.Add(buffer);
+                }
+            }
+
+            buffer.EnsureCapacity(required);
+            return buffer;
+        }
+
+        public void Return(NativeEntryBuffer buffer)
+        {
+            if (ReferenceEquals(buffer, NativeEntryBuffer.Empty))
+            {
+                return;
+            }
+
+            var dispose = false;
+            lock (_gate)
+            {
+                if (_retainedBytes + buffer.Capacity <= maxRetainedBytes)
+                {
+                    _free.Add(buffer);
+                    _retainedBytes += buffer.Capacity;
+                }
+                else
+                {
+                    _all.Remove(buffer);
+                    dispose = true;
+                }
+            }
+
+            if (dispose)
+            {
+                buffer.Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                foreach (var buffer in _all)
+                {
+                    buffer.Dispose();
+                }
+
+                _all.Clear();
+                _free.Clear();
+                _retainedBytes = 0;
+            }
+        }
+    }
 }
