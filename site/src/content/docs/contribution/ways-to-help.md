@@ -5,16 +5,18 @@ description: How to report a bug, request a feature, ask a question or help with
 
 ## Report a bug
 
-Open a bug report from the [issues page](https://github.com/OrbitMPGH/Maki/issues/new/choose). Blank issues are off, so the bug template is the only way in. It asks for:
+Open **Help & feedback → Report a bug** at the bottom of Maki's sidebar. It opens the bug template on GitHub with your Maki version filled in. You can also start one from the [issues page](https://github.com/OrbitMPGH/Maki/issues/new/choose). Blank issues are off, so the bug template is the only way in. It asks for:
 
 - **What happened** and what you expected. Rough notes are fine.
-- **Maki version**, shown in the sidebar footer.
-- **How it is installed:** Docker, Windows installer, Linux tarball, bare install, built from source, or not sure.
-- **Anything else:** steps to reproduce, screenshots, logs.
+- **Steps to reproduce.**
+- **Maki version**, shown at the bottom of the sidebar.
+- **How it is installed:** Docker, Windows app, Linux tarball, bare install, built from source, or not sure.
+- **Logs.**
+- **Screenshots or anything else.**
 
 Steps to reproduce matter most. List what you did in order, starting from a state anyone can reach, such as a fresh library with one series.
 
-Logs are in `/config/logs` in Docker and `%LOCALAPPDATA%\Maki\logs` for the Windows app. Paste the `[ERR]` or `[WRN]` lines from around the time of the problem, with a little context.
+An admin can download the logs from **Settings → System → Logs**. They are also in `/config/logs` in Docker and `%LOCALAPPDATA%\Maki\logs` for the Windows app. Paste the `[ERR]` or `[WRN]` lines from around the time of the problem, with a little context.
 
 :::caution
 Scrub API keys, passwords and tokens from logs and screenshots before you post them.
