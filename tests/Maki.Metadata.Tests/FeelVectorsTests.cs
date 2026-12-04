@@ -173,13 +173,13 @@ public class FeelVectorsTests : IDisposable
                     description TEXT, status TEXT, rating REAL, total_chapters TEXT, type TEXT,
                     year INTEGER, genres TEXT, authors TEXT, artists TEXT,
                     popularity_global_current INTEGER, content_rating TEXT,
-                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, published_start_date TEXT
+                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, cover_raw_thumbhash TEXT, published_start_date TEXT
                 );
                 INSERT INTO series VALUES
-                    (1, 'Seed A', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 100, 'safe', 'active', '[]', NULL, NULL, NULL, NULL),
-                    (2, 'Text Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL),
-                    (3, 'Feel Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL),
-                    (4, 'Cold Seed', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL);
+                    (1, 'Seed A', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 100, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL),
+                    (2, 'Text Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL),
+                    (3, 'Feel Match', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL),
+                    (4, 'Cold Seed', NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga', 2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL);
                 """;
             cmd.ExecuteNonQuery();
         }
@@ -469,7 +469,7 @@ public class FeelVectorsTests : IDisposable
                     description TEXT, status TEXT, rating REAL, total_chapters TEXT, type TEXT,
                     year INTEGER, genres TEXT, authors TEXT, artists TEXT,
                     popularity_global_current INTEGER, content_rating TEXT,
-                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, published_start_date TEXT
+                    state TEXT, tags_v2 TEXT, cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, cover_raw_thumbhash TEXT, published_start_date TEXT
                 );
                 """;
             cmd.ExecuteNonQuery();
@@ -478,7 +478,7 @@ public class FeelVectorsTests : IDisposable
                 using var ins = dump.CreateCommand();
                 ins.CommandText = """
                     INSERT INTO series VALUES ($id, $title, NULL, NULL, NULL, 'desc', 'completed', 80, '10', 'manga',
-                        2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL)
+                        2020, '[]', '[]', '[]', 200, 'safe', 'active', '[]', NULL, NULL, NULL, NULL, NULL)
                     """;
                 ins.Parameters.AddWithValue("$id", id);
                 ins.Parameters.AddWithValue("$title", $"Series {id}");

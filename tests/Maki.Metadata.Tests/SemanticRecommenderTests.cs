@@ -968,7 +968,7 @@ public class SemanticRecommenderTests : IDisposable
                 -- The pre-sized thumbnail columns the hydrate query reads. Named here rather than
                 -- listed in the INSERT, so adding a column to the dump doesn't mean editing every
                 -- row literal in this file.
-                cover_x250_x1 TEXT, cover_x250_x2 TEXT, tags_v2 TEXT);
+                cover_x250_x1 TEXT, cover_x250_x2 TEXT, tags_v2 TEXT, cover_raw_thumbhash TEXT);
             """ + $"""
             INSERT INTO series (
                 id, state, rating, content_rating, type, status, year, title, cover_raw_url,

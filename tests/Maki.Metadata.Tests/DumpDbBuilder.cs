@@ -48,6 +48,7 @@ public sealed class DumpDbBuilder : IDisposable
                 source_kitsu_rating_normalized REAL,
                 cover_x250_x1 TEXT,
                 cover_x250_x2 TEXT,
+                cover_raw_thumbhash TEXT,
                 genres TEXT,
                 tags TEXT,
                 tags_v2 TEXT,
