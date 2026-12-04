@@ -1033,7 +1033,7 @@ public class MangaBakaLocalStore(
             fetch.CommandText = $"""
                 SELECT id, state, merged_with, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating,
                        total_chapters, description, content_rating, type,
-                       cover_x250_x1, cover_x250_x2
+                       cover_x250_x1, cover_x250_x2, cover_raw_thumbhash
                 FROM series WHERE id IN ({string.Join(",", pending)})
                 """;
             pending = [];
@@ -1076,6 +1076,7 @@ public class MangaBakaLocalStore(
                     relation.Kind, relation.RelatedTo,
                     ThumbUrl: GetString(reader, 12),
                     ThumbUrlHiDpi: GetString(reader, 13),
+                    ThumbHash: GetString(reader, 14),
                     RelatedToId: relation.RelatedToId.ToString(CultureInfo.InvariantCulture),
                     RelatedToThumbUrl: relation.RelatedToThumb));
             }
@@ -1240,7 +1241,7 @@ public class MangaBakaLocalStore(
         {
             scan.CommandText = $"""
                 SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters,
-                       genres, tags, authors, cover_x250_x1, cover_x250_x2
+                       genres, tags, authors, cover_x250_x1, cover_x250_x2, cover_raw_thumbhash
                 FROM series
                 WHERE state = 'active' AND rating IS NOT NULL AND type != 'novel'
                 """ + filters.BuildClause(scan, "series");
@@ -1306,7 +1307,8 @@ public class MangaBakaLocalStore(
                     authorMatch,
                     null, null,
                     ThumbUrl: GetString(reader, 10),
-                    ThumbUrlHiDpi: GetString(reader, 11))));
+                    ThumbUrlHiDpi: GetString(reader, 11),
+                    ThumbHash: GetString(reader, 12))));
                 if (top.Count >= limit * 8)
                 {
                     top = top.OrderByDescending(x => x.Score).Take(limit * 4).ToList();
@@ -1378,7 +1380,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters,
-                   description, cover_x250_x1, cover_x250_x2, genres
+                   description, cover_x250_x1, cover_x250_x2, genres, cover_raw_thumbhash
             FROM series
             WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
               AND {(allowed is null ? "1=1" : $"content_rating IN ({string.Join(",", allowed.Select((_, i) => $"$allow{i}"))})")}
@@ -1406,7 +1408,8 @@ public class MangaBakaLocalStore(
                 ParseStringArray(GetString(reader, 10)), [], false,
                 null, null,
                 ThumbUrl: GetString(reader, 8),
-                ThumbUrlHiDpi: GetString(reader, 9));
+                ThumbUrlHiDpi: GetString(reader, 9),
+                ThumbHash: GetString(reader, 11));
         }
 
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();
@@ -1527,7 +1530,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
             $"SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, " +
-            "description, status, rating, total_chapters, cover_x250_x1, cover_x250_x2, tags_v2 " +
+            "description, status, rating, total_chapters, cover_x250_x1, cover_x250_x2, tags_v2, cover_raw_thumbhash " +
             $"FROM series WHERE id IN ({string.Join(",", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
         cmd.CommandTimeout = 600;
 
@@ -1541,7 +1544,8 @@ public class MangaBakaLocalStore(
             int? TotalChapters,
             string? ThumbUrl,
             string? ThumbUrlHiDpi,
-            string? TagsV2)>(ids.Count);
+            string? TagsV2,
+            string? ThumbHash)>(ids.Count);
         using (var reader = await cmd.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
@@ -1557,7 +1561,8 @@ public class MangaBakaLocalStore(
                     ParseCount(GetString(reader, 7)),
                     GetString(reader, 8),
                     GetString(reader, 9),
-                    GetString(reader, 10));
+                    GetString(reader, 10),
+                    GetString(reader, 11));
             }
         }
 
@@ -1593,6 +1598,7 @@ public class MangaBakaLocalStore(
                 BecauseOfTitle: feelSeed?.Title,
                 ThumbUrl: row.ThumbUrl,
                 ThumbUrlHiDpi: row.ThumbUrlHiDpi,
+                ThumbHash: row.ThumbHash,
                 CoRecommended: pick.CoRecommended,
                 CoRead: pick.CoRead,
                 TasteMatch: pick.TasteMatch,
@@ -2180,7 +2186,8 @@ public class MangaBakaLocalStore(
         {
             hydrate.CommandText = $"""
                 SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters, description,
-                       cover_x250_x1, cover_x250_x2, popularity_global_current, popularity_global_history_1mo
+                       cover_x250_x1, cover_x250_x2, popularity_global_current, popularity_global_history_1mo,
+                       cover_raw_thumbhash
                 FROM series
                 WHERE id IN (SELECT value FROM json_each($ids))
                 """;
@@ -2201,7 +2208,8 @@ public class MangaBakaLocalStore(
                     [], [], false,
                     null, null,
                     ThumbUrl: GetString(reader, 8),
-                    ThumbUrlHiDpi: GetString(reader, 9))
+                    ThumbUrlHiDpi: GetString(reader, 9),
+                    ThumbHash: GetString(reader, 12))
                 {
                     Climb = feed == BrowseFeed.Trending ? ClimbOf(GetInt(reader, 10), GetInt(reader, 11)) : null,
                 };

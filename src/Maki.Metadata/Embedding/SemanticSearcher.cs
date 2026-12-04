@@ -884,7 +884,7 @@ public class SemanticSearcher(
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT id, {MangaBakaLocalStore.DisplayTitleSql("series")}, cover_raw_url, year, status,
-                   rating, total_chapters, genres, description, cover_x250_x1, cover_x250_x2
+                   rating, total_chapters, genres, description, cover_x250_x1, cover_x250_x2, cover_raw_thumbhash
             FROM series
             WHERE id IN ({string.Join(",", ids)})
             """;
@@ -911,7 +911,8 @@ public class SemanticSearcher(
                 null,
                 null,
                 ThumbUrl: GetString(reader, 9),
-                ThumbUrlHiDpi: GetString(reader, 10));
+                ThumbUrlHiDpi: GetString(reader, 10),
+                ThumbHash: GetString(reader, 11));
         }
 
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();
