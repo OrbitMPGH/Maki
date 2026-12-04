@@ -50,13 +50,30 @@ export const NothingChangedYet: Story = {
   },
 }
 
+/** Chapter 12 has no file yet, so it can merge into chapter 11, which has one. */
 export const MergesIntoAnotherChapter: Story = {
+  args: { chapters: [chapters[11]] },
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement, 'Edit chapter')
+    const number = await within(dialog).findByRole('textbox', { name: 'Chapter' })
+    await userEvent.clear(number)
+    await userEvent.type(number, '11')
+    await within(dialog).findByText('Vol. 2 Ch. 11 is already a chapter. Saving merges the two.')
+  },
+}
+
+export const CannotMergeIntoAnEditedChapter: Story = {
+  args: {
+    seriesChapters: chapters.map((c) => (c.number === 6 ? { ...c, editedAt: '2026-10-18T12:00:00Z' } : c)),
+  },
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement, 'Edit chapter')
     const number = await within(dialog).findByRole('textbox', { name: 'Chapter' })
     await userEvent.clear(number)
     await userEvent.type(number, '6')
-    await within(dialog).findByText('Vol. 1 Ch. 6 is already a chapter. Saving merges the two.')
+    await within(dialog).findByText("Vol. 1 Ch. 6 is already a chapter, and this one can't be merged into it.")
+    const save = await within(dialog).findByRole('button', { name: 'Save' })
+    await waitFor(() => expect(save).toBeDisabled())
   },
 }
 
@@ -120,6 +137,7 @@ export const NumberTaken: Story = {
     const dialog = await dialogOf(canvasElement, 'Renumber chapters')
     await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Start numbering at' }), '41')
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Save' }))
+    await within(canvasElement.ownerDocument.body).findByText('Ch. 41 is already a chapter of this series')
     const save = await within(dialog).findByRole('button', { name: 'Save' })
     await waitFor(() => {
       expect(save).toBeEnabled()

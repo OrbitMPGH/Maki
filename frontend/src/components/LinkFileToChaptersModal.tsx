@@ -83,7 +83,7 @@ function AddChapterForm({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!invalid) submit()
+          if (!invalid && !add.isPending) submit()
         }}
       >
         <Stack gap="xs">
@@ -139,7 +139,7 @@ export function LinkFileToChaptersModal({
 }) {
   const { t, i18n } = useLingui()
   const opened = file !== null
-  const { data: chapters, isLoading } = useChapters(seriesId)
+  const { data: chapters, isLoading, isError, refetch } = useChapters(seriesId)
   const link = useLinkChapters()
   const unlink = useUnlinkChapters()
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -293,6 +293,8 @@ export function LinkFileToChaptersModal({
               </div>
             ))}
           </div>
+        ) : isError && !chapters ? (
+          <EmptyState compact title={t`Couldn't load this series' chapters`} actionLabel={t`Retry`} onAction={() => void refetch()} />
         ) : sorted.length === 0 ? (
           file && <AddChapterForm key={file.relativePath} seriesId={seriesId} file={file} onAdded={() => onClose()} />
         ) : (

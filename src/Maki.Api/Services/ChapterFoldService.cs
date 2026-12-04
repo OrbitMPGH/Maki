@@ -145,6 +145,12 @@ public class ChapterFoldService(
         }
 
         var rows = parts.OfType<Chapter>().ToList();
+        // A part the user numbered or titled by hand stays the row they set, so its floor does not fold.
+        if (rows.Any(r => r.EditedAt is not null))
+        {
+            return null;
+        }
+
         var links = rows.Select(r => r.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mappingId)).ToList();
         if (links.Any(l => l is null))
         {

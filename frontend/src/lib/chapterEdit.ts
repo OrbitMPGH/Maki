@@ -10,8 +10,15 @@ export interface ChapterTarget {
   number: number | null
   volume: number | null
   title: string | null
+  isOneShot: boolean
   language: string
 }
+
+/** The one-shot flag the server gives a hand-edited chapter: no number, and a title or no volume. */
+export const oneShotFor = (number: number | null, volume: number | null, title: string | null) =>
+  number === null && (volume === null || !!title?.trim())
+
+const isVolumeEntry = (c: ChapterTarget) => c.number === null && !c.isOneShot && c.volume !== null
 
 /**
  * Whether two chapters would be one chapter to sync, as `ChapterController.SameIdentity` decides it:
@@ -21,7 +28,7 @@ export function sameChapter(a: ChapterTarget, b: ChapterTarget): boolean {
   if (a.language.toLowerCase() !== b.language.toLowerCase()) return false
   if (a.number !== null || b.number !== null)
     return a.number === b.number && (a.volume === null || b.volume === null || a.volume === b.volume)
-  if (a.volume !== null || b.volume !== null) return a.volume === b.volume
+  if (isVolumeEntry(a) || isVolumeEntry(b)) return isVolumeEntry(a) && isVolumeEntry(b) && a.volume === b.volume
   return (a.title ?? '').trim().toLowerCase() === (b.title ?? '').trim().toLowerCase()
 }
 

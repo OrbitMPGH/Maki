@@ -177,12 +177,171 @@ public class ManualChapterTests : IDisposable
         Assert.Equal(6, ChaptersOf(seriesId).Count);
 
         await RenumberAsync(new RenumberChaptersRequest(SecondVolume(seriesId), 2, false, null), restarting, running);
+        Assert.Equal(4, ChaptersOf(seriesId).Count);
         await SyncAsync(seriesId, restarting, running);
 
         var chapters = ChaptersOf(seriesId);
         Assert.Equal([1m, 2m, 3m, 4m], chapters.Select(c => c.Number!.Value));
         var third = chapters.Single(c => c.Number == 3);
         Assert.Equal(["b3", "v2c1"], third.SourceLinks.Select(l => l.SourceChapterId).Order());
+    }
+
+    [Fact]
+    public async Task A_renumber_onto_the_row_holding_the_file_carries_what_the_user_set()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("a"), Mapping("b")]);
+        var a = new FakeSource { Name = "a", OnListChapters = _ => [Listed("a", "a1", 1, 2) with { Title = "A one" }] };
+        var b = new FakeSource { Name = "b", OnListChapters = _ => [Listed("b", "b3", 3, 5) with { Title = "B three" }] };
+        await SyncAsync(seriesId, a, b);
+        int edited, filed;
+        using (var db = _db.NewContext())
+        {
+            var file = new ChapterFile { SeriesId = seriesId, RelativePath = "b3.cbz" };
+            db.ChapterFiles.Add(file);
+            db.SaveChanges();
+            var withFile = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 3);
+            withFile.ChapterFileId = file.Id;
+            filed = withFile.Id;
+            edited = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 1).Id;
+            db.SaveChanges();
+        }
+
+        Assert.IsType<OkObjectResult>(await EditAsync(edited, new EditChapterRequest(3, null, "Mine")));
+
+        // The row with the file is kept, with what the user set.
+        var chapter = Assert.Single(ChaptersOf(seriesId));
+        Assert.Equal(filed, chapter.Id);
+        Assert.Equal(3m, chapter.Number);
+        Assert.Null(chapter.Volume);
+        Assert.Equal("Mine", chapter.Title);
+        Assert.NotNull(chapter.EditedAt);
+        Assert.Equal(["a1", "b3"], chapter.SourceLinks.Select(l => l.SourceChapterId).Order());
+    }
+
+    [Fact]
+    public async Task A_renumber_that_cannot_merge_is_refused_and_nothing_is_saved()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("a"), Mapping("b")]);
+        var a = new FakeSource { Name = "a", OnListChapters = _ => [Listed("a", "a1", 1, 2)] };
+        var b = new FakeSource { Name = "b", OnListChapters = _ => [Listed("b", "b3", 3, null)] };
+        await SyncAsync(seriesId, a, b);
+        var userId = _db.SeedUser();
+        int edited;
+        using (var db = _db.NewContext())
+        {
+            foreach (var row in db.Chapters.Where(c => c.SeriesId == seriesId).ToList())
+            {
+                db.ChapterProgress.Add(new ChapterProgress
+                {
+                    UserId = userId, SeriesId = seriesId, ChapterId = row.Id, PageIndex = 4, PageCount = 20,
+                    StartedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+                });
+            }
+
+            db.SaveChanges();
+            edited = db.Chapters.Single(c => c.SeriesId == seriesId && c.Number == 1).Id;
+        }
+
+        Assert.IsType<ConflictObjectResult>(await EditAsync(edited, new EditChapterRequest(3, null, null)));
+
+        var chapter = ChaptersOf(seriesId).Single(c => c.Id == edited);
+        Assert.Equal(1m, chapter.Number);
+        Assert.Null(chapter.EditedAt);
+    }
+
+    [Fact]
+    public async Task A_second_upload_of_a_renumbered_entry_stays_on_its_row()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("a"));
+        var source = new FakeSource
+        {
+            Name = "a",
+            OnListChapters = _ => [Listed("a", "v1c1", 1, 1), Listed("a", "x", 1, 2), Listed("a", "y", 1, 2)]
+        };
+        await SyncAsync(seriesId, source);
+
+        await RenumberAsync(new RenumberChaptersRequest(SecondVolume(seriesId), 10, false, null), source);
+        await SyncAsync(seriesId, source);
+
+        Assert.Equal([(1m, 1), (11m, 2)], ChaptersOf(seriesId).Select(c => (c.Number!.Value, c.Volume!.Value)));
+    }
+
+    [Fact]
+    public async Task An_upload_another_renumbered_row_links_is_never_taken_by_its_old_number()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("a"));
+        var listing = new List<SourceChapter> { Listed("a", "a", 1, null), Listed("a", "b", 2, null) };
+        var source = new FakeSource { Name = "a", OnListChapters = _ => [.. listing] };
+        await SyncAsync(seriesId, source);
+        var rows = ChaptersOf(seriesId);
+        await EditAsync(rows[0].Id, new EditChapterRequest(11, null, null));
+        await EditAsync(rows[1].Id, new EditChapterRequest(12, null, null));
+
+        // The source drops "a" and corrects "b" to chapter 1: "b" stays chapter 12's.
+        listing = [Listed("a", "b", 1, null)];
+        await SyncAsync(seriesId, source);
+
+        var chapters = ChaptersOf(seriesId);
+        Assert.Equal("b", chapters.Single(c => c.Number == 12).SourceLinks.Single().SourceChapterId);
+        Assert.Empty(chapters.Single(c => c.Number == 11).SourceLinks);
+    }
+
+    [Fact]
+    public async Task A_shift_leaves_the_unnumbered_chapters_of_the_selection_to_sync()
+    {
+        var seriesId = _db.SeedSeries(mappings: Mapping("a"));
+        await SyncAsync(seriesId, Restarting());
+        int bonus;
+        using (var db = _db.NewContext())
+        {
+            var row = new Chapter { SeriesId = seriesId, IsOneShot = true, Title = "Bonus", Language = "en" };
+            db.Chapters.Add(row);
+            db.SaveChanges();
+            bonus = row.Id;
+        }
+
+        var result = await RenumberAsync(
+            new RenumberChaptersRequest([.. SecondVolume(seriesId), bonus, bonus], 2, false, null), Restarting());
+
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Null(ChaptersOf(seriesId).Single(c => c.Id == bonus).EditedAt);
+    }
+
+    [Fact]
+    public async Task A_volume_entry_moved_onto_another_volume_entry_is_refused()
+    {
+        var seriesId = _db.SeedSeries();
+        int fourth;
+        using (var db = _db.NewContext())
+        {
+            db.Chapters.Add(new Chapter { SeriesId = seriesId, Volume = 3, Language = "en", Wanted = false });
+            var row = new Chapter { SeriesId = seriesId, Volume = 4, Language = "en", Wanted = false };
+            db.Chapters.Add(row);
+            db.SaveChanges();
+            fourth = row.Id;
+        }
+
+        Assert.IsType<ConflictObjectResult>(await EditAsync(fourth, new EditChapterRequest(null, 3, null)));
+    }
+
+    [Fact]
+    public async Task A_titled_one_shot_given_a_volume_stays_a_one_shot()
+    {
+        var seriesId = _db.SeedSeries();
+        int bonus;
+        using (var db = _db.NewContext())
+        {
+            var row = new Chapter { SeriesId = seriesId, IsOneShot = true, Title = "Bonus", Language = "en" };
+            db.Chapters.Add(row);
+            db.SaveChanges();
+            bonus = row.Id;
+        }
+
+        Assert.IsType<OkObjectResult>(await EditAsync(bonus, new EditChapterRequest(null, 2, "Bonus")));
+
+        var chapter = ChaptersOf(seriesId).Single();
+        Assert.True(chapter.IsOneShot);
+        Assert.False(Chapter.IsVolumeEntry(chapter));
     }
 
     [Fact]

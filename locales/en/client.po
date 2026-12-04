@@ -2157,6 +2157,10 @@ msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
 
 #: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter, and this one can't be merged into it."
+msgstr "{mergeLabel} is already a chapter, and this one can't be merged into it."
+
+#: src/components/EditChaptersModal.tsx
 msgid "{mergeLabel} is already a chapter. Saving merges the two."
 msgstr "{mergeLabel} is already a chapter. Saving merges the two."
 
@@ -2672,6 +2676,10 @@ msgstr "{reasonCount, plural, one {{reason}, like # series you've read.} other {
 #: src/components/series/UpgradeNowResultModal.tsx
 msgid "{reasonText} - {measurement}"
 msgstr "{reasonText} - {measurement}"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
+msgstr "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
 
 #: src/pages/ActivityPage.tsx
 msgid "{rejected, plural, one {# not upgraded} other {# not upgraded}}"
@@ -8396,6 +8404,10 @@ msgstr "Couldn't load this rail"
 #: src/pages/ActivityPage.tsx
 msgid "Couldn't load this section"
 msgstr "Couldn't load this section"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Couldn't load this series' chapters"
+msgstr "Couldn't load this series' chapters"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 msgid "Couldn't load this title"
@@ -20770,6 +20782,7 @@ msgstr "Retries"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailSection.tsx

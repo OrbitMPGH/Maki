@@ -553,11 +553,13 @@ public class CbzLinkService(
     /// Fills Chapter.Volume from a volume-capable source (MangaDex, whose feed still
     /// lists delisted chapters of licensed titles with their volume assignment) for
     /// chapter rows that have none — scrape sources don't carry volume info. Returns
-    /// true when at least one chapter gained a volume. Existing volumes are kept.
+    /// true when at least one chapter gained a volume. Existing volumes are kept. An archived series
+    /// talks to no source, so a rescan of one (series page, or after a chapter edit) relinks files only.
     /// </summary>
     private async Task<bool> TryBackfillChapterVolumesAsync(Series series, List<Chapter> chapters, CancellationToken ct)
     {
-        if (!chapters.Any(c => c.Volume == null && c.Number != null && c.EditedAt == null))
+        if (series.ArchivedAt is not null ||
+            !chapters.Any(c => c.Volume == null && c.Number != null && c.EditedAt == null))
         {
             return false;
         }

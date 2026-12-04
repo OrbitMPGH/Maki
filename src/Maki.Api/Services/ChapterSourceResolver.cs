@@ -237,10 +237,19 @@ public class ChapterSourceResolver(
             }
 
             var sameLanguage = linked.Where(c => SourceLanguages.Same(c.Language, chapter.Language)).ToList();
-            return (link.SourceChapterId.Length > 0
-                       ? sameLanguage.FirstOrDefault(c => c.SourceChapterId == link.SourceChapterId)
-                       : null)
-                   ?? sameLanguage.FirstOrDefault(c => ChapterSyncService.ListedAs(link, c));
+            if (link.SourceChapterId.Length > 0 &&
+                sameLanguage.FirstOrDefault(c => c.SourceChapterId == link.SourceChapterId) is { } byId)
+            {
+                return byId;
+            }
+
+            // An upload another chapter's link names is that chapter's, whatever number it is listed under now.
+            var taken = (await db.ChapterSourceLinks.AsNoTracking()
+                    .Where(l => l.SourceMappingId == mapping.Id && l.ChapterId != chapter.Id)
+                    .Select(l => l.SourceChapterId)
+                    .ToListAsync(ct))
+                .ToHashSet(StringComparer.Ordinal);
+            return sameLanguage.FirstOrDefault(c => !taken.Contains(c.SourceChapterId) && ChapterSyncService.ListedAs(link, c));
         }
 
         var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);

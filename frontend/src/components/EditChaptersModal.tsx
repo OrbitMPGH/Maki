@@ -5,7 +5,7 @@ import { plural } from '@lingui/core/macro'
 import { useEditChapter, useRenumberChapters } from '../api/hooks'
 import type { ChapterDto } from '../api/types'
 import { chapterRangeLabel } from '../format'
-import { type ChapterTarget, enteredChapterLabel, numberOrNull, sameChapter } from '../lib/chapterEdit'
+import { type ChapterTarget, enteredChapterLabel, numberOrNull, oneShotFor, sameChapter } from '../lib/chapterEdit'
 import { notifications } from '../lib/toast'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -17,8 +17,15 @@ const targetOf = (c: ChapterDto): ChapterTarget => ({
   number: c.number,
   volume: c.volume,
   title: c.title,
+  isOneShot: c.isOneShot,
   language: c.language,
 })
+
+/** The server refuses to merge these: two rows numbered by hand, an unnumbered row, or a file each. */
+const unmergeable = (edited: ChapterDto, target: ChapterTarget, other: ChapterDto) =>
+  other.editedAt !== null ||
+  target.number === null ||
+  (edited.hasFile && other.hasFile && edited.filePath !== other.filePath)
 
 const differs = (a: ChapterTarget, b: ChapterTarget) =>
   a.number !== b.number || a.volume !== b.volume || (a.title ?? '') !== (b.title ?? '')
@@ -82,13 +89,15 @@ export function EditChaptersModal({
 
   const targets = held.map((c) => {
     const target: ChapterTarget = single
-      ? { number: numberOrNull(number), volume: numberOrNull(volume), title: title.trim() || null, language: c.language }
+      ? { ...targetOf(c), number: numberOrNull(number), volume: numberOrNull(volume), title: title.trim() || null }
       : {
           ...targetOf(c),
           number: c.number !== null && shifting ? round(c.number + shiftBy) : c.number,
           volume: setVolumeOn ? bulkVolumeValue : c.volume,
         }
-    return { chapter: c, target, changed: differs(target, targetOf(c)) }
+    const changed = differs(target, targetOf(c))
+    if (changed) target.isOneShot = oneShotFor(target.number, target.volume, target.title)
+    return { chapter: c, target, changed }
   })
   const changed = targets.filter((x) => x.changed)
 
@@ -100,11 +109,14 @@ export function EditChaptersModal({
     (x, i) => x.changed && targets.some((y, j) => j !== i && sameChapter(x.target, y.target)),
   )
   const selectedIds = new Set(held.map((c) => c.id))
-  const merges = changed.filter((x) =>
-    seriesChapters.some((o) => !selectedIds.has(o.id) && sameChapter(x.target, targetOf(o))),
-  ).length
+  const landings = changed.map((x) => ({
+    ...x,
+    others: seriesChapters.filter((o) => !selectedIds.has(o.id) && sameChapter(x.target, targetOf(o))),
+  }))
+  const refused = landings.filter((x) => x.others.some((o) => unmergeable(x.chapter, x.target, o))).length
+  const merges = landings.filter((x) => x.others.length > 0).length
 
-  const blocked = changed.length === 0 || needsTitle || untitledLoseVolume || twoBecomeOne
+  const blocked = changed.length === 0 || needsTitle || untitledLoseVolume || twoBecomeOne || refused > 0
   const pending = edit.isPending || renumber.isPending
 
   const preview = (() => {
@@ -135,7 +147,7 @@ export function EditChaptersModal({
     } else {
       renumber.mutate(
         {
-          chapterIds: held.map((c) => c.id),
+          chapterIds: changed.map((x) => x.chapter.id),
           shift: shifting ? shiftBy : null,
           setVolume: setVolumeOn,
           volume: setVolumeOn ? bulkVolumeValue : null,
@@ -192,10 +204,17 @@ export function EditChaptersModal({
                 <Trans>A chapter with no number or volume needs a title.</Trans>
               </Text>
             )}
-            {merges > 0 && !needsTitle && (
+            {!needsTitle && refused > 0 ? (
               <ModalNote>
-                <Trans>{mergeLabel} is already a chapter. Saving merges the two.</Trans>
+                <Trans>{mergeLabel} is already a chapter, and this one can't be merged into it.</Trans>
               </ModalNote>
+            ) : (
+              !needsTitle &&
+              merges > 0 && (
+                <ModalNote>
+                  <Trans>{mergeLabel} is already a chapter. Saving merges the two.</Trans>
+                </ModalNote>
+              )
             )}
           </Stack>
         ) : (
@@ -247,6 +266,13 @@ export function EditChaptersModal({
             ) : twoBecomeOne ? (
               <ModalNote>
                 <Trans>Two of these chapters would end up as the same chapter.</Trans>
+              </ModalNote>
+            ) : refused > 0 ? (
+              <ModalNote>
+                {plural(refused, {
+                  one: "# of these would land on a chapter it can't be merged into.",
+                  other: "# of these would land on chapters they can't be merged into.",
+                })}
               </ModalNote>
             ) : (
               merges > 0 && (

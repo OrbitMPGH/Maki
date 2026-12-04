@@ -268,9 +268,20 @@ public class SourceMappingRemovalService(
             .ToListAsync(ct);
         var byChapter = links.ToLookup(l => l.ChapterId);
 
+        // A chapter the user numbered by hand keeps what they set; only its release date follows the sources.
         foreach (var chapter in chapters)
         {
             var preferred = byChapter[chapter.Id]
+                .OrderBy(l => l.SourceMapping!.Priority)
+                .ThenBy(l => l.SourceMappingId)
+                .ToList();
+            if (chapter.EditedAt is not null)
+            {
+                chapter.ReleaseDate = preferred.Select(l => l.ReleaseDate).FirstOrDefault(v => v is not null);
+                continue;
+            }
+
+            preferred = byChapter[chapter.Id]
                 .OrderBy(l => l.SourceMapping!.Priority)
                 .ThenBy(l => l.SourceMappingId)
                 .ToList();

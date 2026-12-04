@@ -349,6 +349,11 @@ msgstr "章节属于不同系列"
 msgid "error.chapter.numberTaken"
 msgstr ""
 
+#. English: {label} is already a chapter, and the two can't be merged while both have reading progress or one is downloading
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.cannotMerge"
+msgstr ""
+
 #. English: A chapter number can't be negative
 #: src/Maki.Api/Controllers/ChapterController.cs
 msgid "error.chapter.numberInvalid"

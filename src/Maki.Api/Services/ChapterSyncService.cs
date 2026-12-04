@@ -236,13 +236,18 @@ public class ChapterSyncService(
 
                 var snapshotLinks = new Dictionary<Chapter, SourceChapter>();
                 var claims = EditedClaims(existing, sourceChapters, mapping.Id);
-                var claimed = claims.Values.ToHashSet();
+                // A renumbered row this mapping links is found only through its link, never by its new
+                // number: a partial listing that leaves its entry out, or a new upload under that number,
+                // must not take it over.
+                var held = existing
+                    .Where(c => c.EditedAt is not null && c.SourceLinks.Any(l => l.SourceMappingId == mapping.Id))
+                    .ToHashSet();
 
                 foreach (var sc in sourceChapters)
                 {
                     var claim = claims.GetValueOrDefault(sc);
                     var match = claim
-                                ?? existing.FirstOrDefault(c => !claimed.Contains(c) && ChapterIdentity.Matches(c, sc))
+                                ?? existing.FirstOrDefault(c => !held.Contains(c) && ChapterIdentity.Matches(c, sc))
                                 ?? UntitledOneShot(existing, sc, mapping);
                     if (claim is null && PromotableOneShot(existing, sc) is { } unnumbered &&
                         (match is null || await reads.CanMergeAsync(match, unnumbered, ct)))
@@ -811,6 +816,7 @@ public class ChapterSyncService(
             : existing.FirstOrDefault(c =>
                 c.Number is null &&
                 c.IsOneShot &&
+                c.EditedAt is null &&
                 SourceLanguages.Same(c.Language, sc.Language) &&
                 string.Equals(c.Title?.Trim(), sc.NumberRaw.Trim(), StringComparison.OrdinalIgnoreCase));
 
@@ -838,49 +844,90 @@ public class ChapterSyncService(
     }
 
     /// <summary>
-    /// Which listed chapter each renumbered chapter stands for on this mapping: the one its link
-    /// names by upload id, else the one listed under the number and volume the link recorded. A source
-    /// that numbers a series its own way (restarting at 1 each volume) keeps landing on the row the
-    /// user renumbered instead of on a row with the source's number.
+    /// Which listed chapters each renumbered chapter stands for on this mapping: the one its link
+    /// names by upload id, else the one listed under the number and volume the link recorded, plus any
+    /// second upload listed under the same number and volume as a claimed one. A source that numbers a
+    /// series its own way (restarting at 1 each volume) keeps landing on the row the user renumbered
+    /// instead of on a row with the source's number. An upload id another row's link names is that
+    /// row's, so the number fallback never takes it.
     /// </summary>
     internal static Dictionary<SourceChapter, Chapter> EditedClaims(
         IEnumerable<Chapter> existing, IReadOnlyList<SourceChapter> listed, int mappingId)
     {
         var claims = new Dictionary<SourceChapter, Chapter>(ReferenceEqualityComparer.Instance);
-        foreach (var chapter in existing.Where(c => c.EditedAt is not null))
+        var rows = existing.ToList();
+        var edited = rows
+            .Where(c => c.EditedAt is not null)
+            .Select(c => (Chapter: c, Link: c.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mappingId)))
+            .Where(x => x.Link is not null)
+            .Select(x => (x.Chapter, Link: x.Link!))
+            .ToList();
+        if (edited.Count == 0)
         {
-            if (chapter.SourceLinks.FirstOrDefault(l => l.SourceMappingId == mappingId) is not { } link)
-            {
-                continue;
-            }
+            return claims;
+        }
 
-            var candidates = listed
-                .Where(sc => !claims.ContainsKey(sc) && SourceLanguages.Same(chapter.Language, sc.Language))
-                .ToList();
-            var hit = (link.SourceChapterId.Length > 0
-                          ? candidates.FirstOrDefault(sc => sc.SourceChapterId == link.SourceChapterId)
-                          : null)
-                      ?? candidates.FirstOrDefault(sc => ListedAs(link, sc));
-            if (hit is not null)
+        var linkedIds = TakenIds(rows, mappingId);
+        bool Open(SourceChapter sc, Chapter chapter) =>
+            !claims.ContainsKey(sc) && SourceLanguages.Same(chapter.Language, sc.Language);
+
+        foreach (var (chapter, link) in edited.Where(x => x.Link.SourceChapterId.Length > 0))
+        {
+            if (listed.FirstOrDefault(sc => Open(sc, chapter) && sc.SourceChapterId == link.SourceChapterId) is { } hit)
             {
                 claims[hit] = chapter;
+            }
+        }
+
+        foreach (var (chapter, link) in edited.Where(x => !claims.ContainsValue(x.Chapter)))
+        {
+            if (listed.FirstOrDefault(sc => Open(sc, chapter) && !linkedIds.Contains(sc.SourceChapterId) &&
+                                            ListedAs(link, sc)) is { } hit)
+            {
+                claims[hit] = chapter;
+            }
+        }
+
+        foreach (var sc in listed.Where(sc => !claims.ContainsKey(sc) && !linkedIds.Contains(sc.SourceChapterId)))
+        {
+            var twin = claims.FirstOrDefault(c =>
+                c.Key.Number == sc.Number && c.Key.Volume == sc.Volume &&
+                SourceLanguages.Same(c.Key.Language, sc.Language));
+            if (twin.Value is not null)
+            {
+                claims[sc] = twin.Value;
             }
         }
 
         return claims;
     }
 
-    /// <summary>Whether <paramref name="sc"/> carries the number and volume <paramref name="link"/> recorded.</summary>
+    /// <summary>The upload ids the links of <paramref name="mappingId"/> name.</summary>
+    internal static HashSet<string> TakenIds(IEnumerable<Chapter> rows, int mappingId) =>
+        rows.SelectMany(c => c.SourceLinks)
+            .Where(l => l.SourceMappingId == mappingId && l.SourceChapterId.Length > 0)
+            .Select(l => l.SourceChapterId)
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="sc"/> carries the number and volume <paramref name="link"/> recorded, or,
+    /// for an unnumbered entry the link recorded with no label, its title and volume.
+    /// </summary>
     internal static bool ListedAs(ChapterSourceLink link, SourceChapter sc) =>
-        !string.IsNullOrWhiteSpace(link.NumberRaw) &&
-        string.Equals(link.NumberRaw.Trim(), sc.NumberRaw?.Trim(), StringComparison.OrdinalIgnoreCase) &&
-        link.Volume == sc.Volume;
+        link.Volume == sc.Volume &&
+        (!string.IsNullOrWhiteSpace(link.NumberRaw)
+            ? string.Equals(link.NumberRaw.Trim(), sc.NumberRaw?.Trim(), StringComparison.OrdinalIgnoreCase)
+            : sc.Number is null && !string.IsNullOrWhiteSpace(link.Title) &&
+              string.Equals(link.Title.Trim(), sc.Title?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Merges rows sharing a number and language, for a caller already holding the series lock
-    /// (a renumber that lands a chapter on another row's number). Saves.
+    /// (a renumber that lands a chapter on another row's number). Saves. Returns the label of an
+    /// <paramref name="editedIds"/> row still sharing its number with another row (both read by one
+    /// reader, or the other row downloading), or null when every such row merged.
     /// </summary>
-    public async Task HealDuplicatesUnderLockAsync(int seriesId, CancellationToken ct)
+    public async Task<string?> HealDuplicatesUnderLockAsync(
+        int seriesId, IReadOnlyCollection<int> editedIds, CancellationToken ct)
     {
         var existing = await db.Chapters
             .Where(c => c.SeriesId == seriesId)
@@ -888,6 +935,13 @@ public class ChapterSyncService(
             .ToListAsync(ct);
         await MergeDuplicatesAsync(existing, new ReadRows(db, seriesId), ct);
         await db.SaveChangesAsync(ct);
+
+        var left = existing.FirstOrDefault(c =>
+            editedIds.Contains(c.Id) && c.Number is not null &&
+            existing.Any(o => !ReferenceEquals(o, c) && o.Number == c.Number &&
+                              SourceLanguages.Same(o.Language, c.Language) &&
+                              (o.Volume is null || c.Volume is null || o.Volume == c.Volume)));
+        return left is null ? null : Maki.Core.Reading.ChapterLabel.For(left);
     }
 
     /// <summary>
@@ -959,8 +1013,21 @@ public class ChapterSyncService(
                     continue;
                 }
 
-                keeper.Volume ??= dup.Volume;
-                keeper.Title ??= dup.Title;
+                if (dup.EditedAt is not null && keeper.EditedAt is null)
+                {
+                    // The row the user numbered lost the keeper pick (the other holds the file): what
+                    // they set goes with it, cleared values included, rather than the other row's.
+                    keeper.NumberRaw = dup.NumberRaw;
+                    keeper.Volume = dup.Volume;
+                    keeper.Title = dup.Title;
+                    keeper.EditedAt = dup.EditedAt;
+                }
+                else if (keeper.EditedAt is null)
+                {
+                    keeper.Volume ??= dup.Volume;
+                    keeper.Title ??= dup.Title;
+                }
+
                 keeper.ReleaseDate ??= dup.ReleaseDate;
                 keeper.ChapterFileId ??= dup.ChapterFileId;
                 if (keeper.FileRemovedAt is null)
@@ -970,7 +1037,6 @@ public class ChapterSyncService(
                 }
 
                 keeper.DelistedAt ??= dup.DelistedAt;
-                keeper.EditedAt ??= dup.EditedAt;
 
                 keeper.Wanted |= dup.Wanted;
                 await reads.MoveAsync(dup, keeper, ct);

@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
@@ -485,7 +486,7 @@ public class ChapterController(
                 NumberRaw = NumberRawOf(request.Number),
                 Volume = request.Volume,
                 Title = title,
-                IsOneShot = request.Number is null && request.Volume is null,
+                IsOneShot = IsOneShotFor(request.Number, request.Volume, title),
                 Language = language
             };
             if (chapters.FirstOrDefault(c => SameIdentity(c, chapter)) is { } taken)
@@ -588,19 +589,24 @@ public class ChapterController(
         int seriesId, IReadOnlyCollection<int> ids, Func<Chapter, (decimal? Number, int? Volume, string? Title)> target,
         ChapterSyncService sync, CbzLinkService links, CancellationToken ct)
     {
+        var changedCount = 0;
         using (await SeriesLocks.SeriesAsync(seriesId, ct))
         {
             var chapters = await db.Chapters.Where(c => c.SeriesId == seriesId)
                 .Include(c => c.SourceLinks)
                 .ToListAsync(ct);
-            var edited = chapters.Where(c => ids.Contains(c.Id)).ToList();
-            if (edited.Count != ids.Count)
+            var wanted = ids.ToHashSet();
+            var selected = chapters.Where(c => wanted.Contains(c.Id)).ToList();
+            if (selected.Count != wanted.Count)
             {
                 return NotFound();
             }
 
+            // Only rows whose number, volume or title actually change become the user's: a shift that
+            // passes over an unnumbered row leaves it to sync as before.
+            var edited = new List<Chapter>();
             var now = DateTime.UtcNow;
-            foreach (var chapter in edited)
+            foreach (var chapter in selected)
             {
                 var (number, volume, title) = target(chapter);
                 if (number is < 0)
@@ -613,21 +619,29 @@ public class ChapterController(
                     return this.Fail(localizer, "error.chapter.oneShotNeedsTitle");
                 }
 
+                if (number == chapter.Number && volume == chapter.Volume && title == chapter.Title)
+                {
+                    continue;
+                }
+
+                // An unchanged number keeps the source's own label (and any locked marker in it).
+                chapter.NumberRaw = number == chapter.Number ? chapter.NumberRaw : NumberRawOf(number);
                 chapter.Number = number;
-                chapter.NumberRaw = number is null ? chapter.NumberRaw : NumberRawOf(number);
                 chapter.Volume = volume;
                 chapter.Title = title;
-                chapter.IsOneShot = number is null && volume is null;
+                chapter.IsOneShot = IsOneShotFor(number, volume, title);
                 chapter.EditedAt = now;
+                edited.Add(chapter);
             }
 
             foreach (var chapter in edited)
             {
-                // Two edited rows on one number, or a row this edit cannot merge with: one file each,
-                // or a listing of the same source each, which are two chapters of that source.
+                // Rows this edit cannot merge with: two the user numbered (this edit or an earlier one),
+                // one file each, a listing of the same source each (two chapters of that source), or an
+                // unnumbered one-shot or volume entry, which only numbered rows merge into.
                 var clash = chapters.FirstOrDefault(other =>
                     !ReferenceEquals(other, chapter) && SameIdentity(other, chapter) &&
-                    (edited.Contains(other) ||
+                    (other.EditedAt is not null || chapter.Number is null ||
                      (other.ChapterFileId is not null && chapter.ChapterFileId is not null &&
                       other.ChapterFileId != chapter.ChapterFileId) ||
                      other.SourceLinks.Any(l => chapter.SourceLinks.Any(m => m.SourceMappingId == l.SourceMappingId))));
@@ -637,8 +651,23 @@ public class ChapterController(
                 }
             }
 
+            if (edited.Count == 0)
+            {
+                return Ok(new { edited = 0 });
+            }
+
+            // The edit and the merge it causes land together or not at all, and the write lock keeps a
+            // download from being queued for a row the merge then deletes.
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             await db.SaveChangesAsync(ct);
-            await sync.HealDuplicatesUnderLockAsync(seriesId, ct);
+            if (await sync.HealDuplicatesUnderLockAsync(seriesId, [.. edited.Select(c => c.Id)], ct) is { } unmerged)
+            {
+                await transaction.RollbackAsync(ct);
+                return this.Conflict(localizer, "error.chapter.cannotMerge", new { label = unmerged });
+            }
+
+            await transaction.CommitAsync(ct);
+            changedCount = edited.Count;
         }
 
         // Files named for the new numbers or volumes can be linked now.
@@ -655,7 +684,7 @@ public class ChapterController(
             }
         }
 
-        return Ok(new { edited = ids.Count });
+        return Ok(new { edited = changedCount });
     }
 
     /// <summary>The catalogue key of what is wrong with a hand-entered chapter, or null.</summary>
@@ -664,6 +693,13 @@ public class ChapterController(
         : volume is < 0 ? "error.chapter.volumeInvalid"
         : number is null && volume is null && title is null ? "error.chapter.oneShotNeedsTitle"
         : null;
+
+    /// <summary>
+    /// A chapter with no number is a one-shot unless it is a bare volume (no title), which makes it a
+    /// volume entry (<see cref="Chapter.IsVolumeEntry"/>). A titled extra inside a volume stays a one-shot.
+    /// </summary>
+    private static bool IsOneShotFor(decimal? number, int? volume, string? title) =>
+        number is null && (volume is null || title is not null);
 
     private static string? NumberRawOf(decimal? number) =>
         number?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
