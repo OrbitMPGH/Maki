@@ -242,6 +242,22 @@ public static class EmbeddingMath
     public static int PackedStride(int dimensions) =>
         ShouldPack(dimensions) ? (dimensions + 1) / 2 : dimensions;
 
+    private static readonly byte[] PackLowLut = BuildPackLut(high: false);
+    private static readonly byte[] PackHighLut = BuildPackLut(high: true);
+
+    private static byte[] BuildPackLut(bool high)
+    {
+        var step = 127f / PackedLevels;
+        var lut = new byte[256];
+        for (var b = 0; b < 256; b++)
+        {
+            var level = Math.Clamp((int)MathF.Round((sbyte)b / step), -PackedLevels, PackedLevels);
+            lut[b] = (byte)(high ? (level << 4) : (level & 0x0F));
+        }
+
+        return lut;
+    }
+
     /// <summary>
     /// Packs an int8 row into 4-bit levels, two to a byte, and returns the factor the row's scale
     /// has to be multiplied by for a level to still stand for the same number.
@@ -264,6 +280,14 @@ public static class EmbeddingMath
     /// </summary>
     public static float PackQuantized(ReadOnlySpan<sbyte> row, Span<byte> dest)
     {
+        var expected = PackedStride(row.Length);
+        if (dest.Length != expected)
+        {
+            throw new ArgumentException(
+                $"Destination length ({dest.Length}) must equal PackedStride({row.Length}) ({expected}).",
+                nameof(dest));
+        }
+
         if (!ShouldPack(row.Length))
         {
             MemoryMarshal.AsBytes(row).CopyTo(dest);
@@ -275,17 +299,26 @@ public static class EmbeddingMath
         // one nibble each, which is what lets UnpackQuantized do it in vector lanes instead of
         // interleaved scalar writes.
         var step = 127f / PackedLevels;
-        for (var i = 0; i < dest.Length; i++)
+        var half = expected;
+        var fullPairs = Math.Min(half, row.Length - half);
+        var bytes = MemoryMarshal.AsBytes(row);
+        ref var srcRef = ref MemoryMarshal.GetReference(bytes);
+        ref var dstRef = ref MemoryMarshal.GetReference(dest);
+        ref var loRef = ref MemoryMarshal.GetArrayDataReference(PackLowLut);
+        ref var hiRef = ref MemoryMarshal.GetArrayDataReference(PackHighLut);
+        for (var i = 0; i < fullPairs; i++)
         {
-            var low = Level(row[i], step);
-            var high = i + dest.Length < row.Length ? Level(row[i + dest.Length], step) : 0;
-            dest[i] = (byte)((low & 0x0F) | (high << 4));
+            Unsafe.Add(ref dstRef, i) = (byte)(
+                Unsafe.Add(ref loRef, Unsafe.Add(ref srcRef, i))
+                | Unsafe.Add(ref hiRef, Unsafe.Add(ref srcRef, i + half)));
+        }
+
+        for (var i = fullPairs; i < half; i++)
+        {
+            Unsafe.Add(ref dstRef, i) = Unsafe.Add(ref loRef, Unsafe.Add(ref srcRef, i));
         }
 
         return step;
-
-        static int Level(sbyte value, float step) =>
-            Math.Clamp((int)MathF.Round(value / step), -PackedLevels, PackedLevels);
     }
 
     /// <summary>

@@ -1,9 +1,11 @@
 using Maki.Core;
 using Maki.Core.Io;
 using System.Globalization;
+using Maki.Metadata.Catalogue;
 using Maki.Metadata.RecoGraph;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using SQLitePCL;
 
 namespace Maki.Metadata.CoRead;
 
@@ -322,8 +324,97 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                 $"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
 
+            var fileLength = new FileInfo(options.DatabasePath).Length;
+            var (generatedAt, expectedPairs, expectedSeries) = ReadMeta(conn);
+            var seriesCap = NativeLongIntMap.ClampInitialHint(expectedSeries, 4096, 1 << 21, fileLength);
+            var pairCap = NativeLongIntMap.ClampInitialHint(expectedPairs, 16_384, 1 << 23, fileLength);
+            using var nodeMap = new NativeLongIntMap(seriesCap);
+            using var ids = new NativeList<long>(seriesCap);
+            using var degrees = new NativeList<int>(seriesCap);
+            using var provA = new NativeList<int>(pairCap);
+            using var provB = new NativeList<int>(pairCap);
+            using var edgeW = new NativeList<Half>(pairCap);
+
+            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT a_id, b_id, strength FROM pair", out var stmt);
+            if (rc != raw.SQLITE_OK)
+            {
+                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+            }
+
+            using (stmt)
+            {
+                var hasLastA = false;
+                long lastA = 0;
+                var lastProvA = 0;
+                var tick = 0;
+                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                {
+                    if ((++tick & 4095) == 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                    }
+
+                    var a = raw.sqlite3_column_int64(stmt, 0);
+                    var b = raw.sqlite3_column_int64(stmt, 1);
+                    if (a == b || raw.sqlite3_column_type(stmt, 2) == raw.SQLITE_NULL)
+                    {
+                        continue;
+                    }
+
+                    var strength = (float)raw.sqlite3_column_double(stmt, 2);
+                    if (strength <= 0 || !float.IsFinite(strength))
+                    {
+                        continue;
+                    }
+
+                    int idxA;
+                    if (hasLastA && a == lastA)
+                    {
+                        idxA = lastProvA;
+                    }
+                    else
+                    {
+                        idxA = nodeMap.GetOrAddDense(a, out var addedA);
+                        if (addedA)
+                        {
+                            ids.Add(a);
+                            degrees.Add(0);
+                        }
+
+                        lastA = a;
+                        lastProvA = idxA;
+                        hasLastA = true;
+                    }
+
+                    var idxB = nodeMap.GetOrAddDense(b, out var addedB);
+                    if (addedB)
+                    {
+                        ids.Add(b);
+                        degrees.Add(0);
+                    }
+
+                    degrees.RefAt(idxA)++;
+                    degrees.RefAt(idxB)++;
+                    provA.Add(idxA);
+                    provB.Add(idxB);
+                    edgeW.Add((Half)Math.Min(strength, (float)Half.MaxValue));
+                }
+
+                if (rc != raw.SQLITE_DONE)
+                {
+                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+                }
+            }
+
+            nodeMap.Dispose();
+            if (provA.Count == 0)
+            {
+                return (true, null);
+            }
+
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
-            if (!PairGraphBuilder.WriteSnapshotStreamed(temp.Writer, () => ReadPairs(conn, ct), ReadGeneratedAt(conn)))
+            if (!PairGraphBuilder.WriteSnapshotStreamedFromDense(
+                    temp.Writer, ids.AsSpan(), degrees.AsSpan(), provA.AsSpan(), provB.AsSpan(), edgeW.AsSpan(), generatedAt))
             {
                 return (true, null);
             }
@@ -457,6 +548,46 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
 
             yield return (a, b, strength);
         }
+    }
+
+    private static (DateTime? GeneratedAt, int PairCount, int SeriesCount) ReadMeta(SqliteConnection conn)
+    {
+        DateTime? generatedAt = null;
+        var pairCount = 0;
+        var seriesCount = 0;
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'pairCount', 'seriesCount')";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var k = reader.GetString(0);
+                var v = reader.GetString(1);
+                if (k == "generatedAt"
+                    && DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                {
+                    generatedAt = parsed;
+                }
+                else if (k == "pairCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pairs)
+                         && pairs > 0)
+                {
+                    pairCount = pairs;
+                }
+                else if (k == "seriesCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var series)
+                         && series > 0)
+                {
+                    seriesCount = series;
+                }
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        return (generatedAt, pairCount, seriesCount);
     }
 
     private static DateTime? ReadGeneratedAt(SqliteConnection conn)

@@ -4,6 +4,7 @@ using Maki.Metadata.Catalogue;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using SQLitePCL;
 
 namespace Maki.Metadata.RecoGraph;
 
@@ -311,32 +312,79 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                 $"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
 
-            using var aCol = new NativeList<long>(16_384);
-            using var bCol = new NativeList<long>(16_384);
-            using var aniCol = new NativeList<int>(16_384);
-            using var malCol = new NativeList<int>(16_384);
-            using var aniNonZero = new NativeList<int>(8_192);
-            using var malNonZero = new NativeList<int>(8_192);
+            var fileLength = new FileInfo(options.DatabasePath).Length;
+            var (generatedAt, expectedPairs, expectedSeries) = ReadMeta(conn);
+            var pairCap = NativeLongIntMap.ClampInitialHint(expectedPairs, 16_384, 1 << 23, fileLength);
+            var seriesCap = NativeLongIntMap.ClampInitialHint(expectedSeries, 4096, 1 << 21, fileLength);
+            using var nodeMap = new NativeLongIntMap(seriesCap);
+            using var ids = new NativeList<long>(seriesCap);
+            using var degrees = new NativeList<int>(seriesCap);
+            using var provA = new NativeList<int>(pairCap);
+            using var provB = new NativeList<int>(pairCap);
+            using var aniCol = new NativeList<int>(pairCap);
+            using var malCol = new NativeList<int>(pairCap);
+            using var aniNonZero = new NativeList<int>(Math.Max(16, pairCap / 2));
+            using var malNonZero = new NativeList<int>(Math.Max(16, pairCap / 2));
 
-            using (var cmd = conn.CreateCommand())
+            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT a_id, b_id, anilist_votes, mal_votes FROM pair", out var stmt);
+            if (rc != raw.SQLITE_OK)
             {
-                cmd.CommandText = "SELECT a_id, b_id, anilist_votes, mal_votes FROM pair";
-                cmd.CommandTimeout = 120;
-                using var reader = cmd.ExecuteReader();
-                while (reader.Read())
+                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+            }
+
+            using (stmt)
+            {
+                var hasLastA = false;
+                long lastA = 0;
+                var lastProvA = 0;
+                var tick = 0;
+                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    var a = reader.GetInt64(0);
-                    var b = reader.GetInt64(1);
+                    if ((++tick & 4095) == 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                    }
+
+                    var a = raw.sqlite3_column_int64(stmt, 0);
+                    var b = raw.sqlite3_column_int64(stmt, 1);
                     if (a == b)
                     {
                         continue;
                     }
 
-                    var aVotes = reader.IsDBNull(2) ? 0 : reader.GetInt32(2);
-                    var mVotes = reader.IsDBNull(3) ? 0 : reader.GetInt32(3);
-                    aCol.Add(a);
-                    bCol.Add(b);
+                    var aVotes = raw.sqlite3_column_type(stmt, 2) == raw.SQLITE_NULL ? 0 : raw.sqlite3_column_int(stmt, 2);
+                    var mVotes = raw.sqlite3_column_type(stmt, 3) == raw.SQLITE_NULL ? 0 : raw.sqlite3_column_int(stmt, 3);
+
+                    int idxA;
+                    if (hasLastA && a == lastA)
+                    {
+                        idxA = lastProvA;
+                    }
+                    else
+                    {
+                        idxA = nodeMap.GetOrAddDense(a, out var addedA);
+                        if (addedA)
+                        {
+                            ids.Add(a);
+                            degrees.Add(0);
+                        }
+
+                        lastA = a;
+                        lastProvA = idxA;
+                        hasLastA = true;
+                    }
+
+                    var idxB = nodeMap.GetOrAddDense(b, out var addedB);
+                    if (addedB)
+                    {
+                        ids.Add(b);
+                        degrees.Add(0);
+                    }
+
+                    degrees.RefAt(idxA)++;
+                    degrees.RefAt(idxB)++;
+                    provA.Add(idxA);
+                    provB.Add(idxB);
                     aniCol.Add(aVotes);
                     malCol.Add(mVotes);
                     if (aVotes > 0)
@@ -349,9 +397,16 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                         malNonZero.Add(mVotes);
                     }
                 }
+
+                if (rc != raw.SQLITE_DONE)
+                {
+                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+                }
             }
 
-            if (aCol.Count == 0)
+            nodeMap.Dispose();
+            var pairCount = provA.Count;
+            if (pairCount == 0)
             {
                 return (true, null);
             }
@@ -362,11 +417,22 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
             malNonZero.Dispose();
 
             var ratio = aniListScale > 0 && malScale > 0 ? (double)aniListScale / malScale : 1;
-            var generatedAt = ReadGeneratedAt(conn);
+            using var edgeWBuf = NativeBuffer.Alloc((long)pairCount * sizeof(ushort));
+            var edgeW = edgeWBuf.AsSpan<Half>(pairCount);
+            var aniSpan = aniCol.AsSpan();
+            var malSpan = malCol.AsSpan();
+            for (var i = 0; i < pairCount; i++)
+            {
+                var weight = aniSpan[i] + (float)Math.Round(malSpan[i] * ratio);
+                edgeW[i] = (Half)Math.Min(weight, (float)Half.MaxValue);
+            }
+
+            aniCol.Dispose();
+            malCol.Dispose();
 
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
-            if (!PairGraphBuilder.WriteSnapshotStreamedFromNative(
-                    temp.Writer, aCol.AsSpan(), bCol.AsSpan(), aniCol.AsSpan(), malCol.AsSpan(), ratio, generatedAt))
+            if (!PairGraphBuilder.WriteSnapshotStreamedFromDense(
+                    temp.Writer, ids.AsSpan(), degrees.AsSpan(), provA.AsSpan(), provB.AsSpan(), edgeW, generatedAt))
             {
                 return (true, null);
             }
@@ -531,6 +597,46 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
 
         values.Sort();
         return values[Math.Min(values.Length - 1, (int)(values.Length * 0.9))];
+    }
+
+    private static (DateTime? GeneratedAt, int PairCount, int SeriesCount) ReadMeta(SqliteConnection conn)
+    {
+        DateTime? generatedAt = null;
+        var pairCount = 0;
+        var seriesCount = 0;
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'pairCount', 'seriesCount')";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var k = reader.GetString(0);
+                var v = reader.GetString(1);
+                if (k == "generatedAt"
+                    && DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                {
+                    generatedAt = parsed;
+                }
+                else if (k == "pairCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pairs)
+                         && pairs > 0)
+                {
+                    pairCount = pairs;
+                }
+                else if (k == "seriesCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var series)
+                         && series > 0)
+                {
+                    seriesCount = series;
+                }
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        return (generatedAt, pairCount, seriesCount);
     }
 
     private static DateTime? ReadGeneratedAt(SqliteConnection conn)

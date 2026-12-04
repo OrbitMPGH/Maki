@@ -430,6 +430,257 @@ public class ChunkedScanParityTests : IDisposable
         Assert.Equal(serial, concurrent);
     }
 
+    [Fact]
+    public async Task Fused_parallel_pool_scoring_matches_sequential_features_path_above_threshold()
+    {
+        var dir = Path.Combine(_dir, "fused-parity");
+        Directory.CreateDirectory(dir);
+        var dumpPath = Path.Combine(dir, "mangabaka.db");
+        var embPath = Path.Combine(dir, "embeddings.db");
+        var tastePath = Path.Combine(dir, "taste-vectors.db");
+        var feelPath = Path.Combine(dir, "feel-vectors.db");
+        var recoPath = Path.Combine(dir, "reco-edges.db");
+        var coReadPath = Path.Combine(dir, "coread-edges.db");
+        var easePath = Path.Combine(dir, "ease-table.db");
+
+        // Large enough that the fused pool exceeds PoolParallelThreshold (512).
+        const int rows = 700;
+        const int dims = 8;
+        SeedFixture(dumpPath, embPath, tastePath, feelPath, recoPath, coReadPath, easePath, rows, dims);
+
+        var embOpts = new EmbeddingOptions(dir, embPath, dir, EmbeddingModelProfile.Base with { Dimensions = dims });
+        var dumpOpts = new MangaBakaDumpOptions(dumpPath, dir);
+        var store = new EmbeddingStore(embOpts);
+        var vecCache = new VectorIndexCache(
+            embOpts, dumpOpts, NullLogger<VectorIndexCache>.Instance,
+            new TasteVectorOptions(tastePath, dir), new FeelVectorOptions(feelPath, dir));
+        var recoCache = new RecoGraphCache(new RecoGraphOptions(recoPath, dir), NullLogger<RecoGraphCache>.Instance);
+        var coReadCache = new CoReadCache(new CoReadOptions(coReadPath, dir), NullLogger<CoReadCache>.Instance);
+        var easeCache = new EaseCache(new EaseOptions(easePath, dir), NullLogger<EaseCache>.Instance);
+
+        var recommender = new SemanticRecommender(
+            embOpts, dumpOpts, store, vecCache,
+            recoCache, RecoGraphTuning.Default,
+            coReadCache, CoReadTuning.Default,
+            NullLogger<SemanticRecommender>.Instance,
+            RecommenderTuning.Default,
+            TasteVectorTuning.Default with { ClusterCount = 2, MinClusterSeeds = 2 },
+            easeCache, EaseTuning.Default);
+
+        long[] seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+        var seedWeights = seeds.ToDictionary(id => id, id => 0.8 + (id % 3) * 0.3);
+        var avoidWeights = new Dictionary<long, double> { [15] = 0.9, [16] = 0.7 };
+
+        foreach (var useFeel in new[] { true, false })
+        {
+            var feats = new List<EmbeddingMath.CandidateFeatures>();
+            var sequential = await recommender.GetSimilarPoolAsync(
+                seeds, [], limit: 80, depth: 600,
+                seedWeights: seedWeights, avoidWeights: avoidWeights,
+                diversity: 0.15, features: feats, feel: useFeel);
+            Assert.True(feats.Count >= 512, $"Expected >= 512 scored candidates to exercise parallel path, got {feats.Count}");
+
+            var parallel = await recommender.GetSimilarPoolAsync(
+                seeds, [], limit: 80, depth: 600,
+                seedWeights: seedWeights, avoidWeights: avoidWeights,
+                diversity: 0.15, features: null, feel: useFeel);
+
+            Assert.Equal(Digest(sequential, []), Digest(parallel, []));
+        }
+    }
+
+    [Fact]
+    public async Task PrefetchCaches_migrates_legacy_embeddings_database_before_index_build()
+    {
+        var dir = Path.Combine(_dir, "legacy-prefetch");
+        Directory.CreateDirectory(dir);
+        var dumpPath = Path.Combine(dir, "mangabaka.db");
+        var embPath = Path.Combine(dir, "embeddings.db");
+        var recoPath = Path.Combine(dir, "reco-edges.db");
+        var coReadPath = Path.Combine(dir, "coread-edges.db");
+
+        const int dims = 4;
+        using (var conn = new SqliteConnection($"Data Source={dumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using var create = conn.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE series (
+                    id INTEGER PRIMARY KEY, title TEXT, titles TEXT, native_title TEXT, romaji_title TEXT,
+                    state TEXT, rating REAL, content_rating TEXT, type TEXT, status TEXT, year INTEGER,
+                    total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT,
+                    popularity_global_current INTEGER, published_start_date TEXT,
+                    cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, description TEXT, tags_v2 TEXT);
+                """;
+            create.ExecuteNonQuery();
+            using var tx = conn.BeginTransaction();
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = """
+                INSERT INTO series (id, title, state, rating, content_rating, type, status, year, total_chapters, genres, authors, popularity_global_current)
+                VALUES ($id, $t, 'active', 80, 'safe', 'manga', 'completed', 2020, '20', '["Action"]', '["Author"]', $id)
+                """;
+            for (var id = 1; id <= 10; id++)
+            {
+                ins.Parameters.Clear();
+                ins.Parameters.AddWithValue("$id", id);
+                ins.Parameters.AddWithValue("$t", $"Series {id}");
+                ins.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+
+        // Legacy embeddings DB: has series_vectors but predates series_tags and tag_vocab.
+        using (var conn = new SqliteConnection($"Data Source={embPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE series_vectors (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, scale REAL NOT NULL, vec BLOB NOT NULL);
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                """;
+            cmd.ExecuteNonQuery();
+            using var tx = conn.BeginTransaction();
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO series_vectors VALUES ($id, 'h', 1.0, $vec)";
+            for (var id = 1; id <= 10; id++)
+            {
+                ins.Parameters.Clear();
+                ins.Parameters.AddWithValue("$id", id);
+                ins.Parameters.AddWithValue("$vec", new byte[] { 100, (byte)(id * 5), 20, 10 });
+                ins.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+
+        var embOpts = new EmbeddingOptions(dir, embPath, dir, EmbeddingModelProfile.Base with { Dimensions = dims });
+        var dumpOpts = new MangaBakaDumpOptions(dumpPath, dir);
+        var store = new EmbeddingStore(embOpts);
+        var vecCache = new VectorIndexCache(embOpts, dumpOpts, NullLogger<VectorIndexCache>.Instance);
+        var recoCache = new RecoGraphCache(new RecoGraphOptions(recoPath, dir), NullLogger<RecoGraphCache>.Instance);
+        var coReadCache = new CoReadCache(new CoReadOptions(coReadPath, dir), NullLogger<CoReadCache>.Instance);
+        var recommender = new SemanticRecommender(
+            embOpts, dumpOpts, store, vecCache,
+            recoCache, RecoGraphTuning.Default,
+            coReadCache, CoReadTuning.Default,
+            NullLogger<SemanticRecommender>.Instance);
+
+        recommender.PrefetchCaches(coGraph: false, coRead: false, ease: false, common: false);
+        var pool = await recommender.GetSimilarPoolAsync(
+            [1], [], limit: 5, depth: 5, coGraph: false, coRead: false, taste: false, ease: false);
+
+        Assert.NotEmpty(pool.Picks);
+    }
+
+    [Fact]
+    public async Task Cold_setup_discards_stale_dump_metadata_when_dump_swaps_before_index_completes()
+    {
+        var dir = Path.Combine(_dir, "dump-swap-race");
+        Directory.CreateDirectory(dir);
+        var dumpPath = Path.Combine(dir, "mangabaka.db");
+        var dumpBPath = Path.Combine(dir, "mangabaka-b.db");
+        var embPath = Path.Combine(dir, "embeddings.db");
+        var recoPath = Path.Combine(dir, "reco-edges.db");
+        var coReadPath = Path.Combine(dir, "coread-edges.db");
+
+        const int dims = 4;
+        static void WriteDump(string path, string seedTitle, long duplicateCandidateId, string genre, int rowCount)
+        {
+            using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
+            conn.Open();
+            using var create = conn.CreateCommand();
+            create.CommandText = """
+                CREATE TABLE series (
+                    id INTEGER PRIMARY KEY, title TEXT, titles TEXT, native_title TEXT, romaji_title TEXT,
+                    state TEXT, rating REAL, content_rating TEXT, type TEXT, status TEXT, year INTEGER,
+                    total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT,
+                    popularity_global_current INTEGER, published_start_date TEXT,
+                    cover_raw_url TEXT, cover_x250_x1 TEXT, cover_x250_x2 TEXT, description TEXT, tags_v2 TEXT);
+                """;
+            create.ExecuteNonQuery();
+            using var tx = conn.BeginTransaction();
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = """
+                INSERT INTO series (id, title, state, rating, content_rating, type, status, year, total_chapters, genres, authors, popularity_global_current)
+                VALUES ($id, $t, 'active', 80, 'safe', 'manga', 'completed', 2020, '20', $g, '["Author"]', $id)
+                """;
+            for (var id = 1; id <= rowCount; id++)
+            {
+                ins.Parameters.Clear();
+                ins.Parameters.AddWithValue("$id", id);
+                ins.Parameters.AddWithValue("$t", id == 1 || id == duplicateCandidateId ? seedTitle : $"Candidate {id}");
+                ins.Parameters.AddWithValue("$g", $"[\"{genre}\"]");
+                ins.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+
+        // Dump A marks candidate 5 as a duplicate title of seed 1; Dump B marks candidate 6 instead.
+        WriteDump(dumpPath, "Seed From Dump A", duplicateCandidateId: 5, "Action", 12);
+        WriteDump(dumpBPath, "Seed From Dump B", duplicateCandidateId: 6, "Mystery", 25);
+        File.SetLastWriteTimeUtc(dumpPath, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(dumpBPath, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+
+        var embOpts = new EmbeddingOptions(dir, embPath, dir, EmbeddingModelProfile.Base with { Dimensions = dims });
+        var dumpOpts = new MangaBakaDumpOptions(dumpPath, dir);
+        var store = new EmbeddingStore(embOpts);
+        store.EnsureSchema();
+        store.UpsertBatch(Enumerable.Range(1, 25).Select(id =>
+            ((long)id, $"h{id}", new float[] { 1f, (id % 5) * 0.1f, 0.2f, 0.1f })).ToList());
+
+        var vecCache = new VectorIndexCache(embOpts, dumpOpts, NullLogger<VectorIndexCache>.Instance);
+        var recoCache = new RecoGraphCache(new RecoGraphOptions(recoPath, dir), NullLogger<RecoGraphCache>.Instance);
+        var coReadCache = new CoReadCache(new CoReadOptions(coReadPath, dir), NullLogger<CoReadCache>.Instance);
+        var recommender = new SemanticRecommender(
+            embOpts, dumpOpts, store, vecCache,
+            recoCache, RecoGraphTuning.Default,
+            coReadCache, CoReadTuning.Default,
+            NullLogger<SemanticRecommender>.Instance);
+
+        using var buildEntered = new ManualResetEventSlim();
+        using var setupAttached = new ManualResetEventSlim();
+        using var allowSwapComplete = new ManualResetEventSlim();
+        var swapped = 0;
+
+        // First caller's build blocks in AfterBuildForTest until setup has attached dump A and we swap in dump B.
+        vecCache.AfterBuildForTest = () =>
+        {
+            if (Interlocked.CompareExchange(ref swapped, 1, 0) == 0)
+            {
+                buildEntered.Set();
+                Assert.True(setupAttached.Wait(TimeSpan.FromSeconds(5)));
+                SqliteConnection.ClearAllPools();
+                File.Copy(dumpBPath, dumpPath, overwrite: true);
+                File.SetLastWriteTimeUtc(dumpPath, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+                allowSwapComplete.Set();
+            }
+        };
+
+        recommender.AfterSetupAttachForTest = () =>
+        {
+            setupAttached.Set();
+            Assert.True(allowSwapComplete.Wait(TimeSpan.FromSeconds(5)));
+        };
+
+        // Start a build on dump A and wait until it is running so GetSimilarPoolAsync joins it
+        // while setupTask attaches dump A, then indexTask retries against dump B.
+        var firstBuild = vecCache.GetAsync();
+        Assert.True(buildEntered.Wait(TimeSpan.FromSeconds(5)));
+        var pool = await recommender.GetSimilarPoolAsync(
+            [1], [], limit: 25, depth: 25, coGraph: false, coRead: false, taste: false, ease: false);
+        await firstBuild;
+
+        var pickedIds = pool.Picks.Select(p => p.SeriesId).ToHashSet();
+        Assert.Contains(5L, pickedIds);
+        Assert.DoesNotContain(6L, pickedIds);
+        Assert.Contains(25L, pickedIds);
+    }
+
     private static string Digest(RankedRecommendationPool pool, List<EmbeddingMath.CandidateFeatures> features)
     {
         var picks = string.Join(";", pool.Picks.Select(p =>

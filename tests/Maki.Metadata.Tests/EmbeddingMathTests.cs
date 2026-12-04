@@ -277,6 +277,43 @@ public class EmbeddingMathTests
         Assert.Equal(row, unpacked);
     }
 
+    [Fact]
+    public void PackQuantized_LutMatchesExactFormulaForAllSbyteValuesIncludingOddLength()
+    {
+        var row = new sbyte[257];
+        for (var i = 0; i < 256; i++)
+        {
+            row[i] = (sbyte)(i - 128);
+        }
+
+        row[256] = 127;
+        var packed = new byte[EmbeddingMath.PackedStride(row.Length)];
+        var step = EmbeddingMath.PackQuantized(row, packed);
+        var unpacked = new sbyte[row.Length];
+        EmbeddingMath.UnpackQuantized(packed, unpacked);
+
+        for (var i = 0; i < row.Length; i++)
+        {
+            var expected = (sbyte)Math.Clamp((int)MathF.Round(row[i] / step), -EmbeddingMath.PackedLevels, EmbeddingMath.PackedLevels);
+            Assert.Equal(expected, unpacked[i]);
+        }
+    }
+
+    [Theory]
+    [InlineData(256, 127)]
+    [InlineData(256, 129)]
+    [InlineData(256, 257)]
+    [InlineData(257, 128)]
+    [InlineData(8, 7)]
+    [InlineData(8, 9)]
+    public void PackQuantized_ThrowsWhenDestinationLengthDoesNotMatchPackedStride(int dimensions, int destLength)
+    {
+        var row = new sbyte[dimensions];
+        var dest = new byte[destLength];
+
+        Assert.Throws<ArgumentException>(() => EmbeddingMath.PackQuantized(row, dest));
+    }
+
     /// <summary>
     /// The whole justification for packing: the per-element error averages out of a dot product
     /// this wide. Measured over 200 random unit pairs rather than asserted on one, because a single

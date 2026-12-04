@@ -100,26 +100,36 @@ public class RecoGraphSnapshotTests : IDisposable
     }
 
     [Fact]
-    public void Streamed_native_build_matches_in_memory_build()
+    public async Task Cold_sqlite_streamed_load_matches_in_memory_build_and_clamps_oversized_meta_hints()
     {
-        var generatedAt = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
+        Write(Pairs);
+        using (var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT OR REPLACE INTO meta VALUES
+                    ('pairCount', '100000000'),
+                    ('seriesCount', '100000000');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
         var valid = Pairs.Where(p => p.Item1 != p.Item2 && (p.Item3 > 0 || p.Item4 > 0)).ToArray();
-        const double ratio = 12.5;
+        var aniNonZero = valid.Select(p => p.Item3).Where(v => v > 0).OrderBy(v => v).ToArray();
+        var malNonZero = valid.Select(p => p.Item4).Where(v => v > 0).OrderBy(v => v).ToArray();
+        static int Percentile90(int[] sorted) => sorted.Length == 0
+            ? 0
+            : sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.9))];
+        var aniScale = Percentile90(aniNonZero);
+        var malScale = Percentile90(malNonZero);
+        var ratio = aniScale > 0 && malScale > 0 ? (double)aniScale / malScale : 1.0;
+
+        var cache = Cache();
+        var streamed = (await cache.GetAsync())!;
         var inMemory = PairGraphBuilder.Build(
             () => valid.Select(p => (p.Item1, p.Item2, p.Item3 + (float)Math.Round(p.Item4 * ratio))),
-            generatedAt);
-
-        var path = Path.Combine(_dir, "streamed.reco");
-        SnapshotFile.Save(path, 0x314F4345524B4D50, "parity", writer =>
-            Assert.True(PairGraphBuilder.WriteSnapshotStreamedFromNative(
-                writer,
-                valid.Select(p => p.Item1).ToArray(),
-                valid.Select(p => p.Item2).ToArray(),
-                valid.Select(p => p.Item3).ToArray(),
-                valid.Select(p => p.Item4).ToArray(),
-                ratio,
-                generatedAt)));
-        var streamed = SnapshotFile.Load(path, 0x314F4345524B4D50, "parity", PairGraphIndex.ReadFrom)!;
+            streamed.GeneratedAt);
 
         Assert.True(streamed.IsMapped);
         Assert.Equal(Describe(inMemory), Describe(streamed));

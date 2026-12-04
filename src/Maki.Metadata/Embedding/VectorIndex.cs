@@ -353,6 +353,9 @@ public sealed class VectorIndex(
     /// <summary>True when the vectors are read from a mapped snapshot.</summary>
     internal bool IsMapped => data.IsMapped;
 
+    /// <summary>Dump file stamp this index was built against, or default for synthetic in-memory indices.</summary>
+    internal (long Ticks, long Length) DumpStamp { get; set; }
+
     internal VectorIndexVocabularies Vocabularies => vocabularies;
 
     /// <summary>

@@ -790,7 +790,7 @@ public class MangaBakaLocalStore(
             return found;
         }
 
-        var rows = new Dictionary<long, (string? Type, string Native, double? Chapters, List<long> Alternatives)>();
+        var rows = new Dictionary<long, (string? Type, string Native, double? Chapters, IReadOnlyList<long> Alternatives)>();
         using var conn = Open();
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
@@ -800,11 +800,12 @@ public class MangaBakaLocalStore(
         {
             while (await reader.ReadAsync(ct))
             {
-                var native = new string((GetString(reader, 2) ?? string.Empty).Where(c => !char.IsWhiteSpace(c)).ToArray());
+                var rawNative = GetString(reader, 2);
+                var native = StripWhiteSpace(rawNative);
                 var chapters = double.TryParse(GetString(reader, 3), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
                     && double.IsFinite(n) ? n : (double?)null;
-                rows[reader.GetInt64(0)] = (GetString(reader, 1), native,
-                    chapters, FranchiseGraph.AlternativeTargets(GetString(reader, 4)).ToList());
+                var alts = FranchiseGraph.AlternativeTargets(GetString(reader, 4));
+                rows[reader.GetInt64(0)] = (GetString(reader, 1), native, chapters, alts);
             }
         }
 
@@ -845,12 +846,12 @@ public class MangaBakaLocalStore(
         return found;
 
         static bool MatchesAny(
-            List<long> others,
+            IReadOnlyList<long> others,
             long id,
-            (string? Type, string Native, double? Chapters, List<long> Alternatives) pick,
+            (string? Type, string Native, double? Chapters, IReadOnlyList<long> Alternatives) pick,
             double length,
             HashSet<long> ownedSet,
-            Dictionary<long, (string? Type, string Native, double? Chapters, List<long> Alternatives)> rows)
+            Dictionary<long, (string? Type, string Native, double? Chapters, IReadOnlyList<long> Alternatives)> rows)
         {
             foreach (var other in others)
             {
@@ -866,6 +867,42 @@ public class MangaBakaLocalStore(
 
             return false;
         }
+    }
+
+    private static string StripWhiteSpace(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var hasWs = false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsWhiteSpace(value[i]))
+            {
+                hasWs = true;
+                break;
+            }
+        }
+
+        if (!hasWs)
+        {
+            return value;
+        }
+
+        Span<char> scratch = value.Length <= 256 ? stackalloc char[value.Length] : new char[value.Length];
+        var len = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (!char.IsWhiteSpace(c))
+            {
+                scratch[len++] = c;
+            }
+        }
+
+        return new string(scratch[..len]);
     }
 
     /// <summary>

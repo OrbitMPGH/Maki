@@ -1,6 +1,9 @@
 ﻿using System.Collections.Concurrent;
+using System.Text;
 using Maki.Metadata.Embedding;
+using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
+using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -437,9 +440,9 @@ public class VectorIndexCacheTests : IDisposable
     [InlineData("2020-05", 2020, 5, 1)]
     [InlineData("2020", 2020, 1, 1)]
     [InlineData("2020-05-15T10:30:00Z", 2020, 5, 15)]
-    public void ParseStartDay_ParsesFullAndPartialDates(string value, int year, int month, int day)
+    public void ParseStartDayUtf8_ParsesFullAndPartialDates(string value, int year, int month, int day)
     {
-        Assert.Equal(new DateOnly(year, month, day).DayNumber, VectorIndexCache.ParseStartDay(value));
+        Assert.Equal(new DateOnly(year, month, day).DayNumber, VectorIndexCache.ParseStartDayUtf8(Encoding.UTF8.GetBytes(value)));
     }
 
     [Theory]
@@ -448,9 +451,139 @@ public class VectorIndexCacheTests : IDisposable
     [InlineData("   ")]
     [InlineData("not a date")]
     [InlineData("2020-13-40")]
-    public void ParseStartDay_ReturnsNull_ForGarbage(string? value)
+    public void ParseStartDayUtf8_ReturnsNull_ForGarbage(string? value)
     {
-        Assert.Null(VectorIndexCache.ParseStartDay(value));
+        var utf8 = value is null ? default : Encoding.UTF8.GetBytes(value);
+        Assert.Null(VectorIndexCache.ParseStartDayUtf8(utf8));
+    }
+
+    [Theory]
+    [InlineData("42", 42)]
+    [InlineData(" 30.5 ", 30)]
+    [InlineData("0", 0)]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("abc", null)]
+    public void ParseCountUtf8_ParsesWholeAndFractionalNumbers(string value, int? expected)
+    {
+        Assert.Equal(expected, VectorIndexCache.ParseCountUtf8(Encoding.UTF8.GetBytes(value)));
+    }
+
+    [Fact]
+    public async Task Utf16_dump_preserves_metadata_escaped_json_and_numeric_chapter_affinity()
+    {
+        var utf16Dump = Path.Combine(_dir, "mangabaka-utf16.db");
+        var utf16Vectors = Path.Combine(_dir, "embeddings-utf16.db");
+        using (var conn = new SqliteConnection($"Data Source={utf16Dump};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                PRAGMA encoding = 'UTF-16le';
+                CREATE TABLE series (
+                    id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
+                    status TEXT, year INTEGER, total_chapters NUMERIC, genres TEXT, authors TEXT, artists TEXT,
+                    popularity_global_current INTEGER, published_start_date TEXT);
+                INSERT INTO series VALUES (
+                    1, 'active', 82.5, 'safe', 'manga', 'completed', 2020, 48,
+                    '["Action","Sci-Fi"]', '["Oda\u0020Eiichiro", null]', '["Oda\"Art\""]',
+                    12, '2020-04-15');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        // SQLite requires attached databases to share the main database's text encoding,
+        // and only writes the encoding header once at least one page is allocated.
+        using (var conn = new SqliteConnection($"Data Source={utf16Vectors};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "PRAGMA encoding = 'UTF-16le'; CREATE TABLE _init(x); DROP TABLE _init;";
+            cmd.ExecuteNonQuery();
+        }
+
+        var utf16Opts = new EmbeddingOptions(_dir, utf16Vectors, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 });
+        var utf16Store = new EmbeddingStore(utf16Opts);
+        utf16Store.EnsureSchema();
+        utf16Store.UpsertBatch([(1L, "h", [1f, 0f, 0f, 0f])]);
+
+        var cache = new VectorIndexCache(
+            utf16Opts,
+            new MangaBakaDumpOptions(utf16Dump, _dir),
+            NullLogger<VectorIndexCache>.Instance);
+
+        var index = (await cache.GetAsync())!;
+        Assert.True(index.TryGetRow(1, out var row));
+        Assert.Equal(new DateOnly(2020, 4, 15).DayNumber, index.StartDayAt(row));
+        Assert.True(index.TryGetGenreId("Action", out var actionId));
+        Assert.True(index.TryGetGenreId("Sci-Fi", out var scifiId));
+        Assert.Contains(actionId, index.GenresAt(row).ToArray());
+        Assert.Contains(scifiId, index.GenresAt(row).ToArray());
+        Assert.True(index.TryGetAuthorId("Oda Eiichiro", out var authorId));
+        Assert.Contains(authorId, index.AuthorsAt(row).ToArray());
+        Assert.True(index.TryGetAuthorId("Oda\"Art\"", out var artistId));
+        Assert.Contains(artistId, index.ArtistsAt(row).ToArray());
+
+        var plan = index.Plan(new(MinChapters: 48, MaxChapters: 48, Types: ["manga"], Statuses: ["completed"], ContentRatings: ["safe"]));
+        Assert.False(plan.Impossible);
+        Assert.True(index.Matches(row, plan));
+    }
+
+    [Fact]
+    public async Task Out_of_order_franchise_and_layer_rows_are_not_dropped()
+    {
+        var dumpPath = Path.Combine(_dir, "mangabaka-unordered.db");
+        var tastePath = Path.Combine(_dir, "taste-unordered.db");
+        using (var conn = new SqliteConnection($"Data Source={dumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE series (
+                    id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
+                    status TEXT, year INTEGER, total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT,
+                    popularity_global_current INTEGER);
+                INSERT INTO series VALUES (10, 'active', 80, 'safe', 'manga', 'completed', 2000, '10', '["Action"]', '["A"]', NULL, 1);
+                INSERT INTO series VALUES (20, 'active', 80, 'safe', 'manga', 'completed', 2001, '10', '["Action"]', '["A"]', NULL, 2);
+                INSERT INTO series VALUES (100, 'active', 80, 'safe', 'manga', 'completed', 2002, '10', '["Action"]', '["A"]', NULL, 3);
+                CREATE TABLE maki_franchise (id INTEGER NOT NULL, component INTEGER NOT NULL);
+                INSERT INTO maki_franchise VALUES (100, 7), (10, 7), (20, 7);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using (var conn = new SqliteConnection($"Data Source={tastePath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('dimensions', '4');
+                CREATE TABLE item_vectors (id INTEGER NOT NULL, scale REAL NOT NULL, vec BLOB NOT NULL);
+                INSERT INTO item_vectors VALUES (100, 1.0, X'7F000000'), (10, 1.0, X'007F0000'), (20, 1.0, X'00007F00');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        Store().UpsertBatch([
+            (10L, "h10", [1f, 0f, 0f, 0f]),
+            (20L, "h20", [0f, 1f, 0f, 0f]),
+            (100L, "h100", [0f, 0f, 1f, 0f]),
+        ]);
+        var cache = new VectorIndexCache(
+            new EmbeddingOptions(_dir, _vectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 }),
+            new MangaBakaDumpOptions(dumpPath, _dir),
+            NullLogger<VectorIndexCache>.Instance,
+            new TasteVectorOptions(tastePath, _dir));
+
+        var index = (await cache.GetAsync())!;
+        Assert.NotNull(index.Taste);
+        foreach (var id in new long[] { 10, 20, 100 })
+        {
+            Assert.True(index.TryGetRow(id, out var row));
+            Assert.Equal(7, index.FranchiseAt(row));
+            Assert.True(index.Taste!.Slots[row] >= 0, $"Taste row for id {id} was dropped");
+        }
     }
 
     [Fact]
