@@ -1,7 +1,7 @@
 # Third-party notices
 
 Maki's own code is GPL-3.0 (see [LICENSE](LICENSE)). Page Enhance, the reader's "Hide credit
-pages" setting, the headless browser behind MangaFire and TopManhua, and Chinese title matching use the third-party works below. Each keeps its own licence, and none of them is relicensed by being used here.
+pages" setting, the headless browser behind MangaFire and TopManhua, Chinese title matching and Discover's cover placeholders use the third-party works below. Each keeps its own licence, and none of them is relicensed by being used here.
 
 ## Server upscaling models
 
@@ -376,3 +376,13 @@ separate standalone process (never linked into Maki).
   matching upstream source archive is `7z2606-src.tar.xz`
   (https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.tar.xz, SHA-256
   `a4e374c8f864f51df48c2cfd0e1413ec3b2ea030deae852d6a655402ebb61ac4`).
+
+## Discover cover placeholders
+
+### ThumbHash decoder
+
+- File: `frontend/src/lib/thumbhash.ts`, a TypeScript port of the decoder trimmed to what Maki uses
+- Author: Evan Wallace
+- Licence: MIT. The copyright and permission notice is kept in the header of the file.
+- Source: https://github.com/evanw/thumbhash, commit `a652ce6ed691242f459f468f0a8756cda3b90a82`
+  (npm `thumbhash` 0.1.1)

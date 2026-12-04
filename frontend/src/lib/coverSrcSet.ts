@@ -1,4 +1,5 @@
-import type { SyntheticEvent } from 'react'
+import type { CSSProperties, SyntheticEvent } from 'react'
+import { thumbHashStyle } from './thumbhash'
 
 const COVER_URL = /^(\/api\/v1\/mediacover\/\d+\/)cover\.jpg(\?.*)?$/
 const MANGABAKA_IMGPROXY = /^(https:\/\/cdn\.mangabaka\.dev\/imgproxy\/plain\/)(x\d+@[123])(\/[A-Za-z0-9_-]+)$/
@@ -66,25 +67,33 @@ export interface CoverSourceItem {
   coverUrl?: string | null
   thumbUrl?: string | null
   thumbUrlHiDpi?: string | null
+  thumbHash?: string | null
 }
 
 /**
- * Responsive cover props (`src`, `srcSet`, `onError`) for Discover/recommendation cards.
- * Uses MangaBaka's 1x preset (`x250@1.webp`) on 1x screens and 2x (`x250@2.webp`) on HiDPI screens.
+ * Responsive cover props (`src`, `srcSet`, `onError`, and the ThumbHash placeholder as `style`) for
+ * Discover/recommendation cards. Uses MangaBaka's 1x preset (`x250@1.webp`) on 1x screens and 2x
+ * (`x250@2.webp`) on HiDPI screens.
  */
 export function recommendationCoverProps(
   item: CoverSourceItem,
   _sizes?: string,
-): { src: string; srcSet?: string; onError: (e: SyntheticEvent<HTMLImageElement>) => void } | null {
+): {
+  src: string
+  srcSet?: string
+  style?: CSSProperties
+  onError: (e: SyntheticEvent<HTMLImageElement>) => void
+} | null {
   const lo = preferWebpCover(item.thumbUrl)
   const hi = preferWebpCover(thumbHiDpiOf(item.thumbUrl, item.thumbUrlHiDpi))
   const fallback = preferWebpCover(item.coverUrl)
   const src = lo ?? hi ?? fallback
   if (!src) return null
+  const style = thumbHashStyle(item.thumbHash)
   if (lo && hi && lo !== hi) {
-    return { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, onError: fallbackCoverOnError }
+    return { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style, onError: fallbackCoverOnError }
   }
-  return { src, onError: fallbackCoverOnError }
+  return { src, style, onError: fallbackCoverOnError }
 }
 
 /** Full-resolution poster for hero/detail views (334w WebP or raw cover), falling back cleanly. */

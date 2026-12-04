@@ -17,6 +17,7 @@ import { useShortlistToggle } from './shortlistActions'
 import { notifications } from '../../lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
 import { LENS_GLYPH } from './hopLens'
+import { thumbHashStyle } from '../../lib/thumbhash'
 
 const PHONE = '(max-width: 47.9375em)'
 
@@ -56,7 +57,11 @@ function PanelStop({
         onClick={onOpen}
         aria-label={stop.origin ? t`Back to ${title} in your library` : t`Go to ${title}`}
       >
-        {cover ? <img src={cover} alt="" loading="lazy" /> : <span className="trail-stop-blank" />}
+        {cover ? (
+          <img src={cover} alt="" loading="lazy" style={thumbHashStyle(stop.item.thumbHash)} />
+        ) : (
+          <span className="trail-stop-blank" />
+        )}
         {number != null && <span className="trail-panel-number tnum">{number}</span>}
       </UnstyledButton>
       {!stop.origin && usable && (
@@ -353,7 +358,11 @@ function GrowStop({
           aria-current={current ? 'step' : undefined}
           aria-label={t`Stop ${stopNumber}: ${title}`}
         >
-          {cover ? <img src={cover} alt="" /> : <span className="trail-stop-blank" />}
+          {cover ? (
+            <img src={cover} alt="" style={thumbHashStyle(stop.item.thumbHash)} />
+          ) : (
+            <span className="trail-stop-blank" />
+          )}
           <span className="trail-grow-number tnum" aria-hidden>
             {stopNumber}
           </span>

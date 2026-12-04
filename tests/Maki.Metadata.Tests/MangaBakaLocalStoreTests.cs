@@ -1031,6 +1031,35 @@ public class MangaBakaLocalStoreTests : IDisposable
     }
 
     /// <summary>
+    /// Cards carry the dump's ThumbHash for the client's placeholder, and a dump without the column
+    /// still hydrates, with no hash.
+    /// </summary>
+    [Fact]
+    public async Task Cards_carry_the_thumbhash_and_a_dump_without_the_column_still_hydrates()
+    {
+        _db.AddSeries(1, "Real Mover", rating: 8.0, coverUrl: "c", popularity: 100);
+        using (var conn = _db.Open())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE series SET cover_raw_thumbhash = 'GRYOPQgHiH+GVpgXeGR4Z3iAmGQJ' WHERE id = 1";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Equal("GRYOPQgHiH+GVpgXeGR4Z3iAmGQJ", Assert.Single(await Store.GetBrowseAsync(BrowseFeed.Popular, 10)).ThumbHash);
+        Assert.Equal("GRYOPQgHiH+GVpgXeGR4Z3iAmGQJ", Assert.Single(await Store.GetByIdsAsync([1])).ThumbHash);
+
+        using (var conn = _db.Open())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "ALTER TABLE series DROP COLUMN cover_raw_thumbhash";
+            cmd.ExecuteNonQuery();
+        }
+
+        Assert.Null(Assert.Single(await Store.GetBrowseAsync(BrowseFeed.Popular, 10)).ThumbHash);
+        Assert.Null(Assert.Single(await Store.GetByIdsAsync([1])).ThumbHash);
+    }
+
+    /// <summary>
     /// Trending cards carry the month's climb, the figure the chart prints beside each rank; other
     /// feeds carry none.
     /// </summary>

@@ -25,7 +25,8 @@ public class MangaBakaRecommendationWireTests
             RelatedToTitle: null,
             ThumbUrl: "https://cdn.mangabaka.dev/imgproxy/plain/x250@1/abc123",
             ThumbUrlHiDpi: "https://cdn.mangabaka.dev/imgproxy/plain/x250@2/abc123",
-            FranchiseId: 7);
+            FranchiseId: 7,
+            ThumbHash: "GRYOPQgHiH+GVpgXeGR4Z3iAmGQJ");
 
         var slim = rec.SlimForWire();
 
@@ -33,6 +34,7 @@ public class MangaBakaRecommendationWireTests
         Assert.Null(slim.CoverUrl);
         Assert.Null(slim.ThumbUrlHiDpi);
         Assert.Equal(rec.ThumbUrl, slim.ThumbUrl);
+        Assert.Equal(rec.ThumbHash, slim.ThumbHash);
 
         var json = JsonSerializer.Serialize(slim, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         Assert.DoesNotContain("\"description\"", json);
@@ -40,6 +42,7 @@ public class MangaBakaRecommendationWireTests
         Assert.DoesNotContain("\"thumbUrlHiDpi\"", json);
         Assert.DoesNotContain("\"franchiseId\"", json);
         Assert.DoesNotContain("\"authorMatch\"", json);
+        Assert.Equal(rec.ThumbHash, JsonDocument.Parse(json).RootElement.GetProperty("thumbHash").GetString());
     }
 
     [Fact]
