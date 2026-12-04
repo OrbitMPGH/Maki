@@ -464,7 +464,11 @@ public class PageConversionEstimateService(
         var sampled = megapixels.Sum();
         // Fewer pages ran together than were sampled when the gate held them back, and it holds the pass back
         // the same way; when all of them did, the pass runs as many as its lanes allow.
-        var lanes = ImageWorkGate.ConversionsInFlight(pages.Any(p => PageConversion.WeightOf(p.Bytes, p.Extension, pick.Settings).Avif));
+        var lanes = ImageWorkGate.ConversionsInFlight(pages.Any(p =>
+        {
+            var w = PageConversion.WeightOf(p.Bytes, p.Extension, pick.Settings);
+            return w.Avif || (w.MultiThreaded && ImageWorkGate.ConversionLimit >= 3);
+        }));
         var inFlight = together < pages.Count ? Math.Max(1, together) : Math.Max(together, lanes);
         var times = megapixels
             .Where(mp => mp > 0)

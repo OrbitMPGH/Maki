@@ -288,25 +288,39 @@ public static class PageConversion
     /// Throws <see cref="VipsException"/> when a JPEG or PNG does not decode, so a damaged file is
     /// left for the health scan instead of being rewritten around the damage.
     /// </summary>
-    public static Page Convert(byte[] bytes, string extension, PageConversionSettings settings)
+    public static Page Convert(byte[] bytes, string extension, PageConversionSettings settings) =>
+        Convert(bytes, extension, settings, ImageWorkGate.DefaultJxlThreads());
+
+    internal static Page Convert(byte[] bytes, string extension, PageConversionSettings settings, int jxlThreads)
     {
-        var colour = settings.ByColour && Convertible(bytes, extension) && ImageCodec.IsColour(bytes) == true;
+        var converted = ConvertSpan(bytes.AsSpan(), () => new MemoryStream(bytes, writable: false), extension, settings, jxlThreads);
+        return converted.Converted ? converted : converted with { Bytes = bytes };
+    }
+
+    /// <summary>
+    /// Converts a page from a span without copying on keep: when kept (<see cref="Page.Converted"/> is false),
+    /// <see cref="Page.Bytes"/> is empty and the caller writes the original source buffer directly.
+    /// </summary>
+    internal static Page ConvertSpan(ReadOnlySpan<byte> span, Func<Stream> openStream, string extension,
+        PageConversionSettings settings, int jxlThreads)
+    {
+        var colour = settings.ByColour && Convertible(span, extension) && ImageCodec.IsColour(span, openStream) == true;
         var target = settings.Target(colour);
-        if (Decide(bytes, extension, target, settings.PngLossless, out var format, out var kept) is not { } encoding)
+        if (Decide(span, extension, target, settings.PngLossless, out var format, out var kept) is not { } encoding)
         {
-            return new Page(bytes, extension, format, kept, colour);
+            return new Page([], extension, format, kept, colour);
         }
 
         var (quality, distance) = LevelOf(encoding, target.Stop);
-        var encoded = ImageCodec.EncodePage(bytes, encoding, quality, out var skipped, distance);
+        var encoded = ImageCodec.EncodePage(span, openStream, encoding, quality, out var skipped, distance, jxlThreads);
         if (encoded is null)
         {
-            return new Page(bytes, extension, format, skipped, colour);
+            return new Page([], extension, format, skipped, colour);
         }
 
-        if (encoded.Length > bytes.Length * (1 - MinPageSaving))
+        if (encoded.Length > span.Length * (1 - MinPageSaving))
         {
-            return new Page(bytes, extension, format, PageSkip.NotSmaller, colour);
+            return new Page([], extension, format, PageSkip.NotSmaller, colour);
         }
 
         return new Page(encoded, ExtensionOf(encoding), format, null, colour);
@@ -329,10 +343,30 @@ public static class PageConversion
     }
 
     /// <summary>
+    /// Native-buffer variant of <see cref="ConvertPage(byte[], string, PageConversionSettings)"/>: when the
+    /// single returned page is kept, <see cref="Page.Bytes"/> is empty and the caller writes the source buffer.
+    /// </summary>
+    internal static IReadOnlyList<Page> ConvertPageSpan(ReadOnlySpan<byte> span, Func<Stream> openStream, string extension,
+        PageConversionSettings settings, int jxlThreads, int maxSplitPieces)
+    {
+        if (TallPageSplitter.Split(span, openStream, extension, settings, jxlThreads, maxSplitPieces) is { } pieces)
+        {
+            return pieces;
+        }
+
+        return settings.SplitOnly
+            ? [new Page([], extension, FormatOf(span, extension), PageSkip.SplitOnly)]
+            : [ConvertSpan(span, openStream, extension, settings, jxlThreads)];
+    }
+
+    /// <summary>
     /// How <see cref="Convert"/> encodes the page when it is in colour or not, or null when it keeps the
     /// page without decoding it.
     /// </summary>
     public static PageEncoding? EncodingFor(byte[] bytes, string extension, PageConversionSettings settings, bool colour) =>
+        EncodingFor(bytes.AsSpan(), extension, settings, colour);
+
+    internal static PageEncoding? EncodingFor(ReadOnlySpan<byte> bytes, string extension, PageConversionSettings settings, bool colour) =>
         Decide(bytes, extension, settings.Target(colour), settings.PngLossless, out _, out _);
 
     /// <summary>
@@ -340,9 +374,13 @@ public static class PageConversion
     /// When colour and black-and-white pages convert differently the heavier of the two is taken, since
     /// which one applies is only known once the page is decoded.
     /// </summary>
-    public static ConversionWeight WeightOf(byte[] bytes, string extension, PageConversionSettings settings)
+    public static ConversionWeight WeightOf(byte[] bytes, string extension, PageConversionSettings settings) =>
+        WeightOf(bytes.AsSpan(), extension, settings, openStream: null);
+
+    internal static ConversionWeight WeightOf(ReadOnlySpan<byte> bytes, string extension, PageConversionSettings settings,
+        Func<Stream>? openStream = null)
     {
-        if (ImageCodec.TryOrientedShape(bytes) is not { } shape)
+        if (ImageCodec.TryOrientedShape(bytes, openStream) is not { } shape)
         {
             return ImageWorkGate.LightConversion;
         }
@@ -350,33 +388,42 @@ public static class PageConversion
         var sourceFormat = FormatOf(bytes, extension);
         var heavySourceDecoder = sourceFormat is "webp" or "avif" or "jxl";
 
-        ConversionWeight? Weigh(bool colour)
+        ConversionWeight? Weigh(ReadOnlySpan<byte> data, bool colour)
         {
             if (settings.SplitHeight is { } height && TallPageSplitter.IsTall(shape.Width, shape.Height, height))
             {
                 var maxPieceHeight = Math.Min(shape.Height, height + height / TallPageSplitter.TailDivisor);
                 var convertedWeight = ImageWorkGate.WeighSplitConversion(shape.Width, shape.Height, maxPieceHeight, shape.Bands,
-                    TallPageSplitter.WeightEncoding(bytes, extension, settings, colour), heavySourceDecoder);
-                var ownEncoding = TallPageSplitter.OwnWeightEncoding(bytes, extension, settings, colour);
+                    TallPageSplitter.WeightEncoding(data, extension, settings, colour), heavySourceDecoder);
+                var ownEncoding = TallPageSplitter.OwnWeightEncoding(data, extension, settings, colour);
                 var ownWeight = ImageWorkGate.WeighSplitConversion(shape.Width, shape.Height, maxPieceHeight, shape.Bands,
                     ownEncoding, heavySourceDecoder);
-                return new ConversionWeight(Math.Max(convertedWeight.Megabytes, ownWeight.Megabytes),
-                    convertedWeight.Avif || ownWeight.Avif);
+                return new ConversionWeight(
+                    Math.Max(convertedWeight.Megabytes, ownWeight.Megabytes),
+                    convertedWeight.Avif || ownWeight.Avif,
+                    convertedWeight.MultiThreaded || ownWeight.MultiThreaded,
+                    convertedWeight.HeavySplit || ownWeight.HeavySplit,
+                    Math.Max(convertedWeight.SplitPieces, ownWeight.SplitPieces));
             }
 
-            return !settings.SplitOnly && EncodingFor(bytes, extension, settings, colour) is { } encoding
+            return !settings.SplitOnly && EncodingFor(data, extension, settings, colour) is { } encoding
                 ? ImageWorkGate.WeighConversion(shape.Width, shape.Height, shape.Bands, encoding)
                 : null;
         }
 
-        var grey = Weigh(false);
-        var colour = settings.ByColour && shape.Bands >= 3 ? Weigh(true) : grey;
+        var grey = Weigh(bytes, false);
+        var colour = settings.ByColour && shape.Bands >= 3 ? Weigh(bytes, true) : grey;
         return (grey, colour) switch
         {
             (null, null) => ImageWorkGate.LightConversion,
             ({ } g, null) => g,
             (null, { } c) => c,
-            ({ } g, { } c) => new ConversionWeight(Math.Max(g.Megabytes, c.Megabytes), g.Avif || c.Avif)
+            ({ } g, { } c) => new ConversionWeight(
+                Math.Max(g.Megabytes, c.Megabytes),
+                g.Avif || c.Avif,
+                g.MultiThreaded || c.MultiThreaded,
+                g.HeavySplit || c.HeavySplit,
+                Math.Max(g.SplitPieces, c.SplitPieces))
         };
     }
 
@@ -405,11 +452,11 @@ public static class PageConversion
     };
 
     /// <summary>A JPEG or PNG that <see cref="Decide"/> would not keep on sight, whatever the target.</summary>
-    private static bool Convertible(byte[] bytes, string extension) =>
+    private static bool Convertible(ReadOnlySpan<byte> bytes, string extension) =>
         FormatOf(bytes, extension) is var format && (format == "jpg" || (format == "png" && !IsAnimatedPng(bytes))) &&
         bytes.Length >= MinPageBytes;
 
-    private static PageEncoding? Decide(byte[] bytes, string extension, PageTarget target, bool pngLossless,
+    private static PageEncoding? Decide(ReadOnlySpan<byte> bytes, string extension, PageTarget target, bool pngLossless,
         out string format, out PageSkip? kept)
     {
         format = FormatOf(bytes, extension);
@@ -429,7 +476,9 @@ public static class PageConversion
     }
 
     /// <summary>The format name <see cref="ChapterFileMeasurer"/> would give these bytes.</summary>
-    public static string FormatOf(byte[] bytes, string extension)
+    public static string FormatOf(byte[] bytes, string extension) => FormatOf(bytes.AsSpan(), extension);
+
+    internal static string FormatOf(ReadOnlySpan<byte> bytes, string extension)
     {
         var sniffed = ImageValidator.SniffMediaType(bytes) switch
         {

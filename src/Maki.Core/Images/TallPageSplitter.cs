@@ -1,3 +1,6 @@
+using System.Runtime.ExceptionServices;
+using VipsImage = NetVips.Image;
+
 namespace Maki.Core.Images;
 
 /// <summary>How a piece of a split page is written.</summary>
@@ -155,7 +158,11 @@ public static class TallPageSplitter
     /// JPEG XL at the plan's stop (High when the plan is Lossless). Throws <see cref="NetVips.VipsException"/>
     /// when the page does not decode cleanly.
     /// </summary>
-    public static IReadOnlyList<PageConversion.Page>? Split(byte[] bytes, string extension, PageConversionSettings settings)
+    public static IReadOnlyList<PageConversion.Page>? Split(byte[] bytes, string extension, PageConversionSettings settings) =>
+        Split(bytes.AsSpan(), openStream: null, extension, settings, ImageWorkGate.DefaultJxlThreads(), maxPieceParallelism: 1);
+
+    internal static IReadOnlyList<PageConversion.Page>? Split(ReadOnlySpan<byte> bytes, Func<Stream>? openStream, string extension,
+        PageConversionSettings settings, int jxlThreads, int maxPieceParallelism)
     {
         if (settings.SplitHeight is not { } maxHeight)
         {
@@ -170,7 +177,7 @@ public static class TallPageSplitter
             return null;
         }
 
-        using var image = ImageCodec.LoadForSplit(bytes);
+        using var image = ImageCodec.LoadForSplit(bytes, openStream);
         if (image is null || !IsTall(image.Width, image.Height, maxHeight))
         {
             return null;
@@ -186,17 +193,63 @@ public static class TallPageSplitter
         var target = settings.Target(colour);
         List<PageConversion.Page> Encode(SplitEncoding encoding, int quality, float distance, string pieceExtension)
         {
-            var pieces = new List<PageConversion.Page>(cuts.Count + 1);
-            var top = 0;
-            foreach (var bottom in cuts.Append(image.Height))
+            var pieceCount = cuts.Count + 1;
+            var results = new PageConversion.Page[pieceCount];
+            var parallelism = maxPieceParallelism > 1
+                ? Math.Min(ImageWorkGate.SplitPieceParallelism(encoding, maxPieceParallelism), pieceCount)
+                : 1;
+            if (parallelism <= 1)
             {
-                using var piece = image.Crop(0, top, image.Width, bottom - top);
-                pieces.Add(new PageConversion.Page(ImageCodec.EncodePiece(piece, encoding, quality, distance),
-                    pieceExtension, format, null, colour));
-                top = bottom;
+                var top = 0;
+                for (var i = 0; i < pieceCount; i++)
+                {
+                    var bottom = i < cuts.Count ? cuts[i] : image.Height;
+                    using var piece = image.Crop(0, top, image.Width, bottom - top);
+                    results[i] = new PageConversion.Page(
+                        ImageCodec.EncodePiece(piece, encoding, quality, distance, jxlThreads),
+                        pieceExtension, format, null, colour);
+                    top = bottom;
+                }
+
+                return [.. results];
             }
 
-            return pieces;
+            // Pre-create cropped views sequentially on the memory-backed image, then encode pieces concurrently.
+            var crops = new VipsImage[pieceCount];
+            try
+            {
+                var top = 0;
+                for (var i = 0; i < pieceCount; i++)
+                {
+                    var bottom = i < cuts.Count ? cuts[i] : image.Height;
+                    crops[i] = image.Crop(0, top, image.Width, bottom - top);
+                    top = bottom;
+                }
+
+                var pieceJxlThreads = Math.Max(1, jxlThreads / parallelism);
+                try
+                {
+                    Parallel.For(0, pieceCount, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, i =>
+                    {
+                        results[i] = new PageConversion.Page(
+                            ImageCodec.EncodePiece(crops[i], encoding, quality, distance, pieceJxlThreads),
+                            pieceExtension, format, null, colour);
+                    });
+                }
+                catch (AggregateException ex) when (ex.InnerExceptions.Count > 0)
+                {
+                    ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
+                }
+            }
+            finally
+            {
+                foreach (var crop in crops)
+                {
+                    crop?.Dispose();
+                }
+            }
+
+            return [.. results];
         }
 
         if (!settings.SplitOnly && PageConversion.EncodingFor(bytes, extension, settings, colour) is { } converted)
@@ -223,7 +276,7 @@ public static class TallPageSplitter
     /// How a piece is written in the page's own format, at the stop of the target the page takes. A JPEG XL
     /// page's pieces stay JPEG XL even without libjxl: the page did not decode then, so it is never split.
     /// </summary>
-    internal static (SplitEncoding Encoding, int Quality, float Distance) OwnEncoding(string format, byte[] bytes, PageTarget target)
+    internal static (SplitEncoding Encoding, int Quality, float Distance) OwnEncoding(string format, ReadOnlySpan<byte> bytes, PageTarget target)
     {
         var stop = target.Stop == PageConversionStop.Lossless ? PageConversionStop.High : target.Stop;
         return format switch
@@ -238,12 +291,12 @@ public static class TallPageSplitter
     }
 
     /// <summary>What a split of this page weighs on the conversion gate: the encoding its pieces most likely take.</summary>
-    internal static PageEncoding WeightEncoding(byte[] bytes, string extension, PageConversionSettings settings, bool colour) =>
+    internal static PageEncoding WeightEncoding(ReadOnlySpan<byte> bytes, string extension, PageConversionSettings settings, bool colour) =>
         (settings.SplitOnly ? null : PageConversion.EncodingFor(bytes, extension, settings, colour)) ??
         OwnWeightEncoding(bytes, extension, settings, colour);
 
     /// <summary>The fallback encoding used when split pieces are written in the page's own format.</summary>
-    internal static PageEncoding OwnWeightEncoding(byte[] bytes, string extension, PageConversionSettings settings, bool colour) =>
+    internal static PageEncoding OwnWeightEncoding(ReadOnlySpan<byte> bytes, string extension, PageConversionSettings settings, bool colour) =>
         OwnEncoding(PageConversion.FormatOf(bytes, extension), bytes, settings.Target(colour)).Encoding switch
         {
             SplitEncoding.Avif => PageEncoding.Avif,
