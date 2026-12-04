@@ -721,6 +721,63 @@ public sealed class UpscaleWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Bounded_raw_prefetch_aborts_non_seekable_oversized_stream_without_inflating_past_cap()
+    {
+        using var stream = new CountingNonSeekableStream(UpscaleWorker.PrefetchMaxRawBytes * 4);
+        var result = await UpscaleWorker.ReadBoundedStreamAsync(stream, UpscaleWorker.PrefetchMaxRawBytes, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.True(stream.BytesRead <= UpscaleWorker.PrefetchMaxRawBytes + 16384,
+            $"Expected early abort near cap, read {stream.BytesRead} bytes.");
+    }
+
+    [Fact]
+    public async Task On_the_cpu_uncached_pdf_pages_are_not_rendered_during_raw_prefetch()
+    {
+        var pdf = Path.Combine(_configDir, "library", "book.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
+        File.WriteAllBytes(pdf, [0x25, 0x50, 0x44, 0x46]); // invalid PDF header; a render attempt would fail or write cache
+
+        var slice = new ReaderService.PageSlice(7, 5, pdf, 4, ["0", "1"], 0, 2, 101);
+        var item0 = Item(0);
+        var item1 = new UpscaleRequestItem(new UpscaleWorkKey(5, slice.ArchiveVersion, 1, "span-s"), new UpscaleTarget(7, 1), slice);
+        var upscaler = new EngineUpscaler { Gpu = false };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [item0, item1]);
+
+        Assert.True(await RunJobAsync(worker));
+        await worker.PrefetchWork.WaitAsync(Wait);
+
+        // No disk cache file should have been created for the uncached PDF during prefetch.
+        var pdfCacheDir = Path.Combine(_paths.ReaderCacheDir, slice.ChapterFileId.ToString());
+        Assert.False(Directory.Exists(pdfCacheDir));
+    }
+
+    private sealed class CountingNonSeekableStream(long totalBytes) : Stream
+    {
+        private long _position;
+        public long BytesRead => _position;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _position; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var remaining = totalBytes - _position;
+            if (remaining <= 0) return 0;
+            var toRead = (int)Math.Min(count, remaining);
+            Array.Clear(buffer, offset, toRead);
+            _position += toRead;
+            return toRead;
+        }
+    }
+
+    [Fact]
     public async Task A_next_page_over_six_megapixels_is_not_decoded_ahead_even_behind_a_small_one()
     {
         var cbz = Path.Combine(_configDir, "library", "tall.cbz");

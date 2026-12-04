@@ -6,6 +6,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Images;
 using Maki.Core.Images.Upscaling;
 using Maki.Core.Io;
+using Maki.Core.Reading;
 using Maki.Sources.Common;
 
 namespace Maki.Api.Services.Upscaling;
@@ -492,8 +493,8 @@ public sealed class UpscaleWorker(
                 {
                     if (!decode)
                     {
-                        var raw = await ReaderPageCache.ReadPageBytesAsync(paths, archives, next.Slice, next.Key.AbsIndex, token);
-                        return raw is not null && raw.Length <= PrefetchMaxRawBytes
+                        var raw = await TryReadBoundedRawPageAsync(next.Slice, next.Key.AbsIndex, PrefetchMaxRawBytes, token);
+                        return raw is not null
                             ? (raw, (DecodedPage?)null, string.Empty)
                             : ((byte[] Page, DecodedPage? Decoded, string Marks)?)null;
                     }
@@ -508,6 +509,93 @@ public sealed class UpscaleWorker(
         catch (Exception ex)
         {
             logger.LogDebug(ex, "Could not prefetch the next page ahead");
+        }
+    }
+
+    /// <summary>
+    /// Reads at most <paramref name="maxBytes"/> of raw page bytes without inflating past the cap or triggering an
+    /// uncached PDF render. Returns null when the page is missing, uncached (PDF), or larger than <paramref name="maxBytes"/>.
+    /// </summary>
+    private async Task<byte[]?> TryReadBoundedRawPageAsync(
+        ReaderService.PageSlice slice, int absoluteIndex, int maxBytes, CancellationToken ct)
+    {
+        if (ComicFile.IsPdf(slice.ArchivePath))
+        {
+            var cached = Path.Combine(
+                paths.ReaderCacheDir,
+                slice.ChapterFileId.ToString(),
+                $"{slice.ArchiveVersion}-{absoluteIndex}.full.jpg");
+            if (!File.Exists(cached))
+            {
+                return null;
+            }
+
+            try
+            {
+                var info = new FileInfo(cached);
+                if (!info.Exists || info.Length > maxBytes)
+                {
+                    return null;
+                }
+
+                await using var file = new FileStream(cached, FileMode.Open, FileAccess.Read, FileShare.Read, 16384, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                return await ReadBoundedStreamAsync(file, maxBytes, ct);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        var entry = slice.Pages[absoluteIndex];
+        await using var stream = await archives.OpenPageAsync(slice.ArchivePath, entry, ct, forReader: false);
+        if (stream is null)
+        {
+            return null;
+        }
+
+        return await ReadBoundedStreamAsync(stream, maxBytes, ct);
+    }
+
+    internal static async Task<byte[]?> ReadBoundedStreamAsync(Stream stream, int maxBytes, CancellationToken ct)
+    {
+        if (stream.CanSeek)
+        {
+            var remaining = stream.Length - stream.Position;
+            if (remaining > maxBytes)
+            {
+                return null;
+            }
+        }
+
+        var initialCapacity = stream.CanSeek
+            ? (int)Math.Clamp(stream.Length - stream.Position, 0, maxBytes)
+            : 65536;
+        using var buffer = new MemoryStream(initialCapacity);
+        var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(16384);
+        try
+        {
+            var total = 0;
+            while (true)
+            {
+                var read = await stream.ReadAsync(chunk.AsMemory(0, 16384), ct);
+                if (read == 0)
+                {
+                    return buffer.ToArray();
+                }
+
+                total += read;
+                if (total > maxBytes)
+                {
+                    return null;
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
         }
     }
 

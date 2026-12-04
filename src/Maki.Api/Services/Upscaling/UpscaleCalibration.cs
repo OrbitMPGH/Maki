@@ -627,8 +627,13 @@ public sealed class UpscaleCalibration : IDisposable
         var cpu = topology.Signature;
         var candidates = UpscaleEngines.OpenVinoCandidates(info, threads, topology).Reverse().ToList();
         var known = candidates.All(c => UpscaleEngines.Applies(_state.Probe(UpscaleEngines.ProbeKey(model, c)), file, DateTimeOffset.UtcNow) is not null);
-        if (!force && _state.Calibration(model) is { } existing && UpscaleEngines.IsValid(existing, threads, file, DateTimeOffset.UtcNow)
-            && (existing.RetryAfter is not null || (known && mode == UpscaleOptions.Auto)))
+        var scored = _state.Calibration(model) is { } existing
+            && UpscaleEngines.IsValid(existing, threads, file, DateTimeOffset.UtcNow)
+            && (existing.RetryAfter is not null
+                || (known && mode == UpscaleOptions.Auto
+                    && candidates.All(c => existing.TilesPerSecond.ContainsKey(UpscaleEngines.CandidateKey(c))
+                        || UpscaleEngines.Applies(_state.Probe(UpscaleEngines.ProbeKey(model, c)), file, DateTimeOffset.UtcNow) is { Ok: false })));
+        if (!force && scored)
         {
             return true;
         }
@@ -836,13 +841,14 @@ public sealed class UpscaleCalibration : IDisposable
         CancellationToken ct, int sampleTiles = 0)
     {
         var openVino = choice.Kind == UpscaleEngineKind.OpenVinoCpu;
+        var cacheDir = openVino ? _runtime.ResolveCacheDir("cpu", OpenVinoRuntime.CpuHostKey()) : null;
         var result = await _probe.RunAsync(new UpscaleProbeRequest(
             openVino ? UpscaleOptions.OpenVinoEngine : UpscaleOptions.OnnxRuntimeEngine,
             info.Id.Value, path, threads, choice.TileSize,
             // ONNX Runtime is timed as the server runs it, on today's plan.
             Square: choice.SquareContext, Streams: choice.Streams, Pinned: choice.Pinned, InFlight: choice.InFlight,
             Seconds: seconds, Half: half, OpenVinoFolder: openVino ? _runtime.Folder : null, SampleTiles: sampleTiles,
-            ExpectedSeconds: Math.Round(expected, 2), InferenceThreads: choice.InferenceThreads), ct);
+            ExpectedSeconds: Math.Round(expected, 2), InferenceThreads: choice.InferenceThreads, CacheDir: cacheDir), ct);
         // The CPUs as the child ends, so a change while it ran is seen before its result is stored.
         _topology();
         return result;

@@ -198,7 +198,7 @@ public static unsafe class JpegXl
         return null;
     }
 
-    private const int MaxPooledRunners = 4;
+    private const int MaxPooledRunners = 2;
     private const long ParallelDecodeMinPixels = 2_000_000;
     private static readonly TimeSpan RunnerIdleTimeout = TimeSpan.FromSeconds(15);
     private static readonly Lock RunnerPoolGate = new();
@@ -738,10 +738,10 @@ public static unsafe class JpegXl
     /// Decodes a JPEG XL image to interleaved 8-bit pixels in its own colour channels (1 or 3, alpha
     /// dropped). Throws <see cref="JpegXlException"/> for anything larger than <paramref name="maxPixels"/>.
     /// </summary>
-    public static (byte[] Pixels, int Width, int Height, int Bands) Decode(byte[] data, long maxPixels) =>
-        Decode(data.AsSpan(), maxPixels);
+    public static (byte[] Pixels, int Width, int Height, int Bands) Decode(byte[] data, long maxPixels, int maxThreads = 0) =>
+        Decode(data.AsSpan(), maxPixels, maxThreads);
 
-    public static (byte[] Pixels, int Width, int Height, int Bands) Decode(ReadOnlySpan<byte> data, long maxPixels)
+    public static (byte[] Pixels, int Width, int Height, int Bands) Decode(ReadOnlySpan<byte> data, long maxPixels, int maxThreads = 0)
     {
         EnsureAvailable();
         var decoder = JxlDecoderCreate(IntPtr.Zero);
@@ -750,6 +750,7 @@ public static unsafe class JpegXl
         var runner = IntPtr.Zero;
         var runnerThreads = 0;
         var failed = true;
+        var desiredThreads = maxThreads > 0 ? Math.Clamp(maxThreads, 1, 4) : DecodeThreads;
         fixed (byte* inputPtr = data)
         {
             try
@@ -778,16 +779,15 @@ public static unsafe class JpegXl
                                 throw new JpegXlException($"{width}x{height} is over the size limit");
                             }
 
-                            if (!parallelTried && (long)width * height > ParallelDecodeMinPixels && DecodeThreads > 1
+                            if (!parallelTried && (long)width * height > ParallelDecodeMinPixels && desiredThreads > 1
                                 && !t_withoutThreadsLibrary && Threads.Value is not null)
                             {
                                 parallelTried = true;
                                 JxlDecoderReset(decoder);
-                                var desired = DecodeThreads;
-                                runner = AttachDecodeRunner(decoder, desired);
+                                runner = AttachDecodeRunner(decoder, desiredThreads);
                                 if (runner != IntPtr.Zero)
                                 {
-                                    runnerThreads = desired;
+                                    runnerThreads = desiredThreads;
                                 }
 
                                 CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
@@ -831,7 +831,7 @@ public static unsafe class JpegXl
     /// Decodes a JPEG XL image into a native buffer allocated with <see cref="Marshal.AllocHGlobal(nint)"/>,
     /// avoiding a large managed array copy. Caller owns and must free the returned pointer.
     /// </summary>
-    internal static (IntPtr Pixels, long ByteLength, int Width, int Height, int Bands) DecodeNative(byte[] data, long maxPixels)
+    internal static (IntPtr Pixels, long ByteLength, int Width, int Height, int Bands) DecodeNative(byte[] data, long maxPixels, int maxThreads = 0)
     {
         EnsureAvailable();
         var decoder = JxlDecoderCreate(IntPtr.Zero);
@@ -841,6 +841,7 @@ public static unsafe class JpegXl
         var runner = IntPtr.Zero;
         var runnerThreads = 0;
         var failed = true;
+        var desiredThreads = maxThreads > 0 ? Math.Clamp(maxThreads, 1, 4) : DecodeThreads;
         try
         {
             CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
@@ -867,16 +868,15 @@ public static unsafe class JpegXl
                             throw new JpegXlException($"{width}x{height} is over the size limit");
                         }
 
-                        if (!parallelTried && (long)width * height > ParallelDecodeMinPixels && DecodeThreads > 1
+                        if (!parallelTried && (long)width * height > ParallelDecodeMinPixels && desiredThreads > 1
                             && !t_withoutThreadsLibrary && Threads.Value is not null)
                         {
                             parallelTried = true;
                             JxlDecoderReset(decoder);
-                            var desired = DecodeThreads;
-                            runner = AttachDecodeRunner(decoder, desired);
+                            runner = AttachDecodeRunner(decoder, desiredThreads);
                             if (runner != IntPtr.Zero)
                             {
-                                runnerThreads = desired;
+                                runnerThreads = desiredThreads;
                             }
 
                             CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");

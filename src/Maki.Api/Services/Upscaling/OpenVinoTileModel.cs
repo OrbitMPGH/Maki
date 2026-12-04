@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Maki.Core.Images.Upscaling;
 using static Maki.Api.Services.Upscaling.OpenVinoNative;
@@ -139,7 +140,9 @@ internal sealed class OpenVinoTileModel : TileModel
                 ? ov_core_read_model_unicode(core, path, IntPtr.Zero, out model)
                 : ov_core_read_model(core, path, IntPtr.Zero, out model), "reading the model");
             var isGpu = device.StartsWith("GPU", StringComparison.Ordinal);
-            var cacheDir = choice.CacheDir ?? runtime.ResolveCacheDir(isGpu ? "gpu" : "cpu", isGpu ? choice.Runtime : null);
+            var cacheDir = choice.CacheDir ?? runtime.ResolveCacheDir(
+                isGpu ? "gpu" : "cpu",
+                isGpu ? choice.Runtime : OpenVinoRuntime.CpuHostKey());
             loaded = new OpenVinoTileModel(runtime, core, model, crop, info.ModelScale, choice.Streams, choice.InferenceThreads,
                 choice.Pinned, info.Id.Value, device, choice.InFlight, cacheDir, logger);
             if (choice.SquareContext)
@@ -337,8 +340,18 @@ internal sealed class OpenVinoTileModel : TileModel
                 };
             }
 
-            Check(ov_core_compile_model_props(_core, _model, _device, (nuint)properties.Length, properties, out handle),
-                "compiling the model");
+            if (!IsGpu)
+            {
+                // OpenVINO's CPU plugin enables FTZ/DAZ on the compiling thread when CPU_DENORMALS_OPTIMIZATION=YES
+                // without restoring MXCSR; isolate compilation onto a short-lived thread so shared .NET pool threads
+                // keep IEEE subnormal arithmetic intact.
+                handle = CompileOnIsolatedThread(_core, _model, _device, properties);
+            }
+            else
+            {
+                Check(ov_core_compile_model_props(_core, _model, _device, (nuint)properties.Length, properties, out handle),
+                    "compiling the model");
+            }
         }
         finally
         {
@@ -362,6 +375,40 @@ internal sealed class OpenVinoTileModel : TileModel
             _name, _device, width, height, LastCompileMs, _streams, _inferenceThreads, _pinned ? "on" : "off",
             string.Join(", ", effective.Select(p => $"{p.Key}={p.Value}")));
         return new Compiled(handle, width, height, concurrency);
+    }
+
+    private static IntPtr CompileOnIsolatedThread(IntPtr core, IntPtr model, string device, OvProperty[] properties)
+    {
+        var handle = IntPtr.Zero;
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Check(ov_core_compile_model_props(core, model, device, (nuint)properties.Length, properties, out handle),
+                    "compiling the model");
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "maki-openvino-compile",
+        };
+        using (ExecutionContext.SuppressFlow())
+        {
+            thread.Start();
+        }
+
+        thread.Join();
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Throw(failure);
+        }
+
+        return handle;
     }
 
     private static string? Property(IntPtr compiled, string key)

@@ -259,6 +259,14 @@ public sealed class UpscaleEngines
         }
 
         var byKey = candidates.ToDictionary(CandidateKey);
+        var missingCandidate = calibration.RetryAfter is null && candidates.Any(c =>
+            !calibration.TilesPerSecond.ContainsKey(CandidateKey(c))
+            && Applies(view.Probes.GetValueOrDefault(ProbeKey(info.Id, c)), model, now) is not { Ok: false });
+        if (missingCandidate && schedule)
+        {
+            _calibration?.Request(info.Id);
+        }
+
         var scores = calibration.TilesPerSecond
             .Where(s => s.Key == OrtKey
                 || (byKey.TryGetValue(s.Key, out var c)

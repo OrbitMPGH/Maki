@@ -46,7 +46,8 @@ public sealed record UpscaleProbeRequest(
     int ContextHeight = 0,
     int ExpectedGpus = 0,
     IReadOnlyList<int[]>? Shapes = null,
-    int InferenceThreads = 0)
+    int InferenceThreads = 0,
+    string? CacheDir = null)
 {
     public const string RunKind = "run";
     public const string DevicesKind = "devices";
@@ -442,7 +443,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         var gpu = request.Device.StartsWith("GPU", StringComparison.Ordinal);
         var kind = gpu ? UpscaleEngineKind.OpenVinoGpu : UpscaleEngineKind.OpenVinoCpu;
         var choice = new EngineChoice(kind, request.Device, request.TileSize, request.Square, request.InFlight, request.Streams,
-            request.Pinned, request.Device, InferenceThreads: request.InferenceThreads);
+            request.Pinned, request.Device, InferenceThreads: request.InferenceThreads, CacheDir: request.CacheDir);
         var pass = new Pass();
         UpscaleProbeOutput result;
         using (var ov = Upscaler(info, request.Path, choice, runtime, pass))
@@ -461,6 +462,20 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
             {
                 return new UpscaleProbeOutput(false, Failed, "OpenVINO did not keep CPU pinning", max, pass.FirstPassSeconds,
                     OpenVino: version, Effective: effective);
+            }
+
+            // On untimed CPU safety probes with persistent CACHE_DIR, drop working memory and re-import from disk
+            // inside the isolated probe child so the cached-blob import path is validated before the server runs it.
+            if (!gpu && request.Seconds <= 0 && !string.IsNullOrEmpty(request.CacheDir))
+            {
+                ov.ReleaseWorkingMemory();
+                var reloaded = MaxDifference(expected.Pixels, pass.Run(ov, source, info, request.Threads, luma).Pixels);
+                max = Math.Max(max, reloaded);
+                if (max > CpuLevels)
+                {
+                    return new UpscaleProbeOutput(false, WrongOutput, $"{max} levels from ONNX Runtime after cache reload", max,
+                        pass.FirstPassSeconds, OpenVino: version, Effective: effective);
+                }
             }
 
             result = pass.Timed(ov, source, info, request.Threads, luma, request.Seconds) with

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
 using System.Security.Cryptography;
 using System.Text;
 using Maki.Api.Configuration;
@@ -17,6 +18,10 @@ public sealed class OpenVinoRuntime : IDisposable
 {
     public const string FolderName = "openvino";
     public const string CacheFolderName = "openvino";
+    internal const int MaxCacheFiles = 64;
+    internal const long MaxCacheBytes = 128L << 20;
+    internal static readonly TimeSpan DefaultPruneMinAge = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ActiveFileGrace = TimeSpan.FromSeconds(30);
 
     private readonly ILogger<OpenVinoRuntime> _logger;
     private readonly Lock _gate = new();
@@ -48,14 +53,33 @@ public sealed class OpenVinoRuntime : IDisposable
     internal string? CacheRoot { get; }
 
     /// <summary>
+    /// Host architecture, x86 ISA capabilities, and machine name for CPU <c>CACHE_DIR</c> keying so moving a config
+    /// directory to another host or CPU never imports a compiled blob built for an incompatible ISA.
+    /// </summary>
+    internal static string CpuHostKey()
+    {
+        var isa = 0;
+        if (Sse42.IsSupported) isa |= 1 << 0;
+        if (Avx.IsSupported) isa |= 1 << 1;
+        if (Avx2.IsSupported) isa |= 1 << 2;
+        if (Fma.IsSupported) isa |= 1 << 3;
+        if (Avx512F.IsSupported) isa |= 1 << 4;
+        if (Avx512Vbmi.IsSupported) isa |= 1 << 5;
+        if (AvxVnni.IsSupported) isa |= 1 << 6;
+        return $"{RuntimeInformation.ProcessArchitecture}|isa:{isa:x}|host:{Environment.MachineName}";
+    }
+
+    /// <summary>
     /// Returns a version-keyed subfolder under <see cref="CacheRoot"/> for <paramref name="prefix"/> (such as <c>cpu</c>
-    /// or <c>gpu</c>), pruning stale sibling folders with the same prefix. Returns null when caching is disabled or
-    /// the directory cannot be created.
+    /// or <c>gpu</c>), pruning stale sibling folders with the same prefix and capping total cached files/bytes.
+    /// Returns null when caching is disabled or the directory cannot be created.
     /// </summary>
     internal string? ResolveCacheDir(string prefix, string? extraKey = null) =>
         PrepareCacheDir(CacheRoot, prefix, string.IsNullOrEmpty(extraKey) ? Identity : $"{Identity}|{extraKey}");
 
-    internal static string? PrepareCacheDir(string? cacheRoot, string prefix, string versionKey)
+    internal static string? PrepareCacheDir(
+        string? cacheRoot, string prefix, string versionKey,
+        TimeSpan? pruneMinAge = null, int maxFiles = MaxCacheFiles, long maxBytes = MaxCacheBytes, TimeSpan? activeFileGrace = null)
     {
         if (string.IsNullOrWhiteSpace(cacheRoot))
         {
@@ -67,10 +91,16 @@ public sealed class OpenVinoRuntime : IDisposable
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(versionKey)))[..16];
             var name = $"{prefix}-{hash}";
             var target = Path.Combine(cacheRoot, name);
-            if (!Directory.Exists(target))
+            var created = !Directory.Exists(target);
+            if (created)
             {
                 Directory.CreateDirectory(target);
-                PruneStaleCacheDirs(cacheRoot, $"{prefix}-", name);
+            }
+
+            PruneStaleCacheDirs(cacheRoot, $"{prefix}-", name, pruneMinAge ?? DefaultPruneMinAge);
+            if (!created)
+            {
+                EnforceCacheCap(target, maxFiles, maxBytes, activeFileGrace ?? ActiveFileGrace);
             }
 
             return target;
@@ -81,10 +111,11 @@ public sealed class OpenVinoRuntime : IDisposable
         }
     }
 
-    private static void PruneStaleCacheDirs(string cacheRoot, string prefix, string keepName)
+    private static void PruneStaleCacheDirs(string cacheRoot, string prefix, string keepName, TimeSpan minAge)
     {
         try
         {
+            var cutoff = DateTime.UtcNow - minAge;
             foreach (var dir in Directory.GetDirectories(cacheRoot, $"{prefix}*"))
             {
                 if (string.Equals(Path.GetFileName(dir), keepName, StringComparison.OrdinalIgnoreCase))
@@ -94,7 +125,75 @@ public sealed class OpenVinoRuntime : IDisposable
 
                 try
                 {
+                    if (minAge > TimeSpan.Zero && IsRecentlyModified(dir, cutoff))
+                    {
+                        continue;
+                    }
+
                     Directory.Delete(dir, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static bool IsRecentlyModified(string dir, DateTime cutoffUtc)
+    {
+        if (Directory.GetLastWriteTimeUtc(dir) > cutoffUtc)
+        {
+            return true;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(dir))
+        {
+            if (File.GetLastWriteTimeUtc(file) > cutoffUtc)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void EnforceCacheCap(string dir, int maxFiles, long maxBytes, TimeSpan activeGrace)
+    {
+        try
+        {
+            var files = Directory.GetFiles(dir)
+                .Select(path => new FileInfo(path))
+                .Where(f => f.Exists)
+                .ToList();
+            if (files.Count <= maxFiles && files.Sum(f => f.Length) <= maxBytes)
+            {
+                return;
+            }
+
+            var totalBytes = files.Sum(f => f.Length);
+            var remainingFiles = files.Count;
+            var activeCutoff = DateTime.UtcNow - activeGrace;
+            foreach (var file in files.OrderBy(f => f.LastWriteTimeUtc))
+            {
+                if (remainingFiles <= maxFiles && totalBytes <= maxBytes)
+                {
+                    break;
+                }
+
+                if (activeGrace > TimeSpan.Zero && file.LastWriteTimeUtc > activeCutoff)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var len = file.Length;
+                    file.Delete();
+                    remainingFiles--;
+                    totalBytes -= len;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {

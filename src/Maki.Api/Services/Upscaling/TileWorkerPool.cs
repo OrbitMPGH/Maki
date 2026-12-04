@@ -37,6 +37,48 @@ internal sealed class TileWorkerPool : IDisposable
     public Task Run(Action work)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = ExecutionContext.Capture();
+        Dispatch(new WorkItem(work, context, done));
+        return done.Task;
+    }
+
+    public Task<T> Run<T>(Func<T> work)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = ExecutionContext.Capture();
+        Dispatch(new WorkItem(() =>
+        {
+            T result = default!;
+            Exception? failure = null;
+            try
+            {
+                result = work();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                // Flush the worker thread's allocator tcache before publishing completion so an immediate
+                // arena purge on the caller sees all freed allocations from this thread.
+                NativeHeap.FlushThreadCache();
+            }
+
+            if (failure is not null)
+            {
+                done.TrySetException(failure);
+            }
+            else
+            {
+                done.TrySetResult(result);
+            }
+        }, context, null));
+        return done.Task;
+    }
+
+    private void Dispatch(WorkItem item)
+    {
         lock (_lock)
         {
             if (!_disposed && _idle.Count > 0)
@@ -44,31 +86,13 @@ internal sealed class TileWorkerPool : IDisposable
                 var last = _idle.Count - 1;
                 var reused = _idle[last];
                 _idle.RemoveAt(last);
-                reused.Assign(work, done);
-                return done.Task;
+                reused.Assign(item);
+                return;
             }
         }
 
-        var worker = new Worker(this, work, done);
+        var worker = new Worker(this, item);
         worker.Start();
-        return done.Task;
-    }
-
-    public Task<T> Run<T>(Func<T> work)
-    {
-        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _ = Run(() =>
-        {
-            try
-            {
-                done.TrySetResult(work());
-            }
-            catch (Exception ex)
-            {
-                done.TrySetException(ex);
-            }
-        });
-        return done.Task;
     }
 
     /// <summary>Signals every idle worker thread to exit immediately so idle stacks and allocator tcaches are freed.</summary>
@@ -109,11 +133,15 @@ internal sealed class TileWorkerPool : IDisposable
         _idle.Clear();
     }
 
-    private sealed class Worker(TileWorkerPool pool, Action initialWork, TaskCompletionSource initialDone)
+    private readonly record struct WorkItem(Action Work, ExecutionContext? Context, TaskCompletionSource? Done);
+
+    private static readonly ContextCallback InvokeWork = static state => ((Action)state!)();
+
+    private sealed class Worker(TileWorkerPool pool, WorkItem initialItem)
     {
         private readonly ManualResetEventSlim _wake = new(false);
-        private Action? _work = initialWork;
-        private TaskCompletionSource? _done = initialDone;
+        private WorkItem _item = initialItem;
+        private bool _hasItem = true;
         private bool _inIdle;
 
         public void Start()
@@ -123,7 +151,7 @@ internal sealed class TileWorkerPool : IDisposable
                 IsBackground = true,
                 Name = "maki-upscale-worker",
             };
-            // Never inherit AsyncLocals (HTTP context, logging scopes, Activity) onto a reusable worker thread.
+            // Start with a clean default ExecutionContext; each dispatched item runs under its own captured context.
             using (ExecutionContext.SuppressFlow())
             {
                 thread.Start();
@@ -131,11 +159,11 @@ internal sealed class TileWorkerPool : IDisposable
         }
 
         // Called under pool._lock while _inIdle is true (this thread cannot exit or dispose _wake until it acquires pool._lock).
-        public void Assign(Action work, TaskCompletionSource done)
+        public void Assign(WorkItem item)
         {
             _inIdle = false;
-            _work = work;
-            _done = done;
+            _item = item;
+            _hasItem = true;
             _wake.Set();
         }
 
@@ -148,27 +176,52 @@ internal sealed class TileWorkerPool : IDisposable
 
         private void Loop()
         {
-            var work = _work!;
-            var done = _done!;
-            _work = null;
-            _done = null;
+            var item = _item;
+            _item = default;
+            _hasItem = false;
             try
             {
                 while (true)
                 {
+                    Exception? failure = null;
                     try
                     {
-                        work();
-                        done.TrySetResult();
+                        if (item.Context is not null)
+                        {
+                            ExecutionContext.Run(item.Context, InvokeWork, item.Work);
+                        }
+                        else
+                        {
+                            item.Work();
+                        }
                     }
                     catch (Exception ex)
                     {
-                        done.TrySetException(ex);
+                        failure = ex;
+                    }
+                    finally
+                    {
+                        item.Context?.Dispose();
+                        if (item.Done is not null)
+                        {
+                            // Flush tcache before publishing completion so caller's PurgeAllocator() sees all freed memory.
+                            NativeHeap.FlushThreadCache();
+                        }
                     }
 
-                    NativeHeap.FlushThreadCache();
-                    work = null!;
-                    done = null!;
+                    if (item.Done is not null)
+                    {
+                        if (failure is not null)
+                        {
+                            item.Done.TrySetException(failure);
+                        }
+                        else
+                        {
+                            item.Done.TrySetResult();
+                        }
+                    }
+
+                    item = default;
 
                     lock (pool._lock)
                     {
@@ -186,12 +239,11 @@ internal sealed class TileWorkerPool : IDisposable
 
                     lock (pool._lock)
                     {
-                        if (_work is not null)
+                        if (_hasItem)
                         {
-                            work = _work;
-                            done = _done!;
-                            _work = null;
-                            _done = null;
+                            item = _item;
+                            _item = default;
+                            _hasItem = false;
                             continue;
                         }
 

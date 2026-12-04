@@ -1206,11 +1206,15 @@ public sealed class OnnxPageUpscaler(
             full = Math.Max(1, Math.Min(full, page.Concurrency));
         }
 
-        var narrowMax = Math.Max(1, UpscaleRun.NarrowWorkers(threads) - poolThreads);
+        // Decoupled OpenVINO streams use multiple inference threads per stream, so scale worker budgets from threads to streams.
+        var threadsPerStream = choice.Kind == UpscaleEngineKind.OpenVinoCpu && choice.Streams > 0 && choice.InferenceThreads > choice.Streams
+            ? Math.Max(1, choice.InferenceThreads / choice.Streams)
+            : 1;
+        var narrowMax = Math.Max(1, (UpscaleRun.NarrowWorkers(threads) - poolThreads) / threadsPerStream);
         var capMakiOverlap = !gpu && info.Id == UpscaleModelId.Maki2x;
         int TargetWorkers() => run.NarrowNow ? Math.Min(full, narrowMax) : full;
         var initialTarget = TargetWorkers();
-        var overlapLimit = capMakiOverlap ? MakiOverlapLimit(threads) : initialTarget;
+        var overlapLimit = capMakiOverlap ? Math.Max(1, MakiOverlapLimit(threads) / threadsPerStream) : initialTarget;
         var cappedByHeavy = capMakiOverlap && initialTarget > overlapLimit && _heavyTracker.IsActive;
         var workers = cappedByHeavy ? overlapLimit : initialTarget;
         var next = -1;
@@ -1517,7 +1521,7 @@ public sealed class OnnxPageUpscaler(
     /// skipping it, or null. SPAN-S returns such a tile unchanged at every level; Real-ESRGAN and Maki 2x only at
     /// 0 and 255 and drift a few levels on mid-grey.
     /// </summary>
-    private static byte? FlatValue(UpscaleSource source, UpscaleModelInfo info, UpscaleTile tile)
+    internal static byte? FlatValue(UpscaleSource source, UpscaleModelInfo info, UpscaleTile tile)
     {
         var pixels = source.Pixels;
         var bands = source.Bands;
@@ -1691,7 +1695,7 @@ public sealed class OnnxPageUpscaler(
     /// The grey value of a tile whose every interior pixel <see cref="SnapFlat"/> would set, or null.
     /// Nothing the model returns for such a tile survives, so it is filled like a flat tile.
     /// </summary>
-    private static byte? AllSnap(UpscaleSource source, UpscaleModelInfo info, UpscaleTile tile)
+    internal static byte? AllSnap(UpscaleSource source, UpscaleModelInfo info, UpscaleTile tile)
     {
         var pixels = source.Pixels;
         int width = source.Width, height = source.Height, srcBands = source.Bands, stride = source.Stride;

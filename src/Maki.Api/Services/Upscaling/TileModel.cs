@@ -965,6 +965,7 @@ internal sealed class OnnxTileModel : TileModel
     private readonly string _outputName;
     private readonly Lock _gate = new();
     private int _activePages;
+    private bool _disposed;
 
     private OnnxTileModel(
         InferenceSession session, string inputName, string outputName,
@@ -1018,6 +1019,7 @@ internal sealed class OnnxTileModel : TileModel
     {
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             _activePages++;
         }
 
@@ -1026,14 +1028,40 @@ internal sealed class OnnxTileModel : TileModel
 
     private void ReleasePage()
     {
+        var disposeNow = false;
         lock (_gate)
         {
             _activePages--;
+            if (_activePages == 0 && _disposed)
+            {
+                disposeNow = true;
+            }
+        }
+
+        if (disposeNow)
+        {
+            DisposeBufferPool();
+            _session.Dispose();
         }
     }
 
     public override void Dispose()
     {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (_activePages > 0)
+            {
+                // Wait for active pages to release before disposing pooled bindings and the ORT session.
+                return;
+            }
+        }
+
         DisposeBufferPool();
         _session.Dispose();
     }
