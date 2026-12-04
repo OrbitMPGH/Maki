@@ -423,6 +423,7 @@ export declare function Thumb(props: HTMLAttributes<HTMLSpanElement> & {
   alt?: string
   size?: 'sm' | 'md' | 'lg'
   width?: number
+  thumbHash?: string | null
 }): JSX.Element
 
 export interface Step {

@@ -1033,7 +1033,7 @@ public class MangaBakaLocalStore(
             fetch.CommandText = $"""
                 SELECT id, state, merged_with, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating,
                        total_chapters, description, content_rating, type,
-                       cover_x250_x1, cover_x250_x2, cover_raw_thumbhash
+                       cover_x250_x1, cover_x250_x2, {ThumbHashSql(conn)}
                 FROM series WHERE id IN ({string.Join(",", pending)})
                 """;
             pending = [];
@@ -1241,7 +1241,7 @@ public class MangaBakaLocalStore(
         {
             scan.CommandText = $"""
                 SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters,
-                       genres, tags, authors, cover_x250_x1, cover_x250_x2, cover_raw_thumbhash
+                       genres, tags, authors, cover_x250_x1, cover_x250_x2, {ThumbHashSql(conn)}
                 FROM series
                 WHERE state = 'active' AND rating IS NOT NULL AND type != 'novel'
                 """ + filters.BuildClause(scan, "series");
@@ -1380,7 +1380,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters,
-                   description, cover_x250_x1, cover_x250_x2, genres, cover_raw_thumbhash
+                   description, cover_x250_x1, cover_x250_x2, genres, {ThumbHashSql(conn)}
             FROM series
             WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
               AND {(allowed is null ? "1=1" : $"content_rating IN ({string.Join(",", allowed.Select((_, i) => $"$allow{i}"))})")}
@@ -1530,7 +1530,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
             $"SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, " +
-            "description, status, rating, total_chapters, cover_x250_x1, cover_x250_x2, tags_v2, cover_raw_thumbhash " +
+            $"description, status, rating, total_chapters, cover_x250_x1, cover_x250_x2, tags_v2, {ThumbHashSql(conn)} " +
             $"FROM series WHERE id IN ({string.Join(",", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
         cmd.CommandTimeout = 600;
 
@@ -2187,7 +2187,7 @@ public class MangaBakaLocalStore(
             hydrate.CommandText = $"""
                 SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters, description,
                        cover_x250_x1, cover_x250_x2, popularity_global_current, popularity_global_history_1mo,
-                       cover_raw_thumbhash
+                       {ThumbHashSql(conn)}
                 FROM series
                 WHERE id IN (SELECT value FROM json_each($ids))
                 """;
@@ -3155,6 +3155,26 @@ public class MangaBakaLocalStore(
     /// afford to parse JSON in .NET per row of a full-table scan, still show the same title a
     /// single-series fetch would.
     /// </summary>
+    /// <summary>
+    /// <c>cover_raw_thumbhash</c> when this connection's <c>series</c> has it, else a NULL in its
+    /// place, so a dump without the column loses the placeholders rather than every card.
+    /// </summary>
+    internal static string ThumbHashSql(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM series LIMIT 0";
+        using var reader = cmd.ExecuteReader();
+        for (var i = 0; i < reader.FieldCount; i++)
+        {
+            if (string.Equals(reader.GetName(i), "cover_raw_thumbhash", StringComparison.OrdinalIgnoreCase))
+            {
+                return "cover_raw_thumbhash";
+            }
+        }
+
+        return "NULL AS cover_raw_thumbhash";
+    }
+
     internal static string DisplayTitleSql(string alias) => $"""
         COALESCE(
             (SELECT json_extract(je.value, '$.title')

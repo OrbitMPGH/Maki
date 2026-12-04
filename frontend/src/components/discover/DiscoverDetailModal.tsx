@@ -471,7 +471,15 @@ export function DiscoverDetailModal({
           <div className="discover-bar-anchor">
             <div className="discover-bar" data-shown={barShown || undefined} inert={!barShown}>
               {trail && trailing && <TrailBarBack trail={trail} onBack={back} />}
-              {cover && <img className="discover-bar-poster" src={cover} alt="" onError={fallbackCoverOnError} />}
+              {cover && (
+                <img
+                  className="discover-bar-poster"
+                  src={cover}
+                  alt=""
+                  style={thumbHashStyle(item?.thumbHash)}
+                  onError={fallbackCoverOnError}
+                />
+              )}
               <div className="discover-bar-identity">
                 <div className="discover-bar-title">{title}</div>
                 <Text component="div" size="xs" c="var(--ink-3)" className="discover-bar-meta">

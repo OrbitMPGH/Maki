@@ -1,7 +1,28 @@
+/**
+ * @license
+ * Decoder ported from https://github.com/evanw/thumbhash and trimmed to what a placeholder needs.
+ *
+ * Copyright (c) 2023 Evan Wallace
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
 import type { CSSProperties } from 'react'
-
-// Decoder from https://github.com/evanw/thumbhash (MIT, Copyright (c) 2023 Evan Wallace), trimmed to
-// what a placeholder needs.
 
 function decodeBase64(text: string): Uint8Array {
   const binary = atob(text)
@@ -19,7 +40,9 @@ function approximateAspectRatio(hash: Uint8Array): number {
   return lx / ly
 }
 
-function thumbHashToRgba(hash: Uint8Array): { w: number; h: number; rgba: Uint8Array } {
+/** Null for a hash too short for the coefficients its header promises, or with a zero side. */
+function thumbHashToRgba(hash: Uint8Array): { w: number; h: number; rgba: Uint8Array } | null {
+  if (hash.length < 5) return null
   const { PI, min, max, cos, round } = Math
   const header24 = hash[0] | (hash[1] << 8) | (hash[2] << 16)
   const header16 = hash[3] | (hash[4] << 8)
@@ -53,10 +76,12 @@ function thumbHashToRgba(hash: Uint8Array): { w: number; h: number; rgba: Uint8A
   const pAc = decodeChannel(3, 3, pScale * 1.25)
   const qAc = decodeChannel(3, 3, qScale * 1.25)
   const aAc = hasAlpha ? decodeChannel(5, 5, aScale) : []
+  if (hash.length < acStart + ((acIndex + 1) >> 1)) return null
 
   const ratio = approximateAspectRatio(hash)
   const w = round(ratio > 1 ? 32 : 32 * ratio)
   const h = round(ratio > 1 ? 32 / ratio : 32)
+  if (!(w >= 1 && h >= 1)) return null
   const rgba = new Uint8Array(w * h * 4)
   const fx: number[] = []
   const fy: number[] = []
@@ -144,22 +169,21 @@ function rgbaToDataUrl(w: number, h: number, rgba: Uint8Array): string {
 
 /** Decoded placeholders by hash. A Discover page holds a few hundred; the cap only stops endless browsing from growing it. */
 const decoded = new Map<string, string | null>()
-const MAX_DECODED = 300
+const MAX_DECODED = 800
 
 /** The ThumbHash as a PNG data URL, or null when it is missing or does not decode. */
 export function thumbHashDataUrl(hash: string | null | undefined): string | null {
   if (!hash) return null
   const hit = decoded.get(hash)
-  if (hit !== undefined) return hit
+  if (hit !== undefined) {
+    decoded.delete(hash)
+    decoded.set(hash, hit)
+    return hit
+  }
   let url: string | null
   try {
-    const bytes = decodeBase64(hash)
-    if (bytes.length < 5) {
-      url = null
-    } else {
-      const { w, h, rgba } = thumbHashToRgba(bytes)
-      url = rgbaToDataUrl(w, h, rgba)
-    }
+    const decodedHash = thumbHashToRgba(decodeBase64(hash))
+    url = decodedHash ? rgbaToDataUrl(decodedHash.w, decodedHash.h, decodedHash.rgba) : null
   } catch {
     url = null
   }
