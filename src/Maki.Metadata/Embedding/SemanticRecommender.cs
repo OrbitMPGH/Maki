@@ -79,23 +79,33 @@ public class SemanticRecommender(
     private readonly EaseTuning _easeTuning = easeTuning ?? EaseTuning.Default;
 
 
-    private long _maxPopularity; // cached global popularity rank ceiling (0 = not computed)
-    private long _activeCount; // cached count of active dump series, the N in idf = log(N/df)
-    private (long Ticks, long Length) _dumpStamp; // the dump the two figures above were read from
+    private sealed record CachedStat((long Ticks, long Length) Stamp, long Value);
+
+    private CachedStat? _maxPopularity; // cached global popularity rank ceiling, stamped by dump file
+    private CachedStat? _activeCount; // cached count of active dump series, the N in idf = log(N/df)
+
+    /// <summary>Test hook fired right after background setup attaches the dump database.</summary>
+    internal Action? AfterSetupAttachForTest { get; set; }
+
+    private (long Ticks, long Length) CurrentDumpStamp()
+    {
+        var info = new FileInfo(dumpOptions.DatabasePath);
+        return info.Exists ? (info.LastWriteTimeUtc.Ticks, info.Length) : (0L, 0L);
+    }
 
     /// <summary>Forgets the dump-derived figures when the dump file has been replaced since they were read.</summary>
     private void DropStatsIfDumpChanged()
     {
-        var info = new FileInfo(dumpOptions.DatabasePath);
-        var stamp = info.Exists ? (info.LastWriteTimeUtc.Ticks, info.Length) : (0L, 0L);
-        if (stamp == _dumpStamp)
+        var stamp = CurrentDumpStamp();
+        if (Volatile.Read(ref _maxPopularity) is { } maxPop && maxPop.Stamp != stamp)
         {
-            return;
+            Volatile.Write(ref _maxPopularity, null);
         }
 
-        Volatile.Write(ref _maxPopularity, 0);
-        Volatile.Write(ref _activeCount, 0);
-        _dumpStamp = stamp;
+        if (Volatile.Read(ref _activeCount) is { } active && active.Stamp != stamp)
+        {
+            Volatile.Write(ref _activeCount, null);
+        }
     }
 
     /// <summary>
@@ -121,6 +131,9 @@ public class SemanticRecommender(
         {
             return;
         }
+
+        store.EnsureSchema();
+        DropStatsIfDumpChanged();
 
         Observe(cache.GetAsync(ct));
         if (coGraph && graphTuning.Weight > 0)
@@ -292,36 +305,46 @@ public class SemanticRecommender(
         bool CoRecommended, bool CoRead, bool TasteMatch, bool Avoided = false);
 
     /// <summary>Global max popularity rank, used to turn a rank into a percentile. Cached per process.</summary>
-    private async Task<long> GetMaxPopularityAsync(SqliteConnection conn, string browseTable, CancellationToken ct)
+    private async Task<long> GetMaxPopularityAsync(
+        SqliteConnection conn, string browseTable, (long Ticks, long Length) dumpStamp, CancellationToken ct)
     {
-        var cached = Volatile.Read(ref _maxPopularity);
-        if (cached > 0)
+        if (dumpStamp != default && Volatile.Read(ref _maxPopularity) is { } cached
+            && cached.Stamp == dumpStamp && cached.Value > 0)
         {
-            return cached;
+            return cached.Value;
         }
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"SELECT MAX(popularity_global_current) FROM dump.{browseTable}";
         cmd.CommandTimeout = 600;
         var value = await cmd.ExecuteScalarAsync(ct) is long l && l > 0 ? l : 300000;
-        Volatile.Write(ref _maxPopularity, value);
+        if (dumpStamp != default && CurrentDumpStamp() == dumpStamp)
+        {
+            Volatile.Write(ref _maxPopularity, new CachedStat(dumpStamp, value));
+        }
+
         return value;
     }
 
     /// <summary>Count of active dump series — the corpus size N for tag IDF. Cached per process.</summary>
-    private async Task<long> GetActiveCountAsync(SqliteConnection conn, string browseTable, CancellationToken ct)
+    private async Task<long> GetActiveCountAsync(
+        SqliteConnection conn, string browseTable, (long Ticks, long Length) dumpStamp, CancellationToken ct)
     {
-        var cached = Volatile.Read(ref _activeCount);
-        if (cached > 0)
+        if (dumpStamp != default && Volatile.Read(ref _activeCount) is { } cached
+            && cached.Stamp == dumpStamp && cached.Value > 0)
         {
-            return cached;
+            return cached.Value;
         }
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"SELECT COUNT(*) FROM dump.{browseTable} WHERE state = 'active'";
         cmd.CommandTimeout = 600;
         var value = await cmd.ExecuteScalarAsync(ct) is long l && l > 0 ? l : 300000;
-        Volatile.Write(ref _activeCount, value);
+        if (dumpStamp != default && CurrentDumpStamp() == dumpStamp)
+        {
+            Volatile.Write(ref _activeCount, new CachedStat(dumpStamp, value));
+        }
+
         return value;
     }
 
@@ -521,6 +544,7 @@ public class SemanticRecommender(
     {
         public SqliteConnection? Conn { get; set; }
         public string? BrowseTable { get; set; }
+        public (long Ticks, long Length) DumpStamp { get; set; }
         public Dictionary<int, TagInfo>? Vocab { get; set; }
         public long ActiveCount { get; set; }
         public TagMath.TagScoreLookup? TagLookup { get; set; }
@@ -535,6 +559,26 @@ public class SemanticRecommender(
         public HashSet<string>? LoadedDuplicateTitles { get; set; }
         public Dictionary<long, byte[]>? AvoidTagBlobs { get; set; }
         public (bool UseFeel, List<SeedQuery> Queries, double[] Strengths, bool[] TextOnly)? AvoidQueryCache { get; set; }
+
+        public void ResetDumpState()
+        {
+            Conn?.Dispose();
+            Conn = null;
+            BrowseTable = null;
+            DumpStamp = default;
+            Vocab = null;
+            ActiveCount = 0;
+            TagLookup = null;
+            TagTree = null;
+            SeedDumpRows = null;
+            LoadedSeedDumpIds = null;
+            SeedTagBlobs = null;
+            LoadedSeedTagIds = null;
+            DuplicatesByTitle = null;
+            LoadedDuplicateTitles = null;
+            AvoidTagBlobs = null;
+            AvoidQueryCache = null;
+        }
 
         public void Dispose()
         {
@@ -695,8 +739,21 @@ public class SemanticRecommender(
 
         if (setupTask is not null)
         {
-            await setupTask;
+            try
+            {
+                await setupTask;
+            }
+            catch (SqliteException) when (!ct.IsCancellationRequested)
+            {
+                shared.ResetDumpState();
+            }
+
             setupTask = null;
+        }
+
+        if (shared.Conn is not null && index.DumpStamp != default && shared.DumpStamp != index.DumpStamp)
+        {
+            shared.ResetDumpState();
         }
 
         if (shared.Conn is null)
@@ -738,7 +795,7 @@ public class SemanticRecommender(
         if (shared.Vocab is null)
         {
             shared.Vocab = ReadVocabFromConn(conn);
-            shared.ActiveCount = await GetActiveCountAsync(conn, browseTable, ct);
+            shared.ActiveCount = await GetActiveCountAsync(conn, browseTable, shared.DumpStamp, ct);
             shared.TagLookup = TagMath.TagScoreLookup.Build(
                 shared.Vocab, shared.ActiveCount, _tuning.TagStoryCategoryBoost, _tuning.TagFormatCategoryBoost);
             shared.TagTree = TagMath.TagTree.Build(
@@ -787,7 +844,7 @@ public class SemanticRecommender(
         // when the dial is centred and nothing is collecting features.
         var maxPopularity = obscurity != 0 || features is not null
             || _tuning.AvoidNeutralize == AvoidNeutralize.PopResidual
-            ? await GetMaxPopularityAsync(conn, browseTable, ct)
+            ? await GetMaxPopularityAsync(conn, browseTable, shared.DumpStamp, ct)
             : 1;
         var logMaxPopularity = Math.Log(Math.Max(2, maxPopularity));
 
@@ -1212,7 +1269,7 @@ public class SemanticRecommender(
                 }
 
                 // Obscurity percentile: 0 = most popular, 1 = most obscure. popularity_global_current
-                // is a rank whose "fame" is roughly log-distributed — most good candidates cluster at
+                // is a rank whose "fame" is roughly log-distributed: most good candidates cluster at
                 // rank < 2000, so a linear percentile barely separates them. Log-scaling the rank
                 // spreads that popular cluster out so the dial can actually reorder it.
                 var storedRank = index.PopularityAt(row);
@@ -1361,6 +1418,7 @@ public class SemanticRecommender(
 
     private void OpenSharedConnection(RankSharedContext shared)
     {
+        var before = CurrentDumpStamp();
         SqliteKeeper.For(store.DbPath).Attach();
         var opened = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
         try
@@ -1370,7 +1428,9 @@ public class SemanticRecommender(
             attach.CommandText = "ATTACH DATABASE $dump AS dump";
             attach.Parameters.AddWithValue("$dump", dumpOptions.DatabasePath);
             attach.ExecuteNonQuery();
+            var after = CurrentDumpStamp();
             shared.BrowseTable = MangaBakaDumpService.BrowseSource(opened, "dump");
+            shared.DumpStamp = before == after ? before : default;
             shared.Conn = opened;
         }
         catch
@@ -1384,6 +1444,7 @@ public class SemanticRecommender(
         RankSharedContext shared, IReadOnlyCollection<long> seedIds, CancellationToken ct)
     {
         OpenSharedConnection(shared);
+        AfterSetupAttachForTest?.Invoke();
         var conn = shared.Conn!;
         var browseTable = shared.BrowseTable!;
         await EnsureSeedDumpRowsAsync(conn, browseTable, shared, seedIds, ct);
@@ -1394,7 +1455,7 @@ public class SemanticRecommender(
         }
 
         shared.Vocab = ReadVocabFromConn(conn);
-        shared.ActiveCount = await GetActiveCountAsync(conn, browseTable, ct);
+        shared.ActiveCount = await GetActiveCountAsync(conn, browseTable, shared.DumpStamp, ct);
         shared.TagLookup = TagMath.TagScoreLookup.Build(
             shared.Vocab, shared.ActiveCount, _tuning.TagStoryCategoryBoost, _tuning.TagFormatCategoryBoost);
         shared.TagTree = TagMath.TagTree.Build(
@@ -1722,7 +1783,7 @@ public class SemanticRecommender(
     private const int ScanChunkRows = 1 << ScanChunkShift;
     private const int ScanChunkMask = ScanChunkRows - 1;
     private const int PoolParallelThreshold = 512;
-    private const int TextSummaryChunkShift = 10; // 1,024 x 32 B = 32 KB (< 85 KB LOH)
+    private const int TextSummaryChunkShift = 10; // 1,024 x 40 B = 40 KB (< 85 KB LOH)
     private const int TextSummaryChunkSize = 1 << TextSummaryChunkShift;
     private const int TextSummaryChunkMask = TextSummaryChunkSize - 1;
 

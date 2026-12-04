@@ -298,10 +298,11 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
+            var fileLength = new FileInfo(options.DatabasePath).Length;
             var (generatedAt, expectedWeights, expectedItems) = ReadMeta(conn);
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
             var streamed = EaseTable.TryWriteStreamedSnapshotFromSqlite(
-                temp.Writer, conn, generatedAt, expectedWeights, expectedItems);
+                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength);
             if (streamed == EaseTable.StreamSnapshotResult.Empty)
             {
                 return (true, null);

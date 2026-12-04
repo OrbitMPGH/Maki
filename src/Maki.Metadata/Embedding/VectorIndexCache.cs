@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
@@ -486,6 +487,11 @@ public sealed class VectorIndexCache(
         try
         {
             var (built, fresh, key, vectors) = Build(ticks, length, generation, CancellationToken.None);
+            if (built is not null)
+            {
+                built.DumpStamp = (ticks, length);
+            }
+
             AfterBuildForTest?.Invoke();
             var loaded = built is null ? null : new Loaded(built, ticks, length, generation);
             var current = false;
@@ -843,6 +849,7 @@ public sealed class VectorIndexCache(
                 """;
             // CROSS JOIN keeps vectors outermost: visit only embedded dump rows by primary key,
             // rather than letting SQLite scan the whole catalogue through an unrelated index.
+            raw.sqlite3_busy_timeout(conn.Handle, 600_000);
             var rc = raw.sqlite3_prepare_v2(conn.Handle, sql, out var stmt);
             if (rc != raw.SQLITE_OK)
             {
@@ -1281,7 +1288,10 @@ public sealed class VectorIndexCache(
         return new VectorIndex(
             mapped.Ids, mapped.Data, mapped.Scales, mapped.Dimensions, mapped.Columns,
             built.Vocabularies with { Authors = mapped.Authors },
-            mapped.Taste ?? built.Taste, franchiseLoader: built.SharedFranchises, feel: mapped.Feel ?? built.Feel);
+            mapped.Taste ?? built.Taste, franchiseLoader: built.SharedFranchises, feel: mapped.Feel ?? built.Feel)
+        {
+            DumpStamp = built.DumpStamp,
+        };
     }
 
     /// <summary>
@@ -1333,6 +1343,7 @@ public sealed class VectorIndexCache(
             }
         }
 
+        raw.sqlite3_busy_timeout(conn.Handle, 300_000);
         var rc = raw.sqlite3_prepare_v2(conn.Handle, $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}", out var stmt);
         if (rc != raw.SQLITE_OK)
         {
@@ -1344,13 +1355,14 @@ public sealed class VectorIndexCache(
             var covered = 0;
             var idCursor = 0;
             var lastId = long.MinValue;
+            var ordered = true;
             while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
             {
                 var id = raw.sqlite3_column_int64(stmt, 0);
                 int row;
                 if (rowById is null)
                 {
-                    if (id > lastId)
+                    if (ordered && id > lastId)
                     {
                         while (idCursor < ids.Length && ids[idCursor] < id)
                         {
@@ -1358,13 +1370,14 @@ public sealed class VectorIndexCache(
                         }
 
                         row = idCursor < ids.Length && ids[idCursor] == id ? idCursor++ : -1;
+                        lastId = id;
                     }
                     else
                     {
+                        ordered = false;
                         row = ids.BinarySearch(id);
                     }
 
-                    lastId = id;
                     if (row < 0)
                     {
                         continue;
@@ -1509,11 +1522,6 @@ public sealed class VectorIndexCache(
                 }
             }
 
-            if ((long)ids.Length * dimensions > int.MaxValue)
-            {
-                // Still check exact covered rows dynamically below; only reject if covered exceeds int.MaxValue.
-            }
-
             using var slotsBuffer = NativeBuffer.Alloc((long)ids.Length * sizeof(int));
             var slots = slotsBuffer.AsSpan<int>(ids.Length);
             slots.Fill(-1);
@@ -1529,6 +1537,7 @@ public sealed class VectorIndexCache(
             var dataHeaderPos = stream.Position;
             SnapshotFile.WriteArrayHeader(writer, 0);
 
+            raw.sqlite3_busy_timeout(conn.Handle, 300_000);
             var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT id, scale, vec FROM item_vectors", out var stmt);
             if (rc != raw.SQLITE_OK)
             {
@@ -1541,13 +1550,14 @@ public sealed class VectorIndexCache(
                 var writePos = 0;
                 var idCursor = 0;
                 var lastId = long.MinValue;
+                var ordered = true;
                 while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
                     var id = raw.sqlite3_column_int64(stmt, 0);
                     int row;
                     if (rowById is null)
                     {
-                        if (id > lastId)
+                        if (ordered && id > lastId)
                         {
                             while (idCursor < ids.Length && ids[idCursor] < id)
                             {
@@ -1555,13 +1565,14 @@ public sealed class VectorIndexCache(
                             }
 
                             row = idCursor < ids.Length && ids[idCursor] == id ? idCursor++ : -1;
+                            lastId = id;
                         }
                         else
                         {
+                            ordered = false;
                             row = ids.BinarySearch(id);
                         }
 
-                        lastId = id;
                         if (row < 0)
                         {
                             continue;
@@ -1838,18 +1849,22 @@ public sealed class VectorIndexCache(
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ReadOnlySpan<byte> ColumnUtf8(sqlite3_stmt stmt, int col)
     {
-        var type = raw.sqlite3_column_type(stmt, col);
-        if (type == raw.SQLITE_NULL)
+        if (raw.sqlite3_column_type(stmt, col) == raw.SQLITE_NULL)
         {
             return default;
         }
 
-        if (type != raw.SQLITE_TEXT)
+        var text = raw.sqlite3_column_text(stmt, col);
+        var len = raw.sqlite3_column_bytes(stmt, col);
+        if (len <= 0)
         {
-            _ = raw.sqlite3_column_text(stmt, col);
+            return default;
         }
 
-        return raw.sqlite3_column_blob(stmt, col);
+        ref readonly var first = ref text.GetPinnableReference();
+        return Unsafe.IsNullRef(in first)
+            ? default
+            : MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
     }
 
     private static byte InternUtf8(
@@ -2131,11 +2146,64 @@ public sealed class VectorIndexCache(
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            if (Utf8.IsValid(utf8))
+            {
+                return false;
+            }
+
+            names.Clear();
+            return TryParseStringArrayFallback(Encoding.UTF8.GetString(utf8), names, ignoreSentinels);
+        }
+    }
+
+    private static bool TryParseStringArrayFallback(string json, List<string> names, bool ignoreSentinels)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Null)
+                {
+                    if (ignoreSentinels)
+                    {
+                        continue;
+                    }
+
+                    return false;
+                }
+
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } name)
+                {
+                    return false;
+                }
+
+                if (ignoreSentinels && !CreditNames.IsPerson(name))
+                {
+                    continue;
+                }
+
+                names.Add(name);
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
             return false;
         }
     }
 
-    private static int? ParseStartDayUtf8(ReadOnlySpan<byte> value)
+    /// <summary>
+    /// <c>published_start_date</c> as a day number. The dump writes <c>yyyy-MM-dd</c>, but a partial
+    /// <c>yyyy-MM</c> or <c>yyyy</c> reads as the start of that month or year rather than as unknown.
+    /// </summary>
+    internal static int? ParseStartDayUtf8(ReadOnlySpan<byte> value)
     {
         var span = TrimJsonWhiteSpaceUtf8(value);
         if (span.Length < 4)
@@ -2206,7 +2274,7 @@ public sealed class VectorIndexCache(
         return true;
     }
 
-    private static int? ParseCountUtf8(ReadOnlySpan<byte> value)
+    internal static int? ParseCountUtf8(ReadOnlySpan<byte> value)
     {
         var span = TrimJsonWhiteSpaceUtf8(value);
         if (span.IsEmpty)
@@ -2353,28 +2421,5 @@ public sealed class VectorIndexCache(
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// <c>published_start_date</c> as a day number. The dump writes <c>yyyy-MM-dd</c>, but a partial
-    /// <c>yyyy-MM</c> or <c>yyyy</c> reads as the start of that month or year rather than as unknown.
-    /// </summary>
-    internal static int? ParseStartDay(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var text = value.Trim();
-        if (text.Length > 10)
-        {
-            text = text[..10];
-        }
-
-        string[] formats = ["yyyy-MM-dd", "yyyy-MM", "yyyy"];
-        return DateOnly.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            ? date.DayNumber
-            : null;
     }
 }

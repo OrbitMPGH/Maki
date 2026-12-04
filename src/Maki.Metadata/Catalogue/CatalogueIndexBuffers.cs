@@ -466,6 +466,22 @@ internal sealed unsafe class NativeLongIntMap : IDisposable
 
     public int Count => _count;
 
+    internal int Capacity => _capacity;
+
+    /// <summary>
+    /// Bounds an untrusted artifact metadata row/node hint against the artifact file size and a
+    /// hard initial ceiling so stale or corrupt metadata cannot trigger multi-gigabyte upfront
+    /// native allocations before the first row is read. Buffers still grow dynamically if needed.
+    /// </summary>
+    internal static int ClampInitialHint(int hint, int defaultCapacity, int maxCapacity, long fileLength, int minBytesPerEntry = 8)
+    {
+        var maxFromFile = fileLength <= 0
+            ? maxCapacity
+            : (int)Math.Min(maxCapacity, Math.Max(16L, fileLength / Math.Max(1, minBytesPerEntry)));
+        var cap = Math.Min(maxCapacity, maxFromFile);
+        return hint > 0 ? Math.Clamp(hint, 16, cap) : Math.Clamp(defaultCapacity, 16, cap);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Hash(long key, int mask)
     {

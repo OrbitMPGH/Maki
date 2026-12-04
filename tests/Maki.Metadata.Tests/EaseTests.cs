@@ -164,7 +164,7 @@ public class EaseTests : IDisposable
     }
 
     [Fact]
-    public void Streamed_snapshot_matches_in_memory_build_and_falls_back_on_unsorted_rows()
+    public void Streamed_sqlite_snapshot_matches_in_memory_build_and_clamps_oversized_hints()
     {
         var sorted = new (long Seed, long Item, float Weight)[]
         {
@@ -173,23 +173,37 @@ public class EaseTests : IDisposable
         var generatedAt = new DateTime(2026, 11, 15, 20, 39, 26, DateTimeKind.Utc);
         var inMemory = EaseTable.Build(sorted, generatedAt);
 
-        var path = Path.Combine(_dir, "streamed.ease");
-        SnapshotFile.Save(path, 0x31455341454B4D50, "parity", writer =>
-            Assert.True(EaseTable.TryWriteStreamedSnapshot(writer, sorted, generatedAt, sorted.Length)));
-        var streamed = SnapshotFile.Load(path, 0x31455341454B4D50, "parity", EaseTable.ReadFrom)!;
+        var dbPath = Path.Combine(_dir, "streamed-sorted.db");
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL);";
+            cmd.ExecuteNonQuery();
+            foreach (var (s, t, w) in sorted)
+            {
+                cmd.CommandText = $"INSERT INTO weight VALUES ({s}, {t}, {w.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
+                cmd.ExecuteNonQuery();
+            }
 
-        Assert.True(streamed.IsMapped);
-        Assert.Equal(inMemory.Count, streamed.Count);
-        Assert.Equal(inMemory.WeightCount, streamed.WeightCount);
-        Assert.Equal(inMemory.GeneratedAt, streamed.GeneratedAt);
-        Assert.Equal(
-            EaseScorer.Score(inMemory, [1, 2], null, EaseTuning.Default),
-            EaseScorer.Score(streamed, [1, 2], null, EaseTuning.Default));
+            var fileLength = new FileInfo(dbPath).Length;
+            var path = Path.Combine(_dir, "streamed.ease");
+            SnapshotFile.Save(path, 0x31455341454B4D50, "parity", writer =>
+                Assert.Equal(
+                    EaseTable.StreamSnapshotResult.Written,
+                    EaseTable.TryWriteStreamedSnapshotFromSqlite(writer, conn, generatedAt, 100_000_000, 100_000_000, fileLength)));
+            var streamed = SnapshotFile.Load(path, 0x31455341454B4D50, "parity", EaseTable.ReadFrom)!;
 
-        var unsorted = new (long Seed, long Item, float Weight)[] { (2, 10, 0.1f), (1, 10, 0.4f) };
-        using var ms = new MemoryStream();
-        using var bw = new BinaryWriter(ms);
-        Assert.False(EaseTable.TryWriteStreamedSnapshot(bw, unsorted, generatedAt, unsorted.Length));
+            Assert.True(streamed.IsMapped);
+            Assert.Equal(inMemory.Count, streamed.Count);
+            Assert.Equal(inMemory.WeightCount, streamed.WeightCount);
+            Assert.Equal(inMemory.GeneratedAt, streamed.GeneratedAt);
+            Assert.Equal(
+                EaseScorer.Score(inMemory, [1, 2], null, EaseTuning.Default),
+                EaseScorer.Score(streamed, [1, 2], null, EaseTuning.Default));
+        }
+
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 
     [Fact]

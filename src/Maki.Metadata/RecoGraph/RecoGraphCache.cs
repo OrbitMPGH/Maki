@@ -312,9 +312,10 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                 $"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
 
+            var fileLength = new FileInfo(options.DatabasePath).Length;
             var (generatedAt, expectedPairs, expectedSeries) = ReadMeta(conn);
-            var pairCap = expectedPairs > 0 ? expectedPairs : 16_384;
-            var seriesCap = expectedSeries > 0 ? expectedSeries : 4096;
+            var pairCap = NativeLongIntMap.ClampInitialHint(expectedPairs, 16_384, 1 << 23, fileLength);
+            var seriesCap = NativeLongIntMap.ClampInitialHint(expectedSeries, 4096, 1 << 21, fileLength);
             using var nodeMap = new NativeLongIntMap(seriesCap);
             using var ids = new NativeList<long>(seriesCap);
             using var degrees = new NativeList<int>(seriesCap);
@@ -322,8 +323,8 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
             using var provB = new NativeList<int>(pairCap);
             using var aniCol = new NativeList<int>(pairCap);
             using var malCol = new NativeList<int>(pairCap);
-            using var aniNonZero = new NativeList<int>(Math.Max(8_192, pairCap / 2));
-            using var malNonZero = new NativeList<int>(Math.Max(8_192, pairCap / 2));
+            using var aniNonZero = new NativeList<int>(Math.Max(16, pairCap / 2));
+            using var malNonZero = new NativeList<int>(Math.Max(16, pairCap / 2));
 
             var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT a_id, b_id, anilist_votes, mal_votes FROM pair", out var stmt);
             if (rc != raw.SQLITE_OK)

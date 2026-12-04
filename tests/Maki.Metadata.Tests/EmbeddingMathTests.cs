@@ -264,6 +264,20 @@ public class EmbeddingMathTests
     /// exactly, not approximately.
     /// </summary>
     [Fact]
+    public void PackQuantized_LeavesNarrowRowsAlone()
+    {
+        var row = new sbyte[] { 127, -127, 1, 0, -64, 63, 100, -3 };
+        var packed = new byte[EmbeddingMath.PackedStride(row.Length)];
+
+        Assert.Equal(row.Length, packed.Length);
+        Assert.Equal(1f, EmbeddingMath.PackQuantized(row, packed));
+
+        var unpacked = new sbyte[row.Length];
+        EmbeddingMath.UnpackQuantized(packed, unpacked);
+        Assert.Equal(row, unpacked);
+    }
+
+    [Fact]
     public void PackQuantized_LutMatchesExactFormulaForAllSbyteValuesIncludingOddLength()
     {
         var row = new sbyte[257];
@@ -285,18 +299,19 @@ public class EmbeddingMathTests
         }
     }
 
-    [Fact]
-    public void PackQuantized_LeavesNarrowRowsAlone()
+    [Theory]
+    [InlineData(256, 127)]
+    [InlineData(256, 129)]
+    [InlineData(256, 257)]
+    [InlineData(257, 128)]
+    [InlineData(8, 7)]
+    [InlineData(8, 9)]
+    public void PackQuantized_ThrowsWhenDestinationLengthDoesNotMatchPackedStride(int dimensions, int destLength)
     {
-        var row = new sbyte[] { 127, -127, 1, 0, -64, 63, 100, -3 };
-        var packed = new byte[EmbeddingMath.PackedStride(row.Length)];
+        var row = new sbyte[dimensions];
+        var dest = new byte[destLength];
 
-        Assert.Equal(row.Length, packed.Length);
-        Assert.Equal(1f, EmbeddingMath.PackQuantized(row, packed));
-
-        var unpacked = new sbyte[row.Length];
-        EmbeddingMath.UnpackQuantized(packed, unpacked);
-        Assert.Equal(row, unpacked);
+        Assert.Throws<ArgumentException>(() => EmbeddingMath.PackQuantized(row, dest));
     }
 
     /// <summary>

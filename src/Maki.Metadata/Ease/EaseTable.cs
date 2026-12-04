@@ -379,10 +379,11 @@ public sealed class EaseTable
         SqliteConnection conn,
         DateTime? generatedAt,
         int expectedRows,
-        int expectedItems)
+        int expectedItems,
+        long fileLength = 0)
     {
-        var initialCapacity = Math.Max(16, expectedRows > 0 ? expectedRows : 16_384);
-        var itemCapacity = Math.Max(1024, expectedItems);
+        var initialCapacity = NativeLongIntMap.ClampInitialHint(expectedRows, 16_384, 1 << 23, fileLength);
+        var itemCapacity = NativeLongIntMap.ClampInitialHint(expectedItems, 1024, 1 << 21, fileLength);
         using var slots = new NativeLongIntMap(itemCapacity);
         using var items = new NativeList<long>(itemCapacity);
         using var seeds = new NativeList<long>(itemCapacity);
@@ -558,168 +559,6 @@ public sealed class EaseTable
         SnapshotFile.WriteArray(writer, (ReadOnlySpan<float>)weights.AsSpan());
         writer.Write(generatedAt?.ToBinary() ?? 0L);
         writer.Write(generatedAt.HasValue);
-    }
-
-    /// <summary>
-    /// Streams already-ordered <c>(seed, target, weight)</c> rows into <see cref="WriteTo"/> layout
-    /// using native buffers and a sharded target map so cold snapshot builds allocate no Large Object
-    /// Heap arrays. Returns false when the input is empty or arrives out of <c>(seed, target)</c>
-    /// order, letting the caller fall back cleanly to <see cref="Build"/>.
-    /// </summary>
-    internal static bool TryWriteStreamedSnapshot(
-        BinaryWriter writer,
-        IEnumerable<(long Seed, long Target, float Weight)> rows,
-        DateTime? generatedAt,
-        int expectedRows)
-    {
-        var initialCapacity = Math.Max(16, expectedRows);
-        var slots = new ShardedLongMap<int>();
-        using var items = new NativeList<long>(1024);
-        using var seeds = new NativeList<long>(1024);
-        using var offsets = new NativeList<int>(1024);
-        offsets.Add(0);
-        NativeList<ushort>? narrow = null;
-        NativeList<int>? wide = null;
-        using var weights = new NativeList<float>(initialCapacity);
-        try
-        {
-            narrow = new NativeList<ushort>(initialCapacity);
-            long lastSeed = 0;
-            long lastTarget = 0;
-            var count = 0;
-            foreach (var (seed, target, weight) in rows)
-            {
-                if (seed == target || !float.IsFinite(weight) || weight == 0)
-                {
-                    continue;
-                }
-
-                if (count > 0)
-                {
-                    if (seed == lastSeed && target == lastTarget)
-                    {
-                        continue;
-                    }
-
-                    if (seed < lastSeed || (seed == lastSeed && target < lastTarget))
-                    {
-                        return false;
-                    }
-                }
-
-                if (seeds.Count == 0 || lastSeed != seed)
-                {
-                    if (seeds.Count > 0)
-                    {
-                        offsets.Add(count);
-                    }
-
-                    seeds.Add(seed);
-                }
-
-                lastSeed = seed;
-                lastTarget = target;
-
-                ref var slotRef = ref slots.GetValueRefOrAddDefault(target, out var exists);
-                int slot;
-                if (exists)
-                {
-                    slot = slotRef;
-                }
-                else
-                {
-                    slot = items.Count;
-                    slotRef = slot;
-                    items.Add(target);
-                }
-
-                if (narrow is not null && slot >= NarrowLimit)
-                {
-                    wide = new NativeList<int>(Math.Max(initialCapacity, count + 1));
-                    var narrowSpan = narrow.AsSpan();
-                    for (var i = 0; i < narrowSpan.Length; i++)
-                    {
-                        wide.Add(narrowSpan[i]);
-                    }
-
-                    narrow.Dispose();
-                    narrow = null;
-                }
-
-                if (narrow is not null)
-                {
-                    narrow.Add((ushort)slot);
-                }
-                else
-                {
-                    wide!.Add(slot);
-                }
-
-                weights.Add(weight);
-                count++;
-            }
-
-            if (seeds.Count == 0)
-            {
-                return false;
-            }
-
-            offsets.Add(count);
-            slots.Clear();
-
-            var itemCount = items.Count;
-            using var bySlotBuf = NativeBuffer.Alloc((long)itemCount * sizeof(int));
-            using var rankBuf = NativeBuffer.Alloc((long)itemCount * sizeof(int));
-            var itemsSpan = items.AsSpan();
-            var bySlot = bySlotBuf.AsSpan<int>(itemCount);
-            for (var i = 0; i < itemCount; i++)
-            {
-                bySlot[i] = i;
-            }
-
-            itemsSpan.Sort(bySlot);
-            var rank = rankBuf.AsSpan<int>(itemCount);
-            for (var i = 0; i < itemCount; i++)
-            {
-                rank[bySlot[i]] = i;
-            }
-
-            SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)seeds.AsSpan());
-            SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)offsets.AsSpan());
-            SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)itemsSpan);
-            var isNarrow = narrow is not null;
-            writer.Write(isNarrow);
-            if (isNarrow)
-            {
-                var narrowSpan = narrow!.AsSpan();
-                for (var i = 0; i < narrowSpan.Length; i++)
-                {
-                    narrowSpan[i] = (ushort)rank[narrowSpan[i]];
-                }
-
-                SnapshotFile.WriteArray(writer, (ReadOnlySpan<ushort>)narrowSpan);
-            }
-            else
-            {
-                var wideSpan = wide!.AsSpan();
-                for (var i = 0; i < wideSpan.Length; i++)
-                {
-                    wideSpan[i] = rank[wideSpan[i]];
-                }
-
-                SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)wideSpan);
-            }
-
-            SnapshotFile.WriteArray(writer, (ReadOnlySpan<float>)weights.AsSpan());
-            writer.Write(generatedAt?.ToBinary() ?? 0L);
-            writer.Write(generatedAt.HasValue);
-            return true;
-        }
-        finally
-        {
-            narrow?.Dispose();
-            wide?.Dispose();
-        }
     }
 
     internal void WriteTo(BinaryWriter writer)

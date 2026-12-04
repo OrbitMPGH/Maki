@@ -96,7 +96,7 @@ public class CoReadSnapshotTests : IDisposable
     }
 
     [Fact]
-    public void Streamed_snapshot_matches_in_memory_build()
+    public void Streamed_dense_snapshot_matches_in_memory_build()
     {
         var pairs = new (long A, long B, float Weight)[]
         {
@@ -105,9 +105,40 @@ public class CoReadSnapshotTests : IDisposable
         var generatedAt = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
         var inMemory = PairGraphBuilder.Build(() => pairs, generatedAt);
 
+        using var map = new Maki.Metadata.Catalogue.NativeLongIntMap(16);
+        var ids = new List<long>();
+        var degrees = new List<int>();
+        var provA = new int[pairs.Length];
+        var provB = new int[pairs.Length];
+        var weights = new Half[pairs.Length];
+        for (var i = 0; i < pairs.Length; i++)
+        {
+            var idxA = map.GetOrAddDense(pairs[i].A, out var addedA);
+            if (addedA)
+            {
+                ids.Add(pairs[i].A);
+                degrees.Add(0);
+            }
+
+            var idxB = map.GetOrAddDense(pairs[i].B, out var addedB);
+            if (addedB)
+            {
+                ids.Add(pairs[i].B);
+                degrees.Add(0);
+            }
+
+            degrees[idxA]++;
+            degrees[idxB]++;
+            provA[i] = idxA;
+            provB[i] = idxB;
+            weights[i] = (Half)Math.Min(pairs[i].Weight, (float)Half.MaxValue);
+        }
+
         var path = Path.Combine(_dir, "streamed.pairs");
+        var idsArr = ids.ToArray();
         SnapshotFile.Save(path, 0x3144414552434B4D, "parity", writer =>
-            Assert.True(PairGraphBuilder.WriteSnapshotStreamed(writer, () => pairs, generatedAt)));
+            Assert.True(PairGraphBuilder.WriteSnapshotStreamedFromDense(
+                writer, idsArr, degrees.ToArray(), provA, provB, weights, generatedAt)));
         var streamed = SnapshotFile.Load(path, 0x3144414552434B4D, "parity", PairGraphIndex.ReadFrom)!;
 
         Assert.True(streamed.IsMapped);
@@ -191,6 +222,33 @@ public class CoReadSnapshotTests : IDisposable
         var loaded = (await cache.GetAsync())!;
         Assert.True(loaded.IsMapped);
         Assert.Equal(Describe(expected), Describe(loaded));
+    }
+
+    [Fact]
+    public async Task Oversized_meta_hints_are_clamped_before_native_allocation()
+    {
+        Assert.Equal(2048, Maki.Metadata.Catalogue.NativeLongIntMap.ClampInitialHint(100_000_000, 4096, 1 << 21, 16_384));
+        Assert.Equal(16, Maki.Metadata.Catalogue.NativeLongIntMap.ClampInitialHint(100_000_000, 4096, 1 << 21, 64));
+
+        SqliteConnection.ClearAllPools();
+        File.Delete(DbPath);
+        using (var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE pair (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, support INTEGER NOT NULL DEFAULT 3,
+                    strength REAL NOT NULL, PRIMARY KEY (a_id, b_id)) WITHOUT ROWID;
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('pairCount', '100000000'), ('seriesCount', '100000000');
+                INSERT INTO pair (a_id, b_id, strength) VALUES (1, 2, 0.5), (2, 3, 0.75);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var loaded = (await Cache().GetAsync())!;
+        Assert.True(loaded.IsMapped);
+        Assert.Equal(3, loaded.Count);
     }
 
     [Fact]

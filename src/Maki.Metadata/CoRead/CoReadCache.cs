@@ -324,13 +324,16 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                 $"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
 
+            var fileLength = new FileInfo(options.DatabasePath).Length;
             var (generatedAt, expectedPairs, expectedSeries) = ReadMeta(conn);
-            using var nodeMap = new NativeLongIntMap(expectedSeries > 0 ? expectedSeries : 4096);
-            using var ids = new NativeList<long>(expectedSeries > 0 ? expectedSeries : 4096);
-            using var degrees = new NativeList<int>(expectedSeries > 0 ? expectedSeries : 4096);
-            using var provA = new NativeList<int>(expectedPairs > 0 ? expectedPairs : 16_384);
-            using var provB = new NativeList<int>(expectedPairs > 0 ? expectedPairs : 16_384);
-            using var edgeW = new NativeList<Half>(expectedPairs > 0 ? expectedPairs : 16_384);
+            var seriesCap = NativeLongIntMap.ClampInitialHint(expectedSeries, 4096, 1 << 21, fileLength);
+            var pairCap = NativeLongIntMap.ClampInitialHint(expectedPairs, 16_384, 1 << 23, fileLength);
+            using var nodeMap = new NativeLongIntMap(seriesCap);
+            using var ids = new NativeList<long>(seriesCap);
+            using var degrees = new NativeList<int>(seriesCap);
+            using var provA = new NativeList<int>(pairCap);
+            using var provB = new NativeList<int>(pairCap);
+            using var edgeW = new NativeList<Half>(pairCap);
 
             var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT a_id, b_id, strength FROM pair", out var stmt);
             if (rc != raw.SQLITE_OK)

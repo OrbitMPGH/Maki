@@ -242,6 +242,22 @@ public static class EmbeddingMath
     public static int PackedStride(int dimensions) =>
         ShouldPack(dimensions) ? (dimensions + 1) / 2 : dimensions;
 
+    private static readonly byte[] PackLowLut = BuildPackLut(high: false);
+    private static readonly byte[] PackHighLut = BuildPackLut(high: true);
+
+    private static byte[] BuildPackLut(bool high)
+    {
+        var step = 127f / PackedLevels;
+        var lut = new byte[256];
+        for (var b = 0; b < 256; b++)
+        {
+            var level = Math.Clamp((int)MathF.Round((sbyte)b / step), -PackedLevels, PackedLevels);
+            lut[b] = (byte)(high ? (level << 4) : (level & 0x0F));
+        }
+
+        return lut;
+    }
+
     /// <summary>
     /// Packs an int8 row into 4-bit levels, two to a byte, and returns the factor the row's scale
     /// has to be multiplied by for a level to still stand for the same number.
@@ -262,24 +278,16 @@ public static class EmbeddingMath
     /// zero, which unpacks as a zero contribution rather than reading past the row.
     /// </para>
     /// </summary>
-    private static readonly byte[] PackLowLut = BuildPackLut(high: false);
-    private static readonly byte[] PackHighLut = BuildPackLut(high: true);
-
-    private static byte[] BuildPackLut(bool high)
-    {
-        var step = 127f / PackedLevels;
-        var lut = new byte[256];
-        for (var b = 0; b < 256; b++)
-        {
-            var level = Math.Clamp((int)MathF.Round((sbyte)b / step), -PackedLevels, PackedLevels);
-            lut[b] = (byte)(high ? (level << 4) : (level & 0x0F));
-        }
-
-        return lut;
-    }
-
     public static float PackQuantized(ReadOnlySpan<sbyte> row, Span<byte> dest)
     {
+        var expected = PackedStride(row.Length);
+        if (dest.Length != expected)
+        {
+            throw new ArgumentException(
+                $"Destination length ({dest.Length}) must equal PackedStride({row.Length}) ({expected}).",
+                nameof(dest));
+        }
+
         if (!ShouldPack(row.Length))
         {
             MemoryMarshal.AsBytes(row).CopyTo(dest);
@@ -291,7 +299,7 @@ public static class EmbeddingMath
         // one nibble each, which is what lets UnpackQuantized do it in vector lanes instead of
         // interleaved scalar writes.
         var step = 127f / PackedLevels;
-        var half = dest.Length;
+        var half = expected;
         var fullPairs = Math.Min(half, row.Length - half);
         var bytes = MemoryMarshal.AsBytes(row);
         ref var srcRef = ref MemoryMarshal.GetReference(bytes);
