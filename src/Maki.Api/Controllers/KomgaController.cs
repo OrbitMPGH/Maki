@@ -33,6 +33,9 @@ namespace Maki.Api.Controllers;
 // app holds that token and nothing else. Off unless the owner turned on both OPDS and the Komga API.
 [AllowAnonymous]
 [ServiceFilter(typeof(KomgaAuthFilter))]
+// Maki's session cookie is never the credential here, so its antiforgery check guards nothing. Mihon
+// shares its cookie jar with its WebView, and a Maki sign-in there made every Komga POST a 400.
+[IgnoreAntiforgeryToken]
 public class KomgaController(
     KomgaCatalogService catalog,
     ReaderService reader,
