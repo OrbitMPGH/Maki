@@ -1,3 +1,8 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+
 namespace Maki.Core.Images.Watermarks;
 
 /// <summary>
@@ -6,9 +11,9 @@ namespace Maki.Core.Images.Watermarks;
 /// </summary>
 internal static class WatermarkMath
 {
-    private const float Yr = 0.2569f, Yg = 0.5044f, Yb = 0.0980f;
-    private const float Ur = -0.1483f, Ug = -0.2911f, Ub = 0.4394f;
-    private const float Vr = 0.4394f, Vg = -0.3680f, Vb = -0.0715f;
+    internal const float Yr = 0.2569f, Yg = 0.5044f, Yb = 0.0980f;
+    internal const float Ur = -0.1483f, Ug = -0.2911f, Ub = 0.4394f;
+    internal const float Vr = 0.4394f, Vg = -0.3680f, Vb = -0.0715f;
 
     private static readonly float[] ToYuv =
     [
@@ -166,48 +171,252 @@ internal static class WatermarkMath
     }
 
     /// <summary>Normalised k x k box blur with mirrored edges that do not repeat the edge sample.</summary>
-    public static void BoxBlur(ReadOnlySpan<float> src, int w, int h, int k, Span<float> dst, Span<float> scratch)
+    public static void BoxBlur(ReadOnlySpan<float> src, int w, int h, int k, Span<float> dst, Span<float> scratch) =>
+        BoxBlurRows(src, w, h, k, dst, scratch, 0, h - 1);
+
+    /// <summary>
+    /// Normalised k x k box blur computing only output rows [<paramref name="outMinY"/>, <paramref name="outMaxY"/>],
+    /// with row-major SIMD horizontal and vertical passes.
+    /// </summary>
+    public static unsafe void BoxBlurRows(
+        ReadOnlySpan<float> src, int w, int h, int k, Span<float> dst, Span<float> scratch, int outMinY, int outMaxY)
     {
+        if (w <= 0 || h <= 0)
+        {
+            return;
+        }
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(k, 1);
+        var required = checked(w * h);
+        if (src.Length < required || dst.Length < required || scratch.Length < required)
+        {
+            throw new ArgumentException("Buffer length is smaller than w * h.");
+        }
+
+        outMinY = Math.Max(0, outMinY);
+        outMaxY = Math.Min(h - 1, outMaxY);
+        if (outMinY > outMaxY)
+        {
+            return;
+        }
         var r = k / 2;
         var inv = 1f / k;
-        for (var y = 0; y < h; y++)
+        int hMinY = outMinY < r || h <= r ? 0 : outMinY - r;
+        int hMaxY = outMaxY + r >= h || h <= r ? h - 1 : outMaxY + r;
+
+        fixed (float* pSrc = &MemoryMarshal.GetReference(src))
+        fixed (float* pScratch = &MemoryMarshal.GetReference(scratch))
+        fixed (float* pDst = &MemoryMarshal.GetReference(dst))
         {
-            var row = src.Slice(y * w, w);
-            float s = 0;
-            for (var d = -r; d <= r; d++)
+            if (k == 5 && w >= 12)
             {
-                s += row[Reflect101(d, w)];
+                var vInv = Vector256.Create(inv);
+                for (var y = hMinY; y <= hMaxY; y++)
+                {
+                    var row = pSrc + y * w;
+                    var outRow = pScratch + y * w;
+                    var r1 = Reflect101(-1, w);
+                    var r2 = Reflect101(-2, w);
+                    outRow[0] = (row[r2] + row[r1] + row[0] + row[1] + row[2]) * inv;
+                    outRow[1] = (row[r1] + row[0] + row[1] + row[2] + row[3]) * inv;
+
+                    var x = 2;
+                    var vecEnd = w - 2 - Vector256<float>.Count;
+                    if (Avx.IsSupported)
+                    {
+                        for (; x <= vecEnd; x += Vector256<float>.Count)
+                        {
+                            var s = Avx.Add(Avx.Add(Avx.LoadVector256(row + x - 2), Avx.LoadVector256(row + x - 1)),
+                                Avx.LoadVector256(row + x));
+                            s = Avx.Add(s, Avx.Add(Avx.LoadVector256(row + x + 1), Avx.LoadVector256(row + x + 2)));
+                            Avx.Store(outRow + x, Avx.Multiply(s, vInv));
+                        }
+                    }
+
+                    for (; x < w - 2; x++)
+                    {
+                        outRow[x] = (row[x - 2] + row[x - 1] + row[x] + row[x + 1] + row[x + 2]) * inv;
+                    }
+
+                    var rw0 = Reflect101(w, w);
+                    var rw1 = Reflect101(w + 1, w);
+                    outRow[w - 2] = (row[w - 4] + row[w - 3] + row[w - 2] + row[w - 1] + row[rw0]) * inv;
+                    outRow[w - 1] = (row[w - 3] + row[w - 2] + row[w - 1] + row[rw0] + row[rw1]) * inv;
+                }
+
+                for (var y = outMinY; y <= outMaxY; y++)
+                {
+                    var s0 = pScratch + Reflect101(y - 2, h) * w;
+                    var s1 = pScratch + Reflect101(y - 1, h) * w;
+                    var s2 = pScratch + y * w;
+                    var s3 = pScratch + Reflect101(y + 1, h) * w;
+                    var s4 = pScratch + Reflect101(y + 2, h) * w;
+                    var outRow = pDst + y * w;
+
+                    var x = 0;
+                    if (Avx.IsSupported)
+                    {
+                        var vecEnd = w - Vector256<float>.Count;
+                        for (; x <= vecEnd; x += Vector256<float>.Count)
+                        {
+                            var s = Avx.Add(Avx.Add(Avx.LoadVector256(s0 + x), Avx.LoadVector256(s1 + x)),
+                                Avx.LoadVector256(s2 + x));
+                            s = Avx.Add(s, Avx.Add(Avx.LoadVector256(s3 + x), Avx.LoadVector256(s4 + x)));
+                            Avx.Store(outRow + x, Avx.Multiply(s, vInv));
+                        }
+                    }
+
+                    for (; x < w; x++)
+                    {
+                        outRow[x] = (s0[x] + s1[x] + s2[x] + s3[x] + s4[x]) * inv;
+                    }
+                }
+
+                return;
             }
 
-            scratch[y * w] = s * inv;
-            for (var x = 1; x < w; x++)
+            // General k horizontal pass with interior/border split
+            for (var y = hMinY; y <= hMaxY; y++)
             {
-                s += row[Reflect101(x + r, w)] - row[Reflect101(x - r - 1, w)];
-                scratch[y * w + x] = s * inv;
+                var row = pSrc + y * w;
+                var outRow = pScratch + y * w;
+                float s = 0;
+                for (var d = -r; d <= r; d++)
+                {
+                    s += row[Reflect101(d, w)];
+                }
+
+                outRow[0] = s * inv;
+                if (w >= 2 * r + 2)
+                {
+                    for (var x = 1; x <= r; x++)
+                    {
+                        s += row[x + r] - row[Reflect101(x - r - 1, w)];
+                        outRow[x] = s * inv;
+                    }
+
+                    for (var x = r + 1; x < w - r; x++)
+                    {
+                        s += row[x + r] - row[x - r - 1];
+                        outRow[x] = s * inv;
+                    }
+
+                    for (var x = w - r; x < w; x++)
+                    {
+                        s += row[Reflect101(x + r, w)] - row[x - r - 1];
+                        outRow[x] = s * inv;
+                    }
+                }
+                else
+                {
+                    for (var x = 1; x < w; x++)
+                    {
+                        s += row[Reflect101(x + r, w)] - row[Reflect101(x - r - 1, w)];
+                        outRow[x] = s * inv;
+                    }
+                }
+            }
+
+            // General k row-major vertical pass
+            float[]? colHeap = w > 1024 ? new float[w] : null;
+            Span<float> colSpan = colHeap is not null ? colHeap : stackalloc float[w];
+            colSpan.Clear();
+            fixed (float* pCol = &MemoryMarshal.GetReference(colSpan))
+            {
+                var vInv = Vector256.Create(inv);
+                for (var d = -r; d <= r; d++)
+                {
+                    var sRow = pScratch + Reflect101(outMinY + d, h) * w;
+                    var x = 0;
+                    if (Avx.IsSupported)
+                    {
+                        var vecEnd = w - Vector256<float>.Count;
+                        for (; x <= vecEnd; x += Vector256<float>.Count)
+                        {
+                            Avx.Store(pCol + x, Avx.Add(Avx.LoadVector256(pCol + x), Avx.LoadVector256(sRow + x)));
+                        }
+                    }
+
+                    for (; x < w; x++)
+                    {
+                        pCol[x] += sRow[x];
+                    }
+                }
+
+                {
+                    var outRow = pDst + outMinY * w;
+                    var x = 0;
+                    if (Avx.IsSupported)
+                    {
+                        var vecEnd = w - Vector256<float>.Count;
+                        for (; x <= vecEnd; x += Vector256<float>.Count)
+                        {
+                            Avx.Store(outRow + x, Avx.Multiply(Avx.LoadVector256(pCol + x), vInv));
+                        }
+                    }
+
+                    for (; x < w; x++)
+                    {
+                        outRow[x] = pCol[x] * inv;
+                    }
+                }
+
+                for (var y = outMinY + 1; y <= outMaxY; y++)
+                {
+                    var addRow = pScratch + Reflect101(y + r, h) * w;
+                    var subRow = pScratch + Reflect101(y - r - 1, h) * w;
+                    var outRow = pDst + y * w;
+                    var x = 0;
+                    if (Avx.IsSupported)
+                    {
+                        var vecEnd = w - Vector256<float>.Count;
+                        for (; x <= vecEnd; x += Vector256<float>.Count)
+                        {
+                            var c = Avx.Add(Avx.LoadVector256(pCol + x),
+                                Avx.Subtract(Avx.LoadVector256(addRow + x), Avx.LoadVector256(subRow + x)));
+                            Avx.Store(pCol + x, c);
+                            Avx.Store(outRow + x, Avx.Multiply(c, vInv));
+                        }
+                    }
+
+                    for (; x < w; x++)
+                    {
+                        var c = pCol[x] + (addRow[x] - subRow[x]);
+                        pCol[x] = c;
+                        outRow[x] = c * inv;
+                    }
+                }
             }
         }
+    }
 
-        for (var x = 0; x < w; x++)
-        {
-            float s = 0;
-            for (var d = -r; d <= r; d++)
-            {
-                s += scratch[Reflect101(d, h) * w + x];
-            }
-
-            dst[x] = s * inv;
-            for (var y = 1; y < h; y++)
-            {
-                s += scratch[Reflect101(y + r, h) * w + x] - scratch[Reflect101(y - r - 1, h) * w + x];
-                dst[y * w + x] = s * inv;
-            }
-        }
+    /// <summary>Vectorised exp(x) for x &lt;= 0 (accurate to ~3e-7 relative error, 2-3 ULPs; returns 0 below -87.33654).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Vector256<float> FastExpNeg(Vector256<float> x)
+    {
+        var minX = Vector256.Create(-87.33654f);
+        var clamped = Avx.Max(x, minX);
+        var kf = Avx.RoundToNearestInteger(Avx.Multiply(clamped, Vector256.Create(1.4426950408889634f)));
+        var r = Avx.Subtract(
+            Avx.Subtract(clamped, Avx.Multiply(kf, Vector256.Create(0.693145751953125f))),
+            Avx.Multiply(kf, Vector256.Create(1.428606765330187e-6f)));
+        var p = Vector256.Create(1f / 720f);
+        p = Avx.Add(Avx.Multiply(p, r), Vector256.Create(1f / 120f));
+        p = Avx.Add(Avx.Multiply(p, r), Vector256.Create(1f / 24f));
+        p = Avx.Add(Avx.Multiply(p, r), Vector256.Create(1f / 6f));
+        p = Avx.Add(Avx.Multiply(p, r), Vector256.Create(0.5f));
+        p = Avx.Add(Avx.Multiply(p, r), Vector256.Create(1f));
+        p = Avx.Add(Avx.Multiply(p, r), Vector256.Create(1f));
+        var ki = Avx.ConvertToVector256Int32(kf);
+        var pow2 = Avx2.ShiftLeftLogical(Avx2.Add(ki, Vector256.Create(127)), 23).AsSingle();
+        var res = Avx.Multiply(p, pow2);
+        return Avx.And(res, Vector256.GreaterThan(x, minX));
     }
 
     public static int Mirror(int i, int n) => Reflect101(i, n);
 
     /// <summary>Separable Gaussian blur with a 3-sigma radius and mirrored edges.</summary>
-    public static float[] Gaussian(float[] a, int w, int h, float sigma)
+    public static unsafe float[] Gaussian(float[] a, int w, int h, float sigma)
     {
         var r = (int)MathF.Ceiling(3 * sigma);
         var k = new float[2 * r + 1];
@@ -225,31 +434,124 @@ internal static class WatermarkMath
 
         var tmp = new float[w * h];
         var o = new float[w * h];
-        for (var y = 0; y < h; y++)
+        var kr = k[r];
+
+        fixed (float* pA = a)
+        fixed (float* pTmp = tmp)
+        fixed (float* pO = o)
         {
-            for (var x = 0; x < w; x++)
+            var canSplitX = w >= 2 * r + 1;
+            var vKr = Vector256.Create(kr);
+            for (var y = 0; y < h; y++)
             {
-                float s = 0;
-                for (var i = -r; i <= r; i++)
+                var srcRow = pA + y * w;
+                var dstRow = pTmp + y * w;
+                if (!canSplitX)
                 {
-                    s += k[i + r] * a[y * w + Reflect101(x + i, w)];
+                    for (var x = 0; x < w; x++)
+                    {
+                        float s = 0;
+                        for (var i = -r; i <= r; i++)
+                        {
+                            s += k[i + r] * srcRow[Reflect101(x + i, w)];
+                        }
+
+                        dstRow[x] = s;
+                    }
+
+                    continue;
                 }
 
-                tmp[y * w + x] = s;
+                for (var x = 0; x < r; x++)
+                {
+                    float s = kr * srcRow[x];
+                    for (var i = 1; i <= r; i++)
+                    {
+                        s += k[r + i] * (srcRow[Reflect101(x - i, w)] + srcRow[x + i]);
+                    }
+
+                    dstRow[x] = s;
+                }
+
+                var xi = r;
+                if (Avx.IsSupported)
+                {
+                    var vecEnd = w - r - Vector256<float>.Count;
+                    for (; xi <= vecEnd; xi += Vector256<float>.Count)
+                    {
+                        var acc = Avx.Multiply(vKr, Avx.LoadVector256(srcRow + xi));
+                        for (var i = 1; i <= r; i++)
+                        {
+                            var pair = Avx.Add(Avx.LoadVector256(srcRow + xi - i), Avx.LoadVector256(srcRow + xi + i));
+                            acc = Avx.Add(acc, Avx.Multiply(Vector256.Create(k[r + i]), pair));
+                        }
+
+                        Avx.Store(dstRow + xi, acc);
+                    }
+                }
+
+                for (; xi < w - r; xi++)
+                {
+                    float s = kr * srcRow[xi];
+                    for (var i = 1; i <= r; i++)
+                    {
+                        s += k[r + i] * (srcRow[xi - i] + srcRow[xi + i]);
+                    }
+
+                    dstRow[xi] = s;
+                }
+
+                for (var x = w - r; x < w; x++)
+                {
+                    float s = kr * srcRow[x];
+                    for (var i = 1; i <= r; i++)
+                    {
+                        s += k[r + i] * (srcRow[x - i] + srcRow[Reflect101(x + i, w)]);
+                    }
+
+                    dstRow[x] = s;
+                }
             }
-        }
 
-        for (var y = 0; y < h; y++)
-        {
-            for (var x = 0; x < w; x++)
+            Span<int> rowMinus = r <= 64 ? stackalloc int[r + 1] : new int[r + 1];
+            Span<int> rowPlus = r <= 64 ? stackalloc int[r + 1] : new int[r + 1];
+            for (var y = 0; y < h; y++)
             {
-                float s = 0;
-                for (var i = -r; i <= r; i++)
+                for (var i = 1; i <= r; i++)
                 {
-                    s += k[i + r] * tmp[Reflect101(y + i, h) * w + x];
+                    rowMinus[i] = Reflect101(y - i, h) * w;
+                    rowPlus[i] = Reflect101(y + i, h) * w;
                 }
 
-                o[y * w + x] = s;
+                var cRow = pTmp + y * w;
+                var outRow = pO + y * w;
+                var x = 0;
+                if (Avx.IsSupported)
+                {
+                    var vecEnd = w - Vector256<float>.Count;
+                    for (; x <= vecEnd; x += Vector256<float>.Count)
+                    {
+                        var acc = Avx.Multiply(vKr, Avx.LoadVector256(cRow + x));
+                        for (var i = 1; i <= r; i++)
+                        {
+                            var pair = Avx.Add(Avx.LoadVector256(pTmp + rowMinus[i] + x), Avx.LoadVector256(pTmp + rowPlus[i] + x));
+                            acc = Avx.Add(acc, Avx.Multiply(Vector256.Create(k[r + i]), pair));
+                        }
+
+                        Avx.Store(outRow + x, acc);
+                    }
+                }
+
+                for (; x < w; x++)
+                {
+                    float s = kr * cRow[x];
+                    for (var i = 1; i <= r; i++)
+                    {
+                        s += k[r + i] * (pTmp[rowMinus[i] + x] + pTmp[rowPlus[i] + x]);
+                    }
+
+                    outRow[x] = s;
+                }
             }
         }
 

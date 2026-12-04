@@ -1,3 +1,6 @@
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+
 namespace Maki.Core.Images.Watermarks;
 
 /// <summary>A decoded page handed to the learner: interleaved 8-bit RGB, and the chapter it came from.</summary>
@@ -375,13 +378,54 @@ public static class WatermarkLearner
     private static List<Cluster> ClusterBlobs(IEnumerable<Blob> blobs)
     {
         var clusters = new List<Cluster>();
+        var nextInBucket = new List<int>();
+        var buckets = new Dictionary<(int Bx, int Bw), (int Head, int Tail)>();
         foreach (var b in blobs)
         {
-            var home = clusters.FirstOrDefault(c => Same(c.Rep, b));
-            if (home is null)
+            var bx = b.X0 >> 2;
+            var bw = (b.X1 - b.X0) >> 2;
+            var bestIdx = int.MaxValue;
+            for (var dw = -1; dw <= 1; dw++)
             {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if (!buckets.TryGetValue((bx + dx, bw + dw), out var span))
+                    {
+                        continue;
+                    }
+
+                    for (var ci = span.Head; ci >= 0 && ci < bestIdx; ci = nextInBucket[ci])
+                    {
+                        if (Same(clusters[ci].Rep, b))
+                        {
+                            bestIdx = ci;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            Cluster home;
+            if (bestIdx == int.MaxValue)
+            {
+                var idx = clusters.Count;
                 home = new Cluster { Rep = b };
                 clusters.Add(home);
+                nextInBucket.Add(-1);
+                var key = (bx, bw);
+                if (buckets.TryGetValue(key, out var span))
+                {
+                    nextInBucket[span.Tail] = idx;
+                    buckets[key] = (span.Head, idx);
+                }
+                else
+                {
+                    buckets[key] = (idx, idx);
+                }
+            }
+            else
+            {
+                home = clusters[bestIdx];
             }
 
             home.Members.Add(b);
@@ -398,37 +442,62 @@ public static class WatermarkLearner
         }
 
         int w = Math.Min(a.X1 - a.X0, b.X1 - b.X0) + 1, h = Math.Min(a.Y1 - a.Y0, b.Y1 - b.Y0) + 1;
-        var best = double.MaxValue;
+        var minN = w * h / 2;
+        int ax0 = a.X0 - a.CropX, ay0 = a.Y0 - a.CropY;
+        int bxBase = b.X0 - b.CropX, byBase = b.Y0 - b.CropY;
+        var aCrop = a.Crop;
+        var bCrop = b.Crop;
+        int aW = a.CropW, bW = b.CropW, bH = b.CropH;
+
         for (var dy = -1; dy <= 1; dy++)
         {
+            var yStart = Math.Max(0, -(byBase + dy));
+            var yEnd = Math.Min(h, bH - (byBase + dy));
+            if (yEnd <= yStart)
+            {
+                continue;
+            }
+
             for (var dx = -1; dx <= 1; dx++)
             {
-                double sum = 0;
-                var n = 0;
-                for (var y = 0; y < h; y++)
+                var xStart = Math.Max(0, -(bxBase + dx));
+                var xEnd = Math.Min(w, bW - (bxBase + dx));
+                if (xEnd <= xStart)
                 {
-                    for (var x = 0; x < w; x++)
-                    {
-                        int ax = a.X0 + x - a.CropX, ay = a.Y0 + y - a.CropY;
-                        int bx = b.X0 + x + dx - b.CropX, by = b.Y0 + y + dy - b.CropY;
-                        if (bx < 0 || by < 0 || bx >= b.CropW || by >= b.CropH)
-                        {
-                            continue;
-                        }
+                    continue;
+                }
 
-                        sum += Math.Abs(a.Crop[ay * a.CropW + ax] - b.Crop[by * b.CropW + bx]);
-                        n++;
+                var n = (yEnd - yStart) * (xEnd - xStart);
+                if (n <= minN)
+                {
+                    continue;
+                }
+
+                double sum = 0;
+                var limit = 10.0 * n;
+                for (var y = yStart; y < yEnd; y++)
+                {
+                    var aRow = (ay0 + y) * aW + ax0;
+                    var bRow = (byBase + dy + y) * bW + (bxBase + dx);
+                    for (var x = xStart; x < xEnd; x++)
+                    {
+                        sum += Math.Abs(aCrop[aRow + x] - bCrop[bRow + x]);
+                    }
+
+                    if (sum > limit)
+                    {
+                        break;
                     }
                 }
 
-                if (n > w * h / 2)
+                if (sum <= limit)
                 {
-                    best = Math.Min(best, sum / n);
+                    return true;
                 }
             }
         }
 
-        return best <= 10;
+        return false;
     }
 
     private static WatermarkBandedPage WrapBanded(WatermarkPage page) =>
@@ -782,13 +851,36 @@ public static class WatermarkLearner
     /// rasters covering <see cref="FitColumns"/> and disposing each page immediately after scanning it.
     /// </summary>
     public static FitResult Fit(IEnumerable<WatermarkColumnPage> pages, WatermarkSeed seed) =>
-        FitCore(seed, scan =>
+        Fit(pages, [seed])[0];
+
+    /// <summary>
+    /// Fits multiple seeds of the same <see cref="WatermarkSeed.PageWidth"/> in a single pass over
+    /// column-cropped native rasters covering the union of their <see cref="FitColumns"/>, so sample
+    /// pages are decoded once instead of once per seed.
+    /// </summary>
+    public static List<FitResult> Fit(IEnumerable<WatermarkColumnPage> pages, IReadOnlyList<WatermarkSeed> seeds)
+    {
+        if (seeds.Count == 0)
+        {
+            return [];
+        }
+
+        var pageWidth = seeds[0].PageWidth;
+        for (var i = 1; i < seeds.Count; i++)
+        {
+            if (seeds[i].PageWidth != pageWidth)
+            {
+                throw new ArgumentException("All seeds must share the same PageWidth.", nameof(seeds));
+            }
+        }
+
+        return FitCoreMany(seeds, scan =>
         {
             foreach (var page in pages)
             {
                 using (page)
                 {
-                    if (page.Width != seed.PageWidth)
+                    if (page.Width != pageWidth)
                     {
                         continue;
                     }
@@ -797,89 +889,136 @@ public static class WatermarkLearner
                 }
             }
         });
+    }
 
     private delegate void ScanPageAction(ReadOnlySpan<byte> rgb, int width, int height, int cropX, int cropWidth);
 
-    private static FitResult FitCore(WatermarkSeed seed, Action<ScanPageAction> enumeratePages)
+    private sealed class SeedFitState
     {
-        var finder = new WatermarkFinder(seed.OverWhite, seed.OverBlack, seed.MarkWidth, seed.MarkHeight, seed.PageWidth, seed.MarkX)
-        {
-            MinScore = 0.55f,
-            Tolerance = FitTolerance,
-        };
-        var left = seed.MarkX - Margin;
-        left -= left & 1;
-        left = Math.Max(0, left);
-        var bw = Math.Min(seed.PageWidth, seed.MarkX + seed.MarkWidth + Margin) - left;
-        var bh = seed.MarkHeight + 2 * Margin;
-        var mark = (X: seed.MarkX - left, Y: Margin, Width: seed.MarkWidth, Height: seed.MarkHeight);
-        var (colLeft, colRight) = FitColumns(seed);
+        public required WatermarkSeed Seed;
+        public required WatermarkFinder Finder;
+        public required int Left, Bw, Bh, Ew, Eh, ColLeft, ColRight;
+        public required (int X, int Y, int Width, int Height) Mark;
+        public required bool[] BigRing;
+        public int Found;
+        public List<Copy> Flat = [];
+    }
 
-        var ring = new bool[bw * bh];
-        for (var y = 0; y < bh; y++)
-        {
-            for (var x = 0; x < bw; x++)
-            {
-                ring[y * bw + x] = x < mark.X - Reach || x >= mark.X + mark.Width + Reach || y < mark.Y - Reach || y >= mark.Y + mark.Height + Reach;
-            }
-        }
+    private static FitResult FitCore(WatermarkSeed seed, Action<ScanPageAction> enumeratePages) =>
+        FitCoreMany([seed], enumeratePages)[0];
 
+    private static List<FitResult> FitCoreMany(IReadOnlyList<WatermarkSeed> seeds, Action<ScanPageAction> enumeratePages)
+    {
         const int e = Shift;
-        int ew = bw + 2 * e, eh = bh + 2 * e;
-        var bigRing = new bool[ew * eh];
-        for (var y = 0; y < bh; y++)
+        var states = new SeedFitState[seeds.Count];
+        for (var i = 0; i < seeds.Count; i++)
         {
-            Array.Copy(ring, y * bw, bigRing, (y + e) * ew + e, bw);
+            var seed = seeds[i];
+            var finder = new WatermarkFinder(seed.OverWhite, seed.OverBlack, seed.MarkWidth, seed.MarkHeight, seed.PageWidth, seed.MarkX)
+            {
+                MinScore = 0.55f,
+                Tolerance = FitTolerance,
+            };
+            var left = seed.MarkX - Margin;
+            left -= left & 1;
+            left = Math.Max(0, left);
+            var bw = Math.Min(seed.PageWidth, seed.MarkX + seed.MarkWidth + Margin) - left;
+            var bh = seed.MarkHeight + 2 * Margin;
+            var mark = (X: seed.MarkX - left, Y: Margin, Width: seed.MarkWidth, Height: seed.MarkHeight);
+            var (colLeft, colRight) = FitColumns(seed);
+
+            var ring = new bool[bw * bh];
+            for (var y = 0; y < bh; y++)
+            {
+                for (var x = 0; x < bw; x++)
+                {
+                    ring[y * bw + x] = x < mark.X - Reach || x >= mark.X + mark.Width + Reach || y < mark.Y - Reach || y >= mark.Y + mark.Height + Reach;
+                }
+            }
+
+            int ew = bw + 2 * e, eh = bh + 2 * e;
+            var bigRing = new bool[ew * eh];
+            for (var y = 0; y < bh; y++)
+            {
+                Array.Copy(ring, y * bw, bigRing, (y + e) * ew + e, bw);
+            }
+
+            states[i] = new SeedFitState
+            {
+                Seed = seed, Finder = finder, Left = left, Bw = bw, Bh = bh, Ew = ew, Eh = eh,
+                ColLeft = colLeft, ColRight = colRight, Mark = mark, BigRing = bigRing,
+            };
         }
 
-        var found = 0;
-        var flat = new List<Copy>();
         enumeratePages((rgb, pageWidth, pageHeight, cropX, cropWidth) =>
         {
-            if (cropX > colLeft || cropX + cropWidth < colRight)
+            for (var i = 0; i < states.Length; i++)
             {
-                throw new ArgumentException($"Columns {cropX} to {cropX + cropWidth} do not cover {colLeft} to {colRight}");
-            }
-
-            foreach (var hit in finder.Find(rgb, pageWidth, pageHeight, cropX, cropWidth))
-            {
-                found++;
-                if (hit.Y < 0 || hit.Y + mark.Height > pageHeight || hit.X < 0 || hit.X + mark.Width > pageWidth)
+                var st = states[i];
+                if (cropX > st.ColLeft || cropX + cropWidth < st.ColRight)
                 {
-                    continue;
+                    throw new ArgumentException($"Columns {cropX} to {cropX + cropWidth} do not cover {st.ColLeft} to {st.ColRight}");
                 }
 
-                var copy = Copy.Of(rgb, pageWidth, pageHeight, cropX, cropWidth, hit.X - mark.X - e, hit.Y - mark.Y - e, ew, eh);
-                if (PlaneBackground(copy, ew, eh, bigRing))
+                foreach (var hit in st.Finder.Find(rgb, pageWidth, pageHeight, cropX, cropWidth))
                 {
-                    flat.Add(copy);
+                    st.Found++;
+                    if (hit.Y < 0 || hit.Y + st.Mark.Height > pageHeight || hit.X < 0 || hit.X + st.Mark.Width > pageWidth)
+                    {
+                        continue;
+                    }
+
+                    var copy = Copy.Of(rgb, pageWidth, pageHeight, cropX, cropWidth, hit.X - st.Mark.X - e, hit.Y - st.Mark.Y - e, st.Ew, st.Eh);
+                    if (PlaneBackground(copy, st.Ew, st.Eh, st.BigRing))
+                    {
+                        st.Flat.Add(copy);
+                    }
                 }
             }
         });
 
-        if (flat.Count < MinFitInstances)
+        var results = new FitResult[states.Length];
+        // Drop finder/ring buffers before regression, and process largest copy list first to free it sooner.
+        for (var i = 0; i < states.Length; i++)
         {
-            return new FitResult(null, found, flat.Count, "too few copies on a flat background");
+            states[i].Finder = null!;
+            states[i].BigRing = [];
         }
 
-        var lumas = flat.Select(f => f.Luma).Order().ToArray();
-        var spread = lumas[(int)(lumas.Length * 0.9)] - lumas[(int)(lumas.Length * 0.1)];
-        if (lumas.Count(l => l < 128) < 3 || lumas.Count(l => l >= 128) < 3 || spread < 60)
+        var order = Enumerable.Range(0, states.Length).OrderByDescending(i => states[i].Flat.Count).ToArray();
+        foreach (var i in order)
         {
-            return new FitResult(null, found, flat.Count, "copies only seen over one brightness");
+            var st = states[i];
+            var flat = st.Flat;
+            st.Flat = [];
+            if (flat.Count < MinFitInstances)
+            {
+                results[i] = new FitResult(null, st.Found, flat.Count, "too few copies on a flat background");
+                continue;
+            }
+
+            var lumas = flat.Select(f => f.Luma).Order().ToArray();
+            var spread = lumas[(int)(lumas.Length * 0.9)] - lumas[(int)(lumas.Length * 0.1)];
+            if (lumas.Count(l => l < 128) < 3 || lumas.Count(l => l >= 128) < 3 || spread < 60)
+            {
+                results[i] = new FitResult(null, st.Found, flat.Count, "copies only seen over one brightness");
+                continue;
+            }
+
+            if (flat.Count > MaxInstances)
+            {
+                flat = Balance(flat, MaxInstances);
+            }
+
+            Align(flat, st.Bw, st.Bh, st.Mark);
+            var kept = flat.Count;
+            var template = Regress(flat, st.Bw, st.Bh, st.Left, st.Mark, st.Seed.PageWidth);
+            results[i] = template is null
+                ? new FitResult(null, st.Found, kept, "the fit did not explain the copies")
+                : new FitResult(template, st.Found, kept, null);
         }
 
-        if (flat.Count > MaxInstances)
-        {
-            flat = Balance(flat, MaxInstances);
-        }
-
-        Align(flat, bw, bh, mark);
-        var kept = flat.Count;
-        var template = Regress(flat, bw, bh, left, mark, seed.PageWidth);
-        return template is null
-            ? new FitResult(null, found, kept, "the fit did not explain the copies")
-            : new FitResult(template, found, kept, null);
+        return [.. results];
     }
 
     /// <summary>Pixels a copy may be moved by when the fit realigns it.</summary>
@@ -963,7 +1102,7 @@ public static class WatermarkLearner
     /// is smoothest, as a stamp's opacity is: off by a pixel, its letter edges turn into ridges. The
     /// copies in between are then placed where the template from the others explains them best.
     /// </summary>
-    private static void Align(List<Copy> flat, int bw, int bh, (int X, int Y, int Width, int Height) mark)
+    private static unsafe void Align(List<Copy> flat, int bw, int bh, (int X, int Y, int Width, int Height) mark)
     {
         var bright = flat.Where(f => f.Luma >= 200).ToList();
         var dark = flat.Where(f => f.Luma < 60).ToList();
@@ -977,8 +1116,8 @@ public static class WatermarkLearner
         int x1 = Math.Min(bw, mark.X + mark.Width + Reach), y1 = Math.Min(bh, mark.Y + mark.Height + Reach);
         var refY = new float[bw * bh];
         var refB = new float[bw * bh];
-        var col = new List<float>();
-        var colB = new List<float>();
+        var col = new List<float>(reference.Count);
+        var colB = new List<float>(reference.Count);
         for (var y = 0; y < bh; y++)
         {
             for (var x = 0; x < bw; x++)
@@ -1000,62 +1139,115 @@ public static class WatermarkLearner
             }
         }
 
+        var refSet = new HashSet<Copy>(reference);
         var refLuma = Median(reference.Select(f => f.Luma).ToList());
-        var far = flat.Where(f => !reference.Contains(f) && Math.Abs(f.Luma - refLuma) >= 80).ToList();
+        var far = flat.Where(f => !refSet.Contains(f) && Math.Abs(f.Luma - refLuma) >= 80).ToList();
+        int ew = bw + 2 * Shift, eh = bh + 2 * Shift;
+        var seenBuf = new float[ew * eh];
+        var underBuf = new float[ew * eh];
         var a = new float[bw * bh];
-        foreach (var f in far)
+        var useAvx = Avx.IsSupported;
+        var vOne = Vector256.Create(1f);
+
+        fixed (float* pRefY = refY)
+        fixed (float* pRefB = refB)
+        fixed (float* pSeen = seenBuf)
+        fixed (float* pUnder = underBuf)
+        fixed (float* pA = a)
         {
-            var best = (Dx: f.Dx, Dy: f.Dy, Tv: double.MaxValue);
-            for (var dy = -Shift; dy <= Shift; dy++)
+            foreach (var f in far)
             {
-                for (var dx = -Shift; dx <= Shift; dx++)
+                FillSeenUnder(f, ew, eh, seenBuf, underBuf);
+                var best = (Dx: f.Dx, Dy: f.Dy, Tv: double.MaxValue);
+                for (var dy = -Shift; dy <= Shift; dy++)
                 {
-                    for (var y = y0; y < y1; y++)
+                    for (var dx = -Shift; dx <= Shift; dx++)
                     {
-                        for (var x = x0; x < x1; x++)
+                        var ox = Shift + dx;
+                        var oy = Shift + dy;
+                        for (var y = y0; y < y1; y++)
                         {
-                            var p = y * bw + x;
-                            int cx = x + Shift + dx, cy = y + Shift + dy;
-                            if (f.Off(cx, cy) || float.IsNaN(refY[p]))
+                            var pRow = y * bw;
+                            var cRow = (y + oy) * ew + ox;
+                            var x = x0;
+                            if (useAvx)
                             {
-                                a[p] = float.NaN;
-                                continue;
+                                var vecEnd = x1 - Vector256<float>.Count;
+                                for (; x <= vecEnd; x += Vector256<float>.Count)
+                                {
+                                    var p = pRow + x;
+                                    var c = cRow + x;
+                                    var num = Avx.Subtract(Avx.LoadVector256(pRefY + p), Avx.LoadVector256(pSeen + c));
+                                    var den = Avx.Subtract(Avx.LoadVector256(pRefB + p), Avx.LoadVector256(pUnder + c));
+                                    Avx.Store(pA + p, Avx.Subtract(vOne, Avx.Divide(num, den)));
+                                }
                             }
 
-                            var seen = f.SeenLuma(cx, cy);
-                            var under = f.UnderLuma(cx, cy);
-                            a[p] = 1 - (refY[p] - seen) / (refB[p] - under);
-                        }
-                    }
-
-                    double tv = 0;
-                    var n = 0;
-                    for (var y = y0; y < y1 - 1; y++)
-                    {
-                        for (var x = x0; x < x1 - 1; x++)
-                        {
-                            var p = y * bw + x;
-                            float ax = Math.Abs(a[p] - a[p + 1]), ay = Math.Abs(a[p] - a[p + bw]);
-                            if (!float.IsNaN(ax) && !float.IsNaN(ay))
+                            for (; x < x1; x++)
                             {
-                                tv += ax + ay;
-                                n++;
+                                var p = pRow + x;
+                                var c = cRow + x;
+                                pA[p] = 1f - (pRefY[p] - pSeen[c]) / (pRefB[p] - pUnder[c]);
                             }
                         }
-                    }
 
-                    if (n > 0 && tv / n < best.Tv)
-                    {
-                        best = (dx, dy, tv / n);
+                        double tv = 0;
+                        var n = 0;
+                        var vTv = Vector256<double>.Zero;
+                        for (var y = y0; y < y1 - 1; y++)
+                        {
+                            var pRow = y * bw;
+                            var x = x0;
+                            if (useAvx)
+                            {
+                                var vecEnd = x1 - 1 - Vector256<float>.Count;
+                                for (; x <= vecEnd; x += Vector256<float>.Count)
+                                {
+                                    var p = pRow + x;
+                                    var cur = Avx.LoadVector256(pA + p);
+                                    var ax = Vector256.Abs(Avx.Subtract(cur, Avx.LoadVector256(pA + p + 1)));
+                                    var ay = Vector256.Abs(Avx.Subtract(cur, Avx.LoadVector256(pA + p + bw)));
+                                    var valid = Avx.And(
+                                        Avx.Compare(ax, ax, FloatComparisonMode.OrderedEqualNonSignaling),
+                                        Avx.Compare(ay, ay, FloatComparisonMode.OrderedEqualNonSignaling));
+                                    var mask = Avx.MoveMask(valid);
+                                    if (mask != 0)
+                                    {
+                                        var sum = Avx.And(Avx.Add(ax, ay), valid);
+                                        vTv = Avx.Add(vTv, Avx.ConvertToVector256Double(sum.GetLower()));
+                                        vTv = Avx.Add(vTv, Avx.ConvertToVector256Double(sum.GetUpper()));
+                                        n += System.Numerics.BitOperations.PopCount((uint)mask);
+                                    }
+                                }
+                            }
+
+                            for (; x < x1 - 1; x++)
+                            {
+                                var p = pRow + x;
+                                float ax = MathF.Abs(pA[p] - pA[p + 1]), ay = MathF.Abs(pA[p] - pA[p + bw]);
+                                if (!float.IsNaN(ax) && !float.IsNaN(ay))
+                                {
+                                    tv += ax + ay;
+                                    n++;
+                                }
+                            }
+                        }
+
+                        tv += Vector256.Sum(vTv);
+                        if (n > 0 && tv / n < best.Tv)
+                        {
+                            best = (dx, dy, tv / n);
+                        }
                     }
                 }
-            }
 
-            f.Dx = best.Dx;
-            f.Dy = best.Dy;
+                f.Dx = best.Dx;
+                f.Dy = best.Dy;
+            }
         }
 
-        var rest = flat.Where(f => !reference.Contains(f) && !far.Contains(f)).ToList();
+        var farSet = new HashSet<Copy>(far);
+        var rest = flat.Where(f => !refSet.Contains(f) && !farSet.Contains(f)).ToList();
         if (rest.Count == 0 || far.Count == 0)
         {
             return;
@@ -1070,12 +1262,13 @@ public static class WatermarkLearner
 
         foreach (var f in rest)
         {
+            FillSeenUnder(f, ew, eh, seenBuf, underBuf);
             var best = (Dx: f.Dx, Dy: f.Dy, Err: double.MaxValue);
             for (var dy = -Shift; dy <= Shift; dy++)
             {
                 for (var dx = -Shift; dx <= Shift; dx++)
                 {
-                    var err = Misfit(t, f, dx + Shift, dy + Shift);
+                    var err = Misfit(t, seenBuf, underBuf, ew, dx + Shift, dy + Shift);
                     if (err < best.Err)
                     {
                         best = (dx, dy, err);
@@ -1088,6 +1281,49 @@ public static class WatermarkLearner
         }
     }
 
+    private static void FillSeenUnder(Copy f, int ew, int eh, float[] seen, float[] under)
+    {
+        var rgb = f.Rgb;
+        var plane = f.Plane;
+        double p0 = plane[0], p1 = plane[1], p2 = plane[2];
+        double p3 = plane[3], p4 = plane[4], p5 = plane[5];
+        double p6 = plane[6], p7 = plane[7], p8 = plane[8];
+        int copyW = f.Width, left = f.Left, top = f.Top, pw = f.PageWidth, ph = f.PageHeight;
+
+        for (var cy = 0; cy < eh; cy++)
+        {
+            var dstRow = cy * ew;
+            if ((uint)(top + cy) >= (uint)ph)
+            {
+                Array.Fill(seen, float.NaN, dstRow, ew);
+                continue;
+            }
+
+            var rowOff = cy * copyW;
+            var xStart = Math.Max(0, -left);
+            var xEnd = Math.Min(ew, pw - left);
+            for (var cx = 0; cx < xStart; cx++)
+            {
+                seen[dstRow + cx] = float.NaN;
+            }
+
+            for (var cx = xStart; cx < xEnd; cx++)
+            {
+                var idx = (rowOff + cx) * 3;
+                seen[dstRow + cx] = WatermarkMath.Luma(rgb[idx], rgb[idx + 1], rgb[idx + 2]);
+                var br = (float)(p0 + p1 * cx + p2 * cy);
+                var bg = (float)(p3 + p4 * cx + p5 * cy);
+                var bb = (float)(p6 + p7 * cx + p8 * cy);
+                under[dstRow + cx] = WatermarkMath.Luma(br, bg, bb);
+            }
+
+            for (var cx = xEnd; cx < ew; cx++)
+            {
+                seen[dstRow + cx] = float.NaN;
+            }
+        }
+    }
+
     private static float Median(List<float> v)
     {
         v.Sort();
@@ -1095,29 +1331,34 @@ public static class WatermarkLearner
     }
 
     /// <summary>How badly the template explains a copy placed at (<paramref name="x0"/>, <paramref name="y0"/>) in its padded crop: mean absolute luma error over the stamp.</summary>
-    private static double Misfit(WatermarkTemplate t, Copy f, int x0, int y0)
+    private static double Misfit(WatermarkTemplate t, float[] seenBuf, float[] underBuf, int ew, int x0, int y0)
     {
         double err = 0;
         var n = 0;
-        for (var y = 0; y < t.Height; y++)
+        var support = t.Support;
+        var ay = t.AY;
+        var dy = t.DY;
+        int tw = t.Width, th = t.Height;
+        for (var y = 0; y < th; y++)
         {
-            for (var x = 0; x < t.Width; x++)
+            var tRow = y * tw;
+            var cRow = (y0 + y) * ew + x0;
+            for (var x = 0; x < tw; x++)
             {
-                var p = y * t.Width + x;
-                if (!t.Support[p])
+                var p = tRow + x;
+                if (!support[p])
                 {
                     continue;
                 }
 
-                int cx = x0 + x, cy = y0 + y;
-                if (f.Off(cx, cy))
+                var seen = seenBuf[cRow + x];
+                if (float.IsNaN(seen))
                 {
                     continue;
                 }
 
-                var seen = f.SeenLuma(cx, cy);
-                var under = f.UnderLuma(cx, cy);
-                err += Math.Abs(seen - ((1 - t.AY[p]) * under + t.DY[p]));
+                var under = underBuf[cRow + x];
+                err += MathF.Abs(seen - ((1f - ay[p]) * under + dy[p]));
                 n++;
             }
         }
@@ -1293,153 +1534,20 @@ public static class WatermarkLearner
         var ks = new double[n];
         var ds = new double[n];
 
-        const int block = 32;
-        var ysBlock = new float[block * m];
-        var ybBlock = new float[block * m];
-        var validBlock = new byte[block * m];
-        var wts = new float[m];
+        var useAvx = Avx.IsSupported;
 
+        // Single-threaded 4-pixel Vector256<double> tiles iterate i = 0..m-1 in exact serial order
+        // without FMA, keeping every float output bit-identical while staying within the background
+        // single-thread CPU budget and using ~31 KB of scratch (vs ~172 KB previously).
+        var ys4 = new float[4 * m];
+        var yb4 = new float[4 * m];
+        var wts4 = new float[4 * m];
+        var valid4 = new byte[4 * m];
         for (var y = 0; y < h; y++)
         {
-            for (var x0 = 0; x0 < w; x0 += block)
-            {
-                var bxLen = Math.Min(block, w - x0);
-                for (var i = 0; i < m; i++)
-                {
-                    var cy = y + offY[i];
-                    var py = copyTop[i] + cy;
-                    if ((uint)py >= (uint)copyPageH[i])
-                    {
-                        for (var bx = 0; bx < bxLen; bx++)
-                        {
-                            validBlock[bx * m + i] = 0;
-                        }
-
-                        continue;
-                    }
-
-                    var rgb = rgbs[i];
-                    var plane = planes[i];
-                    double p0 = plane[0], p1 = plane[1], p2 = plane[2];
-                    double p3 = plane[3], p4 = plane[4], p5 = plane[5];
-                    double p6 = plane[6], p7 = plane[7], p8 = plane[8];
-                    var rowOff = cy * copyW[i];
-                    var ox = offX[i];
-                    var cl = copyLeft[i];
-                    var pw = copyPageW[i];
-                    for (var bx = 0; bx < bxLen; bx++)
-                    {
-                        var cx = x0 + bx + ox;
-                        var dstIdx = bx * m + i;
-                        if ((uint)(cl + cx) >= (uint)pw)
-                        {
-                            validBlock[dstIdx] = 0;
-                            continue;
-                        }
-
-                        var idx = (rowOff + cx) * 3;
-                        ysBlock[dstIdx] = WatermarkMath.Luma(rgb[idx], rgb[idx + 1], rgb[idx + 2]);
-                        var br = (float)(p0 + p1 * cx + p2 * cy);
-                        var bg = (float)(p3 + p4 * cx + p5 * cy);
-                        var bb = (float)(p6 + p7 * cx + p8 * cy);
-                        ybBlock[dstIdx] = WatermarkMath.Luma(br, bg, bb);
-                        validBlock[dstIdx] = 1;
-                    }
-                }
-
-                for (var bx = 0; bx < bxLen; bx++)
-                {
-                    var p = y * w + x0 + bx;
-                    var baseIdx = bx * m;
-                    var anyValid = false;
-                    for (var i = 0; i < m; i++)
-                    {
-                        if (validBlock[baseIdx + i] != 0)
-                        {
-                            wts[i] = sw[i];
-                            anyValid = true;
-                        }
-                        else
-                        {
-                            wts[i] = 0;
-                        }
-                    }
-
-                    if (!anyValid)
-                    {
-                        continue;
-                    }
-
-                    var ys = ysBlock.AsSpan(baseIdx, m);
-                    var yb = ybBlock.AsSpan(baseIdx, m);
-                    double k = 1, d = 0;
-                    for (var it = 0; it < 6; it++)
-                    {
-                        double s = 0, mx = 0, my = 0;
-                        for (var i = 0; i < m; i++)
-                        {
-                            var wt = wts[i];
-                            if (wt == 0)
-                            {
-                                continue;
-                            }
-
-                            s += wt;
-                            mx += wt * yb[i];
-                            my += wt * ys[i];
-                        }
-
-                        mx /= s;
-                        my /= s;
-                        double sxy = 0, sxx = 0;
-                        for (var i = 0; i < m; i++)
-                        {
-                            var wt = wts[i];
-                            if (wt == 0)
-                            {
-                                continue;
-                            }
-
-                            var dx = yb[i] - mx;
-                            sxy += wt * dx * (ys[i] - my);
-                            sxx += wt * dx * dx;
-                        }
-
-                        k = sxy / Math.Max(1e-3, sxx);
-                        d = my - k * mx;
-                        for (var i = 0; i < m; i++)
-                        {
-                            if (wts[i] == 0)
-                            {
-                                continue;
-                            }
-
-                            var res = Math.Abs(ys[i] - (k * yb[i] + d));
-                            wts[i] = sw[i] / (float)Math.Max(1, res / 4);
-                        }
-                    }
-
-                    ks[p] = k;
-                    ds[p] = d;
-                    ay[p] = (float)Math.Clamp(1 - k, 0, 0.95);
-                    dy[p] = (float)d;
-                    double rs = 0, ws = 0;
-                    for (var i = 0; i < m; i++)
-                    {
-                        var wt = wts[i];
-                        if (wt == 0)
-                        {
-                            continue;
-                        }
-
-                        var res = ys[i] - (k * yb[i] + d);
-                        rs += wt * res * res;
-                        ws += wt;
-                    }
-
-                    noise[p] = (float)(Math.Sqrt(rs / Math.Max(ws, 1e-6)) / Math.Max(0.03, 1 - ay[p]));
-                }
-            }
+            RegressLumaRow(
+                y, w, m, useAvx, sw, rgbs, planes, copyW, offX, offY, copyLeft, copyTop, copyPageW, copyPageH,
+                ys4, yb4, wts4, valid4, ay, dy, noise, ks, ds);
         }
 
         var ac = WatermarkMath.Up2(WatermarkMath.Down2(ay, w, h, out var dw, out var dh), dw, dh, w, h);
@@ -1450,70 +1558,9 @@ public static class WatermarkLearner
         var swSum = new double[w];
         for (var y = 0; y < h; y++)
         {
-            Array.Clear(su);
-            Array.Clear(sv);
-            Array.Clear(swSum);
-            var rowBase = y * w;
-            for (var i = 0; i < m; i++)
-            {
-                var cy = y + offY[i];
-                var py = copyTop[i] + cy;
-                if ((uint)py >= (uint)copyPageH[i])
-                {
-                    continue;
-                }
-
-                var ox = offX[i];
-                var cl = copyLeft[i];
-                var xStart = Math.Max(0, -cl - ox);
-                var xEnd = Math.Min(w, copyPageW[i] - cl - ox);
-                if (xStart >= xEnd)
-                {
-                    continue;
-                }
-
-                var rgb = rgbs[i];
-                var plane = planes[i];
-                double p0 = plane[0], p1 = plane[1], p2 = plane[2];
-                double p3 = plane[3], p4 = plane[4], p5 = plane[5];
-                double p6 = plane[6], p7 = plane[7], p8 = plane[8];
-                var rowOff = cy * copyW[i];
-                var swi = sw[i];
-                for (var x = xStart; x < xEnd; x++)
-                {
-                    var cx = x + ox;
-                    var idx = (rowOff + cx) * 3;
-                    float sr = rgb[idx], sg = rgb[idx + 1], sb = rgb[idx + 2];
-                    var br = (float)(p0 + p1 * cx + p2 * cy);
-                    var bg = (float)(p3 + p4 * cx + p5 * cy);
-                    var bb = (float)(p6 + p7 * cx + p8 * cy);
-                    var p = rowBase + x;
-                    var ys = WatermarkMath.Luma(sr, sg, sb);
-                    var yb = WatermarkMath.Luma(br, bg, bb);
-                    var res = Math.Abs(ys - (ks[p] * yb + ds[p]));
-                    var wt = swi / (float)Math.Max(1, res / 4);
-                    if (wt == 0)
-                    {
-                        continue;
-                    }
-
-                    var us = WatermarkMath.ChromaU(sr, sg, sb);
-                    var vs = WatermarkMath.ChromaV(sr, sg, sb);
-                    var ub = WatermarkMath.ChromaU(br, bg, bb);
-                    var vb = WatermarkMath.ChromaV(br, bg, bb);
-                    var oneMinusAc = 1 - ac[p];
-                    su[x] += wt * (us - oneMinusAc * ub);
-                    sv[x] += wt * (vs - oneMinusAc * vb);
-                    swSum[x] += wt;
-                }
-            }
-
-            for (var x = 0; x < w; x++)
-            {
-                var s = swSum[x];
-                du[rowBase + x] = s > 0 ? (float)(su[x] / s) : 0;
-                dv[rowBase + x] = s > 0 ? (float)(sv[x] / s) : 0;
-            }
+            RegressChromaRow(
+                y, w, m, useAvx, sw, rgbs, planes, copyW, offX, offY, copyLeft, copyTop, copyPageW, copyPageH,
+                ks, ds, ac, su, sv, swSum, du, dv);
         }
 
         var strong = new bool[n];
@@ -1582,5 +1629,433 @@ public static class WatermarkLearner
             Width = w, Height = h, PageWidth = pageWidth, Left = left, Mark = mark,
             AY = ay, DY = dy, DU = du, DV = dv, Noise = noise, Support = support,
         };
+    }
+
+    private static unsafe void RegressLumaRow(
+        int y, int w, int m, bool useAvx, float[] sw, byte[][] rgbs, double[][] planes,
+        int[] copyW, int[] offX, int[] offY, int[] copyLeft, int[] copyTop, int[] copyPageW, int[] copyPageH,
+        float[] ys4, float[] yb4, float[] wts4, byte[] valid4,
+        float[] ay, float[] dy, float[] noise, double[] ks, double[] ds)
+    {
+        var rowBase = y * w;
+        var vYr = Vector128.Create(WatermarkMath.Yr);
+        var vYg = Vector128.Create(WatermarkMath.Yg);
+        var vYb = Vector128.Create(WatermarkMath.Yb);
+        var v16 = Vector128.Create(16f);
+        var vZeroF = Vector128<float>.Zero;
+        var vZeroD = Vector256<double>.Zero;
+        var vOneD = Vector256.Create(1.0);
+        var vFourD = Vector256.Create(4.0);
+        var vMinSxx = Vector256.Create(1e-3);
+        var vOffsets = Vector256.Create(0.0, 1.0, 2.0, 3.0);
+
+        fixed (float* pYs = ys4)
+        fixed (float* pYb = yb4)
+        fixed (float* pWts = wts4)
+        {
+            var x0 = 0;
+            if (useAvx)
+            {
+                for (; x0 + 4 <= w; x0 += 4)
+                {
+                    var validLanes = 0;
+                    for (var i = 0; i < m; i++)
+                    {
+                        var dst = i * 4;
+                        var cy = y + offY[i];
+                        var py = copyTop[i] + cy;
+                        if ((uint)py >= (uint)copyPageH[i])
+                        {
+                            Sse.Store(pYs + dst, vZeroF);
+                            Sse.Store(pYb + dst, vZeroF);
+                            Sse.Store(pWts + dst, vZeroF);
+                            continue;
+                        }
+
+                        var rgb = rgbs[i];
+                        var plane = planes[i];
+                        double p0 = plane[0], p1 = plane[1], p2 = plane[2];
+                        double p3 = plane[3], p4 = plane[4], p5 = plane[5];
+                        double p6 = plane[6], p7 = plane[7], p8 = plane[8];
+                        var rowOff = cy * copyW[i];
+                        var cx0 = x0 + offX[i];
+                        var cl = copyLeft[i];
+                        var pw = copyPageW[i];
+                        var swi = sw[i];
+
+                        if ((uint)(cl + cx0) < (uint)pw && (uint)(cl + cx0 + 3) < (uint)pw)
+                        {
+                            var baseIdx = (rowOff + cx0) * 3;
+                            var sr = Vector128.Create((float)rgb[baseIdx], rgb[baseIdx + 3], rgb[baseIdx + 6], rgb[baseIdx + 9]);
+                            var sg = Vector128.Create((float)rgb[baseIdx + 1], rgb[baseIdx + 4], rgb[baseIdx + 7], rgb[baseIdx + 10]);
+                            var sb = Vector128.Create((float)rgb[baseIdx + 2], rgb[baseIdx + 5], rgb[baseIdx + 8], rgb[baseIdx + 11]);
+                            var vYsVec = Sse.Add(Sse.Add(Sse.Add(Sse.Multiply(vYr, sr), Sse.Multiply(vYg, sg)), Sse.Multiply(vYb, sb)), v16);
+
+                            var vCx = Avx.Add(Vector256.Create((double)cx0), vOffsets);
+                            var br = Avx.ConvertToVector128Single(Avx.Add(Avx.Add(Vector256.Create(p0), Avx.Multiply(Vector256.Create(p1), vCx)), Vector256.Create(p2 * cy)));
+                            var bg = Avx.ConvertToVector128Single(Avx.Add(Avx.Add(Vector256.Create(p3), Avx.Multiply(Vector256.Create(p4), vCx)), Vector256.Create(p5 * cy)));
+                            var bb = Avx.ConvertToVector128Single(Avx.Add(Avx.Add(Vector256.Create(p6), Avx.Multiply(Vector256.Create(p7), vCx)), Vector256.Create(p8 * cy)));
+                            var vYbVec = Sse.Add(Sse.Add(Sse.Add(Sse.Multiply(vYr, br), Sse.Multiply(vYg, bg)), Sse.Multiply(vYb, bb)), v16);
+
+                            Sse.Store(pYs + dst, vYsVec);
+                            Sse.Store(pYb + dst, vYbVec);
+                            Sse.Store(pWts + dst, Vector128.Create(swi));
+                            validLanes = 0xF;
+                        }
+                        else
+                        {
+                            for (var lane = 0; lane < 4; lane++)
+                            {
+                                var cx = cx0 + lane;
+                                if ((uint)(cl + cx) >= (uint)pw)
+                                {
+                                    pYs[dst + lane] = 0;
+                                    pYb[dst + lane] = 0;
+                                    pWts[dst + lane] = 0;
+                                    continue;
+                                }
+
+                                var idx = (rowOff + cx) * 3;
+                                pYs[dst + lane] = WatermarkMath.Luma(rgb[idx], rgb[idx + 1], rgb[idx + 2]);
+                                var br = (float)(p0 + p1 * cx + p2 * cy);
+                                var bg = (float)(p3 + p4 * cx + p5 * cy);
+                                var bb = (float)(p6 + p7 * cx + p8 * cy);
+                                pYb[dst + lane] = WatermarkMath.Luma(br, bg, bb);
+                                pWts[dst + lane] = swi;
+                                validLanes |= 1 << lane;
+                            }
+                        }
+                    }
+
+                    if (validLanes == 0)
+                    {
+                        continue;
+                    }
+
+                    var vK = vOneD;
+                    var vD = vZeroD;
+                    for (var it = 0; it < 6; it++)
+                    {
+                        var vS = vZeroD;
+                        var vMx = vZeroD;
+                        var vMy = vZeroD;
+                        for (var i = 0; i < m; i++)
+                        {
+                            var off = i * 4;
+                            var vWtF = Sse.LoadVector128(pWts + off);
+                            var vYbF = Sse.LoadVector128(pYb + off);
+                            var vYsF = Sse.LoadVector128(pYs + off);
+                            vS = Avx.Add(vS, Avx.ConvertToVector256Double(vWtF));
+                            vMx = Avx.Add(vMx, Avx.ConvertToVector256Double(Sse.Multiply(vWtF, vYbF)));
+                            vMy = Avx.Add(vMy, Avx.ConvertToVector256Double(Sse.Multiply(vWtF, vYsF)));
+                        }
+
+                        vMx = Avx.Divide(vMx, vS);
+                        vMy = Avx.Divide(vMy, vS);
+
+                        var vSxy = vZeroD;
+                        var vSxx = vZeroD;
+                        for (var i = 0; i < m; i++)
+                        {
+                            var off = i * 4;
+                            var vWt = Avx.ConvertToVector256Double(Sse.LoadVector128(pWts + off));
+                            var nzMask = Avx.Compare(vWt, vZeroD, FloatComparisonMode.OrderedNotEqualNonSignaling);
+                            var vYbD = Avx.ConvertToVector256Double(Sse.LoadVector128(pYb + off));
+                            var vYsD = Avx.ConvertToVector256Double(Sse.LoadVector128(pYs + off));
+                            var vDx = Avx.Subtract(vYbD, vMx);
+                            var vWtDx = Avx.Multiply(vWt, vDx);
+                            vSxy = Avx.Add(vSxy, Avx.And(Avx.Multiply(vWtDx, Avx.Subtract(vYsD, vMy)), nzMask));
+                            vSxx = Avx.Add(vSxx, Avx.And(Avx.Multiply(vWtDx, vDx), nzMask));
+                        }
+
+                        vK = Avx.Divide(vSxy, Avx.Max(vMinSxx, vSxx));
+                        vD = Avx.Subtract(vMy, Avx.Multiply(vK, vMx));
+
+                        for (var i = 0; i < m; i++)
+                        {
+                            var off = i * 4;
+                            var vWtF = Sse.LoadVector128(pWts + off);
+                            var nzMaskF = Sse.CompareNotEqual(vWtF, vZeroF);
+                            var vYbD = Avx.ConvertToVector256Double(Sse.LoadVector128(pYb + off));
+                            var vYsD = Avx.ConvertToVector256Double(Sse.LoadVector128(pYs + off));
+                            var vRes = Vector256.Abs(Avx.Subtract(vYsD, Avx.Add(Avx.Multiply(vK, vYbD), vD)));
+                            var vDenF = Avx.ConvertToVector128Single(Avx.Max(vOneD, Avx.Divide(vRes, vFourD)));
+                            var vNewWt = Sse.Divide(Vector128.Create(sw[i]), vDenF);
+                            Sse.Store(pWts + off, Sse.And(vNewWt, nzMaskF));
+                        }
+                    }
+
+                    var vRs = vZeroD;
+                    var vWs = vZeroD;
+                    for (var i = 0; i < m; i++)
+                    {
+                        var off = i * 4;
+                        var vWt = Avx.ConvertToVector256Double(Sse.LoadVector128(pWts + off));
+                        var nzMask = Avx.Compare(vWt, vZeroD, FloatComparisonMode.OrderedNotEqualNonSignaling);
+                        var vYbD = Avx.ConvertToVector256Double(Sse.LoadVector128(pYb + off));
+                        var vYsD = Avx.ConvertToVector256Double(Sse.LoadVector128(pYs + off));
+                        var vRes = Avx.Subtract(vYsD, Avx.Add(Avx.Multiply(vK, vYbD), vD));
+                        vRs = Avx.Add(vRs, Avx.And(Avx.Multiply(Avx.Multiply(vWt, vRes), vRes), nzMask));
+                        vWs = Avx.Add(vWs, vWt);
+                    }
+
+                    for (var lane = 0; lane < 4; lane++)
+                    {
+                        if ((validLanes & (1 << lane)) == 0)
+                        {
+                            continue;
+                        }
+
+                        var p = rowBase + x0 + lane;
+                        var kv = vK.GetElement(lane);
+                        var dv = vD.GetElement(lane);
+                        ks[p] = kv;
+                        ds[p] = dv;
+                        var ayv = (float)Math.Clamp(1 - kv, 0, 0.95);
+                        ay[p] = ayv;
+                        dy[p] = (float)dv;
+                        noise[p] = (float)(Math.Sqrt(vRs.GetElement(lane) / Math.Max(vWs.GetElement(lane), 1e-6)) / Math.Max(0.03, 1 - ayv));
+                    }
+                }
+            }
+
+            // Scalar tail for remaining columns (or non-AVX fallback)
+            for (; x0 < w; x0++)
+            {
+                var p = rowBase + x0;
+                var anyValid = false;
+                for (var i = 0; i < m; i++)
+                {
+                    var cy = y + offY[i];
+                    var py = copyTop[i] + cy;
+                    var cx = x0 + offX[i];
+                    if ((uint)py >= (uint)copyPageH[i] || (uint)(copyLeft[i] + cx) >= (uint)copyPageW[i])
+                    {
+                        valid4[i] = 0;
+                        wts4[i] = 0;
+                        continue;
+                    }
+
+                    var rgb = rgbs[i];
+                    var plane = planes[i];
+                    var idx = (cy * copyW[i] + cx) * 3;
+                    ys4[i] = WatermarkMath.Luma(rgb[idx], rgb[idx + 1], rgb[idx + 2]);
+                    var br = (float)(plane[0] + plane[1] * cx + plane[2] * cy);
+                    var bg = (float)(plane[3] + plane[4] * cx + plane[5] * cy);
+                    var bb = (float)(plane[6] + plane[7] * cx + plane[8] * cy);
+                    yb4[i] = WatermarkMath.Luma(br, bg, bb);
+                    valid4[i] = 1;
+                    wts4[i] = sw[i];
+                    anyValid = true;
+                }
+
+                if (!anyValid)
+                {
+                    continue;
+                }
+
+                double k = 1, d = 0;
+                for (var it = 0; it < 6; it++)
+                {
+                    double s = 0, mx = 0, my = 0;
+                    for (var i = 0; i < m; i++)
+                    {
+                        var wt = wts4[i];
+                        if (wt == 0) continue;
+                        s += wt;
+                        mx += wt * yb4[i];
+                        my += wt * ys4[i];
+                    }
+
+                    mx /= s;
+                    my /= s;
+                    double sxy = 0, sxx = 0;
+                    for (var i = 0; i < m; i++)
+                    {
+                        var wt = wts4[i];
+                        if (wt == 0) continue;
+                        var dxv = yb4[i] - mx;
+                        sxy += wt * dxv * (ys4[i] - my);
+                        sxx += wt * dxv * dxv;
+                    }
+
+                    k = sxy / Math.Max(1e-3, sxx);
+                    d = my - k * mx;
+                    for (var i = 0; i < m; i++)
+                    {
+                        if (wts4[i] == 0) continue;
+                        var res = Math.Abs(ys4[i] - (k * yb4[i] + d));
+                        wts4[i] = sw[i] / (float)Math.Max(1, res / 4);
+                    }
+                }
+
+                ks[p] = k;
+                ds[p] = d;
+                ay[p] = (float)Math.Clamp(1 - k, 0, 0.95);
+                dy[p] = (float)d;
+                double rs = 0, ws = 0;
+                for (var i = 0; i < m; i++)
+                {
+                    var wt = wts4[i];
+                    if (wt == 0) continue;
+                    var res = ys4[i] - (k * yb4[i] + d);
+                    rs += wt * res * res;
+                    ws += wt;
+                }
+
+                noise[p] = (float)(Math.Sqrt(rs / Math.Max(ws, 1e-6)) / Math.Max(0.03, 1 - ay[p]));
+            }
+        }
+    }
+
+    private static unsafe void RegressChromaRow(
+        int y, int w, int m, bool useAvx, float[] sw, byte[][] rgbs, double[][] planes,
+        int[] copyW, int[] offX, int[] offY, int[] copyLeft, int[] copyTop, int[] copyPageW, int[] copyPageH,
+        double[] ks, double[] ds, float[] ac, double[] su, double[] sv, double[] swSum, float[] du, float[] dv)
+    {
+        Array.Clear(su);
+        Array.Clear(sv);
+        Array.Clear(swSum);
+        var rowBase = y * w;
+
+        var vYr = Vector128.Create(WatermarkMath.Yr);
+        var vYg = Vector128.Create(WatermarkMath.Yg);
+        var vYb = Vector128.Create(WatermarkMath.Yb);
+        var v16 = Vector128.Create(16f);
+        var vUr = Vector128.Create(WatermarkMath.Ur);
+        var vUg = Vector128.Create(WatermarkMath.Ug);
+        var vUb = Vector128.Create(WatermarkMath.Ub);
+        var vVr = Vector128.Create(WatermarkMath.Vr);
+        var vVg = Vector128.Create(WatermarkMath.Vg);
+        var vVb = Vector128.Create(WatermarkMath.Vb);
+        var vOneF = Vector128.Create(1f);
+        var vOneD = Vector256.Create(1.0);
+        var vFourD = Vector256.Create(4.0);
+        var vZeroD = Vector256<double>.Zero;
+        var vOffsets = Vector256.Create(0.0, 1.0, 2.0, 3.0);
+
+        fixed (double* pKs = ks)
+        fixed (double* pDs = ds)
+        fixed (float* pAc = ac)
+        fixed (double* pSu = su)
+        fixed (double* pSv = sv)
+        fixed (double* pSwSum = swSum)
+        {
+            for (var i = 0; i < m; i++)
+            {
+                var cy = y + offY[i];
+                var py = copyTop[i] + cy;
+                if ((uint)py >= (uint)copyPageH[i])
+                {
+                    continue;
+                }
+
+                var ox = offX[i];
+                var cl = copyLeft[i];
+                var xStart = Math.Max(0, -cl - ox);
+                var xEnd = Math.Min(w, copyPageW[i] - cl - ox);
+                if (xStart >= xEnd)
+                {
+                    continue;
+                }
+
+                var rgb = rgbs[i];
+                var plane = planes[i];
+                double p0 = plane[0], p1 = plane[1], p2 = plane[2];
+                double p3 = plane[3], p4 = plane[4], p5 = plane[5];
+                double p6 = plane[6], p7 = plane[7], p8 = plane[8];
+                var rowOff = cy * copyW[i];
+                var swi = sw[i];
+                var x = xStart;
+
+                if (useAvx)
+                {
+                    var vSwi = Vector128.Create(swi);
+                    var vP0 = Vector256.Create(p0);
+                    var vP1 = Vector256.Create(p1);
+                    var vP2Cy = Vector256.Create(p2 * cy);
+                    var vP3 = Vector256.Create(p3);
+                    var vP4 = Vector256.Create(p4);
+                    var vP5Cy = Vector256.Create(p5 * cy);
+                    var vP6 = Vector256.Create(p6);
+                    var vP7 = Vector256.Create(p7);
+                    var vP8Cy = Vector256.Create(p8 * cy);
+                    var vecEnd = xEnd - 4;
+                    for (; x <= vecEnd; x += 4)
+                    {
+                        var cx0 = x + ox;
+                        var baseIdx = (rowOff + cx0) * 3;
+                        var sr = Vector128.Create((float)rgb[baseIdx], rgb[baseIdx + 3], rgb[baseIdx + 6], rgb[baseIdx + 9]);
+                        var sg = Vector128.Create((float)rgb[baseIdx + 1], rgb[baseIdx + 4], rgb[baseIdx + 7], rgb[baseIdx + 10]);
+                        var sb = Vector128.Create((float)rgb[baseIdx + 2], rgb[baseIdx + 5], rgb[baseIdx + 8], rgb[baseIdx + 11]);
+
+                        var vCx = Avx.Add(Vector256.Create((double)cx0), vOffsets);
+                        var br = Avx.ConvertToVector128Single(Avx.Add(Avx.Add(vP0, Avx.Multiply(vP1, vCx)), vP2Cy));
+                        var bg = Avx.ConvertToVector128Single(Avx.Add(Avx.Add(vP3, Avx.Multiply(vP4, vCx)), vP5Cy));
+                        var bb = Avx.ConvertToVector128Single(Avx.Add(Avx.Add(vP6, Avx.Multiply(vP7, vCx)), vP8Cy));
+
+                        var ys = Sse.Add(Sse.Add(Sse.Add(Sse.Multiply(vYr, sr), Sse.Multiply(vYg, sg)), Sse.Multiply(vYb, sb)), v16);
+                        var yb = Sse.Add(Sse.Add(Sse.Add(Sse.Multiply(vYr, br), Sse.Multiply(vYg, bg)), Sse.Multiply(vYb, bb)), v16);
+
+                        var p = rowBase + x;
+                        var vK = Avx.LoadVector256(pKs + p);
+                        var vD = Avx.LoadVector256(pDs + p);
+                        var vRes = Vector256.Abs(Avx.Subtract(Avx.ConvertToVector256Double(ys),
+                            Avx.Add(Avx.Multiply(vK, Avx.ConvertToVector256Double(yb)), vD)));
+                        var vDen = Avx.ConvertToVector128Single(Avx.Max(vOneD, Avx.Divide(vRes, vFourD)));
+                        var vWtF = Sse.Divide(vSwi, vDen);
+                        var vWtD = Avx.ConvertToVector256Double(vWtF);
+                        var nzMask = Avx.Compare(vWtD, vZeroD, FloatComparisonMode.OrderedNotEqualNonSignaling);
+
+                        var us = Sse.Add(Sse.Add(Sse.Multiply(vUr, sr), Sse.Multiply(vUg, sg)), Sse.Multiply(vUb, sb));
+                        var vs = Sse.Add(Sse.Add(Sse.Multiply(vVr, sr), Sse.Multiply(vVg, sg)), Sse.Multiply(vVb, sb));
+                        var ub = Sse.Add(Sse.Add(Sse.Multiply(vUr, br), Sse.Multiply(vUg, bg)), Sse.Multiply(vUb, bb));
+                        var vb = Sse.Add(Sse.Add(Sse.Multiply(vVr, br), Sse.Multiply(vVg, bg)), Sse.Multiply(vVb, bb));
+                        var oneMinusAc = Sse.Subtract(vOneF, Sse.LoadVector128(pAc + p));
+
+                        var termU = Avx.And(Avx.ConvertToVector256Double(Sse.Multiply(vWtF, Sse.Subtract(us, Sse.Multiply(oneMinusAc, ub)))), nzMask);
+                        var termV = Avx.And(Avx.ConvertToVector256Double(Sse.Multiply(vWtF, Sse.Subtract(vs, Sse.Multiply(oneMinusAc, vb)))), nzMask);
+                        Avx.Store(pSu + x, Avx.Add(Avx.LoadVector256(pSu + x), termU));
+                        Avx.Store(pSv + x, Avx.Add(Avx.LoadVector256(pSv + x), termV));
+                        Avx.Store(pSwSum + x, Avx.Add(Avx.LoadVector256(pSwSum + x), Avx.And(vWtD, nzMask)));
+                    }
+                }
+
+                for (; x < xEnd; x++)
+                {
+                    var cx = x + ox;
+                    var idx = (rowOff + cx) * 3;
+                    float sr = rgb[idx], sg = rgb[idx + 1], sb = rgb[idx + 2];
+                    var br = (float)(p0 + p1 * cx + p2 * cy);
+                    var bg = (float)(p3 + p4 * cx + p5 * cy);
+                    var bb = (float)(p6 + p7 * cx + p8 * cy);
+                    var p = rowBase + x;
+                    var ys = WatermarkMath.Luma(sr, sg, sb);
+                    var yb = WatermarkMath.Luma(br, bg, bb);
+                    var res = Math.Abs(ys - (pKs[p] * yb + pDs[p]));
+                    var wt = swi / (float)Math.Max(1, res / 4);
+                    if (wt == 0)
+                    {
+                        continue;
+                    }
+
+                    var us = WatermarkMath.ChromaU(sr, sg, sb);
+                    var vs = WatermarkMath.ChromaV(sr, sg, sb);
+                    var ub = WatermarkMath.ChromaU(br, bg, bb);
+                    var vb = WatermarkMath.ChromaV(br, bg, bb);
+                    var oneMinusAc = 1 - pAc[p];
+                    pSu[x] += wt * (us - oneMinusAc * ub);
+                    pSv[x] += wt * (vs - oneMinusAc * vb);
+                    pSwSum[x] += wt;
+                }
+            }
+        }
+
+        for (var x = 0; x < w; x++)
+        {
+            var s = swSum[x];
+            du[rowBase + x] = s > 0 ? (float)(su[x] / s) : 0;
+            dv[rowBase + x] = s > 0 ? (float)(sv[x] / s) : 0;
+        }
     }
 }

@@ -527,8 +527,7 @@ public sealed class WatermarkScanWorker(
 
                     taken++;
                     held += bytes.Length;
-                    if (ImageCodec.DetectFormat(bytes) is null or ImageFormat.Jxl
-                        || ImageCodec.TryShape(bytes) is not { Width: >= 300, Height: >= 64 } shape)
+                    if (Raster.TryNonJxlShape(bytes) is not { Width: >= 300, Height: >= 64 } shape)
                     {
                         bytes = null;
                         continue;
@@ -553,11 +552,11 @@ public sealed class WatermarkScanWorker(
             }
         }
 
-        // The fit only looks at pages of its seed's width, decoding only the columns the fit reads into native memory.
-        IEnumerable<WatermarkColumnPage> Again(WatermarkSeed seed)
+        // The fit only looks at pages of its seed group's width, decoding only the union of columns
+        // those seeds read into native memory so same-width seeds share one decode per sample page.
+        IEnumerable<WatermarkColumnPage> Again(int pageWidth, int colLeft, int colRight)
         {
-            var (colLeft, colRight) = WatermarkLearner.FitColumns(seed);
-            foreach (var (file, i, width, height) in sample.Where(s => s.Width == seed.PageWidth))
+            foreach (var (file, i, width, height) in sample.Where(s => s.Width == pageWidth))
             {
                 var bytes = Read(file, i, null);
                 if (bytes is null)
@@ -568,7 +567,7 @@ public sealed class WatermarkScanWorker(
                 (NativeRaster Columns, int X, int Width, int Height)? strip;
                 using (ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(width, height), ct).GetAwaiter().GetResult())
                 {
-                    strip = DecodeColumns(bytes, colLeft, colRight);
+                    strip = DecodeColumns(bytes, colLeft, colRight, skipFormatCheck: true);
                 }
 
                 bytes = null;
@@ -595,37 +594,77 @@ public sealed class WatermarkScanWorker(
         var learned = new List<WatermarkStamp>();
         var seeds = await Task.Run(() => WatermarkLearner.Discover(Sampled(), scratch), ct);
         scratch.Release();
-        foreach (var seed in seeds.Take(2))
+        var topSeeds = seeds.Take(2).ToList();
+        var seedGroups = new List<(List<WatermarkSeed> Seeds, int ColLeft, int ColRight)>();
+        foreach (var seed in topSeeds)
         {
-            var fit = await Task.Run(() => WatermarkLearner.Fit(Again(seed), seed), ct);
-            if (fit.Template is not { } t)
+            var (left, right) = WatermarkLearner.FitColumns(seed);
+            var merged = false;
+            for (var g = 0; g < seedGroups.Count; g++)
             {
+                var grp = seedGroups[g];
+                if (grp.Seeds[0].PageWidth != seed.PageWidth)
+                {
+                    continue;
+                }
+
+                // Only combine same-width seeds whose column strips overlap or nearly touch so a tall
+                // strip never widens its decoded column buffer to span opposite sides of the page.
+                var unionLeft = Math.Min(grp.ColLeft, left);
+                var unionRight = Math.Max(grp.ColRight, right);
+                var maxSingle = Math.Max(grp.ColRight - grp.ColLeft, right - left);
+                if (unionRight - unionLeft <= maxSingle + 64)
+                {
+                    grp.Seeds.Add(seed);
+                    seedGroups[g] = (grp.Seeds, unionLeft, unionRight);
+                    merged = true;
+                    break;
+                }
+            }
+
+            if (!merged)
+            {
+                seedGroups.Add(([seed], left, right));
+            }
+        }
+
+        foreach (var (group, colLeft, colRight) in seedGroups)
+        {
+            var pageWidth = group[0].PageWidth;
+            var fits = await Task.Run(() => WatermarkLearner.Fit(Again(pageWidth, colLeft, colRight), group), ct);
+            for (var idx = 0; idx < group.Count; idx++)
+            {
+                var seed = group[idx];
+                var fit = fits[idx];
+                if (fit.Template is not { } t)
+                {
+                    logger.LogInformation(
+                        "Watermark in series {SeriesId} at x {X} not learned: {Reason} (seen alone on {Pages} pages, found on {Found}, {Flat} over a flat background)",
+                        seriesId, seed.MarkX, fit.Reason, seed.Pages, fit.Found, fit.Flat);
+                    continue;
+                }
+
+                if (t.MaxOpacity > MaxOpacity)
+                {
+                    logger.LogInformation("Watermark in series {SeriesId} at x {X} is opaque; left in place", seriesId, seed.MarkX);
+                    continue;
+                }
+
+                var stamp = new WatermarkStamp
+                {
+                    SeriesId = seriesId,
+                    PageWidth = t.PageWidth,
+                    Template = t.Serialize(),
+                    Pages = seed.Pages,
+                    LearnedAtUtc = DateTime.UtcNow,
+                    Version = Version,
+                };
+                db.WatermarkStamps.Add(stamp);
+                learned.Add(stamp);
                 logger.LogInformation(
-                    "Watermark in series {SeriesId} at x {X} not learned: {Reason} (seen alone on {Pages} pages, found on {Found}, {Flat} over a flat background)",
-                    seriesId, seed.MarkX, fit.Reason, seed.Pages, fit.Found, fit.Flat);
-                continue;
+                    "Learned a watermark in series {SeriesId}: {Width}x{Height} at x {X} on pages {PageWidth} wide, seen alone on {Pages} pages",
+                    seriesId, t.Mark.Width, t.Mark.Height, t.Left + t.Mark.X, t.PageWidth, seed.Pages);
             }
-
-            if (t.MaxOpacity > MaxOpacity)
-            {
-                logger.LogInformation("Watermark in series {SeriesId} at x {X} is opaque; left in place", seriesId, seed.MarkX);
-                continue;
-            }
-
-            var stamp = new WatermarkStamp
-            {
-                SeriesId = seriesId,
-                PageWidth = t.PageWidth,
-                Template = t.Serialize(),
-                Pages = seed.Pages,
-                LearnedAtUtc = DateTime.UtcNow,
-                Version = Version,
-            };
-            db.WatermarkStamps.Add(stamp);
-            learned.Add(stamp);
-            logger.LogInformation(
-                "Learned a watermark in series {SeriesId}: {Width}x{Height} at x {X} on pages {PageWidth} wide, seen alone on {Pages} pages",
-                seriesId, t.Mark.Width, t.Mark.Height, t.Left + t.Mark.X, t.PageWidth, seed.Pages);
         }
 
         if (learned.Count > 0)
@@ -646,13 +685,15 @@ public sealed class WatermarkScanWorker(
             await QuietAsync(ct);
             // A read failure throws, so the file is not saved as searched; the series is tried again later.
             if (await ReadAsync(slice, i, ct) is not { } bytes
-                || ImageCodec.TryShape(bytes) is not { Bands: 1 or 3 } shape
+                || Raster.TryNonJxlShape(bytes) is not { Bands: 1 or 3, Width: >= 300, Height: >= 64 } shape
                 || !widths.Contains(shape.Width))
             {
                 continue;
             }
 
-            var found = await ImageWorkGate.RunAsync(() => Task.FromResult(Find(bytes, shape.Width, finders)), ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
+            var found = await ImageWorkGate.RunAsync(
+                () => Task.FromResult(FindCore(bytes, shape.Width, finders, skipFormatCheck: true)),
+                ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
             hits.AddRange(found.Select(h => (i, h)));
         }
 
@@ -664,12 +705,16 @@ public sealed class WatermarkScanWorker(
     /// tall strip costs its stamp column, not the whole page; the hits are the same as on the whole page.
     /// </summary>
     internal static List<WatermarkPages.Hit> Find(
-        byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders)
+        byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders) =>
+        FindCore(bytes, width, finders, skipFormatCheck: false);
+
+    private static List<WatermarkPages.Hit> FindCore(
+        byte[] bytes, int width, List<(int Id, WatermarkTemplate Template, WatermarkFinder Finder)> finders, bool skipFormatCheck)
     {
         var hits = new List<WatermarkPages.Hit>();
         var fitting = finders.Where(f => f.Template.PageWidth == width).ToList();
         if (fitting.Count == 0
-            || DecodeColumns(bytes, fitting.Min(f => f.Finder.ColumnsRead.Left), fitting.Max(f => f.Finder.ColumnsRead.Right)) is not { } page)
+            || DecodeColumns(bytes, fitting.Min(f => f.Finder.ColumnsRead.Left), fitting.Max(f => f.Finder.ColumnsRead.Right), skipFormatCheck) is not { } page)
         {
             return hits;
         }
@@ -690,11 +735,11 @@ public sealed class WatermarkScanWorker(
     }
 
     /// <summary>Columns of a page in native memory, with the whole page's size, or null when unreadable or too small.</summary>
-    private static (NativeRaster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right)
+    private static (NativeRaster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right, bool skipFormatCheck = false)
     {
         try
         {
-            if (ImageCodec.DetectFormat(bytes) is null or ImageFormat.Jxl)
+            if (!skipFormatCheck && !Raster.IsSupportedRasterFormat(bytes))
             {
                 return null;
             }

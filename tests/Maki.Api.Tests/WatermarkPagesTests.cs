@@ -651,4 +651,60 @@ public class WatermarkPagesTests : IDisposable
         Assert.False(WatermarkScanWorker.DecodeBands([1, 2, 3, 4], 400, 120, WatermarkLearner.BandHeight, WatermarkLearner.BandOverlap,
             (_, _, _, _, _) => { }, default));
     }
+
+    [Fact]
+    public async Task CleanToNativeAsync_returns_cleaned_upright_srgb_raster_without_webp_round_trip()
+    {
+        var (file, _) = Seed("0:S:300:40");
+        var pages = await PagesAsync(enabled: true);
+        var template = Template();
+        var clean = new Raster(Width, Height, new Rgba(90, 140, 200), 3);
+        var marked = clean.Clone();
+        for (var r = 0; r < template.Height; r++)
+        {
+            for (var c = 0; c < template.Width; c++)
+            {
+                if (!template.Support[r * template.Width + c])
+                {
+                    continue;
+                }
+
+                var i = ((40 + r) * Width + 300 + c) * 3;
+                marked.Pixels[i] = (byte)(0.6 * marked.Pixels[i] + 0.4 * 200);
+                marked.Pixels[i + 1] = (byte)(0.6 * marked.Pixels[i + 1] + 0.4 * 40);
+                marked.Pixels[i + 2] = (byte)(0.6 * marked.Pixels[i + 2] + 0.4 * 60);
+            }
+        }
+
+        var png = marked.EncodePng();
+        using var native = await pages.CleanToNativeAsync(file, FileSize, 0, png, default);
+        Assert.NotNull(native);
+        Assert.Equal((Width, Height, 3), (native!.Width, native.Height, native.Bands));
+        var centre = ((40 + 10) * Width + 300 + 30) * 3;
+        Assert.InRange(native.Span[centre], 80, 100);
+        Assert.InRange(native.Span[centre + 1], 130, 150);
+        Assert.InRange(native.Span[centre + 2], 190, 210);
+
+        // Unmarked page, disabled switch, and alpha page all return null.
+        Assert.Null(await pages.CleanToNativeAsync(file, FileSize, 1, png, default));
+        var rgba = new Raster(Width, Height, new Rgba(90, 140, 200, 128), 4).EncodePng();
+        Assert.Null(await pages.CleanToNativeAsync(file, FileSize, 0, rgba, default));
+        pages.SetEnabled(false);
+        Assert.Null(await pages.CleanToNativeAsync(file, FileSize, 0, png, default));
+
+        // An EXIF-rotated page (orientation 6 = 90 deg CW) is cleaned in stored coordinates then returned upright.
+        pages.SetEnabled(true);
+        using var raw = NetVips.Image.NewFromMemory(marked.Pixels, Width, Height, 3, NetVips.Enums.BandFormat.Uchar);
+        using var srgb = raw.Copy(interpretation: NetVips.Enums.Interpretation.Srgb);
+        using var tagged = srgb.Mutate(m => m.Set(NetVips.GValue.GIntType, "orientation", 6));
+        var rotatedJpeg = tagged.JpegsaveBuffer(q: 95);
+        using var upright = await pages.CleanToNativeAsync(file, FileSize, 0, rotatedJpeg, default);
+        Assert.NotNull(upright);
+        Assert.Equal((Height, Width, 3), (upright!.Width, upright.Height, upright.Bands));
+        // Stored (x=330, y=50) rotated 90 deg CW maps to upright (ux = Height - 1 - 50, uy = 330).
+        var uOff = (330 * upright.Width + (Height - 1 - 50)) * 3;
+        Assert.InRange(upright.Span[uOff], 80, 100);
+        Assert.InRange(upright.Span[uOff + 1], 130, 150);
+        Assert.InRange(upright.Span[uOff + 2], 190, 210);
+    }
 }

@@ -771,4 +771,161 @@ public class WatermarkTests
         Assert.Empty(hits);
         Assert.True(allocBytes < 512 * 1024, $"Finder allocated {allocBytes} managed bytes on an 8000-row strip");
     }
+
+    [Fact]
+    public void Multi_seed_fit_scans_column_pages_once_and_matches_single_seed_fit()
+    {
+        var train = RawPages(1, 42).ToList();
+        var seedA = WatermarkLearner.Discover(train)[0];
+        var leftTrain = Pages(31, 42, left: 0).Select(m => m.Page).ToList();
+        var seedB = WatermarkLearner.Discover(leftTrain)[0];
+        var (lA, rA) = WatermarkLearner.FitColumns(seedA);
+        var (lB, rB) = WatermarkLearner.FitColumns(seedB);
+        int unionL = Math.Min(lA, lB), unionR = Math.Max(rA, rB), cropW = unionR - unionL;
+
+        var expectedA = Fingerprint(WatermarkLearner.Fit(train, seedA));
+        var expectedB = WatermarkLearner.Fit(train, seedB);
+
+        var enumerated = 0;
+        IEnumerable<WatermarkColumnPage> ColumnPages()
+        {
+            foreach (var p in train)
+            {
+                enumerated++;
+                var bytes = (long)cropW * p.Height * 3;
+                var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal((nint)bytes);
+                var nr = NativeRaster.FromHGlobal(ptr, bytes, cropW, p.Height, 3);
+                var dst = nr.WritableSpan;
+                for (var y = 0; y < p.Height; y++)
+                {
+                    p.Rgb.AsSpan((y * p.Width + unionL) * 3, cropW * 3).CopyTo(dst.Slice(y * cropW * 3, cropW * 3));
+                }
+
+                yield return new WatermarkColumnPage(p.Width, p.Height, unionL, cropW, nr);
+            }
+        }
+
+        var results = WatermarkLearner.Fit(ColumnPages(), [seedA, seedB]);
+        Assert.Equal(train.Count, enumerated);
+        Assert.Equal(2, results.Count);
+        Assert.Equal(expectedA, Fingerprint(results[0]));
+        Assert.Equal(expectedB.Found, results[1].Found);
+        Assert.Equal(expectedB.Flat, results[1].Flat);
+        Assert.Null(results[1].Template);
+    }
+
+    [Fact]
+    public void Decoding_columns_native_matches_whole_decode_for_rgb_rgba_and_greyscale()
+    {
+        var rgb = Pages(61, 1)[0].Page.Rgb;
+        var raster3 = new Raster(PageWidth, PageHeight, 3);
+        rgb.CopyTo(raster3.Pixels, 0);
+        var raster4 = new Raster(PageWidth, PageHeight, 4);
+        for (var p = 0; p < PageWidth * PageHeight; p++)
+        {
+            raster4.Pixels[4 * p] = rgb[3 * p];
+            raster4.Pixels[4 * p + 1] = rgb[3 * p + 1];
+            raster4.Pixels[4 * p + 2] = rgb[3 * p + 2];
+            raster4.Pixels[4 * p + 3] = 255;
+        }
+
+        using var greyVips = NetVips.Image.NewFromMemory(rgb, PageWidth, PageHeight, 3, NetVips.Enums.BandFormat.Uchar)
+            .Copy(interpretation: NetVips.Enums.Interpretation.Srgb)
+            .Colourspace(NetVips.Enums.Interpretation.Bw);
+        var greyPng = greyVips.PngsaveBuffer();
+
+        foreach (var bytes in new[] { raster3.EncodeWebp(85), raster4.EncodePng(compression: 1), greyPng })
+        {
+            using var whole = Raster.DecodeNative(bytes);
+            foreach (var (left, right) in new[] { (0, 17), (541, 741), (PageWidth - 180, PageWidth) })
+            {
+                var (cols, x, width, height) = Raster.DecodeColumnsNative(bytes, left, right);
+                using (cols)
+                {
+                    Assert.NotNull(cols);
+                    Assert.Equal((PageWidth, PageHeight), (width, height));
+                    Assert.Equal(left, x);
+                    Assert.Equal(Columns(whole.Span.ToArray(), x, right), cols!.Span.ToArray());
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void BoxBlurRows_and_Gaussian_match_direct_reference()
+    {
+        const int w = 37, h = 29;
+        var rng = new Random(123);
+        var src = new float[w * h];
+        for (var i = 0; i < src.Length; i++)
+        {
+            src[i] = (float)(rng.NextDouble() * 255.0);
+        }
+
+        foreach (var k in new[] { 5, 7 })
+        {
+            var r = k / 2;
+            var dstFull = new float[w * h];
+            var scratch = new float[w * h];
+            WatermarkMath.BoxBlur(src, w, h, k, dstFull, scratch);
+
+            var dstSub = new float[w * h];
+            WatermarkMath.BoxBlurRows(src, w, h, k, dstSub, scratch, 4, 22);
+
+            for (var y = 0; y < h; y++)
+            {
+                for (var x = 0; x < w; x++)
+                {
+                    double expected = 0;
+                    for (var dy = -r; dy <= r; dy++)
+                    {
+                        var sy = WatermarkMath.Mirror(y + dy, h) * w;
+                        for (var dx = -r; dx <= r; dx++)
+                        {
+                            expected += src[sy + WatermarkMath.Mirror(x + dx, w)];
+                        }
+                    }
+
+                    expected /= k * k;
+                    Assert.True(Math.Abs(dstFull[y * w + x] - expected) < 1e-3, $"BoxBlur k={k} at ({x},{y})");
+                    if (y is >= 4 and <= 22)
+                    {
+                        Assert.True(Math.Abs(dstSub[y * w + x] - expected) < 1e-3, $"BoxBlurRows k={k} at ({x},{y})");
+                    }
+                }
+            }
+        }
+
+        if (System.Runtime.Intrinsics.X86.Avx2.IsSupported)
+        {
+            float[] xs = [0f, -0.001f, -0.5f, -1f, -5f, -20f, -87.3f, -120f];
+            var v = System.Runtime.Intrinsics.Vector256.Create(xs);
+            var actual = WatermarkMath.FastExpNeg(v);
+            for (var i = 0; i < 8; i++)
+            {
+                var expected = MathF.Exp(xs[i]);
+                var got = System.Runtime.Intrinsics.Vector256.GetElement(actual, i);
+                var tol = MathF.Max(1e-35f, expected * 2e-6f);
+                Assert.True(MathF.Abs(got - expected) <= tol, $"FastExpNeg({xs[i]}): got {got}, expected {expected}");
+            }
+        }
+
+        // Out-of-range row intervals must be no-ops without writing past dst.
+        var emptyDst = new float[w * h];
+        var emptyScratch = new float[w * h];
+        WatermarkMath.BoxBlurRows(src, w, h, 7, emptyDst, emptyScratch, h + 5, h + 10);
+        WatermarkMath.BoxBlurRows(src, w, h, 7, emptyDst, emptyScratch, -10, -1);
+        Assert.All(emptyDst, v => Assert.Equal(0f, v));
+
+        // Truncated RGB spans must be rejected before unsafe pointer reads in WatermarkFinder.Find.
+        var t = Learned.Value.Fit.Template!;
+        var finder = new WatermarkFinder(t);
+        var (fl, fr) = finder.ColumnsRead;
+        Assert.Throws<ArgumentException>(() => finder.Find(new byte[16], PageWidth, PageHeight, fl, fr - fl));
+
+        // HEIC (ftyp heic) must be rejected by TryNonJxlShape just as DetectFormat rejects it.
+        byte[] fakeHeic = [0, 0, 0, 24, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c', 0, 0, 0, 0, (byte)'m', (byte)'i', (byte)'f', (byte)'1', (byte)'h', (byte)'e', (byte)'i', (byte)'c'];
+        Assert.False(Raster.IsSupportedRasterFormat(fakeHeic));
+        Assert.Null(Raster.TryNonJxlShape(fakeHeic));
+    }
 }
