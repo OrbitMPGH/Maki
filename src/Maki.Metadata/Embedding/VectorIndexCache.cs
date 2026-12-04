@@ -515,7 +515,8 @@ public sealed class VectorIndexCache(
         {
             _scanning = false;
 
-            // Keep embeddings.db out of the OS page cache after load/build, matching dev baseline.
+            // The build reads every vector BLOB in the file end to end; none of those pages is
+            // wanted again until the next rebuild.
             PageCache.DropAfterScan(options.VectorDbPath);
         }
     }

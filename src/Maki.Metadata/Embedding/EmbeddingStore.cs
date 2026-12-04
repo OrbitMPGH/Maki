@@ -474,6 +474,23 @@ public class EmbeddingStore(EmbeddingOptions options)
 
         using var conn = OpenWritable();
         using var tx = conn.BeginTransaction();
+        var existing = new Dictionary<int, TagInfo>();
+        using (var readCmd = conn.CreateCommand())
+        {
+            readCmd.Transaction = tx;
+            readCmd.CommandText = "SELECT id, name, series_count, is_spoiler, category, name_path FROM tag_vocab";
+            using var reader = readCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                existing[reader.GetInt32(0)] = new TagInfo(
+                    reader.GetString(1),
+                    reader.GetInt64(2),
+                    reader.GetInt64(3) != 0,
+                    reader.GetString(4),
+                    reader.GetString(5));
+            }
+        }
+
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -486,8 +503,15 @@ public class EmbeddingStore(EmbeddingOptions options)
         var pSpoiler = cmd.Parameters.Add("$spoiler", SqliteType.Integer);
         var pCategory = cmd.Parameters.Add("$category", SqliteType.Text);
         var pPath = cmd.Parameters.Add("$path", SqliteType.Text);
+        var changed = false;
         foreach (var (id, info) in vocab)
         {
+            if (existing.TryGetValue(id, out var current) && current == info)
+            {
+                continue;
+            }
+
+            changed = true;
             pId.Value = id;
             pName.Value = info.Name;
             pCount.Value = info.SeriesCount;
@@ -497,7 +521,11 @@ public class EmbeddingStore(EmbeddingOptions options)
             cmd.ExecuteNonQuery();
         }
 
-        BumpContentVersion(conn, tx);
+        if (changed)
+        {
+            BumpContentVersion(conn, tx);
+        }
+
         tx.Commit();
     }
 

@@ -126,14 +126,37 @@ internal static class VectorIndexSnapshot
         }
     }
 
-    private static Dictionary<string, int[]> ReadIntArrayMap(BinaryReader reader)
+    private static Dictionary<string, int[]>? ReadIntArrayMap(BinaryReader reader)
     {
+        var payloadEnd = reader.BaseStream.Length - sizeof(ulong);
         var count = ReadCount(reader);
+        var remaining = payloadEnd - reader.BaseStream.Position;
+        if (count < 0 || remaining < 0 || count > remaining / (1 + sizeof(int)))
+        {
+            return null;
+        }
+
         var map = new Dictionary<string, int[]>(count, StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < count; i++)
         {
+            if (reader.BaseStream.Position >= payloadEnd)
+            {
+                return null;
+            }
+
             var name = reader.ReadString();
+            if (reader.BaseStream.Position + sizeof(int) > payloadEnd)
+            {
+                return null;
+            }
+
             var len = ReadCount(reader);
+            remaining = payloadEnd - reader.BaseStream.Position;
+            if (len < 0 || remaining < 0 || (long)len * sizeof(int) > remaining)
+            {
+                return null;
+            }
+
             var ids = new int[len];
             for (var j = 0; j < len; j++)
             {
@@ -222,7 +245,16 @@ internal static class VectorIndexSnapshot
         if (reader.BaseStream.Position < reader.BaseStream.Length - sizeof(ulong))
         {
             tagVocab = ReadIntArrayMap(reader);
+            if (tagVocab is null)
+            {
+                return null;
+            }
+
             tagSubtrees = ReadIntArrayMap(reader);
+            if (tagSubtrees is null)
+            {
+                return null;
+            }
         }
 
         if (ids.Length != rows || scales.Length != rows || years.Length != rows || ratings.Length != rows

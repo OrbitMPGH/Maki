@@ -668,5 +668,18 @@ public class TagMathTests
 
         Assert.Equal(expected, actual);
         Assert.Equal(expectedMatched, actualMatched);
+
+        // A zero-weight tag still present in Profile.IdfWeight must appear in matched identically.
+        var weightsWithZero = new Dictionary<int, double>(profile.IdfWeight) { [3] = 0.0 };
+        var zeroProfile = new TagMath.Profile(weightsWithZero, profile.Norm);
+        var preparedZero = lookup.Prepare(zeroProfile);
+        expectedMatched.Clear();
+        actualMatched.Clear();
+        var expectedZero = TagMath.Score(candBlob, zeroProfile, Idf, expectedMatched, candidateNormPower, Cat);
+        var actualZero = TagMath.Score(candBlob, preparedZero, lookup, actualMatched, candidateNormPower);
+
+        Assert.Equal(expectedZero, actualZero);
+        Assert.Equal(expectedMatched, actualMatched);
+        Assert.Contains(actualMatched, m => m.Id == 3 && m.Contribution == 0.0);
     }
 }

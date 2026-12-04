@@ -483,7 +483,7 @@ public class SemanticRecommender(
         public HashSet<long>? LoadedSeedTagIds { get; set; }
         public Dictionary<long, float[]>? TextSeedVectors { get; set; }
         public HashSet<long>? LoadedTextSeedVectorIds { get; set; }
-        public Dictionary<string, List<long>>? DuplicatesByNormalizedTitle { get; set; }
+        public Dictionary<string, List<(long Id, string NormalizedTitle)>>? DuplicatesByTitle { get; set; }
         public HashSet<string>? LoadedDuplicateTitles { get; set; }
         public Dictionary<long, byte[]>? AvoidTagBlobs { get; set; }
         public (bool UseFeel, List<SeedQuery> Queries, double[] Strengths, bool[] TextOnly)? AvoidQueryCache { get; set; }
@@ -551,7 +551,12 @@ public class SemanticRecommender(
         if (wantFeel && index.FeelCoversEveryRow)
         {
             var feelSeedVectors = ReadFeelVectors(index, seedIds);
-            if (feelSeedVectors.Count > 0)
+            // Only skip the SQLite text-vector read when every requested seed has a feel vector
+            // (so no unindexed text-only seed can dilute the weighted share) and FeelCoversSeeds
+            // itself accepts the weighted set.
+            var allSeedsHaveFeel = feelSeedVectors.Count > 0 && seedIds.All(feelSeedVectors.ContainsKey);
+            if (allSeedsHaveFeel
+                && FeelCoversSeeds(feelSeedVectors.Keys, feelSeedVectors.Keys, seedWeights, _tuning.FeelMinSeedShare))
             {
                 useFeel = true;
                 seedVectors = feelSeedVectors;
@@ -561,6 +566,11 @@ public class SemanticRecommender(
             {
                 textSeedVectors = GetSeedVectorsCached(shared, seedIds);
                 seedVectors = textSeedVectors;
+                if (FeelCoversSeeds(feelSeedVectors.Keys, textSeedVectors.Keys, seedWeights, _tuning.FeelMinSeedShare))
+                {
+                    useFeel = true;
+                    seedVectors = feelSeedVectors;
+                }
             }
         }
         else
@@ -617,16 +627,21 @@ public class SemanticRecommender(
         {
             SqliteKeeper.For(store.DbPath).Attach();
             var opened = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
-            opened.Open();
-            using (var attach = opened.CreateCommand())
+            try
             {
+                opened.Open();
+                using var attach = opened.CreateCommand();
                 attach.CommandText = "ATTACH DATABASE $dump AS dump";
                 attach.Parameters.AddWithValue("$dump", dumpOptions.DatabasePath);
                 attach.ExecuteNonQuery();
+                shared.BrowseTable = MangaBakaDumpService.BrowseSource(opened, "dump");
+                shared.Conn = opened;
             }
-
-            shared.Conn = opened;
-            shared.BrowseTable = MangaBakaDumpService.BrowseSource(opened, "dump");
+            catch
+            {
+                opened.Dispose();
+                throw;
+            }
         }
 
         var conn = shared.Conn;
@@ -1789,14 +1804,11 @@ public class SemanticRecommender(
         var tasteLayer = index.Taste;
         var tasteDim = tasteLayer?.Dimensions ?? 0;
 
-        short[]? wideQueries = null;
-        float[]? queryScales = null;
+        WidenedQueryMatrix? wideQueries = null;
         var queriesAllMatchDim = queryCount > 0 && primaryDim > 0;
-        short[]? wideAvoid = null;
-        float[]? avoidScalesBuf = null;
+        WidenedQueryMatrix? wideAvoid = null;
         var avoidAllMatchDim = avoidScanCount > 0 && primaryDim > 0 && (bridge is null || !bridge.TextForEveryRow);
-        short[]? wideTaste = null;
-        float[]? tasteScalesBuf = null;
+        WidenedQueryMatrix? wideTaste = null;
         var tasteAllMatchDim = tasteCount > 0 && tasteLayer is not null && tasteDim > 0;
 
         try
@@ -1821,13 +1833,7 @@ public class SemanticRecommender(
 
             if (queriesAllMatchDim)
             {
-                wideQueries = ArrayPool<short>.Shared.Rent(queryCount * primaryDim);
-                queryScales = new float[queryCount];
-                for (var q = 0; q < queryCount; q++)
-                {
-                    EmbeddingMath.WidenSbytesToShorts(queries[q].Packed, wideQueries.AsSpan(q * primaryDim, primaryDim));
-                    queryScales[q] = queries[q].Scale;
-                }
+                wideQueries = WidenedQueryMatrix.RentAndWiden(queries, queryCount, primaryDim);
             }
 
             if (avoidAllMatchDim)
@@ -1844,13 +1850,7 @@ public class SemanticRecommender(
 
             if (avoidAllMatchDim)
             {
-                wideAvoid = ArrayPool<short>.Shared.Rent(avoidScanCount * primaryDim);
-                avoidScalesBuf = new float[avoidScanCount];
-                for (var q = 0; q < avoidScanCount; q++)
-                {
-                    EmbeddingMath.WidenSbytesToShorts(avoidQueries[q].Packed, wideAvoid.AsSpan(q * primaryDim, primaryDim));
-                    avoidScalesBuf[q] = avoidQueries[q].Scale;
-                }
+                wideAvoid = WidenedQueryMatrix.RentAndWiden(avoidQueries, avoidScanCount, primaryDim);
             }
 
             if (tasteAllMatchDim)
@@ -1867,13 +1867,7 @@ public class SemanticRecommender(
 
                 if (tasteAllMatchDim)
                 {
-                    wideTaste = ArrayPool<short>.Shared.Rent(tasteActiveCount * tasteDim);
-                    tasteScalesBuf = new float[tasteActiveCount];
-                    for (var q = 0; q < tasteActiveCount; q++)
-                    {
-                        EmbeddingMath.WidenSbytesToShorts(tasteQueries[q].Packed, wideTaste.AsSpan(q * tasteDim, tasteDim));
-                        tasteScalesBuf[q] = tasteQueries[q].Scale;
-                    }
+                    wideTaste = WidenedQueryMatrix.RentAndWiden(tasteQueries, tasteActiveCount, tasteDim);
                 }
             }
 
@@ -1967,8 +1961,7 @@ public class SemanticRecommender(
 
                             if (hasFeel && queriesAllMatchDim)
                             {
-                                ScoreRowWidenedToChunks(
-                                    primaryWide, feelScale, wideQueries!, queryScales!, queryCount, primaryDim, chunkCosines, localRow);
+                                ScoreRowWidenedToChunks(primaryWide, feelScale, wideQueries!, chunkCosines, localRow);
                             }
                             else
                             {
@@ -1986,8 +1979,7 @@ public class SemanticRecommender(
                             {
                                 if (hasFeel && avoidAllMatchDim)
                                 {
-                                    ScoreRowWidenedToChunks(
-                                        primaryWide, feelScale, wideAvoid!, avoidScalesBuf!, avoidScanCount, primaryDim, chunkAvoid, localRow);
+                                    ScoreRowWidenedToChunks(primaryWide, feelScale, wideAvoid!, chunkAvoid, localRow);
                                 }
                                 else
                                 {
@@ -2016,8 +2008,7 @@ public class SemanticRecommender(
 
                             if (queriesAllMatchDim)
                             {
-                                ScoreRowWidenedToChunks(
-                                    primaryWide, rowScale, wideQueries!, queryScales!, queryCount, primaryDim, chunkCosines, localRow);
+                                ScoreRowWidenedToChunks(primaryWide, rowScale, wideQueries!, chunkCosines, localRow);
                             }
                             else
                             {
@@ -2032,8 +2023,7 @@ public class SemanticRecommender(
                             {
                                 if (avoidAllMatchDim)
                                 {
-                                    ScoreRowWidenedToChunks(
-                                        primaryWide, rowScale, wideAvoid!, avoidScalesBuf!, avoidScanCount, primaryDim, chunkAvoid, localRow);
+                                    ScoreRowWidenedToChunks(primaryWide, rowScale, wideAvoid!, chunkAvoid, localRow);
                                 }
                                 else
                                 {
@@ -2061,15 +2051,13 @@ public class SemanticRecommender(
                                     EmbeddingMath.WidenSbytesToShorts(tasteVec, tasteWide);
                                     if (useMixture)
                                     {
-                                        ScoreRowWidenedToSpan(
-                                            tasteWide, tasteScale, wideTaste!, tasteScalesBuf!, mixtureK, tasteDim, tasteScratch);
+                                        ScoreRowWidenedToSpan(tasteWide, tasteScale, wideTaste!, tasteScratch);
                                         tastePage[localRow] = TasteClusters.CombineRow(
                                             tasteScratch, mixtureLogShares!, tasteClusterTemp, mixtureInvTemp);
                                     }
                                     else
                                     {
-                                        var top = MaxDotWidened(
-                                            tasteWide, tasteScale, wideTaste!, tasteScalesBuf!, tasteCount, tasteDim);
+                                        var top = MaxDotWidened(tasteWide, tasteScale, wideTaste!);
                                         tastePage[localRow] = float.IsNegativeInfinity(top) ? float.NegativeInfinity : Math.Max(0f, top);
                                     }
                                 }
@@ -2239,20 +2227,9 @@ public class SemanticRecommender(
         }
         finally
         {
-            if (wideQueries is not null)
-            {
-                ArrayPool<short>.Shared.Return(wideQueries);
-            }
-
-            if (wideAvoid is not null)
-            {
-                ArrayPool<short>.Shared.Return(wideAvoid);
-            }
-
-            if (wideTaste is not null)
-            {
-                ArrayPool<short>.Shared.Return(wideTaste);
-            }
+            wideQueries?.Dispose();
+            wideAvoid?.Dispose();
+            wideTaste?.Dispose();
 
             for (var i = 0; i < rentedCosines; i++)
             {
@@ -2266,41 +2243,122 @@ public class SemanticRecommender(
         }
     }
 
+    private sealed class WidenedQueryMatrix : IDisposable
+    {
+        private const int MaxChunkShorts = 32768; // 64 KB, strictly under the 85 KB LOH threshold
+        public short[][] Chunks { get; }
+        public float[] Scales { get; }
+        public int Count { get; }
+        public int Dim { get; }
+        public int QueriesPerChunk { get; }
+
+        private WidenedQueryMatrix(short[][] chunks, float[] scales, int count, int dim, int queriesPerChunk)
+        {
+            Chunks = chunks;
+            Scales = scales;
+            Count = count;
+            Dim = dim;
+            QueriesPerChunk = queriesPerChunk;
+        }
+
+        public static WidenedQueryMatrix RentAndWiden(IReadOnlyList<SeedQuery> queries, int count, int dim)
+        {
+            var perChunk = Math.Max(1, MaxChunkShorts / dim);
+            if (perChunk >= 4)
+            {
+                perChunk &= ~3;
+            }
+
+            var chunkCount = (count + perChunk - 1) / perChunk;
+            var chunks = new short[chunkCount][];
+            var scales = new float[count];
+            var rented = 0;
+            try
+            {
+                for (var c = 0; c < chunkCount; c++)
+                {
+                    var start = c * perChunk;
+                    var len = Math.Min(perChunk, count - start);
+                    var buf = SohPools.Shorts.Rent(len * dim);
+                    chunks[rented++] = buf;
+                    for (var i = 0; i < len; i++)
+                    {
+                        var q = queries[start + i];
+                        EmbeddingMath.WidenSbytesToShorts(q.Packed, buf.AsSpan(i * dim, dim));
+                        scales[start + i] = q.Scale;
+                    }
+                }
+            }
+            catch
+            {
+                for (var i = 0; i < rented; i++)
+                {
+                    SohPools.Shorts.Return(chunks[i]);
+                }
+
+                throw;
+            }
+
+            return new WidenedQueryMatrix(chunks, scales, count, dim, perChunk);
+        }
+
+        public void Dispose()
+        {
+            for (var i = 0; i < Chunks.Length; i++)
+            {
+                if (Chunks[i] is { } buf)
+                {
+                    SohPools.Shorts.Return(buf);
+                    Chunks[i] = null!;
+                }
+            }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void ScoreRowWidenedToChunks(
         ReadOnlySpan<short> rowWide,
         float rowScale,
-        short[] wideQueries,
-        float[] queryScales,
-        int queryCount,
-        int dim,
+        WidenedQueryMatrix matrix,
         float[][] chunks,
         int localRow)
     {
-        var q = 0;
-        for (; q <= queryCount - 4; q += 4)
+        var dim = matrix.Dim;
+        var scales = matrix.Scales;
+        var perChunk = matrix.QueriesPerChunk;
+        var total = matrix.Count;
+        for (var c = 0; c < matrix.Chunks.Length; c++)
         {
-            var baseOffset = q * dim;
-            EmbeddingMath.IntegerDotShort4(
-                rowWide,
-                wideQueries.AsSpan(baseOffset, dim),
-                wideQueries.AsSpan(baseOffset + dim, dim),
-                wideQueries.AsSpan(baseOffset + (2 * dim), dim),
-                wideQueries.AsSpan(baseOffset + (3 * dim), dim),
-                out var d0,
-                out var d1,
-                out var d2,
-                out var d3);
-            chunks[q][localRow] = d0 * queryScales[q] * rowScale;
-            chunks[q + 1][localRow] = d1 * queryScales[q + 1] * rowScale;
-            chunks[q + 2][localRow] = d2 * queryScales[q + 2] * rowScale;
-            chunks[q + 3][localRow] = d3 * queryScales[q + 3] * rowScale;
-        }
+            var buf = matrix.Chunks[c];
+            var qStart = c * perChunk;
+            var chunkLen = Math.Min(perChunk, total - qStart);
+            var i = 0;
+            for (; i <= chunkLen - 4; i += 4)
+            {
+                var baseOffset = i * dim;
+                var q = qStart + i;
+                EmbeddingMath.IntegerDotShort4(
+                    rowWide,
+                    buf.AsSpan(baseOffset, dim),
+                    buf.AsSpan(baseOffset + dim, dim),
+                    buf.AsSpan(baseOffset + (2 * dim), dim),
+                    buf.AsSpan(baseOffset + (3 * dim), dim),
+                    out var d0,
+                    out var d1,
+                    out var d2,
+                    out var d3);
+                chunks[q][localRow] = d0 * scales[q] * rowScale;
+                chunks[q + 1][localRow] = d1 * scales[q + 1] * rowScale;
+                chunks[q + 2][localRow] = d2 * scales[q + 2] * rowScale;
+                chunks[q + 3][localRow] = d3 * scales[q + 3] * rowScale;
+            }
 
-        for (; q < queryCount; q++)
-        {
-            var dot = EmbeddingMath.IntegerDotShort(rowWide, wideQueries.AsSpan(q * dim, dim));
-            chunks[q][localRow] = dot * queryScales[q] * rowScale;
+            for (; i < chunkLen; i++)
+            {
+                var q = qStart + i;
+                var dot = EmbeddingMath.IntegerDotShort(rowWide, buf.AsSpan(i * dim, dim));
+                chunks[q][localRow] = dot * scales[q] * rowScale;
+            }
         }
     }
 
@@ -2308,36 +2366,45 @@ public class SemanticRecommender(
     private static void ScoreRowWidenedToSpan(
         ReadOnlySpan<short> rowWide,
         float rowScale,
-        short[] wideQueries,
-        float[] queryScales,
-        int queryCount,
-        int dim,
+        WidenedQueryMatrix matrix,
         Span<float> dest)
     {
-        var q = 0;
-        for (; q <= queryCount - 4; q += 4)
+        var dim = matrix.Dim;
+        var scales = matrix.Scales;
+        var perChunk = matrix.QueriesPerChunk;
+        var total = matrix.Count;
+        for (var c = 0; c < matrix.Chunks.Length; c++)
         {
-            var baseOffset = q * dim;
-            EmbeddingMath.IntegerDotShort4(
-                rowWide,
-                wideQueries.AsSpan(baseOffset, dim),
-                wideQueries.AsSpan(baseOffset + dim, dim),
-                wideQueries.AsSpan(baseOffset + (2 * dim), dim),
-                wideQueries.AsSpan(baseOffset + (3 * dim), dim),
-                out var d0,
-                out var d1,
-                out var d2,
-                out var d3);
-            dest[q] = d0 * queryScales[q] * rowScale;
-            dest[q + 1] = d1 * queryScales[q + 1] * rowScale;
-            dest[q + 2] = d2 * queryScales[q + 2] * rowScale;
-            dest[q + 3] = d3 * queryScales[q + 3] * rowScale;
-        }
+            var buf = matrix.Chunks[c];
+            var qStart = c * perChunk;
+            var chunkLen = Math.Min(perChunk, total - qStart);
+            var i = 0;
+            for (; i <= chunkLen - 4; i += 4)
+            {
+                var baseOffset = i * dim;
+                var q = qStart + i;
+                EmbeddingMath.IntegerDotShort4(
+                    rowWide,
+                    buf.AsSpan(baseOffset, dim),
+                    buf.AsSpan(baseOffset + dim, dim),
+                    buf.AsSpan(baseOffset + (2 * dim), dim),
+                    buf.AsSpan(baseOffset + (3 * dim), dim),
+                    out var d0,
+                    out var d1,
+                    out var d2,
+                    out var d3);
+                dest[q] = d0 * scales[q] * rowScale;
+                dest[q + 1] = d1 * scales[q + 1] * rowScale;
+                dest[q + 2] = d2 * scales[q + 2] * rowScale;
+                dest[q + 3] = d3 * scales[q + 3] * rowScale;
+            }
 
-        for (; q < queryCount; q++)
-        {
-            var dot = EmbeddingMath.IntegerDotShort(rowWide, wideQueries.AsSpan(q * dim, dim));
-            dest[q] = dot * queryScales[q] * rowScale;
+            for (; i < chunkLen; i++)
+            {
+                var q = qStart + i;
+                var dot = EmbeddingMath.IntegerDotShort(rowWide, buf.AsSpan(i * dim, dim));
+                dest[q] = dot * scales[q] * rowScale;
+            }
         }
     }
 
@@ -2345,42 +2412,51 @@ public class SemanticRecommender(
     private static float MaxDotWidened(
         ReadOnlySpan<short> rowWide,
         float rowScale,
-        short[] wideQueries,
-        float[] queryScales,
-        int queryCount,
-        int dim)
+        WidenedQueryMatrix matrix)
     {
         var top = float.NegativeInfinity;
-        var q = 0;
-        for (; q <= queryCount - 4; q += 4)
+        var dim = matrix.Dim;
+        var scales = matrix.Scales;
+        var perChunk = matrix.QueriesPerChunk;
+        var total = matrix.Count;
+        for (var c = 0; c < matrix.Chunks.Length; c++)
         {
-            var baseOffset = q * dim;
-            EmbeddingMath.IntegerDotShort4(
-                rowWide,
-                wideQueries.AsSpan(baseOffset, dim),
-                wideQueries.AsSpan(baseOffset + dim, dim),
-                wideQueries.AsSpan(baseOffset + (2 * dim), dim),
-                wideQueries.AsSpan(baseOffset + (3 * dim), dim),
-                out var d0,
-                out var d1,
-                out var d2,
-                out var d3);
-            var c0 = d0 * queryScales[q] * rowScale;
-            var c1 = d1 * queryScales[q + 1] * rowScale;
-            var c2 = d2 * queryScales[q + 2] * rowScale;
-            var c3 = d3 * queryScales[q + 3] * rowScale;
-            if (c0 > top) top = c0;
-            if (c1 > top) top = c1;
-            if (c2 > top) top = c2;
-            if (c3 > top) top = c3;
-        }
-
-        for (; q < queryCount; q++)
-        {
-            var c = EmbeddingMath.IntegerDotShort(rowWide, wideQueries.AsSpan(q * dim, dim)) * queryScales[q] * rowScale;
-            if (c > top)
+            var buf = matrix.Chunks[c];
+            var qStart = c * perChunk;
+            var chunkLen = Math.Min(perChunk, total - qStart);
+            var i = 0;
+            for (; i <= chunkLen - 4; i += 4)
             {
-                top = c;
+                var baseOffset = i * dim;
+                var q = qStart + i;
+                EmbeddingMath.IntegerDotShort4(
+                    rowWide,
+                    buf.AsSpan(baseOffset, dim),
+                    buf.AsSpan(baseOffset + dim, dim),
+                    buf.AsSpan(baseOffset + (2 * dim), dim),
+                    buf.AsSpan(baseOffset + (3 * dim), dim),
+                    out var d0,
+                    out var d1,
+                    out var d2,
+                    out var d3);
+                var c0 = d0 * scales[q] * rowScale;
+                var c1 = d1 * scales[q + 1] * rowScale;
+                var c2 = d2 * scales[q + 2] * rowScale;
+                var c3 = d3 * scales[q + 3] * rowScale;
+                if (c0 > top) top = c0;
+                if (c1 > top) top = c1;
+                if (c2 > top) top = c2;
+                if (c3 > top) top = c3;
+            }
+
+            for (; i < chunkLen; i++)
+            {
+                var q = qStart + i;
+                var val = EmbeddingMath.IntegerDotShort(rowWide, buf.AsSpan(i * dim, dim)) * scales[q] * rowScale;
+                if (val > top)
+                {
+                    top = val;
+                }
             }
         }
 
@@ -3907,10 +3983,6 @@ public class SemanticRecommender(
         var target = tuning.ShelfCalibration > 0 && seedIds.Count >= 2
             ? CalibrationTarget(index, seedIds, seedWeights, tuning.ShelfCalibrationJoint)
             : null;
-        // When diversity > 0, cap SelectDiverse to `limit` instead of running O((3*limit)^2)
-        // across the entire 3x window; unpicked pool rows still follow in relevance order for
-        // fame-cap replacements and deeper pages. At diversity == 0, SelectDiverse is O(N).
-        var diverseTake = capped && diversity <= 0 ? pool.Count : limit;
         var picked = target is { } shelf
             ? ShelfCalibration.Order(
                 relevance,
@@ -3921,19 +3993,8 @@ public class SemanticRecommender(
                 tuning.ShelfCalibration,
                 similarity,
                 diversity)
-            : EmbeddingMath.SelectDiverse(relevance, similarity, diverseTake, diversity);
+            : EmbeddingMath.SelectDiverse(relevance, similarity, capped ? pool.Count : limit, diversity);
         var winners = picked.Select(i => pool[i]).ToList();
-        if (capped && winners.Count < pool.Count)
-        {
-            var pickedIndices = picked.ToHashSet();
-            for (var i = 0; i < pool.Count; i++)
-            {
-                if (!pickedIndices.Contains(i))
-                {
-                    winners.Add(pool[i]);
-                }
-            }
-        }
         if (!capped)
         {
             if (targetDepth <= winners.Count)
@@ -4519,6 +4580,36 @@ public class SemanticRecommender(
         return titles;
     }
 
+    private sealed class AsciiNoCaseComparer : IEqualityComparer<string>
+    {
+        public static readonly AsciiNoCaseComparer Instance = new();
+
+        public bool Equals(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null || x.Length != y.Length) return false;
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (FoldAscii(x[i]) != FoldAscii(y[i])) return false;
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(string obj)
+        {
+            var hc = new HashCode();
+            for (var i = 0; i < obj.Length; i++)
+            {
+                hc.Add(FoldAscii(obj[i]));
+            }
+
+            return hc.ToHashCode();
+        }
+
+        private static char FoldAscii(char c) => (uint)(c - 'A') <= ('Z' - 'A') ? (char)(c | 0x20) : c;
+    }
+
     private static async Task<List<long>> GetDuplicateIdsCachedAsync(
         SqliteConnection conn,
         string browseTable,
@@ -4533,10 +4624,13 @@ public class SemanticRecommender(
             return duplicates;
         }
 
-        shared.DuplicatesByNormalizedTitle ??= new Dictionary<string, List<long>>(StringComparer.Ordinal);
-        shared.LoadedDuplicateTitles ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Cache by SQLite COLLATE NOCASE (ASCII case-insensitive) title so a whole-shelf lookup
+        // for "Foo-Bar" and "Foo Bar" never cross-contaminates a side lane that only seeded one.
+        shared.DuplicatesByTitle ??= new Dictionary<string, List<(long Id, string NormalizedTitle)>>(AsciiNoCaseComparer.Instance);
+        shared.LoadedDuplicateTitles ??= new HashSet<string>(AsciiNoCaseComparer.Instance);
 
         var wanted = new HashSet<string>(StringComparer.Ordinal);
+        var laneTitles = new HashSet<string>(AsciiNoCaseComparer.Instance);
         List<string>? missingTitles = null;
         foreach (var title in seedTitles.Values)
         {
@@ -4544,6 +4638,7 @@ public class SemanticRecommender(
             if (norm.Length > 0)
             {
                 wanted.Add(norm);
+                laneTitles.Add(title);
             }
 
             if (shared.LoadedDuplicateTitles.Add(title))
@@ -4583,23 +4678,23 @@ public class SemanticRecommender(
                         continue;
                     }
 
-                    if (!shared.DuplicatesByNormalizedTitle.TryGetValue(norm, out var list))
+                    if (!shared.DuplicatesByTitle.TryGetValue(title, out var list))
                     {
-                        shared.DuplicatesByNormalizedTitle[norm] = list = [];
+                        shared.DuplicatesByTitle[title] = list = [];
                     }
 
-                    list.Add(reader.GetInt64(0));
+                    list.Add((reader.GetInt64(0), norm));
                 }
             }
         }
 
-        foreach (var norm in wanted)
+        foreach (var title in laneTitles)
         {
-            if (shared.DuplicatesByNormalizedTitle.TryGetValue(norm, out var ids))
+            if (shared.DuplicatesByTitle.TryGetValue(title, out var entries))
             {
-                foreach (var id in ids)
+                foreach (var (id, norm) in entries)
                 {
-                    if (!already.Contains(id))
+                    if (!already.Contains(id) && wanted.Contains(norm))
                     {
                         duplicates.Add(id);
                     }

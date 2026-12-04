@@ -206,13 +206,22 @@ public class RecommendationServiceConcurrencyTests : IDisposable
         db3.Scope.SetUser(user.UserId, user.AllRootFolders);
 
         using var leaderCts = new CancellationTokenSource();
+        var waitersJoined = 0;
+        var bothJoined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.OnWaiterJoinedForTest = () =>
+        {
+            if (Interlocked.Increment(ref waitersJoined) == 2)
+            {
+                bothJoined.TrySetResult();
+            }
+        };
+
         var t1 = service.SnapshotAsync(db1, user, leaderCts.Token);
         await settings.Entered.Task.WaitAsync(Timeout);
         var t2 = service.SnapshotAsync(db2, user);
         var t3 = service.SnapshotAsync(db3, user);
 
-        // Give waiters a moment to attach to the single-flight task.
-        await Task.Delay(30);
+        await bothJoined.Task.WaitAsync(Timeout);
         Assert.Equal(1, settings.Reads);
 
         // Cancel the leader; waiters must recover on their own DbContexts rather than failing.

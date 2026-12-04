@@ -121,6 +121,9 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     private readonly object _inFlightLock = new();
     private readonly Dictionary<object, Task<SeedSnapshot>> _inFlight = [];
 
+    /// <summary>Test hook: invoked when a concurrent caller joins an already in-flight snapshot build.</summary>
+    internal Action? OnWaiterJoinedForTest { get; set; }
+
     /// <param name="db">
     /// The caller's context, already narrowed with <c>db.Scope.SetUser</c>. Passed in rather than
     /// resolved so the library is read once per request: both this and
@@ -184,6 +187,10 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
                     owned = new TaskCompletionSource<SeedSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
                     inFlight = owned.Task;
                     _inFlight[key] = inFlight;
+                }
+                else
+                {
+                    OnWaiterJoinedForTest?.Invoke();
                 }
             }
 

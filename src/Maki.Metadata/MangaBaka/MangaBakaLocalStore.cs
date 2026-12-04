@@ -2,6 +2,7 @@ using Maki.Core;
 using Maki.Core.Io;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -478,7 +479,7 @@ public class MangaBakaLocalStore(
 
     /// <summary>Typo candidates verified against a complete title, never just matching words.</summary>
     internal async Task<IReadOnlyDictionary<long, int>> GetNearTitleIdsAsync(
-        string query, CancellationToken ct = default, bool skipLongCleanQuery = false)
+        string query, CancellationToken ct = default)
     {
         var normalized = CatalogueText.Normalize(query);
         var matches = new Dictionary<long, int>();
@@ -488,8 +489,14 @@ public class MangaBakaLocalStore(
             return matches;
         }
 
-        // Never block a search on a cold catalogue build; GetIfReady kicks off background warming.
+        // Reload from an on-disk snapshot (tens of ms after idle unload), but never block a search
+        // on a multi-second from-scratch catalogue build; GetIfReady kicks off background warming.
         var indexes = catalogue.GetIfReady();
+        if (indexes is null && File.Exists(catalogue.SnapshotPath))
+        {
+            indexes = await catalogue.GetAsync(ct);
+        }
+
         if (indexes is null)
         {
             return matches;
@@ -497,11 +504,6 @@ public class MangaBakaLocalStore(
 
         var tokens = CatalogueText.Tokenize(query);
         if (tokens.Length > 32)
-        {
-            return matches;
-        }
-
-        if (skipLongCleanQuery && tokens.Length > fuzzy.MaxTokens && tokens.All(indexes.Terms.Contains))
         {
             return matches;
         }
@@ -2184,7 +2186,11 @@ public class MangaBakaLocalStore(
         }
 
         var fullIds = await ReadBrowseIdsAsync(conn, source, where, orderBy, feed, genre, filters, releasedSince, limit * 5, ct);
-        var cursor = Math.Min(ids.Count, fullIds.Count);
+        // Walk fullIds from the start so tied sort keys follow the exact same order as a single
+        // limit * 5 query, while reusing cards already hydrated during pass 1.
+        results.Clear();
+        seen.Clear();
+        var cursor = 0;
         while (results.Count < limit && cursor < fullIds.Count)
         {
             var chunkSize = Math.Max(32, ((limit - results.Count) * 2) + 16);
@@ -3043,10 +3049,53 @@ public class MangaBakaLocalStore(
     private SqliteConnection Open()
     {
         // Pooling=False keeps handles off the file so the nightly swap can replace it.
-        var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
-        conn.Open();
+        var conn = OpenStamped(options.DatabasePath);
         _lastOpened.Touch();
         Volatile.Write(ref _openedSinceDrop, 1);
+        return conn;
+    }
+
+    internal static SqliteConnection OpenStamped(string databasePath)
+    {
+        var before = TryStampFile(databasePath);
+        var conn = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
+        try
+        {
+            conn.Open();
+        }
+        catch
+        {
+            conn.Dispose();
+            throw;
+        }
+
+        if (before is not null && TryStampFile(databasePath) is { } after && before == after)
+        {
+            ConnectionStamps.AddOrUpdate(conn, before);
+        }
+
+        return conn;
+    }
+
+    internal static async Task<SqliteConnection> OpenStampedAsync(string databasePath, CancellationToken ct)
+    {
+        var before = TryStampFile(databasePath);
+        var conn = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
+        try
+        {
+            await conn.OpenAsync(ct);
+        }
+        catch
+        {
+            conn.Dispose();
+            throw;
+        }
+
+        if (before is not null && TryStampFile(databasePath) is { } after && before == after)
+        {
+            ConnectionStamps.AddOrUpdate(conn, before);
+        }
+
         return conn;
     }
 
@@ -3365,45 +3414,46 @@ public class MangaBakaLocalStore(
             : null;
     }
 
-    /// <summary>
-    /// SQL for the display title of <paramref name="alias"/>.series: the primary "en" entry from
-    /// its <c>titles</c> JSON when there is one, else the dump's raw <c>title</c> column. Mirrors
-    /// <see cref="ParsePrimaryTitles"/> so bulk rails (browse/search/recommendations), which can't
-    /// afford to parse JSON in .NET per row of a full-table scan, still show the same title a
-    /// single-series fetch would.
-    /// </summary>
+    private sealed record DumpFileStamp(string Path, long Ticks, long Length);
+
+    private static readonly ConditionalWeakTable<SqliteConnection, DumpFileStamp> ConnectionStamps = new();
+
+    private static readonly ConcurrentDictionary<string, (long Ticks, long Length, bool HasColumn)>
+        ThumbHashColumnCache = new(StringComparer.Ordinal);
+
+    private static DumpFileStamp? TryStampFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || string.Equals(path, ":memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var info = new FileInfo(path);
+        return info.Exists ? new DumpFileStamp(path, info.LastWriteTimeUtc.Ticks, info.Length) : null;
+    }
+
     /// <summary>
     /// <c>cover_raw_thumbhash</c> when this connection's <c>series</c> has it, else a NULL in its
     /// place, so a dump without the column loses the placeholders rather than every card.
     /// </summary>
-    private static readonly ConcurrentDictionary<string, (long Ticks, long Length, bool HasColumn)>
-        ThumbHashColumnCache = new(StringComparer.Ordinal);
-
     internal static string ThumbHashSql(SqliteConnection conn)
     {
-        var path = conn.DataSource;
-        if (!string.IsNullOrEmpty(path) && !string.Equals(path, ":memory:", StringComparison.OrdinalIgnoreCase))
+        if (ConnectionStamps.TryGetValue(conn, out var stamp))
         {
-            var info = new FileInfo(path);
-            if (info.Exists)
+            if (ThumbHashColumnCache.TryGetValue(stamp.Path, out var cached)
+                && cached.Ticks == stamp.Ticks && cached.Length == stamp.Length)
             {
-                var ticks = info.LastWriteTimeUtc.Ticks;
-                var length = info.Length;
-                if (ThumbHashColumnCache.TryGetValue(path, out var cached)
-                    && cached.Ticks == ticks && cached.Length == length)
-                {
-                    return cached.HasColumn ? "cover_raw_thumbhash" : "NULL AS cover_raw_thumbhash";
-                }
-
-                var hasColumn = ProbeThumbHashColumn(conn);
-                if (ThumbHashColumnCache.Count > 32)
-                {
-                    ThumbHashColumnCache.Clear();
-                }
-
-                ThumbHashColumnCache[path] = (ticks, length, hasColumn);
-                return hasColumn ? "cover_raw_thumbhash" : "NULL AS cover_raw_thumbhash";
+                return cached.HasColumn ? "cover_raw_thumbhash" : "NULL AS cover_raw_thumbhash";
             }
+
+            var hasColumn = ProbeThumbHashColumn(conn);
+            if (ThumbHashColumnCache.Count > 32)
+            {
+                ThumbHashColumnCache.Clear();
+            }
+
+            ThumbHashColumnCache[stamp.Path] = (stamp.Ticks, stamp.Length, hasColumn);
+            return hasColumn ? "cover_raw_thumbhash" : "NULL AS cover_raw_thumbhash";
         }
 
         return ProbeThumbHashColumn(conn) ? "cover_raw_thumbhash" : "NULL AS cover_raw_thumbhash";
@@ -3425,6 +3475,13 @@ public class MangaBakaLocalStore(
         return false;
     }
 
+    /// <summary>
+    /// SQL for the display title of <paramref name="alias"/>.series: the primary "en" entry from
+    /// its <c>titles</c> JSON when there is one, else the dump's raw <c>title</c> column. Mirrors
+    /// <see cref="ParsePrimaryTitles"/> so bulk rails (browse/search/recommendations), which can't
+    /// afford to parse JSON in .NET per row of a full-table scan, still show the same title a
+    /// single-series fetch would.
+    /// </summary>
     internal static string DisplayTitleSql(string alias) => $"""
         COALESCE(
             (SELECT json_extract(je.value, '$.title')

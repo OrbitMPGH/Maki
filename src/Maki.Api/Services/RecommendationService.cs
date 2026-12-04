@@ -5,7 +5,6 @@ using Maki.Core.Recommendations;
 using Maki.Data;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -157,17 +156,6 @@ public class RecommendationService(
         public CancellationTokenSource Abandoned { get; } = new();
     }
     private readonly RecommendationPoolCache _pools = new(CacheSlots, RailCacheSlots, CacheFor);
-
-    // Per-pool lazy cache of GetOwnedEditionIdsAsync checks so building a 1,000-pick compact pool
-    // never queries 1,000 series rows upfront; tied to the pool's lifetime via ConditionalWeakTable.
-    private readonly ConditionalWeakTable<CachedRecommendationPool, PoolEditionState> _poolEditions = new();
-
-    private sealed class PoolEditionState
-    {
-        public object Gate { get; } = new();
-        public HashSet<long> Checked { get; } = [];
-        public HashSet<long> OwnedEditions { get; } = [];
-    }
 
     public int ReleaseIdlePools(TimeSpan railIdleFor, TimeSpan interactiveIdleFor)
     {
@@ -325,9 +313,8 @@ public class RecommendationService(
 
             if (pool.CompactSimilar is { } compact)
             {
-                var owned = libraryIds.Concat(seeds).Concat(knownExcluded).ToHashSet();
                 var (visiblePrefix, skipCount, takeCount, nextCursor, hasMore, totalVisible) =
-                    await SliceCompactWithLazyEditionsAsync(pool, compact, owned, suppressed, page, cursor, ct);
+                    SliceStablePool(compact, static p => p.SeriesId, suppressed, page, cursor);
                 var slice = RecommendationReasons.BalanceSlice(visiblePrefix, skipCount, takeCount);
                 var hydrated = await store.HydratePicksAsync(slice, pool.Seeds!, ct);
                 if (attempt == 0 && !string.Equals(store.DumpStamp(), pool.DumpStamp, StringComparison.Ordinal))
@@ -501,134 +488,6 @@ public class RecommendationService(
         }
     }
 
-    private async Task<(List<RankedRecommendationPick> VisiblePrefix, int Skip, int Take, int NextCursor, bool HasMore, int TotalVisible)>
-        SliceCompactWithLazyEditionsAsync(
-            CachedRecommendationPool pool,
-            IReadOnlyList<RankedRecommendationPick> compact,
-            HashSet<long> owned,
-            HashSet<long> suppressed,
-            int page,
-            int? cursor,
-            CancellationToken ct)
-    {
-        var state = _poolEditions.GetOrCreateValue(pool);
-        var startIndex = cursor is int c ? Math.Clamp(c, 0, compact.Count) : (page == 0 ? 0 : -1);
-        var legacySkip = page * PageSize;
-
-        while (true)
-        {
-            List<long>? toCheck = null;
-            HashSet<long> knownEditions;
-            lock (state.Gate)
-            {
-                knownEditions = state.OwnedEditions.Count > 0 ? [.. state.OwnedEditions] : [];
-                var skip = 0;
-                var take = 0;
-                var lookahead = 0;
-                const int EditionLookahead = 8;
-
-                for (var i = 0; i < compact.Count; i++)
-                {
-                    var id = compact[i].SeriesId;
-                    if (suppressed.Contains(id) || state.OwnedEditions.Contains(id))
-                    {
-                        continue;
-                    }
-
-                    bool inNeededWindow;
-                    if (startIndex >= 0)
-                    {
-                        if (i < startIndex)
-                        {
-                            skip++;
-                            inNeededWindow = true;
-                        }
-                        else if (take < PageSize)
-                        {
-                            take++;
-                            inNeededWindow = true;
-                        }
-                        else if (lookahead < EditionLookahead)
-                        {
-                            lookahead++;
-                            inNeededWindow = true;
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        if (skip < legacySkip)
-                        {
-                            skip++;
-                            inNeededWindow = true;
-                        }
-                        else if (take < PageSize)
-                        {
-                            take++;
-                            inNeededWindow = true;
-                        }
-                        else if (lookahead < EditionLookahead)
-                        {
-                            lookahead++;
-                            inNeededWindow = true;
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-
-                    if (inNeededWindow && !state.Checked.Contains(id))
-                    {
-                        (toCheck ??= new List<long>(PageSize + EditionLookahead)).Add(id);
-                    }
-                }
-            }
-
-            if (toCheck is null || toCheck.Count == 0)
-            {
-                var excluded = knownEditions.Count == 0
-                    ? suppressed
-                    : MergeSets(suppressed, knownEditions);
-                return SliceStablePool(compact, static p => p.SeriesId, excluded, page, cursor);
-            }
-
-            var found = await store.GetOwnedEditionIdsAsync(owned, toCheck, ct);
-            lock (state.Gate)
-            {
-                foreach (var id in toCheck)
-                {
-                    state.Checked.Add(id);
-                }
-
-                foreach (var id in found)
-                {
-                    state.OwnedEditions.Add(id);
-                }
-
-                if (found.Count == 0)
-                {
-                    knownEditions = state.OwnedEditions.Count > 0 ? [.. state.OwnedEditions] : [];
-                    var excluded = knownEditions.Count == 0
-                        ? suppressed
-                        : MergeSets(suppressed, knownEditions);
-                    return SliceStablePool(compact, static p => p.SeriesId, excluded, page, cursor);
-                }
-            }
-        }
-
-        static HashSet<long> MergeSets(HashSet<long> a, HashSet<long> b)
-        {
-            var merged = new HashSet<long>(a.Count + b.Count);
-            merged.UnionWith(a);
-            merged.UnionWith(b);
-            return merged;
-        }
-    }
-
     private async Task<CachedRecommendationPool> BuildPoolAsync(
         string key, PoolBuild self, PoolOrigin origin, IReadOnlyList<long> seeds, IReadOnlyList<long> libraryIds,
         RecommendationFilters filters, RecommendationRequest request,
@@ -641,21 +500,9 @@ public class RecommendationService(
             var started = DateTime.UtcNow;
             var buildId = Interlocked.Increment(ref _nextBuildId);
             var exclude = new HashSet<long>(libraryIds.Concat(seeds));
-
-            // Run dump I/O before acquiring _scanGate so concurrent pool builds overlap their
-            // SQLite reads while the CPU-heavy vector scan stays serialized behind the gate.
-            var related = await store.GetRelatedAsync(seeds, exclude, filters.ContentRatings, self.Abandoned.Token);
-            foreach (var r in related)
-            {
-                exclude.Add(long.Parse(r.ProviderId));
-            }
-
-            // After the relations, which keep known titles: a sequel of something on the shelf is
-            // expected to be familiar.
-            exclude.UnionWith(known);
-
             var owned = libraryIds.Concat(seeds).Concat(known).ToHashSet();
 
+            IReadOnlyList<MangaBakaRecommendation> related = [];
             RankedRecommendationPool? compact = null;
             IReadOnlyList<MangaBakaRecommendation>? similar = null;
             var mode = "genre";
@@ -670,6 +517,16 @@ public class RecommendationService(
                     self.Abandoned.Token.ThrowIfCancellationRequested();
                     self.Scanning = true;
                 }
+
+                related = await store.GetRelatedAsync(seeds, exclude, filters.ContentRatings, CancellationToken.None);
+                foreach (var r in related)
+                {
+                    exclude.Add(long.Parse(r.ProviderId));
+                }
+
+                // After the relations, which keep known titles: a sequel of something on the shelf is
+                // expected to be familiar.
+                exclude.UnionWith(known);
 
                 // Prefer semantic ("feel") matches once the embedding index is built; fall back to
                 // the genre/tag/author scan while it's still populating (or empty).
@@ -711,20 +568,32 @@ public class RecommendationService(
                 }
             }
 
+            // Post-scan dump I/O (owned-edition filtering and franchise stamping) runs outside
+            // _scanGate so the next queued vector scan can proceed concurrently.
             if (compact is { Picks.Count: > 0 })
             {
-                logger.LogInformation(
-                    "Computed recommendations for {SeedCount} seed(s) in {Elapsed:F1}s: {Related} related, {Similar} similar (semantic)",
-                    seeds.Count, (DateTime.UtcNow - started).TotalSeconds, related.Count, compact.Picks.Count);
+                var editionsTask = store.GetOwnedEditionIdsAsync(
+                    owned, compact.Picks.Select(p => p.SeriesId).ToList(), CancellationToken.None);
+                var relatedFranchisesTask = related.Count > 0
+                    ? semantic.FranchisesAsync(
+                        related.Select(CatalogueId).Where(id => id > 0).ToList(), CancellationToken.None)
+                    : null;
 
-                if (related.Count > 0)
+                var compactEditions = await editionsTask;
+                var picks = compactEditions.Count > 0
+                    ? compact.Picks.Where(p => !compactEditions.Contains(p.SeriesId)).ToList()
+                    : compact.Picks;
+
+                if (relatedFranchisesTask is not null)
                 {
-                    var relatedFranchises = await semantic.FranchisesAsync(
-                        related.Select(CatalogueId).Where(id => id > 0).ToList(), CancellationToken.None);
-                    related = WithFranchises(related, relatedFranchises);
+                    related = WithFranchises(related, await relatedFranchisesTask);
                 }
 
-                var spreadPicks = Spread(compact.Picks);
+                logger.LogInformation(
+                    "Computed recommendations for {SeedCount} seed(s) in {Elapsed:F1}s: {Related} related, {Similar} similar (semantic)",
+                    seeds.Count, (DateTime.UtcNow - started).TotalSeconds, related.Count, picks.Count);
+
+                var spreadPicks = Spread(picks);
                 var compactPool = new CachedRecommendationPool(
                     related, spreadPicks, compact.Seeds, HydratedSimilar: null, DateTime.UtcNow, buildId, dumpStamp);
                 lock (_poolsGate)

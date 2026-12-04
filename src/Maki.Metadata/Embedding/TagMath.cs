@@ -824,6 +824,11 @@ public static class TagMath
             }
 
             double[]? flat = maxId >= 0 ? new double[maxId + 1] : null;
+            if (flat is not null)
+            {
+                Array.Fill(flat, double.NaN);
+            }
+
             Dictionary<int, double>? overflow = hasOverflow ? new Dictionary<int, double>() : null;
             foreach (var (id, weight) in profile.IdfWeight)
             {
@@ -890,7 +895,7 @@ public static class TagMath
             if ((uint)id < (uint)flatLen)
             {
                 seedV = flat![id];
-                if (seedV == 0)
+                if (double.IsNaN(seedV))
                 {
                     continue;
                 }

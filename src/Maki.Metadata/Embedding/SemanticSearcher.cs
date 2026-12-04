@@ -214,10 +214,12 @@ public class SemanticSearcher(
 
         var parsed = CatalogueQuery.Parse(query);
 
-        // Start independent cold loads concurrently: index snapshot reload, text embedder warmup,
-        // and (when no explicit credit restriction is needed) the FTS5 lexical pass.
+        // Start independent cold loads concurrently when the vector index is already loaded or has
+        // an on-disk snapshot ready to reload. When no index exists or a from-scratch build is in
+        // flight, avoid eagerly loading the ONNX embedder and running FTS before confirming availability.
+        var indexReadyOrSnapshotted = cache.IsLoaded || (cache.HasSnapshot && !cache.IsBuildingFromScratch);
         var indexTask = cache.GetAsync(ct);
-        Task<bool>? embedderTask = !parsed.HasCredits && parsed.FreeText.Length > 0
+        Task<bool>? embedderTask = indexReadyOrSnapshotted && !parsed.HasCredits && parsed.FreeText.Length > 0
             ? embedder.EnsureReadyAsync(ct)
             : null;
         Task<CatalogueIndexes?>? catalogueTask = parsed.HasCredits
@@ -225,7 +227,7 @@ public class SemanticSearcher(
             : null;
         Task<(IReadOnlyList<(long Id, int Rank)> Ranks, string? Corrected,
             IReadOnlySet<long> ExactTitles, IReadOnlyDictionary<long, int> NearTitles)>? lexicalTask =
-            !parsed.HasCredits && parsed.FreeText.Length > 0
+            indexReadyOrSnapshotted && !parsed.HasCredits && parsed.FreeText.Length > 0
                 ? GetLexicalRanksAsync(parsed.FreeText, filters, null, ct)
                 : null;
 
@@ -682,16 +684,17 @@ public class SemanticSearcher(
 
         var (tagVectors, seriesCounts) = GetTagCache(index);
         var matched = tagVectors.Count > 0
-            ? SelectQueryTags(wideQuery, queryScale, tagVectors)
+            ? SelectQueryTags(queryVector, tagVectors)
             : [];
 
-        (int Id, double CombinedWeight)[] tagEntries = [];
-        var tagNormSq = 0.0;
+        (int Id, double Wanted, double Idf)[] tagEntries = [];
+        var tagNorm = 0.0;
         if (matched.Count > 0)
         {
             var corpus = Math.Max(1, store.Count());
-            var entries = new List<(int Id, double CombinedWeight)>(matched.Count);
+            var entries = new List<(int Id, double Wanted, double Idf)>(matched.Count);
             var seenTagIds = new HashSet<int>(matched.Count);
+            var tagNormSq = 0.0;
             foreach (var (id, similarity) in matched)
             {
                 if (!seenTagIds.Add(id))
@@ -704,11 +707,12 @@ public class SemanticSearcher(
                     : 1.0;
                 var weight = similarity * idfVal;
                 tagNormSq += weight * weight;
-                entries.Add((id, weight * idfVal));
+                entries.Add((id, weight, idfVal));
             }
 
             if (tagNormSq > 0)
             {
+                tagNorm = Math.Sqrt(tagNormSq);
                 tagEntries = [.. entries];
             }
         }
@@ -753,7 +757,7 @@ public class SemanticSearcher(
 
                             if (tagChunk is not null)
                             {
-                                tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNormSq);
+                                tagChunk[localRow] = ScoreAgainstQueryTagsFast(index.TagsAt(row), tagEntries, tagNorm);
                             }
                         }
                         else
@@ -827,8 +831,8 @@ public class SemanticSearcher(
 
     private static double ScoreAgainstQueryTagsFast(
         ReadOnlySpan<byte> candidateBlob,
-        (int Id, double CombinedWeight)[] entries,
-        double normSq)
+        (int Id, double Wanted, double Idf)[] entries,
+        double profileNorm)
     {
         if (candidateBlob.Length == 0 || candidateBlob.Length % TagMath.EntrySize != 0)
         {
@@ -843,13 +847,13 @@ public class SemanticSearcher(
             {
                 if (entries[j].Id == id)
                 {
-                    dot += entries[j].CombinedWeight * TagMath.ClassWeight(candidateBlob[i + 4]);
+                    dot += entries[j].Wanted * TagMath.ClassWeight(candidateBlob[i + 4]) * entries[j].Idf;
                     break;
                 }
             }
         }
 
-        return dot <= 0 ? 0 : dot / normSq;
+        return dot <= 0 ? 0 : dot / (profileNorm * profileNorm);
     }
 
     private static void ObserveFault(Task? task)
@@ -876,7 +880,7 @@ public class SemanticSearcher(
     /// meaning at all doesn't admit its eight nearest neighbours off a flat distribution.
     /// </summary>
     private List<(int Id, double Similarity)> SelectQueryTags(
-        ReadOnlySpan<short> wideQuery, float queryScale, CompactTagVectors tagVectors)
+        float[] queryVector, CompactTagVectors tagVectors)
     {
         var count = tagVectors.Count;
         var sims = new List<(int Id, double Similarity)>(count);
@@ -884,7 +888,7 @@ public class SemanticSearcher(
         {
             sims.Add((
                 tagVectors.IdAt(i),
-                EmbeddingMath.QuantizedDotShortSbyte(wideQuery, queryScale, tagVectors.VectorAt(i), tagVectors.ScaleAt(i))));
+                EmbeddingMath.DotFloatSbyte(queryVector, tagVectors.VectorAt(i), tagVectors.ScaleAt(i))));
         }
 
         sims.Sort((a, b) => b.Similarity.CompareTo(a.Similarity));
@@ -998,10 +1002,7 @@ public class SemanticSearcher(
                 .ToList();
             // Compare the user's text, never a fuzzy correction, to all title variants.
             var exactTitles = await localStore.GetExactTitleIdsAsync(query, ct);
-            IReadOnlyDictionary<long, int> nearTitles = exactTitles.Count > 0
-                ? new Dictionary<long, int>()
-                : await localStore.GetNearTitleIdsAsync(
-                    query, ct, skipLongCleanQuery: ranks.Count == 0 && outcome.CorrectedQuery is null);
+            var nearTitles = await localStore.GetNearTitleIdsAsync(query, ct);
             return (ranks, outcome.CorrectedQuery, exactTitles, nearTitles);
         }
         catch (SqliteException ex)
@@ -1022,8 +1023,7 @@ public class SemanticSearcher(
             return [];
         }
 
-        using var conn = new SqliteConnection($"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
-        await conn.OpenAsync(ct);
+        using var conn = await MangaBakaLocalStore.OpenStampedAsync(dumpOptions.DatabasePath, ct);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT id, {MangaBakaLocalStore.DisplayTitleSql("series")}, cover_raw_url, year, status,

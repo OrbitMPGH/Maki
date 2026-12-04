@@ -434,5 +434,33 @@ public class EmbeddingMathTests
         Assert.Equal(expected[1], d1);
         Assert.Equal(expected[2], d2);
         Assert.Equal(expected[3], d3);
+
+        if (System.Runtime.Intrinsics.X86.Sse2.IsSupported)
+        {
+            for (var q = 0; q < 4; q++)
+            {
+                Assert.Equal(expected[q], EmbeddingMath.IntegerDotShortSse2(qWide[q], rowWide));
+            }
+
+            EmbeddingMath.IntegerDotShort4Sse2(
+                rowWide, qWide[0], qWide[1], qWide[2], qWide[3],
+                out var sd0, out var sd1, out var sd2, out var sd3);
+            Assert.Equal(expected[0], sd0);
+            Assert.Equal(expected[1], sd1);
+            Assert.Equal(expected[2], sd2);
+            Assert.Equal(expected[3], sd3);
+        }
+
+        if (System.Runtime.Intrinsics.X86.Sse41.IsSupported)
+        {
+            var sseWide = new short[dimensions];
+            EmbeddingMath.WidenSbytesToShortsSse41(row, sseWide);
+            Assert.Equal(rowWide, sseWide);
+            for (var q = 0; q < 4; q++)
+            {
+                Assert.Equal(expected[q], EmbeddingMath.IntegerDotSse41(queries[q], row));
+                Assert.Equal(expected[q], EmbeddingMath.IntegerDotShortSbyteSse41(qWide[q], row));
+            }
+        }
     }
 }
