@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from 'react'
+import { useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react'
 import { ActionIcon, Button, Drawer, Group, Popover, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
@@ -12,7 +12,7 @@ import {
   IconRoute,
 } from '../../lib/icons'
 import type { RecommendationItem } from '../../api/hooks'
-import { useIsShortlisted, useRemoveManyFromShortlist, useSaveManyToShortlist } from '../../api/shortlist'
+import { useRemoveManyFromShortlist, useSaveManyToShortlist } from '../../api/shortlist'
 import { useShortlistToggle } from './shortlistActions'
 import { notifications } from '../../lib/toast'
 import { seenCount, stopSource, stripStops, type Trail, type TrailStop } from './hopTrail'
@@ -30,43 +30,6 @@ export interface TrailActions {
   startOver: () => void
   /** Leaves the modal for the reader's own series the trail started from. */
   closeToOrigin: () => void
-}
-
-/** One cover in the band's strip: the current stop ringed, later stops dimmed, a dot when shortlisted. */
-function StripCover({
-  stop,
-  index,
-  current,
-  ahead,
-  onClick,
-}: {
-  stop: TrailStop
-  index: number
-  current: boolean
-  ahead: boolean
-  onClick: () => void
-}) {
-  const { t } = useLingui()
-  const saved = useIsShortlisted(stop.item.providerId)
-  const cover = coverOf(stop.item)
-  const title = stop.item.title
-  const stopNumber = index + 1
-  return (
-    <Tooltip label={stop.origin ? t`Back to ${title} in your library` : title} withArrow zIndex={1002}>
-      <UnstyledButton
-        className="trail-stop"
-        data-current={current || undefined}
-        data-ahead={ahead || undefined}
-        data-origin={stop.origin || undefined}
-        data-saved={saved || undefined}
-        aria-current={current ? 'step' : undefined}
-        aria-label={t`Stop ${stopNumber}: ${title}`}
-        onClick={onClick}
-      >
-        {cover ? <img src={cover} alt="" /> : <span className="trail-stop-blank" />}
-      </UnstyledButton>
-    </Tooltip>
-  )
 }
 
 /** A stop in the trail panel: the cover goes there, the bookmark saves it. */
@@ -116,8 +79,8 @@ function PanelStop({
   )
 }
 
-/** Everything seen this session: the trail, the branches left behind, and the two actions on it. */
-function TrailPanelBody({
+/** Shortlist trail and Start over. */
+function TrailButtons({
   trail,
   actions,
   seriesIdFor,
@@ -192,34 +155,52 @@ function TrailPanelBody({
   }
 
   return (
+    <Group gap={6} wrap="nowrap">
+      <Button
+        size="xs"
+        variant="default"
+        leftSection={<IconBookmark size={14} />}
+        disabled={count === 0}
+        loading={saveMany.isPending}
+        onClick={shortlistAll}
+      >
+        {t`Shortlist trail (${count})`}
+      </Button>
+      <Button
+        size="xs"
+        variant="subtle"
+        leftSection={<IconRestore size={14} />}
+        onClick={() => {
+          actions.startOver()
+          onDone()
+        }}
+      >
+        {t`Start over`}
+      </Button>
+    </Group>
+  )
+}
+
+/** Everything seen this session: the trail, the branches left behind, and the two actions on it. */
+function TrailPanelBody({
+  trail,
+  actions,
+  seriesIdFor,
+  onDone,
+}: {
+  trail: Trail
+  actions: TrailActions
+  seriesIdFor: (item: RecommendationItem) => number | null
+  onDone: () => void
+}) {
+  const { t } = useLingui()
+  return (
     <div className="trail-panel">
       <div className="trail-panel-head">
         <Text fw={700} c="var(--ink-hi)" className="trail-panel-heading">
           {t`This trail`}
         </Text>
-        <Group gap={6} wrap="nowrap">
-          <Button
-            size="xs"
-            variant="default"
-            leftSection={<IconBookmark size={14} />}
-            disabled={count === 0}
-            loading={saveMany.isPending}
-            onClick={shortlistAll}
-          >
-            {t`Shortlist trail (${count})`}
-          </Button>
-          <Button
-            size="xs"
-            variant="subtle"
-            leftSection={<IconRestore size={14} />}
-            onClick={() => {
-              actions.startOver()
-              onDone()
-            }}
-          >
-            {t`Start over`}
-          </Button>
-        </Group>
+        <TrailButtons trail={trail} actions={actions} seriesIdFor={seriesIdFor} onDone={onDone} />
       </div>
       <div className="trail-panel-grid">
         {trail.stops.map((stop, i) => (
@@ -260,8 +241,9 @@ function TrailPanelBody({
 }
 
 /**
- * The trail panel: a popover under whichever control opened it, a bottom sheet on a phone. One per
- * trigger, sharing the open state, so the band and the collapsed bar each anchor their own.
+ * The trail panel as a popover under the collapsed bar's stop count, or a bottom sheet on a phone
+ * (which the band's pill opens too). On a wider screen the band's own control grows into the panel
+ * instead (`TrailGrow`).
  */
 function TrailPanel({
   opened,
@@ -269,7 +251,6 @@ function TrailPanel({
   trail,
   actions,
   seriesIdFor,
-  shift = 0,
   children,
 }: {
   opened: boolean
@@ -277,8 +258,6 @@ function TrailPanel({
   trail: Trail
   actions: TrailActions
   seriesIdFor: (item: RecommendationItem) => number | null
-  /** How far right of the control's right edge the panel's right edge goes. */
-  shift?: number
   /** The control that opens it: focus returns there when the panel closes. */
   children: ReactElement
 }) {
@@ -310,7 +289,7 @@ function TrailPanel({
       opened={opened}
       onChange={onChange}
       position="bottom-end"
-      offset={{ mainAxis: 8, crossAxis: shift }}
+      offset={8}
       width={440}
       zIndex={1002}
       shadow="lg"
@@ -327,10 +306,205 @@ function TrailPanel({
   )
 }
 
+/** A stop in the band's trail: a strip cover that grows into a panel cover with its title. */
+function GrowStop({
+  stop,
+  index,
+  current,
+  ahead,
+  tucked,
+  open,
+  onOpen,
+}: {
+  stop: TrailStop
+  index: number
+  current: boolean
+  ahead: boolean
+  /** Left out of the closed strip (behind "+N"), so it only grows in when the trail opens. */
+  tucked: boolean
+  open: boolean
+  onOpen: () => void
+}) {
+  const { t } = useLingui()
+  const { saved, usable, toggle } = useShortlistToggle(stop.item.providerId, stop.item.title, stopSource(stop))
+  const cover = coverOf(stop.item)
+  const title = stop.item.title
+  const stopNumber = index + 1
+  const Glyph = stop.lens ? LENS_GLYPH[stop.lens] : null
+  return (
+    <div
+      className="trail-grow-stop"
+      data-current={current || undefined}
+      data-ahead={ahead || undefined}
+      data-origin={stop.origin || undefined}
+      data-saved={saved || undefined}
+      data-tucked={tucked || undefined}
+    >
+      <Tooltip
+        label={stop.origin ? t`Back to ${title} in your library` : title}
+        withArrow
+        zIndex={1002}
+        disabled={open}
+      >
+        <UnstyledButton
+          className="trail-grow-cover"
+          onClick={onOpen}
+          tabIndex={tucked && !open ? -1 : undefined}
+          aria-current={current ? 'step' : undefined}
+          aria-label={t`Stop ${stopNumber}: ${title}`}
+        >
+          {cover ? <img src={cover} alt="" /> : <span className="trail-stop-blank" />}
+          <span className="trail-grow-number tnum" aria-hidden>
+            {stopNumber}
+          </span>
+        </UnstyledButton>
+      </Tooltip>
+      {open && !stop.origin && usable && (
+        <ActionIcon
+          className="trail-grow-save"
+          size="sm"
+          variant="filled"
+          aria-pressed={saved}
+          aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`}
+          onClick={toggle}
+        >
+          {saved ? <IconBookmarkFilled size={14} /> : <IconBookmark size={14} />}
+        </ActionIcon>
+      )}
+      <span className="trail-grow-title" title={title} aria-hidden={!open}>
+        {Glyph && <Glyph size={12} aria-hidden />}
+        {title}
+      </span>
+    </div>
+  )
+}
+
 /**
- * The trail in the band's top padding, which the floating close button already reserves: back, a
- * cover per stop, and the count that opens the panel. On a phone the strip gives way to one pill,
- * Back and the count.
+ * The band's trail: a cover per stop and the stop count as one control. Opening it grows the control
+ * into the trail panel where it stands: the covers grow to panel size, their titles, numbers and
+ * bookmarks come in, stops the strip left out behind "+N" grow in with them, and the trail's
+ * actions open below. A click outside or Escape folds it back.
+ */
+function TrailGrow({
+  trail,
+  actions,
+  seriesIdFor,
+  open,
+  onOpenChange,
+}: {
+  trail: Trail
+  actions: TrailActions
+  seriesIdFor: (item: RecommendationItem) => number | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const { t } = useLingui()
+  const root = useRef<HTMLDivElement>(null)
+  const countRef = useRef<HTMLButtonElement>(null)
+  const panelId = useId()
+  const count = seenCount(trail)
+  const shown = new Set(stripStops(trail).flatMap((slot) => ('hidden' in slot ? [] : [slot.stop])))
+
+  useEffect(() => {
+    if (!open) return
+    const down = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) onOpenChange(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Escape folds the trail, not the modal under it.
+      e.stopPropagation()
+      onOpenChange(false)
+      countRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('keydown', key, true)
+    return () => {
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('keydown', key, true)
+    }
+  }, [open, onOpenChange])
+
+  const close = () => onOpenChange(false)
+  const items: ReactNode[] = []
+  trail.stops.forEach((stop, i) => {
+    const tucked = !shown.has(i)
+    if (tucked && (i === 0 || shown.has(i - 1))) {
+      let hidden = 0
+      while (i + hidden < trail.stops.length && !shown.has(i + hidden)) hidden++
+      items.push(
+        <span key={`more-${i}`} className="trail-grow-more tnum" aria-hidden>
+          {`+${hidden}`}
+        </span>,
+      )
+    }
+    items.push(
+      <GrowStop
+        key={stop.item.providerId}
+        stop={stop}
+        index={i}
+        current={i === trail.at}
+        ahead={i > trail.at}
+        tucked={tucked}
+        open={open}
+        onOpen={() => {
+          close()
+          if (stop.origin) actions.closeToOrigin()
+          else actions.goTo(i)
+        }}
+      />,
+    )
+  })
+
+  return (
+    <div ref={root} className="trail-grow" data-open={open || undefined}>
+      <div className="trail-grow-main">
+        <div className="trail-grow-covers">{items}</div>
+        <UnstyledButton
+          ref={countRef}
+          className="trail-grow-count"
+          onClick={() => onOpenChange(!open)}
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
+        >
+          <IconRoute size={15} />
+          <span className="tnum">{plural(count, { one: '# seen', other: '# seen' })}</span>
+          <IconChevronDown size={14} className="trail-grow-chevron" />
+        </UnstyledButton>
+      </div>
+      <div id={panelId} className="trail-grow-extra" inert={!open} role="group" aria-label={t`This trail`}>
+        <div className="trail-grow-extra-inner">
+          <TrailButtons trail={trail} actions={actions} seriesIdFor={seriesIdFor} onDone={close} />
+          {trail.seen.length > 0 && (
+            <>
+              <Text size="sm" fw={600} c="var(--ink-3)" className="trail-panel-sub">
+                {t`Also seen`}
+              </Text>
+              <div className="trail-grow-seen">
+                {trail.seen.map((stop) => (
+                  <PanelStop
+                    key={stop.item.providerId}
+                    stop={stop}
+                    onOpen={() => {
+                      close()
+                      actions.hopTo(stop)
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The trail in the band's top padding, which the floating close button already reserves: back, then
+ * the covers and stop count that grow into the trail panel. On a phone it is one pill, Back and the
+ * count, and the panel is a bottom sheet.
  */
 export function TrailBar({
   trail,
@@ -348,26 +522,11 @@ export function TrailBar({
   seriesIdFor: (item: RecommendationItem) => number | null
 }) {
   const { t } = useLingui()
+  const phone = useMediaQuery(PHONE, false, { getInitialValueInEffect: false })
   const previous = trail.stops[trail.at - 1]
   const previousTitle = previous?.item.title ?? ''
   const backLabel = previous ? t`Back to ${previousTitle}` : t`Back`
   const count = seenCount(trail)
-  const strip = stripStops(trail)
-  const countRef = useRef<HTMLButtonElement>(null)
-  // The panel drops from the band's top right, over the add card, so the title stays in view. It
-  // hangs from the count, shifted right by the distance from the count to the band's inner edge.
-  const [shift, setShift] = useState(0)
-  const openPanel = (opened: boolean) => {
-    const count = countRef.current
-    const bar = count?.closest('.trail-bar')
-    const band = count?.closest('.series-hero')
-    if (opened && count && bar && band) {
-      const bandBox = band.getBoundingClientRect()
-      const inset = bar.getBoundingClientRect().left - bandBox.left
-      setShift(Math.max(0, bandBox.right - inset - count.getBoundingClientRect().right))
-    }
-    onPanel(opened)
-  }
   return (
     <nav className="trail-bar" aria-label={t`Trail`}>
       <div className="trail-pill">
@@ -377,54 +536,29 @@ export function TrailBar({
             <span className="trail-back-label">{t`Back`}</span>
           </UnstyledButton>
         </Tooltip>
-        <div className="trail-strip">
-          {strip.map((slot, i) =>
-            'hidden' in slot ? (
-              <UnstyledButton
-                key={`more-${i}`}
-                className="trail-more tnum"
-                onClick={() => openPanel(true)}
-                aria-haspopup="dialog"
-                aria-expanded={panelOpen}
-                aria-label={plural(slot.hidden, {
-                  one: '# more stop, show the trail',
-                  other: '# more stops, show the trail',
-                })}
-              >
-                {`+${slot.hidden}`}
-              </UnstyledButton>
-            ) : (
-              <StripCover
-                key={trail.stops[slot.stop].item.providerId}
-                stop={trail.stops[slot.stop]}
-                index={slot.stop}
-                current={slot.stop === trail.at}
-                ahead={slot.stop > trail.at}
-                onClick={() => (trail.stops[slot.stop].origin ? actions.closeToOrigin() : actions.goTo(slot.stop))}
-              />
-            ),
-          )}
-        </div>
-        <TrailPanel
-          opened={panelOpen}
-          onChange={openPanel}
-          trail={trail}
-          actions={actions}
-          seriesIdFor={seriesIdFor}
-          shift={shift}
-        >
-          <UnstyledButton
-            ref={countRef}
-            className="trail-count"
-            onClick={() => openPanel(!panelOpen)}
-            aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
-          >
-            <IconRoute size={15} />
-            <span className="trail-count-full tnum">{plural(count, { one: '# seen', other: '# seen' })}</span>
-            <span className="trail-count-short tnum">{count}</span>
-            <IconChevronDown size={14} className="trail-count-chevron" />
-          </UnstyledButton>
-        </TrailPanel>
+        {phone ? (
+          <TrailPanel opened={panelOpen} onChange={onPanel} trail={trail} actions={actions} seriesIdFor={seriesIdFor}>
+            <UnstyledButton
+              className="trail-count"
+              onClick={() => onPanel(!panelOpen)}
+              aria-haspopup="dialog"
+              aria-expanded={panelOpen}
+              aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
+            >
+              <IconRoute size={15} />
+              <span className="tnum">{count}</span>
+              <IconChevronDown size={14} />
+            </UnstyledButton>
+          </TrailPanel>
+        ) : (
+          <TrailGrow
+            trail={trail}
+            actions={actions}
+            seriesIdFor={seriesIdFor}
+            open={panelOpen}
+            onOpenChange={onPanel}
+          />
+        )}
       </div>
     </nav>
   )

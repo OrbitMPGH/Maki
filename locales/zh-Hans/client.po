@@ -460,11 +460,6 @@ msgstr "{0, plural, other {阅读 # 分钟}}"
 msgid "{0, plural, one {# more chapter is in the same volume file and loses it too.} other {# more chapters are in the same volume files and lose them too.}}"
 msgstr "{0, plural, other {同一卷文件中另有 # 个章节也会一并失去它。}}"
 
-#. placeholder {0}: slot.hidden
-#: src/components/discover/RabbitHoleTrail.tsx
-msgid "{0, plural, one {# more stop, show the trail} other {# more stops, show the trail}}"
-msgstr ""
-
 #. placeholder {0}: moved.targetPages
 #. placeholder {0}: panel.pageCount
 #: src/components/SourceCompareModal.tsx
