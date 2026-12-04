@@ -186,4 +186,54 @@ public class TileBufferPoolTests : IDisposable
         rented.Dispose();
         Assert.Equal(0, pool.Count);
     }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 5)]
+    [InlineData(7, 3)]
+    [InlineData(8, 4)]
+    [InlineData(9, 7)]
+    [InlineData(17, 13)]
+    [InlineData(96, 96)]
+    public void Simd_read_into_matches_scalar_to_byte_on_all_edge_floats(int width, int height)
+    {
+        var plane = width * height;
+        using var buffers = new PinnedTileBuffers(crop: 0, halfInput: false, halfOutput: false,
+            contextWidth: width, contextHeight: height, modelScale: 1, outputScale: 1);
+        float[] edgeValues =
+        [
+            float.NaN, float.NegativeInfinity, float.PositiveInfinity,
+            -10f, -0.0001f, -0f, 0f, 1e-7f, 0.5f / 255f - 1e-6f, 0.5f / 255f, 0.5f / 255f + 1e-6f,
+            1f / 255f, 127.5f / 255f, 0.5f, 254.5f / 255f, 0.99999994f, 1f, 1.0001f, 500f
+        ];
+
+        var floats = buffers.FloatOutput!;
+        var rng = new Random(width * 31 + height);
+        for (var i = 0; i < plane * 3; i++)
+        {
+            floats[i] = i < edgeValues.Length ? edgeValues[i] : (float)(rng.NextDouble() * 1.2 - 0.1);
+        }
+
+        var actual = new byte[plane * 3];
+        buffers.ReadInto(actual);
+
+        for (var s = 0; s < plane; s++)
+        {
+            Assert.Equal(TilePixels.ToByte(floats[s]), actual[s * 3]);
+            Assert.Equal(TilePixels.ToByte(floats[plane + s]), actual[s * 3 + 1]);
+            Assert.Equal(TilePixels.ToByte(floats[2 * plane + s]), actual[s * 3 + 2]);
+        }
+    }
+
+    [Fact]
+    public void Simd_read_into_rejects_short_span_without_overwriting_backing_buffer()
+    {
+        using var buffers = new PinnedTileBuffers(crop: 0, halfInput: false, halfOutput: false,
+            contextWidth: 16, contextHeight: 4, modelScale: 1, outputScale: 1);
+        Array.Fill(buffers.FloatOutput!, 0.5f);
+        var backing = Enumerable.Repeat((byte)0x5A, buffers.OutputLength + 16).ToArray();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => buffers.ReadInto(backing.AsSpan(0, buffers.OutputLength - 1)));
+        Assert.All(backing, b => Assert.Equal((byte)0x5A, b));
+    }
 }

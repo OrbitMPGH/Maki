@@ -51,6 +51,43 @@ public class UpscaleColourRowsTests
         Assert.Throws<InvalidOperationException>(() => colour.Colour(0, 40, row, 1));
     }
 
+    [Fact]
+    public void Non_power_of_two_scale_keeps_exact_division_rounding()
+    {
+        byte[] source = [77, 52, 137, 30, 152, 115];
+        var output = new byte[12 * 6 * 3];
+        Array.Fill(output, (byte)127);
+
+        UpscalePixels.TakeColourFrom(output, width: 12, height: 6, source, sourceWidth: 2, sourceHeight: 1, threads: 1);
+
+        Assert.Equal(190, output[3 * 3 + 2]);
+    }
+
+    [Fact]
+    public void Short_row_span_throws_without_modifying_backing_buffer()
+    {
+        var (source, output) = Page(8, 4, 2, seed: 11);
+        using var colour = new UpscaleColourRows(source, 8, 4, 2);
+        UpscaleColourRows.OutputRow fullRow = y => output.AsSpan(y * 16 * 3, 16 * 3);
+        colour.AddGuide(8, fullRow);
+
+        var backing = Enumerable.Repeat((byte)0xA5, 64).ToArray();
+        var ex = Assert.Throws<AggregateException>(() =>
+            colour.Colour(0, 1, _ => backing.AsSpan(0, 16 * 3 - 1), threads: 1));
+        Assert.IsType<ArgumentOutOfRangeException>(ex.InnerException);
+        Assert.All(backing, b => Assert.Equal((byte)0xA5, b));
+    }
+
+    [Fact]
+    public void Parallel_add_guide_unwraps_callback_exception()
+    {
+        var (source, output) = Page(16, 40, 2, seed: 5);
+        using var colour = new UpscaleColourRows(source, 16, 40, 2);
+
+        Assert.Throws<OperationCanceledException>(() =>
+            colour.AddGuide(80, y => y == 20 ? throw new OperationCanceledException("cancelled") : output.AsSpan(y * 32 * 3, 32 * 3), threads: 4));
+    }
+
     private static (byte[] Source, byte[] Output) Page(int width, int height, int scale, int seed)
     {
         var random = new Random(seed);

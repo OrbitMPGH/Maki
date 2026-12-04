@@ -247,58 +247,159 @@ public static class UpscalePixels
     /// Smooths source rows <paramref name="from"/> up to <paramref name="end"/>. Chroma rows are held from
     /// <paramref name="chromaTop"/>, smoothed rows from <paramref name="smoothTop"/>; the guide is the whole page.
     /// </summary>
-    internal static void SmoothRows(ReadOnlySpan<short> chroma, int chromaTop, ReadOnlySpan<byte> guide, Span<float> smooth, int smoothTop, int width,
+    internal static unsafe void SmoothRows(ReadOnlySpan<short> chroma, int chromaTop, ReadOnlySpan<byte> guide, Span<float> smooth, int smoothTop, int width,
         int height, int from, int end)
     {
-        var tapW = SmoothTapWeights;
-        var chromaW = SmoothChromaWeights;
-        var side = 2 * SmoothReach + 1;
+        if (SmoothReach != 2 || SmoothStep != 2)
+        {
+            throw new InvalidOperationException("SmoothRows expects SmoothReach == 2 and SmoothStep == 2.");
+        }
+
+        const int side = 2 * SmoothReach + 1;
+        const int reach = SmoothReach * SmoothStep;
+        var chromaWLen = SmoothChromaWeights.Length;
         var binShift = (int)Math.Log2(ChromaQuantum * ChromaQuantum / ChromaBins);
         var chromaBase = chromaTop * width;
         Span<int> rows = stackalloc int[side];
         Span<int> cols = stackalloc int[side];
-        for (var y = from; y < end; y++)
-        {
-            for (var t = 0; t < side; t++)
-            {
-                rows[t] = Math.Clamp(y + (t - SmoothReach) * SmoothStep, 0, height - 1) * width;
-            }
 
-            for (var x = 0; x < width; x++)
+        fixed (short* pChroma = chroma)
+        fixed (byte* pGuide = guide)
+        fixed (float* pSmooth = smooth)
+        fixed (float* pTapW = SmoothTapWeights)
+        fixed (float* pChromaW = SmoothChromaWeights)
+        {
+            var interiorStart = Math.Min(reach, width);
+            var interiorEnd = Math.Max(interiorStart, width - reach);
+
+            for (var y = from; y < end; y++)
             {
-                var p = y * width + x;
                 for (var t = 0; t < side; t++)
                 {
-                    cols[t] = Math.Clamp(x + (t - SmoothReach) * SmoothStep, 0, width - 1);
+                    rows[t] = Math.Clamp(y + (t - SmoothReach) * SmoothStep, 0, height - 1) * width;
                 }
 
-                int cb0 = chroma[(p - chromaBase) * 2], cr0 = chroma[(p - chromaBase) * 2 + 1], y0 = guide[p];
-                float sumCb = 0, sumCr = 0, sumW = 0;
-                for (var ty = 0; ty < side; ty++)
+                var rowOff = y * width;
+                var smoothRow = pSmooth + (y - smoothTop) * width * 2;
+                var r0 = rows[0];
+                var r1 = rows[1];
+                var r2 = rows[2];
+                var r3 = rows[3];
+                var r4 = rows[4];
+
+                // Left border (clamped x)
+                for (var x = 0; x < interiorStart; x++)
                 {
-                    for (var tx = 0; tx < side; tx++)
-                    {
-                        var n = rows[ty] + cols[tx];
-                        var c = (n - chromaBase) * 2;
-                        int cb = chroma[c], cr = chroma[c + 1];
-                        var bin = ((cb - cb0) * (cb - cb0) + (cr - cr0) * (cr - cr0)) >> binShift;
-                        if (bin >= chromaW.Length)
-                        {
-                            continue;
-                        }
-
-                        var w = tapW[(ty * side + tx) * 256 + Math.Abs(guide[n] - y0)] * chromaW[bin];
-                        sumCb += w * cb;
-                        sumCr += w * cr;
-                        sumW += w;
-                    }
+                    SmoothBorderPixel(x, rowOff, chromaBase, width, binShift, chromaWLen, rows, cols,
+                        pChroma, pGuide, pTapW, pChromaW, smoothRow);
                 }
 
-                var s = ((y - smoothTop) * width + x) * 2;
-                smooth[s] = sumCb / sumW / (ChromaQuantum * 0.564f);
-                smooth[s + 1] = sumCr / sumW / (ChromaQuantum * 0.713f);
+                // Interior (no x clamping needed: x - 4 .. x + 4 are all in [0, width))
+                var gRow0 = pGuide + r0;
+                var gRow1 = pGuide + r1;
+                var gRow2 = pGuide + r2;
+                var gRow3 = pGuide + r3;
+                var gRow4 = pGuide + r4;
+                var cRow0 = pChroma + (r0 - chromaBase) * 2;
+                var cRow1 = pChroma + (r1 - chromaBase) * 2;
+                var cRow2 = pChroma + (r2 - chromaBase) * 2;
+                var cRow3 = pChroma + (r3 - chromaBase) * 2;
+                var cRow4 = pChroma + (r4 - chromaBase) * 2;
+                var gCenterRow = pGuide + rowOff;
+                var cCenterRow = pChroma + (rowOff - chromaBase) * 2;
+
+                for (var x = interiorStart; x < interiorEnd; x++)
+                {
+                    int cb0 = cCenterRow[x * 2], cr0 = cCenterRow[x * 2 + 1], y0 = gCenterRow[x];
+                    float sumCb = 0, sumCr = 0, sumW = 0;
+                    AccumulateRow5(gRow0, cRow0, x, y0, cb0, cr0, binShift, chromaWLen, pTapW, pChromaW, ref sumCb, ref sumCr, ref sumW);
+                    AccumulateRow5(gRow1, cRow1, x, y0, cb0, cr0, binShift, chromaWLen, pTapW + 5 * 256, pChromaW, ref sumCb, ref sumCr, ref sumW);
+                    AccumulateRow5(gRow2, cRow2, x, y0, cb0, cr0, binShift, chromaWLen, pTapW + 10 * 256, pChromaW, ref sumCb, ref sumCr, ref sumW);
+                    AccumulateRow5(gRow3, cRow3, x, y0, cb0, cr0, binShift, chromaWLen, pTapW + 15 * 256, pChromaW, ref sumCb, ref sumCr, ref sumW);
+                    AccumulateRow5(gRow4, cRow4, x, y0, cb0, cr0, binShift, chromaWLen, pTapW + 20 * 256, pChromaW, ref sumCb, ref sumCr, ref sumW);
+
+                    smoothRow[x * 2] = sumCb / sumW / (ChromaQuantum * 0.564f);
+                    smoothRow[x * 2 + 1] = sumCr / sumW / (ChromaQuantum * 0.713f);
+                }
+
+                // Right border (clamped x)
+                for (var x = interiorEnd; x < width; x++)
+                {
+                    SmoothBorderPixel(x, rowOff, chromaBase, width, binShift, chromaWLen, rows, cols,
+                        pChroma, pGuide, pTapW, pChromaW, smoothRow);
+                }
             }
         }
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static unsafe void AccumulateRow5(
+        byte* gRow, short* cRow, int x, int y0, int cb0, int cr0, int binShift, int chromaWLen,
+        float* tapRow, float* pChromaW, ref float sumCb, ref float sumCr, ref float sumW)
+    {
+        for (var tx = 0; tx < 5; tx++)
+        {
+            var nx = x + (tx - 2) * 2;
+            var c = nx * 2;
+            int cb = cRow[c], cr = cRow[c + 1];
+            var dcb = cb - cb0;
+            var dcr = cr - cr0;
+            var bin = (dcb * dcb + dcr * dcr) >> binShift;
+            if ((uint)bin < (uint)chromaWLen)
+            {
+                var dl = gRow[nx] - y0;
+                if (dl < 0) dl = -dl;
+                var w = tapRow[tx * 256 + dl] * pChromaW[bin];
+                sumCb += w * cb;
+                sumCr += w * cr;
+                sumW += w;
+            }
+        }
+    }
+
+    private static unsafe void SmoothBorderPixel(
+        int x, int rowOff, int chromaBase, int width, int binShift, int chromaWLen,
+        Span<int> rows, Span<int> cols, short* pChroma, byte* pGuide, float* pTapW, float* pChromaW,
+        float* smoothRow)
+    {
+        const int side = 2 * SmoothReach + 1;
+        var p = rowOff + x;
+        for (var t = 0; t < side; t++)
+        {
+            cols[t] = Math.Clamp(x + (t - SmoothReach) * SmoothStep, 0, width - 1);
+        }
+
+        var c0 = (p - chromaBase) * 2;
+        int cb0 = pChroma[c0], cr0 = pChroma[c0 + 1], y0 = pGuide[p];
+        float sumCb = 0, sumCr = 0, sumW = 0;
+        for (var ty = 0; ty < side; ty++)
+        {
+            var r = rows[ty];
+            var tapBase = ty * side * 256;
+            for (var tx = 0; tx < side; tx++)
+            {
+                var n = r + cols[tx];
+                var c = (n - chromaBase) * 2;
+                int cb = pChroma[c], cr = pChroma[c + 1];
+                var dcb = cb - cb0;
+                var dcr = cr - cr0;
+                var bin = (dcb * dcb + dcr * dcr) >> binShift;
+                if ((uint)bin >= (uint)chromaWLen)
+                {
+                    continue;
+                }
+
+                var dl = pGuide[n] - y0;
+                if (dl < 0) dl = -dl;
+                var w = pTapW[tapBase + tx * 256 + dl] * pChromaW[bin];
+                sumCb += w * cb;
+                sumCr += w * cr;
+                sumW += w;
+            }
+        }
+
+        smoothRow[x * 2] = sumCb / sumW / (ChromaQuantum * 0.564f);
+        smoothRow[x * 2 + 1] = sumCr / sumW / (ChromaQuantum * 0.713f);
     }
 
     /// <summary>Where output row <paramref name="y"/> samples the source, in source rows.</summary>
@@ -308,34 +409,56 @@ public static class UpscalePixels
     /// Output row <paramref name="y"/> (<paramref name="row"/>): its own luma plus the smoothed colour (blue and red
     /// minus luma) sampled up bilinearly. <paramref name="smooth"/> holds source rows from <paramref name="smoothTop"/>.
     /// </summary>
-    internal static void ColourRow(Span<byte> row, int width, ReadOnlySpan<float> smooth, int smoothTop, int sourceWidth, int sourceHeight,
+    internal static unsafe void ColourRow(Span<byte> row, int width, ReadOnlySpan<float> smooth, int smoothTop, int sourceWidth, int sourceHeight,
         int scale, int y)
     {
         var sy = SourceY(y, scale, sourceHeight);
         var y0 = (int)sy;
         var y1 = Math.Min(y0 + 1, sourceHeight - 1);
         var fy = sy - y0;
-        var top = (y0 - smoothTop) * sourceWidth * 2;
-        var bottom = (y1 - smoothTop) * sourceWidth * 2;
-        for (var x = 0; x < width; x++)
+        var oneMinusFy = 1f - fy;
+        var topOff = (y0 - smoothTop) * sourceWidth * 2;
+        var botOff = (y1 - smoothTop) * sourceWidth * 2;
+        row = row[..checked(width * 3)];
+        var requiredSmooth = checked((y1 - smoothTop + 1) * sourceWidth * 2);
+        if (y0 < smoothTop || smooth.Length < requiredSmooth)
         {
-            var sx = Math.Clamp((x + 0.5f) / scale - 0.5f, 0, sourceWidth - 1);
-            var x0 = (int)sx;
-            var x1 = Math.Min(x0 + 1, sourceWidth - 1);
-            var fx = sx - x0;
-            var db = Bilinear(smooth, top + x0 * 2, top + x1 * 2, bottom + x0 * 2, bottom + x1 * 2, fx, fy);
-            var dr = Bilinear(smooth, top + x0 * 2 + 1, top + x1 * 2 + 1, bottom + x0 * 2 + 1, bottom + x1 * 2 + 1, fx, fy);
-            var dg = -(0.299f * dr + 0.114f * db) / 0.587f;
-            var o = x * 3;
-            var l = Luma(row[o], row[o + 1], row[o + 2]);
-            row[o] = (byte)Math.Clamp((int)MathF.Round(l + dr), 0, 255);
-            row[o + 1] = (byte)Math.Clamp((int)MathF.Round(l + dg), 0, 255);
-            row[o + 2] = (byte)Math.Clamp((int)MathF.Round(l + db), 0, 255);
+            throw new ArgumentOutOfRangeException(nameof(smooth));
+        }
+
+        var isPow2Scale = scale > 0 && (scale & (scale - 1)) == 0;
+        var invScale = isPow2Scale ? 1f / scale : 0f;
+
+        fixed (byte* pRow = row)
+        fixed (float* pSmooth = smooth)
+        {
+            var sTop = pSmooth + topOff;
+            var sBot = pSmooth + botOff;
+            var lastX = sourceWidth - 1;
+            for (var x = 0; x < width; x++)
+            {
+                var sx = isPow2Scale
+                    ? (x + 0.5f) * invScale - 0.5f
+                    : (x + 0.5f) / scale - 0.5f;
+                if (sx < 0f) sx = 0f;
+                else if (sx > lastX) sx = lastX;
+                var x0 = (int)sx;
+                var x1 = x0 < lastX ? x0 + 1 : lastX;
+                var fx = sx - x0;
+                var oneMinusFx = 1f - fx;
+                var x02 = x0 * 2;
+                var x12 = x1 * 2;
+                var db = (sTop[x02] * oneMinusFx + sTop[x12] * fx) * oneMinusFy + (sBot[x02] * oneMinusFx + sBot[x12] * fx) * fy;
+                var dr = (sTop[x02 + 1] * oneMinusFx + sTop[x12 + 1] * fx) * oneMinusFy + (sBot[x02 + 1] * oneMinusFx + sBot[x12 + 1] * fx) * fy;
+                var dg = -(0.299f * dr + 0.114f * db) / 0.587f;
+                var o = x * 3;
+                var l = (299 * pRow[o] + 587 * pRow[o + 1] + 114 * pRow[o + 2] + 500) / 1000;
+                pRow[o] = (byte)Math.Clamp((int)MathF.Round(l + dr), 0, 255);
+                pRow[o + 1] = (byte)Math.Clamp((int)MathF.Round(l + dg), 0, 255);
+                pRow[o + 2] = (byte)Math.Clamp((int)MathF.Round(l + db), 0, 255);
+            }
         }
     }
-
-    private static float Bilinear(ReadOnlySpan<float> v, int a, int b, int c, int d, float fx, float fy) =>
-        (v[a] * (1 - fx) + v[b] * fx) * (1 - fy) + (v[c] * (1 - fx) + v[d] * fx) * fy;
 
     /// <summary>Rec. 601 luma, rounded. For a grey pixel it returns that grey.</summary>
     public static int Luma(int r, int g, int b) => (299 * r + 587 * g + 114 * b + 500) / 1000;
