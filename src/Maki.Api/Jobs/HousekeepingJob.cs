@@ -2,6 +2,7 @@ using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Api.Services.Upscaling;
 using Maki.Core.Entities;
+using Maki.Core.Import;
 using Maki.Core.Quality;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -96,7 +97,8 @@ public class HousekeepingJob(
             logger.LogDebug(ex, "Could not clean {Dir}", tmpDir);
         }
 
-        return true;
+        SevenZipExtractor.SweepStaleWorkspaces(tmpDir, TimeSpan.FromDays(1), ct);
+        return !ct.IsCancellationRequested;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -167,6 +169,8 @@ public class HousekeepingJob(
                 return;
             }
         }
+
+        SevenZipExtractor.SweepStaleWorkspaces(Path.GetTempPath(), TimeSpan.FromDays(1), ct);
 
         // Reader thumbnails. Regenerable on demand, so anything doubtful is safe to delete.
         // Two kinds of garbage, and only the first used to be collected:

@@ -125,20 +125,19 @@ public class VectorIndexSnapshotTests : IDisposable
     }
 
     [Fact]
-    public async Task A_built_index_is_swapped_for_the_mapped_snapshot_and_a_reload_maps_it()
+    public async Task A_built_index_maps_the_streamed_snapshot_and_a_reload_maps_it()
     {
         Seed();
         var cache = Cache();
         var built = (await cache.GetAsync())!;
-        Assert.False(built.IsMapped);
+        Assert.True(built.IsMapped);
         await cache.SnapshotSavedForTest;
 
         var published = (await cache.GetAsync())!;
         var reloaded = (await Cache().GetAsync())!;
 
-        Assert.True(published.IsMapped);
+        Assert.Same(built, published);
         Assert.True(reloaded.IsMapped);
-        Assert.Equal(Fingerprint(built), Fingerprint(published));
         Assert.Equal(Fingerprint(built), Fingerprint(reloaded));
     }
 
@@ -309,6 +308,100 @@ public class VectorIndexSnapshotTests : IDisposable
 
         Assert.Equal(Fingerprint(built), Fingerprint(rebuilt));
         Assert.Equal(bytes.Length, new FileInfo(cache.SnapshotPath).Length);
+    }
+
+    [Fact]
+    public async Task An_invalidate_mid_streamed_build_does_not_publish_a_stale_snapshot()
+    {
+        Seed();
+        WriteTaste((1, [1, 2, 3, 4]), (3, [4, 3, 2, 1]));
+        var cache = TasteCache();
+        cache.DuringLayerReadForTest = label =>
+        {
+            if (label == "behavioural")
+            {
+                cache.DuringLayerReadForTest = null;
+                Store().UpsertBatch([(1L, "h2", [0f, 0f, 0f, 1f])]);
+                cache.Invalidate();
+            }
+        };
+
+        var built = (await cache.GetAsync())!;
+        Assert.True(built.IsMapped);
+        Assert.False(cache.IsLoaded);
+        Assert.False(File.Exists(cache.SnapshotPath));
+
+        var rebuilt = (await cache.GetAsync())!;
+        Assert.True(rebuilt.TryGetRow(1, out var row));
+        Assert.Equal(0, rebuilt.VectorAt(row)[0], 3);
+        Assert.True(File.Exists(cache.SnapshotPath));
+    }
+
+    [Fact]
+    public async Task Escaped_and_malformed_json_arrays_parse_identically_and_preserve_vocab_order()
+    {
+        Seed();
+        using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE series SET authors = '["Oda, \"Eiichiro\"", "Miura\\u0020Kentaro", "Anthology"]', genres = '["Ghost A","Ghost B",123]' WHERE id = 1;
+                UPDATE series SET authors = '["GhostAuthor", broken', genres = '["Action","Drama"]' WHERE id = 2;
+                UPDATE series SET authors = '["\uD800"]', genres = $nbsp WHERE id = 3;
+                """;
+            cmd.Parameters.AddWithValue("$nbsp", "[\u00A0\"BadSpace\"]");
+            cmd.ExecuteNonQuery();
+        }
+
+        var cache = Cache();
+        var index = (await cache.GetAsync())!;
+        var dirtyBytes = File.ReadAllBytes(cache.SnapshotPath);
+
+        Assert.True(index.TryGetAuthorId("Oda, \"Eiichiro\"", out var oda));
+        Assert.True(index.TryGetAuthorId("Miura\\u0020Kentaro", out _));
+        Assert.False(index.TryGetAuthorId("Anthology", out _));
+        Assert.False(index.TryGetAuthorId("GhostAuthor", out _));
+        Assert.True(index.TryGetRow(1, out var row1));
+        Assert.Contains(oda, index.AuthorsAt(row1).ToArray());
+        Assert.Empty(index.GenresAt(row1).ToArray());
+        Assert.True(index.TryGetRow(2, out var row2));
+        Assert.Empty(index.AuthorsAt(row2).ToArray());
+        Assert.Equal(2, index.GenresAt(row2).Length);
+        Assert.True(index.TryGetRow(3, out var row3));
+        Assert.Empty(index.AuthorsAt(row3).ToArray());
+        Assert.Empty(index.GenresAt(row3).ToArray());
+
+        // Building without the malformed arrays must yield the exact same serialized genre vocab order.
+        cache.Invalidate();
+        using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                UPDATE series SET genres = '[]' WHERE id = 1;
+                UPDATE series SET authors = '[]' WHERE id = 2;
+                UPDATE series SET authors = '[]', genres = '[]' WHERE id = 3;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(2));
+        var cleanCache = Cache();
+        await cleanCache.GetAsync();
+        var cleanBytes = File.ReadAllBytes(cleanCache.SnapshotPath);
+
+        // Payload bytes after the variable-length snapshot key must be byte-for-byte identical.
+        static byte[] PayloadAfterKey(byte[] file)
+        {
+            using var ms = new MemoryStream(file);
+            using var reader = new BinaryReader(ms);
+            _ = reader.ReadUInt64(); // magic
+            _ = reader.ReadString(); // key
+            return file[(int)ms.Position..];
+        }
+
+        Assert.Equal(PayloadAfterKey(cleanBytes), PayloadAfterKey(dirtyBytes));
     }
 
     private sealed class RecordingLogger : ILogger<VectorIndexCache>

@@ -53,7 +53,7 @@ public class VectorIndexBuildParityTests : IDisposable
         var built = (await cache.GetAsync())!;
         await cache.SnapshotSavedForTest;
 
-        Assert.False(built.IsMapped);
+        Assert.True(built.IsMapped);
         Assert.NotNull(built.Taste);
         Assert.NotNull(built.Feel);
         Assert.Equal(expected, PayloadHash(cache.SnapshotPath));

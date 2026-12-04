@@ -97,10 +97,13 @@ public sealed class MemoryDiagnostics(
                 nativeApproxBytes = Math.Max(0, process.WorkingSet64 - info.TotalCommittedBytes)
             },
             linux = ReadLinux(),
-            // glibc's view of the native heap. freeBytes is memory released but still mapped, which
-            // is what a trim hands back; beforeTrim is only filled by a collect.
+            // The active native allocator's view of the heap (jemalloc or glibc). Under glibc,
+            // freeBytes is freed-but-mapped arena space; under jemalloc, trimmableBytes is exact
+            // unpurged dirty/muzzy bytes while freeBytes includes metadata and size-class rounding.
+            // beforeTrim is only filled by a collect.
             nativeHeap = new
             {
+                allocator = NativeHeap.Allocator,
                 current = NativeHeap.Read(),
                 beforeTrim,
                 trims = NativeHeap.Trims,

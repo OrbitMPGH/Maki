@@ -182,9 +182,7 @@ public static class TallPageSplitter
             return null;
         }
 
-        // The same check that decides sharp YUV decides whether the page takes the colour target.
-        var sharpYuv = ImageCodec.SharpYuvHelps(image);
-        var colour = settings.ByColour && sharpYuv;
+        var colour = settings.ByColour && ImageCodec.IsColour(image);
         var target = settings.Target(colour);
         List<PageConversion.Page> Encode(SplitEncoding encoding, int quality, float distance, string pieceExtension)
         {
@@ -193,7 +191,7 @@ public static class TallPageSplitter
             foreach (var bottom in cuts.Append(image.Height))
             {
                 using var piece = image.Crop(0, top, image.Width, bottom - top);
-                pieces.Add(new PageConversion.Page(ImageCodec.EncodePiece(piece, encoding, quality, sharpYuv, distance),
+                pieces.Add(new PageConversion.Page(ImageCodec.EncodePiece(piece, encoding, quality, distance),
                     pieceExtension, format, null, colour));
                 top = bottom;
             }
@@ -242,6 +240,10 @@ public static class TallPageSplitter
     /// <summary>What a split of this page weighs on the conversion gate: the encoding its pieces most likely take.</summary>
     internal static PageEncoding WeightEncoding(byte[] bytes, string extension, PageConversionSettings settings, bool colour) =>
         (settings.SplitOnly ? null : PageConversion.EncodingFor(bytes, extension, settings, colour)) ??
+        OwnWeightEncoding(bytes, extension, settings, colour);
+
+    /// <summary>The fallback encoding used when split pieces are written in the page's own format.</summary>
+    internal static PageEncoding OwnWeightEncoding(byte[] bytes, string extension, PageConversionSettings settings, bool colour) =>
         OwnEncoding(PageConversion.FormatOf(bytes, extension), bytes, settings.Target(colour)).Encoding switch
         {
             SplitEncoding.Avif => PageEncoding.Avif,

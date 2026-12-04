@@ -120,9 +120,18 @@ public static class UpscalePixels
     public static unsafe void TakeColourFrom(IntPtr output, long outputLength, int width, int height, byte[] source, int sourceWidth,
         int sourceHeight, int threads)
     {
+        fixed (byte* srcPtr = source)
+        {
+            TakeColourFrom(output, outputLength, width, height, (IntPtr)srcPtr, source.Length, sourceWidth, sourceHeight, threads);
+        }
+    }
+
+    public static unsafe void TakeColourFrom(IntPtr output, long outputLength, int width, int height, IntPtr source, long sourceLength,
+        int sourceWidth, int sourceHeight, int threads)
+    {
         var scale = sourceWidth > 0 ? width / sourceWidth : 0;
         if (scale < 1 || width != sourceWidth * scale || height != sourceHeight * scale
-            || outputLength < (long)width * height * 3 || source.Length != sourceWidth * sourceHeight * 3)
+            || outputLength < (long)width * height * 3 || sourceLength != (long)sourceWidth * sourceHeight * 3)
         {
             throw new ArgumentException("The output must be the source's size times a whole scale.", nameof(source));
         }
@@ -165,31 +174,52 @@ public static class UpscalePixels
                 starts[band] = y;
             }
 
+            var chromaLen = (SmoothBandRows + 1 + 2 * reach) * sourceWidth * 2;
+            var smoothLen = (SmoothBandRows + 1) * sourceWidth * 2;
             Parallel.For(0, count, options,
-                () => (Chroma: new short[(SmoothBandRows + 1 + 2 * reach) * sourceWidth * 2],
-                    Smooth: new float[(SmoothBandRows + 1) * sourceWidth * 2]),
+                () =>
+                {
+                    var chromaPtr = Marshal.AllocHGlobal((nint)(chromaLen * sizeof(short)));
+                    try
+                    {
+                        var smoothPtr = Marshal.AllocHGlobal((nint)(smoothLen * sizeof(float)));
+                        return (Chroma: chromaPtr, Smooth: smoothPtr);
+                    }
+                    catch
+                    {
+                        Marshal.FreeHGlobal(chromaPtr);
+                        throw;
+                    }
+                },
                 (band, _, buffers) =>
                 {
                     var top = band * SmoothBandRows;
                     var last = Math.Min(sourceHeight - 1, top + SmoothBandRows);
                     var chromaTop = Math.Max(0, top - reach);
+                    var sourceSpan = new ReadOnlySpan<byte>((void*)source, (int)sourceLength);
+                    var chromaSpan = new Span<short>((void*)buffers.Chroma, chromaLen);
+                    var smoothSpan = new Span<float>((void*)buffers.Smooth, smoothLen);
                     for (var y = chromaTop; y < Math.Min(sourceHeight, last + reach + 1); y++)
                     {
-                        ChromaRow(source, buffers.Chroma, sourceWidth, y, chromaTop);
+                        ChromaRow(sourceSpan, chromaSpan, sourceWidth, y, chromaTop);
                     }
 
                     var guideSpan = new ReadOnlySpan<byte>((void*)guidePtr, guideLength);
-                    SmoothRows(buffers.Chroma, chromaTop, guideSpan, buffers.Smooth, top, sourceWidth, sourceHeight, top, last + 1);
+                    SmoothRows(chromaSpan, chromaTop, guideSpan, smoothSpan, top, sourceWidth, sourceHeight, top, last + 1);
                     var rowBytes = width * 3;
                     for (var y = starts[band]; y < starts[band + 1]; y++)
                     {
                         var row = new Span<byte>((byte*)output + (long)y * rowBytes, rowBytes);
-                        ColourRow(row, width, buffers.Smooth, top, sourceWidth, sourceHeight, scale, y);
+                        ColourRow(row, width, smoothSpan, top, sourceWidth, sourceHeight, scale, y);
                     }
 
                     return buffers;
                 },
-                _ => { });
+                buffers =>
+                {
+                    Marshal.FreeHGlobal(buffers.Chroma);
+                    Marshal.FreeHGlobal(buffers.Smooth);
+                });
         }
         finally
         {
@@ -197,7 +227,10 @@ public static class UpscalePixels
         }
     }
 
-    internal static void ChromaRow(byte[] source, short[] chroma, int width, int y, int chromaTop)
+    internal static void ChromaRow(byte[] source, short[] chroma, int width, int y, int chromaTop) =>
+        ChromaRow(source.AsSpan(), chroma.AsSpan(), width, y, chromaTop);
+
+    internal static void ChromaRow(ReadOnlySpan<byte> source, Span<short> chroma, int width, int y, int chromaTop)
     {
         for (var x = 0; x < width; x++)
         {
@@ -214,7 +247,7 @@ public static class UpscalePixels
     /// Smooths source rows <paramref name="from"/> up to <paramref name="end"/>. Chroma rows are held from
     /// <paramref name="chromaTop"/>, smoothed rows from <paramref name="smoothTop"/>; the guide is the whole page.
     /// </summary>
-    internal static void SmoothRows(short[] chroma, int chromaTop, ReadOnlySpan<byte> guide, float[] smooth, int smoothTop, int width,
+    internal static void SmoothRows(ReadOnlySpan<short> chroma, int chromaTop, ReadOnlySpan<byte> guide, Span<float> smooth, int smoothTop, int width,
         int height, int from, int end)
     {
         var tapW = SmoothTapWeights;
@@ -275,7 +308,7 @@ public static class UpscalePixels
     /// Output row <paramref name="y"/> (<paramref name="row"/>): its own luma plus the smoothed colour (blue and red
     /// minus luma) sampled up bilinearly. <paramref name="smooth"/> holds source rows from <paramref name="smoothTop"/>.
     /// </summary>
-    internal static void ColourRow(Span<byte> row, int width, float[] smooth, int smoothTop, int sourceWidth, int sourceHeight,
+    internal static void ColourRow(Span<byte> row, int width, ReadOnlySpan<float> smooth, int smoothTop, int sourceWidth, int sourceHeight,
         int scale, int y)
     {
         var sy = SourceY(y, scale, sourceHeight);
@@ -301,7 +334,7 @@ public static class UpscalePixels
         }
     }
 
-    private static float Bilinear(float[] v, int a, int b, int c, int d, float fx, float fy) =>
+    private static float Bilinear(ReadOnlySpan<float> v, int a, int b, int c, int d, float fx, float fy) =>
         (v[a] * (1 - fx) + v[b] * fx) * (1 - fy) + (v[c] * (1 - fx) + v[d] * fx) * fy;
 
     /// <summary>Rec. 601 luma, rounded. For a grey pixel it returns that grey.</summary>

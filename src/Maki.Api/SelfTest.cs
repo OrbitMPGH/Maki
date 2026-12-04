@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Text;
 using Maki.Api.Services.Upscaling;
 using Maki.Core.Images;
+using Maki.Core.Import;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 using Microsoft.Data.Sqlite;
 
@@ -39,6 +41,8 @@ public static class SelfTest
             return $"version {command.ExecuteScalar()}";
         });
 
+        Check("native allocator", NativeAllocator);
+
         Check("pdfium + libvips", () =>
         {
             var path = Path.Combine(Path.GetTempPath(), $"maki-selftest-{Guid.NewGuid():N}.pdf");
@@ -75,6 +79,8 @@ public static class SelfTest
         });
 
         Check("openvino", OpenVino);
+
+        Check("7zip", SevenZip);
 
         // The browser itself is downloaded on first use, so all a package has to carry is the
         // DevTools client and a build to fetch for this platform.
@@ -152,9 +158,83 @@ public static class SelfTest
     /// </summary>
     private const double SlowHalfPageThreadSeconds = 20;
 
+    private static string NativeAllocator()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return "system default";
+        }
+
+        NativeHeap.Trim();
+        var allocator = NativeHeap.Allocator ?? "unknown";
+        var info = NativeHeap.Read();
+        var preload = Environment.GetEnvironmentVariable("LD_PRELOAD");
+        var expectsJemalloc = !string.IsNullOrWhiteSpace(preload) && preload
+            .Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(Path.GetFileName)
+            .Any(name => name is not null
+                && (name.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase)));
+
+        if (expectsJemalloc && allocator != "jemalloc")
+        {
+            throw new InvalidOperationException($"LD_PRELOAD requests jemalloc, but active allocator detected as '{allocator}'");
+        }
+
+        if (expectsJemalloc && info is null)
+        {
+            throw new InvalidOperationException("jemalloc is active, but NativeHeap.Read() returned null");
+        }
+
+        return info is null
+            ? allocator
+            : $"{allocator} (inUse {info.InUseBytes / 1048576.0:F1} MiB, arena {info.ArenaBytes / 1048576.0:F1} MiB, trimmable {info.TrimmableBytes / 1048576.0:F1} MiB)";
+    }
+
     private static bool Bundled =>
         typeof(SelfTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Any(a => a.Key == "MakiOpenVinoBundled" && a.Value == "true");
+
+    private static bool SevenZipBundled =>
+        typeof(SelfTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Any(a => a.Key == "MakiSevenZipBundled" && a.Value == "true");
+
+    /// <summary>
+    /// Verifies the bundled 7-Zip binary executes, meets the minimum version, supports 7z/RAR/RAR5,
+    /// and passes a real extraction round-trip. A build that declares <c>MakiSevenZipBundled</c> (or
+    /// runs with <c>MAKI_REQUIRE_7ZIP=1</c>) fails when the bundled executable is missing or broken;
+    /// plain dev builds report that repacking uses SharpCompress.
+    /// </summary>
+    private static string SevenZip()
+    {
+        var required = Environment.GetEnvironmentVariable("MAKI_REQUIRE_7ZIP") == "1";
+        var bundledPath = SevenZipExtractor.BundledExecutablePath();
+
+        if (bundledPath is null)
+        {
+            if (SevenZipBundled || required)
+            {
+                throw new FileNotFoundException($"{SevenZipExtractor.FolderName} executable is missing");
+            }
+
+            return "not bundled; archive repacking uses SharpCompress";
+        }
+
+        var info = SevenZipExtractor.ProbeExecutable(bundledPath, bundled: true)
+            ?? throw new InvalidOperationException($"bundled {bundledPath} did not answer `i` or is below minimum version");
+        if (!info.SupportsSevenZip || !info.SupportsRar || !info.SupportsRar5)
+        {
+            throw new InvalidOperationException(
+                $"bundled {bundledPath} lacks expected formats (7z={info.SupportsSevenZip}, Rar={info.SupportsRar}, Rar5={info.SupportsRar5})");
+        }
+
+        if (!SevenZipExtractor.VerifySelfTestExtraction(bundledPath, out var error))
+        {
+            throw new InvalidOperationException($"bundled {bundledPath} failed extraction probe: {error}");
+        }
+
+        return $"{info.VersionLine ?? Path.GetFileName(bundledPath)} (7z, Rar, Rar5, extract ok)";
+    }
 
     private static async Task<string> LaunchBrowserAsync()
     {
