@@ -1,19 +1,27 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Button, Checkbox, Group, Modal, NumberInput, Stack, Text, TextInput } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { plural, t as now } from '@lingui/core/macro'
+import { plural } from '@lingui/core/macro'
 import { useEditChapter, useRenumberChapters } from '../api/hooks'
 import type { ChapterDto } from '../api/types'
-import { chapterLabel, chapterRangeLabel } from '../format'
+import { chapterRangeLabel } from '../format'
+import { type ChapterTarget, enteredChapterLabel, numberOrNull, sameChapter } from '../lib/chapterEdit'
 import { notifications } from '../lib/toast'
-import { ModalFooter, ModalHeading } from './ui/ModalShell'
+import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { MODAL_SIZE } from './ui/modalSizes'
-
-const numberOrNull = (value: string | number): number | null =>
-  value === '' || value === null || Number.isNaN(Number(value)) ? null : Number(value)
 
 /** Up to three decimals, the precision chapter numbers are stored and shown with. */
 const round = (n: number) => Math.round(n * 1000) / 1000
+
+const targetOf = (c: ChapterDto): ChapterTarget => ({
+  number: c.number,
+  volume: c.volume,
+  title: c.title,
+  language: c.language,
+})
+
+const differs = (a: ChapterTarget, b: ChapterTarget) =>
+  a.number !== b.number || a.volume !== b.volume || (a.title ?? '') !== (b.title ?? '')
 
 /**
  * Sets chapter numbers and volumes by hand (issue 221). One chapter gets its number, volume and
@@ -23,84 +31,121 @@ const round = (n: number) => Math.round(n * 1000) / 1000
  */
 export function EditChaptersModal({
   chapters,
+  seriesChapters,
   opened,
   onClose,
 }: {
+  /** The chapters to edit. */
   chapters: ChapterDto[]
+  /** Every chapter of the series, to say which new numbers are already taken. */
+  seriesChapters: ChapterDto[]
   opened: boolean
   onClose: () => void
 }) {
   const { t } = useLingui()
-  const single = chapters.length === 1 ? chapters[0] : null
   const edit = useEditChapter()
   const renumber = useRenumberChapters()
 
+  // Taken when the dialog opens, so the closing fade and a refetch that drops a row leave it as it was.
+  const [held, setHeld] = useState<ChapterDto[]>([])
+  const [wasOpen, setWasOpen] = useState(false)
   const [number, setNumber] = useState<string | number>('')
   const [volume, setVolume] = useState<string | number>('')
   const [title, setTitle] = useState('')
   const [start, setStart] = useState<string | number>('')
   const [setVolumeOn, setSetVolumeOn] = useState(false)
   const [bulkVolume, setBulkVolume] = useState<string | number>('')
+  if (opened !== wasOpen) {
+    setWasOpen(opened)
+    if (opened) {
+      const first = chapters.length === 1 ? chapters[0] : null
+      setHeld(chapters)
+      setNumber(first?.number ?? '')
+      setVolume(first?.volume ?? '')
+      setTitle(first?.title ?? '')
+      setStart('')
+      setSetVolumeOn(false)
+      setBulkVolume('')
+    }
+  }
 
-  useEffect(() => {
-    if (!opened) return
-    setNumber(single?.number ?? '')
-    setVolume(single?.volume ?? '')
-    setTitle(single?.title ?? '')
-    setStart('')
-    setSetVolumeOn(false)
-    setBulkVolume('')
-    // Seeded once per opening, so a background refetch never wipes what the user typed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened])
-
-  const numbered = useMemo(
-    () => chapters.filter((c) => c.number !== null).map((c) => c.number as number).sort((a, b) => a - b),
-    [chapters],
-  )
+  const single = held.length === 1 ? held[0] : null
+  const numbered = held
+    .filter((c) => c.number !== null)
+    .map((c) => c.number as number)
+    .sort((a, b) => a - b)
+  const unnumbered = held.filter((c) => c.number === null)
   const startAt = numberOrNull(start)
   const shiftBy = startAt === null || numbered.length === 0 ? null : round(startAt - numbered[0])
+  const shifting = shiftBy !== null && shiftBy !== 0
+  const bulkVolumeValue = numberOrNull(bulkVolume)
+
+  const targets = held.map((c) => {
+    const target: ChapterTarget = single
+      ? { number: numberOrNull(number), volume: numberOrNull(volume), title: title.trim() || null, language: c.language }
+      : {
+          ...targetOf(c),
+          number: c.number !== null && shifting ? round(c.number + shiftBy) : c.number,
+          volume: setVolumeOn ? bulkVolumeValue : c.volume,
+        }
+    return { chapter: c, target, changed: differs(target, targetOf(c)) }
+  })
+  const changed = targets.filter((x) => x.changed)
+
+  const singleTarget = single ? targets[0].target : null
+  const needsTitle = singleTarget !== null && singleTarget.number === null && singleTarget.volume === null && !singleTarget.title
+  const untitledLoseVolume =
+    !single && setVolumeOn && bulkVolumeValue === null && unnumbered.some((c) => !c.title?.trim())
+  const twoBecomeOne = targets.some(
+    (x, i) => x.changed && targets.some((y, j) => j !== i && sameChapter(x.target, y.target)),
+  )
+  const selectedIds = new Set(held.map((c) => c.id))
+  const merges = changed.filter((x) =>
+    seriesChapters.some((o) => !selectedIds.has(o.id) && sameChapter(x.target, targetOf(o))),
+  ).length
+
+  const blocked = changed.length === 0 || needsTitle || untitledLoseVolume || twoBecomeOne
+  const pending = edit.isPending || renumber.isPending
+
   const preview = (() => {
-    if (single || numbered.length === 0 || shiftBy === null || shiftBy === 0) return null
+    if (single || !shifting || numbered.length === 0) return null
     const first = numbered[0]
     const last = numbered[numbered.length - 1]
     const from = chapterRangeLabel(first, last)
     const to = chapterRangeLabel(round(first + shiftBy), round(last + shiftBy))
-    return now`${from} becomes ${to}`
+    return t`${from} becomes ${to}`
   })()
-
-  const pending = edit.isPending || renumber.isPending
-  const singleNumber = numberOrNull(number)
-  const singleInvalid = single !== null && singleNumber === null && numberOrNull(volume) === null && title.trim() === ''
-  const bulkEmpty = !single && (shiftBy === null || shiftBy === 0) && !setVolumeOn
 
   const save = () => {
     const done = () => {
+      const label = singleTarget ? enteredChapterLabel(singleTarget.number, singleTarget.volume, singleTarget.title) : ''
       notifications.show({
         color: 'var(--ok)',
-        message: single
-          ? now`Saved ${singleNumber !== null ? chapterLabel(singleNumber, numberOrNull(volume)) : title.trim()}`
-          : plural(chapters.length, { one: 'Renumbered # chapter', other: 'Renumbered # chapters' }),
+        message: singleTarget
+          ? t`Saved ${label}`
+          : plural(changed.length, { one: 'Updated # chapter', other: 'Updated # chapters' }),
       })
       onClose()
     }
-    if (single) {
+    if (single && singleTarget) {
       edit.mutate(
-        { id: single.id, number: singleNumber, volume: numberOrNull(volume), title: title.trim() || null },
+        { id: single.id, number: singleTarget.number, volume: singleTarget.volume, title: singleTarget.title },
         { onSuccess: done },
       )
     } else {
       renumber.mutate(
         {
-          chapterIds: chapters.map((c) => c.id),
-          shift: shiftBy === 0 ? null : shiftBy,
+          chapterIds: held.map((c) => c.id),
+          shift: shifting ? shiftBy : null,
           setVolume: setVolumeOn,
-          volume: setVolumeOn ? numberOrNull(bulkVolume) : null,
+          volume: setVolumeOn ? bulkVolumeValue : null,
         },
         { onSuccess: done },
       )
     }
   }
+
+  const mergeLabel = singleTarget ? enteredChapterLabel(singleTarget.number, singleTarget.volume, singleTarget.title) : ''
 
   return (
     <Modal
@@ -109,21 +154,15 @@ export function EditChaptersModal({
       size={MODAL_SIZE.narrow}
       title={
         <ModalHeading
-          title={single ? t`Edit chapter` : t`Renumber chapters`}
-          description={
-            single ? (
-              <Trans>Refreshes keep what you set here. A source that numbers this chapter differently stays linked.</Trans>
-            ) : (
-              <Trans>Refreshes keep what you set here. Sources that number these chapters differently stay linked.</Trans>
-            )
-          }
+          title={single ? t`Edit chapter` : numbered.length > 0 ? t`Renumber chapters` : t`Set volume`}
+          description={<Trans>Refreshes keep what you set here, and sources stay linked.</Trans>}
         />
       }
     >
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!singleInvalid && !bulkEmpty) save()
+          if (!blocked && !pending) save()
         }}
       >
         {single ? (
@@ -148,10 +187,15 @@ export function EditChaptersModal({
               />
             </Group>
             <TextInput label={t`Title`} value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
-            {singleInvalid && (
-              <Text size="sm" c="var(--warn)">
+            {needsTitle && (
+              <Text size="sm" c="var(--ink-3)">
                 <Trans>A chapter with no number or volume needs a title.</Trans>
               </Text>
+            )}
+            {merges > 0 && !needsTitle && (
+              <ModalNote>
+                <Trans>{mergeLabel} is already a chapter. Saving merges the two.</Trans>
+              </ModalNote>
             )}
           </Stack>
         ) : (
@@ -172,6 +216,14 @@ export function EditChaptersModal({
                 {preview}
               </Text>
             )}
+            {shifting && unnumbered.length > 0 && (
+              <Text size="sm" c="var(--ink-3)">
+                {plural(unnumbered.length, {
+                  one: '# chapter has no number to move.',
+                  other: '# chapters have no number to move.',
+                })}
+              </Text>
+            )}
             <Checkbox
               label={t`Set the volume`}
               checked={setVolumeOn}
@@ -180,7 +232,7 @@ export function EditChaptersModal({
             {setVolumeOn && (
               <NumberInput
                 label={t`Volume`}
-                placeholder={t`None`}
+                description={t`Leave it empty to clear the volume.`}
                 value={bulkVolume}
                 onChange={setBulkVolume}
                 min={0}
@@ -188,15 +240,33 @@ export function EditChaptersModal({
                 allowNegative={false}
               />
             )}
+            {untitledLoseVolume ? (
+              <ModalNote>
+                <Trans>A chapter with no number or title needs a volume.</Trans>
+              </ModalNote>
+            ) : twoBecomeOne ? (
+              <ModalNote>
+                <Trans>Two of these chapters would end up as the same chapter.</Trans>
+              </ModalNote>
+            ) : (
+              merges > 0 && (
+                <ModalNote>
+                  {plural(merges, {
+                    one: '# of these is already a chapter. Saving merges them.',
+                    other: '# of these are already chapters. Saving merges them.',
+                  })}
+                </ModalNote>
+              )
+            )}
           </Stack>
         )}
         <ModalFooter
-          status={single ? undefined : plural(chapters.length, { one: '# chapter selected', other: '# chapters selected' })}
+          status={single ? undefined : plural(held.length, { one: '# chapter selected', other: '# chapters selected' })}
         >
           <Button variant="default" onClick={onClose} disabled={pending}>
             <Trans>Cancel</Trans>
           </Button>
-          <Button type="submit" loading={pending} disabled={singleInvalid || bulkEmpty}>
+          <Button type="submit" loading={pending} disabled={blocked}>
             <Trans>Save</Trans>
           </Button>
         </ModalFooter>

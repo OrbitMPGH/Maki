@@ -142,6 +142,11 @@ msgstr "{0, plural, other {# 处改动}}"
 msgid "{0, plural, one {# chapter at your usual {paceMinutes} min a chapter.} other {# chapters at your usual {paceMinutes} min a chapter.}}"
 msgstr "{0, plural, other {按你平常每章 {paceMinutes} 分钟计算，共 # 章。}}"
 
+#. placeholder {0}: unnumbered.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
+msgstr ""
+
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -166,7 +171,7 @@ msgstr "{0, plural, other {# 个章节已重新关联}}"
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, other {已移除 # 个章节}}"
 
-#. placeholder {0}: chapters.length
+#. placeholder {0}: held.length
 #. placeholder {0}: selected.size
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
@@ -825,11 +830,6 @@ msgstr "{0, plural, other {已移除 # 个章节}}"
 msgid "{0, plural, one {Removed # unsupported chapter} other {Removed # unsupported chapters}}"
 msgstr "{0, plural, other {已移除 # 个不受支持的章节}}"
 
-#. placeholder {0}: chapters.length
-#: src/components/EditChaptersModal.tsx
-msgid "{0, plural, one {Renumbered # chapter} other {Renumbered # chapters}}"
-msgstr ""
-
 #. placeholder {0}: plan.data.replacedFileCount
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -931,6 +931,11 @@ msgstr "{0, plural, other {此操作会将 # 个文件移入回收站。}}"
 #, fuzzy
 msgid "{0, plural, one {Unlinked # chapter} other {Unlinked # chapters}}"
 msgstr "{0, plural, other {已取消关联 # 个章节}}"
+
+#. placeholder {0}: changed.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
+msgstr ""
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -2595,6 +2600,14 @@ msgstr "{MAX_KEYS_PER_ACTION, plural, other {每个操作最多 # 个按键}}"
 #, fuzzy
 msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter. Saving merges the two."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -4622,6 +4635,10 @@ msgstr "所有读者都已读完的章节，不会再从来源或分卷发布中
 #, fuzzy
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "章节取自此列表中第一个上传它的组。如果列表中的组都没有上传，则取翻译该系列最多的那个组。"
+
+#: src/components/EditChaptersModal.tsx
+msgid "A chapter with no number or title needs a volume."
+msgstr ""
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
@@ -11158,6 +11175,7 @@ msgid "Edit categories"
 msgstr "编辑分类"
 
 #: src/components/EditChaptersModal.tsx
+#: src/pages/SeriesDetailPage.tsx
 msgid "Edit chapter"
 msgstr ""
 
@@ -11198,10 +11216,6 @@ msgstr "编辑元数据"
 #, fuzzy
 msgid "Edit note"
 msgstr "编辑笔记"
-
-#: src/pages/SeriesDetailPage.tsx
-msgid "Edit number"
-msgstr ""
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -15404,6 +15418,10 @@ msgstr "留空则发送到所有设备。"
 msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "留空则只在你固定到该配置的系列上使用此配置。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Leave it empty to clear the volume."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -18868,7 +18886,6 @@ msgid "none"
 msgstr "无"
 
 #: src/components/ChapterMapParts.tsx
-#: src/components/EditChaptersModal.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/LibraryPage.tsx
@@ -23015,11 +23032,7 @@ msgid "Refresh started, downloading in the background if a new snapshot is avail
 msgstr "刷新已开始，如有新快照会在后台下载"
 
 #: src/components/EditChaptersModal.tsx
-msgid "Refreshes keep what you set here. A source that numbers this chapter differently stays linked."
-msgstr ""
-
-#: src/components/EditChaptersModal.tsx
-msgid "Refreshes keep what you set here. Sources that number these chapters differently stay linked."
+msgid "Refreshes keep what you set here, and sources stay linked."
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -25069,9 +25082,8 @@ msgstr "保存你的恢复代码"
 msgid "Saved"
 msgstr "已保存"
 
-#. placeholder {0}: singleNumber !== null ? chapterLabel(singleNumber, numberOrNull(volume)) : title.trim()
 #: src/components/EditChaptersModal.tsx
-msgid "Saved {0}"
+msgid "Saved {label}"
 msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
@@ -26405,6 +26417,10 @@ msgstr "将此网站设置为来源"
 #, fuzzy
 msgid "Set up trackers"
 msgstr "配置跟踪器"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Set volume"
+msgstr ""
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -30338,6 +30354,10 @@ msgstr "开启后会打开一个简短的设置，找出在此服务器上最快
 msgid "Two chapters want one name"
 msgstr "两个章节需要同一个名称"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Two of these chapters would end up as the same chapter."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Two pages"
@@ -31535,6 +31555,7 @@ msgid "Vol. {volume} Ch. {chapterNumber}"
 msgstr "第 {volume} 卷 第 {chapterNumber} 章"
 
 #: src/format.ts
+#: src/lib/chapterEdit.ts
 #, fuzzy
 msgid "Vol. {volumeNumber}"
 msgstr "第 {volumeNumber} 卷"

@@ -891,6 +891,11 @@ function SeriesDetailBody() {
   // bar or from a single missing row's link button.
   const [linkChapterIds, setLinkChapterIds] = useState<number[] | null>(null)
   const [editChapterIds, setEditChapterIds] = useState<number[] | null>(null)
+  const editChapters = useMemo(() => {
+    if (!editChapterIds) return []
+    const ids = new Set(editChapterIds)
+    return (chapters ?? []).filter((c) => ids.has(c.id))
+  }, [chapters, editChapterIds])
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [deleteChaptersModalOpen, setDeleteChaptersModalOpen] = useState(false)
   // Chapter ids the "Delete files" dialog is working on; null keeps it closed. Set from the
@@ -2344,7 +2349,7 @@ function SeriesDetailBody() {
       ? [
           {
             key: 'edit',
-            label: selected.size === 1 ? <Trans>Edit number</Trans> : <Trans>Renumber</Trans>,
+            label: selected.size === 1 ? <Trans>Edit chapter</Trans> : <Trans>Renumber</Trans>,
             icon: <IconPencil size={16} />,
             run: () => setEditChapterIds([...selected]),
           },
@@ -3829,7 +3834,8 @@ function SeriesDetailBody() {
             <RelinkFilesModal seriesId={seriesId} opened={relinkOpen} onClose={() => setRelinkOpen(false)} />
 
             <EditChaptersModal
-                chapters={(chapters ?? []).filter((c) => editChapterIds?.includes(c.id))}
+                chapters={editChapters}
+                seriesChapters={chapters ?? []}
                 opened={editChapterIds !== null}
                 onClose={() => {
                   setEditChapterIds(null)

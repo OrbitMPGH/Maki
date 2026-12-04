@@ -142,6 +142,11 @@ msgstr "{0, plural, one {# изменение} few {# изменения} many {
 msgid "{0, plural, one {# chapter at your usual {paceMinutes} min a chapter.} other {# chapters at your usual {paceMinutes} min a chapter.}}"
 msgstr "{0, plural, one {# глава при вашем обычном темпе, {paceMinutes} мин на главу.} few {# главы при вашем обычном темпе, {paceMinutes} мин на главу.} many {# глав при вашем обычном темпе, {paceMinutes} мин на главу.} other {# главы при вашем обычном темпе, {paceMinutes} мин на главу.}}"
 
+#. placeholder {0}: unnumbered.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
+msgstr ""
+
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -166,7 +171,7 @@ msgstr "{0, plural, one {# глава перепривязана} few {# гла�
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, one {# глава удалена} few {# главы удалены} many {# глав удалены} other {# главы удалены}}"
 
-#. placeholder {0}: chapters.length
+#. placeholder {0}: held.length
 #. placeholder {0}: selected.size
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
@@ -825,11 +830,6 @@ msgstr "{0, plural, one {Удалена # глава} few {Удалены # гл
 msgid "{0, plural, one {Removed # unsupported chapter} other {Removed # unsupported chapters}}"
 msgstr "{0, plural, one {Удалена # неподдерживаемая глава} few {Удалены # неподдерживаемые главы} many {Удалено # неподдерживаемых глав} other {Удалена # неподдерживаемая глава}}"
 
-#. placeholder {0}: chapters.length
-#: src/components/EditChaptersModal.tsx
-msgid "{0, plural, one {Renumbered # chapter} other {Renumbered # chapters}}"
-msgstr ""
-
 #. placeholder {0}: plan.data.replacedFileCount
 #: src/components/import/ManualImport.tsx
 #, fuzzy
@@ -931,6 +931,11 @@ msgstr "{0, plural, one {Это переместит # файл в корзин�
 #, fuzzy
 msgid "{0, plural, one {Unlinked # chapter} other {Unlinked # chapters}}"
 msgstr "{0, plural, one {Удалена связь с # главой} few {Удалена связь с # главами} many {Удалена связь с # главами} other {Удалена связь с # главой}}"
+
+#. placeholder {0}: changed.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
+msgstr ""
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -2595,6 +2600,14 @@ msgstr "{MAX_KEYS_PER_ACTION, plural, one {не больше # клавиши} f
 #, fuzzy
 msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter. Saving merges the two."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -4622,6 +4635,10 @@ msgstr "Глава, которую дочитали все, кто читает 
 #, fuzzy
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "Глава берётся у первой группы из этого списка, которая её выпустила. Если таких нет, берётся группа, которая перевела больше всего глав серии."
+
+#: src/components/EditChaptersModal.tsx
+msgid "A chapter with no number or title needs a volume."
+msgstr ""
 
 #: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
@@ -11157,6 +11174,7 @@ msgid "Edit categories"
 msgstr "Изменить категории"
 
 #: src/components/EditChaptersModal.tsx
+#: src/pages/SeriesDetailPage.tsx
 msgid "Edit chapter"
 msgstr ""
 
@@ -11197,10 +11215,6 @@ msgstr "Изменить метаданные"
 #, fuzzy
 msgid "Edit note"
 msgstr "Изменить заметку"
-
-#: src/pages/SeriesDetailPage.tsx
-msgid "Edit number"
-msgstr ""
 
 #: src/components/layout/SectionSettings.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -15403,6 +15417,10 @@ msgstr "Оставь пустым, чтобы отправлять на все �
 msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "Оставьте пустым, чтобы использовать этот профиль только для серий, за которыми он закреплён."
 
+#: src/components/EditChaptersModal.tsx
+msgid "Leave it empty to clear the volume."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -18867,7 +18885,6 @@ msgid "none"
 msgstr "нет"
 
 #: src/components/ChapterMapParts.tsx
-#: src/components/EditChaptersModal.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/LibraryPage.tsx
@@ -23014,11 +23031,7 @@ msgid "Refresh started, downloading in the background if a new snapshot is avail
 msgstr "Обновление началось, загрузка выполняется в фоне при наличии нового снимка"
 
 #: src/components/EditChaptersModal.tsx
-msgid "Refreshes keep what you set here. A source that numbers this chapter differently stays linked."
-msgstr ""
-
-#: src/components/EditChaptersModal.tsx
-msgid "Refreshes keep what you set here. Sources that number these chapters differently stay linked."
+msgid "Refreshes keep what you set here, and sources stay linked."
 msgstr ""
 
 #: src/pages/HealthPage.tsx
@@ -25068,9 +25081,8 @@ msgstr "Сохранить коды восстановления"
 msgid "Saved"
 msgstr "Сохранено"
 
-#. placeholder {0}: singleNumber !== null ? chapterLabel(singleNumber, numberOrNull(volume)) : title.trim()
 #: src/components/EditChaptersModal.tsx
-msgid "Saved {0}"
+msgid "Saved {label}"
 msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
@@ -26404,6 +26416,10 @@ msgstr "Настроить этот сайт как источник"
 #, fuzzy
 msgid "Set up trackers"
 msgstr "Настроить трекеры"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Set volume"
+msgstr ""
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -30337,6 +30353,10 @@ msgstr "Включение открывает короткую настройк�
 msgid "Two chapters want one name"
 msgstr "Две главы претендуют на одно имя"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Two of these chapters would end up as the same chapter."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Two pages"
@@ -31534,6 +31554,7 @@ msgid "Vol. {volume} Ch. {chapterNumber}"
 msgstr "Т. {volume}, гл. {chapterNumber}"
 
 #: src/format.ts
+#: src/lib/chapterEdit.ts
 #, fuzzy
 msgid "Vol. {volumeNumber}"
 msgstr "Т. {volumeNumber}"

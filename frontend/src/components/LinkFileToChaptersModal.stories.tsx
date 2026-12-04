@@ -72,7 +72,10 @@ export const NewChapter: Story = {
     const dialog = await dialogOf(canvasElement)
     await userEvent.click(await within(dialog).findByRole('button', { name: 'New chapter' }))
     await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Title' }), 'Bonus art')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add and link' }))
-    await waitFor(() => expect(args.onClose).toHaveBeenCalled())
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Add and link' }))
+    await waitFor(() => {
+      expect(within(dialog).queryByRole('button', { name: 'Add and link' })).toBeNull()
+      expect(args.onClose).not.toHaveBeenCalled()
+    })
   },
 }

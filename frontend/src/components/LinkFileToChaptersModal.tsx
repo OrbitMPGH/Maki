@@ -22,6 +22,7 @@ import { notifications } from '../lib/toast'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { chapterLabel as houseChapterLabel, serverChapterLabel } from '../format'
+import { enteredChapterLabel, numberOrNull } from '../lib/chapterEdit'
 import { useAddChapter, useChapters, useLinkChapters, useUnlinkChapters } from '../api/hooks'
 import type { ChapterDto, SeriesFileDto } from '../api/types'
 import { displayChapterTitle } from '../lib/chapterTitle'
@@ -33,16 +34,11 @@ function chapterLabel(c: ChapterDto): string {
   return houseChapterLabel(c.number, c.volume)
 }
 
-/** The number and volume a file's parsed label carries ("Vol.3 Ch.12", "Vol.3", "Ch.12"), to start the form with. */
-function parsedParts(file: SeriesFileDto): { number: number | ''; volume: number | '' } {
-  const match = /^(?:Vol\.\s*(\d+))?\s*(?:Ch\.\s*([\d.]+))?$/.exec(file.parsedLabel?.trim() ?? '')
-  const number = match?.[2] !== undefined ? Number(match[2]) : NaN
-  const volume = match?.[1] !== undefined ? Number(match[1]) : NaN
-  return { number: Number.isNaN(number) ? '' : number, volume: Number.isNaN(volume) ? '' : volume }
+/** The chapter number ("Ch.12") or single volume ("Vol.3") the server read off the file name, to start the form with. */
+function parsedPart(file: SeriesFileDto, marker: 'Ch' | 'Vol'): number | '' {
+  const match = new RegExp(`^${marker}\\.([\\d.]+)$`).exec(file.parsedLabel ?? '')
+  return match ? Number(match[1]) : ''
 }
-
-const numberOrNull = (value: string | number): number | null =>
-  value === '' || Number.isNaN(Number(value)) ? null : Number(value)
 
 /**
  * A chapter no source lists, made for this file and linked to it: the way in for a file whose name
@@ -51,16 +47,18 @@ const numberOrNull = (value: string | number): number | null =>
 function AddChapterForm({
   seriesId,
   file,
+  autoFocus,
   onAdded,
 }: {
   seriesId: number
   file: SeriesFileDto
-  onAdded: () => void
+  autoFocus?: boolean
+  onAdded: (id: number) => void
 }) {
   const { t } = useLingui()
   const add = useAddChapter()
-  const [number, setNumber] = useState<string | number>(() => parsedParts(file).number)
-  const [volume, setVolume] = useState<string | number>(() => parsedParts(file).volume)
+  const [number, setNumber] = useState<string | number>(() => parsedPart(file, 'Ch'))
+  const [volume, setVolume] = useState<string | number>(() => parsedPart(file, 'Vol'))
   const [title, setTitle] = useState('')
   const chapterNumber = numberOrNull(number)
   const volumeNumber = numberOrNull(volume)
@@ -68,18 +66,13 @@ function AddChapterForm({
 
   const submit = () => {
     const { fileName } = file
-    const label =
-      chapterNumber !== null
-        ? houseChapterLabel(chapterNumber, volumeNumber)
-        : volumeNumber !== null && title.trim() === ''
-          ? serverChapterLabel(`Vol.${volumeNumber}`)
-          : title.trim()
+    const label = enteredChapterLabel(chapterNumber, volumeNumber, title)
     add.mutate(
       { seriesId, number: chapterNumber, volume: volumeNumber, title: title.trim() || null, relativePath: file.relativePath },
       {
-        onSuccess: () => {
-          notifications.show({ color: 'var(--ok)', message: now`Added ${label} and linked it to ${fileName}` })
-          onAdded()
+        onSuccess: ({ id }) => {
+          notifications.show({ color: 'var(--ok)', message: t`Added ${label} and linked it to ${fileName}` })
+          onAdded(id)
         },
       },
     )
@@ -103,6 +96,7 @@ function AddChapterForm({
               min={0}
               decimalScale={3}
               allowNegative={false}
+              autoFocus={autoFocus}
             />
             <NumberInput
               size="xs"
@@ -300,7 +294,7 @@ export function LinkFileToChaptersModal({
             ))}
           </div>
         ) : sorted.length === 0 ? (
-          file && <AddChapterForm key={file.relativePath} seriesId={seriesId} file={file} onAdded={onClose} />
+          file && <AddChapterForm key={file.relativePath} seriesId={seriesId} file={file} onAdded={() => onClose()} />
         ) : (
           <>
             <Group gap="xs" wrap="wrap">
@@ -346,7 +340,18 @@ export function LinkFileToChaptersModal({
               </Button>
             </Group>
             {adding && file && (
-              <AddChapterForm key={file.relativePath} seriesId={seriesId} file={file} onAdded={onClose} />
+              <AddChapterForm
+                key={file.relativePath}
+                seriesId={seriesId}
+                file={file}
+                autoFocus
+                onAdded={(id) => {
+                  // Already linked to this file, so it joins the ticks as one that was there.
+                  setInitial((prev) => new Set(prev).add(id))
+                  setSelected((prev) => new Set(prev).add(id))
+                  setAdding(false)
+                }}
+              />
             )}
             <ScrollArea.Autosize mah="min(400px, 45dvh)">
               <div className="modal-list">
@@ -412,17 +417,23 @@ export function LinkFileToChaptersModal({
         )}
       </Stack>
       <ModalFooter
-        status={plural(selected.size, {
-          one: '# chapter selected',
-          other: '# chapters selected',
-        })}
+        status={
+          sorted.length === 0
+            ? undefined
+            : plural(selected.size, {
+                one: '# chapter selected',
+                other: '# chapters selected',
+              })
+        }
       >
         <Button variant="default" onClick={onClose} disabled={pending}>
           <Trans>Cancel</Trans>
         </Button>
-        <Button disabled={selected.size === 0 && removed.length === 0} loading={pending} onClick={() => void confirm()}>
-          {selected.size === 0 ? <Trans>Unlink</Trans> : <Trans>Link</Trans>}
-        </Button>
+        {sorted.length > 0 && (
+          <Button disabled={selected.size === 0 && removed.length === 0} loading={pending} onClick={() => void confirm()}>
+            {selected.size === 0 ? <Trans>Unlink</Trans> : <Trans>Link</Trans>}
+          </Button>
+        )}
       </ModalFooter>
     </Modal>
   )
