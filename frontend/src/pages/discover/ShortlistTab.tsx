@@ -125,6 +125,8 @@ function useSavedLine() {
       source = t`a series page`
     } else if (kind === 'anime') {
       source = t`Continue from the anime`
+    } else if (kind === 'wherenext') {
+      source = t`Where next`
     } else if (kind === 'importlist') {
       source = detail ? t`your ${detail} list` : t`an import list`
     }

@@ -47,6 +47,14 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
     /// <summary>How long since anything last read it. Meaningless while unloaded.</summary>
     public TimeSpan IdleFor => _idle.Idle;
 
+    private int _generation;
+
+    /// <summary>
+    /// Goes up whenever the artifact on disk may have changed, so a caller holding results that
+    /// used the graph can tell they are stale. An idle unload does not move it.
+    /// </summary>
+    public int Generation => Volatile.Read(ref _generation);
+
     /// <summary>
     /// Where the loaded graph is kept between unloads (<see cref="SnapshotFile"/>): the folded CSR
     /// arrays, read back in one pass instead of re-reading and re-sorting ~2M pairs from SQLite.
@@ -65,6 +73,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
         _graph = null;
         _failed.Clear();
         SnapshotFile.TryDelete(SnapshotPath);
+        Interlocked.Increment(ref _generation);
         logger.LogDebug("Co-read graph invalidated");
     }
 
@@ -94,6 +103,7 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
 
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
+            Interlocked.Increment(ref _generation);
             logger.LogInformation("Swapped in a new co-read graph at {Path}", options.DatabasePath);
         }
         finally

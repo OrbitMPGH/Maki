@@ -1,13 +1,14 @@
 name: New source request
-description: Ask for a manga/manhwa/manhua site to be added as a source.
-title: "[Source]: "
-labels: ["type:feature", "area:sources"]
+description: Ask for a manga, manhwa or manhua site to be added as a source.
+type: Feature
+labels: ["area:sources"]
 body:
   - type: markdown
     attributes:
       value: |
-        Maki already has MangaDex, MangaPill, Weeb Central, MangaFire, MangaPlus, TCB Scans and
-        Asura built in. Just the site URL is enough — everything else is optional.
+        Check the [built-in sources](https://orbitmpgh.github.io/Maki/guides/sources/built-in-sources/)
+        first. Many sites can also be added today, without waiting for a release, as a
+        [custom source](https://orbitmpgh.github.io/Maki/guides/sources/custom-sources/).
 
   - type: input
     id: url
@@ -22,7 +23,7 @@ body:
     attributes:
       label: Anything else?
       description: >-
-        Optional — what languages it covers, whether it's behind Cloudflare, whether it has a
-        public API, or why it's worth adding over the existing sources.
+        The languages it covers, whether it sits behind Cloudflare, whether it has a public API, or
+        what went wrong when you tried it as a custom source.
     validations:
       required: false

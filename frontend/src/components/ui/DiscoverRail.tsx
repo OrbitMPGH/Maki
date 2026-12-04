@@ -385,7 +385,7 @@ function relationLabel(kind: string): string {
   }
 }
 
-type EngineWhy = {
+export type EngineWhy = {
   Glyph: Icon
   /** The whole sentence, for the tooltip and for reasons that name no series. */
   text: string
@@ -517,6 +517,7 @@ export const EngineCard = memo(function EngineCard({
   seedCoverUrl,
   savedFrom,
   reasonInRail = false,
+  why,
 }: {
   item: RecommendationItem
   inLibrarySeriesId: number | null
@@ -526,10 +527,13 @@ export const EngineCard = memo(function EngineCard({
   savedFrom?: ShortlistSource
   /** The rail already states this card's reason, so the footer carries only the matched tags. */
   reasonInRail?: boolean
+  /** A reason the caller knows better than the item's own fields, shown as the footer's one line. */
+  why?: Pick<EngineWhy, 'Glyph' | 'text'>
 }) {
   const { t } = useLingui()
   const owned = inLibrarySeriesId != null
-  const { Glyph, text, seed, brief } = engineWhy(item)
+  const resolved: EngineWhy = why ?? engineWhy(item)
+  const { Glyph, text, seed, brief } = resolved
   const shown = brief ?? text
   const { title } = item
   const { saved, usable, toggle } = useShortlistToggle(item.providerId, title, savedFrom)

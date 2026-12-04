@@ -1,15 +1,14 @@
 name: Feature request
 description: Suggest a new capability or an improvement.
-title: "[Feature]: "
-labels: ["type:feature"]
+type: Feature
 body:
   - type: textarea
     id: idea
     attributes:
       label: What would you like Maki to do?
-      description: Describe the idea. If it helps, say what you're doing today instead.
+      description: Describe the problem and what you do today instead. A clear problem helps more than a finished design.
       placeholder: >-
-        Let me set a different library folder per series — I keep one-shots separate and have to
+        Let me set a different library folder per series. I keep one-shots separate and have to
         move them by hand after every import.
     validations:
       required: true
@@ -18,6 +17,6 @@ body:
     id: extra
     attributes:
       label: Anything else?
-      description: Optional — mockups, examples from other tools, why the current behaviour gets in the way.
+      description: Mockups, or how another app handles it.
     validations:
       required: false

@@ -392,6 +392,7 @@ try
     builder.Services.AddSingleton<TasteAvoidanceService>();
     builder.Services.AddSingleton<ReadingBehaviourService>();
     builder.Services.AddSingleton<SimilarSeriesService>();
+    builder.Services.AddSingleton<RabbitHoleService>();
     builder.Services.AddSingleton<DiscoverService>();
     builder.Services.AddSingleton<SemanticSearchState>();
     builder.Services.AddScoped<HiddenContentService>();

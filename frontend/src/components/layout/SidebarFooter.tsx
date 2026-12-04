@@ -115,7 +115,7 @@ export default function SidebarFooter({
         </div>
       ) : null}
 
-      <HelpMenu version={tagged ? version : null} />
+      <HelpMenu version={tagged ? version : null} runningVersion={version ?? null} />
 
       {version && (
         <div className="nav-footer-row">
@@ -131,7 +131,18 @@ export default function SidebarFooter({
   )
 }
 
-function HelpMenu({ version }: { version: string | null }) {
+function HelpMenu({
+  version,
+  runningVersion,
+}: {
+  version: string | null
+  runningVersion: string | null
+}) {
+  const bugReportUrl = `${REPO_URL}/issues/new?${new URLSearchParams({
+    template: 'bug_report.yml',
+    ...(runningVersion ? { version: runningVersion } : {}),
+  })}`
+
   const menuItem = (
     href: string,
     icon: ReactNode,
@@ -161,7 +172,7 @@ function HelpMenu({ version }: { version: string | null }) {
       </Menu.Target>
       <Menu.Dropdown>
         {menuItem(
-          `${REPO_URL}/issues/new/choose`,
+          bugReportUrl,
           <IconBug size={16} />,
           <Trans>Report a bug</Trans>,
         )}
