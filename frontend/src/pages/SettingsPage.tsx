@@ -1,3 +1,4 @@
+import '../styles/settings.css'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SETTINGS_TARGET_EVENT } from '../components/settings/SettingsDrill'
 import { Link, useSearchParams } from 'react-router-dom'

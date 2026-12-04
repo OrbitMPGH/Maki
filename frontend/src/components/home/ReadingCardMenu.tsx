@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { errorText } from '../../api/errorText'
 import { useNavigate } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
@@ -10,7 +11,8 @@ import { useChangeReadingStatus } from '../series/ReadingStatus'
 /**
  * The small menu on a reading-rail card or tile. A sibling of the card's link, never inside it:
  * React bubbles clicks out of the portalled dropdown along the component tree, so a menu inside
- * the link would open the reader on every item click.
+ * the link would open the reader on every item click. Defers Mantine's `<Menu>` mount until
+ * clicked (matching `CoverCardMenu`) so idle cards carry no floating-ui instances.
  */
 export function ReadingCardMenu({
   item,
@@ -23,6 +25,66 @@ export function ReadingCardMenu({
   /** `default` sits it in a row of buttons; the filled round default floats over a cover. */
   variant?: 'filled' | 'default'
   size?: number
+}) {
+  const { t } = useLingui()
+  const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const closedByPress = useRef(false)
+  const { seriesTitle } = item
+
+  const close = () => {
+    setOpen(false)
+    setTimeout(() => {
+      const active = document.activeElement
+      if (!active || active === document.body) buttonRef.current?.focus()
+    })
+  }
+
+  const trigger = (
+    <ActionIcon
+      ref={buttonRef}
+      className={className}
+      variant={variant}
+      radius={variant === 'filled' ? 'xl' : 'md'}
+      size={size}
+      aria-label={t`More options for ${seriesTitle}`}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      data-expanded={open || undefined}
+      onPointerDown={() => {
+        closedByPress.current = open
+      }}
+      onClick={() => {
+        if (closedByPress.current) {
+          closedByPress.current = false
+          return
+        }
+        setOpen(true)
+      }}
+    >
+      <IconDots size={16} />
+    </ActionIcon>
+  )
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const active = document.activeElement
+    if (!active || active === document.body) buttonRef.current?.focus()
+  }, [open])
+
+  if (!open) return trigger
+
+  return <ReadingCardMenuDropdown item={item} trigger={trigger} onClose={close} />
+}
+
+function ReadingCardMenuDropdown({
+  item,
+  trigger,
+  onClose,
+}: {
+  item: HomeReadingItem
+  trigger: React.ReactNode
+  onClose: () => void
 }) {
   const { t } = useLingui()
   const navigate = useNavigate()
@@ -68,18 +130,8 @@ export function ReadingCardMenu({
   }
 
   return (
-    <Menu withinPortal position="bottom-end" shadow="md">
-      <Menu.Target>
-        <ActionIcon
-          className={className}
-          variant={variant}
-          radius={variant === 'filled' ? 'xl' : 'md'}
-          size={size}
-          aria-label={t`More options for ${seriesTitle}`}
-        >
-          <IconDots size={16} />
-        </ActionIcon>
-      </Menu.Target>
+    <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-end" shadow="md">
+      <Menu.Target>{trigger}</Menu.Target>
       <Menu.Dropdown>
         <Menu.Item leftSection={<IconArrowRight size={16} />} onClick={() => navigate(`/series/${seriesId}`)}>
           <Trans>Open series</Trans>

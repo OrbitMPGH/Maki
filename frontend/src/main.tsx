@@ -28,7 +28,6 @@ import { isDiscoverAvailable, rememberStartPageTarget, resolveStartPageTarget } 
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
 import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
-import { AppMotionConfig } from './components/AppMotionConfig'
 
 syncSkeletonPulses()
 // Replace TanStack Query's default setTimeout(cb, 0) notification scheduler with queueMicrotask
@@ -191,9 +190,7 @@ createRoot(document.getElementById('root')!).render(
         <QueryClientProvider client={queryClient}>
           <HistoryRouter history={appHistory}>
             <PageTransitionCommit />
-            <AppMotionConfig>
-              <App />
-            </AppMotionConfig>
+            <App />
           </HistoryRouter>
         </QueryClientProvider>
       </AppThemeProvider>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -44,8 +44,18 @@ import { EmptyState } from '../ui/EmptyState'
 import { Rail } from '../ui/Rail'
 import { SectionHeader } from '../ui/SectionHeader'
 import { DensityMenu, LIBRARY_POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
-import { CustomRailEditor, type CustomRailDraft } from './CustomRailEditor'
-import { DeleteRailDialog } from './DeleteRailDialog'
+import type { CustomRailDraft } from './CustomRailEditor'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { ensureCatalogGroup } from '../../i18n'
+
+const LazyCustomRailEditor = retryableLazy(() =>
+  Promise.all([import('./CustomRailEditor'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => ({
+    default: m.CustomRailEditor,
+  })),
+)
+const LazyDeleteRailDialog = retryableLazy(() =>
+  import('./DeleteRailDialog').then((m) => ({ default: m.DeleteRailDialog })),
+)
 
 const ICONS = { library: IconLibrary, recommendations: IconCompass, catalogue: IconFilter }
 
@@ -198,14 +208,22 @@ export function CustomRailSection({
         <DiscoverRailRow items={data.items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={savedFrom} />
       )}
 
-      {editing && <CustomRailEditor {...editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <Suspense fallback={null}>
+          <LazyCustomRailEditor {...editing} onClose={() => setEditing(null)} />
+        </Suspense>
+      )}
       {libraryOpen && <LibraryRailModal rail={rail} onClose={() => setLibraryOpen(false)} />}
-      <DeleteRailDialog
-        opened={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        railId={rail.id}
-        railName={railName}
-      />
+      {confirmDelete && (
+        <Suspense fallback={null}>
+          <LazyDeleteRailDialog
+            opened
+            onClose={() => setConfirmDelete(false)}
+            railId={rail.id}
+            railName={railName}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
@@ -308,7 +326,11 @@ export function AddRailButton({
       <Button variant="subtle" color="var(--neutral)" leftSection={<IconPlus size={16} />} onClick={() => setOpen(true)}>
         {label ?? <Trans>Add a rail</Trans>}
       </Button>
-      {open && <CustomRailEditor draft={draft} onSaved={onCreated} onClose={() => setOpen(false)} />}
+      {open && (
+        <Suspense fallback={null}>
+          <LazyCustomRailEditor draft={draft} onSaved={onCreated} onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
     </>
   )
 }

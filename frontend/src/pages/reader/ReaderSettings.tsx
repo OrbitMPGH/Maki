@@ -1,3 +1,4 @@
+import '../../styles/reader.css'
 import {
   ActionIcon,
   Button,
@@ -75,12 +76,8 @@ import TapZoneSettings from './TapZoneSettings'
 import { TAP_LAYOUTS } from './tapZones'
 import { formatList } from '../../lib/listFormat'
 
-/**
- * The reader renders above Mantine's popover layer, so anything that portals to <body> has to
- * be lifted past it explicitly, otherwise it paints underneath the page and looks like the
- * control simply doesn't work.
- */
-export const OVERLAY_Z = 500
+import { OVERLAY_Z } from './overlayZ'
+export { OVERLAY_Z }
 
 // Inside the popover, a portalled list counts as outside it: the first touch on the list closed
 // both, so it could never be scrolled. Rendered in place, fixed so the popover does not clip it.

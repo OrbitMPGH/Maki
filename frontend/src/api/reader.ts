@@ -143,6 +143,14 @@ export interface ChapterProgressDto {
  * This used to append the instance API key, which put it into browser history and into the access log
  * of every proxy the image request passed through.
  */
+export function pageUrlNow(chapterId: number, page: number, thumb = false, version?: string): string | null {
+  const apiRoot = apiRootNow()
+  if (apiRoot === null) return null
+  const kind = thumb ? 'thumb' : 'page'
+  const query = version ? `?v=${encodeURIComponent(version)}` : ''
+  return `${apiRoot}/reader/chapter/${chapterId}/${kind}/${page}${query}`
+}
+
 export async function pageUrl(chapterId: number, page: number, thumb = false, version?: string): Promise<string> {
   const init = await getInitialize()
   const kind = thumb ? 'thumb' : 'page'

@@ -82,32 +82,74 @@ function thumbHashToRgba(hash: Uint8Array): { w: number; h: number; rgba: Uint8A
   const w = round(ratio > 1 ? 32 : 32 * ratio)
   const h = round(ratio > 1 ? 32 / ratio : 32)
   if (!(w >= 1 && h >= 1)) return null
-  const rgba = new Uint8Array(w * h * 4)
-  const fx: number[] = []
-  const fy: number[] = []
-  for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i += 4) {
-      let l = lDc
-      let p = pDc
-      let q = qDc
-      let a = aDc
-      for (let cx = 0, n = max(lx, hasAlpha ? 5 : 3); cx < n; cx++) fx[cx] = cos((PI / w) * (x + 0.5) * cx)
-      for (let cy = 0, n = max(ly, hasAlpha ? 5 : 3); cy < n; cy++) fy[cy] = cos((PI / h) * (y + 0.5) * cy)
 
-      for (let cy = 0, j = 0; cy < ly; cy++) {
-        for (let cx = cy ? 0 : 1, fy2 = fy[cy] * 2; cx * ly < lx * (ly - cy); cx++, j++) l += lAc[j] * fx[cx] * fy2
+  const rgba = new Uint8Array(w * h * 4)
+  const nxMax = max(lx, hasAlpha ? 5 : 3)
+  const nyMax = max(ly, hasAlpha ? 5 : 3)
+  // Precompute cosine tables once per column/row instead of per pixel.
+  const fxTable = new Float64Array(w * nxMax)
+  const piOverW = PI / w
+  for (let x = 0; x < w; x++) {
+    const base = x * nxMax
+    const angle = piOverW * (x + 0.5)
+    for (let cx = 0; cx < nxMax; cx++) fxTable[base + cx] = cos(angle * cx)
+  }
+  const fy2 = new Float64Array(nyMax)
+  const piOverH = PI / h
+
+  // Collapse the cy loop per row into per-cx weights so the inner x loop is a short dot product.
+  const lRow = new Float64Array(lx)
+  const pRow = new Float64Array(3)
+  const qRow = new Float64Array(3)
+  const aRow = hasAlpha ? new Float64Array(5) : null
+
+  for (let y = 0, i = 0; y < h; y++) {
+    const angleY = piOverH * (y + 0.5)
+    for (let cy = 0; cy < nyMax; cy++) fy2[cy] = cos(angleY * cy) * 2
+
+    lRow.fill(0)
+    for (let cy = 0, j = 0; cy < ly; cy++) {
+      const f2 = fy2[cy]
+      for (let cx = cy ? 0 : 1; cx * ly < lx * (ly - cy); cx++, j++) lRow[cx] += lAc[j] * f2
+    }
+
+    pRow.fill(0)
+    qRow.fill(0)
+    for (let cy = 0, j = 0; cy < 3; cy++) {
+      const f2 = fy2[cy]
+      for (let cx = cy ? 0 : 1; cx < 3 - cy; cx++, j++) {
+        pRow[cx] += pAc[j] * f2
+        qRow[cx] += qAc[j] * f2
       }
-      for (let cy = 0, j = 0; cy < 3; cy++) {
-        for (let cx = cy ? 0 : 1, fy2 = fy[cy] * 2; cx < 3 - cy; cx++, j++) {
-          const f = fx[cx] * fy2
-          p += pAc[j] * f
-          q += qAc[j] * f
-        }
+    }
+
+    if (aRow) {
+      aRow.fill(0)
+      for (let cy = 0, j = 0; cy < 5; cy++) {
+        const f2 = fy2[cy]
+        for (let cx = cy ? 0 : 1; cx < 5 - cy; cx++, j++) aRow[cx] += aAc[j] * f2
       }
-      if (hasAlpha) {
-        for (let cy = 0, j = 0; cy < 5; cy++) {
-          for (let cx = cy ? 0 : 1, fy2 = fy[cy] * 2; cx < 5 - cy; cx++, j++) a += aAc[j] * fx[cx] * fy2
-        }
+    }
+
+    for (let x = 0; x < w; x++, i += 4) {
+      const base = x * nxMax
+      let l = lDc
+      for (let cx = 0; cx < lx; cx++) l += lRow[cx] * fxTable[base + cx]
+
+      const fx0 = fxTable[base]
+      const fx1 = fxTable[base + 1]
+      const fx2 = fxTable[base + 2]
+      const p = pDc + pRow[0] * fx0 + pRow[1] * fx1 + pRow[2] * fx2
+      const q = qDc + qRow[0] * fx0 + qRow[1] * fx1 + qRow[2] * fx2
+
+      let a = aDc
+      if (aRow) {
+        a +=
+          aRow[0] * fx0 +
+          aRow[1] * fx1 +
+          aRow[2] * fx2 +
+          aRow[3] * fxTable[base + 3] +
+          aRow[4] * fxTable[base + 4]
       }
 
       const b = l - (2 / 3) * p
@@ -122,35 +164,69 @@ function thumbHashToRgba(hash: Uint8Array): { w: number; h: number; rgba: Uint8A
   return { w, h, rgba }
 }
 
-const CRC_TABLE = [
+const CRC_TABLE = new Int32Array([
   0, 498536548, 997073096, 651767980, 1994146192, 1802195444, 1303535960, 1342533948, -306674912, -267414716,
   -690576408, -882789492, -1687895376, -2032938284, -1609899400, -1111625188,
-]
+])
+
+const PNG_HEADER_FIXED = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]
+const PNG_TAIL_FIXED = [0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]
+const B64_CHUNK = 0x1000
 
 /** An uncompressed PNG, written by hand so no canvas is needed. */
 function rgbaToDataUrl(w: number, h: number, rgba: Uint8Array): string {
   const row = w * 4 + 1
   const idat = 6 + h * (5 + row)
-  const bytes = [
-    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, w >> 8, w & 255, 0, 0, h >> 8, h & 255, 8, 6, 0,
-    0, 0, 0, 0, 0, 0, idat >>> 24, (idat >> 16) & 255, (idat >> 8) & 255, idat & 255, 73, 68, 65, 84, 120, 1,
-  ]
+  const total = 41 + idat + 16
+  const bytes = new Uint8Array(total)
+  bytes.set(PNG_HEADER_FIXED, 0)
+  bytes[18] = w >> 8
+  bytes[19] = w & 255
+  bytes[22] = h >> 8
+  bytes[23] = h & 255
+  bytes[24] = 8
+  bytes[25] = 6
+  bytes[33] = idat >>> 24
+  bytes[34] = (idat >> 16) & 255
+  bytes[35] = (idat >> 8) & 255
+  bytes[36] = idat & 255
+  bytes[37] = 73
+  bytes[38] = 68
+  bytes[39] = 65
+  bytes[40] = 84
+  bytes[41] = 120
+  bytes[42] = 1
+
+  let pos = 43
   let a = 1
   let b = 0
-  for (let y = 0, i = 0, end = row - 1; y < h; y++, end += row - 1) {
-    bytes.push(y + 1 < h ? 0 : 1, row & 255, row >> 8, ~row & 255, (row >> 8) ^ 255, 0)
-    for (b = (b + a) % 65521; i < end; i++) {
-      const u = rgba[i] & 255
-      bytes.push(u)
-      a = (a + u) % 65521
-      b = (b + a) % 65521
+  const rowPixels = row - 1
+  for (let y = 0, i = 0; y < h; y++) {
+    bytes[pos++] = y + 1 < h ? 0 : 1
+    bytes[pos++] = row & 255
+    bytes[pos++] = row >> 8
+    bytes[pos++] = ~row & 255
+    bytes[pos++] = (row >> 8) ^ 255
+    bytes[pos++] = 0
+    b += a
+    const end = i + rowPixels
+    for (; i < end; i++) {
+      const u = rgba[i]
+      bytes[pos++] = u
+      a += u
+      b += a
     }
+    a %= 65521
+    b %= 65521
   }
-  bytes.push(b >> 8, b & 255, a >> 8, a & 255, 0, 0, 0, 0, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130)
-  for (const [start, chunkEnd] of [
-    [12, 29],
-    [37, 41 + idat],
-  ]) {
+  bytes[pos++] = b >> 8
+  bytes[pos++] = b & 255
+  bytes[pos++] = a >> 8
+  bytes[pos++] = a & 255
+  // 4-byte IDAT CRC filled below, followed by the IEND chunk.
+  bytes.set(PNG_TAIL_FIXED, pos + 4)
+
+  const writeCrc = (start: number, chunkEnd: number) => {
     let c = ~0
     for (let i = start; i < chunkEnd; i++) {
       c ^= bytes[i]
@@ -158,22 +234,32 @@ function rgbaToDataUrl(w: number, h: number, rgba: Uint8Array): string {
       c = (c >>> 4) ^ CRC_TABLE[c & 15]
     }
     c = ~c
-    let end = chunkEnd
-    bytes[end++] = c >>> 24
-    bytes[end++] = (c >> 16) & 255
-    bytes[end++] = (c >> 8) & 255
-    bytes[end++] = c & 255
+    bytes[chunkEnd] = c >>> 24
+    bytes[chunkEnd + 1] = (c >> 16) & 255
+    bytes[chunkEnd + 2] = (c >> 8) & 255
+    bytes[chunkEnd + 3] = c & 255
   }
-  return 'data:image/png;base64,' + btoa(String.fromCharCode(...bytes))
+  writeCrc(12, 29)
+  writeCrc(37, 41 + idat)
+
+  let binary = ''
+  for (let i = 0; i < total; i += B64_CHUNK) {
+    const end = i + B64_CHUNK < total ? i + B64_CHUNK : total
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, end) as unknown as number[])
+  }
+  return 'data:image/png;base64,' + btoa(binary)
+}
+
+interface DecodedEntry {
+  url: string | null
+  style: CSSProperties | undefined
 }
 
 /** Decoded placeholders by hash. A Discover page holds a few hundred; the cap only stops endless browsing from growing it. */
-const decoded = new Map<string, string | null>()
+const decoded = new Map<string, DecodedEntry>()
 const MAX_DECODED = 800
 
-/** The ThumbHash as a PNG data URL, or null when it is missing or does not decode. */
-export function thumbHashDataUrl(hash: string | null | undefined): string | null {
-  if (!hash) return null
+function decodeEntry(hash: string): DecodedEntry {
   const hit = decoded.get(hash)
   if (hit !== undefined) {
     decoded.delete(hash)
@@ -187,12 +273,22 @@ export function thumbHashDataUrl(hash: string | null | undefined): string | null
   } catch {
     url = null
   }
+  const entry: DecodedEntry = {
+    url,
+    style: url ? { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined,
+  }
   if (decoded.size >= MAX_DECODED) {
     const oldest = decoded.keys().next().value
     if (oldest !== undefined) decoded.delete(oldest)
   }
-  decoded.set(hash, url)
-  return url
+  decoded.set(hash, entry)
+  return entry
+}
+
+/** The ThumbHash as a PNG data URL, or null when it is missing or does not decode. */
+export function thumbHashDataUrl(hash: string | null | undefined): string | null {
+  if (!hash) return null
+  return decodeEntry(hash).url
 }
 
 /**
@@ -200,6 +296,6 @@ export function thumbHashDataUrl(hash: string | null | undefined): string | null
  * its image loads over it.
  */
 export function thumbHashStyle(hash: string | null | undefined): CSSProperties | undefined {
-  const url = thumbHashDataUrl(hash)
-  return url ? { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined
+  if (!hash) return undefined
+  return decodeEntry(hash).style
 }

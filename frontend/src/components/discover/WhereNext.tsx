@@ -1,3 +1,4 @@
+import '../../styles/where-next.css'
 import { forwardRef, useEffect, useMemo, useRef } from 'react'
 import { Button } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'

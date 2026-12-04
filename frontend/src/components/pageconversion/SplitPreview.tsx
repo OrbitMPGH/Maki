@@ -1,3 +1,4 @@
+import '../../styles/page-conversion.css'
 import { Box, Group, Skeleton, Stack, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'

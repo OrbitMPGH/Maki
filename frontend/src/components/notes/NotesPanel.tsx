@@ -1,3 +1,4 @@
+import '../../styles/notes.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Drawer, Group, SegmentedControl, Skeleton, Stack, Text } from '@mantine/core'
 import { IconCloudOff } from '../../lib/icons'

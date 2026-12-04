@@ -1,3 +1,4 @@
+import '../../styles/stats.css'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Box, Group, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
@@ -10,26 +11,8 @@ import { isoDate } from './StatsRange'
 const WEEKS = 53
 const DAYS_IN_WEEK = 7
 
-/**
- * Five buckets, thresholded on chapters. Fixed cut points rather than quantiles of the user's own
- * history: a relative scale makes a quiet week look identical to a busy one, which is the one thing
- * a contribution grid exists to distinguish.
- */
-export function heatLevel(chapters: number, seconds: number): number {
-  if (chapters === 0 && seconds === 0) return 0
-  if (chapters >= 20) return 4
-  if (chapters >= 8) return 3
-  if (chapters >= 3) return 2
-  return 1
-}
-
-export const HEAT_SHADES = [
-  'var(--surface-2, rgba(128,128,128,0.14))',
-  'color-mix(in srgb, var(--brand) 25%, transparent)',
-  'color-mix(in srgb, var(--brand) 45%, transparent)',
-  'color-mix(in srgb, var(--brand) 70%, transparent)',
-  'var(--brand)',
-]
+import { HEAT_SHADES, heatLevel } from '../../lib/readingMetrics'
+export { HEAT_SHADES, heatLevel }
 
 // Level 0 sits on the card's own ground in several backgrounds, so the fill alone is about 1.05:1.
 // The ring follows the ink colour, which every ground and the light themes redefine.

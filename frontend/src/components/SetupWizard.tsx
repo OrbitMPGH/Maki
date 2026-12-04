@@ -1,3 +1,4 @@
+import '../styles/setup-wizard.css'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {

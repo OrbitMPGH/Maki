@@ -1,0 +1,480 @@
+/* --- Where next (the Discover modal's rabbit hole) ------------------------- */
+/* The section that closes the modal body: series to hop to, each saying which source it came from.
+   `scroll-margin-top` keeps the heading clear of the collapsed bar when the jump control lands on it. */
+.where-next {
+  scroll-margin-top: 76px;
+}
+.where-next > .section-header {
+  margin-top: var(--mantine-spacing-xl);
+}
+.where-next-lenses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.where-next-lens .tag-chip-body {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.where-next-lens .tag-chip-body svg {
+  color: var(--ink-3);
+}
+/* The chosen lens reads as the selected tab, not as an accent: nothing here is about the reader. */
+.tag-chip.where-next-lens[data-active],
+.tag-chip.where-next-lens[data-interactive][data-active]:hover {
+  border-color: var(--ink-hi);
+  background: var(--ink-hi);
+  color: var(--app-bg);
+}
+.tag-chip.where-next-lens[data-active] .tag-chip-body svg {
+  color: inherit;
+}
+.where-next-rail {
+  transition: opacity var(--dur-base) var(--ease);
+}
+.where-next-rail[data-loading] {
+  opacity: 0.55;
+}
+.discover-card-footer .where-next-jump {
+  margin-inline-start: auto;
+}
+@media (max-width: 47.9375em) {
+  /* One scrolling line of lenses rather than three wrapped rows above the covers. */
+  .where-next-lenses {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .where-next-lenses::-webkit-scrollbar {
+    display: none;
+  }
+  .where-next-lens {
+    flex: none;
+  }
+}
+
+/* The trail sits in the band's top padding, which the floating close button already reserves, so
+   the band keeps its height. Each control carries the close button's ground to stay legible over
+   the art. */
+.trail-bar {
+  position: absolute;
+  top: 12px;
+  inset-inline: clamp(20px, 2.6vw, 36px) 112px;
+  z-index: 3;
+  display: flex;
+  min-width: 0;
+  pointer-events: none;
+}
+.trail-pill {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  pointer-events: auto;
+}
+.trail-back,
+.trail-count {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--app-bg) 60%, transparent);
+  color: var(--ink-2);
+}
+.trail-back,
+.trail-count {
+  gap: 6px;
+  padding-inline: 10px;
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+}
+.trail-back:hover:not(:disabled),
+.trail-count:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+.trail-back:disabled {
+  opacity: 0.5;
+}
+.trail-back-label {
+  display: none;
+}
+.trail-stop-blank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--surface-2);
+}
+
+/* The trail panel: every stop as a cover with its title, numbered in order, a bookmark on each. */
+.trail-pop.mantine-Popover-dropdown {
+  max-width: calc(100vw - 32px);
+  padding: 16px 16px 18px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+.trail-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.trail-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 14px 10px;
+  margin-top: 12px;
+}
+.trail-panel-sub {
+  margin-top: 16px;
+}
+.trail-panel-stop {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.trail-panel-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.trail-panel-cover img,
+.trail-panel-cover .trail-stop-blank {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.trail-panel-cover:hover img {
+  filter: brightness(1.08);
+}
+.trail-panel-stop[data-current] .trail-panel-cover {
+  box-shadow: 0 0 0 2px var(--ink-hi);
+}
+.trail-panel-stop[data-origin] .trail-panel-cover {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.trail-panel-number {
+  position: absolute;
+  top: 5px;
+  inset-inline-start: 5px;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--app-bg) 82%, transparent);
+  color: var(--ink-hi);
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+  line-height: 16px;
+  text-align: center;
+}
+.trail-panel-save.mantine-ActionIcon-root {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  background: color-mix(in srgb, var(--app-bg) 82%, transparent);
+  color: var(--ink-hi);
+}
+.trail-panel-save.mantine-ActionIcon-root[aria-pressed='true'] {
+  color: var(--brand);
+}
+.trail-panel-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--type-micro);
+  line-height: 1.3;
+}
+.trail-panel-title svg {
+  margin-inline-end: 4px;
+  vertical-align: -1px;
+  color: var(--ink-4);
+}
+.trail-sheet.mantine-Drawer-content {
+  height: auto;
+  max-height: 85dvh;
+  border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
+  background: var(--surface);
+}
+.trail-sheet .mantine-Drawer-body {
+  padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+}
+
+/* The band's covers and stop count are one control that grows into the trail panel where it stands.
+   --trail-open runs from 0 (the strip) to 1 (the panel) and every size below is drawn from it, so
+   one transition moves them all together. The covers change size only, never transform or filter. */
+@property --trail-open {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.trail-grow {
+  --trail-open: 0;
+  display: grid;
+  grid-template-rows: auto 0fr;
+  border: 1px solid var(--border-strong);
+  border-radius: calc(10px + var(--trail-open) * 6px);
+  background: color-mix(
+    in srgb,
+    var(--surface) calc(var(--trail-open) * 100%),
+    color-mix(in srgb, var(--app-bg) 60%, transparent)
+  );
+  box-shadow: 0 calc(var(--trail-open) * 18px) calc(var(--trail-open) * 44px)
+    rgb(0 0 0 / calc(var(--trail-open) * 0.5));
+  padding: calc(var(--trail-open) * 8px) calc(var(--trail-open) * 8px) 0 0;
+  transition:
+    --trail-open 300ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    grid-template-rows 300ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.trail-grow[data-open] {
+  --trail-open: 1;
+  grid-template-rows: auto 1fr;
+}
+.trail-grow-main {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+.trail-grow-covers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(6px + var(--trail-open) * 10px) calc(5px + var(--trail-open) * 7px);
+  max-width: 480px;
+  padding-block: 2px;
+  padding-inline: calc(6px + var(--trail-open) * 8px) calc(6px + var(--trail-open) * 6px);
+}
+.trail-grow-stop {
+  position: relative;
+  flex: none;
+  display: grid;
+  width: calc(20px + var(--trail-open) * 82px);
+  gap: calc(var(--trail-open) * 6px);
+  align-content: start;
+}
+/* Left out of the closed strip: no width, and its share of the gap given back, until it opens. */
+.trail-grow-stop[data-tucked] {
+  width: calc(var(--trail-open) * 102px);
+  margin-inline-end: calc((5px + var(--trail-open) * 7px) * (var(--trail-open) - 1));
+  opacity: var(--trail-open);
+}
+.trail-grow-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: calc(4px + var(--trail-open) * 3px);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  transition: box-shadow var(--dur-base) var(--ease);
+}
+.trail-grow-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+.trail-grow-cover:hover {
+  box-shadow: 0 0 0 1px var(--ink-3);
+}
+.trail-grow-cover:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.trail-grow-stop[data-current] .trail-grow-cover {
+  box-shadow: 0 0 0 2px var(--ink-hi);
+}
+/* The reader's own series: the accent, because accent means "yours". */
+.trail-grow-stop[data-origin] .trail-grow-cover {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+.trail-grow-stop[data-ahead] .trail-grow-cover {
+  opacity: calc(0.4 + var(--trail-open) * 0.6);
+}
+/* Shortlisted: a dot on the small cover, the filled bookmark once it opens. */
+.trail-grow-stop[data-saved]::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  inset-inline-end: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  box-shadow: 0 0 0 1.5px var(--app-bg);
+  opacity: calc(1 - var(--trail-open) * 2);
+}
+.trail-grow-number {
+  position: absolute;
+  top: 5px;
+  inset-inline-start: 5px;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--app-bg) 82%, transparent);
+  color: var(--ink-hi);
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+  line-height: 16px;
+  text-align: center;
+  opacity: clamp(0, (var(--trail-open) - 0.6) * 2.5, 1);
+}
+.trail-grow-save.mantine-ActionIcon-root {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  background: color-mix(in srgb, var(--app-bg) 82%, transparent);
+  color: var(--ink-hi);
+  animation: trail-grow-fade 200ms 120ms both;
+}
+.trail-grow-save.mantine-ActionIcon-root[aria-pressed='true'] {
+  color: var(--brand);
+}
+.trail-grow-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-height: calc(var(--trail-open) * 2.7em);
+  color: var(--ink-2);
+  font-size: var(--type-micro);
+  line-height: 1.3;
+  opacity: clamp(0, (var(--trail-open) - 0.55) * 2.2, 1);
+}
+.trail-grow-title svg {
+  margin-inline-end: 4px;
+  vertical-align: -1px;
+  color: var(--ink-4);
+}
+.trail-grow-more {
+  align-self: center;
+  width: calc(22px * (1 - var(--trail-open)));
+  /* Gone once open, gap included, so the panel's rows hold four covers. */
+  margin-inline-end: calc((5px + var(--trail-open) * 7px) * -1 * var(--trail-open));
+  overflow: hidden;
+  padding-inline: 2px;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  opacity: calc(1 - var(--trail-open) * 3);
+}
+.trail-grow-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding-inline: 10px;
+  border-inline-start: 1px solid
+    color-mix(in srgb, var(--border-strong) calc((1 - var(--trail-open)) * 100%), transparent);
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: var(--type-micro);
+  font-weight: var(--fw-semibold);
+  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
+}
+.trail-grow-count:hover {
+  background: var(--surface-hover);
+  color: var(--ink-hi);
+}
+.trail-grow-count:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.trail-grow-chevron {
+  transition: rotate 300ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.trail-grow[data-open] .trail-grow-chevron {
+  rotate: 180deg;
+}
+.trail-grow-extra {
+  min-height: 0;
+  overflow: hidden;
+  /* Its buttons must not widen the closed strip: it takes the width the covers give it. */
+  contain: inline-size;
+}
+.trail-grow-extra-inner {
+  padding: 14px 6px 14px 14px;
+  opacity: clamp(0, (var(--trail-open) - 0.6) * 2.5, 1);
+}
+.trail-grow-seen {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 72px);
+  gap: 12px 10px;
+  margin-top: 10px;
+}
+@keyframes trail-grow-fade {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-reduce-motion] .trail-grow,
+:root[data-reduce-motion] .trail-grow-chevron {
+  transition: none;
+}
+:root[data-reduce-motion] .trail-grow-save.mantine-ActionIcon-root {
+  animation: none;
+}
+
+/* The collapsed bar's back button and stop count, beside the title and the add. */
+.discover-bar-back {
+  flex: none;
+  color: var(--ink-2);
+}
+
+@media (max-width: 47.9375em) {
+  /* A phone gets one split pill: Back, and the stop count that opens the trail as a sheet. */
+  .trail-bar {
+    inset-inline-end: 64px;
+  }
+  .trail-pill {
+    align-items: center;
+    gap: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--app-bg) 60%, transparent);
+  }
+  .trail-back,
+  .trail-count {
+    height: 34px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .trail-back {
+    padding-inline: 12px 10px;
+    border-inline-end: 1px solid var(--border-strong);
+  }
+  .trail-back-label {
+    display: inline;
+  }
+  .trail-count {
+    padding-inline: 10px 12px;
+  }
+  /* The band's pill already carries the count; the bar keeps the title, back, the add and close. */
+  .discover-bar-stops {
+    display: none;
+  }
+  .discover-bar:has(.discover-bar-back) .discover-bar-poster {
+    display: none;
+  }
+}
+/* Every caption starts on the same line, whether or not a shared tag follows it. */
+.where-next .engine-why {
+  justify-content: flex-start;
+}

@@ -1,3 +1,4 @@
+import '../../styles/notes.css'
 import type { ComponentProps, ReactNode } from 'react'
 import { CloseButton, Popover } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'

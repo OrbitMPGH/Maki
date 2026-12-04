@@ -6,8 +6,10 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
-import { lingui, linguiTransformerBabelPreset } from '@lingui/vite-plugin'
+import { linguiTransformerBabelPreset } from '@lingui/vite-plugin'
 import { serviceWorker } from './vite/sw-plugin.ts'
+import { splitCatalogs } from './vite/catalog-split.ts'
+import { splitIcons } from './vite/icon-split.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -190,6 +192,7 @@ function routeMap(): Plugin {
         for (const file of Object.keys(bundle)) {
           if (/^assets\/DiscoverPage-[\w-]+\.js$/.test(file)) files.discover = collectImports(file, entrySkip)
           else if (/^assets\/SeriesDetailPage-[\w-]+\.js$/.test(file)) files.series = collectImports(file, entrySkip)
+          else if (/^assets\/ReaderPage-[\w-]+\.js$/.test(file)) files.reader = collectImports(file, entrySkip)
         }
         if (Object.keys(files).length === 0) return undefined
         return [{ tag: 'meta', attrs: { name: 'maki-routes', content: JSON.stringify(files) }, injectTo: 'head-prepend' }]
@@ -213,9 +216,11 @@ export default defineConfig(({ mode }) => {
       catalogMap(),
       routeMap(),
       precompress(),
-      // Turns an imported `.po` into runtime messages, so there is no `lingui compile` step and no
-      // generated catalogs to keep in step with the source ones.
-      lingui(),
+      // Turns an imported `.po` into runtime messages, split into a core boot chunk plus lazy
+      // per-route slices so non-boot pages (Settings, Stats, Health, Discover, Glossary) don't add
+      // to cold boot.
+      splitCatalogs(),
+      splitIcons(),
       // The `t` / `Trans` / `plural` macros are a build-time transform, and `@vitejs/plugin-react` is
       // oxc-based from v6 with no Babel hook of its own, so the transform runs as its own pass. The
       // preset filters on the macro import, so files that never mention Lingui skip Babel entirely.
@@ -239,14 +244,19 @@ export default defineConfig(({ mode }) => {
           // indistinguishable from any other module named client. The Dockerfiles count these chunks
           // to prove the catalogs reached the bundle, so they get a name nothing else can have.
           chunkFileNames: (chunk) => {
-            const locale = chunk.facadeModuleId?.match(/[\\/]locales[\\/]([^\\/]+)[\\/]client\.po$/)?.[1]
-            return locale ? `assets/catalog-${locale}-[hash].js` : 'assets/[name]-[hash].js'
+            const m = chunk.facadeModuleId?.match(/[\\/]locales[\\/]([^\\/]+)[\\/]client\.po(?:\?slice=([\w-]+))?$/)
+            if (m) {
+              const [, locale, slice] = m
+              return slice ? `assets/locale-${slice}-${locale}-[hash].js` : `assets/catalog-${locale}-[hash].js`
+            }
+            return 'assets/[name]-[hash].js'
           },
           codeSplitting: {
             minSize: 20_000,
             groups: [
-              // Its own chunk, so the icon set stays cached across releases that don't change it.
-              { name: 'icons', test: /[\\/]src[\\/]lib[\\/]icons\.tsx$/, priority: 30 },
+              // Coalesce icons shared across multiple chunks into one cached chunk while letting
+              // single-route icons stay inlined in their own lazy route chunk.
+              { name: 'icons-shared', test: /^\0maki-icon:/, minShareCount: 2, minSize: 0, priority: 28 },
               {
                 name: 'vendor-react',
                 test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler|react-router|react-router-dom|@tanstack[\\/]react-query|@tanstack[\\/]query-core)[\\/]/,
@@ -266,7 +276,7 @@ export default defineConfig(({ mode }) => {
               // two-page-only components (DrillPanes, ManageSourcesModal, Reader helpers) into boot.
               {
                 name: 'app-core',
-                test: /[\\/]src[\\/](?!pages[\\/]stats[\\/]|lib[\\/]enhance[\\/]|components[\\/]discover[\\/]DiscoverDetailModal)/,
+                test: /[\\/]src[\\/](?!pages[\\/](?:stats|reader)[\\/]|lib[\\/]enhance[\\/]|components[\\/]discover[\\/]DiscoverDetailModal|components[\\/]notes[\\/]|styles[\\/])/,
                 minShareCount: 3,
                 priority: 10,
               },

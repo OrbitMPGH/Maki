@@ -1,3 +1,4 @@
+import '../styles/page-conversion.css'
 import { useMemo, useRef, useState } from 'react'
 import { Button, Group, Menu, Modal, Skeleton, Stack, Switch, Text } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'

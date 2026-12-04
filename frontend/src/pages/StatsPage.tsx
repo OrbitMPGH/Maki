@@ -1,3 +1,4 @@
+import '../styles/stats.css'
 import { useMemo, useState, type ComponentType } from 'react'
 import { Button, Select } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'

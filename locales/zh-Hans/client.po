@@ -1070,7 +1070,7 @@ msgstr ""
 msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
 msgstr "{addedWithin, plural, other {# 天}}"
@@ -1553,7 +1553,7 @@ msgstr "{count, plural, other {已保存 # 个}}"
 msgid "{count, plural, one {# seen} other {# seen}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, other {已选 # 个}}"
@@ -2084,7 +2084,7 @@ msgstr "已找到 {found} / {total} 个系列文件夹。其余文件夹放回�
 msgid "{free} free"
 msgstr "{free} 可用"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "{from} to {to}"
@@ -2245,12 +2245,12 @@ msgstr "{importedCount, plural, other {导入 # 个文件}}"
 msgid "{importShown, plural, one {Import it} other {Import all #}}"
 msgstr "{importShown, plural, other {导入全部 #}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{included}, not {excluded}"
 msgstr "{included}，而非 {excluded}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "{inCount} 个在内，{outCount} 个在外"
@@ -2861,7 +2861,7 @@ msgstr "{name}：你的阅读中占 {read}，动画中占 {anime}"
 msgid "{name}: {reason}"
 msgstr "{name}：{reason}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
 msgstr "{name}：{value}"
@@ -3776,17 +3776,17 @@ msgstr "{support} / {pushedDown} 个被降权，书架上有 {positiveSupport} /
 msgid "{tagged, plural, one {Tagged # series} other {Tagged # series}}"
 msgstr "{tagged, plural, other {已为 # 个系列加上标签}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# chapter} other {# chapters}}"
 msgstr "{target, plural, other {# 个章节}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# minute} other {# minutes}}"
 msgstr "{target, plural, other {# 分钟}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# series finished} other {# series finished}}"
 msgstr "{target, plural, other {已完成 # 个系列}}"
@@ -5915,7 +5915,7 @@ msgstr "由你添加"
 msgid "Added manually"
 msgstr "手动添加"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Added within"
 msgstr "添加时间在"
@@ -6630,7 +6630,7 @@ msgstr "任意"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/settings/RuleConditions.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -7045,6 +7045,7 @@ msgstr "将 Kavita 的阅读归属于"
 msgid "Author"
 msgstr "作者"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Author or artist"
@@ -7510,7 +7511,7 @@ msgstr "从来源下载前，新系列会先向索引器请求卷发布。在等
 msgid "Before exposing Maki to the internet"
 msgstr "在将 Maki 暴露到互联网之前"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Behind (missing chapters)"
 msgstr "落后（缺少章节）"
@@ -8530,6 +8531,7 @@ msgstr "章节"
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/import/ManualImport.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -9385,7 +9387,7 @@ msgstr "对比分隔线"
 msgid "Comparisons against the wider catalogue need the embedding index."
 msgstr "与更大目录的比较需要嵌入索引。"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Complete"
@@ -9614,6 +9616,7 @@ msgstr "内容"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/ContentRatingChip.tsx
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -11503,6 +11506,7 @@ msgstr "已于 {installedDate} 下载。"
 msgid "Downloaded chapters no longer listed"
 msgstr "已下载章节不再被列出"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Downloaded from"
@@ -13537,7 +13541,7 @@ msgstr "法语"
 msgid "From"
 msgstr "从"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "From {from}"
 msgstr "来自 {from}"
@@ -13699,6 +13703,7 @@ msgstr "类型与标签统计，见统计页"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -14124,7 +14129,7 @@ msgstr "有动画版"
 msgid "Has an anime adaptation"
 msgstr "有动画改编"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Has anime"
 msgstr "有动画"
@@ -15114,6 +15119,7 @@ msgid "Including root folders added later."
 msgstr "包括之后添加的根文件夹。"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -17939,7 +17945,7 @@ msgstr "监控器捕获"
 msgid "Monitor for new chapters"
 msgstr "监视新章节"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -18331,7 +18337,7 @@ msgstr "因为启用了多个账户，多用户模式已开启。若要切回，
 msgid "Mute notifications"
 msgstr "静音通知"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
@@ -18359,6 +18365,7 @@ msgid "My phone"
 msgstr "我的手机"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -18910,7 +18917,7 @@ msgstr "{windowLabel}内没有活动。"
 msgid "No activity yet."
 msgstr "暂无活动。"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No anime"
 msgstr "无动画"
@@ -19354,7 +19361,7 @@ msgstr "无编号"
 msgid "no number in the name, links if the series has exactly one chapter"
 msgstr "文件名中没有编号，如果系列只有一个章节则会自动关联"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No numbering clash"
 msgstr "没有编号冲突"
@@ -19787,7 +19794,7 @@ msgstr "普通"
 msgid "not {excluded}"
 msgstr "不包括 {excluded}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not {excluded}"
 msgstr "不含 {excluded}"
@@ -19983,7 +19990,7 @@ msgstr "不在资料库中"
 msgid "Not in your library yet"
 msgstr "尚未在资料库中"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not incognito"
 msgstr "非隐身"
@@ -20044,7 +20051,7 @@ msgstr "尚未测量，{name}"
 msgid "Not monitored"
 msgstr "未监控"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not muted"
 msgstr "未静音"
@@ -20735,7 +20742,7 @@ msgstr "编号"
 msgid "Number 1"
 msgstr "第 1 名"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Numbering clash"
 msgstr "编号冲突"
@@ -21604,6 +21611,7 @@ msgstr "概览"
 msgid "Own more than you read"
 msgstr "收藏多于阅读"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Own settings"
@@ -22651,6 +22659,7 @@ msgstr "心理"
 msgid "Published"
 msgstr "已发布"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -22765,6 +22774,7 @@ msgstr "质量格式"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -23017,6 +23027,7 @@ msgstr "评分最高"
 msgid "Rating"
 msgstr "评分"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
@@ -23096,6 +23107,7 @@ msgid "read"
 msgstr "已读"
 
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -23348,6 +23360,7 @@ msgid "Reader profiles"
 msgstr "阅读器配置"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "阅读器设置"
@@ -25487,6 +25500,7 @@ msgstr "罗马音标题"
 #: src/api/autoTagRules.ts
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/libraryGroups.ts
 #: src/pages/HealthPage.tsx
@@ -27220,7 +27234,7 @@ msgstr "由 {user} 设置"
 msgid "Set by another user"
 msgstr "由其他用户设置"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand"
 msgstr "手动设置"
@@ -27230,7 +27244,7 @@ msgstr "手动设置"
 msgid "Set by hand."
 msgstr "手动设置。"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "手动设置。元数据刷新不会改动它。"
@@ -28361,6 +28375,7 @@ msgstr "来源已移除但未清理"
 msgid "Source search, chapter sync, downloads"
 msgstr "来源搜索、章节同步、下载"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Source state"
@@ -28372,6 +28387,7 @@ msgid "Source: {synopsisSource}"
 msgstr "来源：{synopsisSource}"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -29123,6 +29139,7 @@ msgstr "要添加的标签"
 #: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverTags.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -30596,7 +30613,7 @@ msgstr "此链接缺少创作者名称。"
 msgid "this month"
 msgstr "本月"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "This month"
@@ -30815,7 +30832,7 @@ msgstr "此次升级已被还原"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This week"
 msgstr "本周"
@@ -30825,7 +30842,7 @@ msgstr "本周"
 msgid "This week: {currentTime}"
 msgstr "本周：{currentTime}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This year"
 msgstr "今年"
@@ -31100,10 +31117,10 @@ msgstr "至"
 msgid "toast, notification timing, how long, stay, dismiss, timeout"
 msgstr "提示, 通知时长, 显示多久, 停留, 关闭, 超时"
 
+#: src/lib/readingMetrics.ts
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Today"
 msgstr "今天"
@@ -31802,7 +31819,7 @@ msgstr "已解锁。提供方的值会在下次元数据刷新时恢复。"
 msgid "Unmatched"
 msgstr "未匹配"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Unmonitored"
 msgstr "未监控"
@@ -31920,6 +31937,7 @@ msgstr "未指定"
 msgid "Unsupported file type"
 msgstr "不支持的文件类型"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Untagged only"
@@ -31981,7 +31999,7 @@ msgstr "同时最多开启 {MAX_ENABLED_CATEGORIES} 个。修改这些设置不�
 msgid "Up to {max}"
 msgstr "最多 {max}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Up to {to}"
 msgstr "最多 {to}"
@@ -33515,6 +33533,7 @@ msgstr "使用与你的文件不同的语言撰写"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -33960,6 +33979,7 @@ msgstr "你的来源只到第 {highest} 章，但 MangaBaka 列出 {listed} 章�
 msgid "Your sources only reach chapter {highest}, but the total you set is {listed}. Roughly {missing, plural, one {# chapter} other {# chapters}} can't be downloaded from the sources linked here. Link another source to close the gap."
 msgstr "你的来源只到第 {highest} 章，但你设置的总数为 {listed}。大约 {missing, plural, other {# 个章节}} 无法从此处关联的来源下载。请关联另一个来源以补上缺口。"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/SeriesTagsEditor.tsx
 #, fuzzy

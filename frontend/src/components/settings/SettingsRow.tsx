@@ -1,3 +1,4 @@
+import '../../styles/settings.css'
 import { useId, type ReactNode } from 'react'
 import { Collapse, UnstyledButton } from '@mantine/core'
 import { IconChevronDown } from '../../lib/icons'

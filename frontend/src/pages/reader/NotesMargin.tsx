@@ -1,3 +1,4 @@
+import '../../styles/notes.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Popover } from '@mantine/core'

@@ -1,6 +1,9 @@
+import '../../styles/reader.css'
 import { Button, Center, Group, Stack, Switch, Text, VisuallyHidden } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../../lib/retryableLazy'
+import { LazyBoundary } from '../../components/LazyOverlay'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { IconCloudOff } from '../../lib/icons'
 import { api, ApiError, isOfflineUnavailable } from '../../api/client'
@@ -20,10 +23,14 @@ import {
   useToggleBookmark,
   type ReaderManifest,
 } from '../../api/reader'
-import NotesPanel from '../../components/notes/NotesPanel'
-import { NotesDropdown } from '../../components/notes/NotesDropdown'
 import { notesEscapeCloses } from '../../components/notes/notesEscape'
 import { usePhoneSheet } from '../../components/notes/phone'
+
+const LazyNotesPanel = retryableLazy(() => import('../../components/notes/NotesPanel'))
+const LazyNotesDropdown = retryableLazy(() =>
+  import('../../components/notes/NotesDropdown').then((m) => ({ default: m.NotesDropdown })),
+)
+const LazyAdaptiveDebugHud = retryableLazy(() => import('./AdaptiveDebugHud'))
 import ChapterBanner from './ChapterBanner'
 import ChapterEnd from './ChapterEnd'
 import NotesMargin from './NotesMargin'
@@ -41,7 +48,7 @@ import { serverModelFor, useServerEnhance, type AutoPages } from './useServerEnh
 import PagedView from './PagedView'
 import PageStrip from './PageStrip'
 import ReaderToolbar from './ReaderToolbar'
-import { OVERLAY_Z } from './ReaderSettings'
+import { OVERLAY_Z } from './overlayZ'
 import { probeWebtoon } from './pageShape'
 import { BACKGROUNDS, enhanceFor, toneFilter, useReaderPrefs, type ReaderPrefs } from './prefs'
 import { effectiveEnhanceMethod } from './enhanceMethods'
@@ -74,7 +81,6 @@ import { CREDITS_MIN_PAGES, clampToCut, clampToWindow, creditWindow, tailCut, ty
 import { isInsideOverlay, overlayOpen } from './overlayKeys'
 import { stripTapActionAt, tapActionAt } from './tapZones'
 import TapZoneOverlay from './TapZoneOverlay'
-import AdaptiveDebugHud from './AdaptiveDebugHud'
 import { adaptiveDebug, anchorAtY, isAdaptiveDebugEnabled, type TurnTrigger } from './adaptiveDebug'
 
 const ZOOM_STEP = 0.25
@@ -257,7 +263,7 @@ export default function ReaderPage() {
 
   const pageCount = manifest?.pageCount ?? 0
   const urls = usePageUrls(chapterId, pageCount, manifest?.pageVersion)
-  const thumbs = usePageUrls(chapterId, pageCount, manifest?.pageVersion, true)
+  const thumbs = usePageUrls(chapterId, pageCount, manifest?.pageVersion, true, stripOpen || chrome)
   const { wide, measure, pageWidth: pagedWidth, pageWidthSamples: pagedSamples } = usePageAspects(urls)
   const offline = useConnectivity() === 'offline'
 
@@ -1823,33 +1829,39 @@ export default function ReaderPage() {
         />
       )}
 
-      {phoneSheet ? (
-        <NotesPanel
-          key={`notes-${manifest.chapterId}`}
-          opened={notesOpen}
-          onClose={closeNotes}
-          chapterLabel={serverChapterLabel(manifest.label)}
-          inReader
-          zIndex={OVERLAY_Z}
-          {...notesBody}
-        />
-      ) : (
-        <NotesDropdown
-          key={`notes-${manifest.chapterId}`}
-          opened={notesOpen}
-          onClose={closeNotes}
-          title={t`Notes, ${serverChapterLabel(manifest.label)}`}
-          zIndex={OVERLAY_Z}
-          headerExtra={
-            <Switch
-              size="xs"
-              label={t`Beside the page`}
-              checked={prefs.notesBeside}
-              onChange={(event) => edit({ notesBeside: event.currentTarget.checked })}
-            />
-          }
-          {...notesBody}
-        />
+      {notesOpen && (
+        <LazyBoundary onError={closeNotes}>
+          <Suspense fallback={null}>
+            {phoneSheet ? (
+              <LazyNotesPanel
+                key={`notes-${manifest.chapterId}`}
+                opened
+                onClose={closeNotes}
+                chapterLabel={serverChapterLabel(manifest.label)}
+                inReader
+                zIndex={OVERLAY_Z}
+                {...notesBody}
+              />
+            ) : (
+              <LazyNotesDropdown
+                key={`notes-${manifest.chapterId}`}
+                opened
+                onClose={closeNotes}
+                title={t`Notes, ${serverChapterLabel(manifest.label)}`}
+                zIndex={OVERLAY_Z}
+                headerExtra={
+                  <Switch
+                    size="xs"
+                    label={t`Beside the page`}
+                    checked={prefs.notesBeside}
+                    onChange={(event) => edit({ notesBeside: event.currentTarget.checked })}
+                  />
+                }
+                {...notesBody}
+              />
+            )}
+          </Suspense>
+        </LazyBoundary>
       )}
 
       {mode === 'vertical' && prefs.progressRail && !atEnd && (
@@ -1870,7 +1882,11 @@ export default function ReaderPage() {
       )}
 
       {!atEnd && <PageStatus pageNumber={pageNumber} pageCount={shownCount} />}
-      {mode === 'vertical' && !atEnd && <AdaptiveDebugHud />}
+      {mode === 'vertical' && !atEnd && isAdaptiveDebugEnabled() && (
+        <Suspense fallback={null}>
+          <LazyAdaptiveDebugHud />
+        </Suspense>
+      )}
     </div>
   )
 }
