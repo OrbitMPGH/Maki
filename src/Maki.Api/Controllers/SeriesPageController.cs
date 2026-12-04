@@ -270,6 +270,7 @@ public class SeriesPageController(
 
         var completedIds = (await db.ChapterProgress
                 .AsNoTracking()
+                .OwnedByScopeUser(db)
                 .Where(p => p.SeriesId == seriesId && p.Completed)
                 .Select(p => p.ChapterId)
                 .ToListAsync(ct))
