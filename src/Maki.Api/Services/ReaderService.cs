@@ -259,8 +259,8 @@ public class ReaderService(
     /// <see cref="SlicesAsync"/> for an OPDS feed, which needs only each chapter's file, version and page
     /// range. A file backing one chapter is read whole, so its stored page count
     /// (<see cref="ChapterFile.SplitPageCount"/> or <see cref="ChapterFile.PageCount"/>) answers without
-    /// opening it, as Komga's book list does; a cold feed of a long series otherwise opened every archive
-    /// on it one after another. The rest (a volume's chapters, a file never measured) are read through
+    /// opening it, as Komga's book list does, while the file on disk still has the size its row records; a
+    /// cold feed of a long series otherwise opened every archive on it one after another. The rest (a volume's chapters, a file never measured) are read through
     /// <see cref="ReaderArchiveCache"/>, a few at a time. Same drops as <see cref="SlicesAsync"/>, except
     /// that a file with a stored count is not opened to see whether it reads.
     /// </summary>
@@ -293,12 +293,14 @@ public class ReaderService(
         {
             if (string.IsNullOrEmpty(row.RootPath) ||
                 LibraryPaths.Resolve(row.RootPath, row.RelativePath) is not { } absolute ||
-                StampOf(absolute) is not { } stamp)
+                new FileInfo(absolute) is not { Exists: true } info)
             {
                 continue;
             }
 
-            if (!row.SharesFile && row.Pages is > 0 and var pages)
+            // The stored count describes the file its row was measured from; one of another size is read.
+            var stamp = info.LastWriteTimeUtc.Ticks;
+            if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size)
             {
                 slices[row.Id] = new FeedSlice(row.FileId, absolute, row.Size, 0, pages, stamp);
             }

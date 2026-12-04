@@ -333,7 +333,7 @@ public class KomgaController(
             return NotFound();
         }
 
-        return (IActionResult?)Cover(seriesId.Value) ?? await ThumbnailAsync(chapterId, 1, ct);
+        return (IActionResult?)Cover(seriesId.Value) ?? await ThumbnailAsync(chapterId, 1, TranscodeFormat.Jpeg, ct);
     }
 
     /// <summary>The chapter's archive. A volume archive backing several chapters is served whole, as over OPDS.</summary>
@@ -398,7 +398,7 @@ public class KomgaController(
     /// </summary>
     [HttpGet("v1/books/{id}/pages/{number:int}/thumbnail")]
     public async Task<IActionResult> PageThumbnail(string id, int number, CancellationToken ct = default) =>
-        int.TryParse(id, out var chapterId) ? await ThumbnailAsync(chapterId, number, ct) : NotFound();
+        int.TryParse(id, out var chapterId) ? await ThumbnailAsync(chapterId, number, null, ct) : NotFound();
 
     [HttpPatch("v1/books/{id}/read-progress")]
     public async Task<IActionResult> SetBookProgress(
@@ -487,9 +487,9 @@ public class KomgaController(
 
     /// <summary>
     /// The cached thumbnail of a page. A page with no thumbnail (one libvips may not open, a BMP) goes out
-    /// as JPEG at full size, as before thumbnails were cached, so a client still gets an image it can show.
+    /// at full size as before thumbnails were cached: as it is, or as <paramref name="fallback"/>.
     /// </summary>
-    private async Task<IActionResult> ThumbnailAsync(int chapterId, int number, CancellationToken ct)
+    private async Task<IActionResult> ThumbnailAsync(int chapterId, int number, TranscodeFormat? fallback, CancellationToken ct)
     {
         var slice = await catalog.ServesChapterAsync(chapterId, ct) ? await reader.PageSliceAsync(chapterId, ct) : null;
         var index = number - 1;
@@ -506,7 +506,7 @@ public class KomgaController(
 
         if (await thumbnails.GetOrRenderAsync(slice, index, ct) is not { } cached)
         {
-            return await PageAsync(chapterId, number, TranscodeFormat.Jpeg, ct);
+            return await PageAsync(chapterId, number, fallback, ct);
         }
 
         Response.Headers.CacheControl = "private, no-cache";

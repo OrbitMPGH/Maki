@@ -424,4 +424,44 @@ public sealed class ReaderArchiveCacheTests : IDisposable
         Assert.Equal(Body(3, 3000), await ReadBytesAsync(cache, path, "002.jpg"));
         Assert.Equal(1, cache.Handles.StoredReads);
     }
+
+    [Fact]
+    public async Task A_stored_entry_the_archive_would_refuse_is_not_read_around_it()
+    {
+        var path = WriteStoredZip("disk/ch.cbz", ("001.jpg", Body(1, 3000)), ("002.jpg", Body(2, 3000)));
+        var bytes = await File.ReadAllBytesAsync(path);
+        var name = Encoding.ASCII.GetBytes("002.jpg");
+        for (var i = 0; i + 46 < bytes.Length; i++)
+        {
+            // The central directory record of 002.jpg says it starts on a second disk.
+            if (BitConverter.ToUInt32(bytes, i) == 0x02014b50 && bytes.AsSpan(i + 46, name.Length).SequenceEqual(name))
+            {
+                bytes[i + 34] = 1;
+            }
+        }
+
+        await File.WriteAllBytesAsync(path, bytes);
+        var cache = NewCache();
+        await cache.GetAsync(1, bytes.Length, path);
+
+        byte[]? expected;
+        using (var zip = ZipFile.OpenRead(path))
+        {
+            try
+            {
+                await using var stream = zip.GetEntry("002.jpg")!.Open();
+                using var copy = new MemoryStream();
+                await stream.CopyToAsync(copy);
+                expected = copy.ToArray();
+            }
+            catch (InvalidDataException)
+            {
+                expected = null;
+            }
+        }
+
+        Assert.Equal(expected, await ReadBytesAsync(cache, path, "002.jpg"));
+        Assert.Equal(Body(1, 3000), await ReadBytesAsync(cache, path, "001.jpg"));
+        Assert.Equal(1, cache.Handles.StoredReads);
+    }
 }

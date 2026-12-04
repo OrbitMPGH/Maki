@@ -864,8 +864,11 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
         // Each group's newest rows, picked from one newest-first read of the keys rather than one query per
         // group, which stops as soon as every group on the page has its rows.
         var kinds = groups.Select(g => g.Kind).Distinct().ToList();
-        var picked = groups.ToDictionary(g => (g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error), _ => new List<int>());
-        var missing = groups.Sum(g => Math.Min(g.Count, OperationGroupPreview));
+        // Each group takes as many rows as its count allowed when it was read, so one that grew meanwhile
+        // cannot end the read before another has its rows.
+        var picked = groups.ToDictionary(g => (g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error),
+            g => (Quota: Math.Min(g.Count, OperationGroupPreview), Ids: new List<int>()));
+        var missing = picked.Values.Sum(p => p.Quota);
         if (missing > 0)
         {
             await foreach (var o in Listed()
@@ -874,10 +877,10 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
                                .Select(o => new { o.Id, o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error })
                                .AsAsyncEnumerable().WithCancellation(ct))
             {
-                if (picked.TryGetValue((o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error), out var ids) &&
-                    ids.Count < OperationGroupPreview)
+                if (picked.TryGetValue((o.Kind, o.Status, o.ErrorKey, o.ErrorParamsJson, o.Error), out var group) &&
+                    group.Ids.Count < group.Quota)
                 {
-                    ids.Add(o.Id);
+                    group.Ids.Add(o.Id);
                     if (--missing == 0)
                     {
                         break;
@@ -886,10 +889,11 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
             }
         }
 
-        var wanted = picked.Values.SelectMany(ids => ids).ToList();
+        var wanted = picked.Values.SelectMany(p => p.Ids).ToList();
         var rows = await db.HealthOperations.AsNoTracking().Where(o => wanted.Contains(o.Id)).ToDictionaryAsync(o => o.Id, ct);
         var previews = groups
-            .Select(g => picked[(g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error)].Select(id => rows[id]).ToList())
+            .Select(g => picked[(g.Kind, g.Status, g.ErrorKey, g.ErrorParamsJson, g.Error)].Ids
+                .Where(rows.ContainsKey).Select(id => rows[id]).ToList())
             .ToList();
 
         var rendered = await RenderedOperationsAsync(previews.SelectMany(p => p).ToList(), userSettings, ct);
@@ -1212,18 +1216,18 @@ public class HealthController(MakiDbContext db, HealthMonitor monitor, HealthOpe
 
     private async Task<IActionResult> VerifiedPreview(string path, string? hash, PageFingerprint page, CancellationToken ct)
     {
-        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        // The length and write time come off the handle that is hashed and read, so a replace racing this
+        // request cannot pair one file's stamp with another's hash.
+        var handle = System.IO.File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        await using var input = new FileStream(handle, FileAccess.Read);
         if (hash == null) return this.Conflict(localizer, "error.health.previewContentChanged");
-        // Stat by path rather than through input.SafeFileHandle: exposing the handle makes every later read
-        // of the stream query the file position again, which doubled the time of the hash below.
         var key = Path.GetFullPath(path);
-        var written = System.IO.File.GetLastWriteTimeUtc(key);
-        if (!(VerifiedArchives.TryGetValue(key, out var known) && known == (input.Length, written, hash)))
+        var stamp = (RandomAccess.GetLength(handle), System.IO.File.GetLastWriteTimeUtc(handle), hash);
+        if (!(VerifiedArchives.TryGetValue(key, out var known) && known == stamp))
         {
             if (Convert.ToHexString(await SHA256.HashDataAsync(input, ct)) != hash) return this.Conflict(localizer, "error.health.previewContentChanged");
             if (VerifiedArchives.Count >= MaxVerifiedArchives) VerifiedArchives.Clear();
-            // Kept only when nothing replaced the file while it was hashed.
-            if (System.IO.File.GetLastWriteTimeUtc(key) == written) VerifiedArchives[key] = (input.Length, written, hash);
+            VerifiedArchives[key] = stamp;
         }
 
         if (ComicFile.IsPdf(path))

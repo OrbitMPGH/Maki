@@ -135,13 +135,19 @@ public sealed class OpdsCatalogTests : IDisposable
     [Fact]
     public async Task AMeasuredSingleChapterFileIsListedWithoutOpeningIt()
     {
-        var (seriesId, chapters) = SeedSeriesWithChapters("Measured", "m.cbz", ["001.jpg", "002.jpg", "003.jpg"], [1m]);
+        // A converted file whose strips were split: PageCount is the copy as acquired, SplitPageCount the archive.
+        var (seriesId, chapters) = SeedSeriesWithChapters("Measured", "m.cbz",
+            ["001.jpg", "002-01.jpg", "002-02.jpg", "003-01.jpg", "003-02.jpg"], [1m]);
         var (_, unmeasured) = SeedSeriesWithChapters("Unmeasured", "u.cbz", ["001.jpg", "002.jpg"], [1m]);
+        var (_, resized) = SeedSeriesWithChapters("Resized", "r.cbz", ["001.jpg", "002.jpg"], [1m]);
         using (var db = _db.NewContext())
         {
             var file = db.ChapterFiles.Single(f => f.RelativePath == "m.cbz");
             file.PageCount = 3;
             file.SplitPageCount = 5;
+            var other = db.ChapterFiles.Single(f => f.RelativePath == "r.cbz");
+            other.PageCount = 9;
+            other.Size += 1;
             db.SaveChanges();
         }
 
@@ -151,9 +157,10 @@ public sealed class OpdsCatalogTests : IDisposable
         Assert.Equal(5, entry.Stream!.Count);
         Assert.Equal(0, _archives.Loads);
 
-        var slices = await Reader(_db.NewContext()).FeedSlicesAsync([chapters[0], unmeasured[0]], CancellationToken.None);
+        var slices = await Reader(_db.NewContext()).FeedSlicesAsync([chapters[0], unmeasured[0], resized[0]], CancellationToken.None);
         Assert.Equal(2, slices[unmeasured[0]].PageCount);
-        Assert.Equal(1, _archives.Loads);
+        Assert.Equal(2, slices[resized[0]].PageCount);
+        Assert.Equal(2, _archives.Loads);
     }
 
     [Fact]

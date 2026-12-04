@@ -293,6 +293,9 @@ public static class ArchivePageConverter
                     if (isPage && probed is not null && probed.Remove(entry.FullName, out var carriedPage) &&
                         carriedPage.Crc32 == entry.Crc32 && carriedPage.Length == entry.Length)
                     {
+                        // Still read, and dropped at once: the limits and the read itself vouch for this file's
+                        // bytes as they do for every other page; only the encode is saved.
+                        ReadAllNative(entry, expanded).Dispose();
                         pendingPages++;
                         pending.Enqueue(new Pending(entry, null, null,
                             Task.FromResult<IReadOnlyList<PageConversion.Page>>([carriedPage.Page]), IsDirectory: false));

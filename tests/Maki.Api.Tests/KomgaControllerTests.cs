@@ -349,7 +349,7 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_status_filter_pages_in_sql_with_the_right_total()
+    public async Task The_status_filter_pages_with_the_right_total()
     {
         var ended = Enumerable.Range(0, 3).Select(i => SeedSeries($"Ended {i}", 1m)).ToList();
         var ongoing = Enumerable.Range(0, 2).Select(i => SeedSeries($"Ongoing {i}", 1m)).ToList();
@@ -482,15 +482,17 @@ public sealed class KomgaControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_page_with_no_thumbnail_goes_out_as_a_jpeg_page()
+    public async Task A_page_with_no_thumbnail_goes_out_as_it_is()
     {
         var bmp = new byte[] { 0x42, 0x4D, 1, 2, 3, 4 };
         var seeded = SeedImageSeries("Odd", ("001.bmp", bmp));
         var (userId, _) = SeedReader();
 
-        var result = await Controller(userId).PageThumbnail(seeded.ChapterId.ToString(), 1, default);
+        var page = Assert.IsType<FileStreamResult>(await Controller(userId).PageThumbnail(seeded.ChapterId.ToString(), 1, default));
 
-        Assert.IsNotType<PhysicalFileResult>(result);
+        using var copy = new MemoryStream();
+        await page.FileStream.CopyToAsync(copy);
+        Assert.Equal(bmp, copy.ToArray());
     }
 
     [Fact]
