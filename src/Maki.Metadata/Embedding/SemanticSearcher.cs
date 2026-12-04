@@ -82,8 +82,7 @@ public class SemanticSearcher(
     // A plain field held about 20 MB of float vectors for the life of the process.
     private readonly ConditionalWeakTable<VectorIndex, TagCache> _tagCaches = new();
 
-    private sealed record TagCache(
-        IReadOnlyDictionary<int, float[]> Vectors, IReadOnlyDictionary<int, TagInfo> Vocab, int Stamp);
+    private sealed record TagCache(CompactTagVectors Vectors, TagSeriesCounts SeriesCounts, int Stamp);
 
     private int _embedderWarming;
 
@@ -645,7 +644,7 @@ public class SemanticSearcher(
     private IReadOnlyList<(int Row, int Rank)> RankByTagProfile(
         float[] queryVector, VectorIndex index, FilterPlan plan, int take, CancellationToken ct)
     {
-        var (tagVectors, vocab) = GetTagCache(index);
+        var (tagVectors, seriesCounts) = GetTagCache(index);
         if (tagVectors.Count == 0)
         {
             return [];
@@ -661,8 +660,8 @@ public class SemanticSearcher(
         // document-frequencies were counted over.
         var corpus = Math.Max(1, store.Count());
         double Idf(int tagId) =>
-            vocab.TryGetValue(tagId, out var info) && info.SeriesCount > 0
-                ? Math.Log((double)corpus / info.SeriesCount)
+            seriesCounts.TryGetSeriesCount(tagId, out var seriesCount) && seriesCount > 0
+                ? Math.Log((double)corpus / seriesCount)
                 : 1.0;
 
         // The query's tag profile: how much the query "wants" each tag, scaled by how
@@ -725,11 +724,15 @@ public class SemanticSearcher(
             SohPools.Doubles.Return(chunk);
         }
 
-        logger.LogDebug(
-            "Tag channel matched {Tags} tag(s) ({Names}); {Scored} series carry them",
-            matched.Count,
-            string.Join(", ", matched.Select(m => vocab.TryGetValue(m.Id, out var i) ? i.Name : "?")),
-            scoredCount);
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            var names = store.GetTagNames(matched.Select(m => m.Id));
+            logger.LogDebug(
+                "Tag channel matched {Tags} tag(s) ({Names}); {Scored} series carry them",
+                matched.Count,
+                string.Join(", ", matched.Select(m => names.TryGetValue(m.Id, out var name) ? name : "?")),
+                scoredCount);
+        }
 
         return heap.DrainRankedDescending();
     }
@@ -750,12 +753,15 @@ public class SemanticSearcher(
     /// meaning at all doesn't admit its eight nearest neighbours off a flat distribution.
     /// </summary>
     private List<(int Id, double Similarity)> SelectQueryTags(
-        float[] queryVector, IReadOnlyDictionary<int, float[]> tagVectors)
+        float[] queryVector, CompactTagVectors tagVectors)
     {
-        var sims = new List<(int Id, double Similarity)>(tagVectors.Count);
-        foreach (var (id, vector) in tagVectors)
+        var count = tagVectors.Count;
+        var sims = new List<(int Id, double Similarity)>(count);
+        for (var i = 0; i < count; i++)
         {
-            sims.Add((id, EmbeddingMath.Cosine(queryVector, vector)));
+            sims.Add((
+                tagVectors.IdAt(i),
+                EmbeddingMath.DotFloatSbyte(queryVector, tagVectors.VectorAt(i), tagVectors.ScaleAt(i))));
         }
 
         sims.Sort((a, b) => b.Similarity.CompareTo(a.Similarity));
@@ -823,19 +829,18 @@ public class SemanticSearcher(
     /// rewritten only by an indexing pass, so the stored row count is enough of a stamp to notice a
     /// rebuild or a downloaded index landing underneath us.
     /// </summary>
-    private (IReadOnlyDictionary<int, float[]> Vectors, IReadOnlyDictionary<int, TagInfo> Vocab) GetTagCache(
-        VectorIndex index)
+    private (CompactTagVectors Vectors, TagSeriesCounts SeriesCounts) GetTagCache(VectorIndex index)
     {
         var stamp = store.Count();
         lock (_tagCacheGate)
         {
             if (!_tagCaches.TryGetValue(index, out var cached) || cached.Stamp != stamp)
             {
-                cached = new TagCache(store.GetTagVectors(), store.GetVocab(), stamp);
+                cached = new TagCache(store.GetTagVectorsCompact(index.Dimensions), store.GetTagSeriesCounts(), stamp);
                 _tagCaches.AddOrUpdate(index, cached);
             }
 
-            return (cached.Vectors, cached.Vocab);
+            return (cached.Vectors, cached.SeriesCounts);
         }
     }
 

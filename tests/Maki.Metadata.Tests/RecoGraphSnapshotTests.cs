@@ -84,7 +84,7 @@ public class RecoGraphSnapshotTests : IDisposable
     }
 
     [Fact]
-    public async Task A_loaded_graph_is_swapped_for_the_mapped_snapshot_without_moving_the_generation()
+    public async Task A_cold_load_maps_the_streamed_snapshot_without_moving_the_generation()
     {
         Write(Pairs);
         var cache = Cache();
@@ -94,10 +94,35 @@ public class RecoGraphSnapshotTests : IDisposable
 
         var published = (await cache.GetAsync())!;
 
-        Assert.False(loaded.IsMapped);
-        Assert.True(published.IsMapped);
+        Assert.True(loaded.IsMapped);
+        Assert.Same(loaded, published);
         Assert.Equal(generation, cache.Generation);
-        Assert.Equal(Describe(loaded), Describe(published));
+    }
+
+    [Fact]
+    public void Streamed_native_build_matches_in_memory_build()
+    {
+        var generatedAt = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
+        var valid = Pairs.Where(p => p.Item1 != p.Item2 && (p.Item3 > 0 || p.Item4 > 0)).ToArray();
+        const double ratio = 12.5;
+        var inMemory = PairGraphBuilder.Build(
+            () => valid.Select(p => (p.Item1, p.Item2, p.Item3 + (float)Math.Round(p.Item4 * ratio))),
+            generatedAt);
+
+        var path = Path.Combine(_dir, "streamed.reco");
+        SnapshotFile.Save(path, 0x314F4345524B4D50, "parity", writer =>
+            Assert.True(PairGraphBuilder.WriteSnapshotStreamedFromNative(
+                writer,
+                valid.Select(p => p.Item1).ToArray(),
+                valid.Select(p => p.Item2).ToArray(),
+                valid.Select(p => p.Item3).ToArray(),
+                valid.Select(p => p.Item4).ToArray(),
+                ratio,
+                generatedAt)));
+        var streamed = SnapshotFile.Load(path, 0x314F4345524B4D50, "parity", PairGraphIndex.ReadFrom)!;
+
+        Assert.True(streamed.IsMapped);
+        Assert.Equal(Describe(inMemory), Describe(streamed));
     }
 
     [Fact]

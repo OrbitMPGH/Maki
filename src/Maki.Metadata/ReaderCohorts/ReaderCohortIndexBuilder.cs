@@ -1,3 +1,5 @@
+using Maki.Metadata.Catalogue;
+
 namespace Maki.Metadata.ReaderCohorts;
 
 /// <summary>
@@ -105,5 +107,173 @@ public static class ReaderCohortIndexBuilder
             ids, globalCompletions, globalRaters, globalMean,
             offsets, entryCohort, entryCompletions, entryRaters, entryMean,
             cohortReaders, completionP99, generatedAt);
+    }
+
+    /// <summary>
+    /// Reads each source once into native column buffers and streams exact
+    /// <see cref="ReaderCohortIndex.WriteTo"/> layout straight into <paramref name="writer"/>,
+    /// avoiding Large Object Heap allocations and repeated SQLite scans. Returns false when
+    /// <paramref name="globalRows"/> yields no rows.
+    /// </summary>
+    internal static bool WriteSnapshotStreamed(
+        BinaryWriter writer,
+        IEnumerable<(long Id, int Completions, int Raters, float? Mean)> globalRows,
+        IEnumerable<(long Id, int Cohort, int Completions, int Raters, float? Mean)> cohortRows,
+        int[] cohortReaders,
+        int completionP99,
+        DateTime? generatedAt)
+    {
+        if (cohortReaders.Length > byte.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(cohortReaders),
+                $"{cohortReaders.Length} cohorts exceeds the {byte.MaxValue} the row layout packs into a byte");
+        }
+
+        var union = new ShardedLongMap<byte>();
+        using var gIds = new NativeList<long>(16_384);
+        using var gCompletions = new NativeList<int>(16_384);
+        using var gRaters = new NativeList<int>(16_384);
+        using var gMean = new NativeList<float>(16_384);
+
+        foreach (var (id, completions, raters, mean) in globalRows)
+        {
+            union.TryAdd(id, 0);
+            gIds.Add(id);
+            gCompletions.Add(completions);
+            gRaters.Add(raters);
+            gMean.Add(mean is { } m && m > 0 ? m : 0);
+        }
+
+        if (gIds.Count == 0)
+        {
+            return false;
+        }
+
+        using var cIds = new NativeList<long>(32_768);
+        using var cCohort = new NativeList<byte>(32_768);
+        using var cCompletions = new NativeList<int>(32_768);
+        using var cRaters = new NativeList<int>(32_768);
+        using var cMean = new NativeList<float>(32_768);
+
+        foreach (var (id, cohort, completions, raters, mean) in cohortRows)
+        {
+            if (cohort < 0 || cohort >= cohortReaders.Length)
+            {
+                continue;
+            }
+
+            union.TryAdd(id, 0);
+            cIds.Add(id);
+            cCohort.Add((byte)cohort);
+            cCompletions.Add(completions);
+            cRaters.Add(raters);
+            cMean.Add(mean is { } m && m > 0 ? m : 0);
+        }
+
+        var count = union.Count;
+        using var idsBuf = NativeBuffer.Alloc((long)count * sizeof(long));
+        var ids = idsBuf.AsSpan<long>(count);
+        union.CopyKeysTo(ids);
+        union.Clear();
+        ids.Sort();
+
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)ids);
+
+        // Project and stream global columns, then free both raw and projected global buffers immediately.
+        using (var globalCompletionsBuf = NativeBuffer.Alloc((long)count * sizeof(int)))
+        using (var globalRatersBuf = NativeBuffer.Alloc((long)count * sizeof(int)))
+        using (var globalMeanBuf = NativeBuffer.Alloc((long)count * sizeof(float)))
+        {
+            var globalCompletions = globalCompletionsBuf.AsSpan<int>(count);
+            var globalRaters = globalRatersBuf.AsSpan<int>(count);
+            var globalMean = globalMeanBuf.AsSpan<float>(count);
+            globalCompletions.Clear();
+            globalRaters.Clear();
+            globalMean.Clear();
+
+            var rawGIds = gIds.AsSpan();
+            var rawGComp = gCompletions.AsSpan();
+            var rawGRaters = gRaters.AsSpan();
+            var rawGMean = gMean.AsSpan();
+            for (var i = 0; i < rawGIds.Length; i++)
+            {
+                var slot = ids.BinarySearch(rawGIds[i]);
+                globalCompletions[slot] = rawGComp[i];
+                globalRaters[slot] = rawGRaters[i];
+                globalMean[slot] = rawGMean[i];
+            }
+
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)globalCompletions);
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)globalRaters);
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<float>)globalMean);
+        }
+
+        gIds.Dispose();
+        gCompletions.Dispose();
+        gRaters.Dispose();
+        gMean.Dispose();
+
+        var total = cIds.Count;
+        var rawCIds = cIds.AsSpan();
+        using var cSlotsBuf = NativeBuffer.Alloc((long)total * sizeof(int));
+        var cSlots = cSlotsBuf.AsSpan<int>(total);
+
+        using var offsetsBuf = NativeBuffer.Alloc((long)(count + 1) * sizeof(int));
+        var offsets = offsetsBuf.AsSpan<int>(count + 1);
+        offsets.Clear();
+        for (var i = 0; i < total; i++)
+        {
+            var slot = ids.BinarySearch(rawCIds[i]);
+            cSlots[i] = slot;
+            offsets[slot + 1]++;
+        }
+
+        cIds.Dispose();
+        idsBuf.Dispose();
+
+        for (var slot = 0; slot < count; slot++)
+        {
+            offsets[slot + 1] = checked(offsets[slot + 1] + offsets[slot]);
+        }
+
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)offsets);
+
+        using var entryCohortBuf = NativeBuffer.Alloc(total);
+        using var entryCompletionsBuf = NativeBuffer.Alloc((long)total * sizeof(int));
+        using var entryRatersBuf = NativeBuffer.Alloc((long)total * sizeof(int));
+        using var entryMeanBuf = NativeBuffer.Alloc((long)total * sizeof(float));
+        using var cursorBuf = NativeBuffer.Alloc((long)count * sizeof(int));
+
+        var entryCohort = entryCohortBuf.AsSpan<byte>(total);
+        var entryCompletions = entryCompletionsBuf.AsSpan<int>(total);
+        var entryRaters = entryRatersBuf.AsSpan<int>(total);
+        var entryMean = entryMeanBuf.AsSpan<float>(total);
+        var cursor = cursorBuf.AsSpan<int>(count);
+        cursor.Clear();
+
+        var rawCCohort = cCohort.AsSpan();
+        var rawCComp = cCompletions.AsSpan();
+        var rawCRaters = cRaters.AsSpan();
+        var rawCMean = cMean.AsSpan();
+        for (var i = 0; i < total; i++)
+        {
+            var slot = cSlots[i];
+            var at = offsets[slot] + cursor[slot]++;
+            entryCohort[at] = rawCCohort[i];
+            entryCompletions[at] = rawCComp[i];
+            entryRaters[at] = rawCRaters[i];
+            entryMean[at] = rawCMean[i];
+        }
+
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<byte>)entryCohort);
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)entryCompletions);
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)entryRaters);
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<float>)entryMean);
+        SnapshotFile.WriteArray<int>(writer, cohortReaders);
+        writer.Write(completionP99);
+        writer.Write(generatedAt?.ToBinary() ?? 0L);
+        writer.Write(generatedAt.HasValue);
+        return true;
     }
 }

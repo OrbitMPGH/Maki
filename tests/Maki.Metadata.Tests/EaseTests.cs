@@ -137,6 +137,7 @@ public class EaseTests : IDisposable
         var first = new EaseCache(new EaseOptions(path), NullLogger<EaseCache>.Instance);
         var built = await first.GetAsync();
         Assert.NotNull(built);
+        Assert.True(built.IsMapped);
         await first.SnapshotSavedForTest;
         Assert.True(File.Exists(first.SnapshotPath));
         Assert.True(first.IsLoaded);
@@ -146,6 +147,7 @@ public class EaseTests : IDisposable
         var second = new EaseCache(new EaseOptions(path), NullLogger<EaseCache>.Instance);
         var reloaded = await second.GetAsync();
         Assert.NotNull(reloaded);
+        Assert.True(reloaded.IsMapped);
         Assert.Equal(built.WeightCount, reloaded.WeightCount);
         Assert.Equal(built.GeneratedAt, reloaded.GeneratedAt);
         Assert.Equal(
@@ -159,6 +161,35 @@ public class EaseTests : IDisposable
         GC.Collect();
         GC.WaitForPendingFinalizers();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+
+    [Fact]
+    public void Streamed_snapshot_matches_in_memory_build_and_falls_back_on_unsorted_rows()
+    {
+        var sorted = new (long Seed, long Item, float Weight)[]
+        {
+            (1, 10, 0.4f), (1, 11, -0.2f), (1, 11, 0.9f), (2, 10, 0.1f), (2, 2, 0.5f), (3, 12, 0f),
+        };
+        var generatedAt = new DateTime(2026, 11, 15, 20, 39, 26, DateTimeKind.Utc);
+        var inMemory = EaseTable.Build(sorted, generatedAt);
+
+        var path = Path.Combine(_dir, "streamed.ease");
+        SnapshotFile.Save(path, 0x31455341454B4D50, "parity", writer =>
+            Assert.True(EaseTable.TryWriteStreamedSnapshot(writer, sorted, generatedAt, sorted.Length)));
+        var streamed = SnapshotFile.Load(path, 0x31455341454B4D50, "parity", EaseTable.ReadFrom)!;
+
+        Assert.True(streamed.IsMapped);
+        Assert.Equal(inMemory.Count, streamed.Count);
+        Assert.Equal(inMemory.WeightCount, streamed.WeightCount);
+        Assert.Equal(inMemory.GeneratedAt, streamed.GeneratedAt);
+        Assert.Equal(
+            EaseScorer.Score(inMemory, [1, 2], null, EaseTuning.Default),
+            EaseScorer.Score(streamed, [1, 2], null, EaseTuning.Default));
+
+        var unsorted = new (long Seed, long Item, float Weight)[] { (2, 10, 0.1f), (1, 10, 0.4f) };
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms);
+        Assert.False(EaseTable.TryWriteStreamedSnapshot(bw, unsorted, generatedAt, unsorted.Length));
     }
 
     [Fact]

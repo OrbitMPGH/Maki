@@ -917,11 +917,7 @@ public sealed class VectorIndexCache(
         VectorIndexSnapshot.Vocabulary(writer, scanned.TypeIds, (w, v) => w.Write(v));
         VectorIndexSnapshot.Vocabulary(writer, scanned.StatusIds, (w, v) => w.Write(v));
         VectorIndexSnapshot.Vocabulary(writer, scanned.GenreIds, (w, v) => w.Write(v));
-        writer.Write(scanned.AuthorsById.Length);
-        foreach (var name in scanned.AuthorsById)
-        {
-            writer.Write(name);
-        }
+        NameMap.WriteFromStrings(writer, scanned.AuthorsById);
 
         VectorIndexSnapshot.Vocabulary(writer, scanned.ContentRatingIds, (w, v) => w.Write(v));
 
@@ -933,8 +929,10 @@ public sealed class VectorIndexCache(
         scanned.ContentRatingIds.Clear();
         Array.Clear(scanned.AuthorsById);
 
-        StreamLayerToSnapshot(writer, scanned.NativeIds!.AsSpan<long>(rows), tasteOptions?.DatabasePath, "behavioural");
-        StreamLayerToSnapshot(writer, scanned.NativeIds!.AsSpan<long>(rows), FeelDatabasePath(), FeelLabel);
+        var idSpan = scanned.NativeIds!.AsSpan<long>(rows);
+        StreamLayerToSnapshot(writer, idSpan, tasteOptions?.DatabasePath, "behavioural");
+        StreamLayerToSnapshot(writer, idSpan, FeelDatabasePath(), FeelLabel);
+        StreamFranchisesToSnapshot(writer, conn, idSpan);
         scanned.NativeIds!.Dispose();
 
         temp.Finish();
@@ -1039,7 +1037,7 @@ public sealed class VectorIndexCache(
             new VectorIndexColumns(
                 years, ratings, chapters, typeIdx, statusIdx,
                 genres, authors, artists, popularity, tags, contentRatingIdx, [], startDays),
-            scanned.TypeIds, scanned.StatusIds, scanned.GenreIds, scanned.AuthorsById, scanned.ContentRatingIds,
+            scanned.TypeIds, scanned.StatusIds, scanned.GenreIds, new NameMap(scanned.AuthorsById), scanned.ContentRatingIds,
             LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
             LoadLayer(ids, FeelDatabasePath(), FeelLabel));
         return (Assemble(parts, conn), parts, key);
@@ -1071,6 +1069,7 @@ public sealed class VectorIndexCache(
     {
         var tagVocabulary = ReadTagVocabulary(conn);
         var ids = parts.Ids;
+        var hasPreloadedFranchises = parts.Columns.Franchise.Length == ids.Length;
         return new VectorIndex(
             ids,
             parts.Data,
@@ -1078,10 +1077,10 @@ public sealed class VectorIndexCache(
             parts.Dimensions,
             parts.Columns,
             new VectorIndexVocabularies(
-                parts.Types, parts.Statuses, parts.Genres, new NameMap(parts.AuthorsById), tagVocabulary.Tags,
+                parts.Types, parts.Statuses, parts.Genres, parts.Authors, tagVocabulary.Tags,
                 parts.ContentRatings, tagVocabulary.Subtrees),
             parts.Taste,
-            franchiseLoader: () => LoadFranchises(ids),
+            franchiseLoader: hasPreloadedFranchises ? null : () => LoadFranchises(ids),
             feel: parts.Feel);
     }
 
@@ -1199,8 +1198,86 @@ public sealed class VectorIndexCache(
     private VectorIndex Rehome(VectorIndex built, VectorIndexParts mapped)
     {
         return new VectorIndex(
-            mapped.Ids, mapped.Data, mapped.Scales, mapped.Dimensions, mapped.Columns, built.Vocabularies,
+            mapped.Ids, mapped.Data, mapped.Scales, mapped.Dimensions, mapped.Columns,
+            built.Vocabularies with { Authors = mapped.Authors },
             mapped.Taste ?? built.Taste, franchiseLoader: built.SharedFranchises, feel: mapped.Feel ?? built.Feel);
+    }
+
+    /// <summary>
+    /// Streams prebuilt <c>maki_franchise</c> components directly into the snapshot using a native
+    /// buffer when the table exists, so reloads map franchises with zero heap allocation and zero
+    /// SQLite reads. Dumps without <c>maki_franchise</c> keep the lazy <see cref="LoadFranchises"/>
+    /// fallback so a cold build never triggers a full <c>series</c> scan.
+    /// </summary>
+    private void StreamFranchisesToSnapshot(BinaryWriter writer, SqliteConnection conn, ReadOnlySpan<long> ids)
+    {
+        try
+        {
+            using var check = conn.CreateCommand();
+            check.CommandText = $"SELECT 1 FROM dump.sqlite_master WHERE type = 'table' AND name = '{FranchiseGraph.TableName}'";
+            if (check.ExecuteScalar() is null)
+            {
+                writer.Write(false);
+                return;
+            }
+
+            using var buf = NativeBuffer.Alloc((long)ids.Length * sizeof(int));
+            var franchise = buf.AsSpan<int>(ids.Length);
+            franchise.Fill(VectorIndex.Unknown);
+            var covered = FillFranchisesFromTable(conn, "dump", ids, franchise);
+
+            writer.Write(true);
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)franchise);
+            logger.LogInformation(
+                "Franchise graph: {Covered} of {Rows} rows in a same-work component (snapshotted)",
+                covered, ids.Length);
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogWarning(ex, "Could not snapshot the franchise graph; keeping lazy load");
+            writer.Write(false);
+        }
+    }
+
+    private static int FillFranchisesFromTable(
+        SqliteConnection conn, string schema, ReadOnlySpan<long> ids, Span<int> franchise)
+    {
+        Dictionary<long, int>? rowById = null;
+        if (!VectorIndex.IsSorted(ids))
+        {
+            rowById = new Dictionary<long, int>(ids.Length);
+            for (var i = 0; i < ids.Length; i++)
+            {
+                rowById[ids[i]] = i;
+            }
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}";
+        using var reader = cmd.ExecuteReader();
+        var covered = 0;
+        while (reader.Read())
+        {
+            var id = reader.GetInt64(0);
+            int row;
+            if (rowById is null)
+            {
+                row = ids.BinarySearch(id);
+                if (row < 0)
+                {
+                    continue;
+                }
+            }
+            else if (!rowById.TryGetValue(id, out row))
+            {
+                continue;
+            }
+
+            franchise[row] = reader.GetInt32(1);
+            covered++;
+        }
+
+        return covered;
     }
 
     /// <summary>
@@ -1211,7 +1288,7 @@ public sealed class VectorIndexCache(
     /// the Lazy behind it means the request after that pays nothing. Unions still cover every id
     /// the dump mentions, including unembedded connecting volumes.
     /// </summary>
-    private int[] LoadFranchises(Column<long> ids)
+    private Column<int> LoadFranchises(Column<long> ids)
     {
         var franchise = new int[ids.Length];
         Array.Fill(franchise, VectorIndex.Unknown);
@@ -1230,18 +1307,27 @@ public sealed class VectorIndexCache(
             }.ToString());
             conn.Open();
 
-            // Stored when the dump was installed; building it here parses every relation blob in
-            // the file, 3 to 7 s cold. Same components and ids either way.
-            var stored = FranchiseGraph.Read(conn);
-            scannedSeries = stored is null;
-            var componentOf = stored ?? FranchiseGraph.Build(conn);
-            var covered = 0;
-            for (var row = 0; row < ids.Length; row++)
+            // Stored when the dump was installed; stream directly into the row array without
+            // materializing a 150k-entry Dictionary on the LOH.
+            using var check = conn.CreateCommand();
+            check.CommandText = $"SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = '{FranchiseGraph.TableName}'";
+            int covered;
+            if (check.ExecuteScalar() is not null)
             {
-                if (componentOf.TryGetValue(ids[row], out var component))
+                covered = FillFranchisesFromTable(conn, "main", ids.Span, franchise);
+            }
+            else
+            {
+                scannedSeries = true;
+                var componentOf = FranchiseGraph.Build(conn);
+                covered = 0;
+                for (var row = 0; row < ids.Length; row++)
                 {
-                    franchise[row] = component;
-                    covered++;
+                    if (componentOf.TryGetValue(ids[row], out var component))
+                    {
+                        franchise[row] = component;
+                        covered++;
+                    }
                 }
             }
 
