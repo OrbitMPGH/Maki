@@ -137,7 +137,7 @@ export const DEFAULT_PREFS: ReaderPrefs = {
   enhanceWholeChapter: false,
   autoSkipRecap: false,
   progressRail: false,
-  adaptiveScroll: false,
+  adaptiveScroll: true,
   tapLayout: 'sides',
   tapWidth: 33,
   tapInvert: false,
