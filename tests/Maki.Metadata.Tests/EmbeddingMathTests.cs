@@ -371,4 +371,68 @@ public class EmbeddingMathTests
         Assert.Equal(0f, EmbeddingMath.DotFloatSbyte([1f, 0f], [127], 1f));
         Assert.Equal(0f, EmbeddingMath.DotFloatSbyte([], [], 1f));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(128)]
+    [InlineData(256)]
+    [InlineData(768)]
+    public void SimdIntegerDots_MatchScalarReferenceAcrossLengths(int dimensions)
+    {
+        var rng = new Random(9001 + dimensions);
+        var row = new sbyte[dimensions];
+        var queries = new sbyte[4][];
+        for (var q = 0; q < 4; q++)
+        {
+            queries[q] = new sbyte[dimensions];
+        }
+
+        for (var i = 0; i < dimensions; i++)
+        {
+            row[i] = i == 0 ? sbyte.MinValue : i == 1 ? sbyte.MaxValue : (sbyte)rng.Next(-128, 128);
+            for (var q = 0; q < 4; q++)
+            {
+                queries[q][i] = i == 0 ? sbyte.MinValue : i == 1 ? sbyte.MaxValue : (sbyte)rng.Next(-128, 128);
+            }
+        }
+
+        var rowWide = new short[dimensions];
+        EmbeddingMath.WidenSbytesToShorts(row, rowWide);
+        var qWide = new short[4][];
+        var expected = new int[4];
+        for (var q = 0; q < 4; q++)
+        {
+            qWide[q] = new short[dimensions];
+            EmbeddingMath.WidenSbytesToShorts(queries[q], qWide[q]);
+            var sum = 0;
+            for (var i = 0; i < dimensions; i++)
+            {
+                Assert.Equal(row[i], rowWide[i]);
+                Assert.Equal(queries[q][i], qWide[q][i]);
+                sum += row[i] * queries[q][i];
+            }
+
+            expected[q] = sum;
+            Assert.Equal(expected[q], EmbeddingMath.IntegerDot(queries[q], row));
+            Assert.Equal(expected[q], EmbeddingMath.IntegerDotShort(qWide[q], rowWide));
+            Assert.Equal(expected[q], EmbeddingMath.IntegerDotShortSbyte(qWide[q], row));
+        }
+
+        EmbeddingMath.IntegerDotShort4(
+            rowWide, qWide[0], qWide[1], qWide[2], qWide[3],
+            out var d0, out var d1, out var d2, out var d3);
+        Assert.Equal(expected[0], d0);
+        Assert.Equal(expected[1], d1);
+        Assert.Equal(expected[2], d2);
+        Assert.Equal(expected[3], d3);
+    }
 }

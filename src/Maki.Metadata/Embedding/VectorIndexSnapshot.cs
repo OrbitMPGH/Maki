@@ -19,7 +19,9 @@ internal sealed record VectorIndexParts(
     NameMap Authors,
     Dictionary<string, byte> ContentRatings,
     TasteLayer? Taste = null,
-    TasteLayer? Feel = null);
+    TasteLayer? Feel = null,
+    IReadOnlyDictionary<string, int[]>? TagVocab = null,
+    IReadOnlyDictionary<string, int[]>? TagSubtrees = null);
 
 /// <summary>
 /// The built search vector index on disk (<see cref="SnapshotFile"/>), so a reload after an idle
@@ -89,6 +91,59 @@ internal static class VectorIndexSnapshot
         {
             WriteArray(writer, columns.Franchise.AsSpan());
         }
+
+        if ((parts.TagVocab is { Count: > 0 }) || (parts.TagSubtrees is { Count: > 0 }))
+        {
+            WriteTagVocab(writer, parts.TagVocab, parts.TagSubtrees);
+        }
+    }
+
+    internal static void WriteTagVocab(
+        BinaryWriter writer,
+        IReadOnlyDictionary<string, int[]>? tags,
+        IReadOnlyDictionary<string, int[]>? subtrees)
+    {
+        WriteIntArrayMap(writer, tags);
+        WriteIntArrayMap(writer, subtrees);
+    }
+
+    private static void WriteIntArrayMap(BinaryWriter writer, IReadOnlyDictionary<string, int[]>? map)
+    {
+        writer.Write(map?.Count ?? 0);
+        if (map is null)
+        {
+            return;
+        }
+
+        foreach (var (name, ids) in map)
+        {
+            writer.Write(name);
+            writer.Write(ids.Length);
+            for (var i = 0; i < ids.Length; i++)
+            {
+                writer.Write(ids[i]);
+            }
+        }
+    }
+
+    private static Dictionary<string, int[]> ReadIntArrayMap(BinaryReader reader)
+    {
+        var count = ReadCount(reader);
+        var map = new Dictionary<string, int[]>(count, StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < count; i++)
+        {
+            var name = reader.ReadString();
+            var len = ReadCount(reader);
+            var ids = new int[len];
+            for (var j = 0; j < len; j++)
+            {
+                ids[j] = reader.ReadInt32();
+            }
+
+            map[name] = ids;
+        }
+
+        return map;
     }
 
     /// <summary>The parts stored under <paramref name="key"/>, or null when there are none.</summary>
@@ -162,6 +217,14 @@ internal static class VectorIndexSnapshot
             }
         }
 
+        IReadOnlyDictionary<string, int[]>? tagVocab = null;
+        IReadOnlyDictionary<string, int[]>? tagSubtrees = null;
+        if (reader.BaseStream.Position < reader.BaseStream.Length - sizeof(ulong))
+        {
+            tagVocab = ReadIntArrayMap(reader);
+            tagSubtrees = ReadIntArrayMap(reader);
+        }
+
         if (ids.Length != rows || scales.Length != rows || years.Length != rows || ratings.Length != rows
             || chapters.Length != rows || types.Length != rows || statuses.Length != rows
             || popularity.Length != rows || contentRatings.Length != rows
@@ -177,7 +240,7 @@ internal static class VectorIndexSnapshot
             new VectorIndexColumns(
                 years, ratings, chapters, types, statuses, genres, authors, artists, popularity, tags,
                 contentRatings, franchise, startDays),
-            typeIds, statusIds, genreIds, authorsMap, contentRatingIds, taste, feel);
+            typeIds, statusIds, genreIds, authorsMap, contentRatingIds, taste, feel, tagVocab, tagSubtrees);
     });
 
     private static void Jagged(BinaryWriter writer, JaggedInts column)

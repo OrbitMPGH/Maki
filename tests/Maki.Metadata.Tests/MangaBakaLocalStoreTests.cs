@@ -1433,4 +1433,63 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.False(store.DropScanCacheIfIdle(TimeSpan.Zero));
         Assert.Equal(2, dropped.Count);
     }
+
+    [Fact]
+    public async Task GetBrowseAsync_chunked_hydration_falls_back_when_duplicates_exceed_initial_chunk()
+    {
+        // Seed 35 duplicate rows sharing one title followed by 10 distinct titles; limit=5 has
+        // initialTake=25 (limit*5=25) -> use limit=8 (initialTake=32, limit*5=40) with 30 duplicates.
+        for (var i = 1; i <= 30; i++)
+        {
+            _db.AddSeries(i, "Duplicate Title", rating: 80, coverUrl: $"https://c/{i}", popularity: i);
+        }
+
+        for (var i = 31; i <= 40; i++)
+        {
+            _db.AddSeries(i, $"Unique {i}", rating: 80, coverUrl: $"https://c/{i}", popularity: i);
+        }
+
+        var rail = await Store.GetBrowseAsync(BrowseFeed.Popular, limit: 8);
+
+        Assert.Equal(8, rail.Count);
+        Assert.Equal("Duplicate Title", rail[0].Title);
+        Assert.Equal("1", rail[0].ProviderId);
+        Assert.Equal("Unique 31", rail[1].Title);
+        Assert.Equal("Unique 37", rail[7].Title);
+    }
+
+    [Fact]
+    public async Task GetGenreBrowseBatchAsync_matches_per_genre_GetBrowseAsync_with_overlap_and_duplicates()
+    {
+        _db.AddSeries(1, "Shared Hit", rating: 90, coverUrl: "https://c/1", popularity: 1, genresJson: """["Action","Fantasy"]""")
+            .AddSeries(2, "Shared Hit", rating: 89, coverUrl: "https://c/2", popularity: 2, genresJson: """["Action","Fantasy"]""")
+            .AddSeries(3, "Action Only", rating: 85, coverUrl: "https://c/3", popularity: 3, genresJson: """["Action"]""")
+            .AddSeries(4, "Fantasy Romance", rating: 84, coverUrl: "https://c/4", popularity: 4, genresJson: """["Fantasy","Romance"]""")
+            .AddSeries(5, "Romance Only", rating: 82, coverUrl: "https://c/5", popularity: 5, genresJson: """["Romance"]""");
+
+        string[] genres = ["Action", "Fantasy", "Romance", "Horror"];
+        var batched = await Store.GetGenreBrowseBatchAsync(genres, limit: 3);
+
+        foreach (var genre in genres)
+        {
+            var single = await Store.GetBrowseAsync(BrowseFeed.GenreSpotlight, limit: 3, genre: genre);
+            Assert.Equal(single.Select(x => x.ProviderId), batched[genre].Select(x => x.ProviderId));
+            Assert.Equal(single.Select(x => x.Title), batched[genre].Select(x => x.Title));
+        }
+    }
+
+    [Fact]
+    public async Task GetNearTitleIdsAsync_returns_empty_without_blocking_when_catalogue_index_is_cold()
+    {
+        _db.AddSeries(1, "Berserk").BuildSearchIndex();
+        var dumpOptions = new MangaBakaDumpOptions(_db.Path, Path.GetTempPath());
+        var coldCache = new CatalogueIndexCache(dumpOptions, NullLogger<CatalogueIndexCache>.Instance);
+        var store = new MangaBakaLocalStore(
+            dumpOptions, NullLogger<MangaBakaLocalStore>.Instance, coldCache, CatalogueOptions.Default);
+
+        // Cold catalogue cache returns immediately instead of blocking on a full build.
+        var matches = await store.GetNearTitleIdsAsync("bersrek");
+
+        Assert.Empty(matches);
+    }
 }

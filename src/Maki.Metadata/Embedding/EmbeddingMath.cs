@@ -1,7 +1,11 @@
 ﻿using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 
 namespace Maki.Metadata.Embedding;
 
@@ -328,20 +332,403 @@ public static class EmbeddingMath
     }
 
     /// <summary>
+    /// Widens int8 values into int16 once so a row or query can be dotted against many counterparts
+    /// with <see cref="IntegerDotShort"/> without re-widening on every inner dot product.
+    /// </summary>
+    internal static void WidenSbytesToShorts(ReadOnlySpan<sbyte> src, Span<short> dst)
+    {
+        var len = src.Length;
+        var i = 0;
+        if (len > 0)
+        {
+            ref var srcRef = ref MemoryMarshal.GetReference(src);
+            ref var dstRef = ref MemoryMarshal.GetReference(dst);
+
+            if (Avx2.IsSupported && len >= 16)
+            {
+                for (; i <= len - 16; i += 16)
+                {
+                    var v = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref srcRef, (nuint)i));
+                    v.StoreUnsafe(ref dstRef, (nuint)i);
+                }
+            }
+            else if (Sse41.IsSupported && len >= 8)
+            {
+                for (; i <= len - 8; i += 8)
+                {
+                    var v = Sse41.ConvertToVector128Int16(Vector64.LoadUnsafe(ref srcRef, (nuint)i).ToVector128Unsafe());
+                    v.StoreUnsafe(ref dstRef, (nuint)i);
+                }
+            }
+            else if (AdvSimd.IsSupported && len >= 16)
+            {
+                for (; i <= len - 16; i += 16)
+                {
+                    var v = Vector128.LoadUnsafe(ref srcRef, (nuint)i);
+                    AdvSimd.SignExtendWideningLower(v.GetLower()).StoreUnsafe(ref dstRef, (nuint)i);
+                    AdvSimd.SignExtendWideningUpper(v).StoreUnsafe(ref dstRef, (nuint)(i + 8));
+                }
+            }
+        }
+
+        for (; i < len; i++)
+        {
+            dst[i] = src[i];
+        }
+    }
+
+    /// <summary>
+    /// Exact int32 dot product of two pre-widened int16 vectors (originating from int8 values in
+    /// [-128, 127], so pairwise products fit well within int32). Uses AVX2 <c>vpmaddwd</c>,
+    /// SSE2 <c>pmaddwd</c>, or ARM64 <c>smlal</c> with a scalar tail.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int IntegerDotShort(ReadOnlySpan<short> a, ReadOnlySpan<short> b)
+    {
+        var len = a.Length;
+        if (len != b.Length || len == 0)
+        {
+            return 0;
+        }
+
+        var sum = 0;
+        var i = 0;
+        ref var aRef = ref MemoryMarshal.GetReference(a);
+        ref var bRef = ref MemoryMarshal.GetReference(b);
+
+        if (Avx2.IsSupported && len >= 16)
+        {
+            var acc0 = Vector256<int>.Zero;
+            var acc1 = Vector256<int>.Zero;
+            for (; i <= len - 32; i += 32)
+            {
+                var va0 = Vector256.LoadUnsafe(ref aRef, (nuint)i);
+                var vb0 = Vector256.LoadUnsafe(ref bRef, (nuint)i);
+                acc0 = Avx2.Add(acc0, Avx2.MultiplyAddAdjacent(va0, vb0));
+
+                var va1 = Vector256.LoadUnsafe(ref aRef, (nuint)(i + 16));
+                var vb1 = Vector256.LoadUnsafe(ref bRef, (nuint)(i + 16));
+                acc1 = Avx2.Add(acc1, Avx2.MultiplyAddAdjacent(va1, vb1));
+            }
+
+            if (i <= len - 16)
+            {
+                var va = Vector256.LoadUnsafe(ref aRef, (nuint)i);
+                var vb = Vector256.LoadUnsafe(ref bRef, (nuint)i);
+                acc0 = Avx2.Add(acc0, Avx2.MultiplyAddAdjacent(va, vb));
+                i += 16;
+            }
+
+            sum = Vector256.Sum(Avx2.Add(acc0, acc1));
+        }
+        else if (Sse2.IsSupported && len >= 8)
+        {
+            var acc = Vector128<int>.Zero;
+            for (; i <= len - 8; i += 8)
+            {
+                var va = Vector128.LoadUnsafe(ref aRef, (nuint)i);
+                var vb = Vector128.LoadUnsafe(ref bRef, (nuint)i);
+                acc = Sse2.Add(acc, Sse2.MultiplyAddAdjacent(va, vb));
+            }
+
+            sum = Vector128.Sum(acc);
+        }
+        else if (AdvSimd.IsSupported && len >= 8)
+        {
+            var acc0 = Vector128<int>.Zero;
+            var acc1 = Vector128<int>.Zero;
+            for (; i <= len - 8; i += 8)
+            {
+                var va = Vector128.LoadUnsafe(ref aRef, (nuint)i);
+                var vb = Vector128.LoadUnsafe(ref bRef, (nuint)i);
+                acc0 = AdvSimd.MultiplyWideningLowerAndAdd(acc0, va.GetLower(), vb.GetLower());
+                acc1 = AdvSimd.MultiplyWideningUpperAndAdd(acc1, va, vb);
+            }
+
+            sum = Vector128.Sum(AdvSimd.Add(acc0, acc1));
+        }
+
+        for (; i < len; i++)
+        {
+            sum += a[i] * b[i];
+        }
+
+        return sum;
+    }
+
+    /// <summary>
+    /// Computes four exact int32 dot products of one pre-widened row against four contiguous
+    /// pre-widened queries, reusing each loaded row vector four times in registers.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void IntegerDotShort4(
+        ReadOnlySpan<short> row,
+        ReadOnlySpan<short> q0,
+        ReadOnlySpan<short> q1,
+        ReadOnlySpan<short> q2,
+        ReadOnlySpan<short> q3,
+        out int d0,
+        out int d1,
+        out int d2,
+        out int d3)
+    {
+        var len = row.Length;
+        var i = 0;
+        int s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+        if (len > 0)
+        {
+            ref var rRef = ref MemoryMarshal.GetReference(row);
+            ref var q0Ref = ref MemoryMarshal.GetReference(q0);
+            ref var q1Ref = ref MemoryMarshal.GetReference(q1);
+            ref var q2Ref = ref MemoryMarshal.GetReference(q2);
+            ref var q3Ref = ref MemoryMarshal.GetReference(q3);
+
+            if (Avx2.IsSupported && len >= 16)
+            {
+                var a0 = Vector256<int>.Zero;
+                var a1 = Vector256<int>.Zero;
+                var a2 = Vector256<int>.Zero;
+                var a3 = Vector256<int>.Zero;
+                for (; i <= len - 16; i += 16)
+                {
+                    var rv = Vector256.LoadUnsafe(ref rRef, (nuint)i);
+                    a0 = Avx2.Add(a0, Avx2.MultiplyAddAdjacent(rv, Vector256.LoadUnsafe(ref q0Ref, (nuint)i)));
+                    a1 = Avx2.Add(a1, Avx2.MultiplyAddAdjacent(rv, Vector256.LoadUnsafe(ref q1Ref, (nuint)i)));
+                    a2 = Avx2.Add(a2, Avx2.MultiplyAddAdjacent(rv, Vector256.LoadUnsafe(ref q2Ref, (nuint)i)));
+                    a3 = Avx2.Add(a3, Avx2.MultiplyAddAdjacent(rv, Vector256.LoadUnsafe(ref q3Ref, (nuint)i)));
+                }
+
+                s0 = Vector256.Sum(a0);
+                s1 = Vector256.Sum(a1);
+                s2 = Vector256.Sum(a2);
+                s3 = Vector256.Sum(a3);
+            }
+            else if (Sse2.IsSupported && len >= 8)
+            {
+                var a0 = Vector128<int>.Zero;
+                var a1 = Vector128<int>.Zero;
+                var a2 = Vector128<int>.Zero;
+                var a3 = Vector128<int>.Zero;
+                for (; i <= len - 8; i += 8)
+                {
+                    var rv = Vector128.LoadUnsafe(ref rRef, (nuint)i);
+                    a0 = Sse2.Add(a0, Sse2.MultiplyAddAdjacent(rv, Vector128.LoadUnsafe(ref q0Ref, (nuint)i)));
+                    a1 = Sse2.Add(a1, Sse2.MultiplyAddAdjacent(rv, Vector128.LoadUnsafe(ref q1Ref, (nuint)i)));
+                    a2 = Sse2.Add(a2, Sse2.MultiplyAddAdjacent(rv, Vector128.LoadUnsafe(ref q2Ref, (nuint)i)));
+                    a3 = Sse2.Add(a3, Sse2.MultiplyAddAdjacent(rv, Vector128.LoadUnsafe(ref q3Ref, (nuint)i)));
+                }
+
+                s0 = Vector128.Sum(a0);
+                s1 = Vector128.Sum(a1);
+                s2 = Vector128.Sum(a2);
+                s3 = Vector128.Sum(a3);
+            }
+            else if (AdvSimd.IsSupported && len >= 8)
+            {
+                var a0 = Vector128<int>.Zero;
+                var a1 = Vector128<int>.Zero;
+                var a2 = Vector128<int>.Zero;
+                var a3 = Vector128<int>.Zero;
+                for (; i <= len - 8; i += 8)
+                {
+                    var rv = Vector128.LoadUnsafe(ref rRef, (nuint)i);
+                    var rLo = rv.GetLower();
+                    var v0 = Vector128.LoadUnsafe(ref q0Ref, (nuint)i);
+                    var v1 = Vector128.LoadUnsafe(ref q1Ref, (nuint)i);
+                    var v2 = Vector128.LoadUnsafe(ref q2Ref, (nuint)i);
+                    var v3 = Vector128.LoadUnsafe(ref q3Ref, (nuint)i);
+                    a0 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(a0, rLo, v0.GetLower()), rv, v0);
+                    a1 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(a1, rLo, v1.GetLower()), rv, v1);
+                    a2 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(a2, rLo, v2.GetLower()), rv, v2);
+                    a3 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(a3, rLo, v3.GetLower()), rv, v3);
+                }
+
+                s0 = Vector128.Sum(a0);
+                s1 = Vector128.Sum(a1);
+                s2 = Vector128.Sum(a2);
+                s3 = Vector128.Sum(a3);
+            }
+        }
+
+        for (; i < len; i++)
+        {
+            int r = row[i];
+            s0 += r * q0[i];
+            s1 += r * q1[i];
+            s2 += r * q2[i];
+            s3 += r * q3[i];
+        }
+
+        d0 = s0;
+        d1 = s1;
+        d2 = s2;
+        d3 = s3;
+    }
+
+    /// <summary>
+    /// Quantized dot product of a single pre-widened int16 query against an int8 row, widening the
+    /// row in registers without a stack scratch buffer.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static float QuantizedDotShortSbyte(
+        ReadOnlySpan<short> wideQuery, float queryScale, ReadOnlySpan<sbyte> row, float rowScale) =>
+        wideQuery.Length == row.Length ? IntegerDotShortSbyte(wideQuery, row) * queryScale * rowScale : 0f;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int IntegerDotShortSbyte(ReadOnlySpan<short> wideQuery, ReadOnlySpan<sbyte> row)
+    {
+        var len = wideQuery.Length;
+        if (len != row.Length || len == 0)
+        {
+            return 0;
+        }
+
+        var sum = 0;
+        var i = 0;
+        ref var qRef = ref MemoryMarshal.GetReference(wideQuery);
+        ref var rRef = ref MemoryMarshal.GetReference(row);
+
+        if (Avx2.IsSupported && len >= 16)
+        {
+            var acc0 = Vector256<int>.Zero;
+            var acc1 = Vector256<int>.Zero;
+            for (; i <= len - 32; i += 32)
+            {
+                var q0 = Vector256.LoadUnsafe(ref qRef, (nuint)i);
+                var r0 = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref rRef, (nuint)i));
+                acc0 = Avx2.Add(acc0, Avx2.MultiplyAddAdjacent(q0, r0));
+
+                var q1 = Vector256.LoadUnsafe(ref qRef, (nuint)(i + 16));
+                var r1 = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref rRef, (nuint)(i + 16)));
+                acc1 = Avx2.Add(acc1, Avx2.MultiplyAddAdjacent(q1, r1));
+            }
+
+            if (i <= len - 16)
+            {
+                var q = Vector256.LoadUnsafe(ref qRef, (nuint)i);
+                var r = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref rRef, (nuint)i));
+                acc0 = Avx2.Add(acc0, Avx2.MultiplyAddAdjacent(q, r));
+                i += 16;
+            }
+
+            sum = Vector256.Sum(Avx2.Add(acc0, acc1));
+        }
+        else if (Sse41.IsSupported && len >= 8)
+        {
+            var acc = Vector128<int>.Zero;
+            for (; i <= len - 8; i += 8)
+            {
+                var q = Vector128.LoadUnsafe(ref qRef, (nuint)i);
+                var r = Sse41.ConvertToVector128Int16(Vector64.LoadUnsafe(ref rRef, (nuint)i).ToVector128Unsafe());
+                acc = Sse2.Add(acc, Sse2.MultiplyAddAdjacent(q, r));
+            }
+
+            sum = Vector128.Sum(acc);
+        }
+        else if (AdvSimd.IsSupported && len >= 16)
+        {
+            var acc0 = Vector128<int>.Zero;
+            var acc1 = Vector128<int>.Zero;
+            for (; i <= len - 16; i += 16)
+            {
+                var rBytes = Vector128.LoadUnsafe(ref rRef, (nuint)i);
+                var rLo = AdvSimd.SignExtendWideningLower(rBytes.GetLower());
+                var rHi = AdvSimd.SignExtendWideningUpper(rBytes);
+                var qLo = Vector128.LoadUnsafe(ref qRef, (nuint)i);
+                var qHi = Vector128.LoadUnsafe(ref qRef, (nuint)(i + 8));
+                acc0 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(acc0, qLo.GetLower(), rLo.GetLower()), qLo, rLo);
+                acc1 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(acc1, qHi.GetLower(), rHi.GetLower()), qHi, rHi);
+            }
+
+            sum = Vector128.Sum(AdvSimd.Add(acc0, acc1));
+        }
+
+        for (; i < len; i++)
+        {
+            sum += wideQuery[i] * row[i];
+        }
+
+        return sum;
+    }
+
+    /// <summary>
     /// Sum of elementwise int8 products, accumulated in int32. A product peaks at 127×127, so even
     /// a 1024-dimension vector cannot come near overflowing — which is what lets the whole dot stay
     /// in integer lanes, four to a float's width.
     /// </summary>
-    private static int IntegerDot(ReadOnlySpan<sbyte> a, ReadOnlySpan<sbyte> b)
+    internal static int IntegerDot(ReadOnlySpan<sbyte> a, ReadOnlySpan<sbyte> b)
     {
+        var len = a.Length;
+        if (len == 0)
+        {
+            return 0;
+        }
+
         var sum = 0;
         var i = 0;
-        var width = Vector<sbyte>.Count;
+        ref var aRef = ref MemoryMarshal.GetReference(a);
+        ref var bRef = ref MemoryMarshal.GetReference(b);
 
-        if (Vector.IsHardwareAccelerated && a.Length >= width)
+        if (Avx2.IsSupported && len >= 16)
         {
+            var acc0 = Vector256<int>.Zero;
+            var acc1 = Vector256<int>.Zero;
+            for (; i <= len - 32; i += 32)
+            {
+                var va0 = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref aRef, (nuint)i));
+                var vb0 = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref bRef, (nuint)i));
+                acc0 = Avx2.Add(acc0, Avx2.MultiplyAddAdjacent(va0, vb0));
+
+                var va1 = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref aRef, (nuint)(i + 16)));
+                var vb1 = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref bRef, (nuint)(i + 16)));
+                acc1 = Avx2.Add(acc1, Avx2.MultiplyAddAdjacent(va1, vb1));
+            }
+
+            if (i <= len - 16)
+            {
+                var va = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref aRef, (nuint)i));
+                var vb = Avx2.ConvertToVector256Int16(Vector128.LoadUnsafe(ref bRef, (nuint)i));
+                acc0 = Avx2.Add(acc0, Avx2.MultiplyAddAdjacent(va, vb));
+                i += 16;
+            }
+
+            sum = Vector256.Sum(Avx2.Add(acc0, acc1));
+        }
+        else if (Sse41.IsSupported && len >= 8)
+        {
+            var acc = Vector128<int>.Zero;
+            for (; i <= len - 8; i += 8)
+            {
+                var va = Sse41.ConvertToVector128Int16(Vector64.LoadUnsafe(ref aRef, (nuint)i).ToVector128Unsafe());
+                var vb = Sse41.ConvertToVector128Int16(Vector64.LoadUnsafe(ref bRef, (nuint)i).ToVector128Unsafe());
+                acc = Sse2.Add(acc, Sse2.MultiplyAddAdjacent(va, vb));
+            }
+
+            sum = Vector128.Sum(acc);
+        }
+        else if (AdvSimd.IsSupported && len >= 16)
+        {
+            var acc0 = Vector128<int>.Zero;
+            var acc1 = Vector128<int>.Zero;
+            for (; i <= len - 16; i += 16)
+            {
+                var vaBytes = Vector128.LoadUnsafe(ref aRef, (nuint)i);
+                var vbBytes = Vector128.LoadUnsafe(ref bRef, (nuint)i);
+                var vaLo = AdvSimd.SignExtendWideningLower(vaBytes.GetLower());
+                var vbLo = AdvSimd.SignExtendWideningLower(vbBytes.GetLower());
+                var vaHi = AdvSimd.SignExtendWideningUpper(vaBytes);
+                var vbHi = AdvSimd.SignExtendWideningUpper(vbBytes);
+                acc0 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(acc0, vaLo.GetLower(), vbLo.GetLower()), vaLo, vbLo);
+                acc1 = AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningLowerAndAdd(acc1, vaHi.GetLower(), vbHi.GetLower()), vaHi, vbHi);
+            }
+
+            sum = Vector128.Sum(AdvSimd.Add(acc0, acc1));
+        }
+        else if (Vector.IsHardwareAccelerated && len >= Vector<sbyte>.Count)
+        {
+            var width = Vector<sbyte>.Count;
             var acc = Vector<int>.Zero;
-            for (; i <= a.Length - width; i += width)
+            for (; i <= len - width; i += width)
             {
                 Vector.Widen(new Vector<sbyte>(a.Slice(i, width)), out var aShortLow, out var aShortHigh);
                 Vector.Widen(new Vector<sbyte>(b.Slice(i, width)), out var bShortLow, out var bShortHigh);
@@ -355,7 +742,7 @@ public static class EmbeddingMath
             sum = Vector.Sum(acc);
         }
 
-        for (; i < a.Length; i++)
+        for (; i < len; i++)
         {
             sum += a[i] * b[i];
         }
@@ -389,10 +776,43 @@ public static class EmbeddingMath
         }
 
         lambda = Math.Clamp(lambda, 0, 1);
-        var order = Enumerable.Range(0, relevance.Count).OrderByDescending(i => relevance[i]).ToList();
-        if (lambda <= 0)
+        var sortedAlready = true;
+        for (var i = 1; i < relevance.Count; i++)
         {
-            return order.Take(take).ToList();
+            if (relevance[i] > relevance[i - 1])
+            {
+                sortedAlready = false;
+                break;
+            }
+        }
+
+        List<int> order;
+        if (sortedAlready)
+        {
+            if (lambda <= 0)
+            {
+                var fast = new List<int>(take);
+                for (var i = 0; i < take; i++)
+                {
+                    fast.Add(i);
+                }
+
+                return fast;
+            }
+
+            order = new List<int>(relevance.Count);
+            for (var i = 0; i < relevance.Count; i++)
+            {
+                order.Add(i);
+            }
+        }
+        else
+        {
+            order = Enumerable.Range(0, relevance.Count).OrderByDescending(i => relevance[i]).ToList();
+            if (lambda <= 0)
+            {
+                return order.Take(take).ToList();
+            }
         }
 
         var picked = new List<int>(take) { order[0] };

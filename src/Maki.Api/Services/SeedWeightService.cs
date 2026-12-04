@@ -118,6 +118,9 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
     /// </summary>
     private static readonly TimeSpan SnapshotCacheFor = TimeSpan.FromSeconds(60);
 
+    private readonly object _inFlightLock = new();
+    private readonly Dictionary<object, Task<SeedSnapshot>> _inFlight = [];
+
     /// <param name="db">
     /// The caller's context, already narrowed with <c>db.Scope.SetUser</c>. Passed in rather than
     /// resolved so the library is read once per request: both this and
@@ -155,18 +158,89 @@ public class SeedWeightService(BehavioralTasteService taste, TasteTuning tuning,
             .GroupBy(_ => 1)
             .Select(g => new { Count = g.Count(), MaxId = g.Max(s => s.Id) })
             .FirstOrDefaultAsync(ct);
-        var key = (Kind: "seed-snapshot", scope.UserId, scope.AllRootFolders,
+        object key = (Kind: "seed-snapshot", scope.UserId, scope.AllRootFolders,
             Folders: string.Join(',', scope.RootFolderIds.Order()), scope.MaxContentRating,
             versions.FeedbackRevision, versions.SignalRevision, library?.Count, library?.MaxId,
             StatsEventService.VisibilityVersion);
-        if (cache.TryGetValue(key, out SeedSnapshot? hit) && hit is not null)
-        {
-            return hit;
-        }
 
-        var snapshot = await BuildSnapshotAsync(db, scope, ct);
-        cache.Set(key, snapshot, SnapshotCacheFor);
-        return snapshot;
+        while (true)
+        {
+            if (cache.TryGetValue(key, out SeedSnapshot? hit) && hit is not null)
+            {
+                return hit;
+            }
+
+            TaskCompletionSource<SeedSnapshot>? owned = null;
+            Task<SeedSnapshot> inFlight;
+            lock (_inFlightLock)
+            {
+                if (cache.TryGetValue(key, out hit) && hit is not null)
+                {
+                    return hit;
+                }
+
+                if (!_inFlight.TryGetValue(key, out inFlight!))
+                {
+                    owned = new TaskCompletionSource<SeedSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    inFlight = owned.Task;
+                    _inFlight[key] = inFlight;
+                }
+            }
+
+            if (owned is not null)
+            {
+                try
+                {
+                    var snapshot = await BuildSnapshotAsync(db, scope, ct);
+                    cache.Set(key, snapshot, SnapshotCacheFor);
+                    lock (_inFlightLock)
+                    {
+                        if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, inFlight))
+                        {
+                            _inFlight.Remove(key);
+                        }
+                    }
+
+                    owned.TrySetResult(snapshot);
+                    return snapshot;
+                }
+                catch (OperationCanceledException ex)
+                {
+                    lock (_inFlightLock)
+                    {
+                        if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, inFlight))
+                        {
+                            _inFlight.Remove(key);
+                        }
+                    }
+
+                    owned.TrySetCanceled(ex.CancellationToken.IsCancellationRequested ? ex.CancellationToken : ct);
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    lock (_inFlightLock)
+                    {
+                        if (_inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, inFlight))
+                        {
+                            _inFlight.Remove(key);
+                        }
+                    }
+
+                    owned.TrySetException(ex);
+                    throw;
+                }
+            }
+
+            try
+            {
+                return await inFlight.WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Leader cancelled before finishing; retry on our own context.
+            }
+        }
     }
 
     private async Task<SeedSnapshot> BuildSnapshotAsync(

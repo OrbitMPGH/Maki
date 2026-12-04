@@ -90,6 +90,8 @@ public class RecommendationPoolPagingTests : IDisposable
         public string CurrentDumpStamp { get; set; } = "dump-v1";
         public Action? OnHydrate { get; set; }
         public List<int> HydratedBatchSizes { get; } = [];
+        public List<int> EditionCheckBatchSizes { get; } = [];
+        public HashSet<long> SimulatedOwnedEditions { get; } = [];
 
         public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
 
@@ -101,8 +103,12 @@ public class RecommendationPoolPagingTests : IDisposable
             Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>([]);
 
         public override Task<IReadOnlySet<long>> GetOwnedEditionIdsAsync(
-            IReadOnlyCollection<long> owned, IReadOnlyCollection<long> candidates, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlySet<long>>(new HashSet<long>());
+            IReadOnlyCollection<long> owned, IReadOnlyCollection<long> candidates, CancellationToken ct = default)
+        {
+            EditionCheckBatchSizes.Add(candidates.Count);
+            IReadOnlySet<long> matches = candidates.Where(SimulatedOwnedEditions.Contains).ToHashSet();
+            return Task.FromResult(matches);
+        }
 
         public override Task<IReadOnlyList<MangaBakaRecommendation>> HydratePicksAsync(
             IReadOnlyList<RankedRecommendationPick> picks,
@@ -368,5 +374,29 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.True(next.RestartRequired);
         Assert.Equal(0, next.Page);
         Assert.NotEqual(page0.PoolVersion, next.PoolVersion);
+    }
+
+    [Fact]
+    public async Task Owned_editions_are_checked_lazily_per_page_slice_and_cached_across_hits()
+    {
+        var (service, recommender, store) = Create(1000);
+        store.SimulatedOwnedEditions.Add(1003);
+        store.SimulatedOwnedEditions.Add(1010);
+        var user = new TestCurrentUser(1);
+
+        var page0 = await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), user);
+
+        Assert.Equal(1, recommender.Builds);
+        Assert.Equal(40, page0.Similar.Count);
+        Assert.DoesNotContain(page0.Similar, p => p.ProviderId is "1003" or "1010");
+        // Page 0 checked only the initial slice + small lookahead (far fewer than all 1,000 picks).
+        Assert.All(store.EditionCheckBatchSizes, size => Assert.True(size < 100));
+        var checksAfterFirstPage0 = store.EditionCheckBatchSizes.Count;
+
+        // Second request for page 0 reuses the per-pool edition cache with zero new checks.
+        var page0Again = await service.GetAsync(
+            new RecommendationRequest(SeedIds: [1], Page: 0, PoolVersion: page0.PoolVersion), user);
+        Assert.Equal(checksAfterFirstPage0, store.EditionCheckBatchSizes.Count);
+        Assert.Equal(page0.Similar.Select(p => p.ProviderId), page0Again.Similar.Select(p => p.ProviderId));
     }
 }

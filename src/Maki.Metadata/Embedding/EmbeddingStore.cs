@@ -497,6 +497,7 @@ public class EmbeddingStore(EmbeddingOptions options)
             cmd.ExecuteNonQuery();
         }
 
+        BumpContentVersion(conn, tx);
         tx.Commit();
     }
 

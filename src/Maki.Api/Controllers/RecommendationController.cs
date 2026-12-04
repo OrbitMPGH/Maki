@@ -788,12 +788,19 @@ public class RecommendationController(
         // the hint is the caller's alone, so mixing them at the query would put a user in a path
         // that has no business knowing about one. Same split MangaBakaRecommendation's "why" flags
         // already use, which the recommender fills rather than the store.
+        // Only animeResume touches the controller's scoped DbContext; readerCohorts creates its
+        // own scope and scoreStandings reads only the dump, so all three run concurrently.
+        var hintTask = readerCohorts.GetHintAsync(currentUser, id, ct);
+        var resumeTask = animeResume.ForCatalogueAsync(
+            id, detail.AnimeStart, detail.AnimeEnd, detail.TotalChapters, ct);
+        var standingTask = scoreStandings.GetAsync(detail.Type, detail.Rating, ct);
+        await Task.WhenAll(hintTask, resumeTask, standingTask);
+
         return Ok(detail with
         {
-            ReaderHint = await readerCohorts.GetHintAsync(currentUser, id, ct),
-            AnimeResume = await animeResume.ForCatalogueAsync(
-                id, detail.AnimeStart, detail.AnimeEnd, detail.TotalChapters, ct),
-            ScoreStanding = await scoreStandings.GetAsync(detail.Type, detail.Rating, ct),
+            ReaderHint = hintTask.Result,
+            AnimeResume = resumeTask.Result,
+            ScoreStanding = standingTask.Result,
         });
     }
 

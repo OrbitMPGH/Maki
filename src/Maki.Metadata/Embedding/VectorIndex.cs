@@ -1161,6 +1161,8 @@ public sealed class VectorIndex(
         }
 
         var packedQuery = EmbeddingMath.QuantizeQuery(query, out var queryScale);
+        var wideQuery = new short[dimensions];
+        EmbeddingMath.WidenSbytesToShorts(packedQuery, wideQuery);
 
         // Chunked SOH scan + bounded min-heap: keeps per-search working memory at 16 KB off the
         // LOH instead of three catalogue-sized (~1.5 MB) arrays per concurrent query.
@@ -1179,6 +1181,7 @@ public sealed class VectorIndex(
                     var localStart = b << 6;
                     var blockLen = Math.Min(64, chunkLen - localStart);
                     Span<sbyte> unpacked = stackalloc sbyte[dimensions];
+                    var wideSpan = wideQuery.AsSpan();
                     for (var i = 0; i < blockLen; i++)
                     {
                         var localRow = localStart + i;
@@ -1186,7 +1189,7 @@ public sealed class VectorIndex(
                         if (Matches(row, plan))
                         {
                             UnpackRow(row, unpacked);
-                            chunk[localRow] = EmbeddingMath.QuantizedDot(packedQuery, queryScale, unpacked, scales[row]);
+                            chunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(wideSpan, queryScale, unpacked, scales[row]);
                         }
                         else
                         {

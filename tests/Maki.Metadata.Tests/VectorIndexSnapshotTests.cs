@@ -469,6 +469,39 @@ public class VectorIndexSnapshotTests : IDisposable
         Assert.Null(loaded);
     }
 
+    [Fact]
+    public async Task Tag_vocabulary_and_subtrees_round_trip_in_snapshot_and_invalidate_on_vocab_update()
+    {
+        Seed();
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"),
+            [2] = new("Time Travel", 20, false, "Themes", "Themes > Time Loop > Time Travel"),
+        });
+
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+
+        var reloadLogger = new RecordingLogger();
+        var reloaded = (await Cache(reloadLogger).GetAsync())!;
+        Assert.Contains(reloadLogger.Messages, m => m.Contains("from its snapshot"));
+        Assert.True(reloaded.TryGetTagIds("Time Loop", out var ids));
+        Assert.Equal([1], ids);
+        Assert.Equal(built.TagVocabulary.Count, reloaded.TagVocabulary.Count);
+
+        // Updating tag_vocab bumps content_version so a later load rebuilds instead of serving stale vocab.
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [3] = new("Cooking", 5, false, "Activities", "Activities > Cooking"),
+        });
+        var rebuildLogger = new RecordingLogger();
+        var rebuilt = (await Cache(rebuildLogger).GetAsync())!;
+        Assert.Contains(rebuildLogger.Messages, m => m.StartsWith("Built the search vector index"));
+        Assert.True(rebuilt.TryGetTagIds("Cooking", out var cookingIds));
+        Assert.Equal([3], cookingIds);
+    }
+
     private sealed class RecordingLogger : ILogger<VectorIndexCache>
     {
         public ConcurrentQueue<string> Messages { get; } = new();

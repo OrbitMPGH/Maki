@@ -633,4 +633,40 @@ public class TagMathTests
 
         Assert.True(contrast.IsEmpty);
     }
+
+    [Theory]
+    [InlineData(1.0, 1.0, 1.0)]
+    [InlineData(0.75, 2.0, 1.5)]
+    public void TagScoreLookup_MatchesDelegateScoreBitForBit(
+        double candidateNormPower, double storyBoost, double formatBoost)
+    {
+        var vocab = new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 50, false, "Themes", "Themes > Time Loop"),
+            [2] = new("Full Color", 500, false, "Work Info", "Work Info > Full Color"),
+            [3] = new("School", 5000, false, "Locations", "Locations > School"),
+            [70_000] = new("Overflow Tag", 25, false, "Themes", "Themes > Overflow Tag"),
+        };
+        const long activeCount = 100_000;
+        double Idf(int id) => vocab.TryGetValue(id, out var info) && info.SeriesCount > 0
+            ? Math.Log((double)activeCount / info.SeriesCount)
+            : 1.0;
+        double Cat(int id) => TagMath.CategoryWeight(
+            vocab.TryGetValue(id, out var info) ? info.Category : null, storyBoost, formatBoost);
+
+        var seedBlob = TagMath.Pack([(1, TagMath.Core), (2, TagMath.Defining), (70_000, TagMath.Recurrent)]);
+        var candBlob = TagMath.Pack([(1, TagMath.Defining), (3, TagMath.Core), (70_000, TagMath.Core), (999, TagMath.Incidental)]);
+
+        var profile = TagMath.BuildProfile([(seedBlob, 1.5)], Idf, sharpening: 1.5, categoryWeight: Cat);
+        var lookup = TagMath.TagScoreLookup.Build(vocab, activeCount, storyBoost, formatBoost);
+        var prepared = lookup.Prepare(profile);
+
+        var expectedMatched = new List<(int Id, double Contribution)>();
+        var actualMatched = new List<(int Id, double Contribution)>();
+        var expected = TagMath.Score(candBlob, profile, Idf, expectedMatched, candidateNormPower, Cat);
+        var actual = TagMath.Score(candBlob, prepared, lookup, actualMatched, candidateNormPower);
+
+        Assert.Equal(expected, actual);
+        Assert.Equal(expectedMatched, actualMatched);
+    }
 }

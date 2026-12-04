@@ -1,10 +1,12 @@
 using Maki.Api.Services;
+using Maki.Core.Configuration;
 using Maki.Core.Entities;
 using Maki.Core.Recommendations;
 using Maki.Metadata.CoRead;
 using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.RecoGraph;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Maki.Api.Tests;
@@ -159,5 +161,67 @@ public class RecommendationServiceConcurrencyTests : IDisposable
 
         Assert.Single((await service.GetAsync(Seeded(5), user).WaitAsync(Timeout)).Similar);
         Assert.Equal(2, recommender.Scans);
+    }
+
+    private sealed class BlockingSettings : IAppSettings
+    {
+        private readonly FakeAppSettings _inner = new();
+        private int _reads;
+        public int Reads => _reads;
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<string?> GetAsync(string key, CancellationToken ct = default)
+        {
+            if (key == Maki.Core.Configuration.SettingKeys.RecommendationsPersonalAddWeighting)
+            {
+                if (Interlocked.Increment(ref _reads) == 1)
+                {
+                    Entered.TrySetResult();
+                    await Release.Task.WaitAsync(ct);
+                }
+            }
+
+            return await _inner.GetAsync(key, ct);
+        }
+
+        public Task SetAsync(string key, string? value, CancellationToken ct = default) =>
+            _inner.SetAsync(key, value, ct);
+    }
+
+    [Fact]
+    public async Task SeedWeightService_coalesces_concurrent_snapshot_builds_and_recovers_if_leader_cancels()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var settings = new BlockingSettings();
+        var service = new SeedWeightService(
+            new BehavioralTasteService(TasteTuning.Default), TasteTuning.Default, settings, cache: cache);
+        var user = new TestCurrentUser(1);
+
+        using var db1 = _db.NewContext();
+        using var db2 = _db.NewContext();
+        using var db3 = _db.NewContext();
+        db1.Scope.SetUser(user.UserId, user.AllRootFolders);
+        db2.Scope.SetUser(user.UserId, user.AllRootFolders);
+        db3.Scope.SetUser(user.UserId, user.AllRootFolders);
+
+        using var leaderCts = new CancellationTokenSource();
+        var t1 = service.SnapshotAsync(db1, user, leaderCts.Token);
+        await settings.Entered.Task.WaitAsync(Timeout);
+        var t2 = service.SnapshotAsync(db2, user);
+        var t3 = service.SnapshotAsync(db3, user);
+
+        // Give waiters a moment to attach to the single-flight task.
+        await Task.Delay(30);
+        Assert.Equal(1, settings.Reads);
+
+        // Cancel the leader; waiters must recover on their own DbContexts rather than failing.
+        leaderCts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t1);
+
+        var snap2 = await t2.WaitAsync(Timeout);
+        var snap3 = await t3.WaitAsync(Timeout);
+        Assert.Same(snap2, snap3);
+        Assert.Equal(2, settings.Reads);
     }
 }

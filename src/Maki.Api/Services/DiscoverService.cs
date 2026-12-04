@@ -267,11 +267,9 @@ public class DiscoverService(
         "Martial Arts", "Historical", "School Life", "Boys Love", "Girls Love",
     ];
 
-    // Bounds concurrent full-table scans for the per-genre set (own connection each; readonly).
-    private static readonly int GenreScanConcurrency = Math.Min(6, Environment.ProcessorCount);
-
-    // Same for the six browse rails. Capped at the rail count, so on a small box this degrades to
-    // the old serial behaviour rather than oversubscribing a disk that is already the bottleneck.
+    // Bounds concurrent scans for the six browse rails. Capped at the rail count, so on a small
+    // box this degrades to the old serial behaviour rather than oversubscribing a disk that is
+    // already the bottleneck.
     private static readonly int FeedScanConcurrency = Math.Min(Rails.Length, Environment.ProcessorCount);
 
     private sealed record CachedRails(IReadOnlyList<DiscoverRail> Rails, DateTime GeneratedAt);
@@ -462,30 +460,18 @@ public class DiscoverService(
         return await CachedAsync(_genreFeeds, ceiling, refresh, depth, async () =>
         {
             var started = DateTime.UtcNow;
-            // Scan genres concurrently (bounded): each is an independent full-table scan.
-            using var gate = new SemaphoreSlim(GenreScanConcurrency);
-            var tasks = Genres.Select(genre => Task.Run(async () =>
+            var byGenre = await store.GetGenreBrowseBatchAsync(Genres, RefillRailSize, filters, ct);
+            var rails = new List<DiscoverRail>(Genres.Length);
+            foreach (var genre in Genres)
             {
-                await gate.WaitAsync(ct);
-                try
+                if (byGenre.TryGetValue(genre, out var items) && items.Count > 0)
                 {
-                    var items = await store.GetBrowseAsync(
-                        BrowseFeed.GenreSpotlight, RefillRailSize, genre, filters, ct);
-                    return items.Count > 0
-                        ? new DiscoverRail(
-                            $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
-                            BrowseFeed.GenreSpotlight.ToString(), genre, items,
-                            TitleArgs: new { genre })
-                        : null;
+                    rails.Add(new DiscoverRail(
+                        $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
+                        BrowseFeed.GenreSpotlight.ToString(), genre, items,
+                        TitleArgs: new { genre }));
                 }
-                finally
-                {
-                    gate.Release();
-                }
-            }, ct));
-
-            // Preserve the declared genre order (WhenAll keeps input order).
-            var rails = (await Task.WhenAll(tasks)).Where(r => r is not null).Cast<DiscoverRail>().ToList();
+            }
 
             logger.LogInformation(
                 "Computed {Count} Discover genre rail(s) for ceiling {Ceiling} in {Elapsed:F1}s",

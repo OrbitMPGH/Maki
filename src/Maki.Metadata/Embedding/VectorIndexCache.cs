@@ -481,11 +481,9 @@ public sealed class VectorIndexCache(
             generation = _generation;
         }
 
-        // Taken before the build, so a write landing while it reads clears the memo.
-        var vectors = VectorFileStamp();
         try
         {
-            var (built, fresh, key) = Build(ticks, length, generation, CancellationToken.None);
+            var (built, fresh, key, vectors) = Build(ticks, length, generation, CancellationToken.None);
             AfterBuildForTest?.Invoke();
             var loaded = built is null ? null : new Loaded(built, ticks, length, generation);
             var current = false;
@@ -517,51 +515,85 @@ public sealed class VectorIndexCache(
         {
             _scanning = false;
 
-            // The build reads every vector BLOB in the file end to end; none of those pages is
-            // wanted again until the next rebuild.
+            // Keep embeddings.db out of the OS page cache after load/build, matching dev baseline.
             PageCache.DropAfterScan(options.VectorDbPath);
         }
     }
 
-    private static string? StoredModelVersion(SqliteConnection conn)
+    private sealed record VectorMeta(string ContentStamp, int? StoredCount, string? ModelVersion);
+
+    private VectorMeta ReadVectorMeta(SqliteConnection conn)
     {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT value FROM main.meta WHERE key = 'model_version'";
+        string? contentVersion = null;
+        string? storedCountRaw = null;
+        string? modelVersion = null;
         try
         {
-            return cmd.ExecuteScalar() as string;
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM main.meta WHERE key IN ($cv, $vc, $mv)";
+            cmd.Parameters.AddWithValue("$cv", EmbeddingStore.ContentVersionKey);
+            cmd.Parameters.AddWithValue("$vc", EmbeddingStore.VectorCountKey);
+            cmd.Parameters.AddWithValue("$mv", "model_version");
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var k = reader.GetString(0);
+                var v = reader.GetString(1);
+                if (k == EmbeddingStore.ContentVersionKey)
+                {
+                    contentVersion = v;
+                }
+                else if (k == EmbeddingStore.VectorCountKey)
+                {
+                    storedCountRaw = v;
+                }
+                else if (k == "model_version")
+                {
+                    modelVersion = v;
+                }
+            }
         }
         catch (SqliteException)
         {
-            return null;
         }
+
+        int? storedCount = null;
+        var at = storedCountRaw?.IndexOf(':') ?? -1;
+        if (at >= 0 && string.Equals(storedCountRaw![(at + 1)..], contentVersion ?? string.Empty, StringComparison.Ordinal)
+            && int.TryParse(storedCountRaw.AsSpan(0, at), NumberStyles.None, CultureInfo.InvariantCulture, out var parsedCount))
+        {
+            storedCount = parsedCount;
+        }
+
+        var contentStamp = contentVersion;
+        if (contentStamp is null)
+        {
+            var file = new FileInfo(options.VectorDbPath);
+            contentStamp = $"file:{file.LastWriteTimeUtc.Ticks}:{file.Length}";
+        }
+
+        return new VectorMeta(contentStamp, storedCount, modelVersion);
     }
 
-    private (VectorIndex? Index, VectorIndexParts? Fresh, string Key) Build(
+    private (VectorIndex? Index, VectorIndexParts? Fresh, string Key, string Vectors) Build(
         long dumpTicks, long dumpLength, long generation, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
         SqliteKeeper.For(options.VectorDbPath).Attach();
         using var conn = new SqliteConnection($"Data Source={options.VectorDbPath};Mode=ReadOnly;Pooling=False");
         conn.Open();
-        using (var attach = conn.CreateCommand())
-        {
-            attach.CommandText = "ATTACH DATABASE $dump AS dump";
-            attach.Parameters.AddWithValue("$dump", dumpOptions.DatabasePath);
-            attach.ExecuteNonQuery();
-        }
 
-        // The stored count answers "anything embedded?" without walking the table, which is all a
-        // reload from the snapshot needs; a real build still counts below for its sizing.
-        if (EmbeddingStore.StoredVectorCount(conn) == 0)
+        // Read content version, stored count, and model version in one query on one connection.
+        var meta = ReadVectorMeta(conn);
+        if (meta.StoredCount == 0)
         {
             logger.LogInformation("Search vector index empty: nothing embedded yet");
-            return (null, null, string.Empty);
+            return (null, null, string.Empty, meta.ContentStamp);
         }
 
         // Served anyway: refusing would turn search off for the hours a local re-embed takes, and
         // the nightly install replaces such a file. The log is what explains poor ranking until then.
-        if (StoredModelVersion(conn) is { } stored
+        if (meta.ModelVersion is { } stored
             && !string.Equals(stored, options.ModelVersion, StringComparison.OrdinalIgnoreCase))
         {
             logger.LogWarning(
@@ -570,13 +602,21 @@ public sealed class VectorIndexCache(
                 stored, options.ModelVersion);
         }
 
-        var key = SnapshotKey(conn, dumpTicks, dumpLength);
+        var key = SnapshotKey(meta, dumpTicks, dumpLength);
         if (TryReadSnapshot(SnapshotPath, key) is { } saved)
         {
             logger.LogInformation(
                 "Loaded the search vector index from its snapshot: {Rows} series × {Dim} dims in {Elapsed:F1}s",
                 saved.Ids.Length, saved.Dimensions, (DateTime.UtcNow - started).TotalSeconds);
-            return (Assemble(saved, conn), null, key);
+            return (Assemble(saved, conn), null, key, meta.ContentStamp);
+        }
+
+        // Only attach the 3.5 GB dump when the snapshot missed and we must scan.
+        using (var attach = conn.CreateCommand())
+        {
+            attach.CommandText = "ATTACH DATABASE $dump AS dump";
+            attach.Parameters.AddWithValue("$dump", dumpOptions.DatabasePath);
+            attach.ExecuteNonQuery();
         }
 
         _scanning = true;
@@ -595,7 +635,7 @@ public sealed class VectorIndexCache(
         if (total == 0)
         {
             logger.LogInformation("Search vector index empty: nothing embedded yet");
-            return (null, null, key);
+            return (null, null, key, meta.ContentStamp);
         }
 
         // The configured model's dimensionality is authoritative, not whatever the first row
@@ -607,7 +647,7 @@ public sealed class VectorIndexCache(
         if (cells > int.MaxValue)
         {
             logger.LogWarning("Vector index too large to hold in memory ({Cells} cells)", cells);
-            return (null, null, key);
+            return (null, null, key, meta.ContentStamp);
         }
 
         var stride = EmbeddingMath.PackedStride(dimensions);
@@ -618,7 +658,7 @@ public sealed class VectorIndexCache(
                 var streamed = BuildStreamed(conn, total, dimensions, stride, key, generation, started, ct);
                 if (streamed.Handled)
                 {
-                    return (streamed.Index, null, key);
+                    return (streamed.Index, null, key, meta.ContentStamp);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
@@ -627,7 +667,8 @@ public sealed class VectorIndexCache(
             }
         }
 
-        return BuildInMemory(conn, total, dimensions, stride, key, started, ct);
+        var (inMemIndex, inMemFresh, inMemKey) = BuildInMemory(conn, total, dimensions, stride, key, started, ct);
+        return (inMemIndex, inMemFresh, inMemKey, meta.ContentStamp);
     }
 
     private sealed class BaseScanResult(
@@ -935,6 +976,12 @@ public sealed class VectorIndexCache(
         StreamFranchisesToSnapshot(writer, conn, idSpan);
         scanned.NativeIds!.Dispose();
 
+        var tagVocabulary = ReadTagVocabulary(conn);
+        if (tagVocabulary.Tags.Count > 0 || tagVocabulary.Subtrees.Count > 0)
+        {
+            VectorIndexSnapshot.WriteTagVocab(writer, tagVocabulary.Tags, tagVocabulary.Subtrees);
+        }
+
         temp.Finish();
 
         VectorIndexParts? loaded = null;
@@ -1029,6 +1076,7 @@ public sealed class VectorIndexCache(
             rows, dimensions, rows * (double)stride / (1024 * 1024), (DateTime.UtcNow - started).TotalSeconds,
             mismatched > 0 ? $"; skipped {mismatched} vector(s) from an older model" : string.Empty);
 
+        var tagVocabulary = ReadTagVocabulary(conn);
         var parts = new VectorIndexParts(
             ids,
             data,
@@ -1039,7 +1087,9 @@ public sealed class VectorIndexCache(
                 genres, authors, artists, popularity, tags, contentRatingIdx, [], startDays),
             scanned.TypeIds, scanned.StatusIds, scanned.GenreIds, new NameMap(scanned.AuthorsById), scanned.ContentRatingIds,
             LoadLayer(ids, tasteOptions?.DatabasePath, "behavioural"),
-            LoadLayer(ids, FeelDatabasePath(), FeelLabel));
+            LoadLayer(ids, FeelDatabasePath(), FeelLabel),
+            tagVocabulary.Tags,
+            tagVocabulary.Subtrees);
         return (Assemble(parts, conn), parts, key);
     }
 
@@ -1067,7 +1117,9 @@ public sealed class VectorIndexCache(
     /// </summary>
     private VectorIndex Assemble(VectorIndexParts parts, SqliteConnection conn)
     {
-        var tagVocabulary = ReadTagVocabulary(conn);
+        var tagVocabulary = parts.TagVocab is not null && parts.TagSubtrees is not null
+            ? (Tags: parts.TagVocab, Subtrees: parts.TagSubtrees)
+            : ReadTagVocabulary(conn);
         var ids = parts.Ids;
         var hasPreloadedFranchises = parts.Columns.Franchise.Length == ids.Length;
         return new VectorIndex(
@@ -1090,9 +1142,8 @@ public sealed class VectorIndexCache(
     /// or the file itself when nothing has written one yet, which is a downloaded artifact nothing
     /// has modified), and the model.
     /// </summary>
-    private string SnapshotKey(SqliteConnection conn, long dumpTicks, long dumpLength)
+    private string SnapshotKey(VectorMeta meta, long dumpTicks, long dumpLength)
     {
-        var content = ContentStamp(conn);
         var tastePath = tasteOptions?.DatabasePath;
         var taste = !string.IsNullOrWhiteSpace(tastePath) && new FileInfo(tastePath) is { Exists: true } tasteFile
             ? $"taste:{tasteFile.LastWriteTimeUtc.Ticks}:{tasteFile.Length}"
@@ -1103,7 +1154,7 @@ public sealed class VectorIndexCache(
             : "feel:none";
 
         return string.Join('|',
-            SnapshotFile.BuildIdentity, $"{dumpTicks}:{dumpLength}", content, StoredModelVersion(conn) ?? "-",
+            SnapshotFile.BuildIdentity, $"{dumpTicks}:{dumpLength}", meta.ContentStamp, meta.ModelVersion ?? "-",
             options.ModelVersion, options.Dimensions.ToString(CultureInfo.InvariantCulture), taste, feel);
     }
 
