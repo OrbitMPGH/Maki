@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Maki.Core.Images;
+using Maki.Core.Io;
 using Maki.Core.Images.Upscaling;
 
 namespace Maki.Api.Services.Upscaling;
@@ -249,29 +250,38 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
     }
 
-    public void StartEncode() => _encoded = Task.Factory.StartNew(() =>
+    public void StartEncode(Func<Func<UpscaledImage>, Task<UpscaledImage>>? start = null)
     {
-        try
+        UpscaledImage Encode()
         {
-            return ImageCodec.EncodeUpscaledJpegXl(this, _width, _height, WaitForEngine());
-        }
-        catch (Exception ex)
-        {
-            // Stops the tiles too: nothing would free the chunks they go on writing.
-            Fail(ex);
-            throw;
-        }
-        finally
-        {
-            ReleaseGate();
-            ReleaseHeavyLease(markEnded: true);
-            if (_holdsSlot)
+            try
             {
-                _encoderSlot.Release();
-                _holdsSlot = false;
+                return ImageCodec.EncodeUpscaledJpegXl(this, _width, _height, WaitForEngine());
+            }
+            catch (Exception ex)
+            {
+                // Stops the tiles too: nothing would free the chunks they go on writing.
+                Fail(ex);
+                throw;
+            }
+            finally
+            {
+                ReleaseGate();
+                ReleaseHeavyLease(markEnded: true);
+                if (_holdsSlot)
+                {
+                    _encoderSlot.Release();
+                    _holdsSlot = false;
+                }
+
+                NativeHeap.PurgeAllocator();
             }
         }
-    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        _encoded = start is not null
+            ? start(Encode)
+            : Task.Factory.StartNew(Encode, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
 
     /// <summary>Stops the encode and the tiles: the tiles failed or were cancelled, libjxl failed, or the worker is shutting down.</summary>
     public void Fail(Exception ex)

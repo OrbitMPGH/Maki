@@ -67,6 +67,7 @@ public sealed record UpscaleLoadingEntry(string Key, int Pid, string Process, Da
 public sealed class UpscaleEngineState : IDisposable
 {
     public const int SchemaVersion = 1;
+    public const int CpuConfigVersion = 2;
     public const string FileName = "upscale-engines.json";
 
     /// <summary>The server process died between loading the configuration and finishing a page on it.</summary>
@@ -478,6 +479,20 @@ public sealed class UpscaleEngineState : IDisposable
         file.GpuShapes ??= [];
         file.GpuCrashes ??= [];
         file.GpuUnusable ??= [];
+
+        // Keep GPU state intact when only the CPU engine configuration changes (e.g., stream/thread split or denormals).
+        if (file.CpuConfigVersion != CpuConfigVersion)
+        {
+            _logger.LogInformation(
+                "CPU upscale engine measurements were reset: CPU configuration version changed ({From} to {To})",
+                file.CpuConfigVersion, CpuConfigVersion);
+            file.CpuConfigVersion = CpuConfigVersion;
+            file.Probes.Clear();
+            file.Calibration.Clear();
+            file.Loading.Clear();
+            Write(file);
+        }
+
         return file;
     }
 
@@ -508,7 +523,8 @@ public sealed class UpscaleEngineState : IDisposable
         : file.OpenVino != openVino ? $"the OpenVINO libraries changed ({file.OpenVino} to {openVino})"
         : $"the CPUs changed ({file.Cpu} to {cpu})";
 
-    private static StateFile Fresh(string openVino, string cpu) => new() { Version = SchemaVersion, OpenVino = openVino, Cpu = cpu };
+    private static StateFile Fresh(string openVino, string cpu) =>
+        new() { Version = SchemaVersion, CpuConfigVersion = CpuConfigVersion, OpenVino = openVino, Cpu = cpu };
 
     /// <summary>False when the file could not be saved. What is in memory still holds for this process; the next write tries again.</summary>
     private bool Write(StateFile file)
@@ -556,6 +572,7 @@ public sealed class UpscaleEngineState : IDisposable
     private sealed class StateFile
     {
         public int Version { get; set; }
+        public int CpuConfigVersion { get; set; }
         public string? OpenVino { get; set; }
         public string? OpenVinoBuild { get; set; }
         public string? Cpu { get; set; }

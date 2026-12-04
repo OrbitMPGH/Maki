@@ -771,7 +771,7 @@ public static class UpscalePixels
 
     /// <summary>Exact Rec. 601 luma for 8-bit channels using multiplicative inverse of 1000 (exact for 0..255500).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static int LumaFast(int r, int g, int b) =>
+    public static int LumaFast(int r, int g, int b) =>
         (int)(((ulong)(uint)(299 * r + 587 * g + 114 * b + 500) * 274877907UL) >> 38);
 
     /// <summary>Rec. 601 luma, rounded. For a grey pixel it returns that grey.</summary>
@@ -784,7 +784,58 @@ public static class UpscalePixels
     /// </summary>
     public static bool IsExactGrey(ReadOnlySpan<byte> rgb)
     {
-        for (var i = 0; i + 2 < rgb.Length; i += 3)
+        var i = 0;
+        var length = rgb.Length;
+        if (Vector256.IsHardwareAccelerated && length >= 33)
+        {
+            // Compare adjacent bytes (R vs G, G vs B) across 10 RGB pixels (30 bytes) per step, masking out B vs next-R.
+            var mask = Vector256.Create(
+                (byte)0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF,
+                0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF,
+                0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00,
+                0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00);
+            ref var src = ref MemoryMarshal.GetReference(rgb);
+            var limit4 = length - 123;
+            for (; i <= limit4; i += 120)
+            {
+                var d0 = (Vector256.LoadUnsafe(ref src, (nuint)i) ^ Vector256.LoadUnsafe(ref src, (nuint)(i + 1))) & mask;
+                var d1 = (Vector256.LoadUnsafe(ref src, (nuint)(i + 30)) ^ Vector256.LoadUnsafe(ref src, (nuint)(i + 31))) & mask;
+                var d2 = (Vector256.LoadUnsafe(ref src, (nuint)(i + 60)) ^ Vector256.LoadUnsafe(ref src, (nuint)(i + 61))) & mask;
+                var d3 = (Vector256.LoadUnsafe(ref src, (nuint)(i + 90)) ^ Vector256.LoadUnsafe(ref src, (nuint)(i + 91))) & mask;
+                if (((d0 | d1) | (d2 | d3)) != Vector256<byte>.Zero)
+                {
+                    return false;
+                }
+            }
+
+            var limit = length - 33;
+            for (; i <= limit; i += 30)
+            {
+                var diff = (Vector256.LoadUnsafe(ref src, (nuint)i) ^ Vector256.LoadUnsafe(ref src, (nuint)(i + 1))) & mask;
+                if (diff != Vector256<byte>.Zero)
+                {
+                    return false;
+                }
+            }
+        }
+        else if (Vector128.IsHardwareAccelerated && length >= 17)
+        {
+            var mask = Vector128.Create(
+                (byte)0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF,
+                0x00, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0x00);
+            ref var src = ref MemoryMarshal.GetReference(rgb);
+            var limit = length - 17;
+            for (; i <= limit; i += 15)
+            {
+                var diff = (Vector128.LoadUnsafe(ref src, (nuint)i) ^ Vector128.LoadUnsafe(ref src, (nuint)(i + 1))) & mask;
+                if (diff != Vector128<byte>.Zero)
+                {
+                    return false;
+                }
+            }
+        }
+
+        for (; i + 2 < length; i += 3)
         {
             if (rgb[i] != rgb[i + 1] || rgb[i] != rgb[i + 2])
             {
