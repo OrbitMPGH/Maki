@@ -1,3 +1,5 @@
+using Maki.Metadata.Catalogue;
+
 namespace Maki.Metadata.RecoGraph;
 
 /// <summary>
@@ -28,12 +30,13 @@ internal static class PairGraphBuilder
         var ids = degrees.Keys.ToArray();
         Array.Sort(ids);
 
-        var nodeById = new Dictionary<long, int>(ids.Length);
         var offsets = new int[ids.Length + 1];
         for (var i = 0; i < ids.Length; i++)
         {
-            nodeById[ids[i]] = i;
-            offsets[i + 1] = offsets[i] + degrees[ids[i]];
+            var id = ids[i];
+            offsets[i + 1] = offsets[i] + degrees[id];
+            // Reuse the degree map as the node-id lookup instead of allocating a second dictionary.
+            degrees[id] = i;
         }
 
         var narrow = ids.Length <= ushort.MaxValue + 1 ? new ushort[edges] : null;
@@ -43,8 +46,8 @@ internal static class PairGraphBuilder
 
         foreach (var (a, b, weight) in pairs())
         {
-            var na = nodeById[a];
-            var nb = nodeById[b];
+            var na = degrees[a];
+            var nb = degrees[b];
             var stored = (Half)Math.Min(weight, (float)Half.MaxValue);
 
             var slotA = offsets[na] + cursor[na]++;
@@ -65,5 +68,221 @@ internal static class PairGraphBuilder
         }
 
         return new PairGraphIndex(ids, offsets, narrow, wide, weights, generatedAt);
+    }
+
+    /// <summary>
+    /// Builds both directions of every pair in native memory and writes exact
+    /// <see cref="PairGraphIndex.WriteTo"/> layout straight into <paramref name="writer"/>,
+    /// avoiding Large Object Heap allocations during cold snapshot builds. Returns false when
+    /// <paramref name="pairs"/> yields no edges.
+    /// </summary>
+    public static bool WriteSnapshotStreamed(
+        BinaryWriter writer, Func<IEnumerable<(long A, long B, float Weight)>> pairs, DateTime? generatedAt)
+    {
+        var nodeMap = new ShardedLongMap<int>();
+        var edges = 0;
+        foreach (var (a, b, _) in pairs())
+        {
+            ref var degA = ref nodeMap.GetValueRefOrAddDefault(a, out _);
+            degA++;
+            ref var degB = ref nodeMap.GetValueRefOrAddDefault(b, out _);
+            degB++;
+            edges = checked(edges + 2);
+        }
+
+        var nodeCount = nodeMap.Count;
+        if (nodeCount == 0 || edges == 0)
+        {
+            return false;
+        }
+
+        using var idsBuf = NativeBuffer.Alloc((long)nodeCount * sizeof(long));
+        var ids = idsBuf.AsSpan<long>(nodeCount);
+        nodeMap.CopyKeysTo(ids);
+        ids.Sort();
+
+        using var offsetsBuf = NativeBuffer.Alloc((long)(nodeCount + 1) * sizeof(int));
+        var offsets = offsetsBuf.AsSpan<int>(nodeCount + 1);
+        offsets[0] = 0;
+        for (var i = 0; i < nodeCount; i++)
+        {
+            var id = ids[i];
+            ref var slot = ref nodeMap.GetValueRefOrAddDefault(id, out _);
+            offsets[i + 1] = checked(offsets[i] + slot);
+            slot = i;
+        }
+
+        var isNarrow = nodeCount <= ushort.MaxValue + 1;
+        using var narrowBuf = isNarrow ? NativeBuffer.Alloc((long)edges * sizeof(ushort)) : NativeBuffer.Alloc(0);
+        using var wideBuf = isNarrow ? NativeBuffer.Alloc(0) : NativeBuffer.Alloc((long)edges * sizeof(int));
+        using var weightsBuf = NativeBuffer.Alloc((long)edges * sizeof(ushort));
+        using var cursorBuf = NativeBuffer.Alloc((long)nodeCount * sizeof(int));
+
+        var narrow = isNarrow ? narrowBuf.AsSpan<ushort>(edges) : default;
+        var wide = isNarrow ? default : wideBuf.AsSpan<int>(edges);
+        var weights = weightsBuf.AsSpan<Half>(edges);
+        var cursor = cursorBuf.AsSpan<int>(nodeCount);
+        cursor.Clear();
+
+        foreach (var (a, b, weight) in pairs())
+        {
+            if (!nodeMap.TryGetValue(a, out var na) || !nodeMap.TryGetValue(b, out var nb))
+            {
+                throw new InvalidDataException("Pair graph source changed between passes");
+            }
+
+            var stored = (Half)Math.Min(weight, (float)Half.MaxValue);
+            var posA = cursor[na]++;
+            var posB = cursor[nb]++;
+            var slotA = offsets[na] + posA;
+            var slotB = offsets[nb] + posB;
+            if (slotA >= offsets[na + 1] || slotB >= offsets[nb + 1])
+            {
+                throw new InvalidDataException("Pair graph source changed between passes");
+            }
+
+            if (isNarrow)
+            {
+                narrow[slotA] = (ushort)nb;
+                narrow[slotB] = (ushort)na;
+            }
+            else
+            {
+                wide[slotA] = nb;
+                wide[slotB] = na;
+            }
+
+            weights[slotA] = stored;
+            weights[slotB] = stored;
+        }
+
+        for (var i = 0; i < nodeCount; i++)
+        {
+            if (cursor[i] != offsets[i + 1] - offsets[i])
+            {
+                throw new InvalidDataException("Pair graph source changed between passes");
+            }
+        }
+
+        nodeMap.Clear();
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)ids);
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)offsets);
+        writer.Write(isNarrow);
+        if (isNarrow)
+        {
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<ushort>)narrow);
+        }
+        else
+        {
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)wide);
+        }
+
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<Half>)weights);
+        writer.Write(generatedAt?.ToBinary() ?? 0L);
+        writer.Write(generatedAt.HasValue);
+        return true;
+    }
+
+    /// <summary>
+    /// Single-SQLite-pass overload for <see cref="RecoGraphCache"/>: folds native parallel pair
+    /// buffers (already read once from SQLite to compute the vote scale ratio) straight into a
+    /// snapshot without re-scanning the database.
+    /// </summary>
+    public static bool WriteSnapshotStreamedFromNative(
+        BinaryWriter writer,
+        ReadOnlySpan<long> aCol,
+        ReadOnlySpan<long> bCol,
+        ReadOnlySpan<int> aniCol,
+        ReadOnlySpan<int> malCol,
+        double ratio,
+        DateTime? generatedAt)
+    {
+        var pairCount = aCol.Length;
+        if (pairCount == 0)
+        {
+            return false;
+        }
+
+        var nodeMap = new ShardedLongMap<int>();
+        for (var i = 0; i < pairCount; i++)
+        {
+            ref var degA = ref nodeMap.GetValueRefOrAddDefault(aCol[i], out _);
+            degA++;
+            ref var degB = ref nodeMap.GetValueRefOrAddDefault(bCol[i], out _);
+            degB++;
+        }
+
+        var nodeCount = nodeMap.Count;
+        var edges = checked(pairCount * 2);
+
+        using var idsBuf = NativeBuffer.Alloc((long)nodeCount * sizeof(long));
+        var ids = idsBuf.AsSpan<long>(nodeCount);
+        nodeMap.CopyKeysTo(ids);
+        ids.Sort();
+
+        using var offsetsBuf = NativeBuffer.Alloc((long)(nodeCount + 1) * sizeof(int));
+        var offsets = offsetsBuf.AsSpan<int>(nodeCount + 1);
+        offsets[0] = 0;
+        for (var i = 0; i < nodeCount; i++)
+        {
+            var id = ids[i];
+            ref var slot = ref nodeMap.GetValueRefOrAddDefault(id, out _);
+            offsets[i + 1] = checked(offsets[i] + slot);
+            slot = i;
+        }
+
+        var isNarrow = nodeCount <= ushort.MaxValue + 1;
+        using var narrowBuf = isNarrow ? NativeBuffer.Alloc((long)edges * sizeof(ushort)) : NativeBuffer.Alloc(0);
+        using var wideBuf = isNarrow ? NativeBuffer.Alloc(0) : NativeBuffer.Alloc((long)edges * sizeof(int));
+        using var weightsBuf = NativeBuffer.Alloc((long)edges * sizeof(ushort));
+        using var cursorBuf = NativeBuffer.Alloc((long)nodeCount * sizeof(int));
+
+        var narrow = isNarrow ? narrowBuf.AsSpan<ushort>(edges) : default;
+        var wide = isNarrow ? default : wideBuf.AsSpan<int>(edges);
+        var weights = weightsBuf.AsSpan<Half>(edges);
+        var cursor = cursorBuf.AsSpan<int>(nodeCount);
+        cursor.Clear();
+
+        for (var i = 0; i < pairCount; i++)
+        {
+            nodeMap.TryGetValue(aCol[i], out var na);
+            nodeMap.TryGetValue(bCol[i], out var nb);
+            var weight = aniCol[i] + (float)Math.Round(malCol[i] * ratio);
+            var stored = (Half)Math.Min(weight, (float)Half.MaxValue);
+
+            var slotA = offsets[na] + cursor[na]++;
+            var slotB = offsets[nb] + cursor[nb]++;
+            if (isNarrow)
+            {
+                narrow[slotA] = (ushort)nb;
+                narrow[slotB] = (ushort)na;
+            }
+            else
+            {
+                wide[slotA] = nb;
+                wide[slotB] = na;
+            }
+
+            weights[slotA] = stored;
+            weights[slotB] = stored;
+        }
+
+        nodeMap.Clear();
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)ids);
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)offsets);
+        writer.Write(isNarrow);
+        if (isNarrow)
+        {
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<ushort>)narrow);
+        }
+        else
+        {
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)wide);
+        }
+
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<Half>)weights);
+        writer.Write(generatedAt?.ToBinary() ?? 0L);
+        writer.Write(generatedAt.HasValue);
+        return true;
     }
 }

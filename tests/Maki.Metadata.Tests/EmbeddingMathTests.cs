@@ -332,4 +332,43 @@ public class EmbeddingMathTests
         Assert.True(errors.Average() < 0.008f * widen, $"mean absolute cosine error {errors.Average()}");
         Assert.True(errors.Max() < 0.02f * widen, $"worst absolute cosine error {errors.Max()}");
     }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(16)]
+    [InlineData(256)]
+    [InlineData(768)]
+    [InlineData(773)]
+    [InlineData(1100)]
+    public void DotFloatSbyte_MatchesCosineOverDequantizedVector(int dimensions)
+    {
+        var rng = new Random(1234 + dimensions);
+        var query = new float[dimensions];
+        var raw = new float[dimensions];
+        for (var i = 0; i < dimensions; i++)
+        {
+            query[i] = (float)((rng.NextDouble() * 2) - 1);
+            raw[i] = (float)((rng.NextDouble() * 2) - 1);
+        }
+
+        EmbeddingMath.NormalizeInPlace(query);
+        EmbeddingMath.NormalizeInPlace(raw);
+
+        var packed = new sbyte[dimensions];
+        var scale = EmbeddingMath.Quantize(raw, packed);
+        var restored = EmbeddingMath.FromQuantizedBlob(
+            System.Runtime.InteropServices.MemoryMarshal.AsBytes(packed.AsSpan()).ToArray(), scale)!;
+
+        var expected = EmbeddingMath.Cosine(query, restored);
+        var actual = EmbeddingMath.DotFloatSbyte(query, packed, scale);
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void DotFloatSbyte_MismatchedOrEmpty_ReturnsZero()
+    {
+        Assert.Equal(0f, EmbeddingMath.DotFloatSbyte([1f, 0f], [127], 1f));
+        Assert.Equal(0f, EmbeddingMath.DotFloatSbyte([], [], 1f));
+    }
 }

@@ -81,7 +81,7 @@ public class CoReadSnapshotTests : IDisposable
     }
 
     [Fact]
-    public async Task A_loaded_graph_is_swapped_for_the_mapped_snapshot()
+    public async Task A_cold_load_streams_and_maps_the_snapshot_directly()
     {
         Write((1, 2, 0.5f), (1, 3, 0.25f), (4, 5, 0.125f));
         var cache = Cache();
@@ -90,9 +90,28 @@ public class CoReadSnapshotTests : IDisposable
 
         var published = (await cache.GetAsync())!;
 
-        Assert.False(loaded.IsMapped);
-        Assert.True(published.IsMapped);
-        Assert.Equal(Describe(loaded), Describe(published));
+        Assert.True(loaded.IsMapped);
+        Assert.Same(loaded, published);
+        Assert.True(File.Exists(cache.SnapshotPath));
+    }
+
+    [Fact]
+    public void Streamed_snapshot_matches_in_memory_build()
+    {
+        var pairs = new (long A, long B, float Weight)[]
+        {
+            (1, 2, 0.5f), (1, 3, 0.25f), (900_000, 2, 1.5f), (4, 5, 0.125f),
+        };
+        var generatedAt = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc);
+        var inMemory = PairGraphBuilder.Build(() => pairs, generatedAt);
+
+        var path = Path.Combine(_dir, "streamed.pairs");
+        SnapshotFile.Save(path, 0x3144414552434B4D, "parity", writer =>
+            Assert.True(PairGraphBuilder.WriteSnapshotStreamed(writer, () => pairs, generatedAt)));
+        var streamed = SnapshotFile.Load(path, 0x3144414552434B4D, "parity", PairGraphIndex.ReadFrom)!;
+
+        Assert.True(streamed.IsMapped);
+        Assert.Equal(Describe(inMemory), Describe(streamed));
     }
 
     [Fact]

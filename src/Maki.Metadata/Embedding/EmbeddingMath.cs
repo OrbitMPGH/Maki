@@ -1,4 +1,5 @@
-﻿using System.Numerics;
+﻿using System.Buffers;
+using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 
@@ -29,6 +30,46 @@ public static class EmbeddingMath
     /// <summary>Cosine similarity. Assumes both vectors are already unit-normalized (dot == cosine).</summary>
     public static float Cosine(float[] a, float[] b) =>
         a.Length == b.Length ? TensorPrimitives.Dot(a, b) : 0f;
+
+    /// <summary>
+    /// Dot product of a float query vector against an int8-quantized vector without retaining a
+    /// dequantized <c>float[]</c>. Dequantizes into a small stack/pooled scratch span and runs
+    /// <see cref="TensorPrimitives.Dot{T}"/> so results are bit-identical to
+    /// <c>Cosine(query, FromQuantizedBlob(quantized, scale))</c>.
+    /// </summary>
+    internal static float DotFloatSbyte(ReadOnlySpan<float> query, ReadOnlySpan<sbyte> quantized, float scale)
+    {
+        if (query.Length != quantized.Length)
+        {
+            return 0f;
+        }
+
+        if (query.Length == 0)
+        {
+            return 0f;
+        }
+
+        float[]? rented = null;
+        Span<float> scratch = query.Length <= 1024
+            ? stackalloc float[query.Length]
+            : (rented = ArrayPool<float>.Shared.Rent(query.Length)).AsSpan(0, query.Length);
+        try
+        {
+            for (var i = 0; i < quantized.Length; i++)
+            {
+                scratch[i] = quantized[i] * scale;
+            }
+
+            return TensorPrimitives.Dot(query, scratch);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<float>.Shared.Return(rented);
+            }
+        }
+    }
 
     /// <summary>
     /// Index of the seed vector most similar to <paramref name="candidate"/> (highest cosine);

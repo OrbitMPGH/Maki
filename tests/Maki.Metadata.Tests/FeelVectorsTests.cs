@@ -135,7 +135,7 @@ public class FeelVectorsTests : IDisposable
             new Dictionary<string, byte>(),
             new Dictionary<string, byte>(),
             new Dictionary<string, int>(),
-            [],
+            new NameMap([]),
             new Dictionary<string, byte>(),
             Taste: null,
             Feel: feel);

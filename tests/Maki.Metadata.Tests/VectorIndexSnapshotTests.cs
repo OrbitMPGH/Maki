@@ -404,6 +404,71 @@ public class VectorIndexSnapshotTests : IDisposable
         Assert.Equal(PayloadAfterKey(cleanBytes), PayloadAfterKey(dirtyBytes));
     }
 
+    [Fact]
+    public async Task Authors_and_franchises_are_mapped_in_snapshot_and_missing_franchise_table_falls_back()
+    {
+        Seed();
+        var withoutFranchises = Cache();
+        var builtNoF = (await withoutFranchises.GetAsync())!;
+        await withoutFranchises.SnapshotSavedForTest;
+        var reloadedNoF = (await Cache().GetAsync())!;
+
+        Assert.True(builtNoF.AuthorsMapped);
+        Assert.True(reloadedNoF.AuthorsMapped);
+        Assert.False(builtNoF.FranchisesMapped);
+        Assert.False(reloadedNoF.FranchisesMapped);
+
+        // Add maki_franchise to the dump and rebuild: franchises are now snapshotted and mapped.
+        using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE maki_franchise (id INTEGER PRIMARY KEY, component INTEGER NOT NULL);
+                INSERT INTO maki_franchise VALUES (1, 100), (2, 100), (4, 200), (999, 300);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(3));
+        var withFranchises = Cache();
+        var built = (await withFranchises.GetAsync())!;
+        await withFranchises.SnapshotSavedForTest;
+        var reloaded = (await Cache().GetAsync())!;
+
+        Assert.True(built.AuthorsMapped);
+        Assert.True(built.FranchisesMapped);
+        Assert.True(reloaded.AuthorsMapped);
+        Assert.True(reloaded.FranchisesMapped);
+        Assert.True(reloaded.TryGetRow(1, out var row1));
+        Assert.True(reloaded.TryGetRow(2, out var row2));
+        Assert.True(reloaded.TryGetRow(3, out var row3));
+        Assert.True(reloaded.TryGetRow(4, out var row4));
+        Assert.Equal(100, reloaded.FranchiseAt(row1));
+        Assert.Equal(100, reloaded.FranchiseAt(row2));
+        Assert.Equal(-1, reloaded.FranchiseAt(row3));
+        Assert.Equal(200, reloaded.FranchiseAt(row4));
+        Assert.Equal(built.FranchiseAt(row1), reloaded.FranchiseAt(row1));
+        Assert.Equal(100, reloaded.SharedFranchises()[row1]);
+    }
+
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(1, 1)]
+    [InlineData(1, 0)]
+    public void Corrupt_name_map_order_is_rejected(int first, int second)
+    {
+        var path = Path.Combine(_dir, $"corrupt-namemap-{first}-{second}.bin");
+        SnapshotFile.Save(path, 0x3150414D4E4B4D50, "k", writer =>
+        {
+            Maki.Metadata.Catalogue.TextBlob.WriteFromStrings(writer, ["Alpha", "Beta"]);
+            SnapshotFile.WriteArray<int>(writer, [first, second]);
+        });
+
+        var loaded = SnapshotFile.Load(path, 0x3150414D4E4B4D50, "k", NameMap.ReadFrom);
+        Assert.Null(loaded);
+    }
+
     private sealed class RecordingLogger : ILogger<VectorIndexCache>
     {
         public ConcurrentQueue<string> Messages { get; } = new();
