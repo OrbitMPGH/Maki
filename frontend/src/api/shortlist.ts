@@ -18,6 +18,7 @@ export const SEARCH_SOURCE: ShortlistSource = { savedFrom: 'search' }
 export const CATALOGUE_SOURCE: ShortlistSource = { savedFrom: 'catalogue' }
 export const SERIES_SOURCE: ShortlistSource = { savedFrom: 'series' }
 export const ANIME_SOURCE: ShortlistSource = { savedFrom: 'anime' }
+export const WHERE_NEXT_SOURCE: ShortlistSource = { savedFrom: 'wherenext' }
 
 const SECTION_SOURCES = new Map<string, ShortlistSource>(
   DISCOVER_SECTIONS.map((key) => [key, { savedFrom: `rail:${key}` }]),
@@ -173,6 +174,49 @@ export function useSaveToShortlist() {
       return { wasSaved }
     },
     onError: (_error, { id }, context) => patchIds(client, id, context?.wasSaved ?? false),
+    onSettled: () => invalidateShortlist(client),
+  })
+}
+
+/**
+ * Saves several titles in one go (the trail's "Shortlist trail"), each with its own source. Resolves
+ * to the ids this call created, which is what an Undo removes again, and how many saves failed: a
+ * failure does not stop the rest. One refetch at the end rather than one per title.
+ */
+export function useSaveManyToShortlist() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (entries: { id: number; source: ShortlistSource }[]) => {
+      const added: number[] = []
+      let failed = 0
+      for (const { id, source } of entries) {
+        try {
+          const saved = await api<{ created?: boolean } | undefined>(`/shortlist/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify({ savedFrom: source.savedFrom, savedFromDetail: source.savedFromDetail ?? undefined }),
+          })
+          patchIds(client, id, true)
+          if (saved?.created) added.push(id)
+        } catch {
+          failed++
+        }
+      }
+      return { added, failed }
+    },
+    onSettled: () => invalidateShortlist(client),
+  })
+}
+
+/** Removes several titles, for undoing {@link useSaveManyToShortlist}. */
+export function useRemoveManyFromShortlist() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: number[]) => {
+      for (const id of ids) {
+        await api<RemovedShortlistEntry | undefined>(`/shortlist/${id}`, { method: 'DELETE' })
+        patchIds(client, id, false)
+      }
+    },
     onSettled: () => invalidateShortlist(client),
   })
 }

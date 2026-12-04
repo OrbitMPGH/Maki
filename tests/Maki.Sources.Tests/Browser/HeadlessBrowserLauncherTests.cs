@@ -240,4 +240,73 @@ public class HeadlessBrowserLauncherTests : IDisposable
         Assert.Equal(0, _drops);
         await launcher.CloseAsync(second);
     }
+
+    [Fact]
+    public void Strips_jemalloc_preload_and_malloc_conf_from_browser_environment()
+    {
+        var env = new Dictionary<string, string>();
+        HeadlessBrowserLauncher.StripAllocatorEnvironment(env, [
+            new("LD_PRELOAD", "/usr/lib/x86_64-linux-gnu/libjemalloc.so.2"),
+            new("MALLOC_CONF", "narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096"),
+            new("PATH", "/usr/bin"),
+        ]);
+
+        Assert.Equal(string.Empty, env["LD_PRELOAD"]);
+        Assert.Equal(string.Empty, env["MALLOC_CONF"]);
+        Assert.False(env.ContainsKey("PATH"));
+    }
+
+    [Fact]
+    public void Preserves_other_preloads_and_lookalike_names_across_colon_and_space_separators()
+    {
+        var env = new Dictionary<string, string>();
+        HeadlessBrowserLauncher.StripAllocatorEnvironment(env, [
+            new("LD_PRELOAD", "/opt/libjemalloc-profiler.so /usr/lib/x86_64-linux-gnu/libjemalloc.so.2:/opt/custom.so"),
+            new("MALLOC_CONF", "narenas:4"),
+        ]);
+
+        Assert.Equal("/opt/libjemalloc-profiler.so:/opt/custom.so", env["LD_PRELOAD"]);
+        Assert.Equal(string.Empty, env["MALLOC_CONF"]);
+    }
+
+    [Fact]
+    public void Leaves_browser_environment_untouched_without_jemalloc_preload()
+    {
+        var env = new Dictionary<string, string>();
+        HeadlessBrowserLauncher.StripAllocatorEnvironment(env, [
+            new("LD_PRELOAD", "/opt/libjemalloc-profiler.so:/opt/unrelated.so"),
+            new("MALLOC_CONF", "narenas:4"),
+        ]);
+
+        Assert.Empty(env);
+    }
+
+    [Fact]
+    public async Task Launch_passes_stripped_environment_to_browser_launcher()
+    {
+        var previousPreload = Environment.GetEnvironmentVariable("LD_PRELOAD");
+        var previousConf = Environment.GetEnvironmentVariable("MALLOC_CONF");
+        try
+        {
+            Environment.SetEnvironmentVariable("LD_PRELOAD", "/usr/lib/x86_64-linux-gnu/libjemalloc.so.2");
+            Environment.SetEnvironmentVariable("MALLOC_CONF", "narenas:4,dirty_decay_ms:50");
+            LaunchOptions? seen = null;
+            var launcher = Launcher(options =>
+            {
+                seen = options;
+                return Task.FromResult(Browser());
+            });
+
+            await launcher.LaunchAsync();
+
+            Assert.NotNull(seen);
+            Assert.Equal(string.Empty, seen.Env["LD_PRELOAD"]);
+            Assert.Equal(string.Empty, seen.Env["MALLOC_CONF"]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LD_PRELOAD", previousPreload);
+            Environment.SetEnvironmentVariable("MALLOC_CONF", previousConf);
+        }
+    }
 }

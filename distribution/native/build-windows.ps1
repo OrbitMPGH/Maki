@@ -85,10 +85,18 @@ $versionArgs = @("-p:Version=$version", "-p:InformationalVersion=$version+$Sourc
 Write-Host "== Fetching OpenVINO ==" -ForegroundColor Cyan
 & (Join-Path $PSScriptRoot "../openvino/fetch.ps1") -Rid win-x64
 
+Write-Host "== Fetching 7-Zip ==" -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot "../7zip/fetch.ps1") -Rid win-x64
+
 Write-Host "== Publishing Maki.Api (win-x64, self-contained) ==" -ForegroundColor Cyan
 dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r win-x64 --self-contained true `
-  -p:SkipFrontendBuild=true -p:MakiOpenVino=true -o $server @versionArgs
+  -p:SkipFrontendBuild=true -p:MakiOpenVino=true -p:MakiSevenZip=true -o $server @versionArgs
 if ($LASTEXITCODE -ne 0) { throw "Publishing Maki.Api failed" }
+foreach ($file in @("7z.exe", "7z.dll", "License.txt", "LGPL-2.1.txt")) {
+  if (-not (Test-Path (Join-Path $server "7zip/$file"))) {
+    throw "The publish is missing 7zip/$file from .artifacts/7zip/win-x64"
+  }
+}
 $pinned = (Get-Content (Join-Path $PSScriptRoot "../openvino/pins.env")) -match '^OPENVINO_WIN_X64_FILES=' |
   ForEach-Object { ($_ -split '=', 2)[1].Trim('"') -split '\s+' } | Where-Object { $_ }
 foreach ($file in $pinned) {

@@ -1335,6 +1335,11 @@ msgstr "Bu içe aktarmayı geri almak bir seriyi kaldırır. Bunun için Seriyi 
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "Seri içe aktarmadan bu yana kitaplıktan kaldırıldı, bu yüzden geri alınacak bir şey yok"
 
+#. English: This series already has a MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.alreadyLinked"
+msgstr ""
+
 #. English: That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side.
 #: src/Maki.Api/Controllers/MediaCoverController.cs
 #, fuzzy
@@ -1370,6 +1375,11 @@ msgstr "Bilinmeyen durum."
 #, fuzzy
 msgid "error.metadata.invalidYear"
 msgstr "Yıl {minYear} ile {maxYear} arasında olmalıdır."
+
+#. English: Another series in the library already has this MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.linkTaken"
+msgstr ""
 
 #. English: The provider rates this series above your content rating limit, so its rating can't be reset.
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs

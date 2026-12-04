@@ -1337,6 +1337,11 @@ msgstr "이 가져오기를 되돌리면 시리즈가 제거됩니다. 직접 �
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "가져온 뒤 라이브러리에서 시리즈가 제거되어 되돌릴 것이 없습니다"
 
+#. English: This series already has a MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.alreadyLinked"
+msgstr ""
+
 #. English: That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side.
 #: src/Maki.Api/Controllers/MediaCoverController.cs
 #, fuzzy
@@ -1372,6 +1377,11 @@ msgstr "알 수 없는 상태입니다."
 #, fuzzy
 msgid "error.metadata.invalidYear"
 msgstr "연도는 {minYear}에서 {maxYear} 사이여야 합니다."
+
+#. English: Another series in the library already has this MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.linkTaken"
+msgstr ""
 
 #. English: The provider rates this series above your content rating limit, so its rating can't be reset.
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs

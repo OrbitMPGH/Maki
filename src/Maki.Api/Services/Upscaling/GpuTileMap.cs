@@ -153,7 +153,7 @@ internal sealed class SharedTileBuffers : TileBuffers
 
     public int Slot { get; }
 
-    public override void Fill(Raster source, UpscaleTile tile) =>
+    public override void Fill(UpscaleSource source, UpscaleTile tile) =>
         TilePixels.Gather(source, tile, _columns, _map.Input(Slot, InputLength));
 
     public override (byte[] Rgb, int Width, int Height) Read()

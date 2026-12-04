@@ -26,6 +26,7 @@ import {
   creatorWorks,
   detailFor,
   discoverRails,
+  rabbitHoleFor,
   emptyRecommendationDefaults,
   feedbackLab,
   feedbackStates,
@@ -121,6 +122,12 @@ export function feedbackMutation(id: number, action: string, medium?: string): F
  * outside Discover, Add series, the creator page and Settings calls these, so they are global.
  */
 export const discoverHandlers: HttpHandler[] = [
+  // Global, since every page that opens the detail modal asks for it.
+  http.get(api('/recommendations/rabbit-hole/:id'), ({ params, request }) =>
+    HttpResponse.json(
+      rabbitHoleFor(String(params.id), (new URL(request.url).searchParams.get('visited') ?? '').split(',').filter(Boolean)),
+    ),
+  ),
   http.get(api('/recommendations/discover'), () => HttpResponse.json(discoverRails)),
   http.get(api('/recommendations/score-shares'), () => HttpResponse.json(scoreShares)),
   http.get(api('/recommendations/discover/recent'), () => HttpResponse.json(recentRail)),

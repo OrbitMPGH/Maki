@@ -25,22 +25,29 @@ import { Thumb } from '../ui/Thumb'
 import { MODAL_SIZE } from '../ui/modalSizes'
 
 /**
- * Picks the match for one import folder by hand: a title search (the same endpoint the Add dialog
- * uses) or a pasted MangaBaka id, or a MangaBaka, AniList or MyAnimeList link, which the server
- * resolves to the MangaBaka series.
+ * Picks a MangaBaka match by hand, for an import folder or a series imported without one: a title
+ * search (the same endpoint the Add dialog uses) or a pasted MangaBaka id, or a MangaBaka, AniList or
+ * MyAnimeList link, which the server resolves to the MangaBaka series. Pasting needs the import
+ * permission, so `allowPaste` hides it from everyone else.
  */
 export function ImportMatchFinder({
-  folderName,
+  name,
   initialQuery,
   onPick,
   onClose,
+  allowPaste = true,
+  picking = false,
 }: {
-  folderName: string
+  name: string
   initialQuery: string
   onPick: (match: MetadataSearchResult) => void
   onClose: () => void
+  allowPaste?: boolean
+  picking?: boolean
 }) {
   const { t } = useLingui()
+  // Named for the message's placeholder, which keeps its translations; it can be a series title too.
+  const folderName = name
   const [query, setQuery] = useState(initialQuery)
   const [debounced] = useDebouncedValue(query, 400)
   const [pasted, setPasted] = useState('')
@@ -77,7 +84,12 @@ export function ImportMatchFinder({
           <ScrollArea.Autosize mah={320} mx={-10} scrollbars="y">
             <div className="modal-list" style={{ marginInline: 10 }}>
               {results.map((r) => (
-                <UnstyledButton key={r.providerId} onClick={() => onPick(r)} className="modal-list-row">
+                <UnstyledButton
+                  key={r.providerId}
+                  onClick={() => onPick(r)}
+                  disabled={picking}
+                  className="modal-list-row"
+                >
                   <Thumb src={r.coverUrl} size="sm" />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <Text size="sm" fw={600} lineClamp={1}>
@@ -95,30 +107,34 @@ export function ImportMatchFinder({
             </div>
           </ScrollArea.Autosize>
         )}
-        <Divider label={t`or paste an id or link`} labelPosition="center" />
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (pasted.trim()) resolve.mutate(pasted.trim())
-          }}
-        >
-          <Group align="flex-end" wrap="nowrap">
-            <TextInput
-              style={{ flex: 1 }}
-              label={t`MangaBaka id, or a MangaBaka, AniList or MyAnimeList link`}
-              placeholder="https://anilist.co/manga/30013"
-              value={pasted}
-              onChange={(e) => {
-                setPasted(e.currentTarget.value)
-                resolve.reset()
+        {allowPaste && (
+          <>
+            <Divider label={t`or paste an id or link`} labelPosition="center" />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (pasted.trim()) resolve.mutate(pasted.trim())
               }}
-              error={resolve.isError ? errorText(resolve.error) : undefined}
-            />
-            <Button type="submit" loading={resolve.isPending} disabled={!pasted.trim()}>
-              <Trans>Use</Trans>
-            </Button>
-          </Group>
-        </form>
+            >
+              <Group align="flex-end" wrap="nowrap">
+                <TextInput
+                  style={{ flex: 1 }}
+                  label={t`MangaBaka id, or a MangaBaka, AniList or MyAnimeList link`}
+                  placeholder="https://anilist.co/manga/30013"
+                  value={pasted}
+                  onChange={(e) => {
+                    setPasted(e.currentTarget.value)
+                    resolve.reset()
+                  }}
+                  error={resolve.isError ? errorText(resolve.error) : undefined}
+                />
+                <Button type="submit" loading={resolve.isPending} disabled={!pasted.trim() || picking}>
+                  <Trans>Use</Trans>
+                </Button>
+              </Group>
+            </form>
+          </>
+        )}
         <ModalFooter status={<Plural value={results.length} one="# result" other="# results" />}>
           <Button variant="default" onClick={onClose}>
             <Trans>Cancel</Trans>

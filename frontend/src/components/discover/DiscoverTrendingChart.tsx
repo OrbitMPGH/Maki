@@ -9,6 +9,8 @@ import { ScoreInline } from '../ui/ScoreInline'
 import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
+import { fallbackCoverOnError, heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
 import { StatusMark } from './StatusMark'
 
 /** The most ranks on the page, on the widest chart: number one plus five columns of three. CSS hides
@@ -33,7 +35,7 @@ export function DiscoverTrendingChart({
   const [first, ...rest] = items.slice(0, SHOWN)
   if (!first) return null
   const source = sectionSource('trending')
-  const cover = first.thumbUrlHiDpi ?? first.coverUrl ?? first.thumbUrl
+  const cover = heroCoverUrl(first)
   const owned = seriesIdFor(first) != null
   const synopsis = cleanSynopsis(first.description)
 
@@ -45,7 +47,18 @@ export function DiscoverTrendingChart({
           <VisuallyHidden>{t`Number 1`}</VisuallyHidden>
         </span>
         <button type="button" className="discover-chart-poster" onClick={() => onOpen(first, source)} aria-label={t`View ${first.title}`}>
-          {cover ? <img src={cover} alt="" loading="lazy" decoding="async" /> : <span className="discover-chart-blank" />}
+          {cover ? (
+            <img
+              src={cover}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              style={thumbHashStyle(first.thumbHash)}
+              onError={fallbackCoverOnError}
+            />
+          ) : (
+            <span className="discover-chart-blank" />
+          )}
         </button>
         <div className="discover-chart-first-copy">
           <button type="button" className="discover-chart-first-title" onClick={() => onOpen(first, source)}>
@@ -72,15 +85,15 @@ export function DiscoverTrendingChart({
       </div>
       <ol className="discover-chart-rest" start={2}>
         {rest.map((item, i) => {
-          const thumbnail = item.thumbUrl ?? item.coverUrl
+          const coverProps = recommendationCoverProps(item)
           return (
             <li key={item.providerId}>
               <button type="button" className="discover-chart-row" onClick={() => onOpen(item, source)}>
                 <span className="discover-chart-row-rank tnum" aria-hidden>
                   {i + 2}
                 </span>
-                {thumbnail ? (
-                  <img src={thumbnail} srcSet={item.thumbUrlHiDpi ? `${item.thumbUrlHiDpi} 2x` : undefined} alt="" loading="lazy" decoding="async" />
+                {coverProps ? (
+                  <img {...coverProps} alt="" loading="lazy" decoding="async" />
                 ) : (
                   <span className="discover-chart-blank" />
                 )}

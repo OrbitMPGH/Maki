@@ -1,5 +1,4 @@
-﻿using System.Buffers;
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using Maki.Core.Recommendations;
 using Maki.Metadata.MangaBaka;
 
@@ -1150,55 +1149,60 @@ public sealed class VectorIndex(
 
         var packedQuery = EmbeddingMath.QuantizeQuery(query, out var queryScale);
 
-        // Rented, not allocated: a float per row is half a megabyte at catalogue scale, which is
-        // three Large Object Heap allocations on every keystroke-driven search. The LOH is not
-        // compacted, so allocating them grew the process for the life of the install.
-        var scores = ScanPools.Floats.Rent(Count);
-        var keys = ScanPools.Floats.Rent(Count);
-        var values = ScanPools.Ints.Rent(Count);
+        // Chunked SOH scan + bounded min-heap: keeps per-search working memory at 16 KB off the
+        // LOH instead of three catalogue-sized (~1.5 MB) arrays per concurrent query.
+        const int chunkRows = 4096;
+        var heap = new TopRowHeap(Math.Min(take, Count));
+        var parallelOpts = new ParallelOptions { CancellationToken = ct };
+        var chunk = SohPools.Floats.Rent(chunkRows);
         try
         {
-            Parallel.For(
-                0,
-                Count,
-                new ParallelOptions { CancellationToken = ct },
-                row => scores[row] = Matches(row, plan)
-                    ? CosineAt(row, packedQuery, queryScale)
-                    : float.NegativeInfinity);
-
-            // Collect the survivors and sort them rather than heap-selecting: at index sizes in the
-            // low hundreds of thousands the sort is a few milliseconds and the code stays obvious.
-            var found = 0;
-            for (var row = 0; row < Count; row++)
+            for (var chunkStart = 0; chunkStart < Count; chunkStart += chunkRows)
             {
-                if (!float.IsNegativeInfinity(scores[row]))
+                var chunkLen = Math.Min(chunkRows, Count - chunkStart);
+                var blockCount = (chunkLen + 63) >> 6;
+                Parallel.For(0, blockCount, parallelOpts, b =>
                 {
-                    values[found] = row;
-                    keys[found] = -scores[row]; // ascending sort on the negation = descending by cosine
-                    found++;
+                    var localStart = b << 6;
+                    var blockLen = Math.Min(64, chunkLen - localStart);
+                    Span<sbyte> unpacked = stackalloc sbyte[dimensions];
+                    for (var i = 0; i < blockLen; i++)
+                    {
+                        var localRow = localStart + i;
+                        var row = chunkStart + localRow;
+                        if (Matches(row, plan))
+                        {
+                            UnpackRow(row, unpacked);
+                            chunk[localRow] = EmbeddingMath.QuantizedDot(packedQuery, queryScale, unpacked, scales[row]);
+                        }
+                        else
+                        {
+                            chunk[localRow] = float.NegativeInfinity;
+                        }
+                    }
+                });
+
+                for (var localRow = 0; localRow < chunkLen; localRow++)
+                {
+                    var score = chunk[localRow];
+                    if (!float.IsNegativeInfinity(score))
+                    {
+                        heap.Offer(score, chunkStart + localRow);
+                    }
                 }
             }
 
-            // Bounded to the survivors explicitly: a rented array is longer than the data in it, and
-            // sorting the tail would rank whatever the previous caller left there.
-            Array.Sort(keys, values, 0, found);
-            var result = new List<(int Row, float Cosine)>(Math.Min(take, found));
-            for (var i = 0; i < found && i < take; i++)
-            {
-                result.Add((values[i], scores[values[i]]));
-            }
-
-            return result;
+            return heap.DrainPairsDescending();
         }
         finally
         {
-            ScanPools.Floats.Return(scores);
-            ScanPools.Floats.Return(keys);
-            ScanPools.Ints.Return(values);
+            SohPools.Floats.Return(chunk);
         }
     }
 
-    internal static bool IsSorted(Column<long> ids)
+    internal static bool IsSorted(Column<long> ids) => IsSorted(ids.Span);
+
+    internal static bool IsSorted(ReadOnlySpan<long> ids)
     {
         for (var i = 1; i < ids.Length; i++)
         {

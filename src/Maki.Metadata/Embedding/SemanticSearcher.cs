@@ -682,44 +682,56 @@ public class SemanticSearcher(
             return [];
         }
 
-        // Tag blobs live in the in-memory index, so this is a scan over packed bytes rather than
-        // a keyed read per candidate. Rented: a double per catalogue row is a megabyte, and a
-        // Large Object Heap allocation of it per query never comes back to the OS.
-        var scores = ScanPools.Doubles.Rent(index.Count);
-        var scored = new List<(int Row, double Score)>();
+        // Tag blobs live in the in-memory index, so this is a chunked scan over packed bytes into
+        // a 32 KB SOH buffer + bounded top-K heap (no catalogue-sized LOH array).
+        const int chunkRows = 4096;
+        var chunk = SohPools.Doubles.Rent(chunkRows);
+        var heap = new TopDoubleRowHeap(Math.Min(take, index.Count));
+        var scoredCount = 0;
+        var parallelOpts = new ParallelOptions { CancellationToken = ct };
         try
         {
-            Parallel.For(
-                0,
-                index.Count,
-                new ParallelOptions { CancellationToken = ct },
-                row => scores[row] = index.Matches(row, plan)
-                    ? ScoreAgainstQueryTags(index.TagsAt(row), profile, Idf)
-                    : 0);
-
-            // Bounded on the index, not on the buffer: a rented array is longer than the rows it
-            // was asked for and the tail holds the previous caller's scores.
-            for (var row = 0; row < index.Count; row++)
+            for (var chunkStart = 0; chunkStart < index.Count; chunkStart += chunkRows)
             {
-                if (scores[row] > 0)
+                var chunkLen = Math.Min(chunkRows, index.Count - chunkStart);
+                var blockCount = (chunkLen + 63) >> 6;
+                Parallel.For(0, blockCount, parallelOpts, b =>
                 {
-                    scored.Add((row, scores[row]));
+                    var localStart = b << 6;
+                    var blockLen = Math.Min(64, chunkLen - localStart);
+                    for (var i = 0; i < blockLen; i++)
+                    {
+                        var localRow = localStart + i;
+                        var row = chunkStart + localRow;
+                        chunk[localRow] = index.Matches(row, plan)
+                            ? ScoreAgainstQueryTags(index.TagsAt(row), profile, Idf)
+                            : 0;
+                    }
+                });
+
+                for (var localRow = 0; localRow < chunkLen; localRow++)
+                {
+                    var score = chunk[localRow];
+                    if (score > 0)
+                    {
+                        scoredCount++;
+                        heap.Offer(score, chunkStart + localRow);
+                    }
                 }
             }
         }
         finally
         {
-            ScanPools.Doubles.Return(scores);
+            SohPools.Doubles.Return(chunk);
         }
 
-        scored.Sort((a, b) => b.Score.CompareTo(a.Score));
         logger.LogDebug(
             "Tag channel matched {Tags} tag(s) ({Names}); {Scored} series carry them",
             matched.Count,
             string.Join(", ", matched.Select(m => vocab.TryGetValue(m.Id, out var i) ? i.Name : "?")),
-            scored.Count);
+            scoredCount);
 
-        return scored.Take(take).Select((x, rank) => (x.Row, rank)).ToList();
+        return heap.DrainRankedDescending();
     }
 
     /// <summary>
@@ -884,7 +896,7 @@ public class SemanticSearcher(
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT id, {MangaBakaLocalStore.DisplayTitleSql("series")}, cover_raw_url, year, status,
-                   rating, total_chapters, genres, description, cover_x250_x1, cover_x250_x2
+                   rating, total_chapters, genres, description, cover_x250_x1, cover_x250_x2, {MangaBakaLocalStore.ThumbHashSql(conn)}
             FROM series
             WHERE id IN ({string.Join(",", ids)})
             """;
@@ -911,7 +923,8 @@ public class SemanticSearcher(
                 null,
                 null,
                 ThumbUrl: GetString(reader, 9),
-                ThumbUrlHiDpi: GetString(reader, 10));
+                ThumbUrlHiDpi: GetString(reader, 10),
+                ThumbHash: GetString(reader, 11));
         }
 
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();

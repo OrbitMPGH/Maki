@@ -1337,6 +1337,11 @@ msgstr "撤销此导入会移除一个系列。这需要「删除系列」权限
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "导入后，该系列已从资料库中移除，因此没有可撤销的内容"
 
+#. English: This series already has a MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.alreadyLinked"
+msgstr ""
+
 #. English: That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side.
 #: src/Maki.Api/Controllers/MediaCoverController.cs
 #, fuzzy
@@ -1372,6 +1377,11 @@ msgstr "未知状态。"
 #, fuzzy
 msgid "error.metadata.invalidYear"
 msgstr "年份必须介于 {minYear} 与 {maxYear} 之间。"
+
+#. English: Another series in the library already has this MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.linkTaken"
+msgstr ""
 
 #. English: The provider rates this series above your content rating limit, so its rating can't be reset.
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs

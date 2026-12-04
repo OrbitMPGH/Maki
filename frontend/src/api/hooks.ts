@@ -26,6 +26,7 @@ import { refreshMintProofOn } from './auth'
 import { activeSeries } from '../lib/series'
 import { isProvisional, ratesProvisionally } from '../lib/rating'
 import { askSoFarSync } from '../lib/soFarSyncAsk'
+import { skipSpeculativeFetch } from '../lib/routePreload'
 import type {
   AddSeriesRequest,
   ArchivePreview,
@@ -191,18 +192,20 @@ export function usePrefetchSeriesOnHover() {
       const id = link && /^\/series\/(\d+)$/.exec(link.getAttribute('href') ?? '')?.[1]
       return link && id ? { link, id: Number(id) } : null
     }
-    const prefetch = (id: number) =>
+    const prefetch = (id: number) => {
+      if (skipSpeculativeFetch()) return
       void queryClient.prefetchQuery({
         ...seriesDetailQuery(id),
-        staleTime: 30_000,
+        staleTime: 60_000,
         // A series only hovered must not toast; the page raises its own error if it is opened.
         meta: { inlineNotFound: true, silent: true },
       })
+    }
     const onOver = (e: PointerEvent) => {
       const hit = idOf(e.target)
       if (!hit || (e.relatedTarget instanceof Node && hit.link.contains(e.relatedTarget))) return
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => prefetch(hit.id), 80)
+      timer = window.setTimeout(() => prefetch(hit.id), 200)
     }
     const onOut = (e: PointerEvent) => {
       const hit = idOf(e.target)
@@ -242,6 +245,8 @@ export interface RecommendationItem {
    * Null on the title-search fallback path, which has no thumbnail; fall back to `coverUrl` there. */
   thumbUrl: string | null
   thumbUrlHiDpi: string | null
+  /** The cover's ThumbHash (base64), drawn as a blurred placeholder while the cover loads. */
+  thumbHash?: string | null
   year: number | null
   description: string | null
   status: string
@@ -890,11 +895,16 @@ export const BROWSE_SORTS: { value: BrowseSort; label: MessageDescriptor }[] = [
  * Pass `enabled: false` where the local MangaBaka database may be absent, see
  * {@link useRecommendations} for why that matters.
  */
-export function useDiscover(refreshNonce = 0, enabled = true) {
+export function useDiscover(refreshNonce = 0, enabled = true, rail?: string) {
   return useQuery({
-    queryKey: ['discover-rails', refreshNonce],
-    queryFn: () =>
-      api<DiscoverRail[]>(`/recommendations/discover${refreshNonce > 0 ? '?refresh=true' : ''}`),
+    queryKey: rail ? ['discover-rails', refreshNonce, rail] : ['discover-rails', refreshNonce],
+    queryFn: () => {
+      const params = new URLSearchParams()
+      if (refreshNonce > 0) params.set('refresh', 'true')
+      if (rail) params.set('rail', rail)
+      const q = params.toString()
+      return api<DiscoverRail[]>(`/recommendations/discover${q ? `?${q}` : ''}`)
+    },
     enabled,
     staleTime: 60 * 60 * 1000,
     retry: false,
@@ -1581,7 +1591,7 @@ export function useHiddenContent() {
 const HIDDEN_SHAPED = new Set([
   'discover-rails', 'discover-genres', 'discover-recent-activity', 'discover-side-interests',
   'discover-cohort', 'discover-feed', 'discover-search', 'discover-count', 'creator',
-  'recommendations', 'custom-rail-items', 'custom-rail-count',
+  'recommendations', 'custom-rail-items', 'custom-rail-count', 'rabbit-hole',
 ])
 
 export function useSaveHiddenContent() {
@@ -2725,7 +2735,7 @@ export function useQueueSummary(enabled = true) {
   return useQuery({
     queryKey: ['queue-summary'],
     queryFn: () => api<QueueSummaryDto>('/queue/summary'),
-    refetchInterval: !pushed ? 10_000 : connected ? 120_000 : 60_000,
+    refetchInterval: !pushed ? 30_000 : connected ? 300_000 : 60_000,
     enabled,
   })
 }
@@ -3691,7 +3701,7 @@ export function useHealth(enabled = true) {
   return useQuery({
     queryKey: ['health'],
     queryFn: () => api<HealthIssue[]>('/system/health'),
-    refetchInterval: 60_000,
+    refetchInterval: 180_000,
     enabled,
   })
 }
@@ -6050,10 +6060,16 @@ export function useAchievements(userId?: number, enabled = true) {
   })
 }
 
-export function useReadingHeatmap(userId?: number, enabled = true) {
+export function useReadingHeatmap(userId?: number, enabled = true, days?: number) {
   return useQuery({
-    queryKey: ['progress', 'heatmap', userId ?? 'me'],
-    queryFn: () => api<HeatmapDay[]>(`/progress/heatmap${forUser(userId)}`),
+    queryKey: days != null ? ['progress', 'heatmap', userId ?? 'me', days] : ['progress', 'heatmap', userId ?? 'me'],
+    queryFn: () => {
+      const params = new URLSearchParams()
+      if (userId != null) params.set('userId', String(userId))
+      if (days != null) params.set('days', String(days))
+      const q = params.toString()
+      return api<HeatmapDay[]>(`/progress/heatmap${q ? `?${q}` : ''}`)
+    },
     enabled,
     placeholderData: keepPreviousData,
   })

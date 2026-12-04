@@ -46,23 +46,38 @@ public class CoverService(
 
     public string SmallCoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover-sm.jpg");
 
+    public string WebpCoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover.webp");
+
+    public string SmallWebpCoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover-sm.webp");
+
+    public Task<string?> EnsureWebpCoverAsync(int seriesId, CancellationToken ct = default) =>
+        EnsureDerivedPosterAsync(seriesId, WebpCoverPathFor(seriesId),
+            bytes => ImageCodec.WebpThumbnail(bytes, PosterWidth, 82, enlarge: false), "webp cover", ct);
+
+    public Task<string?> EnsureSmallWebpCoverAsync(int seriesId, CancellationToken ct = default) =>
+        EnsureDerivedPosterAsync(seriesId, SmallWebpCoverPathFor(seriesId),
+            bytes => ImageCodec.WebpThumbnail(bytes, SmallPosterWidth, 80, enlarge: false), "small webp cover", ct);
+
     /// <summary>
     /// The 240 px poster for grid cards. Written beside cover.jpg whenever that is stored; a library
     /// that predates it gets the file made here on first request, and a cover.jpg newer than it
     /// remakes it. Null when the series has no poster.
     /// </summary>
-    public async Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default)
+    public Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default) =>
+        EnsureDerivedPosterAsync(seriesId, SmallCoverPathFor(seriesId), SmallPoster, "small cover", ct);
+
+    private async Task<string?> EnsureDerivedPosterAsync(
+        int seriesId, string target, Func<byte[], byte[]> render, string label, CancellationToken ct)
     {
         var cover = CoverPathFor(seriesId);
-        var small = SmallCoverPathFor(seriesId);
         if (!File.Exists(cover))
         {
             return null;
         }
 
-        if (File.Exists(small) && File.GetLastWriteTimeUtc(small) >= File.GetLastWriteTimeUtc(cover))
+        if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(cover))
         {
-            return small;
+            return target;
         }
 
         try
@@ -70,21 +85,20 @@ public class CoverService(
             var stamp = File.GetLastWriteTimeUtc(cover);
             var bytes = await File.ReadAllBytesAsync(cover, ct);
             var poster = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(SmallPoster(bytes)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), ct);
             lock (PosterLock(seriesId))
             {
-                // A store that replaced cover.jpg meanwhile wrote its own small poster, and this one is older.
                 if (File.GetLastWriteTimeUtc(cover) == stamp)
                 {
-                    WriteSmallPoster(seriesId, poster);
+                    WriteAtomicFile(target, poster);
                 }
             }
 
-            return File.Exists(small) ? small : null;
+            return File.Exists(target) ? target : null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not make the small cover for series {SeriesId}", seriesId);
+            logger.LogWarning(ex, "Could not make the {Label} for series {SeriesId}", label, seriesId);
             return null;
         }
     }
@@ -100,9 +114,8 @@ public class CoverService(
     private static byte[] SmallPoster(byte[] source) =>
         ImageCodec.JpegThumbnail(source, SmallPosterWidth, 85, enlarge: false);
 
-    private void WriteSmallPoster(int seriesId, byte[] poster)
+    private static void WriteAtomicFile(string target, byte[] poster)
     {
-        var target = SmallCoverPathFor(seriesId);
         var temp = $"{target}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -201,13 +214,17 @@ public class CoverService(
     {
         var poster = ImageCodec.JpegThumbnail(source, PosterWidth, 90, enlarge: false);
         byte[]? small = null;
+        byte[]? posterWebp = null;
+        byte[]? smallWebp = null;
         try
         {
             small = SmallPoster(source);
+            posterWebp = ImageCodec.WebpThumbnail(source, PosterWidth, 82, enlarge: false);
+            smallWebp = ImageCodec.WebpThumbnail(source, SmallPosterWidth, 80, enlarge: false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not make the small cover for series {SeriesId}", seriesId);
+            logger.LogWarning(ex, "Could not make derived covers for series {SeriesId}", seriesId);
         }
 
         var target = CoverPathFor(seriesId);
@@ -242,20 +259,29 @@ public class CoverService(
                 throw;
             }
 
-            if (small is not null)
-            {
-                try
-                {
-                    WriteSmallPoster(seriesId, small);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogWarning(ex, "Could not write the small cover for series {SeriesId}", seriesId);
-                }
-            }
+            TryWriteDerived(seriesId, SmallCoverPathFor(seriesId), small, "small cover");
+            TryWriteDerived(seriesId, WebpCoverPathFor(seriesId), posterWebp, "webp cover");
+            TryWriteDerived(seriesId, SmallWebpCoverPathFor(seriesId), smallWebp, "small webp cover");
         }
 
         return target;
+    }
+
+    private void TryWriteDerived(int seriesId, string path, byte[]? bytes, string label)
+    {
+        if (bytes is null)
+        {
+            return;
+        }
+
+        try
+        {
+            WriteAtomicFile(path, bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not write the {Label} for series {SeriesId}", label, seriesId);
+        }
     }
 
     /// <summary>

@@ -84,7 +84,7 @@ Only same-origin requests are considered. Everything not listed passes through u
 |---|---|---|
 | Navigation whose path does not start with `/api/`, `/signalr`, `/swagger` | Network raced against 5 s. Rejected fetch, 502, 504 or timeout: the precached `/index.html`. | shell |
 | Precached URL | Cache first, store on miss (an entry that failed during install) | shell |
-| Other `/assets/*` (locale catalogs) | Cache first, store on miss (hashed, so safe). `activate` deletes every entry not in `__CATALOGS__`, the current build's catalog URLs | assets |
+| Other `/assets/*` (lazy routes, locale catalogs, optional fonts) | Cache first, store on miss (hashed, so safe). `activate` deletes every entry not in `__ASSETS__`, the current build's asset URLs | assets |
 | `/source-icons/*` | Cache first, store on miss, cap 500 entries | meta |
 | `/initialize.json` | Network first, cache fallback | meta |
 | `/api/v1/auth/me` | Network first, offline fallback; a live 200 also sets `userId` | data |

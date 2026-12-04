@@ -1,4 +1,6 @@
 import { Text } from '@mantine/core'
+import { fallbackCoverOnError, smallCoverUrl } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
 import type { DiscoverRail } from '../../api/hooks'
 
 /** Covers fanned behind each genre name. Three reads as a shelf; more is a smear at this size. */
@@ -39,7 +41,14 @@ export function DiscoverGenreWall({
                 style={{ '--n': n } as React.CSSProperties}
               >
                 {item.thumbUrl && (
-                  <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" />
+                  <img
+                    src={smallCoverUrl(item.thumbUrl)}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    style={thumbHashStyle(item.thumbHash)}
+                    onError={fallbackCoverOnError}
+                  />
                 )}
               </span>
             ))}

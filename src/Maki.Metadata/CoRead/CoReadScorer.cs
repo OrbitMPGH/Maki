@@ -153,6 +153,94 @@ public static class CoReadScorer
     }
 
     /// <summary>
+    /// SOH-paged counterpart of <see cref="Score"/> indexed by <paramref name="graph"/> node id,
+    /// avoiding LOH dictionary allocations on concurrent recommendation scans.
+    /// </summary>
+    internal static PagedScoreBuffer ScorePaged(
+        PairGraphIndex graph,
+        IReadOnlyCollection<long> seedIds,
+        IReadOnlyDictionary<long, double>? seedWeights,
+        CoReadTuning tuning)
+    {
+        if (seedIds.Count == 0 || graph.Count == 0)
+        {
+            return PagedScoreBuffer.Empty;
+        }
+
+        var scores = PagedScoreBuffer.Rent(graph.Count);
+        try
+        {
+            var seeds = new HashSet<long>(seedIds);
+            foreach (var seedId in seeds)
+            {
+                if (!graph.TryGetNode(seedId, out var seedNode))
+                {
+                    continue;
+                }
+
+                var seedWeight = seedWeights is not null && seedWeights.TryGetValue(seedId, out var w) ? w : 1.0;
+                if (seedWeight <= 0)
+                {
+                    continue;
+                }
+
+                var edges = graph.EdgesAt(seedNode);
+                for (var i = 0; i < edges.Length; i++)
+                {
+                    var strength = edges.Weight(i);
+                    if (strength < tuning.MinStrength)
+                    {
+                        continue;
+                    }
+
+                    var neighbour = edges.Neighbour(i);
+                    if (seeds.Contains(graph.IdAt(neighbour)))
+                    {
+                        continue;
+                    }
+
+                    scores.Add(neighbour, seedWeight * strength);
+                }
+            }
+
+            if (scores.TouchedCount == 0)
+            {
+                scores.Dispose();
+                return PagedScoreBuffer.Empty;
+            }
+
+            var max = 0.0;
+            for (var i = 0; i < scores.TouchedCount; i++)
+            {
+                var value = scores.Get(scores.TouchedAt(i));
+                if (value > max)
+                {
+                    max = value;
+                }
+            }
+
+            if (max <= 0)
+            {
+                scores.Dispose();
+                return PagedScoreBuffer.Empty;
+            }
+
+            for (var i = 0; i < scores.TouchedCount; i++)
+            {
+                var node = scores.TouchedAt(i);
+                scores.Set(node, scores.Get(node) / max);
+            }
+
+            return scores;
+        }
+        catch
+        {
+            scores.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Every seed that earned each of <paramref name="candidates"/> a share of its <see cref="Score"/>,
     /// strongest first, over the same edges and weights. Only for the handful of picks a page
     /// returns, so a card whose strongest seed is already named elsewhere can name its next one.
@@ -163,9 +251,20 @@ public static class CoReadScorer
         IReadOnlyDictionary<long, double>? seedWeights,
         CoReadTuning tuning,
         IReadOnlySet<long> candidates,
-        double minShare = 0)
+        double minShare = 0) =>
+        SeedsAndStrongestFor(graph, seedIds, seedWeights, tuning, candidates, minShare, strongestSeed: null);
+
+    internal static Dictionary<long, List<long>> SeedsAndStrongestFor(
+        PairGraphIndex graph,
+        IReadOnlyCollection<long> seedIds,
+        IReadOnlyDictionary<long, double>? seedWeights,
+        CoReadTuning tuning,
+        IReadOnlySet<long> candidates,
+        double minShare,
+        IDictionary<long, long>? strongestSeed)
     {
         var found = new Dictionary<long, List<(long Seed, double Contribution)>>();
+        var strongest = strongestSeed is null ? null : new Dictionary<long, double>();
         if (candidates.Count == 0)
         {
             return [];
@@ -200,12 +299,18 @@ public static class CoReadScorer
                     continue;
                 }
 
+                var contribution = seedWeight * strength;
                 if (!found.TryGetValue(id, out var list))
                 {
                     found[id] = list = [];
                 }
 
-                list.Add((seedId, seedWeight * strength));
+                list.Add((seedId, contribution));
+                if (strongest is not null && contribution > strongest.GetValueOrDefault(id))
+                {
+                    strongest[id] = contribution;
+                    strongestSeed![id] = seedId;
+                }
             }
         }
 

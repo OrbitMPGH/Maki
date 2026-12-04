@@ -211,6 +211,8 @@ import { SeriesActionsMenu } from '../components/series/SeriesActionsMenu'
 import { SeriesPausedButton, SeriesPauseMenuItem } from '../components/series/SeriesQueuePause'
 import { EditMetadataModal, MetadataLock } from '../components/series/EditMetadataModal'
 import { MetadataHistoryModal } from '../components/series/MetadataHistoryModal'
+import { ImportMatchFinder } from '../components/import/ImportMatchFinder'
+import { useLinkSeriesMetadata } from '../api/seriesMetadata'
 import { UpgradeNowResultModal } from '../components/series/UpgradeNowResultModal'
 import { SeriesHero, SeriesHeroSkeleton } from '../components/series/SeriesHero'
 import { SeriesReviews } from '../components/series/SeriesReviews'
@@ -252,6 +254,9 @@ import { activeSeries } from '../lib/series'
 import { showRestoreResult } from '../components/series/restoreToast'
 import { buildAnimeSpans, mergeAnimeMarkers, pairAnimeMarkers, type AnimeSpan } from '../lib/animeCoverage'
 import { cleanSynopsis, splitSynopsis } from '../lib/synopsis'
+import { GlossedChip, GlossaryText } from '../components/glossary/Glossary'
+import { keyboardFocus } from '../components/glossary/glossName'
+import { useGlossaryOptions } from '../lib/glossary/useGlossary'
 import { useIncognitoOptions } from '../components/ui/incognito'
 import { useSeriesNotificationOptions } from '../components/ui/seriesNotifications'
 import { scrollBehavior } from '../lib/scrollBehavior'
@@ -536,6 +541,8 @@ function SeriesDetailBody() {
       series?.mangaBakaId != null ? String(series.mangaBakaId) : null,
   )
   const providerTags = providerDetail?.tags ?? []
+  const glossary = useGlossaryOptions()
+  const [openSynopsis, setOpenSynopsis] = useState<string | null>(null)
   const communityScore = providerDetail?.rating ?? null
   const sourceRatings = providerDetail?.sourceRatings ?? []
 
@@ -673,6 +680,8 @@ function SeriesDetailBody() {
   const [moveModalOpen, setMoveModalOpen] = useState(false)
   const [renameModalOpen, setRenameModalOpen] = useState(false)
   const [editMetadataOpen, setEditMetadataOpen] = useState(false)
+  const [linkMetadataOpen, setLinkMetadataOpen] = useState(false)
+  const linkMetadata = useLinkSeriesMetadata()
   const [metadataHistoryOpen, setMetadataHistoryOpen] = useState(false)
   const [moveTarget, setMoveTarget] = useState<string | null>(null)
   const [moveFiles, setMoveFiles] = useState(true)
@@ -1850,6 +1859,7 @@ function SeriesDetailBody() {
     ...otherTitles(altTitles, series.originalTitle, series.title).map((x) => x.title),
   ].slice(0, 6)
   const synopsis = splitSynopsis(cleanSynopsis(series.overview))
+  const seriesTagNames = providerTags.length > 0 ? providerTags.map((tag) => tag.name) : series.metadataTags
   const synopsisSource = synopsis.source
   const synopsisExtras = (synopsis.notes.length > 0 || synopsisSource) && (
       <div className="series-synopsis-extras">
@@ -2657,6 +2667,7 @@ function SeriesDetailBody() {
                     }}
                     onRename={() => setRenameModalOpen(true)}
                     onEditMetadata={() => setEditMetadataOpen(true)}
+                    onLinkMetadata={series.mangaBakaId === null ? () => setLinkMetadataOpen(true) : undefined}
                     onSetMonitor={(mode) =>
                         setMonitorMode.mutate(
                             { seriesId, mode },
@@ -2854,22 +2865,36 @@ function SeriesDetailBody() {
                         showLabel={t`Show more`}
                         hideLabel={t`Show less`}
                         attributes={{ content: { 'aria-label': t`Synopsis` } }}
+                        expanded={openSynopsis === series.overview}
+                        onExpandedChange={(open) => setOpenSynopsis(open ? series.overview : null)}
                     >
-                      <Text size="sm" c="var(--ink-3)" style={{ lineHeight: 1.66 }}>
-                        {synopsis.body}
-                      </Text>
-                      {synopsisExtras}
+                      {/* Keyboard focus below the fold (a glossary word, the source link) opens the
+                          whole text; a tap only opens that word's card. */}
+                      <div
+                          onFocusCapture={(e) => {
+                            if (keyboardFocus(e)) setOpenSynopsis(series.overview)
+                          }}
+                      >
+                        <Text size="sm" c="var(--ink-3)" style={{ lineHeight: 1.66 }}>
+                          <GlossaryText text={synopsis.body} tags={seriesTagNames} raw={series.overview} />
+                        </Text>
+                        {synopsisExtras}
+                      </div>
                     </Spoiler>
                 ) : series.overview ? (
                     <>
                       <Text size="sm" mt="sm" c="var(--ink-3)" style={{ lineHeight: 1.66, maxWidth: '75ch' }}>
-                        {synopsis.body}
+                        <GlossaryText text={synopsis.body} tags={seriesTagNames} raw={series.overview} />
                       </Text>
                       {synopsisExtras}
                     </>
                 ) : (
                     <Text size="sm" mt="sm" c="var(--ink-3)">
-                      <Trans>Refresh metadata to fetch one.</Trans>
+                      {series.mangaBakaId === null ? (
+                          <Trans>Edit metadata to add one.</Trans>
+                      ) : (
+                          <Trans>Refresh metadata to fetch one.</Trans>
+                      )}
                     </Text>
                 )}
 
@@ -2902,10 +2927,7 @@ function SeriesDetailBody() {
                             buckets, on their own dot colour to read apart from the tags below. */}
                         <div className="tag-chips" style={{ '--bucket': 'var(--neutral)' } as CSSProperties}>
                           {series.genres.map((g) => (
-                              <span key={g} className="tag-chip">
-                                <i className="tag-dot" />
-                                <span>{g}</span>
-                              </span>
+                              <GlossedChip key={g} name={g} options={glossary} />
                           ))}
                         </div>
                       </div>
@@ -2924,10 +2946,7 @@ function SeriesDetailBody() {
                               // installed): show the stored names ungrouped rather than nothing.
                               <div className="tag-chips">
                                 {series.metadataTags.map((t) => (
-                                    <span key={t} className="tag-chip">
-                                      <i className="tag-dot" />
-                                      <span>{t}</span>
-                                    </span>
+                                    <GlossedChip key={t} name={t} options={glossary} />
                                 ))}
                               </div>
                           )}
@@ -3305,6 +3324,28 @@ function SeriesDetailBody() {
                 series={series}
                 opened={editMetadataOpen}
                 onClose={() => setEditMetadataOpen(false)}
+            />
+        )}
+
+        {canEditMetadata && linkMetadataOpen && (
+            <ImportMatchFinder
+                name={series.title}
+                initialQuery={series.title}
+                allowPaste={can('ImportLibrary')}
+                picking={linkMetadata.isPending}
+                onPick={(match) => {
+                  const { title } = match
+                  linkMetadata.mutate(
+                      { seriesId, providerId: match.providerId },
+                      {
+                        onSuccess: () => {
+                          setLinkMetadataOpen(false)
+                          notify.ok(staticT`Linked to ${title}`)
+                        },
+                      },
+                  )
+                }}
+                onClose={() => setLinkMetadataOpen(false)}
             />
         )}
 

@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "src/Maki.Desktop/**, distribution/native/**, .github/workflows/native.yml, src/Maki.Api/Configuration/HostRuntime.cs, src/Maki.Api/Services/HostRestarter.cs, src/Maki.Api/Services/DesktopParentWatcher.cs, src/Maki.Api/SelfTest.cs, src/Maki.Sources/Common/BrowserInstaller.cs, src/Maki.Sources/Common/HeadlessBrowserLauncher.cs, distribution/docker/Dockerfile, docs/windows.md, docs/linux.md"
+globs: "src/Maki.Desktop/**, distribution/native/**, distribution/7zip/**, .github/workflows/native.yml, src/Maki.Api/Configuration/HostRuntime.cs, src/Maki.Api/Services/HostRestarter.cs, src/Maki.Api/Services/DesktopParentWatcher.cs, src/Maki.Api/SelfTest.cs, src/Maki.Sources/Common/BrowserInstaller.cs, src/Maki.Sources/Common/HeadlessBrowserLauncher.cs, distribution/docker/Dockerfile, docs/windows.md, docs/linux.md"
 description: "Native builds: Windows tray app, Linux tarballs"
 ---
 

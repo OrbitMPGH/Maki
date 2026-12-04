@@ -8,6 +8,8 @@ import { plural } from '@lingui/core/macro'
 import { useRecommendationDetail, type RecommendationItem } from '../../api/hooks'
 import type { ShortlistSource } from '../../api/shortlist'
 import { HeroBackdrop } from '../series/HeroBackdrop'
+import { fallbackCoverOnError, heroCoverUrl, recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { thumbHashStyle } from '../../lib/thumbhash'
 import { HeroChips } from '../series/HeroChips'
 import { ScoreInline } from '../ui/ScoreInline'
 import { TagChip } from '../ui/TagChip'
@@ -99,7 +101,8 @@ export function DiscoverHero({
 
   // Everything here is on the rail item as well as the detail response, so the band is complete on
   // the first frame and the detail request fills in behind it rather than rearranging it.
-  const cover = item.thumbUrlHiDpi ?? item.coverUrl ?? null
+  const cover = heroCoverUrl(item)
+  const backdropCover = smallCoverUrl(item.thumbUrl ?? cover) ?? null
   const { title } = item
   const score = detail?.rating ?? item.rating
   const year = detail?.year ?? item.year
@@ -113,7 +116,7 @@ export function DiscoverHero({
   return (
     <Box className="series-hero discover-hero" data-compact data-side={side.length > 0 || undefined}>
       <div className="discover-hero-backdrop">
-        <HeroBackdrop coverUrl={cover} />
+        <HeroBackdrop coverUrl={backdropCover} />
       </div>
 
       <div className="series-hero-body">
@@ -128,7 +131,13 @@ export function DiscoverHero({
                   onClick={open}
                   aria-label={t`View ${title}`}
                 >
-                  <img className="series-hero-poster" src={cover} alt="" />
+                  <img
+                    className="series-hero-poster"
+                    src={cover}
+                    alt=""
+                    style={thumbHashStyle(item.thumbHash)}
+                    onError={fallbackCoverOnError}
+                  />
                 </button>
               )}
 
@@ -262,7 +271,7 @@ function SidePick({
 }) {
   const { t } = useLingui()
   const { item, reason } = pick
-  const thumbnail = item.thumbUrlHiDpi ?? item.thumbUrl ?? item.coverUrl
+  const coverProps = recommendationCoverProps(item)
   const synopsis = cleanSynopsis(item.description)
 
   return (
@@ -272,8 +281,8 @@ function SidePick({
       onClick={() => onOpen(item, pick.source)}
       aria-label={t`View ${item.title}`}
     >
-      {thumbnail ? (
-        <img src={thumbnail} alt="" loading="lazy" decoding="async" />
+      {coverProps ? (
+        <img {...coverProps} alt="" loading="lazy" decoding="async" />
       ) : (
         <span className="discover-start-pick-blank" aria-hidden />
       )}

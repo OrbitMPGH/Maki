@@ -598,7 +598,7 @@ public class TorrentImportService(
                         MoveInto(source.Path, target, linkFallback.Value);
                         freshCopies++;
                     }
-                    else if (ComicSourceConverter.Materialize(source, target, useHardlinks)
+                    else if (ComicSourceConverter.Materialize(source, target, useHardlinks, ct)
                         == FilePlacement.Hardlinked)
                     {
                         hardlinked++;
@@ -608,7 +608,7 @@ public class TorrentImportService(
                         freshCopies++;
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     // Deliberately every exception: reading somebody else's archive is the part of
                     // an import most likely to throw something unforeseen, and a named file in the

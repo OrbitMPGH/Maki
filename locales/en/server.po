@@ -936,6 +936,10 @@ msgstr "Undoing this import removes a series. That needs the Delete series permi
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "The series was removed from the library since the import, so there is nothing to undo"
 
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.alreadyLinked"
+msgstr "This series already has a MangaBaka match"
+
 #: src/Maki.Api/Controllers/MediaCoverController.cs
 msgid "error.metadata.coverInvalid"
 msgstr "That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side."
@@ -959,6 +963,10 @@ msgstr "Unknown status."
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
 msgid "error.metadata.invalidYear"
 msgstr "The year must be between {minYear} and {maxYear}."
+
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.linkTaken"
+msgstr "Another series in the library already has this MangaBaka match"
 
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
 msgid "error.metadata.resetAboveRatingLimit"

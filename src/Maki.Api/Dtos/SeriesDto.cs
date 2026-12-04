@@ -17,7 +17,7 @@ public record ReadingTimeEstimateDto(
 public record LocalizedTitleDto(string Title, string? Language);
 
 /// <summary>One row of <c>GET series/lookup</c>.</summary>
-public record SeriesLookupDto(int Id, int? MangaBakaId, string? CoverUrl, bool Archived);
+public record SeriesLookupDto(int Id, int? MangaBakaId, string? CoverUrl, bool Archived, string? DisplayTitle = null);
 
 /// <summary>
 /// A series' "Prepare chapters ahead" setting. <paramref name="Chapters"/> null follows the instance
@@ -478,17 +478,21 @@ public record SeriesDto(
     /// alt titles first and <see cref="Series.OriginalTitle"/> last — the original title has no
     /// language tag of its own, so it can only answer a preference no tagged title matched.
     /// </summary>
-    public static string DisplayTitleFor(Series s, string? titleLanguage)
+    public static string DisplayTitleFor(Series s, string? titleLanguage) =>
+        DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage);
+
+    public static string DisplayTitleFor(
+        string title, string? originalTitle, IReadOnlyList<LocalizedTitle> altTitles, string? titleLanguage)
     {
         var preferred = LocalizedTitle.ParsePreference(titleLanguage);
         if (preferred.Count == 0)
         {
-            return s.Title;
+            return title;
         }
 
-        return LocalizedTitle.Pick(s.AltTitles, preferred)
-            ?? (preferred.Contains("native", StringComparer.OrdinalIgnoreCase) ? s.OriginalTitle : null)
-            ?? s.Title;
+        return LocalizedTitle.Pick(altTitles, preferred)
+            ?? (preferred.Contains("native", StringComparer.OrdinalIgnoreCase) ? originalTitle : null)
+            ?? title;
     }
 }
 

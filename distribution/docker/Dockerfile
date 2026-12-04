@@ -76,7 +76,7 @@ RUN --mount=type=cache,id=maki-nuget,target=/root/.nuget/packages,sharing=locked
       *) echo "unknown TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
     && dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r "$rid" --no-self-contained \
-      -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true /p:MakiOpenVinoBundled=$openvino \
+      -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true /p:MakiOpenVinoBundled=$openvino /p:MakiSevenZipBundled=true \
       ${VERSION:+/p:Version=$VERSION} \
       ${VERSION:+/p:InformationalVersion=$VERSION${SOURCE_COMMIT:++$SOURCE_COMMIT}}
 # Same check for the other half of the catalogs: the EmbeddedResource item names each one
@@ -132,6 +132,22 @@ RUN mkdir /out \
          && sh /src/fetch.sh linux-x64 /out/openvino; \
        fi
 
+# ---- 7-Zip (amd64 and arm64) ----
+# Native 7z and RAR archive repacking runs 7zzs in a short-lived child process so large LZMA and
+# RAR5 dictionaries stay off Maki's managed LOH and return to the OS when the child exits. fetch.sh
+# checks the pinned SHA-256 (pins.env) before extracting the static 7zzs binary and License.txt.
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS sevenzip
+ARG TARGETARCH
+COPY distribution/7zip/pins.env distribution/7zip/fetch.sh distribution/7zip/LGPL-2.1.txt /src/
+RUN apk add --no-cache curl xz \
+    && case "$TARGETARCH" in \
+         amd64) rid=linux-x64 ;; \
+         arm64) rid=linux-arm64 ;; \
+         *) echo "unknown TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+       esac \
+    && mkdir /out \
+    && sh /src/fetch.sh "$rid" /out/7zip
+
 # ---- Headless browser ----
 # MangaFire's vrf request signature and TopManhua's image CDN only answer a real browser. Maki drives
 # Chrome Headless Shell over the DevTools protocol from its own process, so all the image needs is the
@@ -179,11 +195,18 @@ ARG TARGETARCH
 # ocl-icd-libopencl1 is the OpenCL loader (libOpenCL.so.1). OpenVINO's GPU plugin links it, so the
 # amd64 image, the only one with OpenVINO, needs it. The Intel driver it loads is not in the image:
 # Maki downloads that on first GPU use.
+# libjemalloc2 replaces glibc malloc for Maki on amd64 (preloaded in entrypoint.sh, leaving
+# build steps, health checks and Chromium untouched). Ubuntu 24.04 builds its arm64 package with
+# --with-lg-page=16 (64 KiB), so it loads on 4 KiB, 16 KiB (Raspberry Pi 5) and 64 KiB kernels;
+# arm64 defaults to glibc until measured (opt in with -e MAKI_ALLOCATOR=jemalloc).
 RUN opencl="" \
     && if [ "$TARGETARCH" = "amd64" ]; then opencl=ocl-icd-libopencl1; fi \
     && apt-get update \
-    && apt-get install -y --no-install-recommends gosu curl tini $opencl \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends gosu curl tini libjemalloc2 $opencl \
+    && rm -rf /var/lib/apt/lists/* \
+    && set -- /usr/lib/*-linux-gnu/libjemalloc.so.2 \
+    && if [ ! -f "$1" ]; then echo "libjemalloc.so.2 is missing" >&2; exit 1; fi \
+    && LD_PRELOAD="$1" MALLOC_CONF=narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096 /bin/true
 
 WORKDIR /app
 # The headless browser's shared libraries and fonts, the set Playwright's `install --with-deps`
@@ -200,8 +223,10 @@ COPY --from=browser /ms-playwright /ms-playwright
 RUN exe=$(find /ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \)) \
     && if ldd "$exe" | grep "not found"; then exit 1; fi
 
-# Before the app, so a code change keeps this layer. Nothing on arm64, where /out is empty.
+# Before the app, so a code change keeps these layers. Nothing on arm64 for OpenVINO, where /out is empty.
 COPY --from=openvino /out/ ./
+COPY --from=sevenzip /out/ ./
+RUN test -x 7zip/7zzs && test -f 7zip/License.txt && test -f 7zip/LGPL-2.1.txt
 # On amd64 the folder has to be there and every library each OpenVINO file links has to resolve,
 # libOpenCL.so.1 for the GPU plugin included.
 RUN if [ "$TARGETARCH" = "amd64" ]; then \
@@ -232,23 +257,23 @@ COPY --from=frontend /src/frontend/dist ./wwwroot/
 # to spare should make the opposite call: -e DOTNET_EnableWriteXorExecute=1 takes the hardening back.
 ENV DOTNET_EnableWriteXorExecute=0
 
-# glibc gives each thread that mallocs its own arena, up to eight per core, and each grows to 64 MB
-# and is trimmed only from its own top. A container on a many-core NAS therefore accumulates native
-# heap in proportion to the host's core count rather than to anything the app is doing - and this
-# app has native allocators that run on the thread pool (the image decoders during a scan, SQLite
-# on every query). Two arenas cost some contention when many threads allocate natively at once and
-# stop the count scaling with a machine Maki has no other reason to care about the size of.
-ENV MALLOC_ARENA_MAX=2
-
-# glibc raises its mmap threshold every time a large mapped block is freed, up to 32 MB, so after
-# the first ONNX model parse or libvips decode every big buffer lands in an arena instead of its own
-# mapping, and arenas only shrink from the top. That freed-but-kept heap was 100 to 165 MB of what
-# a container still held ten minutes after search and Discover had unloaded. Fixing both thresholds
-# at 128 KB sends large allocations to mmap, which free unmaps at once: 411 and 428 MB after unload
-# against 547 to 694 MB without, with no CPU difference in the warm-up. The mmap threshold is the
-# part that matters; a trim threshold alone saved 26 MB.
-ENV MALLOC_MMAP_THRESHOLD_=131072
-ENV MALLOC_TRIM_THRESHOLD_=131072
+# entrypoint.sh preloads libjemalloc.so.2 on x86_64 for Maki and its .NET child processes
+# (--upscale-probe, --upscale-gpu-worker) with:
+#   MALLOC_CONF=narenas:4,dirty_decay_ms:50,muzzy_decay_ms:0,tcache_max:4096
+# Entrypoint helpers, HEALTHCHECK and Chromium (HeadlessBrowserLauncher strips LD_PRELOAD) stay on
+# their own allocators; ad-hoc `docker exec` commands bypass entrypoint.sh and use system glibc.
+# Previously the image capped glibc to MALLOC_ARENA_MAX=2 and fixed MALLOC_MMAP_THRESHOLD_=131072
+# and MALLOC_TRIM_THRESHOLD_=131072, which stopped multi-core arena growth and 100-165 MB of
+# retained ONNX/libvips buffers, but left 11 to 24+ MB in fragmented glibc arenas after idle
+# unloads and forced every >=128 KB allocation through mmap/munmap (6.5% kernel CPU and 4.87M
+# minor page faults on 10-worker ONNX upscaling). Paired cgroup v2 runs (WSL2 Ubuntu 24.04 x64):
+# jemalloc cuts 10-worker ONNX upscale kernel CPU 7.2x (0.9% vs 6.5%), page faults 8.9x (548k vs
+# 4.87M), wall time 4.3% (8.01 s vs 8.37 s), concurrent libvips/libjxl wall time 3.2% and page
+# faults 20%, OpenVINO CPU kernel CPU 3.3x and first pass 15%, and Discover+search burst 6.4%,
+# while NativeHeap.Trim() purges dirty/muzzy pages via mallctl to <50 KiB. Trade-off: jemalloc's
+# ~8 MB metadata and idle thread tcaches add ~4 to 11 MiB over glibc on a fresh single-visit idle.
+# Pass -e MAKI_ALLOCATOR=glibc to restore the old glibc settings on x86_64, -e MAKI_ALLOCATOR=jemalloc
+# to opt in on arm64 (unmeasured on 4 KiB arm64 kernels), or -e MALLOC_CONF=... to override tuning.
 
 # The runtime loads its LTTng tracing provider in every process, which maps liblttng-ust and starts
 # two idle dotnet-ust threads (about 1 MB). Nothing in this image uses LTTng; EventPipe tools

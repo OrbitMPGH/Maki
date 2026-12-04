@@ -342,17 +342,26 @@ public static class PageConversion
     /// </summary>
     public static ConversionWeight WeightOf(byte[] bytes, string extension, PageConversionSettings settings)
     {
-        if (ImageCodec.TryShape(bytes) is not { } shape)
+        if (ImageCodec.TryOrientedShape(bytes) is not { } shape)
         {
             return ImageWorkGate.LightConversion;
         }
+
+        var sourceFormat = FormatOf(bytes, extension);
+        var heavySourceDecoder = sourceFormat is "webp" or "avif" or "jxl";
 
         ConversionWeight? Weigh(bool colour)
         {
             if (settings.SplitHeight is { } height && TallPageSplitter.IsTall(shape.Width, shape.Height, height))
             {
-                return ImageWorkGate.WeighConversion(shape.Width, shape.Height, shape.Bands,
-                    TallPageSplitter.WeightEncoding(bytes, extension, settings, colour));
+                var maxPieceHeight = Math.Min(shape.Height, height + height / TallPageSplitter.TailDivisor);
+                var convertedWeight = ImageWorkGate.WeighSplitConversion(shape.Width, shape.Height, maxPieceHeight, shape.Bands,
+                    TallPageSplitter.WeightEncoding(bytes, extension, settings, colour), heavySourceDecoder);
+                var ownEncoding = TallPageSplitter.OwnWeightEncoding(bytes, extension, settings, colour);
+                var ownWeight = ImageWorkGate.WeighSplitConversion(shape.Width, shape.Height, maxPieceHeight, shape.Bands,
+                    ownEncoding, heavySourceDecoder);
+                return new ConversionWeight(Math.Max(convertedWeight.Megabytes, ownWeight.Megabytes),
+                    convertedWeight.Avif || ownWeight.Avif);
             }
 
             return !settings.SplitOnly && EncodingFor(bytes, extension, settings, colour) is { } encoding

@@ -10,6 +10,7 @@ using Maki.Metadata.Catalogue;
 using Maki.Metadata.Embedding;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using Maki.Core.Text;
 
 namespace Maki.Metadata.MangaBaka;
 
@@ -186,7 +187,7 @@ public class MangaBakaLocalStore(
             return new TitleSearchOutcome(works, null, credits.Credits);
         }
 
-        var match = BuildMatchExpression(text);
+        var match = BuildScriptMatchExpression(text);
         if (match is null)
         {
             return TitleSearchOutcome.Empty with { Credits = credits.Credits };
@@ -422,6 +423,17 @@ public class MangaBakaLocalStore(
     /// filters to these candidate ids before returning them. Independent of lexical result limits.
     /// </summary>
     internal async Task<IReadOnlySet<long>> GetExactTitleIdsAsync(string query, CancellationToken ct = default)
+    {
+        var ids = new HashSet<long>();
+        foreach (var variant in ChineseScript.Variants(query))
+        {
+            ids.UnionWith(await ExactTitleIdsAsync(variant, ct));
+        }
+
+        return ids;
+    }
+
+    private async Task<HashSet<long>> ExactTitleIdsAsync(string query, CancellationToken ct)
     {
         var normalized = CatalogueText.Normalize(query);
         var ids = new HashSet<long>();
@@ -1021,7 +1033,7 @@ public class MangaBakaLocalStore(
             fetch.CommandText = $"""
                 SELECT id, state, merged_with, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating,
                        total_chapters, description, content_rating, type,
-                       cover_x250_x1, cover_x250_x2
+                       cover_x250_x1, cover_x250_x2, {ThumbHashSql(conn)}
                 FROM series WHERE id IN ({string.Join(",", pending)})
                 """;
             pending = [];
@@ -1064,6 +1076,7 @@ public class MangaBakaLocalStore(
                     relation.Kind, relation.RelatedTo,
                     ThumbUrl: GetString(reader, 12),
                     ThumbUrlHiDpi: GetString(reader, 13),
+                    ThumbHash: GetString(reader, 14),
                     RelatedToId: relation.RelatedToId.ToString(CultureInfo.InvariantCulture),
                     RelatedToThumbUrl: relation.RelatedToThumb));
             }
@@ -1228,7 +1241,7 @@ public class MangaBakaLocalStore(
         {
             scan.CommandText = $"""
                 SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters,
-                       genres, tags, authors, cover_x250_x1, cover_x250_x2
+                       genres, tags, authors, cover_x250_x1, cover_x250_x2, {ThumbHashSql(conn)}
                 FROM series
                 WHERE state = 'active' AND rating IS NOT NULL AND type != 'novel'
                 """ + filters.BuildClause(scan, "series");
@@ -1294,7 +1307,8 @@ public class MangaBakaLocalStore(
                     authorMatch,
                     null, null,
                     ThumbUrl: GetString(reader, 10),
-                    ThumbUrlHiDpi: GetString(reader, 11))));
+                    ThumbUrlHiDpi: GetString(reader, 11),
+                    ThumbHash: GetString(reader, 12))));
                 if (top.Count >= limit * 8)
                 {
                     top = top.OrderByDescending(x => x.Score).Take(limit * 4).ToList();
@@ -1366,7 +1380,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters,
-                   description, cover_x250_x1, cover_x250_x2, genres
+                   description, cover_x250_x1, cover_x250_x2, genres, {ThumbHashSql(conn)}
             FROM series
             WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
               AND {(allowed is null ? "1=1" : $"content_rating IN ({string.Join(",", allowed.Select((_, i) => $"$allow{i}"))})")}
@@ -1394,10 +1408,97 @@ public class MangaBakaLocalStore(
                 ParseStringArray(GetString(reader, 10)), [], false,
                 null, null,
                 ThumbUrl: GetString(reader, 8),
-                ThumbUrlHiDpi: GetString(reader, 9));
+                ThumbUrlHiDpi: GetString(reader, 9),
+                ThumbHash: GetString(reader, 11));
         }
 
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();
+    }
+
+    /// <summary>
+    /// What the rabbit hole needs to tell picks apart and explain them: the native title (for
+    /// editions of one work), the credits, and the tags with their weight, spoiler flag and
+    /// category, per series. Ids missing from the dump are absent from the result.
+    /// </summary>
+    public virtual async Task<IReadOnlyDictionary<long, HopFacts>> GetHopFactsAsync(
+        IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0 || !await IsAvailableAsync(ct))
+        {
+            return new Dictionary<long, HopFacts>();
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT id, {DisplayTitleSql("series")}, native_title, authors, artists, tags_v2, content_rating
+            FROM series
+            WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
+            """;
+        cmd.CommandTimeout = 600;
+        var facts = new Dictionary<long, HopFacts>(ids.Count);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            facts[reader.GetInt64(0)] = new HopFacts(
+                GetString(reader, 1) ?? string.Empty,
+                GetString(reader, 2),
+                ParseStringArray(GetString(reader, 3)),
+                ParseStringArray(GetString(reader, 4)),
+                ParseHopTags(GetString(reader, 5)),
+                GetString(reader, 6));
+        }
+
+        return facts;
+    }
+
+    internal static IReadOnlyList<HopTag> ParseHopTags(string? tagsV2Json)
+    {
+        if (string.IsNullOrWhiteSpace(tagsV2Json))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(tagsV2Json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var tags = new List<HopTag>();
+            foreach (var element in doc.RootElement.EnumerateArray())
+            {
+                if (element.ValueKind != JsonValueKind.Object ||
+                    !element.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String)
+                {
+                    continue;
+                }
+
+                var path = element.TryGetProperty("name_path", out var p) && p.ValueKind == JsonValueKind.String
+                    ? p.GetString()
+                    : null;
+                var separator = path?.IndexOf(" > ", StringComparison.Ordinal) ?? -1;
+                tags.Add(new HopTag(
+                    name.GetString()!,
+                    TagMath.ClassOf(element.TryGetProperty("weight", out var w) && w.ValueKind == JsonValueKind.String
+                        ? w.GetString()
+                        : null),
+                    element.TryGetProperty("is_spoiler", out var sp) && sp.ValueKind == JsonValueKind.True,
+                    separator > 0 ? path![..separator] : path,
+                    element.TryGetProperty("series_count", out var c) && c.ValueKind == JsonValueKind.Number &&
+                        c.TryGetInt32(out var count)
+                        ? count
+                        : int.MaxValue));
+            }
+
+            return tags;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     public virtual async Task<IReadOnlyList<MangaBakaRecommendation>> HydratePicksAsync(
@@ -1429,7 +1530,7 @@ public class MangaBakaLocalStore(
         using var cmd = conn.CreateCommand();
         cmd.CommandText =
             $"SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, " +
-            "description, status, rating, total_chapters, cover_x250_x1, cover_x250_x2, tags_v2 " +
+            $"description, status, rating, total_chapters, cover_x250_x1, cover_x250_x2, tags_v2, {ThumbHashSql(conn)} " +
             $"FROM series WHERE id IN ({string.Join(",", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
         cmd.CommandTimeout = 600;
 
@@ -1443,7 +1544,8 @@ public class MangaBakaLocalStore(
             int? TotalChapters,
             string? ThumbUrl,
             string? ThumbUrlHiDpi,
-            string? TagsV2)>(ids.Count);
+            string? TagsV2,
+            string? ThumbHash)>(ids.Count);
         using (var reader = await cmd.ExecuteReaderAsync(ct))
         {
             while (await reader.ReadAsync(ct))
@@ -1459,7 +1561,8 @@ public class MangaBakaLocalStore(
                     ParseCount(GetString(reader, 7)),
                     GetString(reader, 8),
                     GetString(reader, 9),
-                    GetString(reader, 10));
+                    GetString(reader, 10),
+                    GetString(reader, 11));
             }
         }
 
@@ -1495,6 +1598,7 @@ public class MangaBakaLocalStore(
                 BecauseOfTitle: feelSeed?.Title,
                 ThumbUrl: row.ThumbUrl,
                 ThumbUrlHiDpi: row.ThumbUrlHiDpi,
+                ThumbHash: row.ThumbHash,
                 CoRecommended: pick.CoRecommended,
                 CoRead: pick.CoRead,
                 TasteMatch: pick.TasteMatch,
@@ -2082,7 +2186,8 @@ public class MangaBakaLocalStore(
         {
             hydrate.CommandText = $"""
                 SELECT id, {DisplayTitleSql("series")}, cover_raw_url, year, status, rating, total_chapters, description,
-                       cover_x250_x1, cover_x250_x2, popularity_global_current, popularity_global_history_1mo
+                       cover_x250_x1, cover_x250_x2, popularity_global_current, popularity_global_history_1mo,
+                       {ThumbHashSql(conn)}
                 FROM series
                 WHERE id IN (SELECT value FROM json_each($ids))
                 """;
@@ -2103,7 +2208,8 @@ public class MangaBakaLocalStore(
                     [], [], false,
                     null, null,
                     ThumbUrl: GetString(reader, 8),
-                    ThumbUrlHiDpi: GetString(reader, 9))
+                    ThumbUrlHiDpi: GetString(reader, 9),
+                    ThumbHash: GetString(reader, 12))
                 {
                     Climb = feed == BrowseFeed.Trending ? ClimbOf(GetInt(reader, 10), GetInt(reader, 11)) : null,
                 };
@@ -2727,6 +2833,21 @@ public class MangaBakaLocalStore(
         return conn;
     }
 
+    /// <summary>
+    /// <see cref="BuildMatchExpression"/> for the query as typed, OR'd with its Simplified and
+    /// Traditional Chinese forms, since the index holds each title in the script it was written in.
+    /// </summary>
+    internal static string? BuildScriptMatchExpression(string query)
+    {
+        var expressions = ChineseScript.Variants(query).Select(BuildMatchExpression).OfType<string>().ToList();
+        return expressions.Count switch
+        {
+            0 => null,
+            1 => expressions[0],
+            _ => string.Join(" OR ", expressions.Select(e => $"({e})")),
+        };
+    }
+
     /// <summary>Turns free text into an FTS5 expression: each token quoted, last token as prefix.</summary>
     internal static string? BuildMatchExpression(string query)
     {
@@ -3034,6 +3155,26 @@ public class MangaBakaLocalStore(
     /// afford to parse JSON in .NET per row of a full-table scan, still show the same title a
     /// single-series fetch would.
     /// </summary>
+    /// <summary>
+    /// <c>cover_raw_thumbhash</c> when this connection's <c>series</c> has it, else a NULL in its
+    /// place, so a dump without the column loses the placeholders rather than every card.
+    /// </summary>
+    internal static string ThumbHashSql(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM series LIMIT 0";
+        using var reader = cmd.ExecuteReader();
+        for (var i = 0; i < reader.FieldCount; i++)
+        {
+            if (string.Equals(reader.GetName(i), "cover_raw_thumbhash", StringComparison.OrdinalIgnoreCase))
+            {
+                return "cover_raw_thumbhash";
+            }
+        }
+
+        return "NULL AS cover_raw_thumbhash";
+    }
+
     internal static string DisplayTitleSql(string alias) => $"""
         COALESCE(
             (SELECT json_extract(je.value, '$.title')

@@ -2,6 +2,7 @@ using Maki.Api.Configuration;
 using Maki.Api.Services;
 using Maki.Api.Services.Upscaling;
 using Maki.Core.Entities;
+using Maki.Core.Import;
 using Maki.Core.Quality;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
@@ -96,7 +97,8 @@ public class HousekeepingJob(
             logger.LogDebug(ex, "Could not clean {Dir}", tmpDir);
         }
 
-        return true;
+        SevenZipExtractor.SweepStaleWorkspaces(tmpDir, TimeSpan.FromDays(1), ct);
+        return !ct.IsCancellationRequested;
     }
 
     public async Task Execute(IJobExecutionContext context)
@@ -167,6 +169,8 @@ public class HousekeepingJob(
                 return;
             }
         }
+
+        SevenZipExtractor.SweepStaleWorkspaces(Path.GetTempPath(), TimeSpan.FromDays(1), ct);
 
         // Reader thumbnails. Regenerable on demand, so anything doubtful is safe to delete.
         // Two kinds of garbage, and only the first used to be collected:
@@ -459,7 +463,7 @@ public class HousekeepingJob(
     }
 
     private static readonly System.Text.RegularExpressions.Regex ReaderCacheName =
-        new(@"^(\d+)-(\d+)-\d+(\.full)?\.jpg$", System.Text.RegularExpressions.RegexOptions.Compiled);
+        new(@"^(\d+)-(\d+)-\d+(\.full)?\.(?:jpg|webp)$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
     /// Keeps the renders of the file's current version: its size and the newest write-time stamp
@@ -468,7 +472,7 @@ public class HousekeepingJob(
     internal static void PruneReaderCacheDir(string dir, string currentSize)
     {
         var files = new List<(string Path, bool Sized, long Stamp)>();
-        foreach (var file in Directory.GetFiles(dir, "*.jpg"))
+        foreach (var file in Directory.GetFiles(dir, "*.jpg").Concat(Directory.GetFiles(dir, "*.webp")))
         {
             var match = ReaderCacheName.Match(System.IO.Path.GetFileName(file));
             files.Add(match.Success

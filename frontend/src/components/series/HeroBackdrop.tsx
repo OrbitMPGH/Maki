@@ -7,13 +7,16 @@
  * Extracted so the series page and the Discover detail modal render the same band from one set of
  * elements. Two copies of a four-layer stack drift the first time one of the gradients is tuned.
  */
+import { smallCoverUrl } from '../../lib/coverSrcSet'
+
 export function HeroBackdrop({ coverUrl }: { coverUrl: string | null | undefined }) {
+  const backdrop = smallCoverUrl(coverUrl)
   return (
     <>
-      {coverUrl && (
+      {backdrop && (
         <div
           className="series-hero-art"
-          style={{ backgroundImage: `url(${coverUrl})` }}
+          style={{ backgroundImage: `url(${backdrop})` }}
           aria-hidden
         />
       )}

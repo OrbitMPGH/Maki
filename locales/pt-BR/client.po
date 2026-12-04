@@ -1074,6 +1074,14 @@ msgstr "{active, plural, one {Atividade, # download em andamento} many {Atividad
 msgid "{activeFilterCount, plural, one {Filters, # active} other {Filters, # active}}"
 msgstr "{activeFilterCount, plural, one {Filtros, # ativo} many {Filtros, # ativos} other {Filtros, # ativos}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title to your shortlist.} other {Added # titles to your shortlist.}}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
@@ -1553,6 +1561,10 @@ msgstr "{count, plural, one {# regra, {active} ativa} many {# regras, {active} a
 msgid "{count, plural, one {# saved} other {# saved}}"
 msgstr "{count, plural, one {# salvo} many {# salvos} other {# salvos}}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# seen} other {# seen}}"
+msgstr ""
+
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
@@ -1567,6 +1579,10 @@ msgstr "{count, plural, one {# série está falhando ao atualizar a partir da fo
 #, fuzzy
 msgid "{count, plural, one {# series matches} other {# series match}}"
 msgstr "{count, plural, one {# série correspondente} many {# séries correspondentes} other {# séries correspondentes}}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{count, plural, one {# series seen, show the trail} other {# series seen, show the trail}}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -1943,6 +1959,10 @@ msgstr "{expiringSoon, plural, one {# vence em até {SOON_DAYS} dias} many {# ve
 #, fuzzy
 msgid "{exposed} read or watched elsewhere"
 msgstr "{exposed} lido ou assistido em outro lugar"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "{failed, plural, one {Could not add # title to your shortlist.} other {Could not add # titles to your shortlist.}}"
+msgstr ""
 
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
@@ -4611,15 +4631,75 @@ msgstr "90d"
 msgid "A 10/10 anime seeds at {topSeed}, against 1.00 for an unrated book on your shelf."
 msgstr "Um anime nota 10 gera um peso inicial de {topSeed}, contra 1,00 para um título sem avaliação na sua estante."
 
+#. Glossary: what the manga term "Kogal" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A 1990s high school girl in a flashy fashion style, with dyed hair, a tan and loose socks."
+msgstr "Uma estudante do ensino médio dos anos 1990 com um estilo de moda chamativo, cabelo tingido, bronzeado e meias soltas."
+
+#. Glossary: what the manga term "Shinsengumi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A band of swordsmen who policed Kyoto in the 1860s for the military government."
+msgstr "Um grupo de espadachins que patrulhava Quioto nos anos 1860 a serviço do governo militar."
+
+#. Glossary: what the manga term "Bishoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A beautiful young girl."
+msgstr "Uma menina jovem e bonita."
+
+#. Glossary: what the manga term "Bishounen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A beautiful young man with delicate features."
+msgstr "Um rapaz jovem e bonito, de traços delicados."
+
+#. Glossary: what the manga term "Shota" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A boy character who looks very young."
+msgstr "Um personagem garoto que parece muito jovem."
+
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "A bulk move, rename or rescan is running."
 msgstr "Uma operação em massa de mover, renomear ou reescanear está em andamento."
 
+#. Glossary: what the manga term "Kuudere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A calm, cool character who rarely shows feelings but cares deeply."
+msgstr "Um personagem calmo e frio, que raramente demonstra sentimentos, mas se importa profundamente."
+
 #: src/components/discover/discoverSectionDefs.ts
 #, fuzzy
 msgid "A card for each smaller theme on your shelf."
 msgstr "Um cartão para cada tema menor da sua estante."
+
+#. Glossary: what the manga term "Karuta" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A card game where players race to grab the card matching a poem or phrase read aloud."
+msgstr "Um jogo de cartas em que os jogadores disputam para pegar a carta que corresponde a um poema ou frase lida em voz alta."
+
+#. Glossary: what the manga term "Izakaya" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A casual Japanese pub serving drinks and small dishes."
+msgstr "Um bar japonês informal que serve bebidas e pequenos pratos."
+
+#. Glossary: what the manga term "Nekomata" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A cat spirit with two tails."
+msgstr "Um espírito de gato com duas caudas."
+
+#. Glossary: what the manga term "Bakeneko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A cat with supernatural powers, able to change shape."
+msgstr "Um gato com poderes sobrenaturais, capaz de mudar de forma."
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -4645,6 +4725,96 @@ msgstr ""
 msgid "A chapter with no number or volume needs a title."
 msgstr ""
 
+#. Glossary: what the manga term "Tsundere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character who acts cold or prickly toward someone they like, and only slowly shows their soft side."
+msgstr "Um personagem que age com frieza ou irritação com alguém de quem gosta e só aos poucos mostra o seu lado gentil."
+
+#. Glossary: what the manga term "Deredere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character who is openly sweet and affectionate."
+msgstr "Um personagem abertamente doce e carinhoso."
+
+#. Glossary: what the manga term "Haraguro" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character who seems kind but is scheming underneath. Literally \"black belly\"."
+msgstr "Um personagem que parece gentil, mas esconde intenções manipuladoras. Literalmente \"barriga preta\"."
+
+#. Glossary: what the manga term "Yangire" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character who seems normal but suddenly snaps into violent rage."
+msgstr "Um personagem que parece normal, mas de repente explode em uma fúria violenta."
+
+#. Glossary: what the manga term "Himedere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character who wants to be treated like a princess (himedere) or prince (oujidere)."
+msgstr "Um personagem que quer ser tratado como uma princesa (himedere) ou um príncipe (oujidere)."
+
+#. Glossary: what the manga term "Gou-dere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character whose love shows as pushy, over-the-top devotion."
+msgstr "Um personagem cujo amor se mostra como uma devoção insistente e exagerada."
+
+#. Glossary: what the manga term "Yandere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character whose love turns obsessive and sometimes violent."
+msgstr "Um personagem cujo amor se torna obsessivo e, às vezes, violento."
+
+#. Glossary: what the manga term "Futanari" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A character with both male and female genitals."
+msgstr "Um personagem com órgãos genitais masculinos e femininos."
+
+#. Glossary: what the manga term "Mesugaki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A cheeky, bratty girl who taunts adults, mostly in adult works."
+msgstr "Uma garota atrevida e mimada que provoca adultos, principalmente em obras adultas."
+
+#. Glossary: what the manga term "Mochi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A chewy cake of pounded rice."
+msgstr "Um bolo macio de arroz socado."
+
+#. Glossary: what the manga term "Zashiki-warashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A child spirit that lives in a house and brings the family luck."
+msgstr "Um espírito de criança que vive em uma casa e traz sorte para a família."
+
+#. Glossary: what the manga term "Qipao" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A close-fitting Chinese dress with a high collar and side slits."
+msgstr "Um vestido chinês justo, com gola alta e fendas laterais."
+
+#. Glossary: what the manga term "Tankoubon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A collected volume of chapters that first ran in a magazine. The standard book format for manga."
+msgstr "Um volume que reúne capítulos publicados antes em uma revista. É o formato de livro padrão para mangás."
+
+#. Glossary: what the manga term "Webtoon" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A comic made to be read by scrolling down a phone screen, usually in full colour. The format started on Korean web platforms."
+msgstr "Uma história em quadrinhos feita para ser lida rolando a tela do celular, geralmente em cores. O formato surgiu em plataformas web coreanas."
+
+#. Glossary: what the manga term "Yonkoma" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A comic strip of four panels read top to bottom, usually ending in a gag."
+msgstr "Uma tira de quadrinhos de quatro quadros lidos de cima para baixo, geralmente terminando em uma piada."
+
 #: src/components/SetupWizard.tsx
 #, fuzzy
 msgid "A connection has unsaved changes."
@@ -4655,6 +4825,42 @@ msgstr "Há alterações não salvas nesta conexão."
 msgid "a creator page"
 msgstr "uma página de criador"
 
+#. Glossary: what the manga term "Jirai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A cute, dark fashion style for girls that hints at emotional instability. Literally \"landmine type\"."
+msgstr "Um estilo de moda fofo e sombrio para meninas que sugere instabilidade emocional. Literalmente \"tipo campo minado\"."
+
+#. Glossary: what the manga term "Otome game" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A dating game for women, where the player romances male characters. Otome means maiden."
+msgstr "Um jogo de relacionamento para mulheres, em que o jogador se envolve romanticamente com personagens masculinos. Otome significa donzela."
+
+#. Glossary: what the manga term "Shinigami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A death god who guides or claims souls."
+msgstr "Um deus da morte que guia ou leva almas."
+
+#. Glossary: what the manga term "Otaku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A devoted fan of a hobby, usually anime, manga or games."
+msgstr "Um fã dedicado de algum hobby, geralmente anime, mangá ou jogos."
+
+#. Glossary: what the manga term "Onmyouji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A diviner and exorcist of old Japan who used yin-yang magic."
+msgstr "Um adivinho e exorcista do antigo Japão que usava a magia do yin-yang."
+
+#. Glossary: what the manga term "Inugami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A dog spirit bound to a family, used to protect or to curse."
+msgstr "Um espírito de cachorro vinculado a uma família, usado para proteger ou amaldiçoar."
+
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "A download is writing into this folder."
@@ -4664,6 +4870,36 @@ msgstr "Um download está gravando nesta pasta."
 #, fuzzy
 msgid "A download of Intel's GPU runtime did not match Intel's checksum. Pages run on the CPU."
 msgstr "Um download do runtime de GPU da Intel não bateu com a soma de verificação da Intel. As páginas rodam na CPU."
+
+#. Glossary: what the manga term "Chibi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A drawing style with big heads and small bodies, used for cute or comic moments."
+msgstr "Um estilo de desenho com cabeças grandes e corpos pequenos, usado em momentos fofos ou cômicos."
+
+#. Glossary: what the manga term "-kun" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A familiar ending added to a name, mostly for boys and younger men."
+msgstr "Um sufixo carinhoso acrescentado ao nome, principalmente para meninos e rapazes mais novos."
+
+#. Glossary: what the manga term "Gisaeng" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A female entertainer of old Korea, trained in music, dance and poetry."
+msgstr "Uma artista feminina da antiga Coreia, treinada em música, dança e poesia."
+
+#. Glossary: what the manga term "Kunoichi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A female ninja."
+msgstr "Uma ninja mulher."
+
+#. Glossary: what the manga term "Daimyo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A feudal lord who ruled a domain in old Japan."
+msgstr "Um senhor feudal que governava um domínio no antigo Japão."
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -4695,6 +4931,60 @@ msgstr "A movimentação de arquivos é bloqueada para qualquer série com um do
 msgid "A folder on the server. It must not hold a root folder."
 msgstr "Uma pasta no servidor. Ela não pode conter uma pasta raiz."
 
+#. Glossary: what the manga term "Gaijin" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A foreigner, someone who is not Japanese. The word can sound rude."
+msgstr "Um estrangeiro, alguém que não é japonês. A palavra pode soar ofensiva."
+
+#. Glossary: what the manga term "Kitsune" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A fox spirit that can take human form, often a trickster."
+msgstr "Um espírito de raposa que pode assumir forma humana, muitas vezes um trapaceiro."
+
+#. Glossary: what the manga term "Kaiju" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A giant monster, like Godzilla."
+msgstr "Um monstro gigante, como Godzilla."
+
+#. Glossary: what the manga term "Loli" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A girl character who looks very young."
+msgstr "Um personagem garota que parece muito jovem."
+
+#. Glossary: what the manga term "Sukeban" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A girl delinquent, often the leader of a girl gang."
+msgstr "Uma garota delinquente, muitas vezes líder de uma gangue de garotas."
+
+#. Glossary: what the manga term "Panchira" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A glimpse of a character's underwear, usually up a skirt, shown as fan service."
+msgstr "Um vislumbre da roupa íntima de um personagem, geralmente por baixo da saia, mostrado como fan service."
+
+#. Glossary: what the manga term "Dokkaebi" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A goblin from Korean folklore, often a mischievous trickster."
+msgstr "Um goblin do folclore coreano, muitas vezes um trapaceiro travesso."
+
+#. Glossary: what the manga term "Kami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A god or spirit in Shinto, Japan's native religion."
+msgstr "Uma divindade ou espírito do xintoísmo, a religião nativa do Japão."
+
+#. Glossary: what the manga term "Ikemen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A good-looking, stylish man."
+msgstr "Um homem bonito e estiloso."
+
 #: src/api/queue.ts
 #, fuzzy
 msgid "A health review is active for this series"
@@ -4705,15 +4995,135 @@ msgstr "Há uma revisão de integridade ativa para esta série"
 msgid "A health scan or repair is running in this folder."
 msgstr "Uma verificação ou reparo de integridade está em andamento nesta pasta."
 
+#. Glossary: what the manga term "Henshin" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A hero's transformation into a powered or costumed form."
+msgstr "A transformação de um herói em uma forma com poderes ou fantasia."
+
+#. Glossary: what the manga term "Oiran" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A high-ranking courtesan of old Japan."
+msgstr "Uma cortesã de alto escalão do antigo Japão."
+
+#. Glossary: what the manga term "Jiangshi" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A hopping corpse from Chinese folklore that drains the life of the living."
+msgstr "Um cadáver saltitante do folclore chinês que drena a vida dos vivos."
+
+#. Glossary: what the manga term "Oni" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A horned demon or ogre from Japanese folklore."
+msgstr "Um demônio ou ogro com chifres do folclore japonês."
+
+#. Glossary: what the manga term "Onsen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A hot spring, or a bathing resort built around one."
+msgstr "Uma fonte termal, ou um balneário construído em volta dela."
+
+#. Glossary: what the manga term "Chaebol" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A huge family-run Korean business group, or a member of the rich family that owns one."
+msgstr "Um grande grupo empresarial coreano de controle familiar, ou um membro da família rica que controla um desses grupos."
+
+#. Glossary: what the manga term "Kemonomimi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A human character with animal ears, and often a tail."
+msgstr "Um personagem humano com orelhas de animal e, muitas vezes, cauda."
+
+#. Glossary: what the manga term "Nekomimi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A human character with cat ears."
+msgstr "Um personagem humano com orelhas de gato."
+
+#. Glossary: what the manga term "Konbini" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A Japanese convenience store."
+msgstr "Uma loja de conveniência japonesa."
+
+#. Glossary: what the manga term "Yankee" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A Japanese delinquent, often with bleached hair and a fighting reputation."
+msgstr "Um delinquente japonês, muitas vezes com cabelo descolorido e fama de briguento."
+
+#. Glossary: what the manga term "Mudang" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A Korean shaman who contacts spirits through ritual."
+msgstr "Uma xamã coreana que se comunica com espíritos por meio de rituais."
+
+#. Glossary: what the manga term "Yukata" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A light cotton summer kimono, often worn to festivals."
+msgstr "Um quimono leve de algodão usado no verão, muitas vezes em festivais."
+
 #: src/components/pageconversion/labels.ts
 #, fuzzy
 msgid "A little softening in fine detail. Fine at fit-to-screen."
 msgstr "Um leve suavizado nos detalhes finos. Fica bom com ajuste à tela."
 
+#. Glossary: what the manga term "Kotatsu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A low table with a heater underneath and a blanket over it."
+msgstr "Uma mesa baixa com aquecedor embaixo e um cobertor por cima."
+
+#. Glossary: what the manga term "Seke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A man in a male couple who switches between the active and the passive role."
+msgstr "Um homem, em um casal de homens, que alterna entre o papel ativo e o passivo."
+
+#. Glossary: what the manga term "Fudanshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A man who is a fan of stories about romance between men."
+msgstr "Um homem que é fã de histórias de romance entre homens."
+
+#. Glossary: what the manga term "Yuri danshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A man who is a fan of stories about romance between women."
+msgstr "Um homem que é fã de histórias de romance entre mulheres."
+
+#. Glossary: what the manga term "Mangaka" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A manga artist or author."
+msgstr "Um artista ou autor de mangá."
+
+#. Glossary: what the manga term "Oyaji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A middle-aged man, often gruff or scruffy. Oyaji romance stars one."
+msgstr "Um homem de meia-idade, muitas vezes rude ou desleixado. Romances com oyaji costumam ter um como protagonista."
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "A missing file's record most likely belongs to this file. The Missing filter relinks it."
 msgstr "É provável que o registro de um arquivo ausente pertença a este arquivo. O filtro Ausente o reassocia."
+
+#. Glossary: what the manga term "Bosozoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A motorcycle gang known for loud bikes and reckless riding."
+msgstr "Uma gangue de motociclistas conhecida por motos barulhentas e direção imprudente."
+
+#. Glossary: what the manga term "Tengu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A mountain spirit with wings and a long nose or beak."
+msgstr "Um espírito da montanha com asas e um nariz longo ou bico."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -4735,10 +5145,22 @@ msgstr "Uma nova URL apaga a senha salva, então digite-a novamente."
 msgid "A newer upgrade has replaced this file since"
 msgstr "Um upgrade mais recente substituiu este arquivo depois"
 
+#. Glossary: what the manga term "Gumiho" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A nine-tailed fox from Korean folklore that can take human form."
+msgstr "Uma raposa de nove caudas do folclore coreano que pode assumir forma humana."
+
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
 msgid "A notice appears once Maki finds the same credit page or ad in several chapters, in the background search or when a chapter is opened."
 msgstr "Um aviso aparece quando o Maki encontra a mesma página de créditos ou o mesmo anúncio em vários capítulos, na pesquisa em segundo plano ou quando um capítulo é aberto."
+
+#. Glossary: what the manga term "Bento" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A packed meal in a box."
+msgstr "Uma refeição embalada em uma caixa."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -4770,6 +5192,24 @@ msgstr "Um PDF não pode ser buscado de novo nas fontes."
 msgid "A PDF was placed as it is, so there is no source to fetch it from again. Replace the file by hand, or delete it under Other actions."
 msgstr "Um PDF foi colocado como está, então não há fonte para buscá-lo de novo. Substitua o arquivo manualmente ou exclua-o em Outras ações."
 
+#. Glossary: what the manga term "Doujinshika" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A person who makes doujinshi, self-published comics that are often fan-made."
+msgstr "Uma pessoa que faz doujinshi, quadrinhos autopublicados, muitas vezes baseados em fãs."
+
+#. Glossary: what the manga term "Pachinko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A pinball-like gambling machine."
+msgstr "Uma máquina de apostas parecida com pinball."
+
+#. Glossary: what the manga term "-san" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A polite ending added to a name, like Mr. or Ms."
+msgstr "Um sufixo de cortesia acrescentado a um nome, como Sr. ou Sra."
+
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
 msgid "A proportional guess for a finished series whose volumes are all on disk. Only used when nothing better covers the chapter."
@@ -4779,6 +5219,30 @@ msgstr "Uma estimativa proporcional para uma série concluída cujos volumes est
 #, fuzzy
 msgid "A proposal is already waiting for this series"
 msgstr "Já há uma proposta aguardando para esta série"
+
+#. Glossary: what the manga term "Wanko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A puppy-like character: loyal, eager and openly devoted."
+msgstr "Um personagem parecido com um filhote: leal, entusiasmado e abertamente devotado."
+
+#. Glossary: what the manga term "Dandere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A quiet, shy character who opens up around people they trust."
+msgstr "Um personagem quieto e tímido que se abre com as pessoas em quem confia."
+
+#. Glossary: what the manga term "Tanuki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A raccoon dog, known in folklore as a shapeshifting prankster."
+msgstr "Um cão-guaxinim, conhecido no folclore como um trapaceiro que muda de forma."
+
+#. Glossary: what the manga term "Gacha" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A random-draw system in games where players spend to win rare characters or items."
+msgstr "Um sistema de sorteio em jogos em que os jogadores gastam para ganhar personagens ou itens raros."
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -4790,6 +5254,12 @@ msgstr "um arquivo RAR, 7z ou tar"
 msgid "A reader's page always goes first. Measuring pauses while someone reads."
 msgstr "A página de um leitor sempre vem primeiro. A medição pausa enquanto alguém lê."
 
+#. Glossary: what the manga term "Gekiga" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A realistic, serious style of manga for adults that grew in the 1950s and 1960s."
+msgstr "Um estilo de mangá realista e sério, voltado para adultos, que surgiu nas décadas de 1950 e 1960."
+
 #: src/pages/settings/LibraryCards.tsx
 #, fuzzy
 msgid "A refresh is already running"
@@ -4799,6 +5269,18 @@ msgstr "Uma atualização já está em andamento"
 #, fuzzy
 msgid "A rough guess from how fast each source has been downloading lately. Paused and held downloads are left out."
 msgstr "Uma estimativa aproximada, com base na velocidade recente de cada fonte. Downloads pausados e retidos ficam de fora."
+
+#. Glossary: what the manga term "Salaryman" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A salaried office worker, usually a man with long hours at one company."
+msgstr "Um funcionário de escritório assalariado, geralmente homem, com longas jornadas em uma única empresa."
+
+#. Glossary: what the manga term "Ronin" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A samurai with no master."
+msgstr "Um samurai sem senhor."
 
 #: src/pages/ActivityPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -4816,6 +5298,12 @@ msgstr "uma pesquisa"
 #, fuzzy
 msgid "a second copy of another comic in the folder, which is used instead"
 msgstr "uma segunda cópia de outro quadrinho na pasta, que é usada no lugar"
+
+#. Glossary: what the manga term "Enka" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A sentimental style of Japanese ballad, popular with older listeners."
+msgstr "Um estilo sentimental de balada japonesa, popular entre ouvintes mais velhos."
 
 #: src/components/settings/RootFolderRulesModal.tsx
 #, fuzzy
@@ -4842,10 +5330,124 @@ msgstr "Uma série que já teve downloads ou leituras desde então não pode ser
 msgid "A series with a download in progress, or with two chapters that would get the same name, is skipped."
 msgstr "Uma série com um download em andamento, ou com dois capítulos que receberiam o mesmo nome, é ignorada."
 
+#. Glossary: what the manga term "Paizuri" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A sex act using the breasts."
+msgstr "Um ato sexual com os seios."
+
+#. Glossary: what the manga term "Ashikoki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A sex act using the feet."
+msgstr "Um ato sexual com os pés."
+
 #: src/pages/discover/AnimeSignalsSection.tsx
 #, fuzzy
 msgid "A show you scored well nudges recommendations toward similar manga. A low score or a dropped show pushes them away. Finishing one can also suggest where to start reading its manga."
 msgstr "Um anime que você avaliou bem direciona as recomendações para mangás parecidos. Uma nota baixa ou abandonar a série afasta as recomendações. Terminar de assistir também pode sugerir onde começar a ler o mangá."
+
+#. Glossary: what the manga term "Miko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A shrine maiden who serves at a Shinto shrine."
+msgstr "Uma jovem sacerdotisa que serve em um santuário xintoísta."
+
+#. Glossary: what the manga term "Ahoge" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A single strand of hair sticking up from the head, a common character design trait."
+msgstr "Um único fio de cabelo que se ergue da cabeça, um traço comum no design de personagens."
+
+#. Glossary: what the manga term "Yuki-onna" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A snow woman, a pale spirit who appears in winter storms."
+msgstr "Uma mulher de neve, um espírito pálido que aparece em tempestades de inverno."
+
+#. Glossary: what the manga term "Hetare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A spineless, cowardly character who gives up easily."
+msgstr "Um personagem sem coluna e covarde, que desiste facilmente."
+
+#. Glossary: what the manga term "Shikigami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A spirit summoned to serve a sorcerer."
+msgstr "Um espírito invocado para servir a um feiticeiro."
+
+#. Glossary: what the manga term "Baku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A spirit that eats dreams and nightmares."
+msgstr "Um espírito que se alimenta de sonhos e pesadelos."
+
+#. Glossary: what the manga term "Rokurokubi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A spirit that looks human but can stretch its neck to great lengths."
+msgstr "Um espírito que parece humano, mas consegue esticar o pescoço a grandes distâncias."
+
+#. Glossary: what the manga term "Netorase" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A story where a character lets or pushes their partner into sex with someone else."
+msgstr "Uma história em que um personagem deixa ou empurra o parceiro para ter relações com outra pessoa."
+
+#. Glossary: what the manga term "Netori" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A story where a character takes someone else's partner, told from the taker's side."
+msgstr "Uma história em que um personagem tira o parceiro de outra pessoa, contada do ponto de vista de quem tira."
+
+#. Glossary: what the manga term "Netorare" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A story where a character's partner is taken by someone else, told from the side of the one who loses them."
+msgstr "Uma história em que o parceiro de um personagem é levado por outra pessoa, contada do ponto de vista de quem perde."
+
+#. Glossary: what the manga term "Isekai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A story where someone is transported to, or reborn in, another world. Literally \"other world\"."
+msgstr "Uma história em que alguém é transportado para outro mundo ou renasce nele. Literalmente \"outro mundo\"."
+
+#. Glossary: what the manga term "Go" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A strategy board game where players place black and white stones to claim territory."
+msgstr "Um jogo de estratégia de tabuleiro em que os jogadores colocam pedras pretas e brancas para conquistar território."
+
+#. Glossary: what the manga term "Moe" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A strong fond feeling toward a cute character, or the cute style meant to cause it."
+msgstr "Um forte sentimento de afeição por um personagem fofo, ou o estilo fofo que busca provocá-lo."
+
+#. Glossary: what the manga term "Ayakashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A supernatural being or spirit from Japanese folklore."
+msgstr "Um ser sobrenatural ou espírito do folclore japonês."
+
+#. Glossary: what the manga term "Sensei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A teacher. Also a title of respect for doctors, authors, artists and other masters."
+msgstr "Um professor. Também um título de respeito para médicos, autores, artistas e outros mestres."
+
+#. Glossary: what the manga term "Sentai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A team of colour-coded costumed heroes, as in the Super Sentai shows."
+msgstr "Uma equipe de heróis uniformizados e com cores diferentes, como nos programas Super Sentai."
+
+#. Glossary: what the manga term "Chuunibyou" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A teenager who acts as if they have secret powers or a dark destiny. Literally \"eighth-grader syndrome\"."
+msgstr "Um adolescente que age como se tivesse poderes secretos ou um destino sombrio. Literalmente \"síndrome do oitavo ano\"."
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #, fuzzy
@@ -4862,6 +5464,18 @@ msgstr "Um token sem valor para uma determinada série não renderiza nada, e os
 msgid "A torrent that makes no progress, or has no seeds or peers connected, for this long is failed, taken out of the client and declined, and the automatic search looks for another release. 0 turns this off."
 msgstr "Um torrent que não avança, ou que não tem seeds ou peers conectados por este tempo, é marcado como falho, removido do cliente e recusado, e a busca automática procura outra versão. 0 desliga isto."
 
+#. Glossary: what the manga term "Ryokan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A traditional Japanese inn."
+msgstr "Uma pousada japonesa tradicional."
+
+#. Glossary: what the manga term "Fundoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A traditional Japanese loincloth."
+msgstr "Uma tanga tradicional japonesa."
+
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
 msgid "a typical chapter"
@@ -4871,6 +5485,24 @@ msgstr "um capítulo típico"
 #, fuzzy
 msgid "A typical sitting runs <0>{sittingDuration}</0>."
 msgstr "Uma sessão típica dura <0>{sittingDuration}</0>."
+
+#. Glossary: what the manga term "Mononoke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A vengeful or possessing spirit."
+msgstr "Um espírito vingativo ou possessivo."
+
+#. Glossary: what the manga term "-sama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A very respectful ending added to a name, for people of high rank."
+msgstr "Um sufixo de máximo respeito acrescentado a um nome, para pessoas de alta posição."
+
+#. Glossary: what the manga term "Seiyuu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A voice actor for anime, games or drama CDs."
+msgstr "Um dublador de animes, jogos ou drama CDs."
 
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -4891,6 +5523,54 @@ msgstr "Um lançamento de volume aguarda sua resposta."
 #, fuzzy
 msgid "A watched anime counts for as much as a manga you rated yourself."
 msgstr "Um anime assistido conta tanto quanto um mangá que você mesmo avaliou."
+
+#. Glossary: what the manga term "Kappa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A water creature with a shell and a water-filled dish on its head."
+msgstr "Uma criatura aquática com casco e um prato cheio de água na cabeça."
+
+#. Glossary: what the manga term "Fujoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A woman who is a fan of stories about romance between men."
+msgstr "Uma mulher que é fã de histórias de romance entre homens."
+
+#. Glossary: what the manga term "Himejoshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A woman who is a fan of stories about romance between women."
+msgstr "Uma mulher que é fã de histórias de romance entre mulheres."
+
+#. Glossary: what the manga term "Ojou-sama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A young lady from a rich or noble family, often refined and sometimes haughty. Also how servants address her."
+msgstr "Uma jovem de família rica ou nobre, muitas vezes refinada e às vezes arrogante. Também é como os empregados a chamam."
+
+#. Glossary: what the manga term "Gyaruo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A young man in a flashy fashion style, with styled dyed hair, a tan and showy clothes."
+msgstr "Um jovem com um estilo de moda chamativo, com cabelo tingido e penteado, bronzeado e roupas extravagantes."
+
+#. Glossary: what the manga term "Gyaru" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A young woman in a flashy fashion style, with bold makeup, dyed hair and often a tan."
+msgstr "Uma jovem com um estilo de moda chamativo, com maquiagem marcante, cabelo tingido e muitas vezes bronzeada."
+
+#. Glossary: what the manga term "Kuro gyaru" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A young woman in the flashy gyaru fashion style, with deeply tanned skin."
+msgstr "Uma jovem no estilo de moda gyaru chamativo, com pele muito bronzeada."
+
+#. Glossary: what the manga term "Shiro gyaru" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "A young woman in the flashy gyaru fashion style, with pale skin."
+msgstr "Uma jovem no estilo de moda gyaru chamativo, com pele clara."
 
 #: src/components/import/ImportPlanModal.tsx
 #, fuzzy
@@ -5752,6 +6432,10 @@ msgstr "Perguntar também ao fim de cada volume"
 msgid "Also blocked everywhere: {inheritedBlocked}"
 msgstr "Também bloqueado em todos os lugares: {inheritedBlocked}"
 
+#: src/components/discover/hopLens.ts
+msgid "Also by {author}"
+msgstr ""
+
 #: src/components/SourceMappingsSection.tsx
 #, fuzzy
 msgid "Also delete detached files from disk"
@@ -5766,6 +6450,10 @@ msgstr "Excluir também arquivos do disco"
 #, fuzzy
 msgid "Also delete the downloaded files"
 msgstr "Excluir também os arquivos baixados"
+
+#: src/components/discover/hopLens.ts
+msgid "Also finished"
+msgstr ""
 
 #: src/components/pageconversion/recommendation.ts
 #, fuzzy
@@ -5811,6 +6499,10 @@ msgstr "Remover também os arquivos"
 #, fuzzy
 msgid "Also remove the files to free {size}"
 msgstr "Remover também os arquivos para liberar {size}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Also seen"
+msgstr ""
 
 #: src/components/series/UndoConversionModal.tsx
 #, fuzzy
@@ -5896,6 +6588,48 @@ msgstr "Um administrador precisa configurar este rastreador primeiro."
 msgid "An admin will see it on the Requests page."
 msgstr "Um administrador verá isso na página Solicitações."
 
+#. Glossary: what the manga term "-chan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An affectionate ending added to a name, for children, close friends and cute things."
+msgstr "Um sufixo afetuoso acrescentado a um nome, para crianças, amigos próximos e coisas fofas."
+
+#. Glossary: what the manga term "Kemono" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An animal character with human traits, such as walking upright and talking."
+msgstr "Um personagem animal com traços humanos, como andar em pé e falar."
+
+#. Glossary: what the manga term "Ore-sama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An arrogant, domineering man. From a self-important way of saying \"I\"."
+msgstr "Um homem arrogante e dominador. Vem de uma forma presunçosa de dizer \"eu\"."
+
+#. Glossary: what the manga term "Okama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An effeminate gay man, or a man who acts feminine. The word can be rude."
+msgstr "Um homem gay afeminado, ou um homem que age de forma feminina. A palavra pode ser ofensiva."
+
+#. Glossary: what the manga term "Mayadere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An enemy or villain who falls for the protagonist and changes sides."
+msgstr "Um inimigo ou vilão que se apaixona pelo protagonista e muda de lado."
+
+#. Glossary: what the manga term "Eroge" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An erotic video game, usually a visual novel."
+msgstr "Um videogame erótico, geralmente uma novela visual."
+
+#. Glossary: what the manga term "Ahegao" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An exaggerated face of sexual pleasure, with eyes rolled up and tongue out."
+msgstr "Uma expressão exagerada de prazer sexual, com os olhos revirados e a língua para fora."
+
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
 msgid "An import is still linking files in this folder."
@@ -5920,6 +6654,12 @@ msgstr "Um driver Intel já está instalado, então nada é baixado."
 #, fuzzy
 msgid "An Intel GPU is in this server but Maki cannot open it. Pass /dev/dri into the container, then run setup again."
 msgstr "Há uma GPU Intel neste servidor, mas o Maki não consegue abri-la. Passe /dev/dri para o contêiner e execute a configuração de novo."
+
+#. Glossary: what the manga term "Tsukumogami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "An old household object that has come to life as a spirit."
+msgstr "Um antigo objeto doméstico que ganhou vida como espírito."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6035,6 +6775,12 @@ msgstr "Outra verificação de upgrades já estava em andamento, então esta nã
 #, fuzzy
 msgid "Another user"
 msgstr "Outro usuário"
+
+#. Glossary: what the manga term "Shinobi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Another word for ninja."
+msgstr "Outra palavra para ninja."
 
 #: src/components/MinRatingSlider.tsx
 #, fuzzy
@@ -6652,6 +7398,7 @@ msgstr "AVIF"
 msgid "Avoided"
 msgstr "Evitado"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/pageconversion/ComparePicker.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/SetupWizard.tsx
@@ -6686,6 +7433,14 @@ msgstr "de volta à disputa"
 #, fuzzy
 msgid "Back to {0}"
 msgstr "Voltar para {0}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {previousTitle}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Back to {title} in your library"
+msgstr ""
 
 #: src/pages/CreatorPage.tsx
 #, fuzzy
@@ -6976,6 +7731,18 @@ msgstr "Melhor qualidade primeiro compara o nível de uma fonte antes da qualida
 msgid "Between Light and Strong"
 msgstr "Entre Leve e Forte"
 
+#. Glossary: what the manga term "Onii-chan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Big brother. Also used for a young man the speaker looks up to. The ending sets the tone: -chan fond, -san polite, -sama formal."
+msgstr "Irmão mais velho. Também usado para um rapaz mais jovem que quem fala admira. O sufixo define o tom: -chan carinhoso, -san educado, -sama formal."
+
+#. Glossary: what the manga term "Onee-chan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Big sister. Also used for a young woman the speaker looks up to. The ending sets the tone: -chan fond, -san polite, -sama formal."
+msgstr "Irmã mais velha. Também usado para uma moça mais jovem que quem fala admira. O sufixo define o tom: -chan carinhoso, -san educado, -sama formal."
+
 #: src/pages/discover/taste/TasteSignalsTop.tsx
 #, fuzzy
 msgid "Bigger covers pull harder."
@@ -7051,6 +7818,12 @@ msgstr "Azul-amarelo"
 msgid "Blush"
 msgstr "Rosado"
 
+#. Glossary: what the manga term "Omake" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Bonus pages, such as short gags, sketches or notes from the author, usually at the end of a volume."
+msgstr "Páginas extras, como piadas curtas, esboços ou notas do autor, geralmente no fim de um volume."
+
 #: src/lib/shortcuts.ts
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
@@ -7125,6 +7898,12 @@ msgstr "Os {percent}% inferiores de uma página"
 #, fuzzy
 msgid "Boys Love"
 msgstr "Boys Love"
+
+#. Glossary: what the manga term "BL" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Boys' Love: stories about romance between men, mostly written for women."
+msgstr "Boys' Love: histórias de romance entre homens, escritas principalmente para mulheres."
 
 #: src/components/series/ArchiveSeriesDialog.tsx
 #: src/components/series/RateHint.tsx
@@ -8239,11 +9018,54 @@ msgstr "Verificando um novo snapshot de metadados"
 msgid "Checking the rules…"
 msgstr "Verificando as regras…"
 
+#. Glossary: what the manga term "Genki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Cheerful and full of energy."
+msgstr "Alegre e cheio de energia."
+
+#: src/components/glossary/Glossary.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Chinese"
 msgstr "Chinês"
+
+#. Glossary: what the manga term "Xianxia" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Chinese fantasy about people who train body and spirit to become immortal."
+msgstr "Fantasia chinesa sobre pessoas que treinam corpo e espírito para se tornar imortais."
+
+#. Glossary: what the manga term "Qihuan" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Chinese fantasy in a Western-style setting."
+msgstr "Fantasia chinesa em um cenário no estilo ocidental."
+
+#. Glossary: what the manga term "Xuanhuan" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Chinese fantasy set in invented worlds that mix magic, martial arts and myth."
+msgstr "Fantasia chinesa ambientada em mundos inventados que misturam magia, artes marciais e mitologia."
+
+#. Glossary: what the manga term "Wuxia" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Chinese martial arts adventures about wandering heroes with their own code of honour."
+msgstr "Aventuras chinesas de artes marciais sobre heróis errantes com seu próprio código de honra."
+
+#. Glossary: what the manga term "Danmei" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Chinese stories about romance between men, mostly web novels and their adaptations."
+msgstr "Histórias chinesas sobre romance entre homens, em sua maioria webnovels e suas adaptações."
+
+#. Glossary: what the manga term "Baihe" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Chinese stories about romance between women. The word means lily."
+msgstr "Histórias chinesas sobre romance entre mulheres. A palavra significa lírio."
 
 #: src/components/settings/AutoTagRulesModal.tsx
 #: src/components/settings/RootFolderRulesModal.tsx
@@ -8305,6 +9127,12 @@ msgstr "Escolha “Register / Login”. O nome de usuário é o seu token OPDS, 
 #, fuzzy
 msgid "Claims"
 msgstr "Reivindicações"
+
+#. Glossary: what the manga term "Noh" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Classical Japanese masked drama with slow, formal movement."
+msgstr "Drama clássico japonês com máscaras e movimentos lentos e formais."
 
 #: src/pages/settings/DownloadCards.tsx
 #: src/pages/settings/registry.ts
@@ -8647,6 +9475,12 @@ msgstr "Comédia"
 msgid "Comfortable"
 msgstr "Confortável"
 
+#. Glossary: what the manga term "Rakugo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Comic storytelling by a single performer kneeling on stage."
+msgstr "Narração cômica feita por um único artista ajoelhado no palco."
+
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -8658,6 +9492,18 @@ msgstr "ComicInfo e capas"
 #, fuzzy
 msgid "comicinfo, comicinfo.xml, cover.jpg, folder poster, library files, komga"
 msgstr "comicinfo, comicinfo.xml, cover.jpg, pôster da pasta, arquivos da biblioteca, komga"
+
+#. Glossary: what the manga term "Manhua" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Comics from China, Hong Kong or Taiwan."
+msgstr "Quadrinhos da China, de Hong Kong ou de Taiwan."
+
+#. Glossary: what the manga term "Manhwa" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Comics from Korea."
+msgstr "Quadrinhos da Coreia."
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -9941,6 +10787,14 @@ msgstr "Lançamentos recusados"
 msgid "Deeper"
 msgstr "Mais fundo"
 
+#: src/components/discover/hopLens.ts
+msgid "Deeper cut"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Deeper cuts"
+msgstr ""
+
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
@@ -11211,6 +12065,10 @@ msgstr "Editar layout"
 msgid "Edit metadata"
 msgstr "Editar metadados"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit metadata to add one."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Edit note"
@@ -11283,6 +12141,18 @@ msgstr "Editando layout"
 #, fuzzy
 msgid "Effect"
 msgstr "Efeito"
+
+#. Glossary: what the manga term "Nakadashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Ejaculation inside a partner."
+msgstr "Ejaculação dentro do parceiro."
+
+#. Glossary: what the manga term "Bukkake" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Ejaculation onto a partner, usually by several people."
+msgstr "Ejaculação sobre o parceiro, geralmente por várias pessoas."
 
 #: src/pages/settings/IntegrationCards.tsx
 #, fuzzy
@@ -11458,6 +12328,10 @@ msgstr "Ampliar a imagem"
 #, fuzzy
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+msgid "Enter a title"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -11756,6 +12630,10 @@ msgstr "Todo o resto"
 #, fuzzy
 msgid "Everything is passing"
 msgstr "Tudo aprovado"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Everything on this trail is already on your shortlist."
+msgstr ""
 
 #: src/components/SetupWizard.tsx
 #, fuzzy
@@ -12635,6 +13513,12 @@ msgstr "O FlareSolverr também precisa conseguir acessar este endereço."
 msgid "Flash the chapter name on chapter change"
 msgstr "Mostrar o nome do capítulo por um instante quando mudar de capítulo"
 
+#. Glossary: what the manga term "Pettanko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Flat-chested."
+msgstr "Sem seios."
+
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/RenameSeriesModal.tsx
 #: src/pages/ImportPage.tsx
@@ -12971,6 +13855,12 @@ msgstr "Mais adiante"
 msgid "Gave up after the download time limit"
 msgstr "Desistiu após o limite de tempo de download"
 
+#. Glossary: what the manga term "Bara" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Gay manga about muscular, masculine men, usually made by and for gay men. The word means rose."
+msgstr "Mangá gay sobre homens musculosos e másculos, geralmente feito por homens gays e para eles. A palavra significa rosa."
+
 #: src/components/discover/RecommenderDials.tsx
 #, fuzzy
 msgid "gems"
@@ -13016,6 +13906,12 @@ msgstr "Gêneros e tags"
 msgid "Genres in the library"
 msgstr "Gêneros na biblioteca"
 
+#. Glossary: what the manga term "Iyashikei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Gentle, calming stories with little conflict, meant to soothe the reader."
+msgstr "Histórias suaves e calmas, com pouco conflito, feitas para acalmar quem lê."
+
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -13038,10 +13934,22 @@ msgstr "Passa pelo Cloudflare nas fontes que precisam."
 msgid "Getting the metadata database ready"
 msgstr "Preparando o banco de metadados"
 
+#. Glossary: what the manga term "Mecha" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Giant robots, usually piloted from inside."
+msgstr "Robôs gigantes, geralmente pilotados por dentro."
+
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Girls Love"
 msgstr "Girls Love"
+
+#. Glossary: what the manga term "GL" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Girls' Love: stories about romance between women."
+msgstr "Girls' Love: histórias de romance entre mulheres."
 
 #: src/components/layout/SidebarFooter.tsx
 #, fuzzy
@@ -13083,6 +13991,10 @@ msgstr "Continuar mesmo assim"
 #, fuzzy
 msgid "Go back"
 msgstr "Voltar"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Go to {title}"
+msgstr ""
 
 #: src/pages/DiscoverPage.tsx
 #, fuzzy
@@ -13140,6 +14052,12 @@ msgstr "Alvo da meta"
 #, fuzzy
 msgid "Goals"
 msgstr "Metas"
+
+#. Glossary: what the manga term "Nopan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Going without underwear."
+msgstr "Ficar sem roupa íntima."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -13221,6 +14139,12 @@ msgstr "Pega sozinho um lançamento digital proposto dentro do teto de tamanho q
 msgid "Grants every permission and the Settings pages."
 msgstr "Concede todas as permissões e as páginas de Configurações."
 
+#. Glossary: what the manga term "Guro" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Graphic gore and body horror."
+msgstr "Violência gráfica e horror corporal."
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/reader/ReaderSettings.tsx
 #, fuzzy
@@ -13249,6 +14173,12 @@ msgstr "Página em tons de cinza"
 #, fuzzy
 msgid "Grid view"
 msgstr "Visualização em grade"
+
+#. Glossary: what the manga term "Chikan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Groping a stranger, usually on a crowded train."
+msgstr "Apalpar um desconhecido, geralmente em um trem lotado."
 
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -14164,6 +15094,10 @@ msgid "Import what you have"
 msgstr "Importar o que você já tem"
 
 #: src/pages/ImportPage.tsx
+msgid "Import without a match"
+msgstr ""
+
+#: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/sourceLabels.ts
 #, fuzzy
@@ -14696,11 +15630,42 @@ msgstr "O download falhou vezes demais"
 msgid "Its volumes aren't mapped to your chapters yet"
 msgstr "Seus volumes ainda não foram mapeados para os seus capítulos"
 
+#: src/components/glossary/Glossary.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
 msgid "Japanese"
 msgstr "Japonês"
+
+#. Glossary: what the manga term "Shogi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Japanese chess."
+msgstr "Xadrez japonês."
+
+#. Glossary: what the manga term "Kendo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Japanese fencing with bamboo swords and armour."
+msgstr "Esgrima japonesa com espadas de bambu e armadura."
+
+#. Glossary: what the manga term "Tokusatsu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Japanese live-action shows full of special effects, such as costumed heroes and giant monsters."
+msgstr "Programas japoneses com atores reais e muitos efeitos especiais, como heróis fantasiados e monstros gigantes."
+
+#. Glossary: what the manga term "Yakuza" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Japanese organised crime gangs."
+msgstr "Gangues japonesas do crime organizado."
+
+#. Glossary: what the manga term "Ukiyo-e" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Japanese woodblock prints from the 1600s to the 1800s."
+msgstr "Xilogravuras japonesas dos anos 1600 aos 1800."
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -15005,6 +15970,7 @@ msgstr "Sincronização de progresso do KOReader"
 msgid "koreader, kosync, progress sync, sync server, offline, ereader, kobo, kindle, read progress"
 msgstr "koreader, kosync, sincronização de progresso, servidor de sincronização, offline, ereader, kobo, kindle, progresso de leitura"
 
+#: src/components/glossary/Glossary.tsx
 #: src/components/SourceMappingsSection.tsx
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -15584,12 +16550,22 @@ msgstr "Visualização da biblioteca"
 msgid "licensed, delisted, taken down, missing chapters, no source, torrent search"
 msgstr "licenciado, removido do catálogo, retirado do ar, capítulos ausentes, sem fonte, busca de torrent"
 
+#. Glossary: what the manga term "Qi" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Life energy that fighters build up and control to grow stronger."
+msgstr "Energia vital que os lutadores acumulam e controlam para ficar mais fortes."
+
 #: src/components/AppearancePicker.tsx
 #: src/pages/reader/enhanceMethods.ts
 #: src/theme-context.tsx
 #, fuzzy
 msgid "Light"
 msgstr "Claro"
+
+#: src/components/discover/hopLens.ts
+msgid "Like {from}, less known"
+msgstr ""
 
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/discover/ManageSignalsModal.tsx
@@ -15719,6 +16695,10 @@ msgstr "Vincular a um arquivo que já está no disco"
 msgid "Link to file"
 msgstr "Vincular ao arquivo"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "Link to MangaBaka"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -15754,6 +16734,10 @@ msgstr "Arquivo vinculado"
 #, fuzzy
 msgid "Linked here"
 msgstr "Vinculado aqui"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Linked to {title}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -15796,6 +16780,12 @@ msgstr "Visualização em lista"
 #, fuzzy
 msgid "Listed"
 msgstr "Listado"
+
+#. Glossary: what the manga term "Imouto" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Little sister."
+msgstr "Irmã mais nova."
 
 #: src/components/settings/LogViewerModal.tsx
 #, fuzzy
@@ -16065,6 +17055,18 @@ msgstr "ESQ→DIR"
 #, fuzzy
 msgid "Machine translation"
 msgstr "Tradução automática"
+
+#. Glossary: what the manga term "Dansei-muke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Made for a male audience."
+msgstr "Feito para um público masculino."
+
+#. Glossary: what the manga term "Mahou shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Magical girl: a girl who transforms into a costumed heroine with magic powers."
+msgstr "Garota mágica: uma garota que se transforma em heroína fantasiada com poderes mágicos."
 
 #: src/App.tsx
 #, fuzzy
@@ -16432,6 +17434,36 @@ msgstr "mangá"
 #, fuzzy
 msgid "Manga"
 msgstr "Manga"
+
+#. Glossary: what the manga term "Seinen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Manga aimed at adult men, often with darker or more complex stories than manga for teenagers."
+msgstr "Mangá voltado para homens adultos, muitas vezes com histórias mais sombrias ou complexas do que as de mangás para adolescentes."
+
+#. Glossary: what the manga term "Josei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Manga aimed at adult women, often about work, relationships and everyday adult life."
+msgstr "Mangá voltado para mulheres adultas, muitas vezes sobre trabalho, relacionamentos e a vida adulta do dia a dia."
+
+#. Glossary: what the manga term "Shounen" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Manga aimed at boys and teenage boys, often built around action, rivals and growing stronger."
+msgstr "Mangá voltado para meninos e adolescentes do sexo masculino, muitas vezes com ação, rivais e crescimento pessoal."
+
+#. Glossary: what the manga term "Shoujo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Manga aimed at girls and teenage girls, often centred on relationships and feelings."
+msgstr "Mangá voltado para meninas e adolescentes do sexo feminino, muitas vezes centrado em relacionamentos e sentimentos."
+
+#. Glossary: what the manga term "Kodomo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Manga aimed at young children."
+msgstr "Mangá voltado para crianças pequenas."
 
 #: src/App.tsx
 #, fuzzy
@@ -17062,6 +18094,7 @@ msgstr "Capítulos faltando permitidos por volume"
 msgid "Missing posters"
 msgstr "Pôsteres ausentes"
 
+#: src/components/discover/WhereNext.tsx
 #: src/components/series/FileQualityBadge.tsx
 #, fuzzy
 msgid "Mixed"
@@ -17164,6 +18197,10 @@ msgstr "Mais ações para {chapterLbl}"
 msgid "More actions for {title}"
 msgstr "Mais ações para {title}"
 
+#: src/components/discover/hopLens.ts
+msgid "More by {author}"
+msgstr ""
+
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
 msgid "More download options"
@@ -17188,6 +18225,10 @@ msgstr "Mais de {label}"
 #, fuzzy
 msgid "More from these"
 msgstr "Mais destes"
+
+#: src/components/discover/DiscoverDetailModal.tsx
+msgid "More like {origin}"
+msgstr ""
 
 #: src/pages/discover/taste/TasteThemes.tsx
 #, fuzzy
@@ -20723,6 +21764,12 @@ msgstr "Os outros verão seu nome de login, {loginName}."
 msgid "out of 10"
 msgstr "de 10"
 
+#. Glossary: what the manga term "Hentai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Outside Japan, sexually explicit manga or anime. In Japanese the word means pervert."
+msgstr "Fora do Japão, mangá ou anime sexualmente explícito. No Japão, a palavra significa pervertido."
+
 #: src/lib/shortcuts.ts
 #, fuzzy
 msgid "Outside the reader"
@@ -22501,6 +23548,10 @@ msgstr "fonte legível, dislexia, legível, atkinson hyperlegible, tipografia, f
 msgid "Reader"
 msgstr "Leitor"
 
+#: src/components/discover/hopLens.ts
+msgid "Reader pick"
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -22521,6 +23572,10 @@ msgstr "Miniaturas do leitor"
 #, fuzzy
 msgid "Reader, OPDS, Komga and KOReader"
 msgstr "Leitor, OPDS, Komga e KOReader"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers also finished"
+msgstr ""
 
 #: src/components/settings/CreditGroupsModal.tsx
 #, fuzzy
@@ -22547,6 +23602,18 @@ msgstr "Leitores como você também recomendaram isto"
 #, fuzzy
 msgid "Readers like you finished this"
 msgstr "Leitores como você concluíram isto"
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} also finished this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers of {from} recommend this"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Readers recommend"
+msgstr ""
 
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
@@ -23155,6 +24222,12 @@ msgstr "Relacionado às suas seeds"
 msgid "Relation type"
 msgstr "Tipo de relação"
 
+#. Glossary: what the manga term "Inseki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Relatives by marriage, such as in-laws and step-family."
+msgstr "Parentes por casamento, como sogros e família de padrasto ou madrasta."
+
 #: src/components/settings/DeclinedReleasesModal.tsx
 #, fuzzy
 msgid "Release"
@@ -23343,6 +24416,7 @@ msgstr "Remover {seriesTitle} deste dispositivo"
 msgid "Remove {text}"
 msgstr "Remover {text}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -24594,6 +25668,42 @@ msgstr "Romance"
 msgid "Romance {type}"
 msgstr "Romance {type}"
 
+#. Glossary: what the manga term "Shounen ai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Romance between boys or men without explicit sexual content."
+msgstr "Romance entre rapazes ou homens sem conteúdo sexual explícito."
+
+#. Glossary: what the manga term "Shoujo ai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Romance between girls or women without explicit sexual content."
+msgstr "Romance entre garotas ou mulheres sem conteúdo sexual explícito."
+
+#. Glossary: what the manga term "Yaoi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Romance between men, usually with sexual content."
+msgstr "Romance entre homens, geralmente com conteúdo sexual."
+
+#. Glossary: what the manga term "Rofan" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Romance fantasy: romance in a fantasy world of nobles and palaces, a popular genre in Korean web novels and comics."
+msgstr "Romance fantasia: romance em um mundo de fantasia com nobres e palácios, um gênero popular em webnovels e quadrinhos coreanos."
+
+#. Glossary: what the manga term "Teens Love" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Romance manga for women with explicit sex, usually between a man and a woman. Despite the name, the leads are mostly adults."
+msgstr "Mangá de romance para mulheres com sexo explícito, geralmente entre homem e mulher. Apesar do nome, os protagonistas são em sua maioria adultos."
+
+#. Glossary: what the manga term "Yuri" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Romance or close bonds between women. The word means lily."
+msgstr "Romance ou laços próximos entre mulheres. A palavra significa lírio."
+
 #: src/api/titles.ts
 #, fuzzy
 msgid "Romanized"
@@ -24664,6 +25774,12 @@ msgstr "Linha {zoomRowNumber} de {zoomTotalPages}"
 #, fuzzy
 msgid "RTL"
 msgstr "DIR→ESQ"
+
+#. Glossary: what the manga term "Sumata" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Rubbing between the thighs as a substitute for penetration."
+msgstr "Atrito entre as coxas como substituto da penetração."
 
 #: src/components/pageconversion/PlanTable.tsx
 #, fuzzy
@@ -24839,6 +25955,14 @@ msgstr "Igual ao preto e branco"
 msgid "same author"
 msgstr "mesmo autor"
 
+#: src/components/discover/hopLens.ts
+msgid "Same author"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same author as {from}"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Same bytes as before"
@@ -24848,6 +25972,14 @@ msgstr "Mesmos bytes de antes"
 #, fuzzy
 msgid "Same copy as the file on disk"
 msgstr "Mesma cópia do arquivo no disco"
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel"
+msgstr ""
+
+#: src/components/discover/hopLens.ts
+msgid "Same feel as {from}"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -25946,6 +27078,12 @@ msgstr "Selecionado"
 msgid "Selected chapters"
 msgstr "Capítulos selecionados"
 
+#. Glossary: what the manga term "Doujinshi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Self-published comics, often fan-made stories using characters from an existing series."
+msgstr "Quadrinhos autopublicados, muitas vezes histórias de fãs com personagens de uma série existente."
+
 #: src/pages/settings/LibraryCards.tsx
 #: src/pages/settings/registry.ts
 #, fuzzy
@@ -26209,6 +27347,10 @@ msgstr "Tags da série"
 msgid "Series that override the default for this"
 msgstr "Séries que substituem o padrão para isto"
 
+#: src/pages/ImportPage.tsx
+msgid "Series title for {folderName}"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
 msgid "Series type"
@@ -26284,6 +27426,12 @@ msgstr "A ampliação no servidor está ligada"
 #, fuzzy
 msgid "Server URL"
 msgstr "URL do servidor"
+
+#. Glossary: what the manga term "Nyotaimori" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Serving food on a naked body."
+msgstr "Servir comida sobre um corpo nu."
 
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
@@ -26494,6 +27642,36 @@ msgstr "configuração, assistente, gpu, cpu, medir, benchmark, openvino, veloci
 msgid "Several languages, pick one"
 msgstr "Vários idiomas, escolha um"
 
+#. Glossary: what the manga term "Oyakodon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Sex with a parent and their child. Named after a chicken and egg rice bowl."
+msgstr "Sexo entre um pai ou mãe e seu filho. O nome vem de uma tigela de arroz com frango e ovo."
+
+#. Glossary: what the manga term "Shimaidon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Sex with two sisters."
+msgstr "Sexo com duas irmãs."
+
+#. Glossary: what the manga term "Ecchi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Sexual humour and fan service without explicit sex."
+msgstr "Humor sexual e fan service sem sexo explícito."
+
+#. Glossary: what the manga term "Shotacon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Sexual interest in young-looking boy characters, or works built around it."
+msgstr "Interesse sexual em personagens meninos de aparência jovem, ou obras construídas em torno disso."
+
+#. Glossary: what the manga term "Lolicon" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Sexual interest in young-looking girl characters, or works built around it."
+msgstr "Interesse sexual em personagens meninas de aparência jovem, ou obras construídas em torno disso."
+
 #: src/pages/discover/ManageSignalsModal.tsx
 #, fuzzy
 msgid "Shapes recommendations"
@@ -26531,6 +27709,12 @@ msgstr "Deixa páginas suaves mais nítidas. O Automático faz isso só quando a
 msgid "Sharpens soft pages in the reader with models that run on this server."
 msgstr "Deixa páginas suaves mais nítidas no leitor, com modelos que rodam neste servidor."
 
+#. Glossary: what the manga term "Paipan" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Shaved or naturally hairless genitals."
+msgstr "Genitais raspados ou naturalmente sem pelos."
+
 #. The Shift key as printed on keyboards in this language
 #: src/lib/shortcutLabels.ts
 #, fuzzy
@@ -26546,6 +27730,12 @@ msgstr "Shift-clique para um intervalo. Desmarcar um capítulo o desvincula."
 #, fuzzy
 msgid "Short and finished"
 msgstr "Curtas e concluídas"
+
+#. Glossary: what the manga term "NTR" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Short for netorare: a story where a character's partner is taken by someone else, told from the side of the one who loses them."
+msgstr "Abreviação de netorare: uma história em que o parceiro de um personagem é tirado por outra pessoa, contada do ponto de vista de quem o perde."
 
 #: src/pages/discover/taste/TasteHabits.tsx
 #, fuzzy
@@ -26564,10 +27754,15 @@ msgstr ""
 msgid "Shortlist"
 msgstr "Lista de interesse"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/ui/DiscoverRail.tsx
 #, fuzzy
 msgid "Shortlist {title}"
 msgstr "Lista de interesse: {title}"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Shortlist trail ({count})"
+msgstr ""
 
 #: src/components/discover/ShortlistButton.tsx
 #, fuzzy
@@ -27190,6 +28385,12 @@ msgstr "Requisições mais lentas são registradas como avisos."
 msgid "Slowest pace"
 msgstr ""
 
+#. Glossary: what the manga term "Furigana" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Small characters printed beside Chinese characters to show how to read them."
+msgstr "Letras pequenas impressas ao lado dos caracteres chineses para mostrar como lê-los."
+
 #: src/components/pageconversion/TargetSheet.tsx
 #, fuzzy
 msgid "Smaller"
@@ -27274,10 +28475,36 @@ msgstr "Algumas fontes não puderam ser pesquisadas"
 msgid "Somebody filed a request"
 msgstr "Alguém fez uma solicitação"
 
+#. Glossary: what the manga term "Hoobae" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#. Glossary: what the manga term "Kouhai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Someone junior to you at school or work."
+msgstr "Alguém mais novo que você na escola ou no trabalho."
+
 #: src/api/inbox.ts
 #, fuzzy
 msgid "Someone replied in a thread you wrote or joined."
 msgstr "Alguém respondeu em uma conversa que você escreveu ou da qual participou."
+
+#. Glossary: what the manga term "Senpai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#. Glossary: what the manga term "Sunbae" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Someone senior to you at school or work."
+msgstr "Alguém mais velho que você na escola ou no trabalho."
+
+#. Glossary: what the manga term "Menhera" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Someone who is emotionally unstable and clingy, usually a young woman."
+msgstr "Alguém emocionalmente instável e apegado demais, geralmente uma jovem."
+
+#. Glossary: what the manga term "Hikikomori" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Someone who withdraws from society and stays shut in at home for months or years."
+msgstr "Alguém que se afasta da sociedade e fica trancado em casa por meses ou anos."
 
 #: src/api/queue.ts
 #, fuzzy
@@ -27582,6 +28809,12 @@ msgstr "Torrents travados"
 msgid "stalled, stuck, no peers, no seeds, dead torrent, timeout"
 msgstr "travado, parado, sem peers, sem seeds, torrent morto, tempo esgotado"
 
+#. Glossary: what the manga term "Manzai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Stand-up comedy by a pair: one says silly things, the other corrects them."
+msgstr "Comédia de pé feita por uma dupla: um fala bobagens, o outro corrige."
+
 #: src/pages/settings/AccessibilitySection.tsx
 #, fuzzy
 msgid "Standard"
@@ -27639,6 +28872,7 @@ msgstr "Iniciar agora"
 msgid "Start numbering at"
 msgstr ""
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
 #, fuzzy
 msgid "Start over"
@@ -27827,6 +29061,14 @@ msgstr "Parar"
 msgid "Stop {jobLabel}"
 msgstr "Parar {jobLabel}"
 
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stop} of {total}"
+msgstr ""
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Stop {stopNumber}: {title}"
+msgstr ""
+
 #: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Stop auto-scroll"
@@ -27878,6 +29120,12 @@ msgstr "Armazenamento neste dispositivo"
 msgid "Storage used"
 msgstr "Armazenamento usado"
 
+#. Glossary: what the manga term "Sekai-kei" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Stories where a small personal relationship decides the fate of the whole world."
+msgstr "Histórias em que um pequeno relacionamento pessoal decide o destino do mundo inteiro."
+
 #: src/api/ratings.ts
 #: src/components/CreditPicker.tsx
 #: src/components/discover/DiscoverGlance.tsx
@@ -27892,6 +29140,12 @@ msgstr "História"
 #, fuzzy
 msgid "Story and art"
 msgstr "História e arte"
+
+#. Glossary: what the manga term "Denpa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Strange, unsettling stories about characters who seem out of touch with reality. Literally \"radio waves\"."
+msgstr "Histórias estranhas e perturbadoras sobre personagens que parecem desconectados da realidade. Literalmente \"ondas de rádio\"."
 
 #: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
@@ -27965,6 +29219,16 @@ msgstr "Super"
 msgid "Supernatural"
 msgstr "Sobrenatural"
 
+#. Glossary: what the manga term "Youkai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Supernatural creatures and spirits from Japanese folklore."
+msgstr "Criaturas sobrenaturais e espíritos do folclore japonês."
+
+#: src/components/discover/WhereNext.tsx
+msgid "Surprise hop"
+msgstr ""
+
 #: src/pages/settings/registry.ts
 #, fuzzy
 msgid "Suwayomi"
@@ -27975,6 +29239,12 @@ msgstr "Suwayomi"
 #, fuzzy
 msgid "suwayomi, tachidesk, mihon, tachiyomi, extensions, extension sources, more sources, graphql, 4567"
 msgstr "suwayomi, tachidesk, mihon, tachiyomi, extensões, fontes de extensões, mais fontes, graphql, 4567"
+
+#. Glossary: what the manga term "Gokkun" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Swallowing semen."
+msgstr "Engolir sêmen."
 
 #: src/pages/reader/TapZoneSettings.tsx
 #, fuzzy
@@ -28391,6 +29661,12 @@ msgstr "A chave de API é a última parte da URL do seu feed, depois de /opds/. 
 msgid "The API key is under User Settings, 3rd Party Clients in Kavita."
 msgstr "A chave de API fica em Configurações do usuário, Clientes de terceiros no Kavita."
 
+#. Glossary: what the manga term "Gap moe" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The appeal of a character showing a side that clashes with their usual image, like a tough person who loves kittens."
+msgstr "O apelo de um personagem que mostra um lado que contrasta com sua imagem habitual, como uma pessoa durona que adora gatinhos."
+
 #: src/api/queue.ts
 #, fuzzy
 msgid "The approved repair source is no longer available, request a new replacement"
@@ -28415,6 +29691,24 @@ msgstr "A busca automática pula estes. Permita um de novo para que a próxima b
 #, fuzzy
 msgid "The bar is your shelf. The tick is your reading."
 msgstr "A barra é a sua estante. A marca é a sua leitura."
+
+#. Glossary: what the manga term "Kotodama" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The belief that words have spiritual power to change the world."
+msgstr "A crença de que as palavras têm poder espiritual para mudar o mundo."
+
+#. Glossary: what the manga term "Gakuran" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The black, high-collared school uniform worn by Japanese boys."
+msgstr "O uniforme escolar preto, de gola alta, usado por meninos japoneses."
+
+#. Glossary: what the manga term "Banchou" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The boss of the delinquents at a school."
+msgstr "O líder dos delinquentes de uma escola."
 
 #: src/components/settings/OfflineReadingSection.tsx
 #, fuzzy
@@ -28481,6 +29775,12 @@ msgstr "Os capítulos amostrados de {sourceName} são bem mais curtos que as có
 #, fuzzy
 msgid "The chapters stay in the list with their read history, and Maki won't download them again unless you ask."
 msgstr "Os capítulos continuam na lista com o histórico de leitura, e o Maki não os baixa de novo a menos que você peça."
+
+#. Glossary: what the manga term "Kanji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Chinese characters used in written Japanese."
+msgstr "Os caracteres chineses usados na escrita do japonês."
 
 #: src/pages/settings/UpscalingSection.tsx
 #, fuzzy
@@ -28582,6 +29882,18 @@ msgstr "O download ainda não começou."
 #, fuzzy
 msgid "The download is no longer in the download client"
 msgstr "O download não está mais no cliente de download"
+
+#. Glossary: what the manga term "Edo" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Edo period (1603 to 1868), when Japan was ruled from Edo, now Tokyo, and largely closed to foreigners."
+msgstr "O período Edo (1603 a 1868), quando o Japão era governado a partir de Edo, atual Tóquio, e em grande parte fechado a estrangeiros."
+
+#. Glossary: what the manga term "Dantian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The energy centre below the navel where martial artists store their life energy."
+msgstr "O centro de energia abaixo do umbigo onde artistas marciais armazenam sua energia vital."
 
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
@@ -28699,6 +30011,12 @@ msgstr "A pasta será renomeada"
 msgid "The GPU test failed"
 msgstr "O teste da GPU falhou"
 
+#. Glossary: what the manga term "Heian" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Heian period (794 to 1185), Japan's classical age of imperial court culture in Kyoto."
+msgstr "O período Heian (794 a 1185), a era clássica da cultura da corte imperial em Quioto."
+
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
 msgid "The id of a saved source can't change. Import it as a new source instead."
@@ -28713,6 +30031,24 @@ msgstr "O provedor de identidade recusou a solicitação de login. Verifique a c
 #, fuzzy
 msgid "The identity provider returned no subject"
 msgstr "O provedor de identidade não retornou um subject"
+
+#. Glossary: what the manga term "Ainu" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Indigenous people of northern Japan."
+msgstr "O povo indígena do norte do Japão."
+
+#. Glossary: what the manga term "Joseon" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Joseon dynasty (1392 to 1897), Korea's last kingdom."
+msgstr "A dinastia Joseon (1392 a 1897), o último reino da Coreia."
+
+#. Glossary: what the manga term "Kamakura" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Kamakura period (1185 to 1333), when warrior clans first took power from the imperial court."
+msgstr "O período Kamakura (1185 a 1333), quando clãs guerreiros tomaram o poder da corte imperial pela primeira vez."
 
 #: src/components/settings/RootFolderPathModal.tsx
 #, fuzzy
@@ -28780,6 +30116,12 @@ msgstr "A biblioteca"
 msgid "The library folder is not available, check that its drive or share is mounted"
 msgstr "A pasta da biblioteca não está disponível, verifique se a unidade ou o compartilhamento está montado"
 
+#. Glossary: what the manga term "Yoshiwara" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The licensed pleasure quarter of old Tokyo."
+msgstr "O bairro do prazer licenciado do antigo Tóquio."
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "The linked file has not been inventoried yet, so its pages cannot be shown. Run Scan files, then come back to compare them."
@@ -28790,11 +30132,35 @@ msgstr "O arquivo vinculado ainda não foi inventariado, então suas páginas n�
 msgid "The local MangaBaka database is still downloading. Setup finishes once it is in."
 msgstr "O banco local do MangaBaka ainda está sendo baixado. A configuração termina quando ele estiver pronto."
 
+#. Glossary: what the manga term "Meiji" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Meiji era (1868 to 1912), when Japan opened up and rapidly modernised."
+msgstr "O período Meiji (1868 a 1912), quando o Japão se abriu e se modernizou rapidamente."
+
+#. Glossary: what the manga term "Shogun" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The military ruler of Japan in feudal times. The shogunate is his government."
+msgstr "O governante militar do Japão na época feudal. O shogunato é o governo dele."
+
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "The models are third-party files under their own licences. The non-commercial ones bind anyone who receives them."
 msgstr "Os modelos são arquivos de terceiros sob licenças próprias. Os não comerciais valem para quem os receber."
+
+#. Glossary: what the manga term "Seme" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The more active or leading partner in a male couple."
+msgstr "O parceiro mais ativo ou que lidera em um casal masculino."
+
+#. Glossary: what the manga term "Uke" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The more passive or receiving partner in a male couple."
+msgstr "O parceiro mais passivo ou que recebe em um casal masculino."
 
 #: src/components/SetupWizard.tsx
 #: src/pages/settings/PreferenceCards.tsx
@@ -28969,6 +30335,12 @@ msgstr "A lixeira está vazia"
 msgid "The recycle bin is empty."
 msgstr "A lixeira está vazia."
 
+#. Glossary: what the manga term "Kansai" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The region around Osaka and Kyoto. Its dialect often marks a character as blunt or funny."
+msgstr "A região de Osaka e Quioto. Seu dialeto costuma marcar um personagem como direto ou engraçado."
+
 #: src/api/queue.ts
 #, fuzzy
 msgid "The repair is no longer accepting candidates"
@@ -29102,6 +30474,12 @@ msgstr "O serviço respondeu com HTTP {status}"
 msgid "The service did not answer in time"
 msgstr "O serviço não respondeu a tempo"
 
+#. Glossary: what the manga term "Showa" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Showa era (1926 to 1989), covering Japan's war years and its postwar boom."
+msgstr "A era Showa (1926 a 1989), que abrange os anos de guerra do Japão e seu boom do pós-guerra."
+
 #: src/api/ssoErrors.ts
 #, fuzzy
 msgid "The sign-in did not complete. Please try again."
@@ -29163,10 +30541,22 @@ msgstr "A fonte escolhida não conseguiu fornecer este capítulo"
 msgid "The source's proxy could not be reached or refused the request"
 msgstr "Não foi possível acessar o proxy da fonte, ou ele recusou a solicitação"
 
+#. Glossary: what the manga term "Tsukkomi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The straight man in a comedy pair, who reacts to the funny one with retorts."
+msgstr "O homem sério em uma dupla cômica, que reage às piadas do outro com réplicas."
+
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "The Suwayomi sources below are the ones it listed last time."
 msgstr "As fontes do Suwayomi abaixo são as que ele listou da última vez."
+
+#. Glossary: what the manga term "Taisho" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Taisho era (1912 to 1926), a short period of growing democracy and Western-style city life in Japan."
+msgstr "O período Taisho (1912 a 1926), um curto período de crescimento da democracia e da vida urbana de estilo ocidental no Japão."
 
 #: src/pages/settings/CustomSourceWizard.tsx
 #, fuzzy
@@ -29219,6 +30609,12 @@ msgstr "O torrent não avançou dentro do limite de parada"
 msgid "The torrent never appeared in the download client"
 msgstr "O torrent nunca apareceu no cliente de download"
 
+#. Glossary: what the manga term "Jjang" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The toughest fighter and boss of a school or gang. The word means the best."
+msgstr "O lutador mais forte e chefe de uma escola ou gangue. A palavra significa o melhor."
+
 #: src/api/scrobbleOAuth.ts
 msgid "The tracker did not accept the sign-in. Connect again."
 msgstr ""
@@ -29230,6 +30626,12 @@ msgstr ""
 #: src/api/scrobbleOAuth.ts
 msgid "The tracker sign-in was cancelled or returned no code"
 msgstr ""
+
+#. Glossary: what the manga term "Yamato nadeshiko" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The traditional ideal of a graceful, modest and devoted Japanese woman."
+msgstr "O ideal tradicional de uma mulher japonesa graciosa, modesta e devotada."
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -29260,6 +30662,18 @@ msgstr "A varredura de upgrade foi interrompida."
 #, fuzzy
 msgid "The upscaling settings were saved while measuring. Try again to measure with them."
 msgstr "As configurações de ampliação foram salvas durante a medição. Tente medir de novo com elas."
+
+#. Glossary: what the manga term "Sengoku" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The Warring States period (about 1467 to 1615), a century of civil war between rival lords in Japan."
+msgstr "O período Sengoku (por volta de 1467 a 1615), um século de guerra civil entre senhores rivais no Japão."
+
+#. Glossary: what the manga term "Murim" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "The world of martial artists, sects and clans in Korean stories."
+msgstr "O mundo de artistas marciais, seitas e clãs nas histórias coreanas."
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -29336,6 +30750,12 @@ msgstr "Eles precisarão vincular o login único de novo, ou usar uma senha, par
 #, fuzzy
 msgid "They will no longer be able to sign in. This can't be undone."
 msgstr "Essa pessoa não poderá mais entrar. Esta ação não pode ser desfeita."
+
+#. Glossary: what the manga term "Soba" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Thin buckwheat noodles."
+msgstr "Macarrão fino de trigo sarraceno."
 
 #: src/pages/settings/UpscalingSection.tsx
 #: src/pages/settings/UpscalingSectionSetup.tsx
@@ -29670,6 +31090,10 @@ msgstr "Isto leva um ou dois minutos e só acontece uma vez por snapshot."
 #, fuzzy
 msgid "this title only"
 msgstr "somente este título"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "This trail"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -30174,10 +31598,38 @@ msgstr "Rastreadores que aceitam só números inteiros recebem a nota arredondad
 msgid "Trackers you have connected are updated too."
 msgstr "Os trackers que você conectou também são atualizados."
 
+#. Glossary: what the manga term "Hanfu" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Traditional Han Chinese clothing with flowing robes and wide sleeves."
+msgstr "Vestimenta tradicional da etnia han chinesa, com mantos fluidos e mangas largas."
+
+#. Glossary: what the manga term "Wagashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Traditional Japanese sweets."
+msgstr "Doces tradicionais japoneses."
+
+#. Glossary: what the manga term "Kabuki" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Traditional Japanese theatre with stylised acting, bold makeup and lavish costumes."
+msgstr "Teatro tradicional japonês com atuação estilizada, maquiagem marcante e figurinos luxuosos."
+
 #: src/components/CatalogueFilters.tsx
 #, fuzzy
 msgid "Tragedy"
 msgstr "Tragédia"
+
+#: src/components/discover/RabbitHoleTrail.tsx
+msgid "Trail"
+msgstr ""
+
+#. Glossary: what the manga term "Xiuxian" (Chinese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Training body and spirit to become an immortal."
+msgstr "Treinar corpo e espírito para se tornar imortal."
 
 #: src/pages/settings/PreferenceCards.tsx
 #, fuzzy
@@ -30498,6 +31950,7 @@ msgstr "sublinhar links, links, sublinhado"
 msgid "Underscore (_)"
 msgstr "Sublinhado (_)"
 
+#: src/components/discover/RabbitHoleTrail.tsx
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/components/discover/shortlistActions.tsx
 #: src/components/DiscoverPresets.tsx
@@ -31924,6 +33377,30 @@ msgstr "Bem-vindo ao Maki"
 msgid "Western (OEL)"
 msgstr "Ocidental (OEL)"
 
+#. Glossary: what the manga term "Omorashi" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Wetting oneself, as a fetish."
+msgstr "Urinar nas próprias roupas, como fetiche."
+
+#. Glossary: what the manga term "Hyung" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "What a man calls an older man he is close to, including his older brother."
+msgstr "Como um homem chama um homem mais velho com quem tem proximidade, incluindo o irmão mais velho."
+
+#. Glossary: what the manga term "Noona" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "What a man calls an older woman he is close to, including his older sister."
+msgstr "Como um homem chama uma mulher mais velha com quem tem proximidade, incluindo a irmã mais velha."
+
+#. Glossary: what the manga term "Oppa" (Korean) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "What a woman calls an older man she is close to, including her older brother or boyfriend."
+msgstr "Como uma mulher chama um homem mais velho com quem tem proximidade, incluindo o irmão mais velho ou namorado."
+
 #: src/pages/MetadataGatePage.tsx
 #, fuzzy
 msgid "What is waiting for it"
@@ -32042,6 +33519,12 @@ msgstr "Onde você lê?"
 msgid "Where it appears"
 msgstr "Onde aparece"
 
+#: src/components/discover/DiscoverDetailModal.tsx
+#: src/components/discover/WhereNext.tsx
+#: src/pages/discover/ShortlistTab.tsx
+msgid "Where next"
+msgstr ""
+
 #: src/pages/settings/UpscalingSectionSetup.tsx
 #, fuzzy
 msgid "Where should pages be upscaled?"
@@ -32051,6 +33534,10 @@ msgstr "Onde as páginas devem ser ampliadas?"
 #, fuzzy
 msgid "Where the files on disk came from, which can outlive the link"
 msgstr "De onde vieram os arquivos do disco, o que pode sobreviver ao vínculo"
+
+#: src/components/discover/WhereNext.tsx
+msgid "Where the picks come from"
+msgstr ""
 
 #: src/components/series/EditMetadataModal.tsx
 #, fuzzy
@@ -32264,6 +33751,18 @@ msgstr "Este anime não será sugerido novamente como ponto de retomada."
 msgid "Working"
 msgstr "Trabalhando"
 
+#. Glossary: what the manga term "Ero guro" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Works that mix the erotic with the grotesque."
+msgstr "Obras que misturam o erótico com o grotesco."
+
+#. Glossary: what the manga term "Ryona" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Works where characters, usually women, are hurt or beaten, for readers who find that appealing."
+msgstr "Obras em que personagens, geralmente mulheres, são feridos ou espancados, voltadas a leitores que acham isso atraente."
+
 #: src/api/ratings.ts
 #, fuzzy
 msgid "World"
@@ -32273,6 +33772,12 @@ msgstr "Mundo"
 #, fuzzy
 msgid "Worth a look ({lookCount})"
 msgstr "Vale uma olhada ({lookCount})"
+
+#. Glossary: what the manga term "Tatami" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
+#: src/lib/glossary/terms.ts
+#, fuzzy
+msgid "Woven straw floor mats in traditional Japanese rooms."
+msgstr "Esteiras de palha trançada que cobrem o chão de cômodos tradicionais japoneses."
 
 #: src/components/notes/NoteComposer.tsx
 #, fuzzy

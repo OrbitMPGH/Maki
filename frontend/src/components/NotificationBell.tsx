@@ -49,7 +49,6 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   useInbox,
-  useInboxPrefs,
   useInboxUnread,
   useMarkAllInboxRead,
   useMarkInboxRead,
@@ -77,7 +76,6 @@ export function NotificationBell({ position = 'bottom-end' }: { position?: 'bott
   const onPage = useLocation().pathname.startsWith('/notifications')
 
   const { data: unread } = useInboxUnread()
-  useInboxPrefs()
   const { data, isPending } = useInbox(undefined, opened)
   const markRead = useMarkInboxRead()
   const markAll = useMarkAllInboxRead()
