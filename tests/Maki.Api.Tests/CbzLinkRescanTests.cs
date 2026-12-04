@@ -118,11 +118,12 @@ public class CbzLinkRescanTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    public async Task A_known_archive_is_sniffed_again_unless_it_measured_as_a_zip_at_its_size(
-        bool measured, bool sameSize, bool repacked)
+    [InlineData(false, true, false, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, true, false, false)]
+    public async Task A_known_archive_is_sniffed_again_unless_it_measured_as_a_zip_at_its_size_since_its_last_write(
+        bool measured, bool sameSize, bool writtenSince, bool repacked)
     {
         var seriesId = SeedSeries((1, "en"));
         WriteTar("Berserk Ch.001.cbz");
@@ -130,7 +131,8 @@ public class CbzLinkRescanTests : IDisposable
         {
             if (measured)
             {
-                f.MeasuredAtUtc = DateTime.UtcNow;
+                var written = File.GetLastWriteTimeUtc(At("Berserk Ch.001.cbz"));
+                f.MeasuredAtUtc = writtenSince ? written.AddMinutes(-5) : written.AddSeconds(1);
                 f.PageCount = 2;
                 f.ImageFormat = "png";
             }

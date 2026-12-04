@@ -147,26 +147,19 @@ public static class ChapterFileMeasurer
             }
         }
 
-        /// <summary>A page whose full header was already read, as <see cref="Add"/> would have recorded it.</summary>
-        public void AddKnown(string name, ImageHeader header)
-        {
-            _widths.Add(header.Width);
-            _heights.Add(header.Height);
-            _formats.Add(FormatName(header.Format) ?? FormatFromExtension(name));
-        }
-
         public ChapterFileMeasurement Result(int pageCount) =>
             new(pageCount, Median(_widths), Median(_heights), ResolveFormat(_formats));
     }
 
-    /// <summary>A page still on local disk, under the name it gets in the archive, and its header when one was read.</summary>
-    public readonly record struct PageFile(string Name, string Path, ImageHeader? Header);
+    /// <summary>A page still on local disk, under the name it gets in the archive.</summary>
+    public readonly record struct PageFile(string Name, string Path);
 
     /// <summary>
     /// <see cref="MeasureArchive"/> over pages that are about to be packaged, read from where they lie
     /// rather than from the archive. <paramref name="pages"/> are the archive's image entries in its page
-    /// order. A page with a header already read is not opened again; any other sampled page has its first
-    /// <see cref="HeaderBytes"/> read, as from the archive. IO errors propagate.
+    /// order. Each sampled page has its first <see cref="HeaderBytes"/> read, exactly as from the archive, so
+    /// both answer the same (a page whose frame header lies past that budget has no size in either). IO
+    /// errors propagate.
     /// </summary>
     public static ChapterFileMeasurement MeasurePageFiles(IReadOnlyList<PageFile> pages, int sampleSize, CancellationToken ct)
     {
@@ -178,12 +171,6 @@ public static class ChapterFileMeasurer
             {
                 ct.ThrowIfCancellationRequested();
                 var page = pages[index];
-                if (page.Header is { } header)
-                {
-                    tally.AddKnown(page.Name, header);
-                    continue;
-                }
-
                 buffer ??= ArrayPool<byte>.Shared.Rent(HeaderBytes);
                 int length;
                 using (var stream = new FileStream(page.Path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1))

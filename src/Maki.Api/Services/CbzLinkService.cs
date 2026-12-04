@@ -702,19 +702,22 @@ public class CbzLinkService(
     }
 
     /// <summary>
-    /// Whether a known file was measured with pages at the size it has on disk now: the measurement opened it as
-    /// a zip, so it is not a mislabelled 7z, RAR or tar, and the repack check need not open it again.
+    /// Whether a known file was measured with pages at the size it has now, and not written since: the
+    /// measurement opened it as a zip (<see cref="Maki.Core.Quality.ChapterFileMeasurer.MeasureArchive"/> reads
+    /// anything <c>ZipFile</c> refuses as zero pages), so it is not a mislabelled 7z, RAR or tar, and the repack
+    /// check need not open it again. A file written after its measurement is sniffed, whatever its size.
     /// </summary>
     private static bool ProvenZip(ChapterFile known, string absolutePath)
     {
-        if (known is not { MeasuredAtUtc: not null, PageCount: > 0 })
+        if (known is not { MeasuredAtUtc: { } measuredAt, PageCount: > 0 })
         {
             return false;
         }
 
         try
         {
-            return new FileInfo(absolutePath).Length == known.Size;
+            var info = new FileInfo(absolutePath);
+            return info.Length == known.Size && info.LastWriteTimeUtc <= DateTime.SpecifyKind(measuredAt, DateTimeKind.Utc);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -732,22 +735,35 @@ public class CbzLinkService(
     /// <see cref="VolumeChapterScanner.ScanCbz"/>, read once per file while a link pass remembers them
     /// (<see cref="RememberMarkers"/>): a rescan asks for one volume's markers up to five times, each a fresh
     /// open of the archive's directory, often over a share. Page names do not change inside a pass; the
-    /// ComicInfo rewrite keeps them.
+    /// ComicInfo rewrite keeps them. Only a read that succeeded is remembered, so a file the share failed to
+    /// serve once is asked again, as it was before the memo.
     /// </summary>
     private IReadOnlyList<decimal> Markers(string cbzPath)
     {
-        if (_markers is null)
+        if (_markers is null || ComicFile.IsPdf(cbzPath))
         {
             return VolumeChapterScanner.ScanCbz(cbzPath);
         }
 
         var key = Path.GetFullPath(cbzPath);
-        if (!_markers.TryGetValue(key, out var markers))
+        if (_markers.TryGetValue(key, out var remembered))
         {
-            markers = VolumeChapterScanner.ScanCbz(cbzPath);
-            _markers[key] = markers;
+            return remembered;
         }
 
+        IReadOnlyList<decimal> markers;
+        try
+        {
+            using var archive = System.IO.Compression.ZipFile.OpenRead(cbzPath);
+            markers = VolumeChapterScanner.ChaptersInNames(CbzReader.PageNames(archive));
+        }
+        catch
+        {
+            // What ScanCbz answers for an archive it cannot read, left out of the memo.
+            return [];
+        }
+
+        _markers[key] = markers;
         return markers;
     }
 

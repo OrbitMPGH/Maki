@@ -1,3 +1,4 @@
+using System.Data;
 using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Metadata;
@@ -105,9 +106,12 @@ public class MetadataRefreshJob(
     }
 
     /// <summary>
-    /// Refreshes <paramref name="seriesIds"/> in one scope and one save. Every lookup runs before the series are
-    /// loaded for writing, so a hand edit and its lock saved while the provider was asked are what gets applied
-    /// against, as <see cref="RefreshSeriesAsync"/> reloads for. Throws when the save fails, leaving nothing saved.
+    /// Refreshes <paramref name="seriesIds"/> in one scope and one save. Every lookup runs first; the rows are
+    /// then read, applied and saved inside one write transaction (<c>BEGIN IMMEDIATE</c>), so a hand edit and
+    /// its lock saved while the provider was asked are what gets applied against, and one saved while the
+    /// chunk applies waits for its commit and lands on top. Throws when the lookups or the save fail, leaving
+    /// nothing saved. The status announcements go out after the commit and a failure there is only logged,
+    /// since the rows are saved and a second pass would see no change to announce.
     /// </summary>
     internal async Task<int> RefreshChunkAsync(IReadOnlyList<int> seriesIds, CancellationToken ct)
     {
@@ -134,14 +138,29 @@ public class MetadataRefreshJob(
         }
 
         var ids = found.Keys.ToList();
-        var series = await db.Series.Where(s => ids.Contains(s.Id)).ToListAsync(ct);
-        foreach (var row in series)
+        List<Series> series;
+        await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
         {
-            await metadataRefresh.ApplyAsync(row, found[row.Id], includeCover: false, SeriesMetadataField.None, ct);
+            series = await db.Series.Where(s => ids.Contains(s.Id)).ToListAsync(ct);
+            foreach (var row in series)
+            {
+                await metadataRefresh.ApplyAsync(row, found[row.Id], includeCover: false, SeriesMetadataField.None, ct);
+            }
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
 
-        await db.SaveChangesAsync(ct);
-        await metadataRefresh.PublishChangesAsync(ct);
+        try
+        {
+            // Committed already: a shutdown must not drop the announcements of rows the next pass sees as fresh.
+            await metadataRefresh.PublishChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not announce the status changes of {Count} refreshed series", series.Count);
+        }
+
         return series.Count;
     }
 

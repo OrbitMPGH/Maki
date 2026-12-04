@@ -164,6 +164,63 @@ public class MetadataRefreshRaceTests : IDisposable
             s => Assert.Equal("Provider synopsis", s.Overview));
     }
 
+    [Fact]
+    public async Task A_hand_edit_cannot_land_between_the_chunk_reading_its_rows_and_saving_them()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"maki-metadata-{Guid.NewGuid():N}.db");
+        using var fileDb = new TestDb(file);
+        var id = fileDb.SeedSeries("Old Title", configure: s => s.MangaBakaId = 42);
+        int? editError = null;
+        var edit = $"UPDATE \"Series\" SET \"Title\" = 'My Title', \"LockedFields\" = {(int)SeriesMetadataField.Title} WHERE \"Id\" = {id}";
+        var interceptor = new BeforeSave(() =>
+        {
+            using var other = fileDb.OpenOtherConnection();
+            using var command = other.CreateCommand();
+            command.CommandText = edit;
+            command.CommandTimeout = 1;
+            try
+            {
+                command.ExecuteNonQuery();
+            }
+            catch (Microsoft.Data.Sqlite.SqliteException ex)
+            {
+                editError = ex.SqliteErrorCode;
+            }
+        });
+        var services = new ServiceCollection();
+        services.AddScoped(_ => new MakiDbContext(
+            new DbContextOptionsBuilder<MakiDbContext>(fileDb.Options).AddInterceptors(interceptor).Options));
+        services.AddScoped(_ => new SeriesMetadataRefreshService([new EditingProvider(ProviderValues(), null)], null!));
+        var scopes = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+
+        Assert.Equal(1, await new MetadataRefreshJob(scopes, NullLogger<MetadataRefreshJob>.Instance)
+            .RefreshChunkAsync([id], CancellationToken.None));
+
+        // SQLITE_BUSY: the chunk read its rows under the write lock, so the edit waits for the commit.
+        Assert.Equal(5, editError);
+        using (var other = fileDb.OpenOtherConnection())
+        using (var command = other.CreateCommand())
+        {
+            command.CommandText = edit;
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        await using var read = fileDb.NewContext();
+        var stored = await read.Series.AsNoTracking().SingleAsync(s => s.Id == id);
+        Assert.Equal(("My Title", SeriesMetadataField.Title, "Provider synopsis"), (stored.Title, stored.LockedFields, stored.Overview));
+    }
+
+    private sealed class BeforeSave(Action action) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            action();
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
+
     private sealed class FailFirstMultiSeriesSave : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
     {
         public bool Failed { get; private set; }

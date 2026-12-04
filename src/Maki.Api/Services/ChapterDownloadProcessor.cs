@@ -316,8 +316,8 @@ public class ChapterDownloadProcessor(
             // pages here, which shipped corrupt CBZs whenever the count happened to land under it.
             var validated = await ImageValidator.ValidateImagesAsync(pageFiles, ct);
             var widePages = new List<bool>(pageFiles.Count);
-            // The archive's pages as it will list them, with the headers validation read, so the file is
-            // measured from here rather than read back once it is in the library.
+            // The archive's pages as it will list them, so the file is measured from here rather than read
+            // back once it is in the library.
             var archivePages = new List<ChapterFileMeasurer.PageFile>(pageFiles.Count);
             for (var i = 0; i < pageFiles.Count; i++)
             {
@@ -336,14 +336,14 @@ public class ChapterDownloadProcessor(
                 var entryName = CbzPackager.EntryName(i, pageFiles.Count, file);
                 if (CbzReader.IsImage(entryName))
                 {
-                    archivePages.Add(new ChapterFileMeasurer.PageFile(entryName, file, header));
+                    archivePages.Add(new ChapterFileMeasurer.PageFile(entryName, file));
                 }
             }
 
             await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, parts.Count > 0, pageFiles, ct);
 
             // 4–5. ComicInfo + CBZ into a temp dir on the same volume as the library.
-            await SetStatusAsync(item, QueueStatus.Packaging, ct, persist: false);
+            await SetStatusAsync(item, QueueStatus.Packaging, ct);
             if (!await RootFolderAvailableAsync(rootFolder, ct))
             {
                 await RootFolderUnavailableAsync(item, rootFolder, ct);
@@ -399,7 +399,7 @@ public class ChapterDownloadProcessor(
             }
 
             // 6. Atomic move into the library.
-            await SetStatusAsync(item, QueueStatus.Importing, ct, persist: false);
+            await SetStatusAsync(item, QueueStatus.Importing, ct);
             if (item.UpgradeInfoJson is not null)
             {
                 // Takes the series lock itself, after the archive is measured.
@@ -413,7 +413,11 @@ public class ChapterDownloadProcessor(
             // same bytes, and reading it back from the library share under the lock held up every other
             // writer of the series for the length of a page decode and an FFT.
             var packagedSize = new FileInfo(tmpCbz).Length;
-            var measured = await MeasurePagesAsync(item, archivePages, ct);
+            PageMeasurement measured;
+            using (await MeasureGates.AcquireAsync(series.Id, ct))
+            {
+                measured = await MeasurePagesAsync(item, archivePages, ct);
+            }
 
             // Released right after the save below; the using covers every other way out.
             using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
@@ -903,7 +907,7 @@ public class ChapterDownloadProcessor(
 
         // Measuring every page is the slow part and touches nothing the lock protects, so it happens before
         // the lock is taken. The target is judged again under it. The pages the archive was packaged from are
-        // still in the working dir, with their headers read by validation, so the archive is not read back.
+        // still in the working dir, so the archive is not read back.
         var measurement = ChapterFileMeasurer.MeasurePageFiles(archivePages, 0, ct);
         var upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(
             [.. archivePages.Select(p => p.Path)], measurement.MedianWidth, ct);
@@ -1541,6 +1545,13 @@ public class ChapterDownloadProcessor(
         return pattern.ToString();
     }
 
+    /// <summary>
+    /// One page measurement per series at a time. Under the series lock, where the check used to run, a batch
+    /// of one series measured its chapters one after another; each check holds a native page buffer, so
+    /// letting every worker run one at once would raise a one-series batch's peak.
+    /// </summary>
+    private static readonly KeyedAsyncLock<int> MeasureGates = new();
+
     /// <summary>What a placement stamps on its file, worked out from the pages before the series lock.</summary>
     private readonly record struct PageMeasurement(ChapterFileMeasurement? Measurement, UpscaleVerdict? Upscale);
 
@@ -1860,10 +1871,9 @@ public class ChapterDownloadProcessor(
     }
 
     /// <param name="persist">
-    /// False for a stage that only the live queue shows (validating, packaging, importing): every server-side
-    /// check treats the in-flight statuses alike, so the row keeps the last stored one and the next save that
-    /// matters (an outcome, a failover) writes over it. A write per stage took the database's write lock three
-    /// more times per chapter.
+    /// False for a stage too short for anyone polling the queue to see (validating, a few milliseconds of
+    /// header reads): every server-side check treats the in-flight statuses alike, so the row keeps the last
+    /// stored one and the next save (packaging, an outcome) writes over it.
     /// </param>
     private async Task SetStatusAsync(DownloadQueueItem item, QueueStatus status, CancellationToken ct, bool persist = true)
     {

@@ -78,7 +78,7 @@ public class ChapterDownloadProcessorMeasureTests : IDisposable
     }
 
     [Fact]
-    public async Task The_stages_after_the_page_download_are_not_written_to_the_row()
+    public async Task A_row_waiting_on_the_series_lock_reads_as_importing_with_every_page_done()
     {
         ServePages([.. Enumerable.Range(0, 3).Select(_ => TestQuality.Png(100, 150))], "png");
         var (chapterId, _) = _world.Chapter(1, withFile: false);
@@ -92,11 +92,12 @@ public class ChapterDownloadProcessorMeasureTests : IDisposable
                 "the download never asked for the series lock to import");
             Assert.False(run.IsCompleted);
 
-            // Validating, packaging and importing only go to the live queue; the row still reads as in flight.
+            // Only the validating stage stays off the row; a client polling the queue sees the rest.
             using var db = _world.Db.NewContext();
             var row = db.DownloadQueue.AsNoTracking().Single(q => q.Id == itemId);
-            Assert.Equal(QueueStatus.Downloading, row.Status);
+            Assert.Equal(QueueStatus.Importing, row.Status);
             Assert.Equal(3, row.PagesTotal);
+            Assert.Equal(3, row.PagesDone);
         }
 
         Assert.Equal(DownloadOutcome.Settled, await run);
