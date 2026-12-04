@@ -469,6 +469,82 @@ public class VectorIndexSnapshotTests : IDisposable
         Assert.Null(loaded);
     }
 
+    [Fact]
+    public async Task Tag_vocabulary_and_subtrees_round_trip_in_snapshot_and_invalidate_on_vocab_update()
+    {
+        Seed();
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"),
+            [2] = new("Time Travel", 20, false, "Themes", "Themes > Time Loop > Time Travel"),
+        });
+
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+
+        var reloadLogger = new RecordingLogger();
+        var reloaded = (await Cache(reloadLogger).GetAsync())!;
+        Assert.Contains(reloadLogger.Messages, m => m.Contains("from its snapshot"));
+        Assert.True(reloaded.TryGetTagIds("Time Loop", out var ids));
+        Assert.Equal([1], ids);
+        Assert.Equal(built.TagVocabulary.Count, reloaded.TagVocabulary.Count);
+
+        // Re-upserting the exact same vocab leaves content_version unchanged and reuses the snapshot.
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"),
+            [2] = new("Time Travel", 20, false, "Themes", "Themes > Time Loop > Time Travel"),
+        });
+        var noopLogger = new RecordingLogger();
+        _ = (await Cache(noopLogger).GetAsync())!;
+        Assert.Contains(noopLogger.Messages, m => m.Contains("from its snapshot"));
+
+        // Updating tag_vocab bumps content_version so a later load rebuilds instead of serving stale vocab.
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [3] = new("Cooking", 5, false, "Activities", "Activities > Cooking"),
+        });
+        var rebuildLogger = new RecordingLogger();
+        var rebuilt = (await Cache(rebuildLogger).GetAsync())!;
+        Assert.Contains(rebuildLogger.Messages, m => m.StartsWith("Built the search vector index"));
+        Assert.True(rebuilt.TryGetTagIds("Cooking", out var cookingIds));
+        Assert.Equal([3], cookingIds);
+    }
+
+    [Fact]
+    public async Task Malformed_tag_vocabulary_counts_in_snapshot_are_rejected_without_allocating()
+    {
+        Seed();
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"),
+        });
+
+        var first = Cache();
+        _ = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+
+        var original = File.ReadAllBytes(first.SnapshotPath);
+        // Locate the tag_vocab entry count right before "Time Loop" and overwrite it with an
+        // impossible count (100_000_000) while keeping the trailer intact.
+        var nameBytes = System.Text.Encoding.UTF8.GetBytes("Time Loop");
+        var namePos = original.AsSpan().IndexOf(nameBytes);
+        Assert.True(namePos > 5);
+        // Preceding bytes: [int32 mapCount][byte nameLen]["Time Loop"]
+        var countPos = namePos - 1 - sizeof(int);
+        BitConverter.GetBytes(100_000_000).CopyTo(original, countPos);
+
+        // Re-sign is unnecessary: TryRead checks length bounds before allocating and fails cleanly.
+        var corruptPath = Path.Combine(_dir, "corrupt-vocab.vecindex");
+        File.WriteAllBytes(corruptPath, original);
+        using var ms = new MemoryStream(original);
+        using var reader = new BinaryReader(ms);
+        _ = reader.ReadUInt64();
+        var key = reader.ReadString();
+        Assert.Null(VectorIndexSnapshot.TryRead(corruptPath, key));
+    }
+
     private sealed class RecordingLogger : ILogger<VectorIndexCache>
     {
         public ConcurrentQueue<string> Messages { get; } = new();

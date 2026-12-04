@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -247,7 +248,7 @@ public class SemanticRecommender(
         bool CoRecommended, bool CoRead, bool TasteMatch, bool Avoided = false);
 
     /// <summary>Global max popularity rank, used to turn a rank into a percentile. Cached per process.</summary>
-    private async Task<long> GetMaxPopularityAsync(SqliteConnection conn, CancellationToken ct)
+    private async Task<long> GetMaxPopularityAsync(SqliteConnection conn, string browseTable, CancellationToken ct)
     {
         if (_maxPopularity > 0)
         {
@@ -255,14 +256,14 @@ public class SemanticRecommender(
         }
 
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT MAX(popularity_global_current) FROM dump.{MangaBakaDumpService.BrowseSource(conn, "dump")}";
+        cmd.CommandText = $"SELECT MAX(popularity_global_current) FROM dump.{browseTable}";
         cmd.CommandTimeout = 600;
         _maxPopularity = await cmd.ExecuteScalarAsync(ct) is long l && l > 0 ? l : 300000;
         return _maxPopularity;
     }
 
     /// <summary>Count of active dump series — the corpus size N for tag IDF. Cached per process.</summary>
-    private async Task<long> GetActiveCountAsync(SqliteConnection conn, CancellationToken ct)
+    private async Task<long> GetActiveCountAsync(SqliteConnection conn, string browseTable, CancellationToken ct)
     {
         if (_activeCount > 0)
         {
@@ -270,7 +271,7 @@ public class SemanticRecommender(
         }
 
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT COUNT(*) FROM dump.{MangaBakaDumpService.BrowseSource(conn, "dump")} WHERE state = 'active'";
+        cmd.CommandText = $"SELECT COUNT(*) FROM dump.{browseTable} WHERE state = 'active'";
         cmd.CommandTimeout = 600;
         _activeCount = await cmd.ExecuteScalarAsync(ct) is long l && l > 0 ? l : 300000;
         return _activeCount;
@@ -390,11 +391,11 @@ public class SemanticRecommender(
         CancellationToken ct = default)
     {
         var targetDepth = Math.Max(depth, limit);
-        // One index for the whole build: a refresh between the scans would otherwise leave the merge
-        // unable to place lane picks the lanes found.
+        using var shared = new RankSharedContext();
+        // One index and one SQLite connection/setup for the whole build and any side-taste lanes.
         var (whole, index) = await RankAsync(
             seedIds, excludeIds, limit, targetDepth, filters, obscurity, seedWeights, avoidWeights, diversity, weights,
-            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, ct);
+            coGraph, coRead, taste, ease, features, graphWeight, demote, common, stampFranchises, feel, null, shared, ct);
         if (!lanes || _tuning.Lanes <= 0 || seedIds.Count < 2 || whole.Picks.Count <= _tuning.LanesFrom
             || index is null || index.Count == 0)
         {
@@ -429,7 +430,7 @@ public class SemanticRecommender(
         {
             var (lane, _) = await RankAsync(
                 shortfall.Side.Ids, laneExclude, _tuning.LanesPage, _tuning.LanesPage, filters, obscurity, seedWeights, avoidWeights,
-                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, ct);
+                diversity, weights, coGraph, coRead, taste, ease, null, graphWeight, demote, common, stampFranchises, feel, index, shared, ct);
             foreach (var (id, seed) in lane.Seeds)
             {
                 mergedSeeds.TryAdd(id, seed);
@@ -468,6 +469,36 @@ public class SemanticRecommender(
         return new RankedRecommendationPool(assembled, mergedSeeds);
     }
 
+    private sealed class RankSharedContext : IDisposable
+    {
+        public SqliteConnection? Conn { get; set; }
+        public string? BrowseTable { get; set; }
+        public Dictionary<int, TagInfo>? Vocab { get; set; }
+        public long ActiveCount { get; set; }
+        public TagMath.TagScoreLookup? TagLookup { get; set; }
+        public TagMath.TagTree? TagTree { get; set; }
+        public Dictionary<long, SeedDumpRow>? SeedDumpRows { get; set; }
+        public HashSet<long>? LoadedSeedDumpIds { get; set; }
+        public Dictionary<long, byte[]>? SeedTagBlobs { get; set; }
+        public HashSet<long>? LoadedSeedTagIds { get; set; }
+        public Dictionary<long, float[]>? TextSeedVectors { get; set; }
+        public HashSet<long>? LoadedTextSeedVectorIds { get; set; }
+        public Dictionary<string, List<(long Id, string NormalizedTitle)>>? DuplicatesByTitle { get; set; }
+        public HashSet<string>? LoadedDuplicateTitles { get; set; }
+        public Dictionary<long, byte[]>? AvoidTagBlobs { get; set; }
+        public (bool UseFeel, List<SeedQuery> Queries, double[] Strengths, bool[] TextOnly)? AvoidQueryCache { get; set; }
+
+        public void Dispose()
+        {
+            Conn?.Dispose();
+            Conn = null;
+        }
+    }
+
+    private sealed record SeedDumpRow(IReadOnlyList<string> Genres, IReadOnlyList<string> Authors, string? Title);
+
+    private static readonly Dictionary<long, float[]> EmptyFloatVectors = [];
+
     /// <param name="pinned">The index to rank on, so a lanes build reads one; null fetches it.</param>
     /// <returns>The compact pool and the index it was ranked on, null when none was built.</returns>
     private async Task<(RankedRecommendationPool Pool, VectorIndex? Index)> RankAsync(
@@ -478,14 +509,18 @@ public class SemanticRecommender(
         EmbeddingMath.Weights? weights, bool coGraph, bool coRead,
         bool taste, bool ease, ICollection<EmbeddingMath.CandidateFeatures>? features, double? graphWeight,
         IReadOnlyDictionary<long, double>? demote, bool common, bool stampFranchises, bool? feel, VectorIndex? pinned,
+        RankSharedContext shared,
         CancellationToken ct)
     {
         filters ??= RecommendationFilters.None;
         var w = weights ?? Weights;
         obscurity = Math.Clamp(obscurity, -1, 1);
         diversity = Math.Clamp(diversity, 0, 1);
-        store.EnsureSchema(); // older DBs predate the tag tables the index build joins
-        DropStatsIfDumpChanged();
+        if (pinned is null)
+        {
+            store.EnsureSchema(); // older DBs predate the tag tables the index build joins
+            DropStatsIfDumpChanged();
+        }
 
         // The graphs live in their own files, so after an idle unload they load alongside the
         // vector index instead of after it. The awaits further down join these same loads.
@@ -509,16 +544,47 @@ public class SemanticRecommender(
             return (RankedRecommendationPool.Empty, index);
         }
 
-        var textSeedVectors = store.GetVectors(seedIds);
-        var seedVectors = textSeedVectors;
+        Dictionary<long, float[]> textSeedVectors;
+        Dictionary<long, float[]> seedVectors;
         var useFeel = false;
-        if ((feel ?? _tuning.UseFeelVectors) && index.Feel is not null)
+        var wantFeel = (feel ?? _tuning.UseFeelVectors) && index.Feel is not null;
+        if (wantFeel && index.FeelCoversEveryRow)
         {
             var feelSeedVectors = ReadFeelVectors(index, seedIds);
-            if (FeelCoversSeeds(feelSeedVectors.Keys, textSeedVectors.Keys, seedWeights, _tuning.FeelMinSeedShare))
+            // Only skip the SQLite text-vector read when every requested seed has a feel vector
+            // (so no unindexed text-only seed can dilute the weighted share) and FeelCoversSeeds
+            // itself accepts the weighted set.
+            var allSeedsHaveFeel = feelSeedVectors.Count > 0 && seedIds.All(feelSeedVectors.ContainsKey);
+            if (allSeedsHaveFeel
+                && FeelCoversSeeds(feelSeedVectors.Keys, feelSeedVectors.Keys, seedWeights, _tuning.FeelMinSeedShare))
             {
                 useFeel = true;
                 seedVectors = feelSeedVectors;
+                textSeedVectors = EmptyFloatVectors;
+            }
+            else
+            {
+                textSeedVectors = GetSeedVectorsCached(shared, seedIds);
+                seedVectors = textSeedVectors;
+                if (FeelCoversSeeds(feelSeedVectors.Keys, textSeedVectors.Keys, seedWeights, _tuning.FeelMinSeedShare))
+                {
+                    useFeel = true;
+                    seedVectors = feelSeedVectors;
+                }
+            }
+        }
+        else
+        {
+            textSeedVectors = GetSeedVectorsCached(shared, seedIds);
+            seedVectors = textSeedVectors;
+            if (wantFeel)
+            {
+                var feelSeedVectors = ReadFeelVectors(index, seedIds);
+                if (FeelCoversSeeds(feelSeedVectors.Keys, textSeedVectors.Keys, seedWeights, _tuning.FeelMinSeedShare))
+                {
+                    useFeel = true;
+                    seedVectors = feelSeedVectors;
+                }
             }
         }
 
@@ -557,20 +623,34 @@ public class SemanticRecommender(
             w = w with { Ease = _easeTuning.Weight };
         }
 
-        SqliteKeeper.For(store.DbPath).Attach();
-        using var conn = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
-        conn.Open();
-        using (var attach = conn.CreateCommand())
+        if (shared.Conn is null)
         {
-            attach.CommandText = "ATTACH DATABASE $dump AS dump";
-            attach.Parameters.AddWithValue("$dump", dumpOptions.DatabasePath);
-            attach.ExecuteNonQuery();
+            SqliteKeeper.For(store.DbPath).Attach();
+            var opened = new SqliteConnection($"Data Source={store.DbPath};Mode=ReadOnly;Pooling=False");
+            try
+            {
+                opened.Open();
+                using var attach = opened.CreateCommand();
+                attach.CommandText = "ATTACH DATABASE $dump AS dump";
+                attach.Parameters.AddWithValue("$dump", dumpOptions.DatabasePath);
+                attach.ExecuteNonQuery();
+                shared.BrowseTable = MangaBakaDumpService.BrowseSource(opened, "dump");
+                shared.Conn = opened;
+            }
+            catch
+            {
+                opened.Dispose();
+                throw;
+            }
         }
 
-        // The genre/author profile still comes from the dump rather than the index: a seed can be
-        // a series the index doesn't carry (unrated, a novel, a merged row), and its genres should
-        // still shape the profile even though it can never be a candidate itself.
-        var (genreWeight, authors) = await BuildProfileAsync(conn, seedIds, seedWeights, ct);
+        var conn = shared.Conn;
+        var browseTable = shared.BrowseTable!;
+
+        // The genre/author profile and seed titles come from dump.{browseTable} (maki_browse)
+        // in one batched read, shared across whole-shelf and side-taste lanes.
+        await EnsureSeedDumpRowsAsync(conn, browseTable, shared, seedIds, ct);
+        var (genreWeight, authors) = BuildProfileFromCache(shared.SeedDumpRows!, seedIds, seedWeights);
         var genreWeightById = new Dictionary<int, double>(genreWeight.Count);
         foreach (var (name, weight) in genreWeight)
         {
@@ -594,35 +674,32 @@ public class SemanticRecommender(
         }
 
         // Weighted tag channel: sparse IDF-weighted cosine between the seeds' tag profile and
-        // each candidate's packed tags (see TagMath). Vocab gives names, spoiler flags, and
-        // per-tag document frequency for the IDF.
-        var vocab = store.GetVocab();
-        var activeCount = await GetActiveCountAsync(conn, ct);
-        double Idf(int tagId) =>
-            vocab.TryGetValue(tagId, out var info) && info.SeriesCount > 0
-                ? Math.Log((double)activeCount / info.SeriesCount)
-                : 1.0;
-        // Weighted by the same seed weights the centroid is built from — see the overload's remarks
-        // for why the tag channel of all of them must not stay a flat mean.
-        double CategoryWeight(int tagId) => TagMath.CategoryWeight(
-            vocab.TryGetValue(tagId, out var info) ? info.Category : null,
-            _tuning.TagStoryCategoryBoost,
-            _tuning.TagFormatCategoryBoost);
-        // Built once per request from the vocabulary, not per candidate. Empty (and free) whenever
-        // the decay is 0 or the index predates the name_path column, in which case every tag scores
-        // exactly as it did before this existed.
-        var tagTree = TagMath.TagTree.Build(
-            vocab, _tuning.TagAncestorDecay, _tuning.TagAncestorIncludesSelf, activeCount);
+        // each candidate's packed tags (see TagMath). Precompute flat arrays once per request.
+        if (shared.Vocab is null)
+        {
+            shared.Vocab = ReadVocabFromConn(conn);
+            shared.ActiveCount = await GetActiveCountAsync(conn, browseTable, ct);
+            shared.TagLookup = TagMath.TagScoreLookup.Build(
+                shared.Vocab, shared.ActiveCount, _tuning.TagStoryCategoryBoost, _tuning.TagFormatCategoryBoost);
+            shared.TagTree = TagMath.TagTree.Build(
+                shared.Vocab, _tuning.TagAncestorDecay, _tuning.TagAncestorIncludesSelf, shared.ActiveCount);
+        }
+
+        var vocab = shared.Vocab;
+        var tagLookup = shared.TagLookup!;
+        var tagTree = shared.TagTree!;
+
+        var seedTagBlobs = GetSeedTagBlobsCached(conn, shared, seedIds);
         var tagProfile = TagMath.BuildProfile(
-            [.. store.GetTagBlobs(seedIds)
-                .Select(kv => (kv.Value, seedWeights?.GetValueOrDefault(kv.Key, 1.0) ?? 1.0))],
-            Idf,
+            [.. seedTagBlobs.Select(kv => (kv.Value, seedWeights?.GetValueOrDefault(kv.Key, 1.0) ?? 1.0))],
+            tagLookup.Idf,
             _tuning.TagProfileSharpening,
-            CategoryWeight,
+            tagLookup.Category,
             _tuning.TagConsensusPower,
             tagTree);
+        var preparedTagProfile = tagLookup.Prepare(tagProfile);
 
-        var seedTitles = await GetTitlesAsync(conn, seedVectors.Keys, ct);
+        var seedTitles = GetTitlesFromCache(shared.SeedDumpRows!, seedVectors.Keys);
         var queries = BuildQueries(seedVectors, seedWeights, seedTitles, _tuning);
         if (queries.Count == 0)
         {
@@ -639,7 +716,7 @@ public class SemanticRecommender(
         }
 
         var exclude = new HashSet<long>(seedIds.Concat(excludeIds));
-        exclude.UnionWith(await GetDuplicateIdsAsync(conn, seedTitles, exclude, ct));
+        exclude.UnionWith(await GetDuplicateIdsCachedAsync(conn, browseTable, shared, seedTitles, exclude, ct));
         // popularity_global_current is a global rank (1 = most popular). Normalize to a percentile
         // for the obscurity term; only needed when the dial is off-centre.
         // Also needed when features are being collected: the percentile is pinned to 0.5 while the
@@ -650,7 +727,7 @@ public class SemanticRecommender(
         // when the dial is centred and nothing is collecting features.
         var maxPopularity = obscurity != 0 || features is not null
             || _tuning.AvoidNeutralize == AvoidNeutralize.PopResidual
-            ? await GetMaxPopularityAsync(conn, ct)
+            ? await GetMaxPopularityAsync(conn, browseTable, ct)
             : 1;
         var logMaxPopularity = Math.Log(Math.Max(2, maxPopularity));
 
@@ -661,7 +738,19 @@ public class SemanticRecommender(
             ? BuildTasteQueries(index, seedIds, seedWeights, _tasteTuning)
             : (new List<SeedQuery>(), (double[]?)null);
 
-        var (avoidQueries, avoidStrengths, avoidTextOnly) = BuildAvoidQueries(store, index, avoidWeights, _tuning, useFeel);
+        List<SeedQuery> avoidQueries;
+        double[] avoidStrengths;
+        bool[] avoidTextOnly;
+        if (shared.AvoidQueryCache is { } cachedAvoid && cachedAvoid.UseFeel == useFeel)
+        {
+            (avoidQueries, avoidStrengths, avoidTextOnly) = (cachedAvoid.Queries, cachedAvoid.Strengths, cachedAvoid.TextOnly);
+        }
+        else
+        {
+            (avoidQueries, avoidStrengths, avoidTextOnly) = BuildAvoidQueries(store, index, avoidWeights, _tuning, useFeel);
+            shared.AvoidQueryCache = (useFeel, avoidQueries, avoidStrengths, avoidTextOnly);
+        }
+
         var bridge = useFeel
             ? BuildFeelBridge(index, queries, seedVectors.Keys, textSeedVectors, seedWeights, avoidQueries, avoidTextOnly, store)
             : null;
@@ -678,16 +767,19 @@ public class SemanticRecommender(
         var avoidTagProfile = TagMath.Profile.Empty;
         if (avoidWeights is { Count: > 0 })
         {
+            shared.AvoidTagBlobs ??= ReadTagBlobsFromConn(conn, avoidWeights.Keys.ToList());
             avoidTagProfile = TagMath.BuildContrastiveProfile(
                 tagProfile,
-                [.. store.GetTagBlobs(avoidWeights.Keys.ToList())
+                [.. shared.AvoidTagBlobs
                     .Select(kv => (kv.Value, Math.Clamp(avoidWeights.GetValueOrDefault(kv.Key, 1.0), 0, 1)))],
-                Idf,
+                tagLookup.Idf,
                 _tuning.AvoidTagMinSupport,
                 _tuning.AvoidTagMargin,
-                CategoryWeight,
+                tagLookup.Category,
                 tagTree);
         }
+
+        var preparedAvoidTagProfile = tagLookup.Prepare(avoidTagProfile);
 
         var started = DateTime.UtcNow;
         var feelLayer = useFeel ? index.Feel : null;
@@ -910,8 +1002,7 @@ public class SemanticRecommender(
             var percentile = obscurity == 0 ? 0.5 : scaledRank;
 
             var tagScore = TagMath.Score(
-                index.TagsAt(row), tagProfile, Idf, null, _tuning.TagCandidateNormPower,
-                CategoryWeight, tagTree);
+                index.TagsAt(row), preparedTagProfile, tagLookup, null, _tuning.TagCandidateNormPower, tagTree);
 
             var semanticAvoid = !hasAvoid
                 ? 0.0
@@ -923,11 +1014,10 @@ public class SemanticRecommender(
                             ? stdAvoid[poolIndex]
                             : rawAvoid[poolIndex];
             // Same norm power as the positive tag channel, so the two sit on one scale.
-            var tagAvoid = avoidTagProfile.IsEmpty
+            var tagAvoid = preparedAvoidTagProfile.IsEmpty
                 ? 0
                 : TagMath.Score(
-                    index.TagsAt(row), avoidTagProfile, Idf, null, _tuning.TagCandidateNormPower,
-                    CategoryWeight, tagTree);
+                    index.TagsAt(row), preparedAvoidTagProfile, tagLookup, null, _tuning.TagCandidateNormPower, tagTree);
             if (tagAvoid > 0)
             {
                 tagAvoidRows++;
@@ -1016,7 +1106,7 @@ public class SemanticRecommender(
         }
 
         var pool = await BuildCompactPoolAsync(
-            conn, index, winners, queries, genreWeightById, tagProfile, vocab, Idf, CategoryWeight, tagTree,
+            conn, index, winners, queries, genreWeightById, preparedTagProfile, vocab, tagLookup, tagTree,
             cutoff, coReadSeedByRow, feelQueriesByRow, coReadSeedsByRow, stampFranchises, ct);
         logger.LogInformation(
             "Semantic reco returned {Count} of {Considered} scored candidates from {Queries} seed " +
@@ -1710,6 +1800,17 @@ public class SemanticRecommender(
         var rentedCosines = 0;
         var rentedAvoid = 0;
 
+        var primaryDim = feel?.Dimensions ?? index.Dimensions;
+        var tasteLayer = index.Taste;
+        var tasteDim = tasteLayer?.Dimensions ?? 0;
+
+        WidenedQueryMatrix? wideQueries = null;
+        var queriesAllMatchDim = queryCount > 0 && primaryDim > 0;
+        WidenedQueryMatrix? wideAvoid = null;
+        var avoidAllMatchDim = avoidScanCount > 0 && primaryDim > 0 && (bridge is null || !bridge.TextForEveryRow);
+        WidenedQueryMatrix? wideTaste = null;
+        var tasteAllMatchDim = tasteCount > 0 && tasteLayer is not null && tasteDim > 0;
+
         try
         {
             tastePages = tasteCount > 0 ? PagedFloats.Rent(rowCount) : PagedFloats.Empty;
@@ -1717,6 +1818,58 @@ public class SemanticRecommender(
             var mixtureK = useMixture ? Math.Min(tasteCount, tasteClusterShares!.Length) : 0;
             var mixtureInvTemp = useMixture ? 1.0 / tasteClusterTemp : 0.0;
             var mixtureLogShares = useMixture ? TasteClusters.PrepareLogShares(tasteClusterShares!, mixtureK) : null;
+
+            if (queriesAllMatchDim)
+            {
+                for (var q = 0; q < queryCount; q++)
+                {
+                    if (queries[q].Packed.Length != primaryDim)
+                    {
+                        queriesAllMatchDim = false;
+                        break;
+                    }
+                }
+            }
+
+            if (queriesAllMatchDim)
+            {
+                wideQueries = WidenedQueryMatrix.RentAndWiden(queries, queryCount, primaryDim);
+            }
+
+            if (avoidAllMatchDim)
+            {
+                for (var q = 0; q < avoidScanCount; q++)
+                {
+                    if (avoidQueries[q].Packed.Length != primaryDim || bridge?.AvoidTextOnly[q] == true)
+                    {
+                        avoidAllMatchDim = false;
+                        break;
+                    }
+                }
+            }
+
+            if (avoidAllMatchDim)
+            {
+                wideAvoid = WidenedQueryMatrix.RentAndWiden(avoidQueries, avoidScanCount, primaryDim);
+            }
+
+            if (tasteAllMatchDim)
+            {
+                var tasteActiveCount = useMixture ? mixtureK : tasteCount;
+                for (var q = 0; q < tasteActiveCount; q++)
+                {
+                    if (tasteQueries[q].Packed.Length != tasteDim)
+                    {
+                        tasteAllMatchDim = false;
+                        break;
+                    }
+                }
+
+                if (tasteAllMatchDim)
+                {
+                    wideTaste = WidenedQueryMatrix.RentAndWiden(tasteQueries, tasteActiveCount, tasteDim);
+                }
+            }
 
             for (; rentedCosines < queryCount; rentedCosines++)
             {
@@ -1757,7 +1910,15 @@ public class SemanticRecommender(
                 {
                     var localStart = b << 6;
                     var blockLen = Math.Min(64, chunkLen - localStart);
-                    Span<sbyte> rowVector = stackalloc sbyte[index.Dimensions];
+                    Span<sbyte> rowVector = index.Dimensions <= 1024
+                        ? stackalloc sbyte[index.Dimensions]
+                        : new sbyte[index.Dimensions];
+                    Span<short> primaryWide = (queriesAllMatchDim || avoidAllMatchDim)
+                        ? (primaryDim <= 1024 ? stackalloc short[primaryDim] : new short[primaryDim])
+                        : default;
+                    Span<short> tasteWide = tasteAllMatchDim
+                        ? (tasteDim <= 1024 ? stackalloc short[tasteDim] : new short[tasteDim])
+                        : default;
                     Span<float> tasteScratch = useMixture && mixtureK <= 64
                         ? stackalloc float[mixtureK]
                         : useMixture
@@ -1793,22 +1954,44 @@ public class SemanticRecommender(
                                 rowScale = index.ScaleAt(row);
                             }
 
-                            for (var q = 0; q < queryCount; q++)
+                            if (hasFeel && (queriesAllMatchDim || avoidAllMatchDim))
                             {
-                                chunkCosines[q][localRow] = hasFeel
-                                    ? EmbeddingMath.QuantizedDot(queries[q].Packed, queries[q].Scale, feelVec, feelScale)
-                                    : bridge?.Text[q] is { } twin
-                                        ? bridge.Maps[q].Apply(EmbeddingMath.QuantizedDot(twin.Packed, twin.Scale, rowVector, rowScale))
-                                        : 0f;
+                                EmbeddingMath.WidenSbytesToShorts(feelVec, primaryWide);
                             }
 
-                            for (var q = 0; q < avoidScanCount; q++)
+                            if (hasFeel && queriesAllMatchDim)
                             {
-                                chunkAvoid[q][localRow] = hasFeel && bridge?.AvoidTextOnly[q] != true
-                                    ? EmbeddingMath.QuantizedDot(avoidQueries[q].Packed, avoidQueries[q].Scale, feelVec, feelScale)
-                                    : bridge?.AvoidText[q] is { } twin
-                                        ? bridge.AvoidMaps[q].Apply(EmbeddingMath.QuantizedDot(twin.Packed, twin.Scale, rowVector, rowScale))
-                                        : 0f;
+                                ScoreRowWidenedToChunks(primaryWide, feelScale, wideQueries!, chunkCosines, localRow);
+                            }
+                            else
+                            {
+                                for (var q = 0; q < queryCount; q++)
+                                {
+                                    chunkCosines[q][localRow] = hasFeel
+                                        ? EmbeddingMath.QuantizedDot(queries[q].Packed, queries[q].Scale, feelVec, feelScale)
+                                        : bridge?.Text[q] is { } twin
+                                            ? bridge.Maps[q].Apply(EmbeddingMath.QuantizedDot(twin.Packed, twin.Scale, rowVector, rowScale))
+                                            : 0f;
+                                }
+                            }
+
+                            if (avoidScanCount > 0)
+                            {
+                                if (hasFeel && avoidAllMatchDim)
+                                {
+                                    ScoreRowWidenedToChunks(primaryWide, feelScale, wideAvoid!, chunkAvoid, localRow);
+                                }
+                                else
+                                {
+                                    for (var q = 0; q < avoidScanCount; q++)
+                                    {
+                                        chunkAvoid[q][localRow] = hasFeel && bridge?.AvoidTextOnly[q] != true
+                                            ? EmbeddingMath.QuantizedDot(avoidQueries[q].Packed, avoidQueries[q].Scale, feelVec, feelScale)
+                                            : bridge?.AvoidText[q] is { } twin
+                                                ? bridge.AvoidMaps[q].Apply(EmbeddingMath.QuantizedDot(twin.Packed, twin.Scale, rowVector, rowScale))
+                                                : 0f;
+                                    }
+                                }
                             }
                         }
                         else
@@ -1817,46 +2000,93 @@ public class SemanticRecommender(
                             if (queryCount > 0 || avoidScanCount > 0)
                             {
                                 index.UnpackRow(row, rowVector);
+                                if (queriesAllMatchDim || avoidAllMatchDim)
+                                {
+                                    EmbeddingMath.WidenSbytesToShorts(rowVector, primaryWide);
+                                }
                             }
 
-                            for (var q = 0; q < queryCount; q++)
+                            if (queriesAllMatchDim)
                             {
-                                chunkCosines[q][localRow] = EmbeddingMath.QuantizedDot(
-                                    queries[q].Packed, queries[q].Scale, rowVector, rowScale);
+                                ScoreRowWidenedToChunks(primaryWide, rowScale, wideQueries!, chunkCosines, localRow);
+                            }
+                            else
+                            {
+                                for (var q = 0; q < queryCount; q++)
+                                {
+                                    chunkCosines[q][localRow] = EmbeddingMath.QuantizedDot(
+                                        queries[q].Packed, queries[q].Scale, rowVector, rowScale);
+                                }
                             }
 
-                            for (var q = 0; q < avoidScanCount; q++)
+                            if (avoidScanCount > 0)
                             {
-                                chunkAvoid[q][localRow] = EmbeddingMath.QuantizedDot(
-                                    avoidQueries[q].Packed, avoidQueries[q].Scale, rowVector, rowScale);
+                                if (avoidAllMatchDim)
+                                {
+                                    ScoreRowWidenedToChunks(primaryWide, rowScale, wideAvoid!, chunkAvoid, localRow);
+                                }
+                                else
+                                {
+                                    for (var q = 0; q < avoidScanCount; q++)
+                                    {
+                                        chunkAvoid[q][localRow] = EmbeddingMath.QuantizedDot(
+                                            avoidQueries[q].Packed, avoidQueries[q].Scale, rowVector, rowScale);
+                                    }
+                                }
                             }
                         }
 
                         if (tastePage is not null)
                         {
-                            if (useMixture)
+                            if (tasteLayer is null || !tasteLayer.Has(row))
                             {
-                                for (var q = 0; q < mixtureK; q++)
-                                {
-                                    tasteScratch[q] = index.TasteCosineAt(row, tasteQueries[q].Packed, tasteQueries[q].Scale);
-                                }
-
-                                tastePage[localRow] = TasteClusters.CombineRow(
-                                    tasteScratch, mixtureLogShares!, tasteClusterTemp, mixtureInvTemp);
+                                tastePage[localRow] = 0f;
                             }
                             else
                             {
-                                var top = float.NegativeInfinity;
-                                for (var q = 0; q < tasteCount; q++)
+                                var tasteVec = tasteLayer.VectorAt(row);
+                                var tasteScale = tasteLayer.ScaleAt(row);
+                                if (tasteAllMatchDim)
                                 {
-                                    var c = index.TasteCosineAt(row, tasteQueries[q].Packed, tasteQueries[q].Scale);
-                                    if (c > top)
+                                    EmbeddingMath.WidenSbytesToShorts(tasteVec, tasteWide);
+                                    if (useMixture)
                                     {
-                                        top = c;
+                                        ScoreRowWidenedToSpan(tasteWide, tasteScale, wideTaste!, tasteScratch);
+                                        tastePage[localRow] = TasteClusters.CombineRow(
+                                            tasteScratch, mixtureLogShares!, tasteClusterTemp, mixtureInvTemp);
+                                    }
+                                    else
+                                    {
+                                        var top = MaxDotWidened(tasteWide, tasteScale, wideTaste!);
+                                        tastePage[localRow] = float.IsNegativeInfinity(top) ? float.NegativeInfinity : Math.Max(0f, top);
                                     }
                                 }
+                                else if (useMixture)
+                                {
+                                    for (var q = 0; q < mixtureK; q++)
+                                    {
+                                        tasteScratch[q] = EmbeddingMath.QuantizedDot(
+                                            tasteQueries[q].Packed, tasteQueries[q].Scale, tasteVec, tasteScale);
+                                    }
 
-                                tastePage[localRow] = float.IsNegativeInfinity(top) ? float.NegativeInfinity : Math.Max(0f, top);
+                                    tastePage[localRow] = TasteClusters.CombineRow(
+                                        tasteScratch, mixtureLogShares!, tasteClusterTemp, mixtureInvTemp);
+                                }
+                                else
+                                {
+                                    var top = float.NegativeInfinity;
+                                    for (var q = 0; q < tasteCount; q++)
+                                    {
+                                        var c = EmbeddingMath.QuantizedDot(
+                                            tasteQueries[q].Packed, tasteQueries[q].Scale, tasteVec, tasteScale);
+                                        if (c > top)
+                                        {
+                                            top = c;
+                                        }
+                                    }
+
+                                    tastePage[localRow] = float.IsNegativeInfinity(top) ? float.NegativeInfinity : Math.Max(0f, top);
+                                }
                             }
                         }
                     }
@@ -1997,6 +2227,10 @@ public class SemanticRecommender(
         }
         finally
         {
+            wideQueries?.Dispose();
+            wideAvoid?.Dispose();
+            wideTaste?.Dispose();
+
             for (var i = 0; i < rentedCosines; i++)
             {
                 SohPools.Floats.Return(chunkCosines[i]);
@@ -2007,6 +2241,226 @@ public class SemanticRecommender(
                 SohPools.Floats.Return(chunkAvoid[i]);
             }
         }
+    }
+
+    private sealed class WidenedQueryMatrix : IDisposable
+    {
+        private const int MaxChunkShorts = 32768; // 64 KB, strictly under the 85 KB LOH threshold
+        public short[][] Chunks { get; }
+        public float[] Scales { get; }
+        public int Count { get; }
+        public int Dim { get; }
+        public int QueriesPerChunk { get; }
+
+        private WidenedQueryMatrix(short[][] chunks, float[] scales, int count, int dim, int queriesPerChunk)
+        {
+            Chunks = chunks;
+            Scales = scales;
+            Count = count;
+            Dim = dim;
+            QueriesPerChunk = queriesPerChunk;
+        }
+
+        public static WidenedQueryMatrix RentAndWiden(IReadOnlyList<SeedQuery> queries, int count, int dim)
+        {
+            var perChunk = Math.Max(1, MaxChunkShorts / dim);
+            if (perChunk >= 4)
+            {
+                perChunk &= ~3;
+            }
+
+            var chunkCount = (count + perChunk - 1) / perChunk;
+            var chunks = new short[chunkCount][];
+            var scales = new float[count];
+            var rented = 0;
+            try
+            {
+                for (var c = 0; c < chunkCount; c++)
+                {
+                    var start = c * perChunk;
+                    var len = Math.Min(perChunk, count - start);
+                    var buf = SohPools.Shorts.Rent(len * dim);
+                    chunks[rented++] = buf;
+                    for (var i = 0; i < len; i++)
+                    {
+                        var q = queries[start + i];
+                        EmbeddingMath.WidenSbytesToShorts(q.Packed, buf.AsSpan(i * dim, dim));
+                        scales[start + i] = q.Scale;
+                    }
+                }
+            }
+            catch
+            {
+                for (var i = 0; i < rented; i++)
+                {
+                    SohPools.Shorts.Return(chunks[i]);
+                }
+
+                throw;
+            }
+
+            return new WidenedQueryMatrix(chunks, scales, count, dim, perChunk);
+        }
+
+        public void Dispose()
+        {
+            for (var i = 0; i < Chunks.Length; i++)
+            {
+                if (Chunks[i] is { } buf)
+                {
+                    SohPools.Shorts.Return(buf);
+                    Chunks[i] = null!;
+                }
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ScoreRowWidenedToChunks(
+        ReadOnlySpan<short> rowWide,
+        float rowScale,
+        WidenedQueryMatrix matrix,
+        float[][] chunks,
+        int localRow)
+    {
+        var dim = matrix.Dim;
+        var scales = matrix.Scales;
+        var perChunk = matrix.QueriesPerChunk;
+        var total = matrix.Count;
+        for (var c = 0; c < matrix.Chunks.Length; c++)
+        {
+            var buf = matrix.Chunks[c];
+            var qStart = c * perChunk;
+            var chunkLen = Math.Min(perChunk, total - qStart);
+            var i = 0;
+            for (; i <= chunkLen - 4; i += 4)
+            {
+                var baseOffset = i * dim;
+                var q = qStart + i;
+                EmbeddingMath.IntegerDotShort4(
+                    rowWide,
+                    buf.AsSpan(baseOffset, dim),
+                    buf.AsSpan(baseOffset + dim, dim),
+                    buf.AsSpan(baseOffset + (2 * dim), dim),
+                    buf.AsSpan(baseOffset + (3 * dim), dim),
+                    out var d0,
+                    out var d1,
+                    out var d2,
+                    out var d3);
+                chunks[q][localRow] = d0 * scales[q] * rowScale;
+                chunks[q + 1][localRow] = d1 * scales[q + 1] * rowScale;
+                chunks[q + 2][localRow] = d2 * scales[q + 2] * rowScale;
+                chunks[q + 3][localRow] = d3 * scales[q + 3] * rowScale;
+            }
+
+            for (; i < chunkLen; i++)
+            {
+                var q = qStart + i;
+                var dot = EmbeddingMath.IntegerDotShort(rowWide, buf.AsSpan(i * dim, dim));
+                chunks[q][localRow] = dot * scales[q] * rowScale;
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ScoreRowWidenedToSpan(
+        ReadOnlySpan<short> rowWide,
+        float rowScale,
+        WidenedQueryMatrix matrix,
+        Span<float> dest)
+    {
+        var dim = matrix.Dim;
+        var scales = matrix.Scales;
+        var perChunk = matrix.QueriesPerChunk;
+        var total = matrix.Count;
+        for (var c = 0; c < matrix.Chunks.Length; c++)
+        {
+            var buf = matrix.Chunks[c];
+            var qStart = c * perChunk;
+            var chunkLen = Math.Min(perChunk, total - qStart);
+            var i = 0;
+            for (; i <= chunkLen - 4; i += 4)
+            {
+                var baseOffset = i * dim;
+                var q = qStart + i;
+                EmbeddingMath.IntegerDotShort4(
+                    rowWide,
+                    buf.AsSpan(baseOffset, dim),
+                    buf.AsSpan(baseOffset + dim, dim),
+                    buf.AsSpan(baseOffset + (2 * dim), dim),
+                    buf.AsSpan(baseOffset + (3 * dim), dim),
+                    out var d0,
+                    out var d1,
+                    out var d2,
+                    out var d3);
+                dest[q] = d0 * scales[q] * rowScale;
+                dest[q + 1] = d1 * scales[q + 1] * rowScale;
+                dest[q + 2] = d2 * scales[q + 2] * rowScale;
+                dest[q + 3] = d3 * scales[q + 3] * rowScale;
+            }
+
+            for (; i < chunkLen; i++)
+            {
+                var q = qStart + i;
+                var dot = EmbeddingMath.IntegerDotShort(rowWide, buf.AsSpan(i * dim, dim));
+                dest[q] = dot * scales[q] * rowScale;
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float MaxDotWidened(
+        ReadOnlySpan<short> rowWide,
+        float rowScale,
+        WidenedQueryMatrix matrix)
+    {
+        var top = float.NegativeInfinity;
+        var dim = matrix.Dim;
+        var scales = matrix.Scales;
+        var perChunk = matrix.QueriesPerChunk;
+        var total = matrix.Count;
+        for (var c = 0; c < matrix.Chunks.Length; c++)
+        {
+            var buf = matrix.Chunks[c];
+            var qStart = c * perChunk;
+            var chunkLen = Math.Min(perChunk, total - qStart);
+            var i = 0;
+            for (; i <= chunkLen - 4; i += 4)
+            {
+                var baseOffset = i * dim;
+                var q = qStart + i;
+                EmbeddingMath.IntegerDotShort4(
+                    rowWide,
+                    buf.AsSpan(baseOffset, dim),
+                    buf.AsSpan(baseOffset + dim, dim),
+                    buf.AsSpan(baseOffset + (2 * dim), dim),
+                    buf.AsSpan(baseOffset + (3 * dim), dim),
+                    out var d0,
+                    out var d1,
+                    out var d2,
+                    out var d3);
+                var c0 = d0 * scales[q] * rowScale;
+                var c1 = d1 * scales[q + 1] * rowScale;
+                var c2 = d2 * scales[q + 2] * rowScale;
+                var c3 = d3 * scales[q + 3] * rowScale;
+                if (c0 > top) top = c0;
+                if (c1 > top) top = c1;
+                if (c2 > top) top = c2;
+                if (c3 > top) top = c3;
+            }
+
+            for (; i < chunkLen; i++)
+            {
+                var q = qStart + i;
+                var val = EmbeddingMath.IntegerDotShort(rowWide, buf.AsSpan(i * dim, dim)) * scales[q] * rowScale;
+                if (val > top)
+                {
+                    top = val;
+                }
+            }
+        }
+
+        return top;
     }
 
     private static QueryScale[] FinalizeScales(long[] counts, double[] sums, double[] sumSquares)
@@ -3652,10 +4106,9 @@ public class SemanticRecommender(
         List<Candidate> winners,
         List<SeedQuery> queries,
         Dictionary<int, double> genreWeightById,
-        TagMath.Profile tagProfile,
+        TagMath.PreparedProfile tagProfile,
         IReadOnlyDictionary<int, TagInfo> vocab,
-        Func<int, double> idf,
-        Func<int, double> categoryWeight,
+        TagMath.TagScoreLookup tagLookup,
         TagMath.TagTree tagTree,
         double cutoff,
         IReadOnlyDictionary<int, long> coReadSeedByRow,
@@ -3702,8 +4155,10 @@ public class SemanticRecommender(
         }
 
         var picks = new List<RankedRecommendationPick>(winners.Count);
-        var contributions = new List<(int Id, double Contribution)>();
-        var genreMatches = new List<(string Name, double Weight)>();
+        var contributions = new List<(int Id, double Contribution)>(32);
+        var orderedContribs = new List<(int Id, double Contribution, int Order)>(32);
+        var genreMatches = new List<(string Name, double Weight)>(8);
+        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var winner in winners)
         {
@@ -3718,29 +4173,78 @@ public class SemanticRecommender(
                 }
             }
 
-            IReadOnlyList<string> matchedGenres = genreMatches.Count == 0
-                ? []
-                : genreMatches
-                    .OrderByDescending(g => g.Weight)
-                    .Select(g => g.Name)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Take(4)
-                    .ToList();
+            IReadOnlyList<string> matchedGenres;
+            if (genreMatches.Count == 0)
+            {
+                matchedGenres = [];
+            }
+            else
+            {
+                // Stable insertion sort descending by Weight (typically 1..5 genres per series).
+                for (var i = 1; i < genreMatches.Count; i++)
+                {
+                    var key = genreMatches[i];
+                    var j = i - 1;
+                    while (j >= 0 && genreMatches[j].Weight < key.Weight)
+                    {
+                        genreMatches[j + 1] = genreMatches[j];
+                        j--;
+                    }
+
+                    genreMatches[j + 1] = key;
+                }
+
+                seenNames.Clear();
+                var topGenres = new List<string>(Math.Min(4, genreMatches.Count));
+                for (var i = 0; i < genreMatches.Count && topGenres.Count < 4; i++)
+                {
+                    if (seenNames.Add(genreMatches[i].Name))
+                    {
+                        topGenres.Add(genreMatches[i].Name);
+                    }
+                }
+
+                matchedGenres = topGenres;
+            }
 
             contributions.Clear();
             // Same weighting the ranking used, so the tags shown as matches are ordered by
             // what actually earned the score rather than by an unweighted echo of it.
             TagMath.Score(
-                index.TagsAt(winner.Row), tagProfile, idf, contributions, 1.0, categoryWeight,
-                tagTree);
-            IReadOnlyList<string> candidateTags = contributions.Count == 0
-                ? []
-                : contributions
-                    .OrderByDescending(m => m.Contribution)
-                    .Select(m => vocab.TryGetValue(m.Id, out var info) && !info.IsSpoiler ? info.Name : null)
-                    .OfType<string>()
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                index.TagsAt(winner.Row), tagProfile, tagLookup, contributions, 1.0, tagTree);
+            IReadOnlyList<string> candidateTags;
+            if (contributions.Count == 0)
+            {
+                candidateTags = [];
+            }
+            else
+            {
+                orderedContribs.Clear();
+                for (var i = 0; i < contributions.Count; i++)
+                {
+                    orderedContribs.Add((contributions[i].Id, contributions[i].Contribution, i));
+                }
+
+                orderedContribs.Sort(static (a, b) =>
+                {
+                    var cmp = b.Contribution.CompareTo(a.Contribution);
+                    return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
+                });
+
+                seenNames.Clear();
+                var tagNames = new List<string>(orderedContribs.Count);
+                for (var i = 0; i < orderedContribs.Count; i++)
+                {
+                    if (vocab.TryGetValue(orderedContribs[i].Id, out var info)
+                        && !info.IsSpoiler
+                        && seenNames.Add(info.Name))
+                    {
+                        tagNames.Add(info.Name);
+                    }
+                }
+
+                candidateTags = tagNames.Count == 0 ? [] : tagNames;
+            }
 
             var feelSeed = winner.BestSeedQuery < 0 || winner.Distinctiveness <= cutoff
                 ? null
@@ -3831,31 +4335,190 @@ public class SemanticRecommender(
         return rows;
     }
 
-    /// <summary>
-    /// The genre and author profile, weighted by the same <paramref name="seedWeights"/> the centroid
-    /// uses. Without them the structured half of the score was taste-blind: rating and reading
-    /// history steered which query vectors got built and nothing else, while Genre and Tag together
-    /// carry 2.5 of the score's ~7 points.
-    ///
-    /// <para>
-    /// The share is taken over the seeds the dump actually returned, not over
-    /// <paramref name="libraryIds"/>. A seed the dump has no row for contributes no genres, so
-    /// counting it in the divisor shrank every genre in the profile by however many library series
-    /// were missing from the catalogue.
-    /// </para>
-    ///
-    /// <para>
-    /// Authors stay unweighted, deliberately. The channel is a boolean — the candidate shares a
-    /// creator or it doesn't — and there is no measurement behind turning it into a magnitude;
-    /// lowering its coefficient for a single seed measured <em>worse</em>, not better.
-    /// </para>
-    /// </summary>
-    private static async Task<(Dictionary<string, double> Genre, HashSet<string> Authors)>
-        BuildProfileAsync(
-            SqliteConnection conn,
-            IReadOnlyCollection<long> libraryIds,
-            IReadOnlyDictionary<long, double>? seedWeights,
-            CancellationToken ct)
+    private Dictionary<long, float[]> GetSeedVectorsCached(
+        RankSharedContext shared, IReadOnlyCollection<long> seedIds)
+    {
+        shared.TextSeedVectors ??= new Dictionary<long, float[]>(seedIds.Count);
+        shared.LoadedTextSeedVectorIds ??= new HashSet<long>(seedIds.Count);
+
+        List<long>? missing = null;
+        foreach (var id in seedIds)
+        {
+            if (!shared.LoadedTextSeedVectorIds.Contains(id))
+            {
+                (missing ??= []).Add(id);
+            }
+        }
+
+        if (missing is not null)
+        {
+            var fetched = store.GetVectors(missing);
+            foreach (var id in missing)
+            {
+                shared.LoadedTextSeedVectorIds.Add(id);
+            }
+
+            foreach (var (id, vec) in fetched)
+            {
+                shared.TextSeedVectors[id] = vec;
+            }
+        }
+
+        var result = new Dictionary<long, float[]>(seedIds.Count);
+        foreach (var id in seedIds)
+        {
+            if (shared.TextSeedVectors.TryGetValue(id, out var vec))
+            {
+                result[id] = vec;
+            }
+        }
+
+        return result;
+    }
+
+    private static Dictionary<int, TagInfo> ReadVocabFromConn(SqliteConnection conn)
+    {
+        var map = new Dictionary<int, TagInfo>();
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT id, name, series_count, is_spoiler, category, name_path FROM main.tag_vocab";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                map[reader.GetInt32(0)] = new TagInfo(
+                    reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3) != 0,
+                    reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                    reader.IsDBNull(5) ? string.Empty : reader.GetString(5));
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        return map;
+    }
+
+    private static Dictionary<long, byte[]> ReadTagBlobsFromConn(
+        SqliteConnection conn, IReadOnlyCollection<long> ids)
+    {
+        var map = new Dictionary<long, byte[]>(ids.Count);
+        if (ids.Count == 0)
+        {
+            return map;
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT id, tags FROM main.series_tags WHERE id IN ({string.Join(",", ids)})";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (reader.GetValue(1) is byte[] blob)
+            {
+                map[reader.GetInt64(0)] = blob;
+            }
+        }
+
+        return map;
+    }
+
+    private static Dictionary<long, byte[]> GetSeedTagBlobsCached(
+        SqliteConnection conn, RankSharedContext shared, IReadOnlyCollection<long> seedIds)
+    {
+        shared.SeedTagBlobs ??= new Dictionary<long, byte[]>(seedIds.Count);
+        shared.LoadedSeedTagIds ??= new HashSet<long>(seedIds.Count);
+
+        List<long>? missing = null;
+        foreach (var id in seedIds)
+        {
+            if (!shared.LoadedSeedTagIds.Contains(id))
+            {
+                (missing ??= []).Add(id);
+            }
+        }
+
+        if (missing is not null)
+        {
+            var fetched = ReadTagBlobsFromConn(conn, missing);
+            foreach (var id in missing)
+            {
+                shared.LoadedSeedTagIds.Add(id);
+            }
+
+            foreach (var (id, blob) in fetched)
+            {
+                shared.SeedTagBlobs[id] = blob;
+            }
+        }
+
+        var result = new Dictionary<long, byte[]>(seedIds.Count);
+        foreach (var id in seedIds)
+        {
+            if (shared.SeedTagBlobs.TryGetValue(id, out var blob))
+            {
+                result[id] = blob;
+            }
+        }
+
+        return result;
+    }
+
+    private static async Task EnsureSeedDumpRowsAsync(
+        SqliteConnection conn,
+        string browseTable,
+        RankSharedContext shared,
+        IReadOnlyCollection<long> seedIds,
+        CancellationToken ct)
+    {
+        shared.SeedDumpRows ??= new Dictionary<long, SeedDumpRow>(seedIds.Count);
+        shared.LoadedSeedDumpIds ??= new HashSet<long>(seedIds.Count);
+
+        List<long>? missing = null;
+        foreach (var id in seedIds)
+        {
+            if (shared.LoadedSeedDumpIds.Add(id))
+            {
+                (missing ??= []).Add(id);
+            }
+        }
+
+        if (missing is null || missing.Count == 0)
+        {
+            return;
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText =
+            $"SELECT id, genres, authors, artists, title FROM dump.{browseTable} WHERE id IN ({string.Join(",", missing)})";
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var genres = ParseStringArray(GetString(reader, 1));
+            var people = new List<string>();
+            foreach (var a in ParseStringArray(GetString(reader, 2)))
+            {
+                if (CreditNames.IsPerson(a))
+                {
+                    people.Add(a);
+                }
+            }
+
+            foreach (var a in ParseStringArray(GetString(reader, 3)))
+            {
+                if (CreditNames.IsPerson(a))
+                {
+                    people.Add(a);
+                }
+            }
+
+            shared.SeedDumpRows[reader.GetInt64(0)] = new SeedDumpRow(genres, people, GetString(reader, 4));
+        }
+    }
+
+    private static (Dictionary<string, double> Genre, HashSet<string> Authors) BuildProfileFromCache(
+        Dictionary<long, SeedDumpRow> seedRows,
+        IReadOnlyCollection<long> libraryIds,
+        IReadOnlyDictionary<long, double>? seedWeights)
     {
         var genreWeight = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         var authors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -3865,37 +4528,23 @@ public class SemanticRecommender(
         }
 
         var perSeed = new List<(IReadOnlyList<string> Genres, double Weight)>(libraryIds.Count);
+        var seen = new HashSet<long>(libraryIds.Count);
         var total = 0.0;
 
-        using (var cmd = conn.CreateCommand())
+        foreach (var id in libraryIds)
         {
-            cmd.CommandText =
-                $"SELECT id, genres, authors, artists FROM dump.series WHERE id IN ({string.Join(",", libraryIds)})";
-            using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
+            if (!seen.Add(id) || !seedRows.TryGetValue(id, out var row))
             {
-                var weight = Math.Max(0, seedWeights?.GetValueOrDefault(reader.GetInt64(0), 1.0) ?? 1.0);
-                perSeed.Add((ParseStringArray(GetString(reader, 1)), weight));
-                total += weight;
+                continue;
+            }
 
-                // Both roles, and the same sentinel rule the index build applies. A name filtered on
-                // one side and kept on the other can never match, which would shrink the channel
-                // rather than clean it.
-                foreach (var a in ParseStringArray(GetString(reader, 2)))
-                {
-                    if (CreditNames.IsPerson(a))
-                    {
-                        authors.Add(a);
-                    }
-                }
+            var weight = Math.Max(0, seedWeights?.GetValueOrDefault(id, 1.0) ?? 1.0);
+            perSeed.Add((row.Genres, weight));
+            total += weight;
 
-                foreach (var a in ParseStringArray(GetString(reader, 3)))
-                {
-                    if (CreditNames.IsPerson(a))
-                    {
-                        authors.Add(a);
-                    }
-                }
+            foreach (var a in row.Authors)
+            {
+                authors.Add(a);
             }
         }
 
@@ -3916,24 +4565,55 @@ public class SemanticRecommender(
         return (genreWeight, authors);
     }
 
-    /// <summary>
-    /// Dump ids that are the same work as a seed under a second entry. MangaBaka carries genuine
-    /// duplicates - two <c>active</c> rows, same title, different id, <c>merged_with</c> null on
-    /// both, so the dump's own dedupe does not cover them - and a duplicate of a seed is by
-    /// construction the nearest thing in the catalogue to that seed. Left in, it takes a top slot
-    /// and labels itself "feels like" the seed it is a copy of, which is how it was found.
-    ///
-    /// <para>
-    /// Matched on <see cref="SeriesIdentity.NormalizeTitle"/>, exact only, for the same reason
-    /// <c>SeriesIdentityService.AdoptOrphansAsync</c> refuses to fuzzy match: dropping one genuine
-    /// recommendation is invisible, and the cost of a wrong match here is a title the user never
-    /// gets shown. The SQL prefilter is a case-insensitive equality, so a duplicate whose title
-    /// differs by punctuation alone is still missed - narrowing that needs a normalized column on
-    /// the dump rather than a wider scan per request.
-    /// </para>
-    /// </summary>
-    private static async Task<List<long>> GetDuplicateIdsAsync(
+    private static Dictionary<long, string> GetTitlesFromCache(
+        Dictionary<long, SeedDumpRow> seedRows, IEnumerable<long> ids)
+    {
+        var titles = new Dictionary<long, string>();
+        foreach (var id in ids)
+        {
+            if (seedRows.TryGetValue(id, out var row) && row.Title is { Length: > 0 } title)
+            {
+                titles[id] = title;
+            }
+        }
+
+        return titles;
+    }
+
+    private sealed class AsciiNoCaseComparer : IEqualityComparer<string>
+    {
+        public static readonly AsciiNoCaseComparer Instance = new();
+
+        public bool Equals(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null || x.Length != y.Length) return false;
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (FoldAscii(x[i]) != FoldAscii(y[i])) return false;
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(string obj)
+        {
+            var hc = new HashCode();
+            for (var i = 0; i < obj.Length; i++)
+            {
+                hc.Add(FoldAscii(obj[i]));
+            }
+
+            return hc.ToHashCode();
+        }
+
+        private static char FoldAscii(char c) => (uint)(c - 'A') <= ('Z' - 'A') ? (char)(c | 0x20) : c;
+    }
+
+    private static async Task<List<long>> GetDuplicateIdsCachedAsync(
         SqliteConnection conn,
+        string browseTable,
+        RankSharedContext shared,
         IReadOnlyDictionary<long, string> seedTitles,
         HashSet<long> already,
         CancellationToken ct)
@@ -3944,66 +4624,85 @@ public class SemanticRecommender(
             return duplicates;
         }
 
-        var wanted = seedTitles.Values
-            .Select(SeriesIdentity.NormalizeTitle)
-            .Where(t => t.Length > 0)
-            .ToHashSet(StringComparer.Ordinal);
+        // Cache by SQLite COLLATE NOCASE (ASCII case-insensitive) title so a whole-shelf lookup
+        // for "Foo-Bar" and "Foo Bar" never cross-contaminates a side lane that only seeded one.
+        shared.DuplicatesByTitle ??= new Dictionary<string, List<(long Id, string NormalizedTitle)>>(AsciiNoCaseComparer.Instance);
+        shared.LoadedDuplicateTitles ??= new HashSet<string>(AsciiNoCaseComparer.Instance);
+
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
+        var laneTitles = new HashSet<string>(AsciiNoCaseComparer.Instance);
+        List<string>? missingTitles = null;
+        foreach (var title in seedTitles.Values)
+        {
+            var norm = SeriesIdentity.NormalizeTitle(title);
+            if (norm.Length > 0)
+            {
+                wanted.Add(norm);
+                laneTitles.Add(title);
+            }
+
+            if (shared.LoadedDuplicateTitles.Add(title))
+            {
+                (missingTitles ??= []).Add(title);
+            }
+        }
+
         if (wanted.Count == 0)
         {
             return duplicates;
         }
 
-        using var cmd = conn.CreateCommand();
-        var names = new List<string>(seedTitles.Count);
-        var i = 0;
-        foreach (var title in seedTitles.Values.Distinct(StringComparer.OrdinalIgnoreCase))
+        if (missingTitles is { Count: > 0 })
         {
-            var name = $"$t{i++}";
-            names.Add(name);
-            cmd.Parameters.AddWithValue(name, title);
+            using var cmd = conn.CreateCommand();
+            var names = new List<string>(missingTitles.Count);
+            for (var i = 0; i < missingTitles.Count; i++)
+            {
+                var name = $"$t{i}";
+                names.Add(name);
+                cmd.Parameters.AddWithValue(name, missingTitles[i]);
+            }
+
+            // state = 'active' matches mb_title_nocase's WHERE clause so the planner can use it.
+            cmd.CommandText =
+                $"SELECT id, title FROM dump.{browseTable} " +
+                $"WHERE state = 'active' AND title COLLATE NOCASE IN ({string.Join(",", names)})";
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (GetString(reader, 1) is { Length: > 0 } title)
+                {
+                    var norm = SeriesIdentity.NormalizeTitle(title);
+                    if (norm.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (!shared.DuplicatesByTitle.TryGetValue(title, out var list))
+                    {
+                        shared.DuplicatesByTitle[title] = list = [];
+                    }
+
+                    list.Add((reader.GetInt64(0), norm));
+                }
+            }
         }
 
-        // state = 'active' matches mb_title_nocase's WHERE clause so the planner can use it; without
-        // that the predicate is a full table scan (see the index's remarks for what that costs).
-        cmd.CommandText =
-            $"SELECT id, title FROM dump.{MangaBakaDumpService.BrowseSource(conn, "dump")} " +
-            $"WHERE state = 'active' AND title COLLATE NOCASE IN ({string.Join(",", names)})";
-        using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
+        foreach (var title in laneTitles)
         {
-            var id = reader.GetInt64(0);
-            if (!already.Contains(id) &&
-                GetString(reader, 1) is { Length: > 0 } title &&
-                wanted.Contains(SeriesIdentity.NormalizeTitle(title)))
+            if (shared.DuplicatesByTitle.TryGetValue(title, out var entries))
             {
-                duplicates.Add(id);
+                foreach (var (id, norm) in entries)
+                {
+                    if (!already.Contains(id) && wanted.Contains(norm))
+                    {
+                        duplicates.Add(id);
+                    }
+                }
             }
         }
 
         return duplicates;
-    }
-
-    private static async Task<Dictionary<long, string>> GetTitlesAsync(
-        SqliteConnection conn, IReadOnlyCollection<long> ids, CancellationToken ct)
-    {
-        var titles = new Dictionary<long, string>();
-        if (ids.Count == 0)
-        {
-            return titles;
-        }
-
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT id, title FROM dump.series WHERE id IN ({string.Join(",", ids)})";
-        using var reader = await cmd.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct))
-        {
-            if (GetString(reader, 1) is { Length: > 0 } title)
-            {
-                titles[reader.GetInt64(0)] = title;
-            }
-        }
-
-        return titles;
     }
 
     private static IReadOnlyList<string> ParseStringArray(string? json)

@@ -45,6 +45,8 @@ public class RecommendationPoolPagingTests : IDisposable
             IReadOnlyCollection<long> ids, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<long, int>>(new Dictionary<long, int>());
 
+        public Func<int, int?>? FranchiseForIndex { get; set; }
+
         public override Task<RankedRecommendationPool> GetSimilarPoolAsync(
             IReadOnlyCollection<long> seedIds, IReadOnlyCollection<long> excludeIds,
             int limit, int depth, RecommendationFilters? filters = null, double obscurity = 0,
@@ -70,7 +72,8 @@ public class RecommendationPoolPagingTests : IDisposable
                     CoRecommended: false,
                     CoRead: false,
                     TasteMatch: false,
-                    FeelSeedIds: [1L]))
+                    FeelSeedIds: [1L],
+                    FranchiseId: FranchiseForIndex?.Invoke(i)))
                 .ToList();
             var seeds = new Dictionary<long, ReasonSeed>
             {
@@ -90,6 +93,8 @@ public class RecommendationPoolPagingTests : IDisposable
         public string CurrentDumpStamp { get; set; } = "dump-v1";
         public Action? OnHydrate { get; set; }
         public List<int> HydratedBatchSizes { get; } = [];
+        public List<int> EditionCheckBatchSizes { get; } = [];
+        public HashSet<long> SimulatedOwnedEditions { get; } = [];
 
         public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
 
@@ -101,8 +106,12 @@ public class RecommendationPoolPagingTests : IDisposable
             Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>([]);
 
         public override Task<IReadOnlySet<long>> GetOwnedEditionIdsAsync(
-            IReadOnlyCollection<long> owned, IReadOnlyCollection<long> candidates, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlySet<long>>(new HashSet<long>());
+            IReadOnlyCollection<long> owned, IReadOnlyCollection<long> candidates, CancellationToken ct = default)
+        {
+            EditionCheckBatchSizes.Add(candidates.Count);
+            IReadOnlySet<long> matches = candidates.Where(SimulatedOwnedEditions.Contains).ToHashSet();
+            return Task.FromResult(matches);
+        }
 
         public override Task<IReadOnlyList<MangaBakaRecommendation>> HydratePicksAsync(
             IReadOnlyList<RankedRecommendationPick> picks,
@@ -368,5 +377,33 @@ public class RecommendationPoolPagingTests : IDisposable
         Assert.True(next.RestartRequired);
         Assert.Equal(0, next.Page);
         Assert.NotEqual(page0.PoolVersion, next.PoolVersion);
+    }
+
+    [Fact]
+    public async Task Owned_editions_are_removed_before_Spread_preserving_franchise_order_and_exact_TotalSimilar()
+    {
+        var (service, recommender, store) = Create(120);
+        // Picks 1001 (owned edition) and 1002 (visible sibling) share franchise 42.
+        // Removing 1001 before Spread must keep 1002 at slot 0 instead of deferring it by 8 slots.
+        // Pick 1090 is another owned edition deep in the tail, so TotalSimilar must exclude both.
+        recommender.FranchiseForIndex = i => i is 1 or 2 ? 42 : null;
+        store.SimulatedOwnedEditions.Add(1001);
+        store.SimulatedOwnedEditions.Add(1090);
+        var user = new TestCurrentUser(1);
+
+        var page0 = await service.GetAsync(new RecommendationRequest(SeedIds: [1], Page: 0), user);
+
+        Assert.Equal(1, recommender.Builds);
+        Assert.Equal(118, page0.TotalSimilar);
+        Assert.Equal("1002", page0.Similar[0].ProviderId);
+        Assert.DoesNotContain(page0.Similar, p => p.ProviderId is "1001" or "1090");
+        // Edition check runs once at pool build time, never repeated on later pages or cache hits.
+        Assert.Single(store.EditionCheckBatchSizes);
+
+        var page1 = await service.GetAsync(
+            new RecommendationRequest(SeedIds: [1], Page: 1, PoolVersion: page0.PoolVersion, Cursor: page0.NextCursor),
+            user);
+        Assert.Single(store.EditionCheckBatchSizes);
+        Assert.Equal(118, page1.TotalSimilar);
     }
 }

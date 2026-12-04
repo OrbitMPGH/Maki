@@ -1908,6 +1908,45 @@ public class SemanticRecommenderTests : IDisposable
         Assert.Equal(["Safe Tag 18"], pick.MatchedTags);
     }
 
+    [Fact]
+    public async Task Diversity_with_fame_cap_runs_MMR_over_full_window_so_deferred_replacements_stay_diversified()
+    {
+        // Add() uses id as popularity_global_current: seeds 10001/10002 are niche, capping famous
+        // ranks (<= 1,000) to at most 1 slot on a limit=3 head. Candidates 10, 20, 30 are famous and
+        // top-3 by relevance, so ShelfFame.Defer keeps only 10 and draws 2 replacements from rows
+        // past `limit = 3`. Candidates 5020 and 5021 are near-duplicate vectors; 5022 is slightly
+        // lower relevance but orthogonal. Running MMR over the full `limit * 3` window puts 5022
+        // ahead of 5021, so the fame-capped head gets [10, 5020, 5022] rather than [10, 5020, 5021].
+        var seedVec = Spread(0, 1, 2, 3);
+        Add(10_001, "Seed A");
+        Add(10_002, "Seed B");
+        Add(10, "Famous 1");
+        Add(20, "Famous 2");
+        Add(30, "Famous 3");
+        Add(5020, "Niche Pair A");
+        Add(5021, "Niche Pair B");
+        Add(5022, "Niche Diverse");
+        WriteDump();
+
+        var pairVec = Spread(0, 1, 2);
+        Store().UpsertBatch([
+            (10_001L, "h", seedVec),
+            (10_002L, "h", Nudge(seedVec, 9, 0.01f)),
+            (10L, "h", Nudge(seedVec, 4, 0.01f)),
+            (20L, "h", Nudge(seedVec, 5, 0.02f)),
+            (30L, "h", Nudge(seedVec, 8, 0.03f)),
+            (5020L, "h", Nudge(pairVec, 6, 0.05f)),
+            (5021L, "h", Nudge(pairVec, 7, 0.06f)),
+            (5022L, "h", Blend(Axis(3), Scaled(Axis(0), 0.35f))),
+        ]);
+
+        var tuning = RecommenderTuning.Default with { CommonWeight = 0, FameCapPseudoSeeds = 0.01 };
+        var picks = await Recommender(tuning: tuning).GetSimilarAsync(
+            [10_001L, 10_002L], [], limit: 3, diversity: 0.7, coGraph: false, coRead: false, taste: false, ease: false);
+
+        Assert.Equal(["10", "5020", "5022"], picks.Select(p => p.ProviderId));
+    }
+
     private SemanticRecommender Recommender(
         string? graphPath = null,
         RecoGraphTuning? graphTuning = null,
