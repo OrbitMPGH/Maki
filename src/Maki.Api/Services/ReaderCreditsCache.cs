@@ -264,13 +264,13 @@ public sealed class ReaderCreditsCache(
                 return null;
             }
 
-            var read = await text.ReadAsync(bytes, 1, ct);
-            if (read is null && !text.Available)
+            var scanlator = await text.IsScanlatorAsync(bytes, 1, colour: false, ct);
+            if (scanlator is null && !text.Available)
             {
                 return false;
             }
 
-            if (read is not null && CreditText.IsScanlator(read, colour: false))
+            if (scanlator == true)
             {
                 return true;
             }
