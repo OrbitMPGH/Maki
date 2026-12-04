@@ -245,6 +245,8 @@ export interface RecommendationItem {
    * Null on the title-search fallback path, which has no thumbnail; fall back to `coverUrl` there. */
   thumbUrl: string | null
   thumbUrlHiDpi: string | null
+  /** The cover's ThumbHash (base64), drawn as a blurred placeholder while the cover loads. */
+  thumbHash?: string | null
   year: number | null
   description: string | null
   status: string

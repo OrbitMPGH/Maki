@@ -308,6 +308,7 @@ export const RecommendationRow = memo(function RecommendationRow({
       <Thumb
         className="row-cover"
         src={posterUrl(item)}
+        thumbHash={item.thumbHash}
         size="lg"
         width={thumbSize}
         data-series-cover={inLibrarySeriesId ?? undefined}
