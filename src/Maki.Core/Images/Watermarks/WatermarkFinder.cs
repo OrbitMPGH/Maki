@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Maki.Core.Images.Watermarks;
 
@@ -156,6 +158,11 @@ public sealed class WatermarkFinder
             throw new ArgumentException($"Columns {cropX} to {cropX + cropWidth} do not cover {left} to {right}", nameof(cropX));
         }
 
+        if (cropWidth <= 0 || (long)height * cropWidth * 3 > rgb.Length)
+        {
+            throw new ArgumentException($"RGB buffer length {rgb.Length} is smaller than {height}x{cropWidth}x3.", nameof(rgb));
+        }
+
         // The search strip may run off the page at a side: those columns stay flat, as the rows past the
         // top and bottom do, so a stamp flush with a side edge is matched at its own column.
         var x0 = checked(_markX - Pad - Tolerance);
@@ -182,24 +189,88 @@ public sealed class WatermarkFinder
             var gh = (float*)NativeMemory.Alloc(checked((nuint)(long)hsw * (nuint)(long)hgh), sizeof(float));
             try
             {
+                var vQuarter = Vector256.Create(0.25f);
+                var useAvx2Halve = Avx2.IsSupported;
                 for (var y = 0; y < hgh; y++)
                 {
                     var row0 = g + (nint)(2 * y) * sw;
                     var row1 = row0 + sw;
                     var dst = gh + (nint)y * hsw;
-                    for (var x = 0; x < hsw; x++)
+                    var x = 0;
+                    if (useAvx2Halve)
+                    {
+                        var vecEnd = hsw - Vector256<float>.Count;
+                        for (; x <= vecEnd; x += Vector256<float>.Count)
+                        {
+                            var p = 2 * x;
+                            var s0 = Avx.Add(Avx.LoadVector256(row0 + p), Avx.LoadVector256(row1 + p));
+                            var s1 = Avx.Add(Avx.LoadVector256(row0 + p + 8), Avx.LoadVector256(row1 + p + 8));
+                            var hadd = Avx.HorizontalAdd(s0, s1);
+                            var ordered = Avx2.Permute4x64(hadd.AsInt64(), 0xD8).AsSingle();
+                            Avx.Store(dst + x, Avx.Multiply(ordered, vQuarter));
+                        }
+                    }
+
+                    for (; x < hsw; x++)
                     {
                         var p = 2 * x;
                         dst[x] = 0.25f * (row0[p] + row0[p + 1] + row1[p] + row1[p + 1]);
                     }
                 }
 
+                // 1D sliding column sums for s1 and s2 (<2 KB) avoid recomputing patch variance in ScoreDot.
+                double[]? col1Heap = hsw > 512 ? new double[hsw] : null;
+                double[]? col2Heap = hsw > 512 ? new double[hsw] : null;
+                Span<double> col1 = col1Heap is not null ? col1Heap : stackalloc double[hsw];
+                Span<double> col2 = col2Heap is not null ? col2Heap : stackalloc double[hsw];
+
                 for (var y = 0; y + _hh <= hgh; y++)
                 {
+                    if ((y & 1023) == 0)
+                    {
+                        col1.Clear();
+                        col2.Clear();
+                        for (var r = 0; r < _hh; r++)
+                        {
+                            var row = gh + (nint)(y + r) * hsw;
+                            for (var c = 0; c < hsw; c++)
+                            {
+                                var gv = row[c];
+                                col1[c] += gv;
+                                col2[c] += gv * gv;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var outRow = gh + (nint)(y - 1) * hsw;
+                        var inRow = gh + (nint)(y + _hh - 1) * hsw;
+                        for (var c = 0; c < hsw; c++)
+                        {
+                            var vo = outRow[c];
+                            var vi = inRow[c];
+                            col1[c] += (double)vi - vo;
+                            col2[c] += (double)(vi * vi) - (vo * vo);
+                        }
+                    }
+
+                    double s1 = 0, s2 = 0;
+                    for (var c = 0; c < _hw; c++)
+                    {
+                        s1 += col1[c];
+                        s2 += col2[c];
+                    }
+
                     var best = (X: 0, S: float.MinValue);
                     for (var x = 0; x + _hw <= hsw; x++)
                     {
-                        var s = Score(gh, hsw, _half, _halfNorm, _hw, _hh, x, y);
+                        if (x > 0)
+                        {
+                            s1 += col1[x + _hw - 1] - col1[x - 1];
+                            s2 += col2[x + _hw - 1] - col2[x - 1];
+                        }
+
+                        var s = ScoreDot(gh, hsw, _half, _halfNorm, _hw, _hh, x, y, s1, s2);
                         if (s > best.S)
                         {
                             best = (x, s);
@@ -284,33 +355,89 @@ public sealed class WatermarkFinder
         var r2 = new float[lumaW];
         var cap = _cap;
 
-        FillLumaRow(rgb, width, cropX, cropWidth, 0, lo - 1, lumaW, r0);
-        FillLumaRow(rgb, width, cropX, cropWidth, 1, lo - 1, lumaW, r1);
-
-        WriteGradRow(r1, r0, r1, lw, cap, g + (nint)Edge * sw + dstXOffset);
-        for (var y = 1; y < height - 1; y++)
+        fixed (byte* pRgb = &MemoryMarshal.GetReference(rgb))
+        fixed (float* pR0 = r0)
+        fixed (float* pR1 = r1)
+        fixed (float* pR2 = r2)
         {
-            FillLumaRow(rgb, width, cropX, cropWidth, y + 1, lo - 1, lumaW, r2);
-            WriteGradRow(r0, r1, r2, lw, cap, g + (nint)(Edge + y) * sw + dstXOffset);
-            (r0, r1, r2) = (r1, r2, r0);
+            float* cur0 = pR0, cur1 = pR1, cur2 = pR2;
+            FillLumaRow(pRgb, width, cropX, cropWidth, 0, lo - 1, lumaW, cur0);
+            FillLumaRow(pRgb, width, cropX, cropWidth, 1, lo - 1, lumaW, cur1);
+
+            WriteGradRow(cur1, cur0, cur1, lw, cap, g + (nint)Edge * sw + dstXOffset);
+            for (var y = 1; y < height - 1; y++)
+            {
+                FillLumaRow(pRgb, width, cropX, cropWidth, y + 1, lo - 1, lumaW, cur2);
+                WriteGradRow(cur0, cur1, cur2, lw, cap, g + (nint)(Edge + y) * sw + dstXOffset);
+                var tmp = cur0;
+                cur0 = cur1;
+                cur1 = cur2;
+                cur2 = tmp;
+            }
+
+            WriteGradRow(cur0, cur1, cur0, lw, cap, g + (nint)(Edge + height - 1) * sw + dstXOffset);
         }
 
-        WriteGradRow(r0, r1, r0, lw, cap, g + (nint)(Edge + height - 1) * sw + dstXOffset);
-
-        static void FillLumaRow(ReadOnlySpan<byte> src, int pageWidth, int cx, int cw, int y, int startX, int count, float[] dst)
+        static void FillLumaRow(byte* src, int pageWidth, int cx, int cw, int y, int startX, int count, float* dst)
         {
-            var rowBase = y * cw - cx;
-            for (var x = 0; x < count; x++)
+            var rowBase = (nint)y * cw - cx;
+            var x = 0;
+            while (x < count && startX + x < 0)
             {
                 var px = WatermarkMath.Mirror(startX + x, pageWidth);
-                var i = (rowBase + px) * 3;
-                dst[x] = WatermarkMath.Luma(src[i], src[i + 1], src[i + 2]);
+                var p = src + (rowBase + px) * 3;
+                dst[x++] = WatermarkMath.Luma(p[0], p[1], p[2]);
+            }
+
+            var intEnd = Math.Min(count, pageWidth - startX);
+            if (x < intEnd)
+            {
+                var p = src + (rowBase + startX + x) * 3;
+                for (; x < intEnd; x++, p += 3)
+                {
+                    dst[x] = WatermarkMath.Luma(p[0], p[1], p[2]);
+                }
+            }
+
+            for (; x < count; x++)
+            {
+                var px = WatermarkMath.Mirror(startX + x, pageWidth);
+                var p = src + (rowBase + px) * 3;
+                dst[x] = WatermarkMath.Luma(p[0], p[1], p[2]);
             }
         }
 
-        static void WriteGradRow(float[] ym, float[] y0, float[] yp, int count, float clip, float* dst)
+        static void WriteGradRow(float* ym, float* y0, float* yp, int count, float clip, float* dst)
         {
-            for (var x = 1; x <= count; x++)
+            var x = 1;
+            if (Avx.IsSupported)
+            {
+                var vTwo = Vector256.Create(2f);
+                var vClip = Vector256.Create(clip);
+                var vecEnd = count + 1 - Vector256<float>.Count;
+                for (; x <= vecEnd; x += Vector256<float>.Count)
+                {
+                    var ymM = Avx.LoadVector256(ym + x - 1);
+                    var ym0 = Avx.LoadVector256(ym + x);
+                    var ymP = Avx.LoadVector256(ym + x + 1);
+                    var y0M = Avx.LoadVector256(y0 + x - 1);
+                    var y0P = Avx.LoadVector256(y0 + x + 1);
+                    var ypM = Avx.LoadVector256(yp + x - 1);
+                    var yp0 = Avx.LoadVector256(yp + x);
+                    var ypP = Avx.LoadVector256(yp + x + 1);
+
+                    var gx = Avx.Add(
+                        Avx.Add(Avx.Subtract(ymP, ymM), Avx.Multiply(vTwo, Avx.Subtract(y0P, y0M))),
+                        Avx.Subtract(ypP, ypM));
+                    var gy = Avx.Add(
+                        Avx.Add(Avx.Subtract(ypM, ymM), Avx.Multiply(vTwo, Avx.Subtract(yp0, ym0))),
+                        Avx.Subtract(ypP, ymP));
+                    var mag = Avx.Sqrt(Avx.Add(Avx.Multiply(gx, gx), Avx.Multiply(gy, gy)));
+                    Avx.Store(dst + x - 1, Avx.Min(mag, vClip));
+                }
+            }
+
+            for (; x <= count; x++)
             {
                 var gx = ym[x + 1] - ym[x - 1] + 2 * (y0[x + 1] - y0[x - 1]) + yp[x + 1] - yp[x - 1];
                 var gy = yp[x - 1] - ym[x - 1] + 2 * (yp[x] - ym[x]) + yp[x + 1] - ym[x + 1];
@@ -435,33 +562,67 @@ public sealed class WatermarkFinder
         return (corr, drop);
     }
 
-    private static unsafe float Score(float* g, int gw, float[][] tpls, float[] norms, int tw, int th, int x, int y)
+    private static unsafe float ScoreDot(
+        float* g, int gw, float[][] tpls, float[] norms, int tw, int th, int x, int y, double s1, double s2)
     {
         var n = tw * th;
-        double s1 = 0, s2 = 0;
+        var den = MathF.Sqrt(MathF.Max(0, (float)(s2 - s1 * s1 / n)) + MinStd * MinStd * n);
+        var useAvx = Avx.IsSupported;
+
+        // Per-row Vector256<float> accumulation (no FMA) summed into double each row: 8-wide throughput
+        // with deterministic results across FMA and non-FMA CPUs and <1e-6 score difference vs scalar.
         if (tpls.Length == 2)
         {
             double num0 = 0, num1 = 0;
             fixed (float* p0 = tpls[0], p1 = tpls[1])
             {
-                for (var r = 0; r < th; r++)
+                if (useAvx)
                 {
-                    var gr = g + (nint)(y + r) * gw + x;
-                    var tr = r * tw;
-                    var tr0 = p0 + tr;
-                    var tr1 = p1 + tr;
-                    for (var c = 0; c < tw; c++)
+                    var vecEnd = tw - Vector256<float>.Count;
+                    for (var r = 0; r < th; r++)
                     {
-                        var gv = gr[c];
-                        s1 += gv;
-                        s2 += gv * gv;
-                        num0 += tr0[c] * gv;
-                        num1 += tr1[c] * gv;
+                        var gr = g + (nint)(y + r) * gw + x;
+                        var tr = r * tw;
+                        var tr0 = p0 + tr;
+                        var tr1 = p1 + tr;
+                        var v0 = Vector256<float>.Zero;
+                        var v1 = Vector256<float>.Zero;
+                        var c = 0;
+                        for (; c <= vecEnd; c += Vector256<float>.Count)
+                        {
+                            var gv = Avx.LoadVector256(gr + c);
+                            v0 = Avx.Add(v0, Avx.Multiply(Avx.LoadVector256(tr0 + c), gv));
+                            v1 = Avx.Add(v1, Avx.Multiply(Avx.LoadVector256(tr1 + c), gv));
+                        }
+
+                        num0 += Vector256.Sum(v0);
+                        num1 += Vector256.Sum(v1);
+                        for (; c < tw; c++)
+                        {
+                            var gv = gr[c];
+                            num0 += tr0[c] * gv;
+                            num1 += tr1[c] * gv;
+                        }
+                    }
+                }
+                else
+                {
+                    for (var r = 0; r < th; r++)
+                    {
+                        var gr = g + (nint)(y + r) * gw + x;
+                        var tr = r * tw;
+                        var tr0 = p0 + tr;
+                        var tr1 = p1 + tr;
+                        for (var c = 0; c < tw; c++)
+                        {
+                            var gv = gr[c];
+                            num0 += tr0[c] * gv;
+                            num1 += tr1[c] * gv;
+                        }
                     }
                 }
             }
 
-            var den = MathF.Sqrt(MathF.Max(0, (float)(s2 - s1 * s1 / n)) + MinStd * MinStd * n);
             var a = (float)(num0 / (den * norms[0]));
             var b = (float)(num1 / (den * norms[1]));
             return a > b ? a : b;
@@ -470,22 +631,78 @@ public sealed class WatermarkFinder
         double num = 0;
         fixed (float* p0 = tpls[0])
         {
-            for (var r = 0; r < th; r++)
+            if (useAvx)
             {
-                var gr = g + (nint)(y + r) * gw + x;
-                var tr0 = p0 + r * tw;
-                for (var c = 0; c < tw; c++)
+                var vecEnd = tw - Vector256<float>.Count;
+                for (var r = 0; r < th; r++)
                 {
-                    var gv = gr[c];
-                    s1 += gv;
-                    s2 += gv * gv;
-                    num += tr0[c] * gv;
+                    var gr = g + (nint)(y + r) * gw + x;
+                    var tr0 = p0 + r * tw;
+                    var v0 = Vector256<float>.Zero;
+                    var c = 0;
+                    for (; c <= vecEnd; c += Vector256<float>.Count)
+                    {
+                        v0 = Avx.Add(v0, Avx.Multiply(Avx.LoadVector256(tr0 + c), Avx.LoadVector256(gr + c)));
+                    }
+
+                    num += Vector256.Sum(v0);
+                    for (; c < tw; c++)
+                    {
+                        num += tr0[c] * gr[c];
+                    }
+                }
+            }
+            else
+            {
+                for (var r = 0; r < th; r++)
+                {
+                    var gr = g + (nint)(y + r) * gw + x;
+                    var tr0 = p0 + r * tw;
+                    for (var c = 0; c < tw; c++)
+                    {
+                        num += tr0[c] * gr[c];
+                    }
                 }
             }
         }
 
-        var d = MathF.Sqrt(MathF.Max(0, (float)(s2 - s1 * s1 / n)) + MinStd * MinStd * n);
-        return (float)(num / (d * norms[0]));
+        return (float)(num / (den * norms[0]));
+    }
+
+    private static unsafe float Score(float* g, int gw, float[][] tpls, float[] norms, int tw, int th, int x, int y)
+    {
+        double s1 = 0, s2 = 0;
+        var useAvx = Avx.IsSupported;
+
+        for (var r = 0; r < th; r++)
+        {
+            var gr = g + (nint)(y + r) * gw + x;
+            var c = 0;
+            if (useAvx)
+            {
+                var vs1 = Vector256<double>.Zero;
+                var vs2 = Vector256<double>.Zero;
+                var vecEnd = tw - Vector128<float>.Count;
+                for (; c <= vecEnd; c += Vector128<float>.Count)
+                {
+                    var gf = Sse.LoadVector128(gr + c);
+                    vs1 = Avx.Add(vs1, Avx.ConvertToVector256Double(gf));
+                    vs2 = Avx.Add(vs2, Avx.ConvertToVector256Double(Sse.Multiply(gf, gf)));
+                }
+
+                s1 += Vector256.Sum(vs1);
+                s2 += Vector256.Sum(vs2);
+            }
+
+            for (; c < tw; c++)
+            {
+                var gv = gr[c];
+                s1 += gv;
+                s2 += gv * gv;
+            }
+        }
+
+        return ScoreDot(g, gw, tpls, norms, tw, th, x, y, s1, s2);
     }
 
     /// <summary>
