@@ -305,7 +305,7 @@ public class DiscoverService(
             // its own connection. These ran serially until the browse indexes landed, which made a
             // cold cache cost the sum of six full scans rather than the slowest one.
             using var gate = new SemaphoreSlim(FeedScanConcurrency);
-            var tasks = Rails.Select(async rail =>
+            var tasks = Rails.Select(rail => Task.Run(async () =>
             {
                 var (feed, key, title) = rail;
                 await gate.WaitAsync(ct);
@@ -321,7 +321,7 @@ public class DiscoverService(
                 {
                     gate.Release();
                 }
-            });
+            }, ct));
 
             // Preserve the declared rail order (WhenAll keeps input order).
             var rails = (await Task.WhenAll(tasks)).Where(r => r is not null).Cast<DiscoverRail>().ToList();
@@ -464,7 +464,7 @@ public class DiscoverService(
             var started = DateTime.UtcNow;
             // Scan genres concurrently (bounded): each is an independent full-table scan.
             using var gate = new SemaphoreSlim(GenreScanConcurrency);
-            var tasks = Genres.Select(async genre =>
+            var tasks = Genres.Select(genre => Task.Run(async () =>
             {
                 await gate.WaitAsync(ct);
                 try
@@ -482,7 +482,7 @@ public class DiscoverService(
                 {
                     gate.Release();
                 }
-            });
+            }, ct));
 
             // Preserve the declared genre order (WhenAll keeps input order).
             var rails = (await Task.WhenAll(tasks)).Where(r => r is not null).Cast<DiscoverRail>().ToList();

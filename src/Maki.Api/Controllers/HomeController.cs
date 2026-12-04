@@ -479,6 +479,14 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
     }
 
     /// <summary>
+    /// Maximum extra time <see cref="Bundle"/> waits for cold below-the-fold catalogue sections
+    /// (Popular, Recommended, Following) once the fast local sections finish. Warm caches answer
+    /// in a few milliseconds and stay in the bundle; cold startup builds keep warming in the
+    /// background while Continue Reading paints immediately.
+    /// </summary>
+    internal static readonly TimeSpan SlowSectionBudget = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>
     /// Aggregates all enabled Home sections in one request, executing independent sections concurrently
     /// while skipping every section disabled in the caller's Home layout.
     /// </summary>
@@ -489,6 +497,7 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
         [FromServices] IRequestLocale requestLocale,
         [FromServices] IUserSettings userSettings,
         [FromServices] MangaBakaLocalStore mangaBakaStore,
+        [FromServices] IHostApplicationLifetime hostLifetime,
         CancellationToken ct)
     {
         var locale = requestLocale.Locale;
@@ -541,6 +550,11 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             ? FollowedCreatorsSpec.Parse(followingJson)
             : null;
 
+        // Cold catalogue/recommendation lanes use ApplicationStopping rather than request cancellation
+        // so returning early on the soft deadline leaves them warming the shared caches for the
+        // client's immediate follow-up requests to coalesce onto.
+        var bgCt = hostLifetime.ApplicationStopping;
+
         var recentTask = On(HomeSections.RecentlyAdded)
             ? ScopedBundleRunner.RunAsync<HomeController>(
                 scopeFactory, HttpContext, currentUser, locale, (c, _) => c.RecentlyAdded(MaxRailItems, ct), ct)
@@ -552,11 +566,11 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             : Task.FromResult<object?>(null);
         var popularTask = dumpPresent && On(HomeSections.Popular)
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(false, "popular", ct), ct)
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Discover(false, "popular", bgCt), bgCt)
             : Task.FromResult<object?>(null);
         var recommendedTask = dumpPresent && On(HomeSections.Recommended)
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
-                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Get(new RecommendationRequest(), ct), ct)
+                scopeFactory, HttpContext, currentUser, locale, (c, _) => c.Get(new RecommendationRequest(), bgCt), bgCt)
             : Task.FromResult<object?>(null);
         var followingFeedTask = dumpPresent && followingSpec is { IsEmpty: false }
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
@@ -569,8 +583,8 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
                         Sort: BrowseSort.Newest,
                         ExcludeInteracted: true,
                         ReleasedWithinMonths: 12),
-                    ct),
-                ct)
+                    bgCt),
+                bgCt)
             : Task.FromResult<object?>(null);
 
         var reading = continueOn ? ScopedBundleRunner.UnwrapResult(await Reading(MaxRailItems, ct)) : null;
@@ -581,18 +595,39 @@ public class HomeController(MakiDbContext db, ContinueReadingService continueRea
             ? await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct))
             : null;
 
-        await Task.WhenAll(recentTask, fromAnimeTask, popularTask, recommendedTask, followingFeedTask);
+        await Task.WhenAll(recentTask, fromAnimeTask);
+
+        Task<object?>[] slowTasks = [popularTask, recommendedTask, followingFeedTask];
+        var pendingSlow = slowTasks.Where(t => !t.IsCompleted).ToArray();
+        if (pendingSlow.Length > 0)
+        {
+            var allSlow = Task.WhenAll(pendingSlow);
+            await Task.WhenAny(allSlow, Task.Delay(SlowSectionBudget, ct));
+            ct.ThrowIfCancellationRequested();
+            ScopedBundleRunner.ObserveFaults(allSlow);
+        }
+
+        static object? CompletedOrNull(Task<object?> task)
+        {
+            if (task.IsCompletedSuccessfully)
+            {
+                return task.Result;
+            }
+
+            ScopedBundleRunner.ObserveFaults(task);
+            return null;
+        }
 
         return Ok(new
         {
             reading,
             recentlyAdded = recentTask.Result,
             fromAnime = fromAnimeTask.Result,
-            popular = popularTask.Result,
-            recommended = recommendedTask.Result,
+            popular = CompletedOrNull(popularTask),
+            recommended = CompletedOrNull(recommendedTask),
             heatmap,
             following = followingSpec,
-            followingFeed = followingFeedTask.Result,
+            followingFeed = CompletedOrNull(followingFeedTask),
             shortlistIds,
         });
     }

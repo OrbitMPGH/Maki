@@ -13,7 +13,20 @@ namespace Maki.Api.Services;
 /// </summary>
 internal static class ScopedBundleRunner
 {
-    public static async Task<object?> RunAsync<TController>(
+    private readonly record struct UserSnapshot(
+        int UserId,
+        string UserName,
+        MakiPermission Permissions,
+        bool AllRootFolders,
+        IReadOnlySet<int> RootFolderIds,
+        string MaxContentRating)
+    {
+        public static UserSnapshot From(ICurrentUser user) =>
+            new(user.UserId, user.UserName, user.Permissions, user.AllRootFolders,
+                new HashSet<int>(user.RootFolderIds), user.MaxContentRating);
+    }
+
+    public static Task<object?> RunAsync<TController>(
         IServiceScopeFactory scopeFactory,
         HttpContext parentContext,
         ICurrentUser currentUser,
@@ -22,23 +35,51 @@ internal static class ScopedBundleRunner
         CancellationToken ct)
         where TController : ControllerBase
     {
-        using var scope = scopeFactory.CreateScope();
-        var sp = scope.ServiceProvider;
-        ConfigureScope(sp, currentUser, resolvedLocale);
-
-        var controller = ActivatorUtilities.CreateInstance<TController>(sp);
-        controller.ControllerContext = new ControllerContext
+        // Snapshot request-scoped identity before offloading to the thread pool: Microsoft.Data.Sqlite
+        // runs queries synchronously on the calling thread, so without Task.Run sibling bundle lanes
+        // serialize on the HTTP request thread, and a lane left warming past a soft deadline must not
+        // touch the parent HttpContext after the response completes.
+        var snapshot = UserSnapshot.From(currentUser);
+        var principal = parentContext.User;
+        return Task.Run(async () =>
         {
-            HttpContext = new DefaultHttpContext
-            {
-                RequestServices = sp,
-                User = parentContext.User,
-                RequestAborted = ct,
-            },
-        };
+            using var scope = scopeFactory.CreateScope();
+            var sp = scope.ServiceProvider;
+            ConfigureScope(sp, snapshot, resolvedLocale);
 
-        var result = await invoke(controller, sp);
-        return Unwrap(result);
+            var controller = ActivatorUtilities.CreateInstance<TController>(sp);
+            controller.ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    RequestServices = sp,
+                    User = principal,
+                    RequestAborted = ct,
+                },
+            };
+
+            var result = await invoke(controller, sp);
+            return Unwrap(result);
+        }, ct);
+    }
+
+    /// <summary>Observes faults on a lane left warming in the background past a soft deadline.</summary>
+    public static void ObserveFaults(Task task)
+    {
+        if (task.IsCompleted)
+        {
+            if (task.IsFaulted)
+            {
+                _ = task.Exception;
+            }
+            return;
+        }
+
+        _ = task.ContinueWith(
+            static t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     /// <summary>
@@ -67,28 +108,33 @@ internal static class ScopedBundleRunner
 
     public static object? UnwrapResult(IActionResult result) => Unwrap(result);
 
-    public static async Task<T> RunServiceAsync<T>(
+    public static Task<T> RunServiceAsync<T>(
         IServiceScopeFactory scopeFactory,
         ICurrentUser currentUser,
         string resolvedLocale,
-        Func<IServiceProvider, Task<T>> invoke)
+        Func<IServiceProvider, Task<T>> invoke,
+        CancellationToken ct = default)
     {
-        using var scope = scopeFactory.CreateScope();
-        var sp = scope.ServiceProvider;
-        ConfigureScope(sp, currentUser, resolvedLocale);
-        return await invoke(sp);
+        var snapshot = UserSnapshot.From(currentUser);
+        return Task.Run(async () =>
+        {
+            using var scope = scopeFactory.CreateScope();
+            var sp = scope.ServiceProvider;
+            ConfigureScope(sp, snapshot, resolvedLocale);
+            return await invoke(sp);
+        }, ct);
     }
 
-    private static void ConfigureScope(IServiceProvider sp, ICurrentUser currentUser, string resolvedLocale)
+    private static void ConfigureScope(IServiceProvider sp, UserSnapshot snapshot, string resolvedLocale)
     {
         sp.GetRequiredService<CurrentUserContext>().Set(
-            currentUser.UserId,
-            currentUser.UserName,
-            currentUser.Permissions,
-            currentUser.AllRootFolders,
-            currentUser.RootFolderIds,
-            currentUser.MaxContentRating);
-        sp.GetRequiredService<DataScope>().SetUser(currentUser.UserId, currentUser.AllRootFolders);
+            snapshot.UserId,
+            snapshot.UserName,
+            snapshot.Permissions,
+            snapshot.AllRootFolders,
+            snapshot.RootFolderIds,
+            snapshot.MaxContentRating);
+        sp.GetRequiredService<DataScope>().SetUser(snapshot.UserId, snapshot.AllRootFolders);
         sp.GetRequiredService<RequestLocaleContext>().SetRequested(resolvedLocale, null);
     }
 
