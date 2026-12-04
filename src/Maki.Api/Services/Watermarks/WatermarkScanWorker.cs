@@ -503,12 +503,12 @@ public sealed class WatermarkScanWorker(
     {
         // The sample is a list of pages, not their bytes: each pass reads and decodes one page at a time.
         // Enumerated on a pool thread inside the learner, so the reads, the quiet checks and the image gate are waited on there.
-        var sample = new List<(FileSlice File, int Page, int Width)>();
+        var sample = new List<(FileSlice File, int Page, int Width, int Height)>();
         var scratch = new WatermarkLearner.Scratch();
 
         // Nothing per page is kept across the next read: it may wait out heavier work, so discovery's
-        // per-pixel arrays are let go first, and the last page's bytes and pixels are dropped.
-        IEnumerable<WatermarkPage> Sampled()
+        // scratch arrays are let go first, and each page's bytes and native band buffer are dropped once scanned.
+        IEnumerable<WatermarkBandedPage> Sampled()
         {
             long held = 0;
             foreach (var file in files.Where(f => !ComicFile.IsPdf(f.Slice.ArchivePath)).Take(SampleFiles))
@@ -527,30 +527,54 @@ public sealed class WatermarkScanWorker(
 
                     taken++;
                     held += bytes.Length;
-                    var page = Decoded(file, bytes);
-                    bytes = null;
-                    if (page is not null)
+                    if (ImageCodec.DetectFormat(bytes) is null or ImageFormat.Jxl
+                        || ImageCodec.TryShape(bytes) is not { Width: >= 300, Height: >= 64 } shape)
                     {
-                        sample.Add((file, i, page.Width));
-                        yield return page;
-                        page = null;
+                        bytes = null;
+                        continue;
+                    }
+
+                    var pageBytes = bytes;
+                    bytes = null;
+                    var decoded = false;
+                    WatermarkBandedPage? yielded = new(file.FileId, shape.Width, shape.Height, (bandHeight, overlap, onBand) =>
+                    {
+                        decoded = DecodeBands(pageBytes, shape.Width, shape.Height, bandHeight, overlap, onBand, ct);
+                        return decoded;
+                    });
+                    yield return yielded;
+                    yielded = null;
+                    pageBytes = null!;
+                    if (decoded)
+                    {
+                        sample.Add((file, i, shape.Width, shape.Height));
                     }
                 }
             }
         }
 
-        // The fit only looks at pages of its seed's width.
-        IEnumerable<WatermarkPage> Again(int width)
+        // The fit only looks at pages of its seed's width, decoding only the columns the fit reads into native memory.
+        IEnumerable<WatermarkColumnPage> Again(WatermarkSeed seed)
         {
-            foreach (var (file, i, _) in sample.Where(s => s.Width == width))
+            var (colLeft, colRight) = WatermarkLearner.FitColumns(seed);
+            foreach (var (file, i, width, height) in sample.Where(s => s.Width == seed.PageWidth))
             {
                 var bytes = Read(file, i, null);
-                var page = bytes is null ? null : Decoded(file, bytes);
-                bytes = null;
-                if (page is not null)
+                if (bytes is null)
                 {
-                    yield return page;
-                    page = null;
+                    continue;
+                }
+
+                (NativeRaster Columns, int X, int Width, int Height)? strip;
+                using (ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(width, height), ct).GetAwaiter().GetResult())
+                {
+                    strip = DecodeColumns(bytes, colLeft, colRight);
+                }
+
+                bytes = null;
+                if (strip is { } s)
+                {
+                    yield return new WatermarkColumnPage(s.Width, s.Height, s.X, s.Columns.Width, s.Columns);
                 }
             }
         }
@@ -568,23 +592,12 @@ public sealed class WatermarkScanWorker(
             }
         }
 
-        WatermarkPage? Decoded(FileSlice file, byte[] bytes)
-        {
-            Raster? r;
-            using (ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(bytes), ct).GetAwaiter().GetResult())
-            {
-                r = Decode(bytes);
-            }
-
-            return r is null ? null : new WatermarkPage(file.FileId, r.Pixels, r.Width, r.Height);
-        }
-
         var learned = new List<WatermarkStamp>();
         var seeds = await Task.Run(() => WatermarkLearner.Discover(Sampled(), scratch), ct);
         scratch.Release();
         foreach (var seed in seeds.Take(2))
         {
-            var fit = await Task.Run(() => WatermarkLearner.Fit(Again(seed.PageWidth), seed), ct);
+            var fit = await Task.Run(() => WatermarkLearner.Fit(Again(seed), seed), ct);
             if (fit.Template is not { } t)
             {
                 logger.LogInformation(
@@ -639,7 +652,7 @@ public sealed class WatermarkScanWorker(
                 continue;
             }
 
-            var found = await ImageWorkGate.RunAsync(() => Task.FromResult(Find(bytes, shape.Width, finders)), ImageWorkGate.Weigh(bytes), ct);
+            var found = await ImageWorkGate.RunAsync(() => Task.FromResult(Find(bytes, shape.Width, finders)), ImageWorkGate.Weigh(shape.Width, shape.Height), ct);
             hits.AddRange(found.Select(h => (i, h)));
         }
 
@@ -662,20 +675,22 @@ public sealed class WatermarkScanWorker(
         }
 
         var (r, x, w, h) = page;
-
-        foreach (var (id, t, finder) in fitting)
+        using (r)
         {
-            foreach (var hit in finder.Find(r.Pixels, w, h, x, r.Width))
+            foreach (var (id, t, finder) in fitting)
             {
-                hits.Add(new WatermarkPages.Hit(id, hit.X - t.Mark.X, hit.Y - t.Mark.Y));
+                foreach (var hit in finder.Find(r.Span, w, h, x, r.Width))
+                {
+                    hits.Add(new WatermarkPages.Hit(id, hit.X - t.Mark.X, hit.Y - t.Mark.Y));
+                }
             }
         }
 
         return hits;
     }
 
-    /// <summary>Columns of a page, with the whole page's size, or null where <see cref="Decode"/> gives no page.</summary>
-    private static (Raster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right)
+    /// <summary>Columns of a page in native memory, with the whole page's size, or null when unreadable or too small.</summary>
+    private static (NativeRaster Columns, int X, int Width, int Height)? DecodeColumns(byte[] bytes, int left, int right)
     {
         try
         {
@@ -684,8 +699,14 @@ public sealed class WatermarkScanWorker(
                 return null;
             }
 
-            var (columns, x, width, height) = Raster.DecodeColumns(bytes, left, right);
-            return columns is null || width < 300 || height < 64 ? null : (columns, x, width, height);
+            var (columns, x, width, height) = Raster.DecodeColumnsNative(bytes, left, right);
+            if (columns is null || width < 300 || height < 64)
+            {
+                columns?.Dispose();
+                return null;
+            }
+
+            return (columns, x, width, height);
         }
         catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -693,21 +714,33 @@ public sealed class WatermarkScanWorker(
         }
     }
 
-    private static Raster? Decode(byte[] bytes)
+    internal static bool DecodeBands(
+        byte[] bytes, int width, int height, int bandHeight, int overlap, Raster.BandAction onBand, CancellationToken ct)
     {
+        var weight = ImageWorkGate.Weigh(width, height);
+        Exception? callbackError = null;
+        void GuardedOnBand(ReadOnlySpan<byte> rgb, int w, int h, int top, int rows)
+        {
+            try
+            {
+                onBand(rgb, w, h, top, rows);
+            }
+            catch (Exception ex)
+            {
+                callbackError = ex;
+                throw;
+            }
+        }
+
         try
         {
-            if (ImageCodec.DetectFormat(bytes) is null or ImageFormat.Jxl)
-            {
-                return null;
-            }
-
-            var r = Raster.Decode(bytes, 3);
-            return r.Width < 300 || r.Height < 64 ? null : r;
+            return Raster.DecodeBandsNative(
+                bytes, bandHeight, overlap, GuardedOnBand, out _, out _, minWidth: 300, minHeight: 64,
+                acquireGate: () => ImageWorkGate.HoldAsync(weight, ct).GetAwaiter().GetResult());
         }
-        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
+        catch (Exception e) when (callbackError is null && e is not OperationCanceledException and not OutOfMemoryException)
         {
-            return null;
+            return false;
         }
     }
 

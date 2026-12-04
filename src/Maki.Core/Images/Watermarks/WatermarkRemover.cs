@@ -15,7 +15,11 @@ public static class WatermarkRemover
     /// from an interleaved 8-bit RGB page, in place. A box that runs off the page is cut to it. False when
     /// nothing of it is on the page.
     /// </summary>
-    public static bool Remove(byte[] rgb, int width, int height, WatermarkTemplate template, int x, int y)
+    public static bool Remove(byte[] rgb, int width, int height, WatermarkTemplate template, int x, int y) =>
+        Remove(rgb.AsSpan(), width, height, template, x, y);
+
+    /// <inheritdoc cref="Remove(byte[], int, int, WatermarkTemplate, int, int)"/>
+    public static bool Remove(Span<byte> rgb, int width, int height, WatermarkTemplate template, int x, int y)
     {
         int cx = Math.Max(0, -x), cy = Math.Max(0, -y);
         var cw = Math.Min(template.Width, width - x) - cx;
