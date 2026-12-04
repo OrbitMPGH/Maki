@@ -152,24 +152,52 @@ public static class ImageWorkGate
     }
 
     /// <summary>
-    /// Peak encoder memory per pixel, measured on 1.8 to 16 MP pages at one thread and rounded up:
-    /// AVIF 24 to 49, lossless WebP 23 to 37, lossy WebP 12 to 24 with sharp YUV and about two thirds
-    /// of that without. A page of fewer than three bands never gets sharp YUV; whether an RGB page is
-    /// grey is only known after the decode, so it is charged as colour. JPEG XL at effort 3 measured 32
-    /// to 34 on upscaled colour pages (research/image-formats/2026-11-12-jpegxl), on one thread like WebP.
+    /// Peak encoder memory per pixel, measured on 1.8 to 14.4 MP pages including rotated, progressive and
+    /// noisy inputs: AVIF up to 50 per tile pixel (large even-sized pages without alpha tile via
+    /// <see cref="AvifGrid"/>), lossless WebP and JPEG XL 36, lossy WebP 16 without sharp YUV.
     /// </summary>
-    public static int BytesPerPixel(PageEncoding encoding, bool sharpYuv) => encoding switch
+    public static int BytesPerPixel(PageEncoding encoding) => encoding switch
     {
         PageEncoding.Avif => 50,
         PageEncoding.LosslessWebp or PageEncoding.Jxl => 36,
-        _ => sharpYuv ? 24 : 16
+        _ => 16
     };
 
-    /// <summary>What encoding a page of this size costs: its megapixels times <see cref="BytesPerPixel"/>, plus 10 MB.</summary>
+    /// <summary>What encoding a page of this size costs: its encoder peak plus 10 MB.</summary>
     public static ConversionWeight WeighConversion(int width, int height, int bands, PageEncoding encoding)
     {
-        var megabytes = (long)width * height * BytesPerPixel(encoding, bands >= 3) / (1 << 20) + EncodeOverheadMegabytes;
+        var megabytes = encoding == PageEncoding.Avif
+            ? AvifGrid.EstimatedPeakMegabytes(width, height, bands, BytesPerPixel(encoding), EncodeOverheadMegabytes)
+            : (long)width * height * BytesPerPixel(encoding) / (1 << 20) + EncodeOverheadMegabytes;
         return new ConversionWeight((int)Math.Clamp(megabytes, 1, ConversionBudgetMegabytes), encoding == PageEncoding.Avif);
+    }
+
+    /// <summary>
+    /// What splitting a tall strip costs: the full decoded raster plus source-decoder working buffers held
+    /// during <see cref="ImageCodec.LoadForSplit"/>, plus the heaviest legal piece up to
+    /// <paramref name="maxPieceHeight"/> rows.
+    /// </summary>
+    internal static ConversionWeight WeighSplitConversion(int width, int height, int maxPieceHeight, int bands,
+        PageEncoding encoding, bool heavySourceDecoder)
+    {
+        var rasterBytesPerPixel = Math.Max(bands, 1) + (heavySourceDecoder ? 3 : 0);
+        var stripMb = (long)width * height * rasterBytesPerPixel / (1 << 20);
+        var piece = WeighConversion(width, maxPieceHeight, bands, encoding);
+        if (encoding == PageEncoding.Avif)
+        {
+            // A piece just below the grid ceiling stays single-frame and can weigh more than a taller tiled piece.
+            var untiledHeight = AvifGrid.MaxUntiledHeight(width, maxPieceHeight);
+            if (untiledHeight > 0 && untiledHeight < maxPieceHeight)
+            {
+                var untiled = WeighConversion(width, untiledHeight, bands, encoding);
+                if (untiled.Megabytes > piece.Megabytes)
+                {
+                    piece = untiled;
+                }
+            }
+        }
+
+        return new ConversionWeight((int)Math.Clamp(stripMb + piece.Megabytes, 1, ConversionBudgetMegabytes), piece.Avif);
     }
 
     /// <summary>The weight of a page that is not decoded, or whose header does not parse.</summary>

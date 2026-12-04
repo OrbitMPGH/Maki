@@ -93,7 +93,7 @@ public sealed class HeadlessBrowserLauncher
                 await ReleaseOthersAsync(owner);
             }
 
-            browser = await _launch(new LaunchOptions
+            var launchOptions = new LaunchOptions
             {
                 ExecutablePath = executable,
                 Headless = true,
@@ -107,7 +107,13 @@ public sealed class HeadlessBrowserLauncher
                 // kill (checked on Windows, 2026-11-19), which Playwright's driver never let happen.
                 Pipe = true,
                 Timeout = LaunchTimeoutMs,
-            });
+            };
+            if (launchOptions.Env is not null)
+            {
+                StripAllocatorEnvironment(launchOptions.Env);
+            }
+
+            browser = await _launch(launchOptions);
         }
         catch
         {
@@ -197,6 +203,84 @@ public sealed class HeadlessBrowserLauncher
         if (Interlocked.Decrement(ref _running) == 0)
         {
             _dropBinaryCache();
+        }
+    }
+
+    /// <summary>
+    /// Strips preloaded jemalloc from the browser child's environment. Chromium ships its own
+    /// PartitionAlloc allocator, and inheriting Maki's <c>LD_PRELOAD</c> allocator into the
+    /// headless shell and its helper processes adds overhead or conflicts with it. Non-jemalloc
+    /// preload entries, if any, are preserved.
+    /// </summary>
+    internal static void StripAllocatorEnvironment(
+        IDictionary<string, string> env,
+        IEnumerable<KeyValuePair<string, string>>? currentEnvironment = null)
+    {
+        var source = currentEnvironment ?? ReadCurrentEnvironment();
+        string? ldPreload = null;
+        var hasMallocConf = false;
+
+        foreach (var (key, value) in source)
+        {
+            if (key.Equals("LD_PRELOAD", StringComparison.Ordinal))
+            {
+                ldPreload = value;
+            }
+            else if (key.Equals("MALLOC_CONF", StringComparison.Ordinal) && !string.IsNullOrEmpty(value))
+            {
+                hasMallocConf = true;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(ldPreload))
+        {
+            return;
+        }
+
+        var tokens = ldPreload.Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        var remaining = new List<string>(tokens.Length);
+        var stripped = false;
+        foreach (var token in tokens)
+        {
+            if (IsJemallocLibrary(token))
+            {
+                stripped = true;
+            }
+            else
+            {
+                remaining.Add(token);
+            }
+        }
+
+        if (!stripped)
+        {
+            return;
+        }
+
+        // PuppeteerSharp merges LaunchOptions.Env onto ProcessStartInfo.Environment; setting an
+        // empty string overrides the inherited LD_PRELOAD, which glibc ld.so ignores cleanly.
+        env["LD_PRELOAD"] = string.Join(':', remaining);
+        if (hasMallocConf)
+        {
+            env["MALLOC_CONF"] = string.Empty;
+        }
+    }
+
+    private static bool IsJemallocLibrary(string path)
+    {
+        var fileName = Path.GetFileName(path);
+        return fileName.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IEnumerable<KeyValuePair<string, string>> ReadCurrentEnvironment()
+    {
+        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            if (entry.Key is string key && entry.Value is string value)
+            {
+                yield return new KeyValuePair<string, string>(key, value);
+            }
         }
     }
 

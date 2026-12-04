@@ -3,6 +3,7 @@ using System.Text;
 using Maki.Api.Services.Upscaling;
 using Maki.Core.Images;
 using Maki.Core.Import;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 using Microsoft.Data.Sqlite;
 
@@ -39,6 +40,8 @@ public static class SelfTest
             command.CommandText = "select sqlite_version()";
             return $"version {command.ExecuteScalar()}";
         });
+
+        Check("native allocator", NativeAllocator);
 
         Check("pdfium + libvips", () =>
         {
@@ -154,6 +157,39 @@ public static class SelfTest
     /// tiles at 0.25 s), so the child's timeout covers both passes and the compile there.
     /// </summary>
     private const double SlowHalfPageThreadSeconds = 20;
+
+    private static string NativeAllocator()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return "system default";
+        }
+
+        NativeHeap.Trim();
+        var allocator = NativeHeap.Allocator ?? "unknown";
+        var info = NativeHeap.Read();
+        var preload = Environment.GetEnvironmentVariable("LD_PRELOAD");
+        var expectsJemalloc = !string.IsNullOrWhiteSpace(preload) && preload
+            .Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(Path.GetFileName)
+            .Any(name => name is not null
+                && (name.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase)));
+
+        if (expectsJemalloc && allocator != "jemalloc")
+        {
+            throw new InvalidOperationException($"LD_PRELOAD requests jemalloc, but active allocator detected as '{allocator}'");
+        }
+
+        if (expectsJemalloc && info is null)
+        {
+            throw new InvalidOperationException("jemalloc is active, but NativeHeap.Read() returned null");
+        }
+
+        return info is null
+            ? allocator
+            : $"{allocator} (inUse {info.InUseBytes / 1048576.0:F1} MiB, arena {info.ArenaBytes / 1048576.0:F1} MiB, trimmable {info.TrimmableBytes / 1048576.0:F1} MiB)";
+    }
 
     private static bool Bundled =>
         typeof(SelfTest).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
