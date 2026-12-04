@@ -39,31 +39,77 @@ public sealed class UpscaleWorker(
     Watermarks.WatermarkPages? watermarks = null) : BackgroundService
 {
     /// <summary>
-    /// A page as the reader is served it: with any aggregator stamp taken out, so the upscaler never sharpens one.
+    /// A page as the reader is served it: with any aggregator stamp taken out into a native sRGB raster so
+    /// the upscaler never sharpens a watermark and avoids a lossy WebP encode/decode round-trip.
     /// <c>Marks</c> names the watermark state it was read under; the result is cached only under a key naming that state.
     /// </summary>
-    private async Task<(byte[]? Page, string Marks)> ReadAsync(ReaderService.PageSlice slice, int absIndex, CancellationToken ct)
+    private async Task<(byte[]? Page, DecodedPage? Decoded, string Marks)> ReadAsync(ReaderService.PageSlice slice, int absIndex, CancellationToken ct)
     {
         var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, slice, absIndex, ct);
         if (page is null)
         {
-            return (null, watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize)?.Suffix ?? string.Empty);
+            return (null, null, watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize)?.Suffix ?? string.Empty);
         }
 
-        return await CleanPageAsync(slice, absIndex, page, ct);
+        var (decoded, marks) = await CleanPageNativeAsync(slice, absIndex, page, ct);
+        return (page, decoded, marks);
     }
 
-    private async Task<(byte[] Page, string Marks)> CleanPageAsync(
+    private async Task<(DecodedPage? Decoded, string Marks)> CleanPageNativeAsync(
         ReaderService.PageSlice slice, int absIndex, byte[] page, CancellationToken ct)
     {
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
         if (marks is null)
         {
-            return (page, string.Empty);
+            return (null, string.Empty);
         }
 
-        var cleaned = await watermarks!.CleanAsync(marks, slice.ChapterFileId, absIndex, page, ct);
-        return (cleaned?.Bytes ?? page, marks.Suffix);
+        if (ImageCodec.TryShape(page) is { } shape &&
+            (Math.Max(shape.Width, shape.Height) > PageConversion.MaxEdge ||
+             (long)shape.Width * shape.Height > ImageCodec.MaxUpscalePixels))
+        {
+            return (null, marks.Suffix);
+        }
+
+        var native = await watermarks!.CleanToNativeAsync(marks, slice.ChapterFileId, absIndex, page, ct);
+        if (native is null)
+        {
+            return (null, marks.Suffix);
+        }
+
+        if (Math.Max(native.Width, native.Height) > PageConversion.MaxEdge ||
+            (long)native.Width * native.Height > ImageCodec.MaxUpscalePixels)
+        {
+            native.Dispose();
+            return (new DecodedPage(null, UpscaleReasons.TooLarge), marks.Suffix);
+        }
+
+        return (new DecodedPage(native), marks.Suffix);
+    }
+
+    private async Task<PendingUpscale> StartWithDecodedAsync(
+        byte[] page, string model, UpscaleRun run, DecodedPage? decoded, CancellationToken ct)
+    {
+        if (decoded is null)
+        {
+            return await upscaler.StartAsync(page, model, run, ct);
+        }
+
+        try
+        {
+            var started = await upscaler.StartAsync(page, model, run with { Decoded = decoded }, ct);
+            if (started.Result is not null)
+            {
+                decoded.Dispose();
+            }
+
+            return started;
+        }
+        catch
+        {
+            decoded.Dispose();
+            throw;
+        }
     }
 
 
@@ -410,21 +456,7 @@ public sealed class UpscaleWorker(
                     if (marks == job.Key.Marks)
                     {
                         PrefetchUsed?.Invoke(job.Key);
-                        try
-                        {
-                            var started = await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token);
-                            if (started.Result is not null)
-                            {
-                                decoded.Dispose();
-                            }
-
-                            return (started, marks);
-                        }
-                        catch
-                        {
-                            decoded.Dispose();
-                            throw;
-                        }
+                        return (await StartWithDecodedAsync(bytes, job.Key.Model, run, decoded, linked.Token), marks);
                     }
 
                     decoded.Dispose();
@@ -432,18 +464,19 @@ public sealed class UpscaleWorker(
                 else
                 {
                     PrefetchUsed?.Invoke(job.Key);
-                    var (cleanedPage, readMarks) = await CleanPageAsync(job.Slice, job.Key.AbsIndex, bytes, linked.Token);
-                    return (await upscaler.StartAsync(cleanedPage, job.Key.Model, run, linked.Token), readMarks);
+                    var (cleaned, readMarks) = await CleanPageNativeAsync(job.Slice, job.Key.AbsIndex, bytes, linked.Token);
+                    return (await StartWithDecodedAsync(bytes, job.Key.Model, run, cleaned, linked.Token), readMarks);
                 }
             }
 
-            var (page, read) = await ReadAsync(job.Slice, job.Key.AbsIndex, linked.Token);
+            var (page, cleanedPage, read) = await ReadAsync(job.Slice, job.Key.AbsIndex, linked.Token);
             if (page is null)
             {
+                cleanedPage?.Dispose();
                 return (PendingUpscale.Done(UpscaleResult.Skipped(UpscaleReasons.Unreadable)), read);
             }
 
-            return (await upscaler.StartAsync(page, job.Key.Model, run, linked.Token), read);
+            return (await StartWithDecodedAsync(page, job.Key.Model, run, cleanedPage, linked.Token), read);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -499,8 +532,19 @@ public sealed class UpscaleWorker(
                             : ((byte[] Page, DecodedPage? Decoded, string Marks)?)null;
                     }
 
-                    var (page, marks) = await ReadAsync(next.Slice, next.Key.AbsIndex, token);
-                    return page is not null && SmallEnoughToDecodeAhead(page) && await upscaler.DecodeAsync(page, token) is { } decoded
+                    var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, next.Slice, next.Key.AbsIndex, token);
+                    if (page is null || !SmallEnoughToDecodeAhead(page))
+                    {
+                        return ((byte[] Page, DecodedPage? Decoded, string Marks)?)null;
+                    }
+
+                    var (cleaned, marks) = await CleanPageNativeAsync(next.Slice, next.Key.AbsIndex, page, token);
+                    if (cleaned is not null)
+                    {
+                        return (page, cleaned, marks);
+                    }
+
+                    return await upscaler.DecodeAsync(page, token) is { } decoded
                         ? (page, decoded, marks)
                         : ((byte[] Page, DecodedPage? Decoded, string Marks)?)null;
                 }, token), stop);

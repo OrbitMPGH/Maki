@@ -707,4 +707,138 @@ public class WatermarkPagesTests : IDisposable
         Assert.InRange(upright.Span[uOff + 1], 130, 150);
         Assert.InRange(upright.Span[uOff + 2], 190, 210);
     }
+
+    [Fact]
+    public async Task UpscaleWorker_passes_cleaned_native_raster_directly_without_webp_reencode()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "maki-wm-upscale-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var template = Template();
+            var clean = new Raster(Width, Height, new Rgba(90, 140, 200), 3);
+            var marked = clean.Clone();
+            for (var r = 0; r < template.Height; r++)
+            {
+                for (var c = 0; c < template.Width; c++)
+                {
+                    if (!template.Support[r * template.Width + c])
+                    {
+                        continue;
+                    }
+
+                    var i = ((40 + r) * Width + 300 + c) * 3;
+                    marked.Pixels[i] = (byte)(0.6 * marked.Pixels[i] + 0.4 * 200);
+                    marked.Pixels[i + 1] = (byte)(0.6 * marked.Pixels[i + 1] + 0.4 * 40);
+                    marked.Pixels[i + 2] = (byte)(0.6 * marked.Pixels[i + 2] + 0.4 * 60);
+                }
+            }
+
+            var png = marked.EncodePng();
+            var cbz = Path.Combine(dir, "c1.cbz");
+            using (var zip = System.IO.Compression.ZipFile.Open(cbz, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using var entry = zip.CreateEntry("001.png").Open();
+                entry.Write(png);
+            }
+
+            var cbzSize = new FileInfo(cbz).Length;
+            var seriesId = _db.SeedSeries();
+            int fileId;
+            using (var db = _db.NewContext())
+            {
+                var cf = new ChapterFile { SeriesId = seriesId, RelativePath = "c1.cbz", Size = cbzSize, SourceName = "test", DateAdded = DateTime.UtcNow };
+                db.ChapterFiles.Add(cf);
+                var stamp = new WatermarkStamp { SeriesId = seriesId, PageWidth = Width, Template = template.Serialize(), Version = WatermarkScanWorker.Version };
+                db.WatermarkStamps.Add(stamp);
+                db.SaveChanges();
+                fileId = cf.Id;
+                db.WatermarkScans.Add(new WatermarkScan
+                {
+                    ChapterFileId = fileId,
+                    SeriesId = seriesId,
+                    FileSize = cbzSize,
+                    Version = WatermarkScanWorker.Version,
+                    Hits = $"0:{stamp.Id}:300:40",
+                    ScannedAtUtc = DateTime.UtcNow,
+                });
+                db.SaveChanges();
+            }
+
+            var pages = await PagesAsync(enabled: true);
+            var marks = pages.Current(fileId, cbzSize);
+            Assert.NotNull(marks);
+
+            var paths = new Maki.Api.Configuration.AppPaths(dir);
+            var settings = new FakeAppSettings()
+                .Set(Maki.Core.Configuration.SettingKeys.UpscalingEnabled, "true")
+                .Set(Maki.Core.Configuration.SettingKeys.UpscalingModels, "span-s");
+            var catalog = new Maki.Api.Services.Upscaling.UpscaleModelCatalog();
+            var store = Maki.Api.Tests.Upscaling.UpscaleTestKit.StoreWithSpanS(paths, settings, catalog);
+            var cache = new Maki.Api.Services.Upscaling.UpscaleCache(paths, settings, NullLogger<Maki.Api.Services.Upscaling.UpscaleCache>.Instance);
+            var queue = new Maki.Api.Services.Upscaling.UpscaleQueue();
+            var broadcaster = new Maki.Api.Tests.Upscaling.RecordingBroadcaster();
+
+            byte[]? seenBytes = null;
+            (int W, int H, int Bands, byte R, byte G, byte B)? seenNative = null;
+            var fakeUpscaler = new CapturingUpscaler((bytes, run) =>
+            {
+                seenBytes = bytes;
+                var nr = run.Decoded?.NativeSource;
+                if (nr is not null)
+                {
+                    var centre = ((40 + 10) * nr.Width + 300 + 30) * 3;
+                    seenNative = (nr.Width, nr.Height, nr.Bands, nr.Span[centre], nr.Span[centre + 1], nr.Span[centre + 2]);
+                }
+            });
+
+            var slice = new ReaderService.PageSlice(7, fileId, cbz, cbzSize, ["001.png"], 0, 1, 99);
+            var key = new Maki.Api.Services.Upscaling.UpscaleWorkKey(fileId, slice.ArchiveVersion, 0, "span-s", marks!.Suffix);
+            queue.Replace(1, 7, "span-s", [new Maki.Api.Services.Upscaling.UpscaleRequestItem(key, new Maki.Api.Services.Upscaling.UpscaleTarget(7, 0), slice)]);
+
+            var worker = new Maki.Api.Services.Upscaling.UpscaleWorker(
+                queue, cache, fakeUpscaler, store,
+                new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
+                paths, settings, broadcaster,
+                NullLogger<Maki.Api.Services.Upscaling.UpscaleWorker>.Instance,
+                watermarks: pages);
+
+            Assert.True(await worker.RunOnceAsync(default));
+            await worker.Finishing;
+
+            Assert.NotNull(seenBytes);
+            Assert.Equal(png, seenBytes);
+            Assert.NotNull(seenNative);
+            Assert.Equal((Width, Height, 3), (seenNative!.Value.W, seenNative.Value.H, seenNative.Value.Bands));
+            Assert.InRange(seenNative.Value.R, (byte)80, (byte)100);
+            Assert.InRange(seenNative.Value.G, (byte)130, (byte)150);
+            Assert.InRange(seenNative.Value.B, (byte)190, (byte)210);
+            Assert.NotNull(cache.TryGet(key));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    private sealed class CapturingUpscaler(Action<byte[], Maki.Core.Images.Upscaling.UpscaleRun> onStart)
+        : Maki.Core.Images.Upscaling.IPageUpscaler
+    {
+        public Task<Maki.Core.Images.Upscaling.UpscaleResult> UpscaleAsync(byte[] page, string modelId, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<Maki.Core.Images.Upscaling.PendingUpscale> StartAsync(
+            byte[] page, string modelId, Maki.Core.Images.Upscaling.UpscaleRun run, CancellationToken ct)
+        {
+            onStart(page, run);
+            return Task.FromResult(Maki.Core.Images.Upscaling.PendingUpscale.Done(
+                Maki.Core.Images.Upscaling.UpscaleResult.Ready(
+                    new Maki.Core.Images.Upscaling.UpscaledImage([1, 2, 3], "webp", Width * 2, Height * 2, 3))));
+        }
+
+        public Task<Maki.Core.Images.Upscaling.DecodedPage?> DecodeAsync(byte[] page, CancellationToken ct) =>
+            Task.FromResult<Maki.Core.Images.Upscaling.DecodedPage?>(null);
+
+        public void ReleaseModel(Maki.Api.Services.Upscaling.UpscaleModelId id) { }
+    }
 }
