@@ -222,13 +222,13 @@ public sealed class WatermarkPages(
             return null;
         }
 
-        var raster = Raster.Decode(page, 3);
+        using var raster = Raster.DecodeNative(page);
         var changed = false;
         foreach (var (t, h) in hits)
         {
             if (raster.Width == t.PageWidth)
             {
-                changed |= WatermarkRemover.Remove(raster.Pixels, raster.Width, raster.Height, t, h.X, h.Y);
+                changed |= WatermarkRemover.Remove(raster.WritableSpan, raster.Width, raster.Height, t, h.X, h.Y);
             }
         }
 
@@ -238,8 +238,8 @@ public sealed class WatermarkPages(
         }
 
         return Math.Max(raster.Width, raster.Height) > ImageCodec.MaxWebpEdge
-            ? new Cleaned(raster.EncodeJpeg(Quality), "image/jpeg")
-            : new Cleaned(raster.EncodeWebp(Quality), "image/webp");
+            ? new Cleaned(Raster.EncodeJpeg(raster, Quality), "image/jpeg")
+            : new Cleaned(Raster.EncodeWebp(raster, Quality), "image/webp");
     }
 
     private async Task<WatermarkTemplate?> TemplateAsync(int stampId, CancellationToken ct)

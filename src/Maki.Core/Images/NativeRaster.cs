@@ -51,6 +51,20 @@ public sealed unsafe class NativeRaster : IDisposable
         }
     }
 
+    /// <summary>Writable view of the native pixel buffer for in-place edits.</summary>
+    public Span<byte> WritableSpan
+    {
+        get
+        {
+            if (ByteLength > int.MaxValue)
+            {
+                throw new InvalidOperationException("The raster is larger than one span.");
+            }
+
+            return new Span<byte>((void*)Pointer, (int)ByteLength);
+        }
+    }
+
     public ReadOnlySpan<byte> Row(int y)
     {
         if ((uint)y >= (uint)Height)
@@ -75,7 +89,15 @@ public sealed unsafe class NativeRaster : IDisposable
             throw new ArgumentException("Pixel count does not match the size.", nameof(byteLength));
         }
 
-        return new NativeRaster(pointer, expected, width, height, bands, vipsMemory: true);
+        try
+        {
+            return new NativeRaster(pointer, expected, width, height, bands, vipsMemory: true);
+        }
+        catch
+        {
+            global::NetVips.NetVips.Free(pointer);
+            throw;
+        }
     }
 
     /// <summary>Takes ownership of a buffer allocated with <see cref="Marshal.AllocHGlobal(nint)"/>.</summary>
@@ -92,7 +114,15 @@ public sealed unsafe class NativeRaster : IDisposable
             throw new ArgumentException("Pixel count does not match the size.", nameof(byteLength));
         }
 
-        return new NativeRaster(pointer, expected, width, height, bands, vipsMemory: false);
+        try
+        {
+            return new NativeRaster(pointer, expected, width, height, bands, vipsMemory: false);
+        }
+        catch
+        {
+            Marshal.FreeHGlobal(pointer);
+            throw;
+        }
     }
 
     /// <summary>Copies the pixels into a managed <see cref="Raster"/>.</summary>

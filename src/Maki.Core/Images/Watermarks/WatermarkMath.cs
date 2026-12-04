@@ -6,16 +6,20 @@ namespace Maki.Core.Images.Watermarks;
 /// </summary>
 internal static class WatermarkMath
 {
+    private const float Yr = 0.2569f, Yg = 0.5044f, Yb = 0.0980f;
+    private const float Ur = -0.1483f, Ug = -0.2911f, Ub = 0.4394f;
+    private const float Vr = 0.4394f, Vg = -0.3680f, Vb = -0.0715f;
+
     private static readonly float[] ToYuv =
     [
-        0.2569f, 0.5044f, 0.0980f,
-        -0.1483f, -0.2911f, 0.4394f,
-        0.4394f, -0.3680f, -0.0715f,
+        Yr, Yg, Yb,
+        Ur, Ug, Ub,
+        Vr, Vg, Vb,
     ];
 
     private static readonly float[] FromYuv = Invert(ToYuv);
 
-    public const float WhiteLuma = 0.2569f * 255 + 0.5044f * 255 + 0.0980f * 255 + 16;
+    public const float WhiteLuma = Yr * 255 + Yg * 255 + Yb * 255 + 16;
     public const float BlackLuma = 16;
 
     private static float[] Invert(float[] m)
@@ -43,7 +47,11 @@ internal static class WatermarkMath
         }
     }
 
-    public static float Luma(float r, float g, float b) => ToYuv[0] * r + ToYuv[1] * g + ToYuv[2] * b + 16;
+    public static float Luma(float r, float g, float b) => Yr * r + Yg * g + Yb * b + 16;
+
+    public static float ChromaU(float r, float g, float b) => Ur * r + Ug * g + Ub * b;
+
+    public static float ChromaV(float r, float g, float b) => Vr * r + Vg * g + Vb * b;
 
     /// <summary>Joins Y and zero-centred U and V into interleaved RGB, unclamped.</summary>
     public static void YuvToRgb(ReadOnlySpan<float> y, ReadOnlySpan<float> u, ReadOnlySpan<float> v, Span<float> rgb)

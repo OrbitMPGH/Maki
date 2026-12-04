@@ -497,4 +497,158 @@ public class WatermarkPagesTests : IDisposable
         pages.Forget([file]);
         Assert.Equal("", pages.Suffix(file, FileSize));
     }
+
+    [Fact]
+    public async Task Tall_webtoon_strips_learn_find_and_clean_stamps_across_band_boundaries()
+    {
+        const int stripH = 2400;
+        int[][] pageStampYs =
+        [
+            [24, 795, 1015, 1607, 1815],
+            [24, 807, 1020, 1600, 1820],
+        ];
+        var root = Path.Combine(Path.GetTempPath(), "maki-watermarks-tall-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var db = _db.NewContext();
+            var folder = new RootFolder { Path = root };
+            db.RootFolders.Add(folder);
+            db.SaveChanges();
+            var series = new Series { Title = "Tall", SortTitle = "tall", FolderName = "Tall", RootFolderId = folder.Id };
+            db.Series.Add(series);
+            db.SaveChanges();
+
+            var rng = new Random(19);
+            var files = new List<(int FileId, long Size, byte[] FirstPage, byte[] FirstClean)>();
+            for (var c = 1; c <= 2; c++)
+            {
+                var path = Path.Combine(root, "Tall", $"c{c}.cbz");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                byte[]? firstMarked = null, firstClean = null;
+                using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    for (var p = 0; p < 4; p++)
+                    {
+                        var rgb = new byte[PageW * stripH * 3];
+                        for (var b = 0; b < 6; b++)
+                        {
+                            var y0 = b * 400;
+                            var ground = (c * 24 + p * 6 + b) % 7;
+                            var (r, g, bl) = ((byte)rng.Next(40, 220), (byte)rng.Next(40, 220), (byte)rng.Next(40, 220));
+                            for (var y = y0; y < y0 + 400; y++)
+                            {
+                                var row = y * PageW * 3;
+                                if (ground is 0 or 1 or 2) Array.Fill(rgb, (byte)255, row, PageW * 3);
+                                else if (ground == 3) Array.Clear(rgb, row, PageW * 3);
+                                else
+                                {
+                                    for (var x = 0; x < PageW; x++)
+                                    {
+                                        rgb[row + x * 3] = r;
+                                        rgb[row + x * 3 + 1] = g;
+                                        rgb[row + x * 3 + 2] = bl;
+                                    }
+                                }
+                            }
+                        }
+
+                        var clean = (byte[])rgb.Clone();
+                        foreach (var sy in pageStampYs[p % pageStampYs.Length])
+                        {
+                            for (var y = 0; y < 30; y++)
+                            {
+                                for (var x = 0; x < 168; x++)
+                                {
+                                    var (letter, lx) = (x / 24, x % 24);
+                                    var bar = lx < 18 && (lx < 5 || lx >= 13 || (letter % 2 == 0 ? y < 6 || (y >= 12 && y < 18) : y >= 24));
+                                    if (!bar) continue;
+                                    var (cr, cg, cb) = x < 84 ? (235, 90, 110) : (250, 250, 250);
+                                    var i = ((sy + y) * PageW + StampX + x) * 3;
+                                    rgb[i] = (byte)MathF.Round(0.55f * rgb[i] + 0.45f * cr);
+                                    rgb[i + 1] = (byte)MathF.Round(0.55f * rgb[i + 1] + 0.45f * cg);
+                                    rgb[i + 2] = (byte)MathF.Round(0.55f * rgb[i + 2] + 0.45f * cb);
+                                }
+                            }
+                        }
+
+                        var raster = new Raster(PageW, stripH, 3);
+                        rgb.CopyTo(raster.Pixels, 0);
+                        var webp = raster.EncodeWebp(85);
+                        if (p == 0)
+                        {
+                            firstMarked = webp;
+                            firstClean = clean;
+                        }
+
+                        using var entry = zip.CreateEntry($"{p + 1:000}.webp").Open();
+                        entry.Write(webp);
+                    }
+                }
+
+                var size = new FileInfo(path).Length;
+                var file = new ChapterFile { SeriesId = series.Id, RelativePath = $"Tall/c{c}.cbz", Size = size, SourceName = "test", DateAdded = DateTime.UtcNow.AddMinutes(c) };
+                db.ChapterFiles.Add(file);
+                db.SaveChanges();
+                db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = c, Language = "en", ChapterFileId = file.Id });
+                db.SaveChanges();
+                files.Add((file.Id, size, firstMarked!, firstClean!));
+            }
+
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance));
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(series.Id, default);
+
+            using var checkDb = _db.NewContext();
+            Assert.Single(checkDb.WatermarkStamps.Where(s => s.SeriesId == series.Id).ToList());
+            var scans = checkDb.WatermarkScans.Where(r => r.SeriesId == series.Id).ToDictionary(r => r.ChapterFileId);
+            foreach (var f in files)
+            {
+                var hits = scans[f.FileId].Hits.Split(';', StringSplitOptions.RemoveEmptyEntries);
+                Assert.Equal(4 * pageStampYs[0].Length, hits.Length);
+            }
+
+            var wmPages = await PagesAsync(enabled: true);
+            var cleaned = await wmPages.CleanAsync(files[0].FileId, files[0].Size, 0, files[0].FirstPage, default);
+            Assert.NotNull(cleaned);
+            Assert.Equal("image/webp", cleaned.Value.ContentType);
+            using var decodedClean = Raster.DecodeNative(cleaned.Value.Bytes);
+            using var decodedMarked = Raster.DecodeNative(files[0].FirstPage);
+            double beforeErr = 0, afterErr = 0;
+            var nPx = 0;
+            foreach (var sy in pageStampYs[0])
+            {
+                for (var y = sy; y < sy + 30; y++)
+                {
+                    for (var x = StampX; x < StampX + 168; x++)
+                    {
+                        var i = (y * PageW + x) * 3;
+                        for (var c = 0; c < 3; c++)
+                        {
+                            beforeErr += Math.Abs(decodedMarked.Span[i + c] - files[0].FirstClean[i + c]);
+                            afterErr += Math.Abs(decodedClean.Span[i + c] - files[0].FirstClean[i + c]);
+                            nPx++;
+                        }
+                    }
+                }
+            }
+
+            Assert.True(afterErr < beforeErr / 4, $"error {beforeErr / nPx:F1} -> {afterErr / nPx:F1}");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void DecodeBands_propagates_callback_exceptions_and_skips_corrupt_images()
+    {
+        var valid = new Raster(400, 120, new Rgba(255, 255, 255), 3).EncodePng(compression: 1);
+        Assert.Throws<InvalidOperationException>(() =>
+            WatermarkScanWorker.DecodeBands(valid, 400, 120, WatermarkLearner.BandHeight, WatermarkLearner.BandOverlap,
+                (_, _, _, _, _) => throw new InvalidOperationException("learner bug"), default));
+
+        Assert.False(WatermarkScanWorker.DecodeBands([1, 2, 3, 4], 400, 120, WatermarkLearner.BandHeight, WatermarkLearner.BandOverlap,
+            (_, _, _, _, _) => { }, default));
+    }
 }
