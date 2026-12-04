@@ -77,16 +77,18 @@ public static unsafe class NativeHeap
     }
 
     /// <summary>
-    /// A blocking, compacting collect of every generation and the large object heap, then
-    /// <see cref="Trim"/>. Aggressive, so the freed regions are decommitted rather than kept for the
-    /// next burst. It stalls every thread for the length of the collect, so call it only once a
-    /// burst of work is over and nothing is waiting.
+    /// A blocking, compacting collect of every generation and the large object heap, waiting for
+    /// pending finalizers to release native buffers, then <see cref="Trim"/>. Aggressive, so the
+    /// freed regions are decommitted rather than kept for the next burst. It stalls every thread for
+    /// the length of the collect, so call it only once a burst of work is over and nothing is waiting.
     /// </summary>
     public static void CollectAndTrim()
     {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
             System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        // Finalizers free native buffers too, so wait for them before purging allocator arenas.
+        GC.WaitForPendingFinalizers();
         Trim();
     }
 

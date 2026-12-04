@@ -256,7 +256,8 @@ internal static class OnnxExternalData
     private static void CopyRange(Stream source, long start, long length, Stream destination)
     {
         source.Position = start;
-        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(length, 1024 * 1024));
+        // 64 KB stays on SOH so ArrayPool<byte>.Shared does not retain a 1 MiB LOH array after the rewrite.
+        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(length, 64 * 1024));
         try
         {
             while (length > 0)

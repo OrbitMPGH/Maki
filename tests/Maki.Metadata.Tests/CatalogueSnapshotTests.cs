@@ -96,7 +96,7 @@ public class CatalogueSnapshotTests : IDisposable
     }
 
     [Fact]
-    public async Task A_built_entry_is_swapped_for_the_mapped_snapshot()
+    public async Task A_built_entry_maps_the_streamed_snapshot_immediately_including_key_order()
     {
         Seed();
         var cache = Cache();
@@ -104,11 +104,351 @@ public class CatalogueSnapshotTests : IDisposable
         await cache.SnapshotSavedForTest;
 
         var published = (await cache.GetAsync())!;
+        var reloaded = (await Cache().GetAsync())!;
 
-        Assert.False(built.Credits.IsMapped);
-        Assert.True(published.Credits.IsMapped);
-        Assert.True(published.Terms.IsMapped);
-        Assert.Equal(Fingerprint(built), Fingerprint(published));
+        Assert.Same(built, published);
+        Assert.True(built.Credits.IsMapped);
+        Assert.True(built.Credits.IsKeyOrderMapped);
+        Assert.True(built.Terms.IsMapped);
+        Assert.True(reloaded.Credits.IsMapped);
+        Assert.True(reloaded.Credits.IsKeyOrderMapped);
+        Assert.True(reloaded.Terms.IsMapped);
+        Assert.Equal(Fingerprint(built), Fingerprint(reloaded));
+    }
+
+    [Fact]
+    public async Task Streamed_cold_build_matches_in_memory_build_bytes_and_queries()
+    {
+        Seed();
+        _db.AddSeries(5, "Monster", authorsJson: """["Naoki Urasawa"]""", artistsJson: """["Naoki Urasawa"]""",
+            publishersJson: """[{"name": "Shogakukan"}, "Viz Media", "Anthology"]""", popularity: 2)
+            .AddSeries(6, "Broken", authorsJson: "{ not json", artistsJson: """["  Kentarou Miura  ", "Anthology"]""", popularity: 15)
+            .AddSeries(7, "Unicode", authorsJson: """["  Junji Ito  ", "三浦建太郎"]""", popularity: 25)
+            .BuildSearchIndex();
+
+        using var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_db.Path};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        var heapCredits = CreditIndex.Build(conn, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var heapTerms = FuzzyTermIndex.Build(conn, MangaBakaDumpService.SearchTableName, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var heapIndexes = new CatalogueIndexes(heapCredits, heapTerms);
+
+        var cache = Cache();
+        var streamed = (await cache.GetAsync())!;
+        await cache.SnapshotSavedForTest;
+
+        Assert.True(streamed.Credits.IsMapped);
+        Assert.True(streamed.Credits.IsKeyOrderMapped);
+        Assert.True(streamed.Terms.IsMapped);
+        Assert.Equal(Fingerprint(heapIndexes), Fingerprint(streamed));
+
+        // Verify TryResolve / TryResolveFuzzy / CreditResolver parity across every name and variant.
+        for (var i = 0; i < heapCredits.NameCount; i++)
+        {
+            var name = heapCredits.NameAt(i);
+            Assert.True(streamed.Credits.TryResolve(name, CreditRole.Any, out var id));
+            Assert.Equal(i, id);
+            Assert.Equal(heapCredits.WorksOf(i), streamed.Credits.WorksOf(i));
+            Assert.Equal(heapCredits.WorkCountOf(i, CreditRole.Author), streamed.Credits.WorkCountOf(i, CreditRole.Author));
+            Assert.Equal(heapCredits.WorkCountOf(i, CreditRole.Artist), streamed.Credits.WorkCountOf(i, CreditRole.Artist));
+            Assert.Equal(heapCredits.WorkCountOf(i, CreditRole.Publisher), streamed.Credits.WorkCountOf(i, CreditRole.Publisher));
+        }
+
+        Assert.True(streamed.Credits.TryResolve("MIURA Kentaro", CreditRole.Creator, out var miura));
+        Assert.True(heapCredits.TryResolve("MIURA Kentaro", CreditRole.Creator, out var heapMiura));
+        Assert.Equal(heapMiura, miura);
+        Assert.True(streamed.Credits.TryResolveFuzzy("Naoki Urasaw", CreditRole.Author, 1, out var urasawa));
+        Assert.True(heapCredits.TryResolveFuzzy("Naoki Urasaw", CreditRole.Author, 1, out var heapUrasawa));
+        Assert.Equal(heapUrasawa, urasawa);
+        Assert.False(streamed.Credits.TryResolve("Nobody At All", CreditRole.Any, out _));
+
+        // Snapshot payload after the header must be byte-for-byte identical between streamed and heap WriteTo.
+        var heapPath = Path.Combine(Path.GetDirectoryName(_db.Path)!, "heap-copy.catalogue");
+        var info = new FileInfo(_db.Path);
+        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        SnapshotFile.Save(heapPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
+        {
+            heapCredits.WriteTo(writer);
+            heapTerms.WriteTo(writer);
+        });
+        Assert.Equal(File.ReadAllBytes(heapPath), File.ReadAllBytes(cache.SnapshotPath));
+    }
+
+    [Fact]
+    public async Task A_legacy_v1_snapshot_is_ignored_and_rebuilt_as_v2()
+    {
+        Seed();
+        var info = new FileInfo(_db.Path);
+        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        const ulong legacyV1Magic = 0x3154414345494B4D; // "MKIECAT1"
+        var snapPath = Cache().SnapshotPath;
+        SnapshotFile.Save(snapPath, legacyV1Magic, key, writer => writer.Write(12345));
+
+        var logger = new RecordingLogger();
+        var cache = Cache(logger);
+        var built = (await cache.GetAsync())!;
+        await cache.SnapshotSavedForTest;
+
+        Assert.Contains(logger.Messages, m => m.StartsWith("Built the credit index"));
+        Assert.DoesNotContain(logger.Messages, m => m.Contains("from their snapshot"));
+        Assert.True(built.Credits.IsMapped);
+        Assert.True(built.Credits.IsKeyOrderMapped);
+        Assert.True(built.Credits.TryResolve("Kentaro Miura", CreditRole.Author, out _));
+
+        using var stream = new FileStream(cache.SnapshotPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new BinaryReader(stream);
+        Assert.Equal(CatalogueIndexCache.SnapshotMagic, reader.ReadUInt64());
+    }
+
+    [Fact]
+    public async Task An_empty_dump_streams_and_reloads_cleanly()
+    {
+        _db.AddSeries(1, "No Credits Here");
+
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        Assert.True(built.Credits.IsEmpty);
+        Assert.Equal(0, built.Credits.MaxSeriesId);
+        Assert.True(built.Terms.IsEmpty);
+        Assert.False(built.Credits.TryResolve("Anyone", CreditRole.Any, out _));
+
+        var logger = new RecordingLogger();
+        var reloaded = (await Cache(logger).GetAsync())!;
+        Assert.Contains(logger.Messages, m => m.Contains("from their snapshot"));
+        Assert.True(reloaded.Credits.IsEmpty);
+        Assert.Equal(0, reloaded.Credits.MaxSeriesId);
+        Assert.True(reloaded.Terms.IsEmpty);
+    }
+
+    [Fact]
+    public async Task An_invalidate_mid_streamed_build_does_not_publish_a_stale_snapshot_or_leave_temps()
+    {
+        Seed();
+        var cache = Cache();
+        cache.AfterCreditsBuiltForTest = () =>
+        {
+            cache.AfterCreditsBuiltForTest = null;
+            _db.AddSeries(5, "Monster", authorsJson: """["Naoki Urasawa"]""");
+            cache.Invalidate();
+        };
+
+        var built = (await cache.GetAsync())!;
+        Assert.True(built.Credits.IsMapped);
+        Assert.False(cache.IsLoaded);
+        Assert.False(File.Exists(cache.SnapshotPath));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(cache.SnapshotPath)!, "*.catalogue.*.tmp"));
+
+        var rebuilt = (await cache.GetAsync())!;
+        Assert.True(rebuilt.Credits.IsMapped);
+        Assert.True(rebuilt.Credits.TryResolve("Naoki Urasawa", CreditRole.Author, out _));
+        Assert.True(File.Exists(cache.SnapshotPath));
+    }
+
+    [Fact]
+    public async Task A_dump_without_search_table_streams_credits_and_empty_terms()
+    {
+        _db.AddSeries(1, "Berserk", authorsJson: """["  Kentaro Miura  "]""", publishersJson: """["Anthology"]""", popularity: 1);
+
+        var cache = Cache();
+        var streamed = (await cache.GetAsync())!;
+
+        Assert.True(streamed.Credits.IsMapped);
+        Assert.True(streamed.Credits.IsKeyOrderMapped);
+        Assert.True(streamed.Credits.TryResolve("Kentaro Miura", CreditRole.Author, out _));
+        Assert.True(streamed.Credits.TryResolve("Anthology", CreditRole.Publisher, out _));
+        Assert.False(streamed.Credits.TryResolve("Anthology", CreditRole.Author, out _));
+        Assert.True(streamed.Terms.IsEmpty);
+    }
+
+    [Fact]
+    public async Task A_corrupt_positive_or_negative_max_series_id_is_ignored_and_rebuilt()
+    {
+        Seed();
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        Assert.True(built.Credits.MaxSeriesId > 0);
+
+        var info = new FileInfo(_db.Path);
+        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+
+        foreach (var badMax in new long[] { -1L, 999_999L, built.Credits.MaxSeriesId - 1 })
+        {
+            SnapshotFile.Save(first.SnapshotPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
+            {
+                WriteValidCreditsWithOverrides(writer, maxSeriesId: badMax);
+                FuzzyTermIndex.Empty.WriteTo(writer);
+            });
+
+            var logger = new RecordingLogger();
+            var rebuilt = (await Cache(logger).GetAsync())!;
+            Assert.Contains(logger.Messages, m => m.StartsWith("Built the credit index"));
+            Assert.Equal(Fingerprint(built), Fingerprint(rebuilt));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 99)] // out-of-range keyOrder id
+    [InlineData(1, 0)]  // unsorted keyOrder (descending instead of ascending)
+    [InlineData(0, 0)]  // duplicate keyOrder entry
+    public async Task A_corrupt_key_order_preserving_length_and_trailer_is_ignored_and_rebuilt(int firstId, int secondId)
+    {
+        Seed();
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+
+        var info = new FileInfo(_db.Path);
+        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+        SnapshotFile.Save(first.SnapshotPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
+        {
+            WriteValidCreditsWithOverrides(writer, keyOrder: [firstId, secondId]);
+            FuzzyTermIndex.Empty.WriteTo(writer);
+        });
+
+        var logger = new RecordingLogger();
+        var rebuilt = (await Cache(logger).GetAsync())!;
+        Assert.Contains(logger.Messages, m => m.StartsWith("Built the credit index"));
+        Assert.Equal(Fingerprint(built), Fingerprint(rebuilt));
+    }
+
+    [Fact]
+    public async Task Non_monotonic_interior_offsets_in_snapshot_are_ignored_and_rebuilt()
+    {
+        Seed();
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        var info = new FileInfo(_db.Path);
+        var key = $"{SnapshotFile.BuildIdentity}|{info.LastWriteTimeUtc.Ticks}:{info.Length}";
+
+        // Non-monotonic workOffsets: [0, 2, 1, 2]
+        SnapshotFile.Save(first.SnapshotPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
+        {
+            WriteValidCreditsWithOverrides(writer, workOffsets: [0, 2, 1, 2]);
+            FuzzyTermIndex.Empty.WriteTo(writer);
+        });
+        var logger1 = new RecordingLogger();
+        var rebuilt1 = (await Cache(logger1).GetAsync())!;
+        Assert.Contains(logger1.Messages, m => m.StartsWith("Built the credit index"));
+        Assert.Equal(Fingerprint(built), Fingerprint(rebuilt1));
+
+        // Non-monotonic TextBlob offsets: [0, 3, 1, 3]
+        SnapshotFile.Save(first.SnapshotPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
+        {
+            SnapshotFile.WriteArray<char>(writer, ['a', 'b', 'c']);
+            SnapshotFile.WriteArray<int>(writer, [0, 3, 1, 3]);
+            FuzzyTermIndex.Empty.WriteTo(writer);
+        });
+        var logger2 = new RecordingLogger();
+        var rebuilt2 = (await Cache(logger2).GetAsync())!;
+        Assert.Contains(logger2.Messages, m => m.StartsWith("Built the credit index"));
+        Assert.Equal(Fingerprint(built), Fingerprint(rebuilt2));
+
+        // Non-monotonic FuzzyTermIndex lengthStart
+        SnapshotFile.Save(first.SnapshotPath, CatalogueIndexCache.SnapshotMagic, key, writer =>
+        {
+            CreditIndex.Empty.WriteTo(writer);
+            SnapshotFile.WriteArray<byte>(writer, "abc"u8);
+            SnapshotFile.WriteArray<int>(writer, [0, 3]);
+            SnapshotFile.WriteArray<int>(writer, [1]);
+            SnapshotFile.WriteArray<uint>(writer, [7u]);
+            var badStarts = new int[CatalogueText.MaxComparableLength + 2];
+            badStarts[2] = 1;
+            badStarts[3] = 0; // goes backwards
+            badStarts[^1] = 1;
+            SnapshotFile.WriteArray<int>(writer, badStarts);
+        });
+        var logger3 = new RecordingLogger();
+        var rebuilt3 = (await Cache(logger3).GetAsync())!;
+        Assert.Contains(logger3.Messages, m => m.StartsWith("Built the credit index"));
+        Assert.Equal(Fingerprint(built), Fingerprint(rebuilt3));
+    }
+
+    [Fact]
+    public void Heap_stream_round_trip_and_native_buffer_bounds_work()
+    {
+        Seed();
+        using var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_db.Path};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        var credits = CreditIndex.Build(conn, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var terms = FuzzyTermIndex.Build(conn, MangaBakaDumpService.SearchTableName, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+        using var ms = new MemoryStream();
+        using (var writer = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+        {
+            credits.WriteTo(writer);
+            terms.WriteTo(writer);
+        }
+
+        ms.Position = 0;
+        using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
+        var restoredCredits = CreditIndex.ReadFrom(reader)!;
+        var restoredTerms = FuzzyTermIndex.ReadFrom(reader)!;
+        Assert.False(restoredCredits.IsMapped);
+        Assert.False(restoredCredits.IsKeyOrderMapped);
+        Assert.Equal(Fingerprint(new CatalogueIndexes(credits, terms)), Fingerprint(new CatalogueIndexes(restoredCredits, restoredTerms)));
+
+        using var buf = NativeBuffer.Alloc(8);
+        Assert.Equal(2, buf.AsSpan<int>(2).Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => buf.AsSpan<int>(3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => buf.AsSpan<int>(-1));
+    }
+
+    private static void WriteValidCreditsWithOverrides(
+        BinaryWriter writer,
+        int[]? keyOrder = null,
+        int[]? workOffsets = null,
+        long? maxSeriesId = null)
+    {
+        if (workOffsets is not null && workOffsets.Length == 4)
+        {
+            new TextBlob(["Alpha", "Beta", "Gamma"]).WriteTo(writer);
+            new TextBlob(["alpha", "beta", "gamma"]).WriteTo(writer);
+            new TextBlob(["alpha", "beta", "gamma"]).WriteTo(writer);
+            SnapshotFile.WriteArray<int>(writer, [0, 1, 2]);
+            SnapshotFile.WriteArray<CreditRole>(writer, [CreditRole.Author, CreditRole.Author, CreditRole.Author]);
+            SnapshotFile.WriteArray<int>(writer, workOffsets);
+            SnapshotFile.WriteArray<int>(writer, [10, 20]);
+            SnapshotFile.WriteArray<CreditRole>(writer, [CreditRole.Author, CreditRole.Author]);
+            writer.Write(maxSeriesId ?? 20L);
+            return;
+        }
+
+        new TextBlob(["Alpha", "Beta"]).WriteTo(writer);
+        new TextBlob(["alpha", "beta"]).WriteTo(writer);
+        new TextBlob(["alpha", "beta"]).WriteTo(writer);
+        SnapshotFile.WriteArray<int>(writer, keyOrder ?? [0, 1]);
+        SnapshotFile.WriteArray<CreditRole>(writer, [CreditRole.Author, CreditRole.Author]);
+        SnapshotFile.WriteArray<int>(writer, workOffsets ?? [0, 1, 2]);
+        SnapshotFile.WriteArray<int>(writer, [10, 20]);
+        SnapshotFile.WriteArray<CreditRole>(writer, [CreditRole.Author, CreditRole.Author]);
+        writer.Write(maxSeriesId ?? 20L);
+    }
+
+    [Fact]
+    public void Native_list_and_paged_list_grow_index_and_dispose_cleanly()
+    {
+        using var native = new NativeList<int>(2);
+        for (var i = 0; i < 5_000; i++)
+        {
+            native.Add(i * 3);
+        }
+
+        Assert.Equal(5_000, native.Count);
+        Assert.Equal(14_997, native.AsSpan()[4_999]);
+        native.Dispose();
+        native.Dispose(); // idempotent
+        Assert.Equal(0, native.Count);
+
+        var paged = new PagedList<string>();
+        for (var i = 0; i < 9_000; i++)
+        {
+            paged.Add("s" + i);
+        }
+
+        Assert.Equal(9_000, paged.Count);
+        Assert.Equal("s8999", paged[8_999]);
+        paged[4_096] = "replaced";
+        Assert.Equal("replaced", paged[4_096]);
+        paged.Clear();
+        Assert.Empty(paged);
     }
 
     [Fact]
