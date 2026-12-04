@@ -53,10 +53,18 @@ internal sealed unsafe class SnapshotMapping
     {
         path = Path.GetFullPath(path);
         // Opens of a path and its last-retirement drop are serialized, so a drop never lands on a fresh mapping.
-        var state = Paths.GetOrAdd(path, _ => new PathState());
-        lock (state)
+        while (true)
         {
-            return OpenLocked(path, state);
+            var state = Paths.GetOrAdd(path, _ => new PathState());
+            lock (state)
+            {
+                if (state.Removed)
+                {
+                    continue;
+                }
+
+                return OpenLocked(path, state);
+            }
         }
     }
 
@@ -195,13 +203,21 @@ internal sealed unsafe class SnapshotMapping
         lock (state)
         {
             state.Live--;
-            if (state.Live > 0 || stamp is not { } mapped || StampOf(path) != mapped)
+            if (state.Live > 0)
             {
                 return false;
             }
 
-            PageCache.DropAfterScan(path);
-            return true;
+            var dropped = false;
+            if (stamp is { } mapped && StampOf(path) == mapped)
+            {
+                PageCache.DropAfterScan(path);
+                dropped = true;
+            }
+
+            state.Removed = true;
+            Paths.TryRemove(new KeyValuePair<string, PathState>(path, state));
+            return dropped;
         }
     }
 
@@ -223,6 +239,7 @@ internal sealed unsafe class SnapshotMapping
     private sealed class PathState
     {
         public int Live;
+        public bool Removed;
     }
 
     private static void Unmap(SafeMemoryMappedViewHandle view)

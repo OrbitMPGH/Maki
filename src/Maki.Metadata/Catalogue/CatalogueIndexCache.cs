@@ -33,9 +33,11 @@ public sealed class CatalogueIndexCache(
     MangaBakaDumpOptions dumpOptions, ILogger<CatalogueIndexCache> logger)
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
-    // Publish the indexes and their file stamp together so readers cannot mix generations.
-    private sealed record CacheEntry(CatalogueIndexes Indexes, long StampTicks, long StampLength);
+    // Publish the indexes, their file stamp, and invalidation generation together so readers cannot mix generations.
+    private sealed record CacheEntry(CatalogueIndexes Indexes, long StampTicks, long StampLength, long Generation);
     private volatile CacheEntry? _entry;
+    private readonly object _publish = new();
+    private long _generation;
     private readonly IdleStamp _idle = new();
     private readonly LoadFailureMemo _failed = new();
     private readonly SharedBuild<CacheEntry> _builds = new();
@@ -66,7 +68,7 @@ public sealed class CatalogueIndexCache(
         Path.Combine(dumpOptions.SnapshotDirectory ?? Path.GetDirectoryName(dumpOptions.DatabasePath) ?? ".",
             Path.GetFileNameWithoutExtension(dumpOptions.DatabasePath) + ".catalogue");
 
-    private const ulong SnapshotMagic = 0x3154414345494B4D; // "MKIECAT1"
+    internal const ulong SnapshotMagic = 0x3254414345494B4D; // "MKIECAT2"
 
     /// <summary>Test hook: the latest background snapshot write.</summary>
     internal Task SnapshotSavedForTest { get; private set; } = Task.CompletedTask;
@@ -74,9 +76,14 @@ public sealed class CatalogueIndexCache(
     /// <summary>Drops the cached indexes so the next read rebuilds. Cheap; safe any time.</summary>
     public void Invalidate()
     {
-        _entry = null;
-        _failed.Clear();
-        SnapshotFile.TryDelete(SnapshotPath);
+        lock (_publish)
+        {
+            _generation++;
+            _entry = null;
+            _failed.Clear();
+            SnapshotFile.TryDelete(SnapshotPath);
+        }
+
         logger.LogDebug("Catalogue indexes invalidated");
     }
 
@@ -215,9 +222,10 @@ public sealed class CatalogueIndexCache(
             }
 
             // A build this caller joined part way through may have read an older dump than the one
-            // on disk now; go round again rather than hand that out.
+            // on disk now, or started before an invalidation; go round again rather than hand that out.
             info.Refresh();
-            if (started || !info.Exists || Matches(entry, info))
+            if (started || !info.Exists
+                || (Matches(entry, info) && entry.Generation == Interlocked.Read(ref _generation)))
             {
                 return entry.Indexes;
             }
@@ -237,32 +245,61 @@ public sealed class CatalogueIndexCache(
 
         var ticks = info.LastWriteTimeUtc.Ticks;
         var length = info.Length;
+        long generation;
+        lock (_publish)
+        {
+            generation = _generation;
+        }
+
         var observed = new LoadFailureMemo.Stamp(ticks, length);
         CatalogueIndexes? built;
         string? unsavedKey;
         try
         {
-            (built, unsavedKey) = Build(ticks, length, CancellationToken.None);
+            (built, unsavedKey) = Build(ticks, length, generation, CancellationToken.None);
         }
         catch (Exception ex)
         {
             // Logged here because every caller may have stopped waiting by now.
             logger.LogWarning(ex, "Building the catalogue indexes failed");
-            _failed.Record(observed);
+            lock (_publish)
+            {
+                if (generation == _generation)
+                {
+                    _failed.Record(observed);
+                }
+            }
+
             throw;
         }
 
         if (built is null)
         {
-            _failed.Record(observed);
+            lock (_publish)
+            {
+                if (generation == _generation)
+                {
+                    _failed.Record(observed);
+                }
+            }
+
             return null;
         }
 
-        _failed.Clear();
-        var entry = new CacheEntry(built, ticks, length);
-        _entry = entry;
+        var entry = new CacheEntry(built, ticks, length, generation);
+        var current = false;
+        lock (_publish)
+        {
+            if (generation == _generation)
+            {
+                _failed.Clear();
+                _entry = entry;
+                current = true;
+            }
+        }
+
         _idle.Touch();
-        if (unsavedKey is not null)
+        if (current && unsavedKey is not null)
         {
             SaveSnapshot(entry, unsavedKey);
         }
@@ -270,29 +307,52 @@ public sealed class CatalogueIndexCache(
         return entry;
     }
 
-    /// <summary>The indexes, and the snapshot key to save them under when they were built rather than loaded.</summary>
-    private (CatalogueIndexes? Indexes, string? UnsavedKey) Build(long ticks, long length, CancellationToken ct)
+    /// <summary>The indexes, and the snapshot key to save them under when they were built in memory rather than loaded or streamed.</summary>
+    private (CatalogueIndexes? Indexes, string? UnsavedKey) Build(
+        long ticks, long length, long generation, CancellationToken ct)
     {
         var key = $"{SnapshotFile.BuildIdentity}|{ticks}:{length}";
         var started = DateTime.UtcNow;
+        if (TryReadSnapshot(SnapshotPath, key) is { } saved)
+        {
+            logger.LogInformation(
+                "Loaded the catalogue indexes from their snapshot in {Elapsed:F2}s",
+                (DateTime.UtcNow - started).TotalSeconds);
+            return (saved, null);
+        }
+
+        if (SnapshotFile.IsMappingEnabled)
+        {
+            try
+            {
+                var streamed = BuildStreamed(key, generation, ct);
+                if (streamed.Handled)
+                {
+                    return (streamed.Indexes, null);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                logger.LogInformation(ex, "Could not stream the catalogue snapshot; falling back to an in-memory build");
+            }
+        }
+
+        var built = BuildFromDump(ct);
+        return (built, built is null ? null : key);
+    }
+
+    private CatalogueIndexes? TryReadSnapshot(string path, string key)
+    {
         try
         {
-            if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReadSnapshot) is { } saved)
-            {
-                logger.LogInformation(
-                    "Loaded the catalogue indexes from their snapshot in {Elapsed:F2}s",
-                    (DateTime.UtcNow - started).TotalSeconds);
-                return (saved, null);
-            }
+            return SnapshotFile.Load(path, SnapshotMagic, key, ReadSnapshot);
         }
         catch (Exception ex)
         {
             // A damaged or half-written file only costs this load its shortcut.
             logger.LogInformation(ex, "Ignoring an unreadable catalogue snapshot; rebuilding");
+            return null;
         }
-
-        var built = BuildFromDump(ct);
-        return (built, built is null ? null : key);
     }
 
     private static CatalogueIndexes? ReadSnapshot(BinaryReader reader) =>
@@ -301,8 +361,83 @@ public sealed class CatalogueIndexCache(
             : null;
 
     /// <summary>
-    /// Off the request path, then swaps the published entry for one reading the snapshot in place so
-    /// the built copy on the heap can be collected. A failure only costs the next reload its shortcut.
+    /// Streams a cold build directly into a temporary snapshot file section by section, releasing
+    /// credit build structures before scanning fuzzy terms, then commits and maps the finished file.
+    /// </summary>
+    private (bool Handled, CatalogueIndexes? Indexes) BuildStreamed(string key, long generation, CancellationToken ct)
+    {
+        try
+        {
+            // Pooling=False for the same reason every other reader here uses it: the nightly swap
+            // has to be able to replace the file.
+            using var conn = new SqliteConnection(
+                $"Data Source={dumpOptions.DatabasePath};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+
+            using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+            CreditIndex.StreamBuildTo(conn, temp.Writer, logger, ct);
+            AfterCreditsBuiltForTest?.Invoke();
+            FuzzyTermIndex.StreamBuildTo(conn, MangaBakaDumpService.SearchTableName, temp.Writer, logger, ct);
+            temp.Finish();
+
+            CatalogueIndexes? loaded = null;
+            bool readFromTemp;
+            lock (_publish)
+            {
+                if (generation != _generation)
+                {
+                    readFromTemp = true;
+                }
+                else
+                {
+                    try
+                    {
+                        temp.Commit(SnapshotPath);
+                        // Open under _publish so a concurrent Invalidate() cannot delete the file first.
+                        loaded = TryReadSnapshot(SnapshotPath, key);
+                        readFromTemp = false;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogInformation(ex, "Could not commit the catalogue snapshot; reading the completed temp copy");
+                        readFromTemp = true;
+                    }
+                }
+            }
+
+            if (readFromTemp)
+            {
+                temp.Detach();
+                try
+                {
+                    loaded = TryReadSnapshot(temp.TempPath, key);
+                }
+                finally
+                {
+                    SnapshotFile.TryDelete(temp.TempPath);
+                }
+            }
+
+            return loaded is not null ? (true, loaded) : (false, null);
+        }
+        catch (SqliteException ex)
+        {
+            // An older or half-written dump missing a column this needs. Creator search and typo
+            // tolerance go quiet; ordinary search carries on.
+            logger.LogWarning(ex, "Could not build the catalogue indexes from the dump");
+            return (true, null);
+        }
+        finally
+        {
+            // Two full scans of a multi-gigabyte dump, and nothing reads those pages again until
+            // the next rebuild. Ordinary searches re-cache the handful of pages they touch.
+            PageCache.DropAfterScan(dumpOptions.DatabasePath);
+        }
+    }
+
+    /// <summary>
+    /// Fallback save for when streaming was disabled or could not write: persists off the request path
+    /// and swaps the published entry for a mapped copy if mapping is available.
     /// </summary>
     private void SaveSnapshot(CacheEntry entry, string key)
     {
@@ -310,16 +445,27 @@ public sealed class CatalogueIndexCache(
         {
             try
             {
-                SnapshotFile.Save(SnapshotPath, SnapshotMagic, key, writer =>
-                {
-                    entry.Indexes.Credits.WriteTo(writer);
-                    entry.Indexes.Terms.WriteTo(writer);
-                });
+                using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+                entry.Indexes.Credits.WriteTo(temp.Writer);
+                entry.Indexes.Terms.WriteTo(temp.Writer);
+                temp.Finish();
 
-                // A heap reread (mapping off or unavailable) would only be a second copy.
-                if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, ReadSnapshot) is { Credits.IsMapped: true } mapped)
+                lock (_publish)
                 {
-                    Interlocked.CompareExchange(ref _entry, entry with { Indexes = mapped }, entry);
+                    if (entry.Generation != _generation)
+                    {
+                        return;
+                    }
+
+                    temp.Commit(SnapshotPath);
+                    // A heap reread (mapping off or unavailable) would only be a second copy.
+                    // CAS preserves any concurrent ReleaseIfIdle() unload instead of resurrecting _entry.
+                    if (ReferenceEquals(_entry, entry)
+                        && SnapshotFile.IsMappingEnabled
+                        && TryReadSnapshot(SnapshotPath, key) is { Credits.IsMapped: true } mapped)
+                    {
+                        Interlocked.CompareExchange(ref _entry, entry with { Indexes = mapped }, entry);
+                    }
                 }
             }
             catch (Exception ex)
