@@ -292,6 +292,173 @@ public sealed class PageTextReaderTests : IDisposable
             Assert.Equal(expected.Height, ht);
             Assert.Equal(expected.Pixels, actual);
         }
+
+        // Exercise upright horizontal fast paths: integer-aligned, fractional (including near-0.5 rounding edge), and clamped past image edges.
+        (double Cx, double Cy, double Len, double Thick)[] uprightCases =
+        [
+            (40.0, 30.0, 20.0, 12.0),
+            (63.37, 47.73, 41.6, 17.4),
+            (10.4999999999999991, 10.5, 20.0, 10.0),
+            (2.2, 1.5, 16.0, 10.0),
+            (w - 2.3, h - 1.7, 18.0, 12.0),
+        ];
+        foreach (var (cx, cy, len, thick) in uprightCases)
+        {
+            var expected = ReferenceCrop(src, w, h, cx, cy, ux: 1.0, uy: 0.0, length: len, thickness: thick);
+            var (actual, wd, ht) = PageTextReader.CropForTest(src, w, h, cx, cy, ux: 1.0, uy: 0.0, length: len, thickness: thick);
+
+            Assert.Equal(expected.Width, wd);
+            Assert.Equal(expected.Height, ht);
+            Assert.Equal(expected.Pixels, actual);
+        }
+    }
+
+    [Fact]
+    public void CropInto_rejects_oversized_dimensions_before_allocating()
+    {
+        var tiny = new byte[4 * 4 * 3];
+        Assert.Throws<OverflowException>(() =>
+            PageTextReader.CropForTest(tiny, 4, 4, cx: 2, cy: 2, ux: 1, uy: 0, length: 39_600, thickness: 39_600));
+    }
+
+    [Fact]
+    public async Task Narrow_batch_widths_match_320px_baseline_text_on_fixtures()
+    {
+        var credit = Fixture("ocr-credit-page.png");
+        var colophon = Fixture("ocr-colophon.png");
+
+        using var wide = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder) { MinRecognitionWidth = 320 };
+        using var narrow = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder) { MinRecognitionWidth = 96 };
+
+        Assert.Equal(await wide.ReadAsync(credit, 1, default), await narrow.ReadAsync(credit, 1, default));
+        Assert.Equal(await wide.ReadAsync(colophon, 1, default), await narrow.ReadAsync(colophon, 1, default));
+    }
+
+    [Fact]
+    public async Task IsScanlatorAsync_matches_full_read_and_exits_early_on_colophon()
+    {
+        var colophon = Fixture("ocr-colophon.png");
+        var credit = Fixture("ocr-credit-page.png");
+
+        var fullColophon = await _reader.ReadAsync(colophon, 1, default);
+        var fullBatches = _reader.LastRecognitionBatchesRun;
+        Assert.NotNull(fullColophon);
+        Assert.False(CreditText.IsScanlator(fullColophon, colour: false));
+
+        var probeColophon = await _reader.IsScanlatorAsync(colophon, 1, colour: false, default);
+        var probeBatches = _reader.LastRecognitionBatchesRun;
+        Assert.Equal(false, probeColophon);
+        Assert.True(probeBatches < fullBatches, $"Expected early exit to run fewer batches than {fullBatches}, ran {probeBatches}.");
+
+        Assert.Equal(true, await _reader.IsScanlatorAsync(credit, 1, colour: false, default));
+        Assert.Null(await _reader.IsScanlatorAsync([1, 2, 3, 4], 1, colour: false, default));
+        Assert.Equal(0, _reader.LastRecognitionBatchesRun);
+    }
+
+    [Fact]
+    public void HasGuaranteedOfficialVerdict_respects_unread_gaps_and_staff_blocks()
+    {
+        // A publisher phrase split across an unread slot must not falsely bridge and trigger early exit.
+        Assert.False(PageTextReader.HasGuaranteedOfficialVerdictForTest(
+            ["ISBN 978-0-00-000000-0"],
+            [("All", 0.9), ("", 0), ("rights reserved", 0.9)],
+            [true, false, true]));
+
+        // Two complete official markers across recognized slots guarantee false even with unread slots left.
+        Assert.True(PageTextReader.HasGuaranteedOfficialVerdictForTest(
+            [],
+            [("ISBN 978-0-00-000000-0", 0.95), ("", 0), ("All rights reserved", 0.95)],
+            [true, false, true]));
+
+        // An official STAFF + Original: block spanning an unread slot weighs as two markers and exits early.
+        Assert.True(PageTextReader.HasGuaranteedOfficialVerdictForTest(
+            [],
+            [("STAFF", 0.95), ("", 0), ("Original: Example Author", 0.95)],
+            [true, false, true]));
+
+        // A single official marker beside a strong scanlator sign must NOT exit early.
+        Assert.False(PageTextReader.HasGuaranteedOfficialVerdictForTest(
+            [],
+            [("ISBN 978-0-00-000000-0", 0.95), ("Join our Discord", 0.95), ("", 0)],
+            [true, true, false]));
+    }
+
+    [Fact]
+    public async Task Early_exit_on_multi_tile_page_leaves_reader_clean_for_following_reads()
+    {
+        var colophon = Fixture("ocr-colophon.png");
+        var credit = Fixture("ocr-credit-page.png");
+        var tallOfficial = BuildTallStrip(colophon, credit, width: 600, trailingBlankHeight: 200);
+
+        Assert.Equal(false, await _reader.IsScanlatorAsync(tallOfficial, 1, colour: false, default));
+        var afterCredit = await _reader.ReadAsync(credit, 1, default);
+        Assert.NotNull(afterCredit);
+        Assert.Contains("discord", afterCredit, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("recruiting", afterCredit, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Optimized_model_cache_reloads_and_recovers_from_corrupt_files()
+    {
+        var cacheDir = Path.Combine(Path.GetTempPath(), "maki-ocr-cache-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var credit = Fixture("ocr-credit-page.png");
+            var colophon = Fixture("ocr-colophon.png");
+            var expectedCredit = await _reader.ReadAsync(credit, 1, default);
+            var expectedColophon = await _reader.ReadAsync(colophon, 1, default);
+
+            using var cached = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, cacheDir);
+            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+
+            var cachedFiles = Directory.GetFiles(cacheDir, "*.onnx").OrderBy(x => x).ToArray();
+            Assert.Equal(2, cachedFiles.Length);
+            var initialWrites = cachedFiles.Select(File.GetLastWriteTimeUtc).ToArray();
+
+            // Reload from cached optimized models without rewriting them.
+            Assert.True(cached.ReleaseIfIdle(TimeSpan.Zero));
+            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+            Assert.Equal(expectedColophon, await cached.ReadAsync(colophon, 1, default));
+            Assert.Equal(initialWrites, cachedFiles.Select(File.GetLastWriteTimeUtc).ToArray());
+
+            // Corrupt a cached file and verify load transparently rebuilds from source.
+            Assert.True(cached.ReleaseIfIdle(TimeSpan.Zero));
+            File.WriteAllBytes(cachedFiles[0], [0, 1, 2, 3, 4, 5]);
+            Assert.Equal(expectedCredit, await cached.ReadAsync(credit, 1, default));
+            Assert.True(new FileInfo(cachedFiles[0]).Length > 100_000);
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDir))
+            {
+                Directory.Delete(cacheDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Unwritable_cache_folder_falls_back_to_source_models_without_disabling_ocr()
+    {
+        var blockingFile = Path.Combine(Path.GetTempPath(), "maki-ocr-cache-blocker-" + Guid.NewGuid().ToString("N"));
+        await File.WriteAllTextAsync(blockingFile, "not a directory");
+        try
+        {
+            var credit = Fixture("ocr-credit-page.png");
+            var expected = await _reader.ReadAsync(credit, 1, default);
+
+            using var fallback = new PageTextReader(NullLogger<PageTextReader>.Instance, ModelsFolder, blockingFile);
+            var actual = await fallback.ReadAsync(credit, 1, default);
+
+            Assert.True(fallback.Available);
+            Assert.Equal(expected, actual);
+        }
+        finally
+        {
+            if (File.Exists(blockingFile))
+            {
+                File.Delete(blockingFile);
+            }
+        }
     }
 
     [Fact]
