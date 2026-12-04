@@ -17,7 +17,8 @@ public static class SourceProxyHttpClientExtensions
     /// proxy, or for none; it defaults to a plain handler with decompression.
     /// </summary>
     public static IHttpClientBuilder RoutesByProxy(this IHttpClientBuilder builder, Func<Uri?, HttpMessageHandler>? build = null) =>
-        builder.ConfigurePrimaryHttpMessageHandler(() => new ProxyRoutingHandler(build ?? ProxyRoutingHandler.DefaultBuild));
+        builder.ConfigurePrimaryHttpMessageHandler(() => new ProxyRoutingHandler(build ?? ProxyRoutingHandler.DefaultBuild))
+            .SetHandlerLifetime(ProxyRoutingHandler.HandlerLifetime);
 
     /// <summary>
     /// For a client only one source uses: routes like <see cref="RoutesByProxy"/>, and tags every

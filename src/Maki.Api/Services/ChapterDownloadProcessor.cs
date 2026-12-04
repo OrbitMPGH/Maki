@@ -14,6 +14,7 @@ using Maki.Core.Naming;
 using Maki.Core.Notifications;
 using Maki.Core.Paths;
 using Maki.Core.Quality;
+using Maki.Core.Reading;
 using Maki.Core.Sources;
 using Maki.Core.Storage;
 using Maki.Data;
@@ -307,16 +308,21 @@ public class ChapterDownloadProcessor(
             item.PagesDone = pageCount;
 
             // 3. Validate images.
-            await SetStatusAsync(item, QueueStatus.Validating, ct);
+            await SetStatusAsync(item, QueueStatus.Validating, ct, persist: false);
             // Undecodable means undecodable, for every source: a page that is not an image is a
             // failed download, never something to package. Sources that pad chapters with tiny
             // separator images (TopManhua does) are handled where the problem actually was — see
             // ImageValidator.MinTrustedLength — rather than by tolerating some number of broken
             // pages here, which shipped corrupt CBZs whenever the count happened to land under it.
+            var validated = await ImageValidator.ValidateImagesAsync(pageFiles, ct);
             var widePages = new List<bool>(pageFiles.Count);
-            foreach (var file in pageFiles)
+            // The archive's pages as it will list them, so the file is measured from here rather than read
+            // back once it is in the library.
+            var archivePages = new List<ChapterFileMeasurer.PageFile>(pageFiles.Count);
+            for (var i = 0; i < pageFiles.Count; i++)
             {
-                var (valid, header) = await ImageValidator.ValidateImageAsync(file, ct);
+                var file = pageFiles[i];
+                var (valid, header) = validated[i];
                 if (!valid)
                 {
                     File.Delete(file); // force re-download on retry
@@ -327,6 +333,11 @@ public class ChapterDownloadProcessor(
 
                 // Reuse the header validation already parsed; AVIF trusts magic without decoding, so fall back there.
                 widePages.Add(header is { } parsed ? parsed.Width > parsed.Height : ComicInfoPages.IsWideFile(file));
+                var entryName = CbzPackager.EntryName(i, pageFiles.Count, file);
+                if (CbzReader.IsImage(entryName))
+                {
+                    archivePages.Add(new ChapterFileMeasurer.PageFile(entryName, file));
+                }
             }
 
             await KeepPageHashesAsync(series.Id, chapter.Number, mapping.Id, sourceChapterId, parts.Count > 0, pageFiles, ct);
@@ -393,10 +404,20 @@ public class ChapterDownloadProcessor(
             {
                 // Takes the series lock itself, after the archive is measured.
                 return await ApplyUpgradeAsync(item, chapter, series, rootFolder, mapping, source, sourceChapterId,
-                    group, tmpCbz, workingDir, ct);
+                    group, tmpCbz, archivePages, workingDir, ct);
             }
 
             var queueConversion = await ConversionOnAsync(ct);
+
+            // Measured from the pages still in the working dir, before the series lock: the archive holds the
+            // same bytes, and reading it back from the library share under the lock held up every other
+            // writer of the series for the length of a page decode and an FFT.
+            var packagedSize = new FileInfo(tmpCbz).Length;
+            PageMeasurement measured;
+            using (await MeasureGates.AcquireAsync(series.Id, ct))
+            {
+                measured = await MeasurePagesAsync(item, archivePages, ct);
+            }
 
             // Released right after the save below; the using covers every other way out.
             using var seriesLock = await SeriesLocks.SeriesAsync(series.Id, ct);
@@ -476,7 +497,7 @@ public class ChapterDownloadProcessor(
                 {
                     SeriesId = series.Id,
                     RelativePath = relativePath,
-                    Size = new FileInfo(finalPath).Length,
+                    Size = packagedSize,
                     SourceName = mapping.SourceName,
                     DateAdded = DateTime.UtcNow,
                     NamedByMaki = true
@@ -487,7 +508,7 @@ public class ChapterDownloadProcessor(
             {
                 chapterFile.RelativePath = relativePath;
                 chapterFile.NamedByMaki = true;
-                chapterFile.Size = new FileInfo(finalPath).Length;
+                chapterFile.Size = packagedSize;
                 chapterFile.SourceName = mapping.SourceName;
                 chapterFile.DateAdded = DateTime.UtcNow;
                 chapterFile.ReplacedAtUtc = chapterFile.DateAdded;
@@ -506,13 +527,24 @@ public class ChapterDownloadProcessor(
             }
 
             chapterFile.SourceChapterId = sourceChapterId;
-            // Not cancellable: the archive is already in the library. Sampled like the backfill, since the
-            // pages were validated moments ago and a full second read would only repeat that work.
-            quality.Stamp(chapterFile, finalPath, source.Kind, group,
-                ChapterFileMeasureService.SampleSize, CancellationToken.None);
-            if (chapterFile.MeasuredAtUtc is not null)
+            if (measured.Measurement is { } measurement)
             {
-                await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
+                quality.Stamp(chapterFile, measurement, source.Kind, group);
+                if (measured.Upscale is { } upscale)
+                {
+                    quality.StampUpscale(chapterFile, upscale.Factor);
+                }
+            }
+            else
+            {
+                // The pages could not be read where they lie, so the placed archive is read as before. Not
+                // cancellable: the archive is already in the library.
+                quality.Stamp(chapterFile, finalPath, source.Kind, group,
+                    ChapterFileMeasureService.SampleSize, CancellationToken.None);
+                if (chapterFile.MeasuredAtUtc is not null)
+                {
+                    await quality.StampUpscaleAsync(chapterFile, finalPath, CancellationToken.None);
+                }
             }
             chapterFile.ConversionQueuedAtUtc = queueConversion ? DateTime.UtcNow : null;
 
@@ -862,7 +894,8 @@ public class ChapterDownloadProcessor(
     /// </summary>
     private async Task<DownloadOutcome> ApplyUpgradeAsync(
         DownloadQueueItem item, Chapter chapter, Series series, RootFolder rootFolder, SourceMapping mapping,
-        ISource source, string sourceChapterId, string? group, string tmpCbz, string workingDir, CancellationToken ct)
+        ISource source, string sourceChapterId, string? group, string tmpCbz,
+        IReadOnlyList<ChapterFileMeasurer.PageFile> archivePages, string workingDir, CancellationToken ct)
     {
         var info = UpgradeInfo.Parse(item.UpgradeInfoJson);
         if (info is null)
@@ -872,10 +905,12 @@ public class ChapterDownloadProcessor(
             return DownloadOutcome.Settled;
         }
 
-        // Reading every page of the packaged archive is the slow part and touches nothing the lock
-        // protects, so it happens before the lock is taken. The target is judged again under it.
-        var measurement = ChapterFileMeasurer.MeasureArchive(tmpCbz, 0, ct);
-        var upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfArchiveAsync(tmpCbz, measurement.MedianWidth, ct);
+        // Measuring every page is the slow part and touches nothing the lock protects, so it happens before
+        // the lock is taken. The target is judged again under it. The pages the archive was packaged from are
+        // still in the working dir, so the archive is not read back.
+        var measurement = ChapterFileMeasurer.MeasurePageFiles(archivePages, 0, ct);
+        var upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(
+            [.. archivePages.Select(p => p.Path)], measurement.MedianWidth, ct);
         var size = new FileInfo(tmpCbz).Length;
         var queueConversion = await ConversionOnAsync(ct);
 
@@ -1464,16 +1499,111 @@ public class ChapterDownloadProcessor(
     /// A series sharing the folder (older data can have one) may own the file already at this path,
     /// and overwriting it would replace that series' archive.
     /// </summary>
-    private async Task<bool> HeldByOtherSeriesAsync(int rootFolderId, int seriesId, string relativePath, CancellationToken ct)
+    internal async Task<bool> HeldByOtherSeriesAsync(int rootFolderId, int seriesId, string relativePath, CancellationToken ct)
     {
-        // No length pre-filter: SQLite's length() counts code points and C# counts UTF-16 units, so
-        // a name with an emoji would be filtered out and the collision missed.
-        var others = await db.ChapterFiles
+        // SQL narrows the root's files to the few that can be this path; SamePath decides. No length
+        // pre-filter: SQLite's length() counts code points and C# counts UTF-16 units, so a name with an
+        // emoji would be filtered out and the collision missed.
+        var pattern = "%" + SamePathLikePattern(relativePath);
+        var candidates = await db.ChapterFiles
             .Where(f => f.SeriesId != seriesId &&
-                        db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == rootFolderId))
+                        db.Series.Any(s => s.Id == f.SeriesId && s.RootFolderId == rootFolderId) &&
+                        EF.Functions.Like(f.RelativePath, pattern, LikeEscape))
             .Select(f => f.RelativePath)
             .ToListAsync(ct);
-        return others.Any(p => SamePath(p, relativePath));
+        return candidates.Any(p => SamePath(p, relativePath));
+    }
+
+    private const string LikeEscape = "!";
+
+    /// <summary>
+    /// A LIKE pattern every path <see cref="SamePath"/> counts as <paramref name="relativePath"/> matches,
+    /// some others too. SQLite's LIKE folds ASCII case only, so a separator (either one counts) and any
+    /// character outside ASCII (whose case <see cref="SamePath"/> folds) match any one character, and the
+    /// caller's leading <c>%</c> covers the leading separators <see cref="LibraryPaths.ComparisonKey"/> drops.
+    /// </summary>
+    internal static string SamePathLikePattern(string relativePath)
+    {
+        var key = LibraryPaths.ComparisonKey(relativePath);
+        var pattern = new System.Text.StringBuilder(key.Length + 8);
+        foreach (var rune in key.EnumerateRunes())
+        {
+            if (!rune.IsAscii || rune.Value == '/')
+            {
+                pattern.Append('_');
+            }
+            else if (rune.Value is '%' or '_' or '!')
+            {
+                pattern.Append(LikeEscape).Append((char)rune.Value);
+            }
+            else
+            {
+                pattern.Append((char)rune.Value);
+            }
+        }
+
+        return pattern.ToString();
+    }
+
+    /// <summary>
+    /// One page measurement per series at a time. Under the series lock, where the check used to run, a batch
+    /// of one series measured its chapters one after another; each check holds a native page buffer, so
+    /// letting every worker run one at once would raise a one-series batch's peak.
+    /// </summary>
+    private static readonly KeyedAsyncLock<int> MeasureGates = new();
+
+    /// <summary>What a placement stamps on its file, worked out from the pages before the series lock.</summary>
+    private readonly record struct PageMeasurement(ChapterFileMeasurement? Measurement, UpscaleVerdict? Upscale);
+
+    /// <summary>An upscale check that ran; <see cref="Factor"/> null is a check without a verdict.</summary>
+    private readonly record struct UpscaleVerdict(double? Factor);
+
+    /// <summary>
+    /// The measurement and upscale verdict <see cref="ChapterFileQualityService.Stamp(ChapterFile, string, SourceKind?, string?, int, CancellationToken, byte[]?)"/>
+    /// and <see cref="ChapterFileQualityService.StampUpscaleAsync"/> would take from the placed archive, from the
+    /// pages it is packaged from. No measurement when a page cannot be read here, so the placement reads the
+    /// archive as before; no verdict when a sampled page cannot be read, so the measure job checks it later.
+    /// </summary>
+    private async Task<PageMeasurement> MeasurePagesAsync(
+        DownloadQueueItem item, IReadOnlyList<ChapterFileMeasurer.PageFile> archivePages, CancellationToken ct)
+    {
+        ChapterFileMeasurement measurement;
+        try
+        {
+            measurement = ChapterFileMeasurer.MeasurePageFiles(archivePages, ChapterFileMeasureService.SampleSize, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Queue item {Id}: pages could not be measured in the working dir", item.Id);
+            return new PageMeasurement(null, null);
+        }
+
+        // A new or re-downloaded row has no conversion behind it, so only the width decides whether it is read.
+        if (!UpscaleDetector.Judges(measurement.MedianWidth))
+        {
+            return new PageMeasurement(measurement, new UpscaleVerdict(null));
+        }
+
+        try
+        {
+            var factor = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(
+                [.. archivePages.Select(p => p.Path)], measurement.MedianWidth, ct);
+            return new PageMeasurement(measurement, new UpscaleVerdict(factor));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Queue item {Id}: pages could not be checked for upscaling", item.Id);
+            return new PageMeasurement(measurement, null);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Queue item {Id}: could not check the pages for upscaling", item.Id);
+            return new PageMeasurement(measurement, new UpscaleVerdict(null));
+        }
     }
 
     private void TryDeleteFile(string path)
@@ -1740,10 +1870,23 @@ public class ChapterDownloadProcessor(
         await batches.DiscardAsync(series.Id, item.Id);
     }
 
-    private async Task SetStatusAsync(DownloadQueueItem item, QueueStatus status, CancellationToken ct)
+    /// <param name="persist">
+    /// False for a stage too short for anyone polling the queue to see (validating, a few milliseconds of
+    /// header reads): every server-side check treats the in-flight statuses alike, so the row keeps the last
+    /// stored one and the next save (packaging, an outcome) writes over it.
+    /// </param>
+    private async Task SetStatusAsync(DownloadQueueItem item, QueueStatus status, CancellationToken ct, bool persist = true)
     {
         item.Status = status;
-        await db.SaveChangesAsync(ct);
+        if (persist)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            db.Entry(item).Property(q => q.Status).OriginalValue = status;
+        }
+
         if (item.Series != null)
         {
             await BroadcastAsync(item, item.Chapter, item.Series, item.SourceMapping?.SourceName ?? "?");
