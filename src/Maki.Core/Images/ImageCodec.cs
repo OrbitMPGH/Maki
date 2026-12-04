@@ -147,6 +147,29 @@ public static class ImageCodec
         }
     }
 
+    /// <summary>
+    /// Upright width, height and bands from the header, swapping width and height when EXIF orientation
+    /// turns the page 90 or 270 degrees, or null when no permitted loader reads it.
+    /// </summary>
+    internal static (int Width, int Height, int Bands)? TryOrientedShape(byte[] bytes)
+    {
+        try
+        {
+            if (JpegXl.HasSignature(bytes))
+            {
+                return JpegXlHeader(bytes);
+            }
+
+            using var image = VipsImage.NewFromBuffer(bytes, access: Enums.Access.Sequential);
+            var rotated90 = image.Contains("orientation") && image.Get("orientation") is int orientation and >= 5 and <= 8;
+            return rotated90 ? (image.Height, image.Width, image.Bands) : (image.Width, image.Height, image.Bands);
+        }
+        catch (VipsException)
+        {
+            return null;
+        }
+    }
+
     public static ImageHeader? TryIdentify(byte[] bytes)
     {
         try
@@ -361,11 +384,10 @@ public static class ImageCodec
     }
 
     /// <summary>
-    /// Sharp YUV only helps chroma edges. On a grey page, most of a manga library and often stored as
-    /// RGB, it doubles a WebP encode's time and memory for the same bytes. The check thumbnails the
-    /// page already loaded for the encode, so the page is decoded once.
+    /// Whether an already-decoded image is in colour, checked on a 128 px wide thumbnail so the
+    /// caller does not decode the page a second time.
     /// </summary>
-    internal static bool SharpYuvHelps(VipsImage image)
+    internal static bool IsColour(VipsImage image)
     {
         if (image.Bands < 3 || image.Interpretation is Enums.Interpretation.Bw or Enums.Interpretation.Grey16)
         {
@@ -506,7 +528,9 @@ public static class ImageCodec
     public static byte[]? EncodePage(byte[] source, PageEncoding target, int quality, out PageSkip? skipped, float distance = 0)
     {
         skipped = null;
-        using var loaded = Load(source, failOn: Enums.FailOn.Error);
+        // Stream top-to-bottom from the loader when the target reads rows in order (WebP, AVIF); JPEG XL
+        // can pull multi-column DC groups out of vertical order, and rotated pages need random access.
+        using var loaded = LoadForEncode(source, sequential: target != PageEncoding.Jxl);
         if (loaded.Format != Enums.BandFormat.Uchar)
         {
             skipped = PageSkip.HighBitDepth;
@@ -527,12 +551,51 @@ public static class ImageCodec
         return target switch
         {
             PageEncoding.LosslessWebp => image.WebpsaveBuffer(lossless: true, effort: 4, keep: Enums.ForeignKeep.Icc),
-            PageEncoding.Webp => image.WebpsaveBuffer(q: quality, effort: 4, smartSubsample: SharpYuvHelps(image), keep: Enums.ForeignKeep.Icc),
-            PageEncoding.Avif => image.HeifsaveBuffer(q: quality, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
-                effort: AvifEffort, keep: Enums.ForeignKeep.Icc),
+            PageEncoding.Webp => image.WebpsaveBuffer(q: quality, effort: 4, smartSubsample: false, keep: Enums.ForeignKeep.Icc),
+            PageEncoding.Avif => EncodeAvif(source, image, quality),
             PageEncoding.Jxl => EncodeJpegXl(image, distance),
             _ => throw new ArgumentOutOfRangeException(nameof(target), target, null)
         };
+    }
+
+    private static byte[] EncodeAvif(byte[] source, VipsImage image, int quality)
+    {
+        if (image.HasAlpha() || AvifGrid.Plan(image.Width, image.Height) is null)
+        {
+            return image.HeifsaveBuffer(q: quality, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
+                effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
+        }
+
+        if (AvifGrid.TryEncode(image, quality, AvifEffort) is { } grid)
+        {
+            return grid;
+        }
+
+        // Sequential source was already consumed while probing tiles; reload for single-frame fallback.
+        using var reloaded = Load(source, failOn: Enums.FailOn.Error);
+        using var rotated = reloaded.Autorot();
+        using var fallback = rotated.Interpretation == Enums.Interpretation.Cmyk
+            ? rotated.Colourspace(Enums.Interpretation.Srgb)
+            : rotated.Copy();
+        return fallback.HeifsaveBuffer(q: quality, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
+            effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
+    }
+
+    private static VipsImage LoadForEncode(byte[] source, bool sequential)
+    {
+        if (!sequential)
+        {
+            return Load(source, failOn: Enums.FailOn.Error);
+        }
+
+        var loaded = Load(source, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error);
+        if (loaded.Contains("orientation") && loaded.Get("orientation") is int orientation and >= 2 and <= 8)
+        {
+            loaded.Dispose();
+            return Load(source, failOn: Enums.FailOn.Error);
+        }
+
+        return loaded;
     }
 
     /// <summary>
@@ -1080,7 +1143,7 @@ public static class ImageCodec
     /// One piece of a split page. ICC is kept, everything else in the metadata dropped; a JPEG XL piece
     /// (at <paramref name="distance"/>) is converted to sRGB instead.
     /// </summary>
-    internal static byte[] EncodePiece(VipsImage piece, SplitEncoding encoding, int quality, bool sharpYuv, float distance = 0)
+    internal static byte[] EncodePiece(VipsImage piece, SplitEncoding encoding, int quality, float distance = 0)
     {
         switch (encoding)
         {
@@ -1094,10 +1157,11 @@ public static class ImageCodec
             case SplitEncoding.LosslessWebp:
                 return piece.WebpsaveBuffer(lossless: true, effort: 4, keep: Enums.ForeignKeep.Icc);
             case SplitEncoding.Webp:
-                return piece.WebpsaveBuffer(q: quality, effort: 4, smartSubsample: sharpYuv, keep: Enums.ForeignKeep.Icc);
+                return piece.WebpsaveBuffer(q: quality, effort: 4, smartSubsample: false, keep: Enums.ForeignKeep.Icc);
             case SplitEncoding.Avif:
-                return piece.HeifsaveBuffer(q: quality, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
-                    effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
+                return AvifGrid.TryEncode(piece, quality, AvifEffort)
+                    ?? piece.HeifsaveBuffer(q: quality, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1,
+                        effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
             case SplitEncoding.Jxl:
                 return EncodeJpegXl(piece, distance);
             default:

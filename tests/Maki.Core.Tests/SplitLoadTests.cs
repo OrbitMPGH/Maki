@@ -108,8 +108,8 @@ public class SplitLoadTests
         {
             using var expectedPiece = expected.Crop(0, 2350, expected.Width, 2400);
             using var actualPiece = actual.Crop(0, 2350, actual.Width, 2400);
-            Assert.Equal(ImageCodec.EncodePiece(expectedPiece, encoding, 85, sharpYuv: false),
-                ImageCodec.EncodePiece(actualPiece, encoding, 85, sharpYuv: false));
+            Assert.Equal(ImageCodec.EncodePiece(expectedPiece, encoding, 85),
+                ImageCodec.EncodePiece(actualPiece, encoding, 85));
         }
     }
 
