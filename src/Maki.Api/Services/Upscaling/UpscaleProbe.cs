@@ -416,7 +416,10 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         var source = SamplePage(request.Half);
         var luma = source.Bands == 1 || UpscalePixels.IsExactGrey(source.Pixels);
         var openVino = string.Equals(request.Engine, UpscaleOptions.OpenVinoEngine, StringComparison.OrdinalIgnoreCase);
-        var plan = EngineChoice.OnnxRuntime with { TileSize = request.TileSize, SquareContext = request.Square };
+        var plan = OnnxPageUpscaler.TuneOnnxCpuChoice(
+            EngineChoice.OnnxRuntime with { TileSize = request.TileSize, SquareContext = request.Square },
+            info,
+            request.Threads);
         if (request.SampleTiles > 0)
         {
             return Sample(info, request, source, luma, plan);

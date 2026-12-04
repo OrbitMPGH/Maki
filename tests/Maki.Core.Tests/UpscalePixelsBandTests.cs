@@ -10,6 +10,16 @@ namespace Maki.Core.Tests;
 public class UpscalePixelsBandTests
 {
     [Theory]
+    [InlineData(1, 1, 2, 1)]
+    [InlineData(2, 2, 2, 1)]
+    [InlineData(5, 5, 2, 1)]
+    [InlineData(8, 8, 2, 1)]
+    [InlineData(9, 7, 2, 1)]
+    [InlineData(15, 9, 2, 1)]
+    [InlineData(16, 10, 2, 1)]
+    [InlineData(17, 11, 2, 1)]
+    [InlineData(23, 13, 2, 1)]
+    [InlineData(24, 13, 2, 1)]
     [InlineData(37, 5, 2, 1)]
     [InlineData(64, 33, 2, 1)]
     [InlineData(40, 64, 2, 1)]

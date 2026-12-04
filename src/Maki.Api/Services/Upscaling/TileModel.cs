@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Maki.Core.Images;
 using Maki.Core.Images.Upscaling;
 using Maki.Metadata.Embedding;
@@ -31,7 +32,8 @@ internal sealed record EngineChoice(
     bool Pinned = false,
     string Device = "",
     string DeviceKey = "",
-    string Runtime = "")
+    string Runtime = "",
+    int IntraOpThreads = 1)
 {
     public static readonly EngineChoice OnnxRuntime = new(UpscaleEngineKind.OnnxCpu, "CPU", UpscaleTiling.TileSize, false, 0);
 
@@ -177,6 +179,22 @@ internal static class TilePixels
 {
     internal static readonly float[] FloatLevels = Enumerable.Range(0, 256).Select(v => v / 255f).ToArray();
     internal static readonly Half[] HalfLevels = FloatLevels.Select(v => (Half)v).ToArray();
+    private static byte[]? s_halfToByte;
+
+    /// <summary>Lazily built 64 KB lookup table mapping every IEEE-754 float16 bit pattern to <see cref="ToByte"/>.</summary>
+    internal static byte[] HalfToByte => s_halfToByte ?? InitHalfToByte();
+
+    private static byte[] InitHalfToByte()
+    {
+        var lut = new byte[65536];
+        for (var i = 0; i < lut.Length; i++)
+        {
+            lut[i] = ToByte((float)BitConverter.UInt16BitsToHalf((ushort)i));
+        }
+
+        Volatile.Write(ref s_halfToByte, lut);
+        return lut;
+    }
 
     internal static byte ToByte(float value) =>
         value > 0f ? value < 1f ? (byte)(value * 255f + 0.5f) : (byte)255 : (byte)0;
@@ -440,34 +458,145 @@ internal sealed class PinnedTileBuffers : TileBuffers
         }
     }
 
-    public override void Fill(UpscaleSource source, UpscaleTile tile)
+    public override unsafe void Fill(UpscaleSource source, UpscaleTile tile)
     {
         var w = tile.ContextWidth;
         var h = tile.ContextHeight;
-        var plane = w * h;
-        var bands = source.Bands;
-        for (var x = 0; x < w; x++)
+        if (w != ContextWidth || h != ContextHeight)
         {
-            _columns[x] = tile.SourceX(x, source.Width) * bands;
+            throw new ArgumentException($"Tile context {w}x{h} does not match prepared buffers {ContextWidth}x{ContextHeight}.", nameof(tile));
         }
 
+        var plane = checked(w * h);
+        var tensorLen = checked(plane * 3);
+        var bands = source.Bands;
+        var srcWidth = source.Width;
+        var srcHeight = source.Height;
+        var stride = source.Stride;
         var pixels = source.Pixels;
+        if (srcWidth <= 0 || srcHeight <= 0 || stride < checked(srcWidth * bands) || pixels.Length < checked((long)srcHeight * stride))
+        {
+            throw new ArgumentOutOfRangeException(nameof(source));
+        }
+
+        var startX = tile.X - tile.Pad;
+        var contiguousX = startX >= 0 && startX + w <= srcWidth;
+        if (!contiguousX)
+        {
+            for (var x = 0; x < w; x++)
+            {
+                _columns[x] = tile.SourceX(x, srcWidth) * bands;
+            }
+        }
+
         if (HalfInput is not null)
         {
-            var halves = MemoryMarshal.Cast<Float16, Half>(HalfInput.AsSpan(0, plane * 3));
+            var halves = MemoryMarshal.Cast<Float16, Half>(HalfInput.AsSpan(0, tensorLen));
             var levels = TilePixels.HalfLevels;
+            fixed (byte* pPixels = pixels)
+            fixed (Half* pHalves = halves)
+            fixed (Half* pLevels = levels)
+            fixed (int* pCols = _columns)
+            {
+                var pG = pHalves + plane;
+                var pB = pHalves + 2 * plane;
+                if (bands == 1)
+                {
+                    for (var y = 0; y < h; y++)
+                    {
+                        var srcRow = pPixels + (long)tile.SourceY(y, srcHeight) * stride;
+                        var o = y * w;
+                        if (contiguousX)
+                        {
+                            var s = srcRow + startX;
+                            for (var x = 0; x < w; x++)
+                            {
+                                var v = pLevels[s[x]];
+                                pHalves[o + x] = v;
+                                pG[o + x] = v;
+                                pB[o + x] = v;
+                            }
+                        }
+                        else
+                        {
+                            for (var x = 0; x < w; x++)
+                            {
+                                var v = pLevels[srcRow[pCols[x]]];
+                                pHalves[o + x] = v;
+                                pG[o + x] = v;
+                                pB[o + x] = v;
+                            }
+                        }
+                    }
+
+                    return;
+                }
+
+                for (var y = 0; y < h; y++)
+                {
+                    var srcRow = pPixels + (long)tile.SourceY(y, srcHeight) * stride;
+                    var o = y * w;
+                    if (contiguousX)
+                    {
+                        var s = srcRow + startX * 3;
+                        for (var x = 0; x < w; x++, s += 3)
+                        {
+                            pHalves[o + x] = pLevels[s[0]];
+                            pG[o + x] = pLevels[s[1]];
+                            pB[o + x] = pLevels[s[2]];
+                        }
+                    }
+                    else
+                    {
+                        for (var x = 0; x < w; x++)
+                        {
+                            var p = srcRow + pCols[x];
+                            pHalves[o + x] = pLevels[p[0]];
+                            pG[o + x] = pLevels[p[1]];
+                            pB[o + x] = pLevels[p[2]];
+                        }
+                    }
+                }
+            }
+
+            return;
+        }
+
+        var floats = FloatInput.AsSpan(0, tensorLen);
+        var floatLevels = TilePixels.FloatLevels;
+        fixed (byte* pPixels = pixels)
+        fixed (float* pFloats = floats)
+        fixed (float* pLevels = floatLevels)
+        fixed (int* pCols = _columns)
+        {
+            var pG = pFloats + plane;
+            var pB = pFloats + 2 * plane;
             if (bands == 1)
             {
                 for (var y = 0; y < h; y++)
                 {
-                    var row = tile.SourceY(y, source.Height) * source.Stride;
+                    var srcRow = pPixels + (long)tile.SourceY(y, srcHeight) * stride;
                     var o = y * w;
-                    for (var x = 0; x < w; x++)
+                    if (contiguousX)
                     {
-                        var v = levels[pixels[row + _columns[x]]];
-                        halves[o + x] = v;
-                        halves[plane + o + x] = v;
-                        halves[2 * plane + o + x] = v;
+                        var s = srcRow + startX;
+                        for (var x = 0; x < w; x++)
+                        {
+                            var v = pLevels[s[x]];
+                            pFloats[o + x] = v;
+                            pG[o + x] = v;
+                            pB[o + x] = v;
+                        }
+                    }
+                    else
+                    {
+                        for (var x = 0; x < w; x++)
+                        {
+                            var v = pLevels[srcRow[pCols[x]]];
+                            pFloats[o + x] = v;
+                            pG[o + x] = v;
+                            pB[o + x] = v;
+                        }
                     }
                 }
 
@@ -476,50 +605,28 @@ internal sealed class PinnedTileBuffers : TileBuffers
 
             for (var y = 0; y < h; y++)
             {
-                var row = tile.SourceY(y, source.Height) * source.Stride;
+                var srcRow = pPixels + (long)tile.SourceY(y, srcHeight) * stride;
                 var o = y * w;
-                for (var x = 0; x < w; x++)
+                if (contiguousX)
                 {
-                    var p = row + _columns[x];
-                    halves[o + x] = levels[pixels[p]];
-                    halves[plane + o + x] = levels[pixels[p + 1]];
-                    halves[2 * plane + o + x] = levels[pixels[p + 2]];
+                    var s = srcRow + startX * 3;
+                    for (var x = 0; x < w; x++, s += 3)
+                    {
+                        pFloats[o + x] = pLevels[s[0]];
+                        pG[o + x] = pLevels[s[1]];
+                        pB[o + x] = pLevels[s[2]];
+                    }
                 }
-            }
-
-            return;
-        }
-
-        var floats = FloatInput.AsSpan(0, plane * 3);
-        var floatLevels = TilePixels.FloatLevels;
-        if (bands == 1)
-        {
-            for (var y = 0; y < h; y++)
-            {
-                var row = tile.SourceY(y, source.Height) * source.Stride;
-                var o = y * w;
-                for (var x = 0; x < w; x++)
+                else
                 {
-                    var v = floatLevels[pixels[row + _columns[x]]];
-                    floats[o + x] = v;
-                    floats[plane + o + x] = v;
-                    floats[2 * plane + o + x] = v;
+                    for (var x = 0; x < w; x++)
+                    {
+                        var p = srcRow + pCols[x];
+                        pFloats[o + x] = pLevels[p[0]];
+                        pG[o + x] = pLevels[p[1]];
+                        pB[o + x] = pLevels[p[2]];
+                    }
                 }
-            }
-
-            return;
-        }
-
-        for (var y = 0; y < h; y++)
-        {
-            var row = tile.SourceY(y, source.Height) * source.Stride;
-            var o = y * w;
-            for (var x = 0; x < w; x++)
-            {
-                var p = row + _columns[x];
-                floats[o + x] = floatLevels[pixels[p]];
-                floats[plane + o + x] = floatLevels[pixels[p + 1]];
-                floats[2 * plane + o + x] = floatLevels[pixels[p + 2]];
             }
         }
     }
@@ -559,31 +666,138 @@ internal sealed class PinnedTileBuffers : TileBuffers
     /// <summary>The output as interleaved 8-bit RGB into <paramref name="rgb"/>.</summary>
     public void ReadInto(Span<byte> rgb)
     {
+        rgb = rgb[..OutputLength];
         var plane = ResultWidth * ResultHeight;
         if (HalfOutput is not null)
         {
-            var halves = MemoryMarshal.Cast<Float16, Half>(HalfOutput.AsSpan(0, plane * 3));
-            for (var s = 0; s < plane; s++)
+            var bits = MemoryMarshal.Cast<Float16, ushort>(HalfOutput.AsSpan(0, plane * 3));
+            var lut = TilePixels.HalfToByte;
+            ref var bRef = ref MemoryMarshal.GetReference(bits);
+            ref var lRef = ref MemoryMarshal.GetArrayDataReference(lut);
+            ref var rgbRef = ref MemoryMarshal.GetReference(rgb);
+            var plane2 = plane * 2;
+            for (var i = 0; i < plane; i++)
             {
-                rgb[s * 3] = TilePixels.ToByte((float)halves[s]);
-                rgb[s * 3 + 1] = TilePixels.ToByte((float)halves[plane + s]);
-                rgb[s * 3 + 2] = TilePixels.ToByte((float)halves[2 * plane + s]);
+                var o = i * 3;
+                System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o) =
+                    System.Runtime.CompilerServices.Unsafe.Add(ref lRef, System.Runtime.CompilerServices.Unsafe.Add(ref bRef, i));
+                System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o + 1) =
+                    System.Runtime.CompilerServices.Unsafe.Add(ref lRef, System.Runtime.CompilerServices.Unsafe.Add(ref bRef, plane + i));
+                System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o + 2) =
+                    System.Runtime.CompilerServices.Unsafe.Add(ref lRef, System.Runtime.CompilerServices.Unsafe.Add(ref bRef, plane2 + i));
             }
 
             return;
         }
 
         var floats = FloatOutput.AsSpan(0, plane * 3);
-        for (var s = 0; s < plane; s++)
+        var s = 0;
+        if (Vector256.IsHardwareAccelerated && plane >= Vector256<float>.Count)
+        {
+            var zero = Vector256<float>.Zero;
+            var one = Vector256.Create(1f);
+            var scale255 = Vector256.Create(255f);
+            var half = Vector256.Create(0.5f);
+            var maxByte = Vector256.Create(255);
+            var zeroInt = Vector256<int>.Zero;
+            Span<int> rLane = stackalloc int[8];
+            Span<int> gLane = stackalloc int[8];
+            Span<int> bLane = stackalloc int[8];
+            ref var fRef = ref MemoryMarshal.GetReference(floats);
+            ref var rgbRef = ref MemoryMarshal.GetReference(rgb);
+            var limit = plane - Vector256<float>.Count;
+            for (; s <= limit; s += Vector256<float>.Count)
+            {
+                var vr = Vector256.LoadUnsafe(ref fRef, (nuint)s);
+                var vg = Vector256.LoadUnsafe(ref fRef, (nuint)(plane + s));
+                var vb = Vector256.LoadUnsafe(ref fRef, (nuint)(2 * plane + s));
+                ToByteLane256(vr, zero, one, scale255, half, maxByte, zeroInt).CopyTo(rLane);
+                ToByteLane256(vg, zero, one, scale255, half, maxByte, zeroInt).CopyTo(gLane);
+                ToByteLane256(vb, zero, one, scale255, half, maxByte, zeroInt).CopyTo(bLane);
+                var o = s * 3;
+                for (var k = 0; k < 8; k++, o += 3)
+                {
+                    System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o) = (byte)rLane[k];
+                    System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o + 1) = (byte)gLane[k];
+                    System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o + 2) = (byte)bLane[k];
+                }
+            }
+        }
+        else if (Vector128.IsHardwareAccelerated && plane >= Vector128<float>.Count)
+        {
+            var zero = Vector128<float>.Zero;
+            var one = Vector128.Create(1f);
+            var scale255 = Vector128.Create(255f);
+            var half = Vector128.Create(0.5f);
+            var maxByte = Vector128.Create(255);
+            var zeroInt = Vector128<int>.Zero;
+            Span<int> rLane = stackalloc int[4];
+            Span<int> gLane = stackalloc int[4];
+            Span<int> bLane = stackalloc int[4];
+            ref var fRef = ref MemoryMarshal.GetReference(floats);
+            ref var rgbRef = ref MemoryMarshal.GetReference(rgb);
+            var limit = plane - Vector128<float>.Count;
+            for (; s <= limit; s += Vector128<float>.Count)
+            {
+                var vr = Vector128.LoadUnsafe(ref fRef, (nuint)s);
+                var vg = Vector128.LoadUnsafe(ref fRef, (nuint)(plane + s));
+                var vb = Vector128.LoadUnsafe(ref fRef, (nuint)(2 * plane + s));
+                ToByteLane128(vr, zero, one, scale255, half, maxByte, zeroInt).CopyTo(rLane);
+                ToByteLane128(vg, zero, one, scale255, half, maxByte, zeroInt).CopyTo(gLane);
+                ToByteLane128(vb, zero, one, scale255, half, maxByte, zeroInt).CopyTo(bLane);
+                var o = s * 3;
+                for (var k = 0; k < 4; k++, o += 3)
+                {
+                    System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o) = (byte)rLane[k];
+                    System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o + 1) = (byte)gLane[k];
+                    System.Runtime.CompilerServices.Unsafe.Add(ref rgbRef, o + 2) = (byte)bLane[k];
+                }
+            }
+        }
+
+        for (; s < plane; s++)
         {
             rgb[s * 3] = TilePixels.ToByte(floats[s]);
             rgb[s * 3 + 1] = TilePixels.ToByte(floats[plane + s]);
             rgb[s * 3 + 2] = TilePixels.ToByte(floats[2 * plane + s]);
         }
     }
+
+    private static Vector256<int> ToByteLane256(
+        Vector256<float> v, Vector256<float> zero, Vector256<float> one,
+        Vector256<float> scale255, Vector256<float> half, Vector256<int> maxByte, Vector256<int> zeroInt)
+    {
+        var gt0 = Vector256.GreaterThan(v, zero);
+        var lt1 = Vector256.LessThan(v, one);
+        var inRange = Vector256.BitwiseAnd(gt0, lt1);
+        var safe = Vector256.ConditionalSelect(inRange, v, zero);
+        var scaled = Vector256.ConvertToInt32(safe * scale255 + half);
+        return Vector256.ConditionalSelect(gt0.AsInt32(),
+            Vector256.ConditionalSelect(lt1.AsInt32(), scaled, maxByte),
+            zeroInt);
+    }
+
+    private static Vector128<int> ToByteLane128(
+        Vector128<float> v, Vector128<float> zero, Vector128<float> one,
+        Vector128<float> scale255, Vector128<float> half, Vector128<int> maxByte, Vector128<int> zeroInt)
+    {
+        var gt0 = Vector128.GreaterThan(v, zero);
+        var lt1 = Vector128.LessThan(v, one);
+        var inRange = Vector128.BitwiseAnd(gt0, lt1);
+        var safe = Vector128.ConditionalSelect(inRange, v, zero);
+        var scaled = Vector128.ConvertToInt32(safe * scale255 + half);
+        return Vector128.ConditionalSelect(gt0.AsInt32(),
+            Vector128.ConditionalSelect(lt1.AsInt32(), scaled, maxByte),
+            zeroInt);
+    }
 }
 
-/// <summary>A model on ONNX Runtime's CPU provider, with one intra-op thread: a page's workers are the parallelism.</summary>
+/// <summary>
+/// A model on ONNX Runtime's CPU provider. Light models run with one intra-op thread per worker; heavy
+/// models at higher thread counts cap concurrent workers inside a tighter activation budget and share
+/// the remaining threads through <c>IntraOpNumThreads</c> with <c>EnableCpuMemArena = false</c> and
+/// <c>EnableMemoryPattern = true</c>.
+/// </summary>
 internal sealed class OnnxTileModel : TileModel
 {
     private readonly InferenceSession _session;
@@ -592,7 +806,9 @@ internal sealed class OnnxTileModel : TileModel
     private readonly Lock _gate = new();
     private int _activePages;
 
-    private OnnxTileModel(InferenceSession session, string inputName, string outputName, bool halfInput, bool halfOutput, int crop)
+    private OnnxTileModel(
+        InferenceSession session, string inputName, string outputName,
+        bool halfInput, bool halfOutput, int crop, int intraOpThreads)
     {
         _session = session;
         _inputName = inputName;
@@ -600,12 +816,14 @@ internal sealed class OnnxTileModel : TileModel
         HalfInput = halfInput;
         HalfOutput = halfOutput;
         ContextCrop = crop;
+        IntraOpThreads = intraOpThreads;
     }
 
     public override UpscaleEngineKind Kind => UpscaleEngineKind.OnnxCpu;
     public override int ContextCrop { get; }
     public override bool HalfInput { get; }
     public override bool HalfOutput { get; }
+    internal int IntraOpThreads { get; }
 
     public override bool ReleaseTileBuffers()
     {
@@ -615,23 +833,23 @@ internal sealed class OnnxTileModel : TileModel
         }
     }
 
-    public static OnnxTileModel Load(string path, string inputName)
+    public static OnnxTileModel Load(string path, string inputName, int intraOpThreads = 1)
     {
-        InferenceSession? session = null;
+        var threads = Math.Max(1, intraOpThreads);
+        using var options = OnnxMemoryOptions.Create(intraOpThreads: threads, fixedShapes: true);
+        var session = new InferenceSession(path, options);
         try
         {
-            using var options = OnnxMemoryOptions.Create(intraOpThreads: 1, fixedShapes: true);
-            session = new InferenceSession(path, options);
             var output = session.OutputNames[0];
             var inputType = ElementType(session.InputMetadata[inputName]);
             var outputType = ElementType(session.OutputMetadata[output]);
             var crop = ReadContextCrop(session);
             return new OnnxTileModel(session, inputName, output,
-                inputType == TensorElementType.Float16, outputType == TensorElementType.Float16, crop);
+                inputType == TensorElementType.Float16, outputType == TensorElementType.Float16, crop, threads);
         }
         catch
         {
-            session?.Dispose();
+            session.Dispose();
             throw;
         }
     }
@@ -689,8 +907,8 @@ internal sealed class OnnxTileModel : TileModel
 
         public override int Concurrency => workers;
 
-        public override TileBuffers CreateBuffers(TileModel _, int contextWidth, int contextHeight, int modelScale, int outputScale) =>
-            model.RentPinnedBuffers(contextWidth, contextHeight, modelScale, outputScale);
+        public override TileBuffers CreateBuffers(TileModel _, int contextWidth, int contextHeight, int scale, int outputScale) =>
+            model.RentPinnedBuffers(contextWidth, contextHeight, scale, outputScale);
 
         public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) =>
             new Runner(model, (PinnedTileBuffers)buffers, stop);

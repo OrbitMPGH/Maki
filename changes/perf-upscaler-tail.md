@@ -2,4 +2,4 @@
 type: improvement
 section: Reader
 ---
-Server upscaling with 4x models such as Real-ESRGAN uses less peak memory on tall strips and multi-page bursts, and runs faster without changing output quality.
+Server upscaling uses less peak memory on standard pages, tall strips, and multi-page bursts, and runs faster on heavy models such as Real-ESRGAN and SPAN-S with identical output quality.
