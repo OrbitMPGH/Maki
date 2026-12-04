@@ -15,6 +15,7 @@ using Maki.Sources.Suwayomi;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 namespace Maki.Api.Controllers;
 
@@ -67,9 +68,8 @@ public class MediaCoverController(
             return NotFound();
         }
 
-        // Immutable and private: CoverUrlFor's ?v= cache-buster changes whenever the cover is rewritten, and private keeps a shared proxy cache from serving it to a user without access to this series.
-        Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-        return PhysicalFile(path, "image/jpeg");
+        return await ServePosterAsync(path, "image/jpeg",
+            AcceptsWebp(Request) ? () => covers.EnsureWebpCoverAsync(seriesId, ct) : null);
     }
 
     /// <summary>The 240 px poster the grid cards use; same visibility rule and cache-buster as <see cref="Cover"/>.</summary>
@@ -81,13 +81,45 @@ public class MediaCoverController(
             return NotFound();
         }
 
+        if (AcceptsWebp(Request) && await covers.EnsureSmallWebpCoverAsync(seriesId, ct) is { } webp)
+        {
+            return ServePosterFile(webp, "image/webp", varyAccept: true);
+        }
+
         if (await covers.EnsureSmallCoverAsync(seriesId, ct) is not { } path)
         {
             return NotFound();
         }
 
+        return ServePosterFile(path, "image/jpeg", varyAccept: true);
+    }
+
+    internal static bool AcceptsWebp(HttpRequest request) =>
+        request.Headers.Accept.Any(v => v is not null && v.Contains("image/webp", StringComparison.OrdinalIgnoreCase));
+
+    private async Task<IActionResult> ServePosterAsync(
+        string jpegPath, string jpegType, Func<Task<string?>>? ensureWebp)
+    {
+        if (ensureWebp is not null && await ensureWebp() is { } webp)
+        {
+            return ServePosterFile(webp, "image/webp", varyAccept: true);
+        }
+
+        return ServePosterFile(jpegPath, jpegType, varyAccept: true);
+    }
+
+    private IActionResult ServePosterFile(string path, string contentType, bool varyAccept)
+    {
+        if (varyAccept)
+        {
+            Response.Headers.Append(HeaderNames.Vary, HeaderNames.Accept);
+        }
+
+        // Immutable and private: CoverUrlFor's ?v= cache-buster changes whenever the cover is rewritten, and private keeps a shared proxy cache from serving it to a user without access to this series.
         Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-        return PhysicalFile(path, "image/jpeg");
+        var info = new FileInfo(path);
+        var etag = new EntityTagHeaderValue($"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}\"");
+        return PhysicalFile(path, contentType, info.LastWriteTimeUtc, etag);
     }
 
     /// <summary>

@@ -80,6 +80,16 @@ export function useResetSeriesMetadata() {
   })
 }
 
+/** Gives a series imported without a match its MangaBaka entry; its unlocked fields take the provider's values. */
+export function useLinkSeriesMetadata() {
+  const invalidate = useInvalidateSeries()
+  return useMutation({
+    mutationFn: ({ seriesId, providerId }: { seriesId: number; providerId: string }) =>
+      api<MetadataState>(`/series/${seriesId}/metadata/link`, { method: 'POST', body: JSON.stringify({ providerId }) }),
+    onSuccess: (_data, { seriesId }) => invalidate(seriesId),
+  })
+}
+
 type CoverResult = { coverUrl: string | null; lockedFields: MetadataField[] }
 
 /** Pages in a downloaded chapter of this series, for picking one as the poster. */

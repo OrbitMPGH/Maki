@@ -209,6 +209,8 @@ import { SeriesActionsMenu } from '../components/series/SeriesActionsMenu'
 import { SeriesPausedButton, SeriesPauseMenuItem } from '../components/series/SeriesQueuePause'
 import { EditMetadataModal, MetadataLock } from '../components/series/EditMetadataModal'
 import { MetadataHistoryModal } from '../components/series/MetadataHistoryModal'
+import { ImportMatchFinder } from '../components/import/ImportMatchFinder'
+import { useLinkSeriesMetadata } from '../api/seriesMetadata'
 import { UpgradeNowResultModal } from '../components/series/UpgradeNowResultModal'
 import { SeriesHero, SeriesHeroSkeleton } from '../components/series/SeriesHero'
 import { SeriesReviews } from '../components/series/SeriesReviews'
@@ -676,6 +678,8 @@ function SeriesDetailBody() {
   const [moveModalOpen, setMoveModalOpen] = useState(false)
   const [renameModalOpen, setRenameModalOpen] = useState(false)
   const [editMetadataOpen, setEditMetadataOpen] = useState(false)
+  const [linkMetadataOpen, setLinkMetadataOpen] = useState(false)
+  const linkMetadata = useLinkSeriesMetadata()
   const [metadataHistoryOpen, setMetadataHistoryOpen] = useState(false)
   const [moveTarget, setMoveTarget] = useState<string | null>(null)
   const [moveFiles, setMoveFiles] = useState(true)
@@ -2649,6 +2653,7 @@ function SeriesDetailBody() {
                     }}
                     onRename={() => setRenameModalOpen(true)}
                     onEditMetadata={() => setEditMetadataOpen(true)}
+                    onLinkMetadata={series.mangaBakaId === null ? () => setLinkMetadataOpen(true) : undefined}
                     onSetMonitor={(mode) =>
                         setMonitorMode.mutate(
                             { seriesId, mode },
@@ -2871,7 +2876,11 @@ function SeriesDetailBody() {
                     </>
                 ) : (
                     <Text size="sm" mt="sm" c="var(--ink-3)">
-                      <Trans>Refresh metadata to fetch one.</Trans>
+                      {series.mangaBakaId === null ? (
+                          <Trans>Edit metadata to add one.</Trans>
+                      ) : (
+                          <Trans>Refresh metadata to fetch one.</Trans>
+                      )}
                     </Text>
                 )}
 
@@ -3301,6 +3310,28 @@ function SeriesDetailBody() {
                 series={series}
                 opened={editMetadataOpen}
                 onClose={() => setEditMetadataOpen(false)}
+            />
+        )}
+
+        {canEditMetadata && linkMetadataOpen && (
+            <ImportMatchFinder
+                name={series.title}
+                initialQuery={series.title}
+                allowPaste={can('ImportLibrary')}
+                picking={linkMetadata.isPending}
+                onPick={(match) => {
+                  const { title } = match
+                  linkMetadata.mutate(
+                      { seriesId, providerId: match.providerId },
+                      {
+                        onSuccess: () => {
+                          setLinkMetadataOpen(false)
+                          notify.ok(staticT`Linked to ${title}`)
+                        },
+                      },
+                  )
+                }}
+                onClose={() => setLinkMetadataOpen(false)}
             />
         )}
 

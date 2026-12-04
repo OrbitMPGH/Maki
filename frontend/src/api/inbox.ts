@@ -248,7 +248,7 @@ export function useInboxUnread() {
   return useQuery({
     queryKey: ['inbox', 'unread'],
     queryFn: () => api<{ count: number }>('/inbox/unread-count'),
-    refetchInterval: 120_000,
+    refetchInterval: 300_000,
   })
 }
 

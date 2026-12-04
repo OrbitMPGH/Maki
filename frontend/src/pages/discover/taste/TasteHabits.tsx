@@ -15,6 +15,7 @@ import type {
 } from '../../../api/hooks'
 import { Panel } from '../../../components/ui/Panel'
 import { formatDecimal, formatNumber, formatPercent, formatReadingTime } from '../../../format'
+import { smallCoverUrl } from '../../../lib/coverSrcSet'
 
 /** Closest two pinned covers may sit, in px, before the later one moves over. */
 const PIN_GAP = 36
@@ -176,7 +177,7 @@ function StopCurve({
                   aria-label={t`${title}, stopped ${stopped} in`}
                 >
                   <span className="taste-cover taste-stops-cover">
-                    {item.coverUrl && <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />}
+                    {item.coverUrl && <img src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                   <span className="tnum">{stopped}</span>
                 </Link>
@@ -212,7 +213,7 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
         {items.map((item) => (
           <Link key={item.seriesId} to={`/series/${item.seriesId}`} className="taste-trio-item" title={item.title}>
             <span className="taste-cover">
-              {item.coverUrl && <img src={item.coverUrl} alt="" loading="lazy" decoding="async" />}
+              {item.coverUrl && <img src={smallCoverUrl(item.coverUrl)} alt="" loading="lazy" decoding="async" />}
             </span>
             <span className="tnum">{formatReadingTime(item.measure)}</span>
             <VisuallyHidden>{item.title}</VisuallyHidden>
@@ -383,7 +384,7 @@ function BingeRow({ example, longest }: { example: BingeHabit['examples'][number
   return (
     <Link to={`/series/${example.seriesId}`} className="taste-binge-row">
       <span className="taste-cover taste-binge-cover" aria-hidden>
-        {example.coverUrl && <img src={example.coverUrl} alt="" loading="lazy" decoding="async" />}
+        {example.coverUrl && <img src={smallCoverUrl(example.coverUrl)} alt="" loading="lazy" decoding="async" />}
       </span>
       <span className="taste-binge-title">{example.title}</span>
       <span className="taste-binge-summary tnum">{summary}</span>

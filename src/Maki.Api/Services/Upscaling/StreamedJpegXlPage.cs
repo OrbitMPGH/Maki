@@ -72,7 +72,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     private bool _disposed;
     private int _encodeThreads;
 
-    public StreamedJpegXlPage(Raster source, int scale, SemaphoreSlim encoderSlot, Func<int> threads,
+    public StreamedJpegXlPage(UpscaleSource source, int scale, SemaphoreSlim encoderSlot, Func<int> threads,
         Func<int, CancellationToken, Task<IDisposable>> holdGate)
     {
         _scale = scale;
@@ -83,7 +83,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         _chunks = new IntPtr[chunks];
         _freed = new bool[chunks];
         _lent = new int[chunks];
-        _colour = new UpscaleColourRows(source.Pixels, source.Width, source.Height, scale);
+        _colour = source.CreateColourRows(scale);
         _encoderSlot = encoderSlot;
         _threads = threads;
         _holdGate = holdGate;
@@ -354,14 +354,27 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
             _copies.Clear();
         }
 
+        _colour.Dispose();
         _stop.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    ~StreamedJpegXlPage()
+    {
+        for (var chunk = 0; chunk < _chunks.Length; chunk++)
+        {
+            var ptr = Interlocked.Exchange(ref _chunks[chunk], IntPtr.Zero);
+            if (ptr != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
+        }
     }
 
     /// <summary>Waits for the rows the colour pass needs, then colours every row above <paramref name="end"/>.</summary>
     private void ColourTo(int end)
     {
         var needed = _colour.RowsNeededFor(end);
-        int stitched;
         lock (_lock)
         {
             while (_stitched < needed && _failure is null)
@@ -370,11 +383,10 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
             }
 
             ThrowIfFailed();
-            stitched = _stitched;
         }
 
-        // Stitched rows are complete and nothing writes them again; tiles still running write only below.
-        _colour.AddGuide(stitched, _ownRow);
+        // Stitched rows up to needed are complete and nothing writes them again; tiles still running write only below.
+        _colour.AddGuide(needed, _ownRow);
         _colour.Colour(_coloured, end, _ownRow, _threads());
         for (var y = _coloured; y < end; y++)
         {

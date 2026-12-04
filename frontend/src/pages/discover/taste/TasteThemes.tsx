@@ -11,6 +11,7 @@ import { DiscoverRailRow, type OpenItem } from '../../../components/ui/DiscoverR
 import { sectionSource } from '../../../api/shortlist'
 import { Panel } from '../../../components/ui/Panel'
 import { formatPercent } from '../../../format'
+import { coverSrcSet, smallCoverUrl } from '../../../lib/coverSrcSet'
 import { SeriesLink, SeriesThumb } from '../../stats/SeriesLink'
 
 type Seed = { id: number; title: string | null }
@@ -113,7 +114,7 @@ function ThemeStage({
           <Link key={m.seriesId} to={`/series/${m.seriesId}`} className="cover-card">
             <div className="cover-poster">
               {m.coverUrl ? (
-                <img src={m.coverUrl} alt="" loading="lazy" decoding="async" />
+                <img src={smallCoverUrl(m.coverUrl)} srcSet={coverSrcSet(m.coverUrl)} sizes="180px" alt="" loading="lazy" decoding="async" />
               ) : (
                 <div className="cover-placeholder" aria-hidden>
                   {m.title}
@@ -180,7 +181,7 @@ export function SideLanes({ lanes, onRecommendSeeds }: { lanes: TasteSideLane[];
               <span className="taste-lane-fan" aria-hidden>
                 {lane.examples.map((m) => (
                   <span key={m.seriesId} className="taste-cover">
-                    {m.coverUrl && <img src={m.coverUrl} alt="" loading="lazy" decoding="async" />}
+                    {m.coverUrl && <img src={smallCoverUrl(m.coverUrl)} alt="" loading="lazy" decoding="async" />}
                   </span>
                 ))}
               </span>

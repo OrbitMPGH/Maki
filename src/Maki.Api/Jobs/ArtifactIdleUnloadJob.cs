@@ -63,7 +63,8 @@ public class ArtifactIdleUnloadJob(
     MangaBakaLocalStore? dump = null,
     EfQueryCache? queryCache = null,
     Services.Watermarks.WatermarkPages? watermarks = null,
-    Action? collect = null) : IJob
+    Action? collect = null,
+    RabbitHoleService? rabbitHole = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
 
@@ -113,6 +114,7 @@ public class ArtifactIdleUnloadJob(
             var interactivePoolIdle = TimeSpan.FromMinutes(Math.Max(minutes, InteractivePoolIdleWindow.TotalMinutes));
             released += (recommendations?.ReleaseIdlePools(poolIdle, interactivePoolIdle) ?? 0) > 0 ? 1 : 0;
             released += (similarSeries?.ReleaseIdle(poolIdle) ?? 0) > 0 ? 1 : 0;
+            released += (rabbitHole?.ReleaseIdle(poolIdle) ?? 0) > 0 ? 1 : 0;
             var dumpIdle = TimeSpan.FromMinutes(Math.Max(minutes, DumpPageCacheIdleWindow.TotalMinutes));
             if (dump?.DropScanCacheIfIdle(dumpIdle) == true)
             {

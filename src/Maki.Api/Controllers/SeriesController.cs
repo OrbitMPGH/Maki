@@ -371,12 +371,17 @@ public class SeriesController(
     [HttpGet("lookup")]
     public async Task<IActionResult> Lookup(CancellationToken ct)
     {
+        var titleLanguage = await TitleLanguageAsync(ct);
         var rows = await db.Series.AsNoTracking()
             .OrderBy(s => s.Id)
-            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt })
+            .Select(s => new { s.Id, s.MangaBakaId, s.CoverPath, s.LastMetadataRefresh, s.ArchivedAt, s.Title, s.OriginalTitle, s.AltTitles })
             .ToListAsync(ct);
         return Ok(rows.Select(s => new SeriesLookupDto(
-            s.Id, s.MangaBakaId, SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh), s.ArchivedAt != null)));
+            s.Id,
+            s.MangaBakaId,
+            SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
+            s.ArchivedAt != null,
+            SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage))));
     }
 
     [HttpGet]
@@ -875,7 +880,9 @@ public class SeriesController(
         var suppressed = await recommendationFeedback.SuppressedAsync(currentUser.UserId, ct);
         return Ok(HiddenContentService.Without(
             related.Where(r => !long.TryParse(r.ProviderId, out var providerId) || !suppressed.Contains(providerId)).ToList(),
-            await hidden.PredicateAsync(related, ct)));
+            await hidden.PredicateAsync(related, ct))
+            .Select(r => r.SlimForWire())
+            .ToList());
     }
 
     /// <summary>
@@ -945,6 +952,7 @@ public class SeriesController(
             .Where(r => !long.TryParse(r.ProviderId, out var providerId) ||
                 !ownedSet.Contains(providerId) && !suppressed.Contains(providerId))
             .Take(RailSize)
+            .Select(r => r.SlimForWire())
             .ToList());
     }
 

@@ -22,6 +22,7 @@ public sealed class PageFrequency
     {
         _share = share;
         GeneratedAt = generatedAt;
+        MaxShare = share.Count == 0 ? 0 : share.Values.Max();
     }
 
     public int Count => _share.Count;
@@ -30,6 +31,9 @@ public sealed class PageFrequency
 
     /// <summary>Share of pages in [0, 1], 0 for a series the table never saw on one.</summary>
     public double ShareOf(long id) => _share.GetValueOrDefault(id);
+
+    /// <summary>The largest share in the table, 0 when it is empty.</summary>
+    public double MaxShare { get; }
 
     /// <summary>Reads either format, telling them apart by the SQLite header.</summary>
     public static PageFrequency Load(string path) => IsSqlite(path) ? LoadDatabase(path) : LoadText(path);

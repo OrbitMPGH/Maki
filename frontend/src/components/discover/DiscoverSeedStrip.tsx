@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useSeries } from '../../api/hooks'
 import { activeSeries } from '../../lib/series'
@@ -57,7 +58,7 @@ export function DiscoverSeedStrip({
           const body = (
             <>
               {s.coverUrl ? (
-                <img src={s.coverUrl} alt="" loading="lazy" decoding="async" />
+                <img src={smallCoverUrl(s.coverUrl)} alt="" loading="lazy" decoding="async" />
               ) : (
                 <span className="discover-seed-blank" aria-hidden />
               )}

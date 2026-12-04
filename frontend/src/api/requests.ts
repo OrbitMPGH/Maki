@@ -59,7 +59,7 @@ export function usePendingRequestCount(enabled: boolean) {
     queryKey: ['requests', 'pending-count'],
     queryFn: () => api<{ count: number }>('/requests/pendingcount'),
     enabled,
-    refetchInterval: 120_000,
+    refetchInterval: 300_000,
   })
 }
 

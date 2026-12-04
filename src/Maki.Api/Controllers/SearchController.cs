@@ -6,6 +6,7 @@ using Maki.Core.Configuration;
 using Maki.Core.Download;
 using Maki.Core.Http;
 using Maki.Core.Http.Proxy;
+using Maki.Core.Images;
 using Maki.Core.Io;
 using Maki.Core.Metadata;
 using Maki.Core.Quality;
@@ -253,12 +254,51 @@ public class SearchController(
 
             // private, not public: the endpoint needs a session, so a shared cache in front of Maki
             // must not hand one reader's proxied response to another.
+            var acceptsWebp = MediaCoverController.AcceptsWebp(Request);
+            (bytes, mediaType) = await ShrinkProxiedCoverAsync(bytes, mediaType, acceptsWebp, ct);
+            Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
             Response.Headers.CacheControl = "private,max-age=86400";
             Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
             return File(bytes, mediaType);
         }
 
         return this.Fail(localizer, "error.search.tooManyRedirects");
+    }
+
+    private const int ProxiedCoverMaxWidth = 400;
+    private const int ProxiedCoverShrinkMinBytes = 24 * 1024;
+
+    internal static async Task<(byte[] Bytes, string MediaType)> ShrinkProxiedCoverAsync(
+        byte[] bytes, string mediaType, bool acceptsWebp, CancellationToken ct)
+    {
+        if (bytes.Length <= ProxiedCoverShrinkMinBytes || mediaType == "image/gif")
+        {
+            return (bytes, mediaType);
+        }
+
+        try
+        {
+            var encoded = await ImageWorkGate.RunAsync(() =>
+            {
+                if (ImageCodec.IsAnimated(bytes))
+                {
+                    return Task.FromResult<byte[]?>(null);
+                }
+
+                return Task.FromResult<byte[]?>(acceptsWebp
+                    ? ImageCodec.WebpThumbnail(bytes, ProxiedCoverMaxWidth, 80, enlarge: false)
+                    : ImageCodec.JpegThumbnail(bytes, ProxiedCoverMaxWidth, 85, enlarge: false));
+            }, ImageWorkGate.Weigh(bytes), ct);
+            if (encoded is not null && encoded.Length < bytes.Length)
+            {
+                return (encoded, acceptsWebp ? "image/webp" : "image/jpeg");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+        }
+
+        return (bytes, mediaType);
     }
 
     private static bool IsBlockedDestination(Exception? ex)

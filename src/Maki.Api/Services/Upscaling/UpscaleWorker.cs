@@ -366,11 +366,29 @@ public sealed class UpscaleWorker(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, job.Abandoned);
         try
         {
-            if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks)
-                && marks == job.Key.Marks)
+            if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks))
             {
-                PrefetchUsed?.Invoke(job.Key);
-                return (await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token), marks);
+                if (marks == job.Key.Marks)
+                {
+                    PrefetchUsed?.Invoke(job.Key);
+                    try
+                    {
+                        var started = await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token);
+                        if (started.Result is not null)
+                        {
+                            decoded.Dispose();
+                        }
+
+                        return (started, marks);
+                    }
+                    catch
+                    {
+                        decoded.Dispose();
+                        throw;
+                    }
+                }
+
+                decoded.Dispose();
             }
 
             var (page, read) = await ReadAsync(job.Slice, job.Key.AbsIndex, linked.Token);
@@ -494,16 +512,25 @@ public sealed class UpscaleWorker(
         }
 
         prefetch.Stop.Cancel();
-        Settle(prefetch);
+        Settle(prefetch, disposeDecoded: true);
     }
 
     /// <summary>
     /// Keeps the prefetch slot taken until <paramref name="prefetch"/>'s decode has ended: a cancelled decode can still be
-    /// inside libvips. Its pixels are not kept.
+    /// inside libvips. Its pixels are freed once the decode ends when the prefetch was dropped or unused.
     /// </summary>
-    private void Settle(Prefetch prefetch)
+    private void Settle(Prefetch prefetch, bool disposeDecoded)
     {
-        var settled = prefetch.Work.ContinueWith(static (_, stop) => ((CancellationTokenSource)stop!).Dispose(), prefetch.Stop,
+        var settled = prefetch.Work.ContinueWith(static (task, state) =>
+        {
+            var (stop, dispose) = ((CancellationTokenSource, bool))state!;
+            if (dispose && task.IsCompletedSuccessfully && task.Result is { } completed)
+            {
+                completed.Decoded.Dispose();
+            }
+
+            stop.Dispose();
+        }, (prefetch.Stop, disposeDecoded),
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         lock (_prefetchGate)
         {
@@ -532,9 +559,12 @@ public sealed class UpscaleWorker(
     /// <summary>The prefetched page and its pixels; null when the prefetch failed, and the page is read again.</summary>
     private async Task<(byte[] Page, DecodedPage Decoded, string Marks)?> UsePrefetchAsync(Prefetch prefetch, CancellationToken ct)
     {
+        var handedOver = false;
         try
         {
-            return await prefetch.Work.WaitAsync(ct);
+            var result = await prefetch.Work.WaitAsync(ct);
+            handedOver = result is not null;
+            return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -548,7 +578,7 @@ public sealed class UpscaleWorker(
                 prefetch.Stop.Cancel();
             }
 
-            Settle(prefetch);
+            Settle(prefetch, disposeDecoded: !handedOver);
         }
     }
 

@@ -140,7 +140,7 @@ internal abstract class TileBuffers : IDisposable
     /// <summary>Where a 4x tile is resized to the output scale.</summary>
     public byte[] Resized { get; }
 
-    public abstract void Fill(Raster source, UpscaleTile tile);
+    public abstract void Fill(UpscaleSource source, UpscaleTile tile);
 
     /// <summary>What the model returned, as interleaved 8-bit RGB at the model's scale.</summary>
     public abstract (byte[] Rgb, int Width, int Height) Read();
@@ -160,7 +160,7 @@ internal static class TilePixels
         value > 0f ? value < 1f ? (byte)(value * 255f + 0.5f) : (byte)255 : (byte)0;
 
     /// <summary>The tile's context as interleaved RGB: a one-band source gives three equal bytes a pixel.</summary>
-    internal static void Gather(Raster source, UpscaleTile tile, int[] columns, Span<byte> rgb)
+    internal static void Gather(UpscaleSource source, UpscaleTile tile, int[] columns, Span<byte> rgb)
     {
         var w = tile.ContextWidth;
         var bands = source.Bands;
@@ -240,7 +240,7 @@ internal sealed class PinnedTileBuffers : TileBuffers
     public float[]? FloatOutput { get; }
     public Float16[]? HalfOutput { get; }
 
-    public override void Fill(Raster source, UpscaleTile tile)
+    public override void Fill(UpscaleSource source, UpscaleTile tile)
     {
         var w = tile.ContextWidth;
         var h = tile.ContextHeight;

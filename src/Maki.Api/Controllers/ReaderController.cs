@@ -775,14 +775,25 @@ public class ReaderController(
             return NotFound();
         }
 
-        var cached = await thumbnails.GetOrRenderAsync(slice, page, ct);
+        var webp = MediaCoverController.AcceptsWebp(Request);
+        var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue(
+            $"\"t-{slice.ChapterFileId}-{slice.ArchiveVersion}-{slice.StartPage + page}{(webp ? "-w" : "")}\"");
+        Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
+        if (Request.GetTypedHeaders().IfNoneMatch.Any(t => t.Equals(etag)))
+        {
+            SetPageCacheControl(slice);
+            Response.GetTypedHeaders().ETag = etag;
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        var cached = await thumbnails.GetOrRenderAsync(slice, page, ct, webp);
         if (cached is null)
         {
             return NotFound();
         }
 
         SetPageCacheControl(slice);
-        return PhysicalFile(cached, "image/jpeg");
+        return PhysicalFile(cached, webp ? "image/webp" : "image/jpeg", lastModified: null, entityTag: etag);
     }
 
     /// <summary>
