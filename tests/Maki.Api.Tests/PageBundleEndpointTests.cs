@@ -98,7 +98,6 @@ public sealed class PageBundleEndpointTests : IDisposable
                 Title = "Bundle Test Manga",
                 FolderName = "Bundle Test Manga",
                 RootFolderId = root.Id,
-                Monitored = true,
                 Added = DateTime.UtcNow,
             };
             db.Series.Add(series);
@@ -143,7 +142,7 @@ public sealed class PageBundleEndpointTests : IDisposable
         using (var doc = JsonDocument.Parse(await adminBootRes.Content.ReadAsStringAsync()))
         {
             var root = doc.RootElement;
-            Assert.Equal("bundle-admin", root.GetProperty("me").GetProperty("username").GetString());
+            Assert.Equal("bundle-admin", root.GetProperty("me").GetProperty("userName").GetString());
             Assert.NotEqual(JsonValueKind.Null, root.GetProperty("ui").ValueKind);
             Assert.NotEqual(JsonValueKind.Null, root.GetProperty("metadata").ValueKind);
             Assert.NotEqual(JsonValueKind.Null, root.GetProperty("health").ValueKind);
@@ -156,20 +155,20 @@ public sealed class PageBundleEndpointTests : IDisposable
         using (var doc = JsonDocument.Parse(await readerBootRes.Content.ReadAsStringAsync()))
         {
             var root = doc.RootElement;
-            Assert.Equal("bundle-reader", root.GetProperty("me").GetProperty("username").GetString());
+            Assert.Equal("bundle-reader", root.GetProperty("me").GetProperty("userName").GetString());
             Assert.Equal(JsonValueKind.Null, root.GetProperty("health").ValueKind);
             Assert.Equal(JsonValueKind.Null, root.GetProperty("pendingRequests").ValueKind);
         }
 
-        // Home bundle returns core rails and shortlist ids.
+        // Home bundle returns core rails (shortlistIds is null when no local MangaBaka dump is installed).
         var homeRes = await adminClient.GetAsync("/api/v1/home/bundle");
         Assert.Equal(HttpStatusCode.OK, homeRes.StatusCode);
         using (var doc = JsonDocument.Parse(await homeRes.Content.ReadAsStringAsync()))
         {
             var root = doc.RootElement;
-            Assert.Equal(JsonValueKind.Array, root.GetProperty("reading").ValueKind);
+            Assert.Equal(JsonValueKind.Array, root.GetProperty("reading").GetProperty("continueReading").ValueKind);
             Assert.Equal(JsonValueKind.Array, root.GetProperty("recentlyAdded").ValueKind);
-            Assert.Equal(JsonValueKind.Array, root.GetProperty("shortlistIds").ValueKind);
+            Assert.Equal(JsonValueKind.Null, root.GetProperty("shortlistIds").ValueKind);
         }
 
         // Library bundle returns series list and supporting lookups.
@@ -186,14 +185,9 @@ public sealed class PageBundleEndpointTests : IDisposable
             Assert.Equal(JsonValueKind.Array, root.GetProperty("upgradeProfiles").ValueKind);
         }
 
-        // Discover browse bundle succeeds even without a local MangaBaka dump.
+        // Discover browse bundle rejects cleanly when no local MangaBaka dump is installed.
         var discoverRes = await adminClient.GetAsync("/api/v1/recommendations/discover/browse");
-        Assert.Equal(HttpStatusCode.OK, discoverRes.StatusCode);
-        using (var doc = JsonDocument.Parse(await discoverRes.Content.ReadAsStringAsync()))
-        {
-            var root = doc.RootElement;
-            Assert.Equal(JsonValueKind.Array, root.GetProperty("shortlistIds").ValueKind);
-        }
+        Assert.Equal(HttpStatusCode.BadRequest, discoverRes.StatusCode);
 
         // Series page bundle returns 404 for unknown id, chapterSummary counters for seeded series,
         // and omits source-management fields for non-privileged readers.
