@@ -957,6 +957,30 @@ public sealed class ActivityStatsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_removal_from_a_folder_the_caller_cannot_see_adds_no_year()
+    {
+        var reader = _db.SeedUser("restricted", Maki.Core.Security.MakiPermission.None, allRootFolders: false);
+        var granted = _db.SeedSeries("Granted");
+        var hidden = _db.SeedSeries("Hidden");
+        int hiddenRoot;
+        using (var db = _db.NewContext())
+        {
+            hiddenRoot = db.Series.Single(s => s.Id == hidden).RootFolderId;
+            var grantedRoot = db.Series.Single(s => s.Id == granted).RootFolderId;
+            db.UserRootFolders.Add(new UserRootFolder { UserId = reader, RootFolderId = grantedRoot });
+            db.SaveChanges();
+        }
+
+        AddEvent(StatsEventType.SeriesAdded, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 1, granted, "Granted");
+        // A row written before series keys: only its payload names the folder.
+        AddEvent(StatsEventType.SeriesRemoved, new DateTime(2024, 5, 1, 0, 0, 0, DateTimeKind.Utc), 1, null, "Gone",
+            payload: $$"""{"rootFolderId":{{hiddenRoot}}}""");
+
+        Assert.Equal([2026], await Activity(caller: reader, allRootFolders: false).YearsAsync(reader, 0, CancellationToken.None));
+        Assert.Equal([2026, 2024], await Activity().YearsAsync(TestUser, 0, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task AnAddedThenRemovedSeriesFollowsItsRemovalSnapshotForRestrictedCallers()
     {
         var reader = _db.SeedUser("restricted", Maki.Core.Security.MakiPermission.None, allRootFolders: false);

@@ -550,7 +550,6 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
 
     public async Task RecoverAsync(CancellationToken ct)
     {
-        await SweepFinishedStagingAsync(ct);
         foreach (var op in await db.HealthOperations.Where(o => o.Status == "deleting").ToListAsync(ct))
         {
             var file = await db.HealthFiles.FindAsync([op.FileId], ct) ?? throw new IOException("Missing deletion journal file");
@@ -560,6 +559,8 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
             { op.Status = "failed"; op.ErrorKey = "health.operation.error.deleteInterrupted"; await db.SaveChangesAsync(ct); }
             else await CompleteDeletionAsync(op, file, root, ct);
         }
+        // After the deletion journals: nothing in the sweep may stand between a crash and them.
+        await SweepFinishedStagingAsync(ct);
         foreach (var op in await db.HealthOperations.Where(o => o.Status == "applying").ToListAsync(ct))
         {
             var file = await db.HealthFiles.FindAsync([op.FileId], ct);
@@ -605,7 +606,7 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
     /// </summary>
     private async Task SweepFinishedStagingAsync(CancellationToken ct)
     {
-        var staged = new Dictionary<int, RootFolder>();
+        var staged = new List<(int Id, RootFolder Root)>();
         foreach (var root in await db.RootFolders.AsNoTracking().ToListAsync(ct))
         {
             try
@@ -614,36 +615,37 @@ public class HealthOperationService(MakiDbContext db, DownloadQueueService queue
                 if (!Directory.Exists(stage)) continue;
                 foreach (var folder in Directory.EnumerateDirectories(stage))
                     if (int.TryParse(Path.GetFileName(folder), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
-                        staged.TryAdd(id, root);
+                        staged.Add((id, root));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         }
         if (staged.Count == 0) return;
 
-        var ids = staged.Keys.ToList();
+        var ids = staged.Select(s => s.Id).Distinct().ToList();
         var finished = await db.HealthOperations.AsNoTracking()
             .Where(o => ids.Contains(o.Id) && (o.Status == "cancelled" || o.Status == "completed"))
-            .ToListAsync(ct);
-        var fileIds = finished.Select(o => o.FileId).Distinct().ToList();
+            .ToDictionaryAsync(o => o.Id, ct);
+        var fileIds = finished.Values.Select(o => o.FileId).Distinct().ToList();
         var rootOfFile = await db.HealthFiles.AsNoTracking()
             .Where(f => fileIds.Contains(f.Id))
             .ToDictionaryAsync(f => f.Id, f => f.RootFolderId, ct);
-        foreach (var op in finished.OrderBy(o => o.Id))
+        foreach (var (id, root) in staged.OrderBy(s => s.Id))
         {
-            if (!rootOfFile.TryGetValue(op.FileId, out var rootId) || staged[op.Id].Id != rootId) continue;
-            var root = staged[op.Id];
-            if (op.Status == "cancelled")
+            if (!finished.TryGetValue(id, out var op) ||
+                !rootOfFile.TryGetValue(op.FileId, out var rootId) || root.Id != rootId) continue;
+            // A locked or unreadable leftover waits for the next start rather than stopping this one.
+            try
             {
-                try
+                if (op.Status == "cancelled")
                 {
                     var staging = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}");
                     if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                    continue;
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
-                continue;
+                var rollback = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}/original.cbz");
+                if (File.Exists(rollback)) File.Delete(rollback);
             }
-            var rollback = HealthPaths.Resolve(root.Path, $".maki/health/{op.Id}/original.cbz");
-            if (File.Exists(rollback)) File.Delete(rollback);
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         }
     }
 

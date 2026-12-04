@@ -277,7 +277,7 @@ public class HealthScanService(MakiDbContext db)
                             unchanged.Add(file.Id);
                         }
                         else if (await db.HealthFiles.FindAsync([id], ct) is { } row)
-                            await AnalyzeAsync(row, rootPaths[row.RootFolderId], force, ct, workers, verify, save: false);
+                            await AnalyzeAsync(row, rootPaths[row.RootFolderId], force, ct, workers, verify);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                     {
@@ -388,11 +388,7 @@ public class HealthScanService(MakiDbContext db)
 
     /// <param name="verify">Read the archive's contents. Indexing is the default because it reads
     /// only the zip's directory, which is seconds for a whole library against a full read of it.</param>
-    public Task AnalyzeAsync(HealthFile file, string root, bool force, CancellationToken ct, int workers = 0, bool verify = false) =>
-        AnalyzeAsync(file, root, force, ct, workers, verify, save: true);
-
-    /// <param name="save">False when the caller saves, as the scan loop does with its progress.</param>
-    private async Task AnalyzeAsync(HealthFile file, string root, bool force, CancellationToken ct, int workers, bool verify, bool save)
+    public async Task AnalyzeAsync(HealthFile file, string root, bool force, CancellationToken ct, int workers = 0, bool verify = false)
     {
         var path = HealthPaths.Resolve(root, file.RelativePath);
         var before = new FileInfo(path);
@@ -521,7 +517,7 @@ public class HealthScanService(MakiDbContext db)
                 });
             else if (finding.State == "resolved") finding.State = "open";
         }
-        if (save) await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct);
     }
 
     private sealed record TrackedFile(int Id, int SeriesId, string RelativePath);

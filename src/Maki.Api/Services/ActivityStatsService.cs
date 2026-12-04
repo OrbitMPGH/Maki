@@ -71,11 +71,14 @@ public class ActivityStatsService(
         var zone = await ResolveZoneAsync(userId, utcOffsetMinutes, ct);
         if (!currentUser.AllRootFolders)
         {
-            // Only what the visibility check and the year need, not each event's title and payload.
+            // Only what the visibility check and the year need: no titles, and a payload only where
+            // HideUnseenFoldersAsync reads one, a removal's snapshot of its root folder.
             var all = await EventsFor(userId)
                 .Select(e => new StatsEvent
                 {
-                    Id = e.Id, UserId = e.UserId, SeriesId = e.SeriesId, SeriesKey = e.SeriesKey, Timestamp = e.Timestamp,
+                    Id = e.Id, Type = e.Type, UserId = e.UserId, SeriesId = e.SeriesId, SeriesKey = e.SeriesKey,
+                    Timestamp = e.Timestamp,
+                    PayloadJson = e.Type == StatsEventType.SeriesRemoved ? e.PayloadJson : null,
                 })
                 .ToListAsync(ct);
             var ids = all.Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).Distinct().ToList();
@@ -170,9 +173,10 @@ public class ActivityStatsService(
     }
 
     /// <summary>
-    /// Moves whenever anything the answer reads changes: any new event (the newest id, one read of
-    /// the primary key), the reader's progress (index on user and time), their reading statuses and
-    /// tracker marks, which series are fully incognito, and whether Kavita is set up. The zone and
+    /// Moves whenever anything the answer reads changes: the reader's and the library's events and
+    /// the reader's progress (count and newest, so a delete moves it too), their reading statuses and
+    /// tracker marks, which series are fully incognito, which folder each series is in (for a caller
+    /// limited to some folders), and whether Kavita is set up. The zone and
     /// <see cref="StatsEventService.VisibilityVersion"/> are in the key beside it.
     /// </summary>
     private async Task<string> FreshnessAsync(int userId, CancellationToken ct)
@@ -184,9 +188,25 @@ public class ActivityStatsService(
             .GroupBy(_ => 1)
             .Select(g => new { Count = g.Count(), Ids = g.Sum(x => (long)x.Id) })
             .FirstOrDefaultAsync(ct);
-        var newestEvent = await db.StatsEvents.IgnoreQueryFilters().MaxAsync(e => (int?)e.Id, ct);
-        var newestProgress = await db.ChapterProgress.IgnoreQueryFilters()
-            .Where(p => p.UserId == userId).MaxAsync(p => (DateTime?)p.UpdatedAt, ct);
+        // Newest and count together, so a deleted row moves the key as well as an added one.
+        var events = await db.StatsEvents.IgnoreQueryFilters()
+            .Where(e => e.UserId == null || e.UserId == userId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Newest = g.Max(e => e.Id) })
+            .FirstOrDefaultAsync(ct);
+        var progress = await db.ChapterProgress.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Newest = g.Max(p => p.UpdatedAt) })
+            .FirstOrDefaultAsync(ct);
+        // Which folder each series sits in decides what a caller limited to some folders sees, and a
+        // move between folders changes nothing else the key reads.
+        var folders = currentUser.AllRootFolders
+            ? null
+            : await db.Series.IgnoreQueryFilters()
+                .GroupBy(_ => 1)
+                .Select(g => (long?)g.Sum(x => (long)x.Id * x.RootFolderId))
+                .FirstOrDefaultAsync(ct);
         var states = await db.UserSeriesStates.IgnoreQueryFilters()
             .Where(s => s.UserId == userId)
             .GroupBy(_ => 1)
@@ -198,7 +218,7 @@ public class ActivityStatsService(
             .Select(g => new { Count = g.Count(), Last = g.Max(r => r.LastProgressAt), Chapter = g.Max(r => r.MaxChapter) })
             .FirstOrDefaultAsync(ct);
         return string.Create(CultureInfo.InvariantCulture,
-            $"{kavita}:{hidden?.Count}:{hidden?.Ids}:{newestEvent}:{newestProgress?.Ticks}:{states?.Count}:{states?.Changed?.Ticks}:{marks?.Count}:{marks?.Last.Ticks}:{marks?.Chapter}");
+            $"{kavita}:{hidden?.Count}:{hidden?.Ids}:{events?.Count}:{events?.Newest}:{progress?.Count}:{progress?.Newest.Ticks}:{folders}:{states?.Count}:{states?.Changed?.Ticks}:{marks?.Count}:{marks?.Last.Ticks}:{marks?.Chapter}");
     }
 
     private async Task<ActivityStatsDto> ComputeAsync(
