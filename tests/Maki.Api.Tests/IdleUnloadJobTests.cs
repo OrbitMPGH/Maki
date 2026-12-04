@@ -129,4 +129,23 @@ public class IdleUnloadJobTests
         Assert.Equal(1, BrowserIdleShutdownJob.Resolve(null));
         Assert.Equal(3, BrowserIdleShutdownJob.Resolve("3"));
     }
+
+    [Fact]
+    public async Task BrowserIdleShutdown_AcceptsLauncherAndCompletesCleanlyWhenIdle()
+    {
+        await using var launcher = new HeadlessBrowserLauncher();
+        var previous = Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable);
+        Environment.SetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable, "1");
+        try
+        {
+            await new BrowserIdleShutdownJob(
+                [], NullLogger<BrowserIdleShutdownJob>.Instance, launcher).Execute(null!);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable, previous);
+        }
+
+        Assert.Equal(0, launcher.Running);
+    }
 }
