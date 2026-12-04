@@ -49,6 +49,9 @@ public sealed class EaseTable
     /// <summary>Seeds that carry at least one weight.</summary>
     public int Count => _seeds.Length;
 
+    /// <summary>Distinct targets referenced by the table.</summary>
+    internal int ItemCount => _items.Length;
+
     /// <summary>Stored weights across every seed.</summary>
     public int WeightCount => _weights.Length;
 
@@ -59,6 +62,14 @@ public sealed class EaseTable
 
     /// <summary>True when target indices are stored as <see cref="ushort"/>.</summary>
     internal bool IsNarrow => _isNarrow;
+
+    internal long ItemIdAt(int item) => _items[item];
+
+    internal bool TryGetItem(long id, out int item)
+    {
+        item = _items.Span.BinarySearch(id);
+        return item >= 0;
+    }
 
     public bool TryGetSeed(long id, out int seed)
     {
@@ -104,6 +115,8 @@ public sealed class EaseTable
         private readonly ReadOnlySpan<int> _wide = wide;
 
         public int Length { get; } = length;
+
+        internal int ItemIndexAt(int i) => _wide.IsEmpty ? _narrow[i] : _wide[i];
 
         public long this[int i] => _items[_wide.IsEmpty ? _narrow[i] : _wide[i]];
 

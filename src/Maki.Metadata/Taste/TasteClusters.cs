@@ -258,6 +258,31 @@ public static class TasteClusters
 
         var k = Math.Min(channels.Length, shares.Count);
         var invTemp = 1.0 / temperature;
+        var logShares = PrepareLogShares(shares, k);
+
+        Span<float> rowBuf = k <= 64 ? stackalloc float[k] : new float[k];
+        for (var row = 0; row < rows; row++)
+        {
+            var first = channels[0][row];
+            if (float.IsNegativeInfinity(first))
+            {
+                result[row] = float.NegativeInfinity;
+                continue;
+            }
+
+            for (var q = 0; q < k; q++)
+            {
+                rowBuf[q] = channels[q][row];
+            }
+
+            result[row] = CombineRow(rowBuf, logShares, temperature, invTemp);
+        }
+
+        return result;
+    }
+
+    internal static double[] PrepareLogShares(IReadOnlyList<double> shares, int k)
+    {
         var logShares = new double[k];
         var shareSum = 0.0;
         for (var q = 0; q < k; q++)
@@ -270,49 +295,43 @@ public static class TasteClusters
             logShares[q] = Math.Log(Math.Max(1e-12, shares[q]) / shareSum);
         }
 
-        for (var row = 0; row < rows; row++)
+        return logShares;
+    }
+
+    internal static float CombineRow(
+        ReadOnlySpan<float> rowCosines, ReadOnlySpan<double> logShares, double temperature, double invTemp)
+    {
+        var k = logShares.Length;
+        var maxArg = double.NegativeInfinity;
+        var allZero = true;
+        for (var q = 0; q < k; q++)
         {
-            var first = channels[0][row];
-            if (float.IsNegativeInfinity(first))
+            var c = rowCosines[q];
+            if (c != 0f)
             {
-                result[row] = float.NegativeInfinity;
-                continue;
+                allZero = false;
             }
 
-            var maxArg = double.NegativeInfinity;
-            var allZero = true;
-            for (var q = 0; q < k; q++)
+            var arg = (c * invTemp) + logShares[q];
+            if (arg > maxArg)
             {
-                var c = channels[q][row];
-                if (c != 0f)
-                {
-                    allZero = false;
-                }
-
-                var arg = (c * invTemp) + logShares[q];
-                if (arg > maxArg)
-                {
-                    maxArg = arg;
-                }
+                maxArg = arg;
             }
-
-            if (allZero)
-            {
-                result[row] = 0f;
-                continue;
-            }
-
-            var sumExp = 0.0;
-            for (var q = 0; q < k; q++)
-            {
-                sumExp += Math.Exp(((channels[q][row] * invTemp) + logShares[q]) - maxArg);
-            }
-
-            var combined = temperature * (maxArg + Math.Log(sumExp));
-            result[row] = combined <= 0 ? 0f : (float)combined;
         }
 
-        return result;
+        if (allZero)
+        {
+            return 0f;
+        }
+
+        var sumExp = 0.0;
+        for (var q = 0; q < k; q++)
+        {
+            sumExp += Math.Exp(((rowCosines[q] * invTemp) + logShares[q]) - maxArg);
+        }
+
+        var combined = temperature * (maxArg + Math.Log(sumExp));
+        return combined <= 0 ? 0f : (float)combined;
     }
 
     private static IReadOnlyList<Cluster> Single(

@@ -29,9 +29,12 @@ internal sealed record VectorIndexParts(
 /// </summary>
 internal static class VectorIndexSnapshot
 {
-    private const ulong Magic = 0x3258444E4B49414D; // "MAKINDX2"
+    internal const ulong SnapshotMagic = 0x3258444E4B49414D; // "MAKINDX2"
 
-    public static void Write(string path, string key, VectorIndexParts parts) => Save(path, Magic, key, writer =>
+    public static void Write(string path, string key, VectorIndexParts parts) =>
+        Save(path, SnapshotMagic, key, writer => WriteBody(writer, parts));
+
+    internal static void WriteBody(BinaryWriter writer, VectorIndexParts parts)
     {
         var rows = parts.Ids.Length;
         var columns = parts.Columns;
@@ -83,10 +86,10 @@ internal static class VectorIndexSnapshot
             WriteArray(writer, feel.Data.Span);
             WriteArray(writer, feel.Scales.Span);
         }
-    });
+    }
 
     /// <summary>The parts stored under <paramref name="key"/>, or null when there are none.</summary>
-    public static VectorIndexParts? TryRead(string path, string key) => Load(path, Magic, key, reader =>
+    public static VectorIndexParts? TryRead(string path, string key) => Load(path, SnapshotMagic, key, reader =>
     {
         var rows = reader.ReadInt32();
         var dimensions = reader.ReadInt32();
@@ -174,7 +177,7 @@ internal static class VectorIndexSnapshot
         JaggedInts.FromParts(ReadArray<int>(reader), ReadArray<int>(reader));
 
     /// <summary>In the dictionary's own order, so a reloaded vocabulary enumerates as the built one did.</summary>
-    private static void Vocabulary<T>(BinaryWriter writer, Dictionary<string, T> vocabulary, Action<BinaryWriter, T> write)
+    internal static void Vocabulary<T>(BinaryWriter writer, Dictionary<string, T> vocabulary, Action<BinaryWriter, T> write)
     {
         writer.Write(vocabulary.Count);
         foreach (var (name, id) in vocabulary)

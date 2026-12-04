@@ -148,6 +148,39 @@ public class DiscoverServiceOrderRowsTests
         Assert.Empty(DiscoverService.OrderRows(index, none, BrowseSort.Popular, 0, 10));
     }
 
+    [Theory]
+    [InlineData(BrowseSort.Popular)]
+    [InlineData(BrowseSort.Rating)]
+    [InlineData(BrowseSort.Newest)]
+    [InlineData(BrowseSort.Oldest)]
+    public void Bounded_selection_matches_full_ordering_across_offsets(string sort)
+    {
+        // Exceeds the 4,096 bounded-selection cutoff with heavy key ties to verify both paths
+        // produce one consistent total order across page boundaries.
+        const int count = 4500;
+        var today = new DateOnly(2026, 9, 23).DayNumber;
+        var rng = new Random(17);
+        var ids = Enumerable.Range(1, count).Select(i => (long)i).ToArray();
+        var ratings = Enumerable.Range(0, count).Select(_ => (float)(50 + rng.Next(10))).ToArray();
+        var popularity = Enumerable.Range(0, count).Select(i => i % 4 == 0 ? VectorIndex.Unknown : 1 + rng.Next(200)).ToArray();
+        var startDays = Enumerable.Range(0, count).Select(i => i % 5 == 0 ? VectorIndex.Unknown : today - rng.Next(-100, 300)).ToArray();
+        var index = Build(ids, startDays: startDays, ratings: ratings, popularity: popularity);
+
+        // Full reference crosses the 4,096 cutoff and takes the fallback sort path.
+        var full = DiscoverService.OrderRows(index, FilterPlan.None, sort, 0, count, today);
+        var page1 = DiscoverService.OrderRows(index, FilterPlan.None, sort, 0, 40, today);
+        var pageBeforeCutoff = DiscoverService.OrderRows(index, FilterPlan.None, sort, 4050, 46, today);
+        var pageAcrossCutoff = DiscoverService.OrderRows(index, FilterPlan.None, sort, 4080, 40, today);
+        var pagePastCutoff = DiscoverService.OrderRows(index, FilterPlan.None, sort, 4120, 40, today);
+        var pastEnd = DiscoverService.OrderRows(index, FilterPlan.None, sort, count + 10, 40, today);
+
+        Assert.Equal(full.Take(40), page1);
+        Assert.Equal(full.Skip(4050).Take(46), pageBeforeCutoff);
+        Assert.Equal(full.Skip(4080).Take(40), pageAcrossCutoff);
+        Assert.Equal(full.Skip(4120).Take(40), pagePastCutoff);
+        Assert.Empty(pastEnd);
+    }
+
     /// <summary>Builds a minimal index over unit vectors, ids by position.</summary>
     private static VectorIndex Build(
         long[] ids, int[]? startDays = null, int[]? years = null, float[]? ratings = null, int[]? popularity = null)
