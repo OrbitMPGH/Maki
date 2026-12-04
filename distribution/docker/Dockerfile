@@ -76,7 +76,7 @@ RUN --mount=type=cache,id=maki-nuget,target=/root/.nuget/packages,sharing=locked
       *) echo "unknown TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
     && dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r "$rid" --no-self-contained \
-      -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true /p:MakiOpenVinoBundled=$openvino \
+      -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true /p:MakiOpenVinoBundled=$openvino /p:MakiSevenZipBundled=true \
       ${VERSION:+/p:Version=$VERSION} \
       ${VERSION:+/p:InformationalVersion=$VERSION${SOURCE_COMMIT:++$SOURCE_COMMIT}}
 # Same check for the other half of the catalogs: the EmbeddedResource item names each one
@@ -131,6 +131,22 @@ RUN mkdir /out \
          apk add --no-cache curl unzip \
          && sh /src/fetch.sh linux-x64 /out/openvino; \
        fi
+
+# ---- 7-Zip (amd64 and arm64) ----
+# Native 7z and RAR archive repacking runs 7zzs in a short-lived child process so large LZMA and
+# RAR5 dictionaries stay off Maki's managed LOH and return to the OS when the child exits. fetch.sh
+# checks the pinned SHA-256 (pins.env) before extracting the static 7zzs binary and License.txt.
+FROM --platform=$BUILDPLATFORM alpine:3.24 AS sevenzip
+ARG TARGETARCH
+COPY distribution/7zip/pins.env distribution/7zip/fetch.sh distribution/7zip/LGPL-2.1.txt /src/
+RUN apk add --no-cache curl xz \
+    && case "$TARGETARCH" in \
+         amd64) rid=linux-x64 ;; \
+         arm64) rid=linux-arm64 ;; \
+         *) echo "unknown TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+       esac \
+    && mkdir /out \
+    && sh /src/fetch.sh "$rid" /out/7zip
 
 # ---- Headless browser ----
 # MangaFire's vrf request signature and TopManhua's image CDN only answer a real browser. Maki drives
@@ -207,8 +223,10 @@ COPY --from=browser /ms-playwright /ms-playwright
 RUN exe=$(find /ms-playwright -type f \( -name chrome-headless-shell -o -name headless_shell \)) \
     && if ldd "$exe" | grep "not found"; then exit 1; fi
 
-# Before the app, so a code change keeps this layer. Nothing on arm64, where /out is empty.
+# Before the app, so a code change keeps these layers. Nothing on arm64 for OpenVINO, where /out is empty.
 COPY --from=openvino /out/ ./
+COPY --from=sevenzip /out/ ./
+RUN test -x 7zip/7zzs && test -f 7zip/License.txt && test -f 7zip/LGPL-2.1.txt
 # On amd64 the folder has to be there and every library each OpenVINO file links has to resolve,
 # libOpenCL.so.1 for the GPU plugin included.
 RUN if [ "$TARGETARCH" = "amd64" ]; then \

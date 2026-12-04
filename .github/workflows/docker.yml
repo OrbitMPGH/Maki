@@ -160,7 +160,7 @@ jobs:
           cache-from: type=gha
 
       - name: Self-test the amd64 image
-        run: docker run --rm -e MAKI_REQUIRE_OPENVINO=1 maki-selftest:amd64 --selftest
+        run: docker run --rm -e MAKI_REQUIRE_OPENVINO=1 -e MAKI_REQUIRE_7ZIP=1 maki-selftest:amd64 --selftest
 
       - name: Build and publish multi-arch image
         uses: docker/build-push-action@v7

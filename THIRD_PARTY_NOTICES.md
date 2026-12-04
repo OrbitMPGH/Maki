@@ -350,3 +350,29 @@ SOFTWARE.
 - Licence: Apache License 2.0, whose text is kept beside the tables as `src/Maki.Core/Text/OpenCC/LICENSE.txt`
   and ships with the server as `Text/OpenCC/LICENSE.txt`
 - Source: https://github.com/BYVoid/OpenCC, tag `ver.1.1.9`
+
+## Archive extraction for 7z and RAR imports
+
+Maki repacks `.7z`, `.cb7`, `.rar` and `.cbr` imports into CBZ archives by invoking 7-Zip as a
+separate standalone process (never linked into Maki).
+
+### 7-Zip 26.06
+
+- Files: the `7zip/` folder beside the server in the Docker image and the Windows and Linux builds.
+  Linux (x64 and arm64): `7zip/7zzs`, `7zip/License.txt` and `7zip/LGPL-2.1.txt`. Windows (x64):
+  `7zip/7z.exe`, `7zip/7z.dll`, `7zip/License.txt` and `7zip/LGPL-2.1.txt`.
+- Authors: Igor Pavlov (7-Zip, Copyright (C) 1999-2026), with RAR decompression code derived from
+  unRAR (Copyright Alexander Roshal), LZFSE decompression (Copyright (c) 2015-2016 Apple Inc.),
+  Zstandard decompression (Copyright (c) Facebook, Inc.) and XXH64 (Copyright (c) 2012-2021 Yann
+  Collet).
+- Licence: GNU LGPL-2.1+ for most of the code, BSD 3-Clause for LZFSE and Zstandard decompression,
+  BSD 2-Clause for XXH64, and GNU LGPL with the unRAR license restriction for RAR decompression
+  code. Both `7zip/License.txt` and the full GNU LGPL-2.1 text (`7zip/LGPL-2.1.txt`, verbatim
+  `DOC/copying.txt` from the matching source archive) ship beside the binaries.
+- unRAR license restriction: the unRAR decompression sources may not be used to re-create the RAR
+  compression algorithm, which is proprietary, or to develop a RAR (WinRAR) compatible archiver.
+- Source: https://github.com/ip7z/7zip/releases/tag/26.06. The binaries are unmodified copies from
+  the official 7-Zip 26.06 releases, pinned by SHA-256 in `distribution/7zip/pins.env`. The exact
+  matching upstream source archive is `7z2606-src.tar.xz`
+  (https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.tar.xz, SHA-256
+  `a4e374c8f864f51df48c2cfd0e1413ec3b2ea030deae852d6a655402ebb61ac4`).

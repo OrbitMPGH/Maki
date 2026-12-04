@@ -45,10 +45,18 @@ if [ "$rid" = "linux-x64" ]; then
   openvino=true
 fi
 
+echo "== Fetching 7-Zip =="
+sh distribution/7zip/fetch.sh "$rid"
+
 echo "== Publishing Maki.Api ($rid, self-contained) =="
 dotnet publish src/Maki.Api/Maki.Api.csproj -c Release -r "$rid" --self-contained true \
-  -p:SkipFrontendBuild=true -p:MakiOpenVino="$openvino" \
+  -p:SkipFrontendBuild=true -p:MakiOpenVino="$openvino" -p:MakiSevenZip=true \
   -p:Version="$version" -p:InformationalVersion="$version+$commit" -o "$app"
+chmod +x "$app/7zip/7zzs" 2>/dev/null || true
+if [ ! -x "$app/7zip/7zzs" ] || [ ! -f "$app/7zip/License.txt" ] || [ ! -f "$app/7zip/LGPL-2.1.txt" ]; then
+  echo "The publish is missing 7zip/7zzs or licence files from .artifacts/7zip/$rid" >&2
+  exit 1
+fi
 if [ "$openvino" = true ]; then
   . distribution/openvino/pins.env
   for f in $OPENVINO_LINUX_X64_FILES; do
