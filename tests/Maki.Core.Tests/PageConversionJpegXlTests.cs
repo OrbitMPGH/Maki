@@ -116,12 +116,14 @@ public class PageConversionJpegXlTests : IDisposable
     }
 
     [Fact]
-    public void A_jpeg_xl_encode_weighs_like_lossless_webp_on_one_thread()
+    public void A_jpeg_xl_encode_weighs_like_lossless_webp_and_marks_multi_threading_when_available()
     {
         var weight = ImageWorkGate.WeighConversion(1115, 1600, 3, PageEncoding.Jxl);
+        var lossless = ImageWorkGate.WeighConversion(1115, 1600, 3, PageEncoding.LosslessWebp);
 
-        Assert.Equal(ImageWorkGate.WeighConversion(1115, 1600, 3, PageEncoding.LosslessWebp), weight);
+        Assert.Equal(lossless.Megabytes, weight.Megabytes);
         Assert.False(weight.Avif);
+        Assert.Equal(JpegXl.ThreadsAvailable, weight.MultiThreaded);
     }
 
     [Fact]
@@ -288,5 +290,33 @@ public class PageConversionJpegXlTests : IDisposable
         var health = await ArchiveHealthAnalyzer.AnalyzeAsync(target, default, null, null, verify: true);
         Assert.Empty(health.Problems);
         Assert.All(health.Pages, p => Assert.Equal((600, 900), (p.Width, p.Height)));
+    }
+
+    [JpegXlFact]
+    public void Sequential_jpeg_xl_encode_on_tall_strip_matches_random_access_bytes()
+    {
+        // Tall enough (> 2048 px) to cross multiple libjxl 2048 px DC groups with 8 px vertical overlap.
+        var strip = Painted(600, 5200, 9).EncodeJpeg(92);
+
+        var sequential = ImageCodec.EncodePage(strip, PageEncoding.Jxl, 0, out var skipped, PageConversionSettings.Distance(PageConversionStop.High));
+
+        Assert.Null(skipped);
+        Assert.NotNull(sequential);
+        using var random = ImageCodec.Load(strip, failOn: Enums.FailOn.Error);
+        var reference = ImageCodec.EncodeJpegXl(random, PageConversionSettings.Distance(PageConversionStop.High), threads: 1);
+        Assert.Equal(reference, sequential);
+    }
+
+    [JpegXlFact]
+    public void Wide_page_past_single_dc_group_column_falls_back_to_random_access_jpeg_xl()
+    {
+        // Wider than 2048 px so libjxl requests multiple DC group columns out of vertical order.
+        var wide = Painted(2200, 600, 10).EncodeJpeg(92);
+
+        var encoded = ImageCodec.EncodePage(wide, PageEncoding.Jxl, 0, out var skipped, PageConversionSettings.Distance(PageConversionStop.High));
+
+        Assert.Null(skipped);
+        Assert.NotNull(encoded);
+        Assert.Equal(new ImageHeader(2200, 600, ImageFormat.Jxl), ImageCodec.Identify(encoded));
     }
 }
