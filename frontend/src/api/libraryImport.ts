@@ -20,6 +20,8 @@ export interface ImportRequestItem {
   metadataProviderId: string
   /** Comics directly in the root, moved into `folderName` when the import runs. */
   looseFiles?: string[] | null
+  /** With an empty `metadataProviderId`: imports the folder without a match under this title. */
+  localTitle?: string | null
 }
 
 /** One file of an import preview (`LibraryImportPlanFile`). */

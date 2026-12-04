@@ -11834,6 +11834,10 @@ msgstr "编辑布局"
 msgid "Edit metadata"
 msgstr "编辑元数据"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit metadata to add one."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Edit note"
@@ -12091,6 +12095,10 @@ msgstr "放大图片"
 #, fuzzy
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+msgid "Enter a title"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -13029,9 +13037,8 @@ msgid "Find a group"
 msgstr "查找组"
 
 #: src/components/import/ImportMatchFinder.tsx
-#, fuzzy
 msgid "Find a match for {folderName}"
-msgstr "为 {folderName} 查找匹配"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -14838,6 +14845,10 @@ msgid "Import what you have"
 msgstr "导入现有内容"
 
 #: src/pages/ImportPage.tsx
+msgid "Import without a match"
+msgstr ""
+
+#: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/sourceLabels.ts
 #, fuzzy
@@ -16421,6 +16432,10 @@ msgstr "关联到磁盘上已有的文件"
 msgid "Link to file"
 msgstr "关联到文件"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "Link to MangaBaka"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -16456,6 +16471,10 @@ msgstr "已关联文件"
 #, fuzzy
 msgid "Linked here"
 msgstr "已在此关联"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Linked to {title}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -26982,6 +27001,10 @@ msgstr "系列标签"
 #, fuzzy
 msgid "Series that override the default for this"
 msgstr "覆盖此项默认值的系列"
+
+#: src/pages/ImportPage.tsx
+msgid "Series title for {folderName}"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy

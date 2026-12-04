@@ -12,6 +12,7 @@ import {
   Table,
   Tabs,
   Text,
+  TextInput,
   Tooltip,
   VisuallyHidden,
 } from '@mantine/core'
@@ -98,7 +99,13 @@ interface ScanCandidate {
   matchHint?: string | null
   /** Comics directly in the root, gathered into `folderName` on import. */
   looseFiles?: string[] | null
+  /** The title an import without a match starts from: the name the files carry, else the folder's. */
+  localTitle?: string | null
 }
+
+/** The selection value for importing a folder without a match. MangaBaka ids are numbers, so it cannot clash. */
+const LOCAL_MATCH = 'local'
+const MAX_LOCAL_TITLE = 300
 
 /** How the scan found a folder's first match, under the folder name. */
 function MatchSourceNote({ candidate }: { candidate: ScanCandidate }) {
@@ -240,6 +247,8 @@ function FolderImport() {
   const [selection, setSelection] = useState<Record<string, string>>({}) // folderName -> providerId ('' = skip)
   // Matches picked by hand (search or pasted id), shown ahead of the scan's own candidates.
   const [pickedMatches, setPickedMatches] = useState<Record<string, MetadataSearchResult[]>>({})
+  // Titles typed for folders imported without a match.
+  const [localTitles, setLocalTitles] = useState<Record<string, string>>({})
   const [finderFor, setFinderFor] = useState<ScanCandidate | null>(null)
   const [ignoredOpen, setIgnoredOpen] = useState(false)
   const [previewItems, setPreviewItems] = useState<ImportRequestItem[] | null>(null)
@@ -278,6 +287,7 @@ function FolderImport() {
     setResults(null)
     setSelection({})
     setPickedMatches({})
+    setLocalTitles({})
     setProgress({})
     setLinkedSeries({})
   }
@@ -408,16 +418,21 @@ function FolderImport() {
   const inLibraryCount = candidates?.filter(inLibrary).length ?? 0
   const visibleCandidates = candidates?.filter((c) => showInLibrary || !inLibrary(c)) ?? null
   const visibleFolders = new Set(visibleCandidates?.map((c) => c.folderName))
+  const localTitleOf = (c: ScanCandidate) => localTitles[c.folderName] ?? c.localTitle ?? c.cleanedTitle
+  const itemFor = (c: ScanCandidate, selected: string): ImportRequestItem =>
+    selected === LOCAL_MATCH
+      ? {
+          folderName: c.folderName,
+          metadataProviderId: '',
+          localTitle: localTitleOf(c).trim(),
+          looseFiles: c.looseFiles ?? null,
+        }
+      : { folderName: c.folderName, metadataProviderId: selected, looseFiles: c.looseFiles ?? null }
   // A hidden row never imports, even if it was ticked while the toggle was on.
-  const looseFilesOf = (folderName: string) =>
-    candidates?.find((c) => c.folderName === folderName)?.looseFiles ?? null
-  const selectedItems: ImportRequestItem[] = Object.entries(selection)
-    .filter(([folderName, providerId]) => providerId !== '' && visibleFolders.has(folderName))
-    .map(([folderName, metadataProviderId]) => ({
-      folderName,
-      metadataProviderId,
-      looseFiles: looseFilesOf(folderName),
-    }))
+  const selectedItems: ImportRequestItem[] = (candidates ?? [])
+    .filter((c) => visibleFolders.has(c.folderName) && (selection[c.folderName] ?? '') !== '')
+    .filter((c) => selection[c.folderName] !== LOCAL_MATCH || localTitleOf(c).trim() !== '')
+    .map((c) => itemFor(c, selection[c.folderName]))
   const selectedCount = selectedItems.length
   const restoresOnly =
     selectedCount > 0 &&
@@ -756,6 +771,8 @@ function FolderImport() {
               <Table.Tbody>
                 {visibleCandidates.map((c) => {
                   const selected = selection[c.folderName] ?? ''
+                  const local = selected === LOCAL_MATCH
+                  const localTitle = localTitleOf(c)
                   const matches = matchesOf(c)
                   const match = matches.find((m) => m.providerId === selected)
                   const rowProgress = progress[c.folderName]
@@ -782,13 +799,13 @@ function FolderImport() {
                             <Checkbox
                               aria-label={restoreLabel ?? t`Import ${folderName}`}
                               checked={selected !== ''}
-                              disabled={matches.length === 0 || doImport.isPending || restoreLocked}
+                              disabled={doImport.isPending || restoreLocked}
                               onChange={(e) => {
                                 // Capture before setState: React nulls currentTarget after the handler.
                                 const checked = e.currentTarget.checked
                                 setSelection((s) => ({
                                   ...s,
-                                  [c.folderName]: checked ? matches[0]?.providerId ?? '' : '',
+                                  [c.folderName]: checked ? matches[0]?.providerId ?? LOCAL_MATCH : '',
                                 }))
                               }}
                             />
@@ -808,16 +825,8 @@ function FolderImport() {
                                   size="sm"
                                   color="var(--ink-3)"
                                   aria-label={t`Preview the import of ${folderName}`}
-                                  onClick={() =>
-                                    setPreviewItems([
-                                      {
-                                        folderName: c.folderName,
-                                        metadataProviderId: selected,
-                                        looseFiles: c.looseFiles ?? null,
-                                      },
-                                    ])
-                                  }
-                                  disabled={doImport.isPending}
+                                  onClick={() => setPreviewItems([itemFor(c, selected)])}
+                                  disabled={doImport.isPending || (local && localTitle.trim() === '')}
                                 >
                                   <IconEye size={16} />
                                 </ActionIcon>
@@ -912,52 +921,81 @@ function FolderImport() {
                                 {rowProgress.error ? ` - ${rowProgress.error}` : ''}
                               </Text>
                             </Stack>
-                          ) : matches.length === 0 ? (
-                            <Group gap="xs" wrap="nowrap" style={{ flex: 1 }}>
-                              <Text size="sm" c="var(--danger)" style={{ flex: 1 }}>
+                          ) : matches.length === 0 && !local ? (
+                            <Stack gap={6} style={{ flex: 1 }}>
+                              <Text size="sm" c="var(--danger)">
                                 <Trans>No metadata match found.</Trans>
                               </Text>
-                              <Button
-                                size="xs"
-                                variant="light"
-                                leftSection={<IconSearch size={16} />}
-                                onClick={() => setFinderFor(c)}
-                                disabled={doImport.isPending}
-                              >
-                                <Trans>Find match</Trans>
-                              </Button>
-                            </Group>
+                              <Group gap="xs" wrap="wrap">
+                                <Button
+                                  size="xs"
+                                  variant="light"
+                                  leftSection={<IconSearch size={16} />}
+                                  onClick={() => setFinderFor(c)}
+                                  disabled={doImport.isPending}
+                                >
+                                  <Trans>Find match</Trans>
+                                </Button>
+                                <Button
+                                  size="xs"
+                                  variant="default"
+                                  onClick={() => setSelection((s) => ({ ...s, [c.folderName]: LOCAL_MATCH }))}
+                                  disabled={doImport.isPending}
+                                >
+                                  <Trans>Import without a match</Trans>
+                                </Button>
+                              </Group>
+                            </Stack>
                           ) : (
-                            <Group gap="xs" wrap="nowrap" style={{ flex: 1 }}>
-                              <Select
-                                aria-label={t`Metadata match for ${folderName}`}
-                                data={[
-                                  { value: '', label: t`- skip -` },
-                                  ...matches.map((m) => ({
-                                    value: m.providerId,
-                                    label: `${m.title}${m.year ? ` (${m.year})` : ''}`,
-                                  })),
-                                ]}
-                                value={selected}
-                                onChange={(v) =>
-                                  setSelection((s) => ({ ...s, [c.folderName]: v ?? '' }))
-                                }
-                                disabled={doImport.isPending}
-                                style={{ flex: 1 }}
-                              />
-                              {c.existingSeriesId === null && (
-                                <Tooltip label={t`Search or paste an id`}>
-                                  <ActionIcon
-                                    variant="subtle"
-                                    aria-label={t`Find another match for ${folderName}`}
-                                    onClick={() => setFinderFor(c)}
-                                    disabled={doImport.isPending}
-                                  >
-                                    <IconSearch size={16} />
-                                  </ActionIcon>
-                                </Tooltip>
+                            <Stack gap={6} style={{ flex: 1 }}>
+                              <Group gap="xs" wrap="nowrap">
+                                <Select
+                                  aria-label={t`Metadata match for ${folderName}`}
+                                  data={[
+                                    { value: '', label: t`- skip -` },
+                                    ...matches.map((m) => ({
+                                      value: m.providerId,
+                                      label: `${m.title}${m.year ? ` (${m.year})` : ''}`,
+                                    })),
+                                    ...(c.existingSeriesId === null
+                                      ? [{ value: LOCAL_MATCH, label: t`Import without a match` }]
+                                      : []),
+                                  ]}
+                                  value={selected}
+                                  onChange={(v) =>
+                                    setSelection((s) => ({ ...s, [c.folderName]: v ?? '' }))
+                                  }
+                                  disabled={doImport.isPending}
+                                  style={{ flex: 1 }}
+                                />
+                                {c.existingSeriesId === null && (
+                                  <Tooltip label={t`Search or paste an id`}>
+                                    <ActionIcon
+                                      variant="subtle"
+                                      aria-label={t`Find another match for ${folderName}`}
+                                      onClick={() => setFinderFor(c)}
+                                      disabled={doImport.isPending}
+                                    >
+                                      <IconSearch size={16} />
+                                    </ActionIcon>
+                                  </Tooltip>
+                                )}
+                              </Group>
+                              {local && (
+                                <TextInput
+                                  size="xs"
+                                  aria-label={t`Series title for ${folderName}`}
+                                  value={localTitle}
+                                  maxLength={MAX_LOCAL_TITLE}
+                                  onChange={(e) => {
+                                    const { value } = e.currentTarget
+                                    setLocalTitles((l) => ({ ...l, [c.folderName]: value }))
+                                  }}
+                                  error={localTitle.trim() === '' ? t`Enter a title` : undefined}
+                                  disabled={doImport.isPending}
+                                />
                               )}
-                            </Group>
+                            </Stack>
                           )}
                         </Group>
                       </Table.Td>
@@ -982,7 +1020,7 @@ function FolderImport() {
       )}
       {finderFor && (
         <ImportMatchFinder
-          folderName={finderFor.folderName}
+          name={finderFor.folderName}
           initialQuery={finderFor.cleanedTitle}
           onPick={(m) => pickMatch(finderFor.folderName, m)}
           onClose={() => setFinderFor(null)}

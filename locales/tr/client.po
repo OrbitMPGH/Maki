@@ -11968,6 +11968,10 @@ msgstr "Düzeni düzenle"
 msgid "Edit metadata"
 msgstr "Meta veriyi düzenler"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit metadata to add one."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Edit note"
@@ -12227,6 +12231,10 @@ msgstr "Görseli büyüt"
 #, fuzzy
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+msgid "Enter a title"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -13165,9 +13173,8 @@ msgid "Find a group"
 msgstr "Bir grup bul"
 
 #: src/components/import/ImportMatchFinder.tsx
-#, fuzzy
 msgid "Find a match for {folderName}"
-msgstr "{folderName} için eşleşme bul"
+msgstr ""
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
@@ -14982,6 +14989,10 @@ msgid "Import what you have"
 msgstr "Elinizdekileri içe aktarın"
 
 #: src/pages/ImportPage.tsx
+msgid "Import without a match"
+msgstr ""
+
+#: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/sourceLabels.ts
 #, fuzzy
@@ -16571,6 +16582,10 @@ msgstr "Diskteki bir dosyaya bağla"
 msgid "Link to file"
 msgstr "Dosyaya bağla"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "Link to MangaBaka"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -16606,6 +16621,10 @@ msgstr "Bağlı dosya"
 #, fuzzy
 msgid "Linked here"
 msgstr "Burada bağlı"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Linked to {title}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -27150,6 +27169,10 @@ msgstr "Seri etiketleri"
 #, fuzzy
 msgid "Series that override the default for this"
 msgstr "Bunun için varsayılanı geçersiz kılan seriler"
+
+#: src/pages/ImportPage.tsx
+msgid "Series title for {folderName}"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy

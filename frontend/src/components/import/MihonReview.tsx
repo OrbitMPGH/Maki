@@ -377,7 +377,7 @@ export function MihonReview({
 
       {finderFor && (
         <ImportMatchFinder
-          folderName={finderFor.manga.title}
+          name={finderFor.manga.title}
           initialQuery={finderFor.manga.title}
           onPick={(m) => pickManual(finderFor, m)}
           onClose={() => setFinderFor(null)}

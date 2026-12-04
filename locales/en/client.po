@@ -9772,6 +9772,10 @@ msgstr "Edit layout"
 msgid "Edit metadata"
 msgstr "Edit metadata"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit metadata to add one."
+msgstr "Edit metadata to add one."
+
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Edit note"
 msgstr "Edit note"
@@ -9981,6 +9985,10 @@ msgstr "Enlarge the image"
 #: src/lib/shortcutLabels.ts
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+msgid "Enter a title"
+msgstr "Enter a title"
 
 #: src/pages/settings/ReadingCards.tsx
 msgid "Enter the API key in the app, or any username with the API key as the password."
@@ -12223,6 +12231,10 @@ msgid "Import what you have"
 msgstr "Import what you have"
 
 #: src/pages/ImportPage.tsx
+msgid "Import without a match"
+msgstr "Import without a match"
+
+#: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/sourceLabels.ts
 msgid "Imported"
@@ -13521,6 +13533,10 @@ msgstr "Link to a file already on disk"
 msgid "Link to file"
 msgstr "Link to file"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "Link to MangaBaka"
+msgstr "Link to MangaBaka"
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 msgid "Linked"
@@ -13549,6 +13565,10 @@ msgstr "Linked file"
 #: src/components/LinkFileToChaptersModal.tsx
 msgid "Linked here"
 msgstr "Linked here"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Linked to {title}"
+msgstr "Linked to {title}"
 
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Linked to the series, enabled or not"
@@ -22140,6 +22160,10 @@ msgstr "Series tags"
 #: src/components/library/LibraryFilterPanel.tsx
 msgid "Series that override the default for this"
 msgstr "Series that override the default for this"
+
+#: src/pages/ImportPage.tsx
+msgid "Series title for {folderName}"
+msgstr "Series title for {folderName}"
 
 #: src/components/pageconversion/RuleEditor.tsx
 msgid "Series type"
