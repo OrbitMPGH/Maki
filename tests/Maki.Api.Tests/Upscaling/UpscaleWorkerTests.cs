@@ -141,6 +141,35 @@ public sealed class UpscaleWorkerTests : IDisposable
 
         Assert.True(upscaler.HoldsAsked > 0);
         Assert.Equal(0, upscaler.Releases);
+        Assert.Equal(1, upscaler.TileBufferReleases);
+    }
+
+    [Fact]
+    public async Task A_deferred_working_memory_release_rearms_until_the_model_is_idle()
+    {
+        var upscaler = new ReleasingUpscaler { DeferFirstRelease = true };
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(200);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            await WaitForSentAsync(2);
+            var deadline = DateTime.UtcNow + Wait;
+            while (upscaler.Releases < 2 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(2, upscaler.Releases);
+            await Task.Delay(500);
+            Assert.Equal(2, upscaler.Releases);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
     }
 
     [Fact]
@@ -991,11 +1020,17 @@ public sealed class UpscaleWorkerTests : IDisposable
         private readonly Lock _gate = new();
         private readonly List<int> _atCall = [];
         private int _releases;
+        private int _tileBufferReleases;
         private int _holdsAsked;
 
         public int Releases => Volatile.Read(ref _releases);
 
+        public int TileBufferReleases => Volatile.Read(ref _tileBufferReleases);
+
         public bool Holds { get; init; } = true;
+
+        /// <summary>Simulates an out-of-queue benchmark holding the model on the first idle sweep.</summary>
+        public bool DeferFirstRelease { get; init; }
 
         public int HoldsAsked => Volatile.Read(ref _holdsAsked);
 
@@ -1032,7 +1067,13 @@ public sealed class UpscaleWorkerTests : IDisposable
 
         public bool ReleaseWorkingMemory()
         {
-            Interlocked.Increment(ref _releases);
+            var count = Interlocked.Increment(ref _releases);
+            return !(DeferFirstRelease && count == 1);
+        }
+
+        public bool ReleaseTileBuffers()
+        {
+            Interlocked.Increment(ref _tileBufferReleases);
             return true;
         }
     }

@@ -368,7 +368,7 @@ internal sealed class OpenVinoTileModel : TileModel
         }
     }
 
-    /// <summary>Frees the kept compiles, and the current one when no page uses it. The parsed model and the core stay.</summary>
+    /// <summary>Frees the kept compiles, and the current one and pooled buffers when no page uses it. The parsed model and the core stay.</summary>
     public override bool ReleaseWorkingMemory()
     {
         lock (_gate)
@@ -382,7 +382,21 @@ internal sealed class OpenVinoTileModel : TileModel
                 released = true;
             }
 
+            if (_current is null && _liveCompiles == 0)
+            {
+                ClearBufferPool();
+            }
+
             return released;
+        }
+    }
+
+    public override bool ReleaseTileBuffers()
+    {
+        lock (_gate)
+        {
+            var idle = (_current is null || _current.Users == 0) && _kept.All(c => c.Users == 0);
+            return idle && ClearBufferPool();
         }
     }
 
@@ -400,6 +414,7 @@ internal sealed class OpenVinoTileModel : TileModel
 
     public override void Dispose()
     {
+        DisposeBufferPool();
         lock (_gate)
         {
             if (_model == IntPtr.Zero)
@@ -492,6 +507,9 @@ internal sealed class OpenVinoTileModel : TileModel
         private int _released;
 
         public override int Concurrency => compiled.Concurrency;
+
+        public override TileBuffers CreateBuffers(TileModel _, int contextWidth, int contextHeight, int modelScale, int outputScale) =>
+            model.RentPinnedBuffers(contextWidth, contextHeight, modelScale, outputScale);
 
         public override TileRunner CreateRunner(TileBuffers buffers, CancellationToken stop) =>
             new Runner(model, compiled, (PinnedTileBuffers)buffers, stop);

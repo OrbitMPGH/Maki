@@ -127,6 +127,106 @@ internal sealed unsafe class GpuTileMap : IDisposable
     }
 }
 
+internal sealed class SharedTileBacking(int outputCapacity, int resizedCapacity, int columnsCapacity)
+{
+    public int[] Columns { get; } = new int[columnsCapacity];
+    public byte[] Rgb { get; } = GC.AllocateUninitializedArray<byte>(outputCapacity);
+    public byte[] Resized { get; } = resizedCapacity == 0 ? [] : GC.AllocateUninitializedArray<byte>(resizedCapacity);
+
+    public bool Fits(int outputLength, int resizedLength, int contextWidth) =>
+        Rgb.Length >= outputLength
+        && (resizedLength == 0 ? Resized.Length == 0 : Resized.Length >= resizedLength)
+        && Columns.Length >= contextWidth;
+}
+
+internal sealed class SharedTileBufferPool
+{
+    private readonly Lock _gate = new();
+    private readonly List<SharedTileBacking> _entries = [];
+    private bool _disposed;
+
+    public int Count
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _entries.Count;
+            }
+        }
+    }
+
+    public SharedTileBuffers Rent(GpuTileMap map, int slot, int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
+    {
+        var reqOut = (contextWidth - 2 * crop) * modelScale * (contextHeight - 2 * crop) * modelScale * 3;
+        var reqResized = modelScale == outputScale
+            ? 0
+            : (contextWidth - 2 * crop) * outputScale * (contextHeight - 2 * crop) * outputScale * 3;
+
+        SharedTileBacking? backing = null;
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                for (var i = _entries.Count - 1; i >= 0; i--)
+                {
+                    if (_entries[i].Fits(reqOut, reqResized, contextWidth))
+                    {
+                        backing = _entries[i];
+                        _entries.RemoveAt(i);
+                        break;
+                    }
+                }
+
+                // Drop the oldest non-fitting entry if present so incompatible shapes do not pin a slot.
+                if (backing is null && _entries.Count > 0)
+                {
+                    _entries.RemoveAt(0);
+                }
+            }
+        }
+
+        backing ??= new SharedTileBacking(reqOut, reqResized, contextWidth);
+        return new SharedTileBuffers(map, slot, backing, this, crop, contextWidth, contextHeight, modelScale, outputScale);
+    }
+
+    public void Return(SharedTileBacking backing)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _entries.Count >= GpuTileMap.Slots)
+            {
+                return;
+            }
+
+            _entries.Add(backing);
+        }
+    }
+
+    public bool Clear()
+    {
+        lock (_gate)
+        {
+            if (_entries.Count == 0)
+            {
+                return false;
+            }
+
+            _entries.Clear();
+            return true;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _entries.Clear();
+        }
+    }
+}
+
 /// <summary>
 /// A GPU host worker's slot: <see cref="Fill"/> writes the context bytes into it, and <see cref="Read"/> copies the
 /// child's result into the worker's own array, so the stitch and the 4x resize keep their signatures.
@@ -134,11 +234,31 @@ internal sealed unsafe class GpuTileMap : IDisposable
 internal sealed class SharedTileBuffers : TileBuffers
 {
     private readonly GpuTileMap _map;
+    private readonly SharedTileBacking _backing;
+    private readonly SharedTileBufferPool? _pool;
     private readonly int[] _columns;
     private readonly byte[] _rgb;
+    private int _returned;
 
     public SharedTileBuffers(GpuTileMap map, int slot, int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
-        : base(crop, contextWidth, contextHeight, modelScale, outputScale)
+        : this(
+            map,
+            slot,
+            new SharedTileBacking(
+                (contextWidth - 2 * crop) * modelScale * (contextHeight - 2 * crop) * modelScale * 3,
+                modelScale == outputScale
+                    ? 0
+                    : (contextWidth - 2 * crop) * outputScale * (contextHeight - 2 * crop) * outputScale * 3,
+                contextWidth),
+            pool: null,
+            crop, contextWidth, contextHeight, modelScale, outputScale)
+    {
+    }
+
+    internal SharedTileBuffers(
+        GpuTileMap map, int slot, SharedTileBacking backing, SharedTileBufferPool? pool,
+        int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
+        : base(crop, contextWidth, contextHeight, modelScale, outputScale, backing.Resized)
     {
         if (InputLength > GpuTileMap.InputBytes || OutputLength > GpuTileMap.OutputBytes)
         {
@@ -146,9 +266,11 @@ internal sealed class SharedTileBuffers : TileBuffers
         }
 
         _map = map;
+        _backing = backing;
+        _pool = pool;
         Slot = slot;
-        _columns = new int[contextWidth];
-        _rgb = GC.AllocateUninitializedArray<byte>(OutputLength);
+        _columns = backing.Columns;
+        _rgb = backing.Rgb;
     }
 
     public int Slot { get; }
@@ -158,8 +280,16 @@ internal sealed class SharedTileBuffers : TileBuffers
 
     public override (byte[] Rgb, int Width, int Height) Read()
     {
-        _map.Output(Slot, OutputLength).CopyTo(_rgb);
+        _map.Output(Slot, OutputLength).CopyTo(_rgb.AsSpan(0, OutputLength));
         return (_rgb, ResultWidth, ResultHeight);
+    }
+
+    public override void Dispose()
+    {
+        if (_pool is not null && Interlocked.Exchange(ref _returned, 1) == 0)
+        {
+            _pool.Return(_backing);
+        }
     }
 }
 

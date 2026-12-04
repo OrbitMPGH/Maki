@@ -182,7 +182,12 @@ public sealed class UpscaleWorker(
                         if (left <= TimeSpan.Zero)
                         {
                             _releaseAt = null;
-                            ReleaseWorkingMemory();
+                            if (!ReleaseWorkingMemory() && upscaler is IReleasesWorkingMemory { HoldsWorkingMemory: true })
+                            {
+                                // Deferred while an out-of-queue benchmark or page held the model; retry after another idle span.
+                                _releaseAt = Stopwatch.GetTimestamp() + (long)(WorkingMemoryReleaseAfter.TotalSeconds * Stopwatch.Frequency);
+                            }
+
                             continue;
                         }
 
@@ -222,26 +227,34 @@ public sealed class UpscaleWorker(
     }
 
     /// <summary>
-    /// Hands back what a burst of pages left behind once the queue drains: tens to hundreds of MB of
-    /// large-object garbage the GC would otherwise keep committed until the next page, and the native
-    /// heap ORT and libvips freed.
+    /// Hands back what a burst of pages left behind once the queue drains: pooled worker tile buffers,
+    /// tens to hundreds of MB of large-object garbage the GC would otherwise keep committed until the
+    /// next page, and the native heap ORT and libvips freed.
     /// </summary>
-    private static void ReleaseMemory()
+    private void ReleaseMemory()
     {
+        if (upscaler is IReleasesWorkingMemory releases)
+        {
+            releases.ReleaseTileBuffers();
+        }
+
         NativeHeap.CollectAndTrim();
     }
 
     /// <summary>
     /// Once the queue has stayed empty for <see cref="WorkingMemoryReleaseAfter"/>: what the upscaler keeps
     /// between pages and can rebuild (OpenVINO's compiled model, about +105 to +157 MB over ONNX Runtime).
-    /// Nothing happens when it held nothing.
+    /// Nothing happens when it held nothing or an active benchmark deferred the release.
     /// </summary>
-    private void ReleaseWorkingMemory()
+    private bool ReleaseWorkingMemory()
     {
         if (upscaler is IReleasesWorkingMemory releases && releases.ReleaseWorkingMemory())
         {
             NativeHeap.CollectAndTrim();
+            return true;
         }
+
+        return false;
     }
 
     /// <summary>
@@ -659,4 +672,7 @@ internal interface IReleasesWorkingMemory
 
     /// <summary>True when anything was freed.</summary>
     bool ReleaseWorkingMemory();
+
+    /// <summary>Drops idle pooled tile buffers before the drain collection. True when any were freed.</summary>
+    bool ReleaseTileBuffers() => false;
 }

@@ -294,7 +294,7 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
                 }
             }
 
-            // Release the gate before waiting for tiles: Real-ESRGAN's tile halving takes the non-reentrant gate.
+            // Release the gate while waiting for tiles so other image work is not blocked behind inference.
             ReleaseGate();
 
             var needed = _colour is not null ? _colour.RowsNeededFor(target) : target;
