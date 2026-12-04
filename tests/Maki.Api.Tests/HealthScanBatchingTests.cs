@@ -122,9 +122,12 @@ public sealed class HealthScanBatchingTests : IDisposable
     public async Task Start_up_recovery_clears_only_finished_operations_staging_in_their_own_root()
     {
         using var db = fixture.NewContext();
-        var folder = new RootFolder { Path = root };
+        // The other root is listed first, so the sweep meets its copy of the folder before the owner's.
         var other = new RootFolder { Path = Directory.CreateTempSubdirectory("maki-health-other-").FullName };
-        db.RootFolders.AddRange(folder, other);
+        db.RootFolders.Add(other);
+        await db.SaveChangesAsync();
+        var folder = new RootFolder { Path = root };
+        db.RootFolders.Add(folder);
         await db.SaveChangesAsync();
         try
         {

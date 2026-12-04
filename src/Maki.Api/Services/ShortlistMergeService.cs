@@ -23,14 +23,16 @@ public class ShortlistMergeService(
     /// </summary>
     public async Task<int> RekeyIfChangedAsync(IAppSettings settings, CancellationToken ct = default)
     {
-        var before = await StampAsync(ct);
+        // Read once: a dump installed while the pass runs must not be recorded as checked.
+        var dump = store.DumpStamp();
+        var before = await StampAsync(dump, ct);
         if (before is null || await settings.GetAsync(StartupStampKey, ct) == before)
         {
             return 0;
         }
 
         var (rewritten, clean) = await RekeyCoreAsync(ct);
-        if (clean && await StampAsync(ct) is { } after)
+        if (clean && await StampAsync(dump, ct) is { } after)
         {
             await settings.SetAsync(StartupStampKey, after, ct);
         }
@@ -39,9 +41,8 @@ public class ShortlistMergeService(
     }
 
     /// <summary>The dump's stamp plus the entries' count and newest id; null with no dump or no entries.</summary>
-    private async Task<string?> StampAsync(CancellationToken ct)
+    private async Task<string?> StampAsync(string dump, CancellationToken ct)
     {
-        var dump = store.DumpStamp();
         if (dump.Length == 0)
         {
             return null;

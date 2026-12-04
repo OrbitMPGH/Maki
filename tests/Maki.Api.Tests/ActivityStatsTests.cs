@@ -856,6 +856,52 @@ public sealed class ActivityStatsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cached_window_moves_when_a_split_renumbers_pages_in_place()
+    {
+        var seriesId = _db.SeedSeries("Split");
+        var may = new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+        AddProgress(seriesId, 19, 20, completed: true, may);
+        Assert.Equal(20, (await Activity().StatsAsync(TestUser, Y26Start, Y26End, 0, CancellationToken.None)).Totals.PagesRead);
+
+        // What a page split writes: new indices and counts, UpdatedAt untouched.
+        using (var db = _db.NewContext())
+        {
+            db.ChapterProgress.ExecuteUpdate(u => u.SetProperty(p => p.PageIndex, 39).SetProperty(p => p.PageCount, 40));
+        }
+
+        Assert.Equal(40, (await Activity().StatsAsync(TestUser, Y26Start, Y26End, 0, CancellationToken.None)).Totals.PagesRead);
+    }
+
+    [Fact]
+    public async Task A_cached_window_drops_a_series_once_it_moves_out_of_the_callers_folders()
+    {
+        var reader = _db.SeedUser("restricted", Maki.Core.Security.MakiPermission.None, allRootFolders: false);
+        var series = _db.SeedSeries("Moving");
+        var elsewhere = _db.SeedSeries("Elsewhere");
+        int otherRoot;
+        using (var db = _db.NewContext())
+        {
+            var root = db.Series.Single(s => s.Id == series).RootFolderId;
+            otherRoot = db.Series.Single(s => s.Id == elsewhere).RootFolderId;
+            db.UserRootFolders.Add(new UserRootFolder { UserId = reader, RootFolderId = root });
+            db.SaveChanges();
+        }
+
+        AddEvent(StatsEventType.SeriesAdded, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), 1, series, "Moving");
+        var before = await Activity(caller: reader, allRootFolders: false).StatsAsync(reader, Y26Start, Y26End, 0, CancellationToken.None);
+        Assert.Equal(["Moving"], before.Added.Select(e => e.Title));
+
+        using (var db = _db.NewContext())
+        {
+            db.Series.Single(s => s.Id == series).RootFolderId = otherRoot;
+            db.SaveChanges();
+        }
+
+        var after = await Activity(caller: reader, allRootFolders: false).StatsAsync(reader, Y26Start, Y26End, 0, CancellationToken.None);
+        Assert.Empty(after.Added);
+    }
+
+    [Fact]
     public async Task PagesOnlyCountChaptersTurnedInTheReader()
     {
         var seriesId = _db.SeedSeries("Ticked");

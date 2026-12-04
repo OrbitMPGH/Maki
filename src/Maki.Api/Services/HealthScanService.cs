@@ -354,10 +354,11 @@ public class HealthScanService(MakiDbContext db)
             var stamp = since ?? DateTime.UtcNow;
             await db.HealthFiles.Where(f => unchanged.Contains(f.Id))
                 .ExecuteUpdateAsync(u => u.SetProperty(f => f.AnalyzedAt, stamp), ct);
-            unchanged.Clear();
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        // Only once committed: a flush that fails is retried with the same files by the caller's finally.
+        unchanged.Clear();
     }
 
     private sealed record FileStamp(int Id, int RootFolderId, int? SeriesId, string RelativePath, string Status,

@@ -166,9 +166,10 @@ public class ChapterSyncService(
                 // shared cache with the result is what keeps the enqueues that a monitored refresh
                 // fires immediately afterwards from resolving against an older listing, which would
                 // report the chapter this pass just discovered as "not listed".
+                // A registry reload since the prefetch (a custom source edited) lists afresh with the new one.
+                var early = prefetched.TryGetValue(mapping.Id, out var p) && ReferenceEquals(p.Source, source) ? p.Listing : null;
                 (var listing, movedFrom) = await ListFollowingMoveAsync(
-                    source, mapping, series, depth, firstSnapshot || firstSinceRestore, groups,
-                    prefetched.GetValueOrDefault(mapping.Id), ct);
+                    source, mapping, series, depth, firstSnapshot || firstSinceRestore, groups, early, ct);
                 var idsBeforeMove = movedFrom is null
                     ? null
                     : mapping.ChapterLinks.Where(l => l.ChapterId != 0)
@@ -706,10 +707,10 @@ public class ChapterSyncService(
     /// links an earlier mapping in the loop may still change), and anything after a move, which lists
     /// again under the new id. Nothing here touches the context.
     /// </summary>
-    private Dictionary<int, Task<IReadOnlyList<SourceChapter>>> PrefetchListings(
+    private Dictionary<int, (ISource Source, Task<IReadOnlyList<SourceChapter>> Listing)> PrefetchListings(
         List<SourceMapping> liveMappings, ChapterListingDepth depth, CancellationToken ct)
     {
-        var started = new Dictionary<int, Task<IReadOnlyList<SourceChapter>>>();
+        var started = new Dictionary<int, (ISource, Task<IReadOnlyList<SourceChapter>>)>();
         if (liveMappings.Count < 2)
         {
             return started;
@@ -729,7 +730,7 @@ public class ChapterSyncService(
             // never leaves a failed listing unobserved.
             _ = listing.ContinueWith(t => _ = t.Exception, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            started[mapping.Id] = listing;
+            started[mapping.Id] = (source, listing);
         }
 
         return started;

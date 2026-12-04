@@ -161,15 +161,72 @@ public class ActivityStatsService(
         var access = ReadingBehaviourService.AccessKey(currentUser.AllRootFolders, currentUser.RootFolderIds);
         var freshness = await FreshnessAsync(userId, ct);
         var key = string.Create(CultureInfo.InvariantCulture,
-            $"activity:{currentUser.UserId}:{access}:{userId}:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{zone.Id}:{zone.BaseUtcOffset.Ticks}:{StatsEventService.VisibilityVersion}:{freshness}");
-        if (cache.TryGetValue<ActivityStatsDto>(key, out var hit) && hit is not null)
+            $"{access}:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{zone.Id}:{zone.BaseUtcOffset.Ticks}:{StatsEventService.VisibilityVersion}:{freshness}");
+        // One small slot per caller and reader, so the memory held is a few windows per pair no
+        // matter how many windows or versions are asked for.
+        var slot = cache.GetOrCreate(
+            string.Create(CultureInfo.InvariantCulture, $"activity:{currentUser.UserId}:{userId}"),
+            entry =>
+            {
+                entry.SlidingExpiration = CacheFor;
+                return new RecentAnswers<ActivityStatsDto>(WindowsPerReader);
+            })!;
+        if (slot.TryGet(key) is { } hit)
         {
             return hit;
         }
 
         var dto = await ComputeAsync(userId, from, to, zone, ct);
-        cache.Set(key, dto, CacheFor);
+        slot.Put(key, dto);
         return dto;
+    }
+
+    /// <summary>The Overview and Rewind each ask for one window at a time, plus a comparison.</summary>
+    private const int WindowsPerReader = 4;
+
+    /// <summary>The last few answers, newest first; anything older is dropped.</summary>
+    private sealed class RecentAnswers<T>(int capacity) where T : class
+    {
+        private readonly LinkedList<(string Key, T Value, DateTime At)> _items = [];
+
+        public T? TryGet(string key)
+        {
+            lock (_items)
+            {
+                for (var node = _items.First; node is not null; node = node.Next)
+                {
+                    if (node.Value.Key == key && DateTime.UtcNow - node.Value.At < CacheFor)
+                    {
+                        _items.Remove(node);
+                        _items.AddFirst(node);
+                        return node.Value.Value;
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        public void Put(string key, T value)
+        {
+            lock (_items)
+            {
+                for (var node = _items.First; node is not null; node = node.Next)
+                {
+                    if (node.Value.Key == key)
+                    {
+                        _items.Remove(node);
+                        break;
+                    }
+                }
+
+                _items.AddFirst((key, value, DateTime.UtcNow));
+                while (_items.Count > capacity)
+                {
+                    _items.RemoveLast();
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -197,7 +254,12 @@ public class ActivityStatsService(
         var progress = await db.ChapterProgress.IgnoreQueryFilters()
             .Where(p => p.UserId == userId)
             .GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Newest = g.Max(p => p.UpdatedAt) })
+            // Page sums too: a page split moves stored page indices without touching UpdatedAt.
+            .Select(g => new
+            {
+                Count = g.Count(), Newest = g.Max(p => p.UpdatedAt),
+                Pages = g.Sum(p => (long)p.PageIndex + p.PageCount),
+            })
             .FirstOrDefaultAsync(ct);
         // Which folder each series sits in decides what a caller limited to some folders sees, and a
         // move between folders changes nothing else the key reads.
@@ -218,7 +280,7 @@ public class ActivityStatsService(
             .Select(g => new { Count = g.Count(), Last = g.Max(r => r.LastProgressAt), Chapter = g.Max(r => r.MaxChapter) })
             .FirstOrDefaultAsync(ct);
         return string.Create(CultureInfo.InvariantCulture,
-            $"{kavita}:{hidden?.Count}:{hidden?.Ids}:{events?.Count}:{events?.Newest}:{progress?.Count}:{progress?.Newest.Ticks}:{folders}:{states?.Count}:{states?.Changed?.Ticks}:{marks?.Count}:{marks?.Last.Ticks}:{marks?.Chapter}");
+            $"{kavita}:{hidden?.Count}:{hidden?.Ids}:{events?.Count}:{events?.Newest}:{progress?.Count}:{progress?.Newest.Ticks}:{progress?.Pages}:{folders}:{states?.Count}:{states?.Changed?.Ticks}:{marks?.Count}:{marks?.Last.Ticks}:{marks?.Chapter}");
     }
 
     private async Task<ActivityStatsDto> ComputeAsync(
@@ -402,16 +464,28 @@ public class ActivityStatsService(
 
         // ---- dropped (the reader's own status; a read moves the series back to Reading and off this list) ----
         // The Series join keeps its filters on: a series in a root folder the caller can't see stays out.
-        var droppedStates = await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
+        // Two queries: IgnoreQueryFilters reaches every table in a query, and the series read must
+        // keep its filter so a series in a folder the caller cannot see stays out.
+        var dropRows = await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
             .Where(s => s.UserId == userId && s.Status == ReadingStatus.Dropped &&
                         s.StatusChangedAt >= utcStart && s.StatusChangedAt < utcEnd)
-            .Join(db.Series.AsNoTracking().Where(x => x.Incognito != IncognitoMode.Full),
-                s => s.SeriesId, x => x.Id,
-                (s, x) => new
-                {
-                    s.SeriesId, x.Title, DroppedAt = s.StatusChangedAt!.Value, x.CoverPath, x.LastMetadataRefresh,
-                })
+            .Select(s => new { s.SeriesId, DroppedAt = s.StatusChangedAt!.Value })
             .ToListAsync(ct);
+        var dropSeriesIds = dropRows.Select(d => d.SeriesId).Distinct().ToList();
+        var dropSeries = dropSeriesIds.Count == 0
+            ? []
+            : await db.Series.AsNoTracking()
+                .Where(x => dropSeriesIds.Contains(x.Id) && x.Incognito != IncognitoMode.Full)
+                .Select(x => new { x.Id, x.Title, x.CoverPath, x.LastMetadataRefresh })
+                .ToDictionaryAsync(x => x.Id, ct);
+        var droppedStates = dropRows
+            .Where(d => dropSeries.ContainsKey(d.SeriesId))
+            .Select(d =>
+            {
+                var x = dropSeries[d.SeriesId];
+                return new { d.SeriesId, x.Title, d.DroppedAt, x.CoverPath, x.LastMetadataRefresh };
+            })
+            .ToList();
         var droppedIds = droppedStates.Select(d => d.SeriesId).ToList();
         var droppedMarks = droppedIds.Count == 0
             ? []

@@ -91,6 +91,50 @@ public sealed class ChapterSyncConcurrencyTests : IDisposable
     }
 
     [Fact]
+    public async Task A_source_reloaded_while_the_sync_runs_is_listed_again_with_its_new_definition()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("a-first"), Mapping("z-custom")]);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new GatedSource("a-first", async ct =>
+        {
+            await release.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            return [Listed("a-first", 1)];
+        });
+        var stale = new GatedSource("z-custom", _ => Task.FromResult<IReadOnlyList<SourceChapter>>([Listed("z-custom", 99)]));
+        var fresh = new GatedSource("z-custom", _ => Task.FromResult<IReadOnlyList<SourceChapter>>([Listed("z-custom", 2)]));
+        var provider = new SwappableProvider { Current = [stale] };
+        var registry = new SourceRegistry([first], [provider]);
+        await registry.ReloadAsync();
+
+        var service = new ChapterSyncService(
+            _db.NewContext(), registry,
+            new DownloadQueueService(null!, TimeProvider.System, null!, NullLogger<DownloadQueueService>.Instance),
+            Sources.AllEnabled,
+            new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
+            new FakeAppSettings(), NullLogger<ChapterSyncService>.Instance);
+        var sync = service.SyncSeriesAsync(seriesId);
+
+        // Mappings sync in source-name order, so the loop is still on "a-first" when the custom source is edited.
+        await Task.Delay(100);
+        provider.Current = [fresh];
+        await registry.ReloadAsync();
+        release.SetResult();
+        await sync;
+
+        using var db = _db.NewContext();
+        var numbers = db.Chapters.Where(c => c.SeriesId == seriesId).Select(c => c.Number).ToList();
+        Assert.Contains(2m, numbers);
+        Assert.DoesNotContain(99m, numbers);
+    }
+
+    private sealed class SwappableProvider : ISourceProvider
+    {
+        public IReadOnlyList<ISource> Current { get; set; } = [];
+
+        public Task ReloadAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task A_one_shot_numbered_by_one_source_is_the_row_the_next_source_matches()
     {
         var seriesId = _db.SeedSeries(mappings: [Mapping("first"), Mapping("second")]);
