@@ -99,6 +99,9 @@ public class DownloadQueueService(
     /// </summary>
     public bool Busy => !_lastClaimEmpty || !_inFlight.IsEmpty || !_resolving.IsEmpty;
 
+    /// <summary>Whether any download worker or source resolve is currently active.</summary>
+    public bool HasActiveWork => !_inFlight.IsEmpty || !_resolving.IsEmpty;
+
     private long _handedOut;
 
     /// <summary>How many items <see cref="ClaimNextAsync"/> has handed to a worker since startup.</summary>

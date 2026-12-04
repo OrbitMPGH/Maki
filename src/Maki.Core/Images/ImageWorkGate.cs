@@ -222,6 +222,9 @@ public static class ImageWorkGate
 
     private static int _active;
 
+    /// <summary>Whether any image decode or page conversion encode is currently in flight.</summary>
+    public static bool IsBusy => Volatile.Read(ref _active) > 0;
+
     private static readonly Timer IdleTrim = new(_ =>
     {
         if (Volatile.Read(ref _active) == 0)

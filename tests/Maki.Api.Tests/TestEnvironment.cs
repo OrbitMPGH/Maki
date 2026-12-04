@@ -14,5 +14,6 @@ internal static class TestEnvironment
     {
         Environment.SetEnvironmentVariable("MAKI_DUMP_BOOT_DOWNLOAD", "0");
         Environment.SetEnvironmentVariable(Maki.Api.Jobs.StartupSequence.DisableVariable, "0");
+        Environment.SetEnvironmentVariable(Maki.Api.Services.StartupIdleTrimService.DisableVariable, "0");
     }
 }
