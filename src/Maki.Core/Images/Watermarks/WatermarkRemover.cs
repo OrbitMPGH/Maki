@@ -180,149 +180,142 @@ public static class WatermarkRemover
         var du = t.DU;
         var dv = t.DV;
 
-        var conf = ArrayPool<float>.Shared.Rent(n);
-        try
+        var conf = new float[n];
+        for (var py = 0; py < h; py++)
+        {
+            int ym = WatermarkMath.Mirror(py - 1, h) * w, y0 = py * w, yp = WatermarkMath.Mirror(py + 1, h) * w;
+            for (var px = 0; px < w; px++)
+            {
+                var p = y0 + px;
+                if (!support[p])
+                {
+                    conf[p] = 1f;
+                    continue;
+                }
+
+                int xm = WatermarkMath.Mirror(px - 1, w), xp = WatermarkMath.Mirror(px + 1, w);
+                var ux = du[ym + xp] - du[ym + xm] + 2 * (du[y0 + xp] - du[y0 + xm]) + du[yp + xp] - du[yp + xm];
+                var uy = du[yp + xm] - du[ym + xm] + 2 * (du[yp + px] - du[ym + px]) + du[yp + xp] - du[ym + xp];
+                var vx = dv[ym + xp] - dv[ym + xm] + 2 * (dv[y0 + xp] - dv[y0 + xm]) + dv[yp + xp] - dv[yp + xm];
+                var vy = dv[yp + xm] - dv[ym + xm] + 2 * (dv[yp + px] - dv[ym + px]) + dv[yp + xp] - dv[ym + xp];
+                var g = (MathF.Abs(ux) + MathF.Abs(uy) + MathF.Abs(vx) + MathF.Abs(vy)) / 8f;
+                var amp = MathF.Abs(du[p]) + MathF.Abs(dv[p]);
+                conf[p] = 1f / (1f + g * g / 4f) / (1f + amp * amp / 900f) * 0.5f;
+            }
+        }
+
+        const int r = ChromaRadius;
+        float[] uo = (float[])u.Clone(), vo = (float[])v.Clone();
+        // Multiply u and v by conf in place; uo/vo retain the unmodified non-support values.
+        for (var p = 0; p < n; p++)
+        {
+            var c = conf[p];
+            u[p] *= c;
+            v[p] *= c;
+        }
+
+        var invTwoSr2 = Vector256.Create(-1f / 72f);
+        var useAvx2 = Avx2.IsSupported;
+
+        fixed (float* pY = y)
+        fixed (float* pCu = u)
+        fixed (float* pCv = v)
+        fixed (float* pConf = conf)
+        fixed (float* pSp = ChromaSpatial)
+        fixed (float* pSpA = ChromaSpatialVecA)
+        fixed (float* pSpB = ChromaSpatialVecB)
         {
             for (var py = 0; py < h; py++)
             {
-                int ym = WatermarkMath.Mirror(py - 1, h) * w, y0 = py * w, yp = WatermarkMath.Mirror(py + 1, h) * w;
+                var qy0 = Math.Max(0, py - r);
+                var qy1 = Math.Min(h - 1, py + r);
+                var rowOff = py * w;
                 for (var px = 0; px < w; px++)
                 {
-                    var p = y0 + px;
+                    var p = rowOff + px;
                     if (!support[p])
                     {
-                        conf[p] = 1f;
                         continue;
                     }
 
-                    int xm = WatermarkMath.Mirror(px - 1, w), xp = WatermarkMath.Mirror(px + 1, w);
-                    var ux = du[ym + xp] - du[ym + xm] + 2 * (du[y0 + xp] - du[y0 + xm]) + du[yp + xp] - du[yp + xm];
-                    var uy = du[yp + xm] - du[ym + xm] + 2 * (du[yp + px] - du[ym + px]) + du[yp + xp] - du[ym + xp];
-                    var vx = dv[ym + xp] - dv[ym + xm] + 2 * (dv[y0 + xp] - dv[y0 + xm]) + dv[yp + xp] - dv[yp + xm];
-                    var vy = dv[yp + xm] - dv[ym + xm] + 2 * (dv[yp + px] - dv[ym + px]) + dv[yp + xp] - dv[ym + xp];
-                    var g = (MathF.Abs(ux) + MathF.Abs(uy) + MathF.Abs(vx) + MathF.Abs(vy)) / 8f;
-                    var amp = MathF.Abs(du[p]) + MathF.Abs(dv[p]);
-                    conf[p] = 1f / (1f + g * g / 4f) / (1f + amp * amp / 900f) * 0.5f;
-                }
-            }
-
-            const int r = ChromaRadius;
-            float[] uo = (float[])u.Clone(), vo = (float[])v.Clone();
-            // Multiply u and v by conf in place; uo/vo retain the unmodified non-support values.
-            for (var p = 0; p < n; p++)
-            {
-                var c = conf[p];
-                u[p] *= c;
-                v[p] *= c;
-            }
-
-            var invTwoSr2 = Vector256.Create(-1f / 72f);
-            var useAvx2 = Avx2.IsSupported;
-
-            fixed (float* pY = y)
-            fixed (float* pCu = u)
-            fixed (float* pCv = v)
-            fixed (float* pConf = conf)
-            fixed (float* pSp = ChromaSpatial)
-            fixed (float* pSpA = ChromaSpatialVecA)
-            fixed (float* pSpB = ChromaSpatialVecB)
-            {
-                for (var py = 0; py < h; py++)
-                {
-                    var qy0 = Math.Max(0, py - r);
-                    var qy1 = Math.Min(h - 1, py + r);
-                    var rowOff = py * w;
-                    for (var px = 0; px < w; px++)
+                    var yp = pY[p];
+                    float su, sv, sw;
+                    if (useAvx2 && px >= r && px + r < w)
                     {
-                        var p = rowOff + px;
-                        if (!support[p])
+                        var vYp = Vector256.Create(yp);
+                        var vSu = Vector256<float>.Zero;
+                        var vSv = Vector256<float>.Zero;
+                        var vSw = Vector256<float>.Zero;
+                        var xA = px - r;
+                        var xB = px - 1;
+                        for (var qy = qy0; qy <= qy1; qy++)
                         {
-                            continue;
+                            var qRow = qy * w;
+                            var spIdx = (qy - py + r) * 8;
+
+                            var dlA = Avx.Subtract(Avx.LoadVector256(pY + qRow + xA), vYp);
+                            var wA = Avx.Multiply(Avx.LoadVector256(pSpA + spIdx),
+                                WatermarkMath.FastExpNeg(Avx.Multiply(Avx.Multiply(dlA, dlA), invTwoSr2)));
+                            vSu = Avx.Add(vSu, Avx.Multiply(wA, Avx.LoadVector256(pCu + qRow + xA)));
+                            vSv = Avx.Add(vSv, Avx.Multiply(wA, Avx.LoadVector256(pCv + qRow + xA)));
+                            vSw = Avx.Add(vSw, Avx.Multiply(wA, Avx.LoadVector256(pConf + qRow + xA)));
+
+                            var dlB = Avx.Subtract(Avx.LoadVector256(pY + qRow + xB), vYp);
+                            var wB = Avx.Multiply(Avx.LoadVector256(pSpB + spIdx),
+                                WatermarkMath.FastExpNeg(Avx.Multiply(Avx.Multiply(dlB, dlB), invTwoSr2)));
+                            vSu = Avx.Add(vSu, Avx.Multiply(wB, Avx.LoadVector256(pCu + qRow + xB)));
+                            vSv = Avx.Add(vSv, Avx.Multiply(wB, Avx.LoadVector256(pCv + qRow + xB)));
+                            vSw = Avx.Add(vSw, Avx.Multiply(wB, Avx.LoadVector256(pConf + qRow + xB)));
                         }
 
-                        var yp = pY[p];
-                        float su, sv, sw;
-                        if (useAvx2 && px >= r && px + r < w)
+                        su = Vector256.Sum(vSu);
+                        sv = Vector256.Sum(vSv);
+                        sw = Vector256.Sum(vSw);
+                    }
+                    else
+                    {
+                        su = 0;
+                        sv = 0;
+                        sw = 0;
+                        var qx0 = Math.Max(0, px - r);
+                        var qx1 = Math.Min(w - 1, px + r);
+                        for (var qy = qy0; qy <= qy1; qy++)
                         {
-                            var vYp = Vector256.Create(yp);
-                            var vSu = Vector256<float>.Zero;
-                            var vSv = Vector256<float>.Zero;
-                            var vSw = Vector256<float>.Zero;
-                            var xA = px - r;
-                            var xB = px - 1;
-                            for (var qy = qy0; qy <= qy1; qy++)
+                            var qRow = qy * w;
+                            var spRow = pSp + (qy - py + r) * ChromaSpan + (r - px);
+                            for (var qx = qx0; qx <= qx1; qx++)
                             {
-                                var qRow = qy * w;
-                                var spIdx = (qy - py + r) * 8;
-
-                                var dlA = Avx.Subtract(Avx.LoadVector256(pY + qRow + xA), vYp);
-                                var wA = Avx.Multiply(Avx.LoadVector256(pSpA + spIdx),
-                                    WatermarkMath.FastExpNeg(Avx.Multiply(Avx.Multiply(dlA, dlA), invTwoSr2)));
-                                vSu = Avx.Add(vSu, Avx.Multiply(wA, Avx.LoadVector256(pCu + qRow + xA)));
-                                vSv = Avx.Add(vSv, Avx.Multiply(wA, Avx.LoadVector256(pCv + qRow + xA)));
-                                vSw = Avx.Add(vSw, Avx.Multiply(wA, Avx.LoadVector256(pConf + qRow + xA)));
-
-                                var dlB = Avx.Subtract(Avx.LoadVector256(pY + qRow + xB), vYp);
-                                var wB = Avx.Multiply(Avx.LoadVector256(pSpB + spIdx),
-                                    WatermarkMath.FastExpNeg(Avx.Multiply(Avx.Multiply(dlB, dlB), invTwoSr2)));
-                                vSu = Avx.Add(vSu, Avx.Multiply(wB, Avx.LoadVector256(pCu + qRow + xB)));
-                                vSv = Avx.Add(vSv, Avx.Multiply(wB, Avx.LoadVector256(pCv + qRow + xB)));
-                                vSw = Avx.Add(vSw, Avx.Multiply(wB, Avx.LoadVector256(pConf + qRow + xB)));
-                            }
-
-                            su = Vector256.Sum(vSu);
-                            sv = Vector256.Sum(vSv);
-                            sw = Vector256.Sum(vSw);
-                        }
-                        else
-                        {
-                            su = 0;
-                            sv = 0;
-                            sw = 0;
-                            var qx0 = Math.Max(0, px - r);
-                            var qx1 = Math.Min(w - 1, px + r);
-                            for (var qy = qy0; qy <= qy1; qy++)
-                            {
-                                var qRow = qy * w;
-                                var spRow = pSp + (qy - py + r) * ChromaSpan + (r - px);
-                                for (var qx = qx0; qx <= qx1; qx++)
-                                {
-                                    var q = qRow + qx;
-                                    var wr = spRow[qx] * LookupChromaRange(pY[q] - yp);
-                                    su += wr * pCu[q];
-                                    sv += wr * pCv[q];
-                                    sw += wr * pConf[q];
-                                }
+                                var q = qRow + qx;
+                                var wr = spRow[qx] * LookupChromaRange(pY[q] - yp);
+                                su += wr * pCu[q];
+                                sv += wr * pCv[q];
+                                sw += wr * pConf[q];
                             }
                         }
+                    }
 
-                        if (sw > 0)
-                        {
-                            uo[p] = su / sw;
-                            vo[p] = sv / sw;
-                        }
+                    if (sw > 0)
+                    {
+                        uo[p] = su / sw;
+                        vo[p] = sv / sw;
                     }
                 }
             }
-
-            var o = new float[n * 3];
-            WatermarkMath.YuvToRgb(y, uo, vo, o);
-            for (var p = 0; p < n; p++)
-            {
-                if (!support[p])
-                {
-                    o[3 * p] = rgb[3 * p];
-                    o[3 * p + 1] = rgb[3 * p + 1];
-                    o[3 * p + 2] = rgb[3 * p + 2];
-                }
-            }
-
-            return o;
         }
-        finally
+
+        var o = new float[n * 3];
+        WatermarkMath.YuvToRgb(y, uo, vo, o);
+        for (var p = 0; p < n; p++)
         {
-            ArrayPool<float>.Shared.Return(conf);
+            if (!support[p])
+            {
+                o[3 * p] = rgb[3 * p];
+                o[3 * p + 1] = rgb[3 * p + 1];
+                o[3 * p + 2] = rgb[3 * p + 2];
+            }
         }
+
+        return o;
     }
 
     /// <summary>
