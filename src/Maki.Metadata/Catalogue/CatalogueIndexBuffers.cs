@@ -26,6 +26,9 @@ internal sealed unsafe class NativeList<T> : IDisposable where T : unmanaged
 
     public T* Pointer => _ptr;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref T RefAt(int index) => ref _ptr[index];
+
     public Span<T> AsSpan() => _count == 0 ? [] : new Span<T>(_ptr, _count);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -427,5 +430,134 @@ internal sealed class ShardedLongMap<TValue>
     {
         Array.Clear(_shards);
         _count = 0;
+    }
+}
+
+/// <summary>
+/// Open-addressing <see cref="long"/> to dense non-negative <see cref="int"/> map in native
+/// memory for cold graph/table snapshot builds. Keeps large transient lookup tables off the
+/// managed heap and avoids per-key shard/dictionary overhead across millions of rows.
+/// </summary>
+internal sealed unsafe class NativeLongIntMap : IDisposable
+{
+    private struct Entry
+    {
+        public long Key;
+        public int Value;
+    }
+
+    private Entry* _entries;
+    private int _capacity;
+    private int _mask;
+    private int _threshold;
+    private int _count;
+
+    public NativeLongIntMap(int expectedItems = 1024)
+    {
+        var capacity = 16;
+        var minCapacity = (long)Math.Max(16, expectedItems) * 2;
+        while (capacity < minCapacity && capacity < (1 << 29))
+        {
+            capacity <<= 1;
+        }
+
+        Allocate(capacity);
+    }
+
+    public int Count => _count;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int Hash(long key, int mask)
+    {
+        var u = (ulong)key;
+        u ^= u >> 33;
+        u *= 0xff51afd7ed558ccdUL;
+        u ^= u >> 33;
+        return (int)u & mask;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int GetOrAddDense(long key, out bool added)
+    {
+        var entries = _entries;
+        var mask = _mask;
+        var idx = Hash(key, mask);
+        while (true)
+        {
+            ref var e = ref entries[idx];
+            var value = e.Value;
+            if (value < 0)
+            {
+                var id = _count++;
+                e.Key = key;
+                e.Value = id;
+                if (_count >= _threshold)
+                {
+                    Grow();
+                }
+
+                added = true;
+                return id;
+            }
+
+            if (e.Key == key)
+            {
+                added = false;
+                return value;
+            }
+
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    private void Allocate(int capacity)
+    {
+        var bytes = checked((nuint)capacity * (nuint)sizeof(Entry));
+        _entries = (Entry*)NativeMemory.Alloc(bytes);
+        NativeMemory.Fill(_entries, bytes, 0xFF);
+        _capacity = capacity;
+        _mask = capacity - 1;
+        _threshold = (int)((long)capacity * 5 / 8);
+    }
+
+    private void Grow()
+    {
+        var oldEntries = _entries;
+        var oldCapacity = _capacity;
+        var newCapacity = checked(oldCapacity * 2);
+        Allocate(newCapacity);
+        var entries = _entries;
+        var mask = _mask;
+        for (var i = 0; i < oldCapacity; i++)
+        {
+            var e = oldEntries[i];
+            if (e.Value < 0)
+            {
+                continue;
+            }
+
+            var idx = Hash(e.Key, mask);
+            while (entries[idx].Value >= 0)
+            {
+                idx = (idx + 1) & mask;
+            }
+
+            entries[idx] = e;
+        }
+
+        NativeMemory.Free(oldEntries);
+    }
+
+    public void Dispose()
+    {
+        if (_entries is not null)
+        {
+            NativeMemory.Free(_entries);
+            _entries = null;
+            _capacity = 0;
+            _mask = 0;
+            _threshold = 0;
+            _count = 0;
+        }
     }
 }

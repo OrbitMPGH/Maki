@@ -132,6 +132,68 @@ public class CoReadSnapshotTests : IDisposable
     }
 
     [Fact]
+    public void NativeLongIntMap_handles_edge_keys_and_growth()
+    {
+        using var map = new Maki.Metadata.Catalogue.NativeLongIntMap(expectedItems: 4);
+        long[] keys = [0, -1, long.MinValue, long.MaxValue, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 42, -9999999999L];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var id = map.GetOrAddDense(keys[i], out var added);
+            Assert.True(added);
+            Assert.Equal(i, id);
+        }
+
+        Assert.Equal(keys.Length, map.Count);
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var id = map.GetOrAddDense(keys[i], out var added);
+            Assert.False(added);
+            Assert.Equal(i, id);
+        }
+    }
+
+    [Fact]
+    public async Task Cold_sqlite_streamed_load_matches_in_memory_build_with_filters_and_repeated_sources()
+    {
+        SqliteConnection.ClearAllPools();
+        File.Delete(DbPath);
+        using (var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE pair (a_id INTEGER NOT NULL, b_id INTEGER NOT NULL, support INTEGER NOT NULL DEFAULT 3,
+                    strength REAL, PRIMARY KEY (a_id, b_id)) WITHOUT ROWID;
+                CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO meta VALUES ('generatedAt', '2026-10-01T00:00:00Z'), ('pairCount', '8'), ('seriesCount', '6');
+                INSERT INTO pair (a_id, b_id, strength) VALUES
+                    (10, 10, 0.9),
+                    (10, 20, 0.5),
+                    (10, 30, 0.25),
+                    (10, 40, NULL),
+                    (10, 50, 0.0),
+                    (10, 60, -0.5),
+                    (5, 20, 1.25),
+                    (900000, 30, 0.75);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var expectedPairs = new (long A, long B, float Weight)[]
+        {
+            (5, 20, 1.25f), (10, 20, 0.5f), (10, 30, 0.25f), (900000, 30, 0.75f),
+        };
+        var expected = PairGraphBuilder.Build(
+            () => expectedPairs,
+            DateTime.Parse("2026-10-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind));
+
+        var cache = Cache();
+        var loaded = (await cache.GetAsync())!;
+        Assert.True(loaded.IsMapped);
+        Assert.Equal(Describe(expected), Describe(loaded));
+    }
+
+    [Fact]
     public async Task Invalidate_and_swap_delete_the_snapshot()
     {
         Write((1, 2, 0.5f));

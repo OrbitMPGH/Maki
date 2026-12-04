@@ -800,11 +800,15 @@ public class MangaBakaLocalStore(
         {
             while (await reader.ReadAsync(ct))
             {
-                var native = new string((GetString(reader, 2) ?? string.Empty).Where(c => !char.IsWhiteSpace(c)).ToArray());
+                var rawNative = GetString(reader, 2);
+                var native = StripWhiteSpace(rawNative);
                 var chapters = double.TryParse(GetString(reader, 3), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
                     && double.IsFinite(n) ? n : (double?)null;
-                rows[reader.GetInt64(0)] = (GetString(reader, 1), native,
-                    chapters, FranchiseGraph.AlternativeTargets(GetString(reader, 4)).ToList());
+                var rel = GetString(reader, 4);
+                var alts = rel is not null && (rel.IndexOf("alternative", StringComparison.OrdinalIgnoreCase) >= 0 || rel.IndexOf('\\') >= 0)
+                    ? FranchiseGraph.AlternativeTargets(rel).ToList()
+                    : EmptyIds;
+                rows[reader.GetInt64(0)] = (GetString(reader, 1), native, chapters, alts);
             }
         }
 
@@ -866,6 +870,44 @@ public class MangaBakaLocalStore(
 
             return false;
         }
+    }
+
+    private static readonly List<long> EmptyIds = [];
+
+    private static string StripWhiteSpace(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var hasWs = false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsWhiteSpace(value[i]))
+            {
+                hasWs = true;
+                break;
+            }
+        }
+
+        if (!hasWs)
+        {
+            return value;
+        }
+
+        Span<char> scratch = value.Length <= 256 ? stackalloc char[value.Length] : new char[value.Length];
+        var len = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (!char.IsWhiteSpace(c))
+            {
+                scratch[len++] = c;
+            }
+        }
+
+        return new string(scratch[..len]);
     }
 
     /// <summary>

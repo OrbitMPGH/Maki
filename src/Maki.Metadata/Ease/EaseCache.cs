@@ -298,15 +298,16 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         {
             using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
             conn.Open();
-            var expected = CountWeights(conn);
-            if (expected == 0)
+            var (generatedAt, expectedWeights, expectedItems) = ReadMeta(conn);
+            using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+            var streamed = EaseTable.TryWriteStreamedSnapshotFromSqlite(
+                temp.Writer, conn, generatedAt, expectedWeights, expectedItems);
+            if (streamed == EaseTable.StreamSnapshotResult.Empty)
             {
                 return (true, null);
             }
 
-            var generatedAt = ReadGeneratedAt(conn);
-            using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
-            if (!EaseTable.TryWriteStreamedSnapshot(temp.Writer, ReadWeights(conn), generatedAt, expected))
+            if (streamed == EaseTable.StreamSnapshotResult.Unsorted)
             {
                 return (false, null);
             }
@@ -418,6 +419,46 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         cmd.CommandText = "SELECT COUNT(*) FROM weight";
         cmd.CommandTimeout = 120;
         return (int)Math.Min(int.MaxValue, Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture));
+    }
+
+    private static (DateTime? GeneratedAt, int WeightCount, int ItemCount) ReadMeta(SqliteConnection conn)
+    {
+        DateTime? generatedAt = null;
+        var weightCount = 0;
+        var itemCount = 0;
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'weightCount', 'itemCount')";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var k = reader.GetString(0);
+                var v = reader.GetString(1);
+                if (k == "generatedAt"
+                    && DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                {
+                    generatedAt = parsed.ToUniversalTime();
+                }
+                else if (k == "weightCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var weights)
+                         && weights > 0)
+                {
+                    weightCount = weights;
+                }
+                else if (k == "itemCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var items)
+                         && items > 0)
+                {
+                    itemCount = items;
+                }
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        return (generatedAt, weightCount, itemCount);
     }
 
     private static DateTime? ReadGeneratedAt(SqliteConnection conn)

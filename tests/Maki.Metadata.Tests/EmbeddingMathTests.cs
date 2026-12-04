@@ -264,6 +264,28 @@ public class EmbeddingMathTests
     /// exactly, not approximately.
     /// </summary>
     [Fact]
+    public void PackQuantized_LutMatchesExactFormulaForAllSbyteValuesIncludingOddLength()
+    {
+        var row = new sbyte[257];
+        for (var i = 0; i < 256; i++)
+        {
+            row[i] = (sbyte)(i - 128);
+        }
+
+        row[256] = 127;
+        var packed = new byte[EmbeddingMath.PackedStride(row.Length)];
+        var step = EmbeddingMath.PackQuantized(row, packed);
+        var unpacked = new sbyte[row.Length];
+        EmbeddingMath.UnpackQuantized(packed, unpacked);
+
+        for (var i = 0; i < row.Length; i++)
+        {
+            var expected = (sbyte)Math.Clamp((int)MathF.Round(row[i] / step), -EmbeddingMath.PackedLevels, EmbeddingMath.PackedLevels);
+            Assert.Equal(expected, unpacked[i]);
+        }
+    }
+
+    [Fact]
     public void PackQuantized_LeavesNarrowRowsAlone()
     {
         var row = new sbyte[] { 127, -127, 1, 0, -64, 63, 100, -3 };

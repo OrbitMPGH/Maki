@@ -518,6 +518,16 @@ public class RecommendationService(
                     self.Scanning = true;
                 }
 
+                var semanticReady = semantic.IsReady();
+                if (semanticReady)
+                {
+                    // Start loading the vector index, crowd graphs, EASE table, and page-share
+                    // table before the dump relation query so cold artifact builds overlap with it.
+                    semantic.PrefetchCaches(
+                        coGraph: coGraph, coRead: coRead, ease: ease, common: pageShare,
+                        feel: feelVectors ? null : false, seedCount: seeds.Count);
+                }
+
                 related = await store.GetRelatedAsync(seeds, exclude, filters.ContentRatings, CancellationToken.None);
                 foreach (var r in related)
                 {
@@ -530,7 +540,7 @@ public class RecommendationService(
 
                 // Prefer semantic ("feel") matches once the embedding index is built; fall back to
                 // the genre/tag/author scan while it's still populating (or empty).
-                if (semantic.IsReady() && semantic.SupportsCompactPool)
+                if (semanticReady && semantic.SupportsCompactPool)
                 {
                     compact = await semantic.GetSimilarPoolAsync(
                         seeds, exclude, CalibrationLimit, PoolSize, filters, request.Obscurity,
@@ -543,7 +553,7 @@ public class RecommendationService(
 
                 if (compact is null || compact.Picks.Count == 0)
                 {
-                    similar = semantic.IsReady() && !semantic.SupportsCompactPool
+                    similar = semanticReady && !semantic.SupportsCompactPool
                         ? await semantic.GetSimilarAsync(seeds, exclude, CalibrationLimit, filters, request.Obscurity,
                             seedWeight.Count > 0 ? seedWeight : null,
                             avoided.Count > 0 ? avoided : null, request.Diversity,

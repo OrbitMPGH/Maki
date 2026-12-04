@@ -71,11 +71,22 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int>
             order[i] = i;
         }
 
-        order.Sort((a, b) =>
+        if (namesById is string[] arr)
         {
-            var cmp = namesById[a].AsSpan().CompareTo(namesById[b].AsSpan(), StringComparison.OrdinalIgnoreCase);
-            return cmp != 0 ? cmp : a.CompareTo(b);
-        });
+            order.Sort((a, b) =>
+            {
+                var cmp = string.Compare(arr[a], arr[b], StringComparison.OrdinalIgnoreCase);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+        }
+        else
+        {
+            order.Sort((a, b) =>
+            {
+                var cmp = namesById[a].AsSpan().CompareTo(namesById[b].AsSpan(), StringComparison.OrdinalIgnoreCase);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+        }
         SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)order);
     }
 

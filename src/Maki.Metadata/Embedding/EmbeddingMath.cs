@@ -262,6 +262,22 @@ public static class EmbeddingMath
     /// zero, which unpacks as a zero contribution rather than reading past the row.
     /// </para>
     /// </summary>
+    private static readonly byte[] PackLowLut = BuildPackLut(high: false);
+    private static readonly byte[] PackHighLut = BuildPackLut(high: true);
+
+    private static byte[] BuildPackLut(bool high)
+    {
+        var step = 127f / PackedLevels;
+        var lut = new byte[256];
+        for (var b = 0; b < 256; b++)
+        {
+            var level = Math.Clamp((int)MathF.Round((sbyte)b / step), -PackedLevels, PackedLevels);
+            lut[b] = (byte)(high ? (level << 4) : (level & 0x0F));
+        }
+
+        return lut;
+    }
+
     public static float PackQuantized(ReadOnlySpan<sbyte> row, Span<byte> dest)
     {
         if (!ShouldPack(row.Length))
@@ -275,17 +291,26 @@ public static class EmbeddingMath
         // one nibble each, which is what lets UnpackQuantized do it in vector lanes instead of
         // interleaved scalar writes.
         var step = 127f / PackedLevels;
-        for (var i = 0; i < dest.Length; i++)
+        var half = dest.Length;
+        var fullPairs = Math.Min(half, row.Length - half);
+        var bytes = MemoryMarshal.AsBytes(row);
+        ref var srcRef = ref MemoryMarshal.GetReference(bytes);
+        ref var dstRef = ref MemoryMarshal.GetReference(dest);
+        ref var loRef = ref MemoryMarshal.GetArrayDataReference(PackLowLut);
+        ref var hiRef = ref MemoryMarshal.GetArrayDataReference(PackHighLut);
+        for (var i = 0; i < fullPairs; i++)
         {
-            var low = Level(row[i], step);
-            var high = i + dest.Length < row.Length ? Level(row[i + dest.Length], step) : 0;
-            dest[i] = (byte)((low & 0x0F) | (high << 4));
+            Unsafe.Add(ref dstRef, i) = (byte)(
+                Unsafe.Add(ref loRef, Unsafe.Add(ref srcRef, i))
+                | Unsafe.Add(ref hiRef, Unsafe.Add(ref srcRef, i + half)));
+        }
+
+        for (var i = fullPairs; i < half; i++)
+        {
+            Unsafe.Add(ref dstRef, i) = Unsafe.Add(ref loRef, Unsafe.Add(ref srcRef, i));
         }
 
         return step;
-
-        static int Level(sbyte value, float step) =>
-            Math.Clamp((int)MathF.Round(value / step), -PackedLevels, PackedLevels);
     }
 
     /// <summary>

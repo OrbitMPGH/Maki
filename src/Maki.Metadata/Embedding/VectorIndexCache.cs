@@ -1,5 +1,6 @@
 using Maki.Core.Io;
 using Maki.Core;
+using System.Buffers.Text;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -10,6 +11,7 @@ using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using SQLitePCL;
 
 namespace Maki.Metadata.Embedding;
 
@@ -626,8 +628,13 @@ public sealed class VectorIndexCache(
         // dump just to count candidates can walk its multi-GB rows through a title index, costing
         // more than the entire build. The vector count is an upper bound on eligible candidates.
         int total;
-        using (var count = conn.CreateCommand())
+        if (meta.StoredCount is { } storedCount)
         {
+            total = storedCount;
+        }
+        else
+        {
+            using var count = conn.CreateCommand();
             count.CommandText = "SELECT COUNT(*) FROM series_vectors";
             count.CommandTimeout = 600;
             total = Convert.ToInt32(count.ExecuteScalar(), CultureInfo.InvariantCulture);
@@ -804,10 +811,13 @@ public sealed class VectorIndexCache(
             var startDays = new PagedBuffer<int>();
 
             var typeIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var typeLookup = typeIds.GetAlternateLookup<ReadOnlySpan<char>>();
             var statusIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var statusLookup = statusIds.GetAlternateLookup<ReadOnlySpan<char>>();
             var genreIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var genreLookup = genreIds.GetAlternateLookup<ReadOnlySpan<char>>();
             var contentRatingIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+            var contentRatingLookup = contentRatingIds.GetAlternateLookup<ReadOnlySpan<char>>();
             var authorIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var authorLookup = authorIds.GetAlternateLookup<ReadOnlySpan<char>>();
 
@@ -816,69 +826,88 @@ public sealed class VectorIndexCache(
                 ? "d.published_start_date"
                 : "NULL";
 
-            var utf8Scratch = new byte[512];
             var charScratch = new char[256];
             var plainSlicesScratch = new List<(int Start, int Length)>(8);
             var escapedNamesScratch = new List<string>(8);
             var rows = 0;
             var mismatched = 0;
 
-            using (var scan = conn.CreateCommand())
+            var sql = $"""
+                SELECT v.id, v.scale, v.vec, d.year, d.rating, d.total_chapters, d.type, d.status,
+                       d.genres, t.tags, d.authors, d.popularity_global_current, d.content_rating,
+                       d.artists, {startDateColumn}
+                FROM series_vectors v
+                CROSS JOIN dump.{dumpTable} d ON d.id = v.id
+                LEFT JOIN series_tags t ON t.id = v.id
+                WHERE {CandidateWhere}
+                """;
+            // CROSS JOIN keeps vectors outermost: visit only embedded dump rows by primary key,
+            // rather than letting SQLite scan the whole catalogue through an unrelated index.
+            var rc = raw.sqlite3_prepare_v2(conn.Handle, sql, out var stmt);
+            if (rc != raw.SQLITE_OK)
             {
-                scan.CommandText = $"""
-                    SELECT v.id, v.scale, v.vec, d.year, d.rating, d.total_chapters, d.type, d.status,
-                           d.genres, t.tags, d.authors, d.popularity_global_current, d.content_rating,
-                           d.artists, {startDateColumn}
-                    FROM series_vectors v
-                    CROSS JOIN dump.{dumpTable} d ON d.id = v.id
-                    LEFT JOIN series_tags t ON t.id = v.id
-                    WHERE {CandidateWhere}
-                    """;
-                // CROSS JOIN keeps vectors outermost: visit only embedded dump rows by primary key,
-                // rather than letting SQLite scan the whole catalogue through an unrelated index.
-                scan.CommandTimeout = 600;
-                using var reader = scan.ExecuteReader();
+                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+            }
+
+            using (stmt)
+            {
                 var idSpan = useNative ? nativeIds!.AsSpan<long>(total) : managedIds.AsSpan();
                 var dataSpan = useNative ? nativeData!.AsSpan<byte>((long)total * stride) : managedData.AsSpan();
-                while (reader.Read())
+                var tick = 0;
+                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (rows >= total || reader.IsDBNull(1) || reader.GetValue(2) is not byte[] blob)
+                    if ((++tick & 1023) == 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                    }
+
+                    if (rows >= total || raw.sqlite3_column_type(stmt, 1) == raw.SQLITE_NULL
+                        || raw.sqlite3_column_type(stmt, 2) != raw.SQLITE_BLOB)
                     {
                         continue;
                     }
 
+                    var blob = raw.sqlite3_column_blob(stmt, 2);
                     if (blob.Length != dimensions)
                     {
                         mismatched++; // a row from an older model version; the next pass re-embeds it
                         continue;
                     }
 
-                    idSpan[rows] = reader.GetInt64(0);
+                    idSpan[rows] = raw.sqlite3_column_int64(stmt, 0);
                     var step = EmbeddingMath.PackQuantized(
                         MemoryMarshal.Cast<byte, sbyte>(blob), dataSpan.Slice(rows * stride, stride));
-                    scales.Add((float)reader.GetDouble(1) * step);
-                    years.Add(reader.IsDBNull(3) ? VectorIndex.Unknown : reader.GetInt32(3));
-                    ratings.Add((float)reader.GetDouble(4));
-                    chapters.Add(ParseCount(GetString(reader, 5)) ?? VectorIndex.Unknown);
-                    typeIdx.Add(Intern(typeIds, GetString(reader, 6)));
-                    statusIdx.Add(Intern(statusIds, GetString(reader, 7)));
-                    ParseNames(GetString(reader, 8), genreIds, genreLookup, genreValues, ref utf8Scratch, ref charScratch, plainSlicesScratch, escapedNamesScratch);
+                    scales.Add((float)raw.sqlite3_column_double(stmt, 1) * step);
+                    years.Add(raw.sqlite3_column_type(stmt, 3) == raw.SQLITE_NULL ? VectorIndex.Unknown : raw.sqlite3_column_int(stmt, 3));
+                    ratings.Add((float)raw.sqlite3_column_double(stmt, 4));
+                    chapters.Add(ParseCountUtf8(ColumnUtf8(stmt, 5)) ?? VectorIndex.Unknown);
+                    typeIdx.Add(InternUtf8(typeIds, typeLookup, ColumnUtf8(stmt, 6), ref charScratch));
+                    statusIdx.Add(InternUtf8(statusIds, statusLookup, ColumnUtf8(stmt, 7), ref charScratch));
+                    ParseNamesUtf8(ColumnUtf8(stmt, 8), genreIds, genreLookup, genreValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
                     genreOffsets.Add(genreValues.Count);
-                    if (reader.GetValue(9) is byte[] tags && tags.Length > 0)
+                    if (raw.sqlite3_column_type(stmt, 9) == raw.SQLITE_BLOB)
                     {
-                        tagBytes.AddRange(tags);
+                        var tags = raw.sqlite3_column_blob(stmt, 9);
+                        if (!tags.IsEmpty)
+                        {
+                            tagBytes.AddRange(tags);
+                        }
                     }
 
                     tagOffsets.Add(tagBytes.Count);
-                    ParseNames(GetString(reader, 10), authorIds, authorLookup, authorValues, ref utf8Scratch, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
+                    ParseNamesUtf8(ColumnUtf8(stmt, 10), authorIds, authorLookup, authorValues, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
                     authorOffsets.Add(authorValues.Count);
-                    ParseNames(GetString(reader, 13), authorIds, authorLookup, artistValues, ref utf8Scratch, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
+                    ParseNamesUtf8(ColumnUtf8(stmt, 13), authorIds, authorLookup, artistValues, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
                     artistOffsets.Add(artistValues.Count);
-                    popularity.Add(reader.IsDBNull(11) ? VectorIndex.Unknown : reader.GetInt32(11));
-                    contentRatingIdx.Add(Intern(contentRatingIds, GetString(reader, 12)));
-                    startDays.Add(ParseStartDay(GetString(reader, 14)) ?? VectorIndex.Unknown);
+                    popularity.Add(raw.sqlite3_column_type(stmt, 11) == raw.SQLITE_NULL ? VectorIndex.Unknown : raw.sqlite3_column_int(stmt, 11));
+                    contentRatingIdx.Add(InternUtf8(contentRatingIds, contentRatingLookup, ColumnUtf8(stmt, 12), ref charScratch));
+                    startDays.Add(ParseStartDayUtf8(ColumnUtf8(stmt, 14)) ?? VectorIndex.Unknown);
                     rows++;
+                }
+
+                if (rc != raw.SQLITE_DONE)
+                {
+                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
             }
 
@@ -1304,32 +1333,59 @@ public sealed class VectorIndexCache(
             }
         }
 
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}";
-        using var reader = cmd.ExecuteReader();
-        var covered = 0;
-        while (reader.Read())
+        var rc = raw.sqlite3_prepare_v2(conn.Handle, $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}", out var stmt);
+        if (rc != raw.SQLITE_OK)
         {
-            var id = reader.GetInt64(0);
-            int row;
-            if (rowById is null)
+            SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+        }
+
+        using (stmt)
+        {
+            var covered = 0;
+            var idCursor = 0;
+            var lastId = long.MinValue;
+            while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
             {
-                row = ids.BinarySearch(id);
-                if (row < 0)
+                var id = raw.sqlite3_column_int64(stmt, 0);
+                int row;
+                if (rowById is null)
+                {
+                    if (id > lastId)
+                    {
+                        while (idCursor < ids.Length && ids[idCursor] < id)
+                        {
+                            idCursor++;
+                        }
+
+                        row = idCursor < ids.Length && ids[idCursor] == id ? idCursor++ : -1;
+                    }
+                    else
+                    {
+                        row = ids.BinarySearch(id);
+                    }
+
+                    lastId = id;
+                    if (row < 0)
+                    {
+                        continue;
+                    }
+                }
+                else if (!rowById.TryGetValue(id, out row))
                 {
                     continue;
                 }
+
+                franchise[row] = raw.sqlite3_column_int(stmt, 1);
+                covered++;
             }
-            else if (!rowById.TryGetValue(id, out row))
+
+            if (rc != raw.SQLITE_DONE)
             {
-                continue;
+                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
             }
 
-            franchise[row] = reader.GetInt32(1);
-            covered++;
+            return covered;
         }
-
-        return covered;
     }
 
     /// <summary>
@@ -1453,25 +1509,9 @@ public sealed class VectorIndexCache(
                 }
             }
 
-            long artifactRows;
-            using (var count = conn.CreateCommand())
+            if ((long)ids.Length * dimensions > int.MaxValue)
             {
-                count.CommandText = "SELECT COUNT(*) FROM item_vectors";
-                artifactRows = Math.Min(ids.Length, Convert.ToInt64(count.ExecuteScalar(), CultureInfo.InvariantCulture));
-            }
-
-            if (artifactRows * dimensions > int.MaxValue)
-            {
-                throw new InvalidOperationException($"{label} layer too large");
-            }
-
-            if (artifactRows == 0)
-            {
-                logger.LogInformation(
-                    "Loaded {Label} vectors: 0 of {Rows} index rows ({Percent:P1}), {Dim} dims",
-                    label, ids.Length, 0.0, dimensions);
-                writer.Write(false);
-                return;
+                // Still check exact covered rows dynamically below; only reject if covered exceeds int.MaxValue.
             }
 
             using var slotsBuffer = NativeBuffer.Alloc((long)ids.Length * sizeof(int));
@@ -1489,18 +1529,39 @@ public sealed class VectorIndexCache(
             var dataHeaderPos = stream.Position;
             SnapshotFile.WriteArrayHeader(writer, 0);
 
-            using (var cmd = conn.CreateCommand())
+            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT id, scale, vec FROM item_vectors", out var stmt);
+            if (rc != raw.SQLITE_OK)
             {
-                cmd.CommandText = "SELECT id, scale, vec FROM item_vectors";
-                cmd.CommandTimeout = 300;
-                using var reader = cmd.ExecuteReader();
-                while (reader.Read())
+                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+            }
+
+            using (stmt)
+            {
+                var writeBuf = new byte[Math.Max(65_536, dimensions)];
+                var writePos = 0;
+                var idCursor = 0;
+                var lastId = long.MinValue;
+                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
-                    var id = reader.GetInt64(0);
+                    var id = raw.sqlite3_column_int64(stmt, 0);
                     int row;
                     if (rowById is null)
                     {
-                        row = ids.BinarySearch(id);
+                        if (id > lastId)
+                        {
+                            while (idCursor < ids.Length && ids[idCursor] < id)
+                            {
+                                idCursor++;
+                            }
+
+                            row = idCursor < ids.Length && ids[idCursor] == id ? idCursor++ : -1;
+                        }
+                        else
+                        {
+                            row = ids.BinarySearch(id);
+                        }
+
+                        lastId = id;
                         if (row < 0)
                         {
                             continue;
@@ -1511,20 +1572,48 @@ public sealed class VectorIndexCache(
                         continue;
                     }
 
-                    if (reader.GetValue(2) is not byte[] blob || blob.Length != dimensions)
+                    if (raw.sqlite3_column_type(stmt, 2) != raw.SQLITE_BLOB)
                     {
                         continue;
                     }
 
-                    var scale = (float)reader.GetDouble(1);
-                    if (scale == 0 || slots[row] >= 0 || covered >= artifactRows)
+                    var blob = raw.sqlite3_column_blob(stmt, 2);
+                    if (blob.Length != dimensions)
                     {
                         continue;
                     }
 
-                    stream.Write(blob, 0, dimensions);
+                    var scale = (float)raw.sqlite3_column_double(stmt, 1);
+                    if (scale == 0 || slots[row] >= 0)
+                    {
+                        continue;
+                    }
+
+                    if ((long)(covered + 1) * dimensions > int.MaxValue)
+                    {
+                        throw new InvalidOperationException($"{label} layer too large");
+                    }
+
+                    if (writePos + dimensions > writeBuf.Length)
+                    {
+                        stream.Write(writeBuf, 0, writePos);
+                        writePos = 0;
+                    }
+
+                    blob.CopyTo(writeBuf.AsSpan(writePos, dimensions));
+                    writePos += dimensions;
                     scales.Add(scale);
                     slots[row] = covered++;
+                }
+
+                if (rc != raw.SQLITE_DONE)
+                {
+                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+                }
+
+                if (writePos > 0)
+                {
+                    stream.Write(writeBuf, 0, writePos);
                 }
             }
 
@@ -1746,39 +1835,73 @@ public sealed class VectorIndexCache(
             TagSubtrees.Build(entries));
     }
 
-    /// <summary>Maps a low-cardinality column value to a byte id, growing the vocabulary as it goes.</summary>
-    private static byte Intern(Dictionary<string, byte> vocab, string? value)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ReadOnlySpan<byte> ColumnUtf8(sqlite3_stmt stmt, int col)
     {
-        var key = value ?? string.Empty;
-        if (vocab.TryGetValue(key, out var id))
+        var type = raw.sqlite3_column_type(stmt, col);
+        if (type == raw.SQLITE_NULL)
+        {
+            return default;
+        }
+
+        if (type != raw.SQLITE_TEXT)
+        {
+            _ = raw.sqlite3_column_text(stmt, col);
+        }
+
+        return raw.sqlite3_column_blob(stmt, col);
+    }
+
+    private static byte InternUtf8(
+        Dictionary<string, byte> vocab,
+        Dictionary<string, byte>.AlternateLookup<ReadOnlySpan<char>> lookup,
+        ReadOnlySpan<byte> utf8,
+        ref char[] charScratch)
+    {
+        ReadOnlySpan<char> keySpan;
+        if (utf8.IsEmpty)
+        {
+            keySpan = [];
+        }
+        else
+        {
+            var maxChars = Encoding.UTF8.GetMaxCharCount(utf8.Length);
+            if (maxChars > charScratch.Length)
+            {
+                charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
+            }
+
+            var len = Encoding.UTF8.GetChars(utf8, charScratch);
+            keySpan = charScratch.AsSpan(0, len);
+        }
+
+        if (lookup.TryGetValue(keySpan, out var id))
         {
             return id;
         }
 
-        // 255 distinct types/statuses would mean the dump changed shape entirely; bucket the
-        // overflow rather than throwing, so search still works on a weird dump.
         if (vocab.Count >= byte.MaxValue)
         {
             return byte.MaxValue;
         }
 
         id = (byte)vocab.Count;
-        vocab[key] = id;
+        vocab[keySpan.IsEmpty ? string.Empty : new string(keySpan)] = id;
         return id;
     }
 
-    private static bool IsJsonWhiteSpace(char c) => c is ' ' or '\t' or '\r' or '\n';
+    private static bool IsJsonWhiteSpaceByte(byte b) => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
 
-    private static ReadOnlySpan<char> TrimJsonWhiteSpace(ReadOnlySpan<char> span)
+    private static ReadOnlySpan<byte> TrimJsonWhiteSpaceUtf8(ReadOnlySpan<byte> span)
     {
         var start = 0;
-        while (start < span.Length && IsJsonWhiteSpace(span[start]))
+        while (start < span.Length && IsJsonWhiteSpaceByte(span[start]))
         {
             start++;
         }
 
         var end = span.Length;
-        while (end > start && IsJsonWhiteSpace(span[end - 1]))
+        while (end > start && IsJsonWhiteSpaceByte(span[end - 1]))
         {
             end--;
         }
@@ -1786,43 +1909,64 @@ public sealed class VectorIndexCache(
         return span[start..end];
     }
 
-    private static void ParseNames(
-        string? json,
+    private static void ParseNamesUtf8(
+        ReadOnlySpan<byte> utf8,
         Dictionary<string, int> vocab,
         Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> lookup,
         PagedBuffer<int> result,
-        ref byte[] utf8Scratch,
         ref char[] charScratch,
         List<(int Start, int Length)> plainSlices,
         List<string> escapedNames,
         bool ignoreSentinels = false)
     {
-        if (string.IsNullOrWhiteSpace(json))
+        if (utf8.Length <= 2)
         {
             return;
         }
 
-        var span = TrimJsonWhiteSpace(json.AsSpan());
-        if (span.Length < 2 || span[0] != '[' || span[^1] != ']')
+        var span = TrimJsonWhiteSpaceUtf8(utf8);
+        if (span.Length < 2 || span[0] != (byte)'[' || span[^1] != (byte)']')
         {
             return;
         }
 
-        if (span.IndexOf('\\') < 0)
+        if (span.IndexOf((byte)'\\') < 0)
         {
             plainSlices.Clear();
-            if (!TryParsePlainStringArray(span, plainSlices, ignoreSentinels))
+            if (!TryParsePlainStringArrayUtf8(span, plainSlices, ignoreSentinels))
             {
                 return;
             }
 
             foreach (var (start, length) in plainSlices)
             {
-                var nameSpan = span.Slice(start, length);
+                var slice = span.Slice(start, length);
+                ReadOnlySpan<char> nameSpan;
+                if (slice.IsEmpty)
+                {
+                    nameSpan = [];
+                }
+                else
+                {
+                    var maxChars = Encoding.UTF8.GetMaxCharCount(slice.Length);
+                    if (maxChars > charScratch.Length)
+                    {
+                        charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
+                    }
+
+                    var charLen = Encoding.UTF8.GetChars(slice, charScratch);
+                    nameSpan = charScratch.AsSpan(0, charLen);
+                }
+
+                if (ignoreSentinels && !CreditNames.IsPerson(nameSpan))
+                {
+                    continue;
+                }
+
                 if (!lookup.TryGetValue(nameSpan, out var id))
                 {
                     id = vocab.Count;
-                    vocab[new string(nameSpan)] = id;
+                    vocab[nameSpan.IsEmpty ? string.Empty : new string(nameSpan)] = id;
                 }
 
                 result.Add(id);
@@ -1832,7 +1976,7 @@ public sealed class VectorIndexCache(
         }
 
         escapedNames.Clear();
-        if (!TryParseEscapedStringArray(span, ref utf8Scratch, ref charScratch, escapedNames, ignoreSentinels))
+        if (!TryParseEscapedStringArrayUtf8(span, ref charScratch, escapedNames, ignoreSentinels))
         {
             return;
         }
@@ -1849,14 +1993,14 @@ public sealed class VectorIndexCache(
         }
     }
 
-    private static bool TryParsePlainStringArray(
-        ReadOnlySpan<char> span,
+    private static bool TryParsePlainStringArrayUtf8(
+        ReadOnlySpan<byte> span,
         List<(int Start, int Length)> slices,
         bool ignoreSentinels)
     {
         var i = 1;
         var end = span.Length - 1;
-        while (i < end && IsJsonWhiteSpace(span[i]))
+        while (i < end && IsJsonWhiteSpaceByte(span[i]))
         {
             i++;
         }
@@ -1873,32 +2017,28 @@ public sealed class VectorIndexCache(
                 return false;
             }
 
-            if (span[i] == '"')
+            if (span[i] == (byte)'"')
             {
                 var start = ++i;
-                var relEnd = span[start..end].IndexOf('"');
+                var relEnd = span[start..end].IndexOf((byte)'"');
                 if (relEnd < 0)
                 {
                     return false;
                 }
 
-                var nameSpan = span.Slice(start, relEnd);
-                // Control characters inside unescaped JSON strings are invalid JSON.
-                for (var c = 0; c < nameSpan.Length; c++)
+                var slice = span.Slice(start, relEnd);
+                for (var c = 0; c < slice.Length; c++)
                 {
-                    if (nameSpan[c] < 0x20)
+                    if (slice[c] < 0x20)
                     {
                         return false;
                     }
                 }
 
                 i = start + relEnd + 1;
-                if (!ignoreSentinels || CreditNames.IsPerson(nameSpan))
-                {
-                    slices.Add((start, relEnd));
-                }
+                slices.Add((start, relEnd));
             }
-            else if (i + 4 <= end && span.Slice(i, 4).SequenceEqual("null"))
+            else if (i + 4 <= end && span.Slice(i, 4).SequenceEqual("null"u8))
             {
                 if (!ignoreSentinels)
                 {
@@ -1912,7 +2052,7 @@ public sealed class VectorIndexCache(
                 return false;
             }
 
-            while (i < end && IsJsonWhiteSpace(span[i]))
+            while (i < end && IsJsonWhiteSpaceByte(span[i]))
             {
                 i++;
             }
@@ -1922,36 +2062,28 @@ public sealed class VectorIndexCache(
                 return true;
             }
 
-            if (span[i] != ',')
+            if (span[i] != (byte)',')
             {
                 return false;
             }
 
             i++;
-            while (i < end && IsJsonWhiteSpace(span[i]))
+            while (i < end && IsJsonWhiteSpaceByte(span[i]))
             {
                 i++;
             }
         }
     }
 
-    private static bool TryParseEscapedStringArray(
-        ReadOnlySpan<char> span,
-        ref byte[] utf8Scratch,
+    private static bool TryParseEscapedStringArrayUtf8(
+        ReadOnlySpan<byte> utf8,
         ref char[] charScratch,
         List<string> names,
         bool ignoreSentinels)
     {
-        var maxBytes = Encoding.UTF8.GetMaxByteCount(span.Length);
-        if (maxBytes > utf8Scratch.Length)
-        {
-            utf8Scratch = new byte[Math.Max(maxBytes, utf8Scratch.Length * 2)];
-        }
-
-        var byteLen = Encoding.UTF8.GetBytes(span, utf8Scratch);
         try
         {
-            var reader = new Utf8JsonReader(utf8Scratch.AsSpan(0, byteLen));
+            var reader = new Utf8JsonReader(utf8);
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
             {
                 return false;
@@ -2001,6 +2133,98 @@ public sealed class VectorIndexCache(
         {
             return false;
         }
+    }
+
+    private static int? ParseStartDayUtf8(ReadOnlySpan<byte> value)
+    {
+        var span = TrimJsonWhiteSpaceUtf8(value);
+        if (span.Length < 4)
+        {
+            return null;
+        }
+
+        if (span.Length > 10)
+        {
+            span = span[..10];
+        }
+
+        if (!TryParseDigits(span, 0, 4, out var year) || year < 1 || year > 9999)
+        {
+            return null;
+        }
+
+        var month = 1;
+        var day = 1;
+        if (span.Length == 4)
+        {
+            return new DateOnly(year, month, day).DayNumber;
+        }
+
+        if (span.Length == 7 && span[4] == (byte)'-')
+        {
+            if (!TryParseDigits(span, 5, 2, out month) || month < 1 || month > 12)
+            {
+                return null;
+            }
+
+            return new DateOnly(year, month, day).DayNumber;
+        }
+
+        if (span.Length == 10 && span[4] == (byte)'-' && span[7] == (byte)'-')
+        {
+            if (!TryParseDigits(span, 5, 2, out month) || month < 1 || month > 12)
+            {
+                return null;
+            }
+
+            if (!TryParseDigits(span, 8, 2, out day) || day < 1 || day > DateTime.DaysInMonth(year, month))
+            {
+                return null;
+            }
+
+            return new DateOnly(year, month, day).DayNumber;
+        }
+
+        return null;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryParseDigits(ReadOnlySpan<byte> span, int offset, int count, out int value)
+    {
+        value = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var d = span[offset + i] - (byte)'0';
+            if ((uint)d > 9)
+            {
+                return false;
+            }
+
+            value = (value * 10) + d;
+        }
+
+        return true;
+    }
+
+    private static int? ParseCountUtf8(ReadOnlySpan<byte> value)
+    {
+        var span = TrimJsonWhiteSpaceUtf8(value);
+        if (span.IsEmpty)
+        {
+            return null;
+        }
+
+        if (Utf8Parser.TryParse(span, out int whole, out var consumed) && consumed == span.Length)
+        {
+            return whole;
+        }
+
+        if (Utf8Parser.TryParse(span, out double frac, out consumed) && consumed == span.Length)
+        {
+            return (int)frac;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -2151,23 +2375,6 @@ public sealed class VectorIndexCache(
         string[] formats = ["yyyy-MM-dd", "yyyy-MM", "yyyy"];
         return DateOnly.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date.DayNumber
-            : null;
-    }
-
-    private static int? ParseCount(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var whole))
-        {
-            return whole;
-        }
-
-        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var frac)
-            ? (int)frac
             : null;
     }
 }

@@ -193,6 +193,42 @@ public class EaseTests : IDisposable
     }
 
     [Fact]
+    public async Task EaseCache_falls_back_on_unsorted_sqlite_table_and_handles_empty_table()
+    {
+        var unsortedPath = Path.Combine(_dir, "ease-unsorted.db");
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={unsortedPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL);
+                INSERT INTO weight VALUES (2, 10, 0.5), (1, 10, 0.25), (1, 11, -0.1);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var unsortedCache = new EaseCache(new EaseOptions(unsortedPath), NullLogger<EaseCache>.Instance);
+        var loaded = await unsortedCache.GetAsync();
+        await unsortedCache.SnapshotSavedForTest;
+        Assert.NotNull(loaded);
+        Assert.Equal(2, loaded.Count);
+        Assert.Equal(3, loaded.WeightCount);
+
+        var emptyPath = Path.Combine(_dir, "ease-empty.db");
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={emptyPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "CREATE TABLE weight (seed_id INTEGER NOT NULL, item_id INTEGER NOT NULL, weight REAL NOT NULL);";
+            cmd.ExecuteNonQuery();
+        }
+
+        var emptyCache = new EaseCache(new EaseOptions(emptyPath), NullLogger<EaseCache>.Instance);
+        Assert.Null(await emptyCache.GetAsync());
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+
+    [Fact]
     public void TheShippedWeight_IsOne()
     {
         Assert.Equal(1, EaseTuning.Default.Weight);

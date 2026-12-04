@@ -1,4 +1,6 @@
 using Maki.Metadata.Catalogue;
+using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace Maki.Metadata.Ease;
 
@@ -357,6 +359,205 @@ public sealed class EaseTable
 
             return new EaseTable([.. _seeds], [.. _offsets], items, false, default, _wide, _weights, generatedAt);
         }
+    }
+
+    internal enum StreamSnapshotResult
+    {
+        Written,
+        Empty,
+        Unsorted,
+    }
+
+    /// <summary>
+    /// Single-pass direct SQLite reader for <see cref="EaseCache"/>: reads <c>weight</c> via
+    /// <see cref="raw.sqlite3_step"/> into native buffers using <see cref="NativeLongIntMap"/>
+    /// (zero managed LOH, zero <c>SqliteDataReader</c> / iterator overhead) and writes exact
+    /// <see cref="WriteTo"/> layout straight into <paramref name="writer"/>.
+    /// </summary>
+    internal static StreamSnapshotResult TryWriteStreamedSnapshotFromSqlite(
+        BinaryWriter writer,
+        SqliteConnection conn,
+        DateTime? generatedAt,
+        int expectedRows,
+        int expectedItems)
+    {
+        var initialCapacity = Math.Max(16, expectedRows > 0 ? expectedRows : 16_384);
+        var itemCapacity = Math.Max(1024, expectedItems);
+        using var slots = new NativeLongIntMap(itemCapacity);
+        using var items = new NativeList<long>(itemCapacity);
+        using var seeds = new NativeList<long>(itemCapacity);
+        using var offsets = new NativeList<int>(itemCapacity + 1);
+        offsets.Add(0);
+        NativeList<ushort>? narrow = null;
+        NativeList<int>? wide = null;
+        using var weights = new NativeList<float>(initialCapacity);
+        try
+        {
+            narrow = new NativeList<ushort>(initialCapacity);
+            long lastSeed = 0;
+            long lastTarget = 0;
+            var count = 0;
+
+            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT seed_id, item_id, weight FROM weight", out var stmt);
+            if (rc != raw.SQLITE_OK)
+            {
+                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+            }
+
+            using (stmt)
+            {
+                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                {
+                    var seed = raw.sqlite3_column_int64(stmt, 0);
+                    var target = raw.sqlite3_column_int64(stmt, 1);
+                    if (seed == target || raw.sqlite3_column_type(stmt, 2) == raw.SQLITE_NULL)
+                    {
+                        continue;
+                    }
+
+                    var weight = (float)raw.sqlite3_column_double(stmt, 2);
+                    if (!float.IsFinite(weight) || weight == 0)
+                    {
+                        continue;
+                    }
+
+                    if (count > 0)
+                    {
+                        if (seed == lastSeed && target == lastTarget)
+                        {
+                            continue;
+                        }
+
+                        if (seed < lastSeed || (seed == lastSeed && target < lastTarget))
+                        {
+                            return StreamSnapshotResult.Unsorted;
+                        }
+                    }
+
+                    if (seeds.Count == 0 || lastSeed != seed)
+                    {
+                        if (seeds.Count > 0)
+                        {
+                            offsets.Add(count);
+                        }
+
+                        seeds.Add(seed);
+                    }
+
+                    lastSeed = seed;
+                    lastTarget = target;
+
+                    var slot = slots.GetOrAddDense(target, out var added);
+                    if (added)
+                    {
+                        items.Add(target);
+                    }
+
+                    if (narrow is not null && slot >= NarrowLimit)
+                    {
+                        wide = new NativeList<int>(Math.Max(initialCapacity, count + 1));
+                        var narrowSpan = narrow.AsSpan();
+                        for (var i = 0; i < narrowSpan.Length; i++)
+                        {
+                            wide.Add(narrowSpan[i]);
+                        }
+
+                        narrow.Dispose();
+                        narrow = null;
+                    }
+
+                    if (narrow is not null)
+                    {
+                        narrow.Add((ushort)slot);
+                    }
+                    else
+                    {
+                        wide!.Add(slot);
+                    }
+
+                    weights.Add(weight);
+                    count++;
+                }
+
+                if (rc != raw.SQLITE_DONE)
+                {
+                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
+                }
+            }
+
+            if (seeds.Count == 0)
+            {
+                return StreamSnapshotResult.Empty;
+            }
+
+            offsets.Add(count);
+            slots.Dispose();
+            WriteStreamedBuffers(writer, seeds, offsets, items, narrow, wide, weights, generatedAt);
+            return StreamSnapshotResult.Written;
+        }
+        finally
+        {
+            narrow?.Dispose();
+            wide?.Dispose();
+        }
+    }
+
+    private static void WriteStreamedBuffers(
+        BinaryWriter writer,
+        NativeList<long> seeds,
+        NativeList<int> offsets,
+        NativeList<long> items,
+        NativeList<ushort>? narrow,
+        NativeList<int>? wide,
+        NativeList<float> weights,
+        DateTime? generatedAt)
+    {
+        var itemCount = items.Count;
+        using var bySlotBuf = NativeBuffer.Alloc((long)itemCount * sizeof(int));
+        using var rankBuf = NativeBuffer.Alloc((long)itemCount * sizeof(int));
+        var itemsSpan = items.AsSpan();
+        var bySlot = bySlotBuf.AsSpan<int>(itemCount);
+        for (var i = 0; i < itemCount; i++)
+        {
+            bySlot[i] = i;
+        }
+
+        itemsSpan.Sort(bySlot);
+        var rank = rankBuf.AsSpan<int>(itemCount);
+        for (var i = 0; i < itemCount; i++)
+        {
+            rank[bySlot[i]] = i;
+        }
+
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)seeds.AsSpan());
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)offsets.AsSpan());
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<long>)itemsSpan);
+        var isNarrow = narrow is not null;
+        writer.Write(isNarrow);
+        if (isNarrow)
+        {
+            var narrowSpan = narrow!.AsSpan();
+            for (var i = 0; i < narrowSpan.Length; i++)
+            {
+                narrowSpan[i] = (ushort)rank[narrowSpan[i]];
+            }
+
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<ushort>)narrowSpan);
+        }
+        else
+        {
+            var wideSpan = wide!.AsSpan();
+            for (var i = 0; i < wideSpan.Length; i++)
+            {
+                wideSpan[i] = rank[wideSpan[i]];
+            }
+
+            SnapshotFile.WriteArray(writer, (ReadOnlySpan<int>)wideSpan);
+        }
+
+        SnapshotFile.WriteArray(writer, (ReadOnlySpan<float>)weights.AsSpan());
+        writer.Write(generatedAt?.ToBinary() ?? 0L);
+        writer.Write(generatedAt.HasValue);
     }
 
     /// <summary>
