@@ -77,6 +77,40 @@ public class SeriesMetadataController(
 
     public record ResetMetadataRequest(IReadOnlyList<string>? Fields);
 
+    private static async Task RematchAfterAsync(
+        Task running, int seriesId, IServiceScopeFactory scopeFactory, SourceMatchQueue sourceMatchQueue)
+    {
+        try
+        {
+            await running;
+        }
+        catch
+        {
+            // The run's own failure is logged by the worker; the re-match below still goes ahead.
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        try
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var flagged = await db.Series.IgnoreQueryFilters()
+                .Where(s => s.Id == seriesId && s.ArchivedAt == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.SourceMatchPending, true));
+            if (flagged > 0)
+            {
+                sourceMatchQueue.Enqueue(seriesId);
+            }
+        }
+        catch (Exception ex)
+        {
+            scope.ServiceProvider.GetRequiredService<ILogger<SeriesMetadataController>>()
+                .LogWarning(ex, "Could not queue a source re-match for linked series {Id}", seriesId);
+        }
+    }
+
+    /// <param name="ProviderId">The MangaBaka id, as a metadata search or the import's resolve returns it.</param>
+    public record LinkMetadataRequest(string? ProviderId);
+
     /// <param name="Refreshed">Whether the provider answered after a reset. False leaves the unlocked value as it was until the next refresh.</param>
     /// <param name="CoverRestored">False when a reset asked for the poster and the provider's did not come down (none on offer, or the download failed), so the series keeps its current poster.</param>
     public record MetadataStateDto(IReadOnlyList<string> LockedFields, bool Refreshed = false, bool CoverRestored = true);
@@ -254,6 +288,104 @@ public class SeriesMetadataController(
 
         return Ok(new MetadataStateDto(
             SeriesDto.LockedFieldNames(series.LockedFields), refreshed, !resetCover || result.CoverReplaced));
+    }
+
+    /// <summary>
+    /// Gives a series with no metadata match (one imported without one) its MangaBaka entry. The
+    /// provider's values fill every field the series has not locked, the poster included, its stats
+    /// history moves to the new identity, and the sources are matched again under the new titles.
+    /// </summary>
+    [Authorize(Policy = Policies.EditMetadata)]
+    [HttpPost("link")]
+    public async Task<IActionResult> Link(
+        int id, [FromBody] LinkMetadataRequest request, [FromServices] IEnumerable<IMetadataProvider> providers,
+        [FromServices] SourceMatchQueue sourceMatchQueue, CancellationToken ct,
+        [FromServices] IServiceScopeFactory? scopeFactory = null)
+    {
+        var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (series is null)
+        {
+            return NotFound();
+        }
+
+        if (series.MangaBakaId is not null)
+        {
+            return this.Conflict(localizer, "error.metadata.alreadyLinked");
+        }
+
+        var metadata = string.IsNullOrWhiteSpace(request.ProviderId)
+            ? null
+            : await providers.First().GetAsync(request.ProviderId.Trim(), ct);
+        if (metadata?.MangaBakaId is not { } mangaBakaId)
+        {
+            return this.Fail(localizer, "error.series.metadataNotFound");
+        }
+
+        if (!ContentRating.Permits(metadata.ContentRating, currentUser.MaxContentRating))
+        {
+            return this.Fail(localizer, "error.preview.contentRating");
+        }
+
+        using (await SeriesLocks.ProviderIdAsync(mangaBakaId, ct))
+        using (await SeriesLocks.SeriesAsync(id, ct))
+        {
+            // Two links with different ids hold different provider locks, so the series lock is what
+            // keeps the second from overwriting the first.
+            await db.Entry(series).ReloadAsync(ct);
+            if (db.Entry(series).State == EntityState.Detached)
+            {
+                return NotFound();
+            }
+
+            if (series.MangaBakaId is not null)
+            {
+                return this.Conflict(localizer, "error.metadata.alreadyLinked");
+            }
+
+            if (await db.Series.IgnoreQueryFilters().AnyAsync(s => s.MangaBakaId == mangaBakaId && s.Id != id, ct))
+            {
+                return this.Conflict(localizer, "error.metadata.linkTaken");
+            }
+
+            var oldKey = SeriesIdentity.For(series);
+            await metadataRefresh.ApplyAsync(series, metadata, includeCover: true, SeriesMetadataField.None, ct,
+                reloadSeries: async () =>
+                {
+                    if (await SeriesMetadataLocks.ReloadAsync(db, series, ct))
+                    {
+                        oldKey = SeriesIdentity.For(series);
+                    }
+                });
+            if (db.Entry(series).State == EntityState.Detached)
+            {
+                return NotFound();
+            }
+
+            series.MangaBakaId = mangaBakaId;
+            var rematch = series.ArchivedAt is null && !series.SourceMatchPending;
+            series.SourceMatchPending |= rematch;
+            await SaveAsync(series, oldKey, SeriesMetadataField.None, SeriesMetadataField.None, ct);
+            // History an earlier, deleted copy of this work left under its MangaBaka key, as an add would adopt it.
+            await identity.AdoptOrphansAsync(series, ct);
+            await changeLog.PublishAsync(ct);
+            if (rematch)
+            {
+                sourceMatchQueue.Enqueue(series.Id);
+            }
+            else if (series.ArchivedAt is null && scopeFactory is not null &&
+                     sourceMatchQueue.MatchInProgress(series.Id) is { IsCompleted: false } running)
+            {
+                // A run already going searches under the old title and clears the flag when it ends.
+                _ = RematchAfterAsync(running, series.Id, scopeFactory, sourceMatchQueue);
+            }
+        }
+
+        if (series.RootFolder is { } rootFolder)
+        {
+            kavitaScans.QueuePush(Path.Combine(rootFolder.Path, series.FolderName), series.Id);
+        }
+
+        return Ok(new MetadataStateDto(SeriesDto.LockedFieldNames(series.LockedFields), Refreshed: true));
     }
 
     /// <summary>

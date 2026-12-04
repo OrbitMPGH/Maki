@@ -7,8 +7,9 @@ namespace Maki.Api.Services;
 /// from what it saw: rescan, import linking (in the request and in the source match worker's link
 /// stage), download placement, rename, move and delete. Each is
 /// check-then-act over the folder and the rows, and two of them interleaving on one series
-/// duplicated rows or lost them. Not reentrant: never call into another locked entry point while
-/// holding the same series.
+/// duplicated rows or lost them. Linking a series imported without a match to MangaBaka holds it
+/// too, so two links cannot both see the series unlinked. Not reentrant: never call into another
+/// locked entry point while holding the same series.
 /// </summary>
 public static class SeriesLocks
 {

@@ -11882,6 +11882,10 @@ msgstr "레이아웃 편집"
 msgid "Edit metadata"
 msgstr "메타데이터 편집"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit metadata to add one."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Edit note"
@@ -12139,6 +12143,10 @@ msgstr "이미지 확대"
 #, fuzzy
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+msgid "Enter a title"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -14894,6 +14902,10 @@ msgid "Import what you have"
 msgstr "보유 항목 가져오기"
 
 #: src/pages/ImportPage.tsx
+msgid "Import without a match"
+msgstr ""
+
+#: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/sourceLabels.ts
 #, fuzzy
@@ -16481,6 +16493,10 @@ msgstr "디스크에 있는 파일에 연결"
 msgid "Link to file"
 msgstr "파일에 연결"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "Link to MangaBaka"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -16516,6 +16532,10 @@ msgstr "연결된 파일"
 #, fuzzy
 msgid "Linked here"
 msgstr "여기에 연결됨"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Linked to {title}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -27088,6 +27108,10 @@ msgstr "시리즈 태그"
 #, fuzzy
 msgid "Series that override the default for this"
 msgstr "이 설정에서 기본값을 재정의하는 시리즈"
+
+#: src/pages/ImportPage.tsx
+msgid "Series title for {folderName}"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy

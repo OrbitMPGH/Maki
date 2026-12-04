@@ -12016,6 +12016,10 @@ msgstr "Layout bearbeiten"
 msgid "Edit metadata"
 msgstr "Metadaten bearbeiten"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit metadata to add one."
+msgstr ""
+
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
 msgid "Edit note"
@@ -12275,6 +12279,10 @@ msgstr "Bild vergrößern"
 #, fuzzy
 msgid "Enter"
 msgstr "Enter"
+
+#: src/pages/ImportPage.tsx
+msgid "Enter a title"
+msgstr ""
 
 #: src/pages/settings/ReadingCards.tsx
 #, fuzzy
@@ -15038,6 +15046,10 @@ msgid "Import what you have"
 msgstr "Vorhandene Inhalte importieren"
 
 #: src/pages/ImportPage.tsx
+msgid "Import without a match"
+msgstr ""
+
+#: src/pages/ImportPage.tsx
 #: src/pages/SeriesDetailPage.tsx
 #: src/sourceLabels.ts
 #, fuzzy
@@ -16631,6 +16643,10 @@ msgstr "Mit einer vorhandenen Datei verknüpfen"
 msgid "Link to file"
 msgstr "Mit Datei verknüpfen"
 
+#: src/components/series/SeriesActionsMenu.tsx
+msgid "Link to MangaBaka"
+msgstr ""
+
 #: src/components/settings/AccountSection.tsx
 #: src/components/ui/status.tsx
 #, fuzzy
@@ -16666,6 +16682,10 @@ msgstr "Verknüpfte Datei"
 #, fuzzy
 msgid "Linked here"
 msgstr "Hier verknüpft"
+
+#: src/pages/SeriesDetailPage.tsx
+msgid "Linked to {title}"
+msgstr ""
 
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
@@ -27256,6 +27276,10 @@ msgstr "Serien-Tags"
 #, fuzzy
 msgid "Series that override the default for this"
 msgstr "Serien, die dafür den Standard überschreiben"
+
+#: src/pages/ImportPage.tsx
+msgid "Series title for {folderName}"
+msgstr ""
 
 #: src/components/pageconversion/RuleEditor.tsx
 #, fuzzy
