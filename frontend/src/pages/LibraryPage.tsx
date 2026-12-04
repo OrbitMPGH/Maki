@@ -4,6 +4,7 @@ import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useLa
 import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
 import { onPageScroll } from '../lib/pageScroll'
+import { afterPaint } from '../lib/afterPaint'
 import { shownRating } from '../lib/rating'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { useStableActions } from '../lib/useStableActions'
@@ -109,6 +110,7 @@ import {
   useTags,
   invalidateActivityVisibility,
 } from '../api/hooks'
+import { useLibraryBundle } from '../api/bundles'
 import { useRatingFormat } from '../api/ratings'
 import { offersPermanentDelete } from '../api/recycleBin'
 import { affectedKeys } from '../api/recommendationFeedback'
@@ -594,7 +596,15 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     writeLibraryColumns(next)
   }
   const [density, setDensity] = useState<Density>(() => readStored(LS_DENSITY, ['compact', 'default', 'comfortable'], 'default'))
-  const { data: allSeries, isLoading, error, refetch: refetchSeries, isRefetching: isRefetchingSeries } = useSeries()
+  const libraryBundlePending = useLibraryBundle(true)
+  const {
+    data: allSeries,
+    isLoading: seriesLoading,
+    error,
+    refetch: refetchSeries,
+    isRefetching: isRefetchingSeries,
+  } = useSeries(!libraryBundlePending)
+  const isLoading = seriesLoading || libraryBundlePending
   // useSeries answers with every series; each view keeps only its own half.
   const series = useMemo(
     () => allSeries?.filter((s) => (s.archivedAt != null) === archivedScope),
@@ -606,9 +616,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   )
   const { me, can } = useAuth()
   const { data: rootFolders } = useRootFolders()
-  const { data: tags } = useTags()
-  const { data: savedFilters } = useSavedFilters()
-  const sourceLabel = useSourceLabel()
+  const { data: tags } = useTags(!libraryBundlePending)
+  const { data: savedFilters } = useSavedFilters(!libraryBundlePending)
+  const sourceLabel = useSourceLabel(!libraryBundlePending)
   const saveFilter = useSaveFilter()
   const deleteSavedFilter = useDeleteSavedFilter()
   const restoreSavedFilter = useRestoreSavedFilter()
@@ -618,16 +628,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const bulkNotifications = useBulkSetSeriesNotificationMode()
   const bulkReadingStatus = useBulkSetReadingStatus()
   const bulkUpgradeProfile = useBulkSetUpgradeProfile()
-  const { data: upgradeProfiles } = useUpgradeProfiles()
+  const { data: upgradeProfiles } = useUpgradeProfiles(!libraryBundlePending)
   const autoMatch = useAutoMatchSources()
   const readTracking = useReadTracking()
-  const stats = useLibraryStats()
+  const stats = useLibraryStats(!libraryBundlePending)
   const bulkArchive = useBulkArchiveSeries()
   const restoreSeries = useRestoreSeries()
   const removeArchivedFiles = useRemoveArchivedFiles()
   const deleteSeries = useDeleteSeries()
   const rateSeries = useRateSeries()
-  const { format: formatRating } = useRatingFormat()
+  const { format: formatRating } = useRatingFormat(!libraryBundlePending)
   const canArchive = can('ArchiveSeries')
   const canDelete = can('DeleteSeries')
   const queryClient = useQueryClient()
@@ -1914,11 +1924,19 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     const panel = indexRef.current
     const strip = panel?.querySelector<HTMLElement>('.library-index-metrics')
     if (!panel || !strip) return
+    let cancel = () => {}
     const apply = () => panel.style.setProperty('--library-strip-h', `${strip.offsetHeight}px`)
-    apply()
-    const observer = new ResizeObserver(apply)
+    const schedule = () => {
+      cancel()
+      cancel = afterPaint(apply)
+    }
+    schedule()
+    const observer = new ResizeObserver(schedule)
     observer.observe(strip)
-    return () => observer.disconnect()
+    return () => {
+      cancel()
+      observer.disconnect()
+    }
   }, [showChrome])
 
   // Marks the toolbar while it is pinned, so it can draw the edge the grid scrolls under.
@@ -1929,16 +1947,18 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     const check = () => {
       frame = 0
       const pinnedAt = parseFloat(getComputedStyle(panel).top) || 0
-      if (panel.getBoundingClientRect().top <= pinnedAt + 0.5) panel.dataset.stuck = ''
-      else delete panel.dataset.stuck
+      const stuck = panel.getBoundingClientRect().top <= pinnedAt + 0.5
+      if (stuck && !Object.prototype.hasOwnProperty.call(panel.dataset, 'stuck')) panel.dataset.stuck = ''
+      else if (!stuck && Object.prototype.hasOwnProperty.call(panel.dataset, 'stuck')) delete panel.dataset.stuck
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check)
     }
-    check()
+    const cancelInitial = afterPaint(check)
     const stop = onPageScroll(schedule)
     window.addEventListener('resize', schedule)
     return () => {
+      cancelInitial()
       cancelAnimationFrame(frame)
       stop()
       window.removeEventListener('resize', schedule)
@@ -2049,7 +2069,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     }
     return (
       <SimpleGrid ref={innerRef} cols={LIBRARY_POSTER_COLS_BY_DENSITY[density]} spacing="md">
-        {items.map((s) =>
+        {items.map((s, idx) =>
           archivedScope ? (
             <ArchivedSeriesCard
               key={s.id}
@@ -2077,6 +2097,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               onToggle={toggle}
               offline={offlineOf(s.id)}
               menu
+              eager={idx < 8}
             />
           ),
         )}

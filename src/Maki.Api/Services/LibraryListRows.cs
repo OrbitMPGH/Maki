@@ -25,6 +25,7 @@ internal static class LibraryListRows
         CoverAccentCache? accents = null)
     {
         var series = await ForSeries(db.Series.AsNoTracking(), ids, s => s.Id).OrderBy(s => s.SortTitle).ToListAsync(ct);
+        var communityRatingsTask = CommunityRatingsAsync(mangaBakaStore, logger, series, ct);
         var chapterCounts = await ChapterTalliesAsync(ForSeries(db.Chapters, ids, c => c.SeriesId), ReadCounts.Read(db), ct);
 
         // Active download work per series, so cards can show "queued"/"downloading" at a glance.
@@ -97,21 +98,16 @@ internal static class LibraryListRows
             .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
             .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
 
-        var lastDownloadBySeries = await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
+        var fileStatsBySeries = await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
             .GroupBy(f => f.SeriesId)
-            .Select(g => new { SeriesId = g.Key, At = g.Max(f => f.DateAdded) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
+            .Select(g => new { SeriesId = g.Key, LastAdded = g.Max(f => f.DateAdded), Bytes = g.Sum(f => f.Size) })
+            .ToDictionaryAsync(x => x.SeriesId, ct);
 
         var latestReleaseBySeries = await ForSeries(db.Chapters, ids, c => c.SeriesId)
             .Where(c => c.ReleaseDate != null)
             .GroupBy(c => c.SeriesId)
             .Select(g => new { SeriesId = g.Key, At = g.Max(c => c.ReleaseDate) })
             .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
-
-        var sizeBySeries = await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
-            .GroupBy(f => f.SeriesId)
-            .Select(g => new { SeriesId = g.Key, Bytes = g.Sum(f => f.Size) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.Bytes, ct);
 
         // The same set the monitored refresh picks from, so the table's "Next check" never names a
         // time for a series the job will pass over.
@@ -121,7 +117,7 @@ internal static class LibraryListRows
 
         var newChapterCounts = await NewChapterCountsAsync(db, ids, ct);
 
-        var communityRatings = await CommunityRatingsAsync(mangaBakaStore, logger, series, ct);
+        var communityRatings = await communityRatingsTask;
 
         return [.. series.Select(s =>
         {
@@ -178,14 +174,14 @@ internal static class LibraryListRows
                 ],
                 FileSources = fileSourcesBySeries.GetValueOrDefault(s.Id) ?? [],
                 LastReadAt = lastReadBySeries.TryGetValue(s.Id, out var lastRead) ? lastRead : null,
-                LastDownloadedAt = lastDownloadBySeries.TryGetValue(s.Id, out var lastDownload) ? lastDownload : null,
+                LastDownloadedAt = fileStatsBySeries.TryGetValue(s.Id, out var fileStats) ? fileStats.LastAdded : null,
                 NewChapterCount = newChapterCounts.GetValueOrDefault(s.Id),
                 CoverAccent = accents?.CachedAccentFor(s.Id),
                 LatestChapterAt = latestReleaseBySeries.GetValueOrDefault(s.Id),
                 CommunityRating = s.MangaBakaId is int bakaId && communityRatings.TryGetValue(bakaId, out var score)
                     ? Math.Round(score / 10.0, 1)
                     : null,
-                SizeOnDisk = sizeBySeries.TryGetValue(s.Id, out var bytes) ? bytes : null,
+                SizeOnDisk = fileStats is not null ? fileStats.Bytes : null,
                 // A series that is due (no plan yet) carries a time already past, so the client reads
                 // it as due and two builds of the same row stay equal.
                 NextCheckAt = refreshable.Contains(s.Id) ? s.NextCheckAt ?? s.LastCheckAt ?? s.Added : null,

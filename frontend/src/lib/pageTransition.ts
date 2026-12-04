@@ -30,7 +30,7 @@ export const appHistory = UNSAFE_createBrowserHistory({ v5Compat: true })
 
 // A lazy route can hold the commit back while its chunk loads, and the series poster waits on its
 // data. Past this the transition gives up waiting and the new page arrives whenever it is ready.
-const COMMIT_TIMEOUT_MS = 400
+const COMMIT_TIMEOUT_MS = 180
 
 const disabled = () => !motionEnabled('pageTransitions') || prefersReducedMotion()
 
@@ -126,20 +126,44 @@ function clickedCover(id: string): HTMLElement | null {
 const tick = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 let pageLoading: () => boolean = () => false
+let subscribeLoading: ((onChange: () => void) => () => void) | null = null
 /** Tells the transition when the new page is still waiting on its first data (main.tsx). */
-export function holdCaptureWhile(loading: () => boolean) {
+export function holdCaptureWhile(
+  loading: () => boolean,
+  subscribe?: (onChange: () => void) => () => void,
+) {
   pageLoading = loading
+  subscribeLoading = subscribe ?? null
 }
 
 /**
- * Holds the capture until the new page's first data is in, then lets React render it. Captured on
- * its skeletons, the page swapped them for content in the middle of the fade, and that render (all
- * of Home's rails at once) blocked the main thread for most of it: the fade dropped to a few frames
- * and read as a snap. Rendered here, the old page stands still while it happens.
+ * Holds the capture until the new page's critical data is in, then lets React render it.
+ * Event-driven when a query cache subscriber is registered so capture releases immediately when
+ * data resolves instead of polling on 16 ms timer ticks.
  */
 async function pageDataReady(deadline: number) {
   if (!pageLoading()) return
-  while (pageLoading() && performance.now() < deadline) await tick(16)
+  const remaining = Math.max(0, deadline - performance.now())
+  if (remaining === 0) return
+  if (subscribeLoading) {
+    await new Promise<void>((resolve) => {
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
+        window.clearTimeout(timer)
+        unsub()
+        resolve()
+      }
+      const unsub = subscribeLoading!(() => {
+        if (!pageLoading()) finish()
+      })
+      const timer = window.setTimeout(finish, remaining)
+      if (!pageLoading()) finish()
+    })
+  } else {
+    while (pageLoading() && performance.now() < deadline) await tick(16)
+  }
   await tick()
 }
 

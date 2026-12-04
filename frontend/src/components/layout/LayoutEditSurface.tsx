@@ -1,5 +1,6 @@
 import {
   Fragment,
+  startTransition,
   useEffect,
   useId,
   useLayoutEffect,
@@ -264,6 +265,17 @@ export function LayoutEditSurface({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+
+  // Render the first two visible sections on the initial paint and stream below-the-fold sections
+  // in on the following frame so Home and Discover paint with a minimal initial DOM tree.
+  const [mountAll, setMountAll] = useState(editActive)
+  useEffect(() => {
+    if (mountAll) return
+    const id = requestAnimationFrame(() => {
+      startTransition(() => setMountAll(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [mountAll])
 
   const railOf = (key: string) => (isRailKey(key) ? rails.find((r) => r.id === railIdOf(key)) : undefined)
   const labelOf = (key: string): string => {
@@ -1194,43 +1206,50 @@ export function LayoutEditSurface({
 
       <div className="layout-frames" ref={framesRef} data-editing={editActive || undefined}>
         <div className="layout-drop-slot" ref={slotRef} hidden aria-hidden />
-        {sections.map((section, index) => {
-          const blocked = unavailable?.(section.key)
-          const rail = railOf(section.key)
-          const open = selected?.key === section.key
-          return (
-            <Fragment key={section.key}>
-              {editActive && index > 0 && <RailInserter onAdd={() => setAdding({ at: index })} />}
-              <LayoutFrame
-                editing={editActive}
-                section={section}
-                index={index}
-                total={sections.length}
-                label={labelOf(section.key)}
-                icon={iconOf(section.key)}
-                summary={summaryOf(section.key)}
-                rail={rail}
-                railLimit={railLimit}
-                preview={preview}
-                keepHeadings={registry[section.key]?.keepHeadings ?? false}
-                isNew={rail != null && created.has(rail.id)}
-                unavailable={blocked ? renderLabel(blocked) : null}
-                anchor={open && !sheet ? selected : null}
-                settings={open && !sheet && selectedSection ? settingsFor(selectedSection, selectedIndex, false) : null}
-                onOpen={(x, y, w, h) => {
-                  if (Date.now() - dragEndedAt.current < 350) return
-                  setSelected({ key: section.key, x, y, w, h })
-                }}
-                onClose={() => setSelected(null)}
-                onToggle={() => draft.update(section.key, { enabled: !section.enabled })}
-                onStep={(delta) => move(index, index + delta)}
-                onPress={(event) => press(section.key, event)}
-              >
-                {render(section.key)}
-              </LayoutFrame>
-            </Fragment>
-          )
-        })}
+        {(() => {
+          let shownEnabled = 0
+          return sections.map((section, index) => {
+            if (!editActive && section.enabled) {
+              shownEnabled++
+              if (!mountAll && shownEnabled > 2) return null
+            }
+            const blocked = unavailable?.(section.key)
+            const rail = railOf(section.key)
+            const open = selected?.key === section.key
+            return (
+              <Fragment key={section.key}>
+                {editActive && index > 0 && <RailInserter onAdd={() => setAdding({ at: index })} />}
+                <LayoutFrame
+                  editing={editActive}
+                  section={section}
+                  index={index}
+                  total={sections.length}
+                  label={labelOf(section.key)}
+                  icon={iconOf(section.key)}
+                  summary={summaryOf(section.key)}
+                  rail={rail}
+                  railLimit={railLimit}
+                  preview={preview}
+                  keepHeadings={registry[section.key]?.keepHeadings ?? false}
+                  isNew={rail != null && created.has(rail.id)}
+                  unavailable={blocked ? renderLabel(blocked) : null}
+                  anchor={open && !sheet ? selected : null}
+                  settings={open && !sheet && selectedSection ? settingsFor(selectedSection, selectedIndex, false) : null}
+                  onOpen={(x, y, w, h) => {
+                    if (Date.now() - dragEndedAt.current < 350) return
+                    setSelected({ key: section.key, x, y, w, h })
+                  }}
+                  onClose={() => setSelected(null)}
+                  onToggle={() => draft.update(section.key, { enabled: !section.enabled })}
+                  onStep={(delta) => move(index, index + delta)}
+                  onPress={(event) => press(section.key, event)}
+                >
+                  {render(section.key)}
+                </LayoutFrame>
+              </Fragment>
+            )
+          })
+        })()}
       </div>
       {editActive && (
         <button

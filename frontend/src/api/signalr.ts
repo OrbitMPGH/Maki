@@ -1,8 +1,9 @@
-import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr'
+import type { HubConnection } from '@microsoft/signalr'
 import { createElement, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { notifications } from '../lib/toast'
 import { isPageScrolling } from '../lib/pageScrolling'
+import { whenIdle } from '../lib/routePreload'
 import { api } from './client'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
@@ -57,7 +58,8 @@ function checkSession(): void {
   void api('/auth/me').catch(() => {})
 }
 
-function build(): HubConnection {
+async function build(): Promise<HubConnection> {
+  const { HubConnectionBuilder, LogLevel } = await import('@microsoft/signalr')
   // No credential in the URL: the handshake is same-origin, so the browser sends the session
   // cookie with it. The hub requires an authenticated user and puts the connection in that user's
   // group, which is how instance events reach admins only.
@@ -91,8 +93,17 @@ function ensureConnection(): Promise<HubConnection> {
   // must not each build their own connection.
   connectionPromise ??= (async () => {
     const mine = generation
+    // Let initial page data finish before opening the SignalR chunk and WebSocket handshake.
+    await new Promise<void>((resolve) => {
+      const cancel = whenIdle(resolve)
+      window.setTimeout(() => {
+        cancel()
+        resolve()
+      }, 250)
+    })
+    if (mine !== generation) throw new ConnectionStopped()
     for (let attempt = 0; ; attempt++) {
-      const conn = build()
+      const conn = await build()
       try {
         await conn.start()
         if (mine !== generation) {
@@ -320,9 +331,17 @@ export function useLiveEvents() {
     const unsubscribe = subscribe((conn) => {
       liveConn = conn
       // These stop polling once the socket is up, so whatever changed between their first fetch and
-      // the handlers below being registered would otherwise stay missed.
-      void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
-      void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
+      // the handlers below being registered would otherwise stay missed. Skip the immediate refetch
+      // when bootstrap/page bundle populated them moments ago.
+      const now = Date.now()
+      const summaryState = queryClient.getQueryState(['queue-summary'])
+      if (!summaryState || now - summaryState.dataUpdatedAt > 5_000) {
+        void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
+      }
+      const pauseState = queryClient.getQueryState(['queue-pause'])
+      if (!pauseState || now - pauseState.dataUpdatedAt > 5_000) {
+        void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
+      }
       listen(conn, 'queueUpdated', (item: QueueItemDto) => {
         const isDone = item.status === 'Completed' || item.status === 'Cancelled'
         // Only the paged lists ['queue', page, pageSize] and the per-series ['queue', 'series', id]

@@ -322,6 +322,13 @@ export const ratingSettings = {
 export const sharedHandlers = [
   // Ahead of every `/series/:id` handler, which would otherwise take `lookup` for an id.
   seriesLookupHandler,
+  // Composite page bundles fall back to individual endpoints in Storybook so per-story MSW
+  // overrides for single endpoints keep taking effect without mocking every aggregate.
+  http.get(api('/bootstrap'), () => new HttpResponse(null, { status: 404 })),
+  http.get(api('/home/bundle'), () => new HttpResponse(null, { status: 404 })),
+  http.get(api('/library/bundle'), () => new HttpResponse(null, { status: 404 })),
+  http.get(api('/recommendations/discover/browse'), () => new HttpResponse(null, { status: 404 })),
+  http.get(api('/series/:id/page'), () => new HttpResponse(null, { status: 404 })),
   http.get('/initialize.json', () =>
     HttpResponse.json({
       apiRoot: '/api/v1',

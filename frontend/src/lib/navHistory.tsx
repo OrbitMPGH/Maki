@@ -246,6 +246,7 @@ export function ScrollMemory() {
   const slotRef = useRef(slot)
   slotRef.current = slot
   const pathRef = useRef(location.pathname)
+  const initialMount = useRef(true)
 
   useEffect(() => {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'
@@ -295,9 +296,11 @@ export function ScrollMemory() {
     for (const ev of USER_SCROLL_EVENTS) window.addEventListener(ev, stop, { passive: true })
 
     const deadline = performance.now() + RESTORE_WINDOW_MS
-    // Once straight away too. A page change waits inside a view transition (lib/pageTransition.ts),
-    // where no frame runs until the new page is captured, and it should be captured scrolled.
-    scrollPageTo(target)
+    // Sync scroll only on in-app Back (for view-transition capture); on initial cold load let rAF
+    // restore after first paint so scrollTo never forces a synchronous layout during mount.
+    const isInitial = initialMount.current
+    initialMount.current = false
+    if (!isInitial) scrollPageTo(target)
     frame = requestAnimationFrame(function step() {
       scrollPageTo(target)
       // Landed, or out of patience: the document may simply never get that tall again, if rows
@@ -310,6 +313,10 @@ export function ScrollMemory() {
     })
     return stop
   }, [slot, navigationType])
+
+  useEffect(() => {
+    initialMount.current = false
+  }, [])
 
   return null
 }

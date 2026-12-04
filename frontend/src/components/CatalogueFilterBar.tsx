@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ActionIcon, Button, Menu, NumberInput, Popover, RangeSlider, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue, useElementSize } from '@mantine/hooks'
@@ -118,27 +118,35 @@ export function CatalogueFilterBar({
   // How many unset buttons fit after the set ones; the rest go behind "Add filter". Widths are
   // remembered from the last time each button was drawn, since a folded one is not on the page,
   // and kept apart for the set and unset forms so a cleared filter is not sized by its old value.
-  const { ref: sizeRef } = useElementSize<HTMLDivElement>()
+  const { ref: sizeRef, width: rowWidth } = useElementSize<HTMLDivElement>()
   const rowRef = useRef<HTMLDivElement | null>(null)
   const widths = useRef<Record<string, number>>({})
   const [shown, setShown] = useState(trailing.length)
-  useLayoutEffect(() => {
+  const trailingKey = trailing.map((s) => s.id).join(',')
+  const leadingKey = leading.map((s) => s.id).join(',')
+  useEffect(() => {
     const row = rowRef.current
     if (!row || openId !== null) return
-    row.querySelectorAll<HTMLElement>('[data-slot]').forEach((el) => {
-      widths.current[el.dataset.slot!] = el.offsetWidth
+    const raf = requestAnimationFrame(() => {
+      row.querySelectorAll<HTMLElement>('[data-slot]').forEach((el) => {
+        widths.current[el.dataset.slot!] = el.offsetWidth
+      })
+      const widthOf = (id: string) => (widths.current[id] ?? 110) + BAR_GAP
+      const leadingIds = leadingKey ? leadingKey.split(',') : []
+      const trailingIds = trailingKey ? trailingKey.split(',') : []
+      let used = leadingIds.reduce((sum, id) => sum + widthOf(`${id}:set`), 0) + DIVIDER_WIDTH
+      let fit = 0
+      const available = row.clientWidth
+      for (let i = 0; i < trailingIds.length; i++) {
+        const needsAdd = i < trailingIds.length - 1
+        if (used + widthOf(trailingIds[i]) + (needsAdd ? ADD_WIDTH : 0) > available) break
+        used += widthOf(trailingIds[i])
+        fit++
+      }
+      setShown((prev) => (prev === fit ? prev : fit))
     })
-    const widthOf = (id: string) => (widths.current[id] ?? 110) + BAR_GAP
-    let used = leading.reduce((sum, s) => sum + widthOf(`${s.id}:set`), 0) + DIVIDER_WIDTH
-    let fit = 0
-    for (let i = 0; i < trailing.length; i++) {
-      const needsAdd = i < trailing.length - 1
-      if (used + widthOf(trailing[i].id) + (needsAdd ? ADD_WIDTH : 0) > row.clientWidth) break
-      used += widthOf(trailing[i].id)
-      fit++
-    }
-    setShown((prev) => (prev === fit ? prev : fit))
-  })
+    return () => cancelAnimationFrame(raf)
+  }, [leadingKey, trailingKey, openId, rowWidth])
   // Stable, or React re-attaches it every render and Mantine's observer reports a fresh size each time.
   const rowCallbackRef = useCallback(
     (node: HTMLDivElement | null) => {

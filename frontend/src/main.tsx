@@ -16,12 +16,13 @@ import './lib/pageScrolling'
 import './lib/coverFallback'
 import './lib/scrollFades'
 import { appHistory, holdCaptureWhile, PageTransitionCommit } from './lib/pageTransition'
-import { reloadForChunkError } from './lib/routePreload'
+import { preloadRouteAsync, reloadForChunkError } from './lib/routePreload'
 import { AppThemeProvider } from './theme-context'
 import { AppI18nProvider } from './i18n-context'
 import { i18n, loadLocale, resolveInitialLocale } from './i18n'
 import App from './App.tsx'
 import { ApiError, isOfflineUnavailable, UnauthorizedError } from './api/client'
+import { hydratePreloadedBoot } from './api/bundles'
 import { ME_QUERY_KEY, type Me } from './api/auth'
 import { syncSkeletonPulses } from './lib/skeletonSync'
 import { pwaSupported, registerServiceWorker } from './lib/pwa/serviceWorker'
@@ -111,9 +112,17 @@ const queryClient = new QueryClient({
   }),
 })
 
-// A query with no data yet that a mounted page is fetching: the page is still showing its skeletons.
+// Only hold the view transition capture for hero/primary queries that have no data yet; secondary
+// below-the-fold rails and panels stream in without freezing the previous page on screen.
 holdCaptureWhile(
-  () => queryClient.isFetching({ predicate: (q) => q.state.data === undefined && q.getObserversCount() > 0 }) > 0,
+  () =>
+    queryClient.isFetching({
+      predicate: (q) =>
+        q.state.data === undefined &&
+        q.getObserversCount() > 0 &&
+        Boolean(q.meta?.transitionCritical),
+    }) > 0,
+  (onChange) => queryClient.getQueryCache().subscribe(onChange),
 )
 
 if (import.meta.env.PROD) {
@@ -123,19 +132,47 @@ if (import.meta.env.PROD) {
   })
 }
 
+// Start consuming the preloaded bootstrap, route bundle, and active route chunk alongside locale
+// loading so direct-entry pages render synchronously with warm data on the first commit.
+const bootPromise = hydratePreloadedBoot(queryClient)
+const routePromise = preloadRouteAsync(window.location.pathname)
+
 // Awaited before the first render rather than loaded in an effect: a catalogue that arrives after
 // mount means the app paints once in English and then swaps, which is worse than one chunk fetch on
 // a cold cache. Top-level await is fine here, main.tsx is an ES module.
 // A failed chunk fetch must not leave a blank page: fall back to English, then to no catalogue.
 try {
-  await loadLocale(resolveInitialLocale())
+  await Promise.all([loadLocale(resolveInitialLocale()), bootPromise, routePromise])
 } catch (err) {
   console.error('Failed to load the locale catalogue, falling back to English', err)
   try {
-    await loadLocale('en')
+    await Promise.all([loadLocale('en'), bootPromise, routePromise])
   } catch (enErr) {
     console.error('Failed to load the English catalogue', enErr)
     i18n.loadAndActivate({ locale: 'en', messages: {} })
+    await Promise.all([bootPromise, routePromise])
+  }
+}
+
+// If landing on "/" and bootstrap already hydrated ui + metadata settings, resolve the start page
+// before mounting React so we skip the extra StartPageRedirect mount-and-redirect commit.
+if (window.location.pathname === '/') {
+  const ui = queryClient.getQueryData<{ startPage?: string; homeLayout?: { enabled?: boolean } }>(['settings', 'ui'])
+  const meta = queryClient.getQueryData<{ localDbAvailable?: boolean }>(['settings', 'metadata'])
+  const me = queryClient.getQueryData<Me | null>(ME_QUERY_KEY)
+  if (me && ui && (ui.startPage !== 'discover' || meta !== undefined)) {
+    const discoverAvailable = Boolean(meta?.localDbAvailable)
+    const homeEnabled = ui.homeLayout?.enabled ?? true
+    const target =
+      ui.startPage === 'discover' && discoverAvailable
+        ? '/discover'
+        : ui.startPage === 'library'
+          ? '/library'
+          : homeEnabled
+            ? '/home'
+            : '/library'
+    appHistory.replace(target)
+    await preloadRouteAsync(target)
   }
 }
 

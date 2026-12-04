@@ -24,8 +24,8 @@ const SPECIAL_SOURCE_LABELS: Record<string, MessageDescriptor> = {
  * one of the sentinels above, `Torrent (<indexer>)` for a grabbed release, or the raw key itself
  * when nothing matches (a source since removed from the registry still has to show something).
  */
-export function useSourceLabel(): (key: string) => string {
-  const { data: sources } = useSources()
+export function useSourceLabel(enabled = true): (key: string) => string {
+  const { data: sources } = useSources(enabled)
   const renderLabel = useLabel()
   return useMemo(() => {
     return (key: string) => {

@@ -13,6 +13,7 @@ import {
   type ThemeLabels,
 } from './theme'
 import { applyA11yAttributes, watchSystemA11y } from './lib/a11yPrefs'
+import { afterPaint } from './lib/afterPaint'
 
 /**
  * Appearance is two independent choices. A background is a dark surface ramp, the light theme, or
@@ -213,11 +214,7 @@ function readStored(): { background: string; accent: AccentOption['id'] } {
 
 /** The resolved `--app-bg` as a colour a `theme-color` meta accepts; the raw property can be a `color-mix()` string. */
 function resolveAppBackground(): string | null {
-  const probe = document.createElement('div')
-  probe.style.cssText = 'display:none;background-color:var(--app-bg)'
-  document.body.appendChild(probe)
-  const color = getComputedStyle(probe).backgroundColor
-  probe.remove()
+  const color = getComputedStyle(document.body).backgroundColor
   if (/^(#|rgb)/.test(color)) return color
   try {
     const ctx = document.createElement('canvas').getContext('2d')
@@ -294,21 +291,19 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   // The custom CSS in theme.css reads `[data-accent]`, `[data-ground]` and `[data-theme]` on the
-  // root element.
+  // root element. Skip redundant writes when theme-init.js already set the exact values, and read
+  // back `--app-bg` on the next animation frame so initial React commit never forces a sync layout.
   useEffect(() => {
     const root = document.documentElement
-    root.dataset.accent = accent.id
-    root.dataset.ground = background.ground
-    root.dataset.theme = scheme
+    if (root.dataset.accent !== accent.id) root.dataset.accent = accent.id
+    if (root.dataset.ground !== background.ground) root.dataset.ground = background.ground
+    if (root.dataset.theme !== scheme) root.dataset.theme = scheme
 
-    // Keep the browser and OS chrome in step with the choice: Android's address bar, and the
-    // status bar of an installed (standalone) window. Read back from `--app-bg` rather than
-    // duplicating the hex here, so the two can't drift: a light preset would otherwise leave a
-    // near-black bar above a white app. Resolved to a real colour because the tinted ground's
-    // `--app-bg` is a `color-mix()` string.
-    const bg = resolveAppBackground()
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (bg && meta) meta.setAttribute('content', bg)
+    return afterPaint(() => {
+      const bg = resolveAppBackground()
+      const meta = document.querySelector('meta[name="theme-color"]')
+      if (bg && meta && meta.getAttribute('content') !== bg) meta.setAttribute('content', bg)
+    })
   }, [accent.id, background.ground, scheme])
 
   // The Accessibility attributes (lib/a11yPrefs.ts). theme-init.js set them before first paint;

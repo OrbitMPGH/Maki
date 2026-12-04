@@ -10,11 +10,76 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { afterPaint } from '../../lib/afterPaint'
 import { IconChevronLeft, IconChevronRight } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 
 const RAIL_GAP = 14
 const HEADER_SEARCH_LIMIT = 8
+
+type RailMeasureEntry = {
+  rail: HTMLDivElement
+  apply: (left: boolean, right: boolean) => void
+  lastLeftPx: number
+  lastRightPx: number
+}
+
+// Coalesce all Rail geometry reads before any CSS custom-property writes right after paint,
+// preventing N rails on Home/Discover from blocking FCP or cascading N style recalculations.
+const pendingRails = new Map<HTMLDivElement, RailMeasureEntry>()
+let cancelBatch: (() => void) | null = null
+
+function flushRailBatch() {
+  cancelBatch = null
+  const entries = [...pendingRails.values()]
+  pendingRails.clear()
+
+  const measurements: Array<{
+    entry: RailMeasureEntry
+    leftPx: number
+    rightPx: number
+    left: boolean
+    right: boolean
+  }> = []
+
+  // Read phase: measure all rails while styles are clean.
+  for (const entry of entries) {
+    const { rail } = entry
+    if (!rail.isConnected) continue
+    const first = rail.firstElementChild
+    if (first?.checkVisibility && !first.checkVisibility({ contentVisibilityAuto: true })) continue
+    const max = rail.scrollWidth - rail.clientWidth
+    const scrollLeft = rail.scrollLeft
+    measurements.push({
+      entry,
+      leftPx: Math.round(Math.max(0, scrollLeft)),
+      rightPx: Math.round(Math.max(0, max - scrollLeft)),
+      left: scrollLeft > 1,
+      right: max > 1 && scrollLeft < max - 1,
+    })
+  }
+
+  // Write phase: update CSS variables only when changed, then sync React arrow reach state.
+  for (const m of measurements) {
+    const { entry, leftPx, rightPx, left, right } = m
+    if (entry.lastLeftPx !== leftPx) {
+      entry.lastLeftPx = leftPx
+      entry.rail.style.setProperty('--rail-left', `${leftPx}px`)
+    }
+    if (entry.lastRightPx !== rightPx) {
+      entry.lastRightPx = rightPx
+      entry.rail.style.setProperty('--rail-right', `${rightPx}px`)
+    }
+    entry.apply(left, right)
+  }
+}
+
+function enqueueRailMeasure(entry: RailMeasureEntry) {
+  pendingRails.set(entry.rail, entry)
+  if (!cancelBatch) {
+    cancelBatch = afterPaint(flushRailBatch)
+  }
+}
 
 /**
  * The `.section-header` a rail belongs to: the nearest one before it among its siblings, looking
@@ -52,32 +117,25 @@ export function Rail({
   const ref = useRef<HTMLDivElement>(null)
   const [reach, setReach] = useState({ left: false, right: false })
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const frame = useRef(0)
+  const entryRef = useRef<RailMeasureEntry | null>(null)
   // `children` is a new array every render; the effects below only care when the set of cards changes.
   const childKeys = Children.toArray(children)
     .map((child) => (isValidElement(child) ? child.key : ''))
     .join('|')
 
-  const measure = useCallback(() => {
+  const schedule = useCallback(() => {
     const rail = ref.current
     if (!rail) return
-    // An offscreen rail's cards are skipped (content-visibility: auto) and it reports no overflow, so
-    // measuring it then would drop the fades it still needs when it comes back on screen.
-    const first = rail.firstElementChild
-    if (first?.checkVisibility && !first.checkVisibility({ contentVisibilityAuto: true })) return
-    const max = rail.scrollWidth - rail.clientWidth
-    const left = rail.scrollLeft > 1
-    const right = max > 1 && rail.scrollLeft < max - 1
-    // How far each edge is from its end, so the fades grow with the scroll instead of snapping on.
-    rail.style.setProperty('--rail-left', `${Math.round(Math.max(0, rail.scrollLeft))}px`)
-    rail.style.setProperty('--rail-right', `${Math.round(Math.max(0, max - rail.scrollLeft))}px`)
-    setReach((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+    if (!entryRef.current || entryRef.current.rail !== rail) {
+      entryRef.current = {
+        rail,
+        lastLeftPx: -1,
+        lastRightPx: -1,
+        apply: (left, right) => setReach((prev) => (prev.left === left && prev.right === right ? prev : { left, right })),
+      }
+    }
+    enqueueRailMeasure(entryRef.current)
   }, [])
-
-  const schedule = useCallback(() => {
-    cancelAnimationFrame(frame.current)
-    frame.current = requestAnimationFrame(measure)
-  }, [measure])
 
   // The header can mount after the rail, and a rail can be replaced under a stale slot, so the
   // lookup repeats whenever the children change or the stored slot has left the document.
@@ -89,9 +147,10 @@ export function Rail({
   }, [childKeys, slot?.isConnected])
 
   // Offscreen rails are content-visibility: auto, so their scrollWidth is only real once they have
-  // been laid out. Children resizing is what reports that, since the scroller's own box never changes.
-  useLayoutEffect(() => {
-    measure()
+  // been laid out. Batch measurements through the shared read-then-write rAF queue so multiple
+  // rails never interleave reads and writes.
+  useEffect(() => {
+    schedule()
     const rail = ref.current
     if (!rail) return
     rail.addEventListener('scroll', schedule, { passive: true })
@@ -100,11 +159,11 @@ export function Rail({
     window.addEventListener('resize', schedule)
     const resize = new ResizeObserver(schedule)
     resize.observe(rail)
-    for (const child of Array.from(rail.children)) resize.observe(child)
+    if (rail.firstElementChild) resize.observe(rail.firstElementChild)
     const visible = new IntersectionObserver(schedule)
     visible.observe(rail)
     return () => {
-      cancelAnimationFrame(frame.current)
+      pendingRails.delete(rail)
       rail.removeEventListener('scroll', schedule)
       rail.removeEventListener('load', schedule, { capture: true })
       rail.removeEventListener('contentvisibilityautostatechange', schedule)
@@ -112,7 +171,7 @@ export function Rail({
       resize.disconnect()
       visible.disconnect()
     }
-  }, [measure, schedule, childKeys])
+  }, [schedule, childKeys])
 
   useEffect(() => {
     const rail = ref.current

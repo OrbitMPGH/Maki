@@ -1449,7 +1449,16 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   color: var(--ink-hi);
 }
 /* A drawer list that runs past the footer fades out at its foot, so the rest reads as scrollable. */
-.nav-scroll[data-fade-end] .mantine-ScrollArea-viewport {
+.nav-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  min-height: 0;
+}
+.nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+.nav-scroll[data-fade-end] {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
 }

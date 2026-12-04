@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Box, Button, Group, Text, Title } from '@mantine/core'
 import { IconArchive, IconArrowRight, IconPlus } from '../../lib/icons'
 import type { Icon } from '../../lib/icons'
@@ -36,24 +36,31 @@ export interface StartPick {
  */
 function useTitleFit(title: string | undefined) {
   const ref = useRef<HTMLHeadingElement>(null)
-  useLayoutEffect(() => {
+  useEffect(() => {
     const el = ref.current
     if (!el) return
     // The button's own height, not the heading's scrollHeight: at a 0.94 line height the glyphs
     // overhang their lines, so a title that fits still reports overflow.
+    let raf = 0
     const fit = () => {
-      el.dataset.fit = 'full'
+      if (el.dataset.fit === 'small') el.dataset.fit = 'full'
       const lines = el.firstElementChild?.getBoundingClientRect().height ?? 0
-      el.dataset.fit = lines > el.clientHeight + 1 ? 'small' : 'full'
+      const next = lines > el.clientHeight + 1 ? 'small' : 'full'
+      if (el.dataset.fit !== next) el.dataset.fit = next
     }
-    fit()
+    const schedule = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(fit)
+    }
+    schedule()
     let live = true
-    void document.fonts?.ready.then(() => live && fit())
-    const observer = new ResizeObserver(fit)
-    observer.observe(el)
+    void document.fonts?.ready.then(() => live && schedule())
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    observer?.observe(el)
     return () => {
       live = false
-      observer.disconnect()
+      cancelAnimationFrame(raf)
+      observer?.disconnect()
     }
   }, [title])
   return ref

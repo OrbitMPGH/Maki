@@ -19,6 +19,7 @@ import { HeroChips } from './HeroChips'
 import { ChapterCountsInfo } from './ChapterCountsInfo'
 import { useReadTracking } from '../../api/reader'
 import { useChapters } from '../../api/hooks'
+import { useSeriesChapterSummary } from '../../api/bundles'
 import { isProvisional, ratesProvisionally, shownRating } from '../../lib/rating'
 import { RatingPill } from './RatingPill'
 import { RatingPanelOpener } from './RatingPanelOpener'
@@ -70,6 +71,7 @@ export function SeriesHero({
                                nextChapter = null,
                                noFileCount = 0,
                                progressFoot = null,
+                               bundlePending = false,
                            }: {
     series: SeriesDto
     onRate: (value: number | null) => void
@@ -87,13 +89,16 @@ export function SeriesHero({
     noFileCount?: number
     /** The Progress card's last line: how long you have been reading and how long is left. */
     progressFoot?: ReactNode
+    /** True while the series page bundle is still in flight, so chapter fallback waits. */
+    bundlePending?: boolean
 }) {
     const { t } = useLingui()
     const readTracking = useReadTracking()
     const author = series.authorStory ?? series.authorArt
     const rating = shownRating(series)
     const soFar = isProvisional(series)
-    const { data: chapters } = useChapters(series.id)
+    const { data: chapterSummary } = useSeriesChapterSummary(series.id)
+    const { data: chapters } = useChapters(series.id, !bundlePending && !chapterSummary)
     // Wherever you came from, not a fixed destination: reached from Discover with a panel full of
     // filters, this walks back to that panel with the filters still on it. The library is only the
     // fallback for a series opened cold, from a bookmark or a fresh tab.
@@ -113,38 +118,58 @@ export function SeriesHero({
      */
     const sourceGap = useMemo(() => {
         const total = series?.totalChapters
-        const numbered = (chapters ?? []).map((c) => c.number).filter((n): n is number => n !== null)
-        if (!total || numbered.length === 0) return null
+        let highest: number | null = null
+        if (chapters) {
+            const numbered = chapters.map((c) => c.number).filter((n): n is number => n !== null)
+            if (numbered.length > 0) highest = Math.max(...numbered)
+        } else if (chapterSummary?.lastChapterNumber != null) {
+            highest = chapterSummary.lastChapterNumber
+        }
+        if (!total || highest === null) return null
 
         // Under a whole chapter short is not a gap: a source ending on 6.5 against a listed 7 is the
         // same run, and the warning would otherwise say "roughly 0 chapters" are missing.
-        const highest = Math.max(...numbered)
         const missing = Math.floor(total - highest)
         if (missing < 1) return null
 
         return { highest, total, missing }
-    }, [series, chapters])
+    }, [series, chapters, chapterSummary?.lastChapterNumber])
 
     const numbering = useMemo(() => {
-        const numbered = (chapters ?? []).map((c) => c.number).filter((n): n is number => n !== null)
-        return {
-            highest: numbered.length > 0 ? Math.max(...numbered) : null,
-            offNumbering: (chapters ?? []).filter((c) => c.number === null || !Number.isInteger(c.number)).length,
+        if (chapters) {
+            const numbered = chapters.map((c) => c.number).filter((n): n is number => n !== null)
+            return {
+                highest: numbered.length > 0 ? Math.max(...numbered) : null,
+                offNumbering: chapters.filter((c) => c.number === null || !Number.isInteger(c.number)).length,
+            }
         }
-    }, [chapters])
+        return {
+            highest: chapterSummary?.lastChapterNumber ?? null,
+            offNumbering: chapterSummary?.offNumberingCount ?? 0,
+        }
+    }, [chapters, chapterSummary?.lastChapterNumber, chapterSummary?.offNumberingCount])
 
     // Wanted chapters with no file yet, queued or not; the page's download button excludes the queued ones.
     const missingWanted = useMemo(
-        () => (chapters ?? []).filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt).length,
-        [chapters],
+        () =>
+            chapters
+                ? chapters.filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt).length
+                : (chapterSummary?.totalMissingWanted ?? 0),
+        [chapters, chapterSummary?.totalMissingWanted],
     )
 
     // The total also counts chapters that have (or had) a file with Wanted off, so it only says
     // "wanted" when every one of them has the switch on, or it disagrees with the Wanted filter.
-    const wantedSwitches = useMemo(() => (chapters ?? []).filter((c) => c.wanted).length, [chapters])
+    const wantedSwitches = useMemo(
+        () => (chapters ? chapters.filter((c) => c.wanted).length : (chapterSummary?.wantedCount ?? 0)),
+        [chapters, chapterSummary?.wantedCount],
+    )
 
     // The server counts a file the health scan found missing as obtained; the Chapters tab does not.
-    const fileMissing = useMemo(() => (chapters ?? []).filter((c) => c.fileMissing).length, [chapters])
+    const fileMissing = useMemo(
+        () => (chapters ? chapters.filter((c) => c.fileMissing).length : (chapterSummary?.fileMissingCount ?? 0)),
+        [chapters, chapterSummary?.fileMissingCount],
+    )
     const progress = useMemo(
         () =>
             seriesProgressVisual(

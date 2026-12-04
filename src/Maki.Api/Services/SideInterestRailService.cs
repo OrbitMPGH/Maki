@@ -98,19 +98,29 @@ public class SideInterestRailService(
             // Include indexed core names even when the library's flat metadata is older.
             return s with { CoreTags = coreTags, Tags = s.Tags.Concat(coreTags).ToList() };
         }).ToList());
+        var planned = interests
+            .Select(interest =>
+            {
+                var filters = new RecommendationFilters(
+                    Genres: interest.IsTag ? null : [interest.Name],
+                    Tags: interest.IsTag ? [interest.Name] : null,
+                    ContentRatings: ContentRating.Allowed(scope.MaxContentRating));
+                var plan = index.Plan(filters);
+                return (interest, filters, plan);
+            })
+            .Where(x => !x.plan.Impossible)
+            .ToList();
+        var results = await Task.WhenAll(planned.Select(x => recommendations.GetAsync(
+            new RecommendationRequest(SeedIds: x.interest.Seeds.Select(s => s.Id).ToList(), Filters: x.filters, Refresh: refresh),
+            scope, ct)));
+
         var rails = new List<DiscoverRail>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var interest in interests)
+        for (var i = 0; i < planned.Count; i++)
         {
-            var filters = new RecommendationFilters(
-                Genres: interest.IsTag ? null : [interest.Name],
-                Tags: interest.IsTag ? [interest.Name] : null,
-                ContentRatings: ContentRating.Allowed(scope.MaxContentRating));
-            var plan = index.Plan(filters);
-            if (plan.Impossible) continue;
+            var (interest, filters, plan) = planned[i];
+            var result = results[i];
             var ids = interest.Seeds.Select(s => s.Id).ToList();
-            var result = await recommendations.GetAsync(
-                new RecommendationRequest(SeedIds: ids, Filters: filters, Refresh: refresh), scope, ct);
             // Recheck against the index because the recommender's SQL fallback cannot filter tags.
             // Relations are omitted: a small interest row should not fill with sequels of its seeds.
             var items = RecommendationReasons.Balance(result.Similar.Where(item => !seen.Contains(item.ProviderId)

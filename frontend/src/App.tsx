@@ -4,7 +4,6 @@ import {
   Box,
   Burger,
   Group,
-  ScrollArea,
   Stack,
   Text,
   Tooltip,
@@ -20,10 +19,10 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import {
   useHealth,
   useMetadataSettings,
-  usePrefetchSeriesOnHover,
   useSetupStatus,
   useUiSettings,
 } from './api/hooks'
+import { usePrefetchRoutesDataOnHover } from './api/bundles'
 import { usePendingRequestCount } from './api/requests'
 import { useLiveEvents } from './api/signalr'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
@@ -67,12 +66,12 @@ import { useShortcut } from './lib/shortcuts'
 // Discover are the two largest pages in the app, and none of which someone landing on Home needs.
 // Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
 // opened from covers all over the app and often by script, also load once the app is idle.
-const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'), '/series/')
+const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'), '/series/', { idle: true })
 const AddSeriesPage = lazyRoute(() => import('./pages/AddSeriesPage'), '/add')
 const CreatorPage = lazyRoute(() => import('./pages/CreatorPage'), '/creator/')
 const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity')
 const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
-const DiscoverPage = lazyRoute(() => import('./pages/DiscoverPage'), '/discover')
+const DiscoverPage = lazyRoute(() => import('./pages/DiscoverPage'), '/discover', { idle: true })
 const ImportPage = lazyRoute(() => import('./pages/ImportPage'), '/import')
 const ScrobblePage = lazyRoute(() => import('./pages/ScrobblePage'), '/scrobble')
 const StatsPage = lazyRoute(() => import('./pages/StatsPage'), '/stats')
@@ -80,7 +79,7 @@ const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '
 const SettingsPage = lazyRoute(() => import('./pages/SettingsPage'), '/settings')
 const HealthPage = lazyRoute(() => import('./pages/HealthPage'), '/health')
 const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'), '/settings/page-conversion')
-const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/')
+const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
 
 const CommandPaletteModal = retryableLazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
 const SetupWizard = retryableLazy(() => import('./components/SetupWizard'))
@@ -312,7 +311,7 @@ function AppShellRoutes() {
   const navigate = useNavigate()
   const heroPage = /^\/series\/\d+(?:\/|$)/.test(location.pathname)
   const [fullWidthSeriesPage] = useFullWidthSeriesPage()
-  usePrefetchSeriesOnHover()
+  usePrefetchRoutesDataOnHover()
   useEffect(() => preloadRoutes(), [])
   useEffect(() => preloadRoutesOnIntent(), [])
   const [pinned, { open: openPinned, close: closePinned }] = useDisclosure()
@@ -630,12 +629,10 @@ function AppShellRoutes() {
         )}
         <AppShell.Section
           grow
-          component={ScrollArea}
-          type="never"
+          ref={navViewportRef}
           mt={{ base: 8, sm: 14 }}
           className="nav-scroll"
-          viewportRef={navViewportRef}
-          onScrollPositionChange={updateNavMore}
+          onScroll={updateNavMore}
           data-fade-end={navMore || undefined}
         >
           <NavLinks

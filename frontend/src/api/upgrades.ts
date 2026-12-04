@@ -652,11 +652,12 @@ export interface SeriesScanStatus {
   skipped: Record<string, number> | null
 }
 
-export function useSeriesUpgradeScanStatus(seriesId: number) {
+export function useSeriesUpgradeScanStatus(seriesId: number, enabled = true) {
   return useQuery({
     queryKey: ['upgrade-scan-status', seriesId],
     queryFn: async () =>
       (await api<SeriesScanStatus | undefined>(`/upgrades/scan/status?seriesId=${seriesId}`)) ?? null,
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     meta: { inlineNotFound: true },
     refetchInterval: (query) => {
       const state = query.state.data?.state
@@ -697,12 +698,13 @@ export function useSetSourceOrderMode(seriesId: number) {
   })
 }
 
-export function useUpgradeProfiles() {
+export function useUpgradeProfiles(enabled = true) {
   return useQuery({
     queryKey: ['upgrade-profiles'],
     queryFn: () => api<UpgradeProfileDto[]>('/upgrade-profiles'),
     // Changes only through the profile editor, which invalidates it.
     staleTime: 5 * 60 * 1000,
+    enabled,
   })
 }
 

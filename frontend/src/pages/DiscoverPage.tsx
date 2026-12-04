@@ -99,7 +99,8 @@ import { GENRE_LABELS } from '../components/CatalogueFilters'
 import { TagChip } from '../components/ui/TagChip'
 import { RecommenderDials } from '../components/discover/RecommenderDials'
 import { DiscoverSeedStrip } from '../components/discover/DiscoverSeedStrip'
-import { DiscoverDetailModal } from '../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
+import { useDiscoverBrowseBundle } from '../api/bundles'
 import { FollowingRail } from '../components/discover/FollowingRail'
 import { LuckyButton } from '../components/LuckyButton'
 import { pickRandom } from '../lib/lucky'
@@ -1063,7 +1064,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
       </div>
       </div>
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'recommended' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
@@ -1411,22 +1412,30 @@ function DiscoverBrowseTab({
   const layout = draft?.sections ?? saved
   const on = (key: DiscoverSectionKey) => layout.find((s) => s.key === key)?.enabled ?? false
 
+  // Fetch the Browse tab rails in one bundle when cache is cold; individual hooks read from the
+  // cache keys seeded by the bundle (or fall back to their own endpoints if the bundle fails).
+  const browseBundlePending = useDiscoverBrowseBundle(refreshNonce, true)
+  const ready = !browseBundlePending
+
   // Every query is gated on the section that shows it, so a switched-off section costs nothing.
   // The hero is the exception that proves it: it borrows the recent-activity picks, and Trending
   // when those run short, so it keeps both of those alive on its own.
   // Start here draws one pick from each personal section, so it keeps those three alive on its own;
   // with no reading history it falls back to the genre rails, then to Trending.
-  const recent = useDiscoverRecentActivity(refreshNonce, on('recent') || on('hero'))
-  const { data: recentRail, isFetching: recentFetching } = recent
-  const { data: sideInterests, isFetching: sideInterestsFetching } = useDiscoverSideInterests(
+  const recent = useDiscoverRecentActivity(refreshNonce, ready && (on('recent') || on('hero')))
+  const { data: recentRail, isFetching: recentQueryFetching } = recent
+  const recentFetching = recentQueryFetching || browseBundlePending
+  const { data: sideInterests, isFetching: sideInterestsQueryFetching } = useDiscoverSideInterests(
     refreshNonce,
-    on('sideinterests') || on('hero'),
+    ready && (on('sideinterests') || on('hero')),
   )
+  const sideInterestsFetching = sideInterestsQueryFetching || browseBundlePending
   const cohortRequest = useMemo(() => ({}), [])
-  const { data: cohortRail, isFetching: cohortFetching, refetch: refetchCohort } = useDiscoverCohort(
+  const { data: cohortRail, isFetching: cohortQueryFetching, refetch: refetchCohort } = useDiscoverCohort(
     cohortRequest,
-    on('cohort') || on('hero'),
+    ready && (on('cohort') || on('hero')),
   )
+  const cohortFetching = cohortQueryFetching || browseBundlePending
   const personalSettled =
     !recentFetching && !sideInterestsFetching && !cohortFetching
   const noHistory =
@@ -1434,15 +1443,17 @@ function DiscoverBrowseTab({
     (recentRail?.items.length ?? 0) === 0 &&
     (cohortRail?.items.length ?? 0) === 0 &&
     (sideInterests ?? []).every((r) => r.items.length === 0)
-  const { data: genreRails, isFetching: genresFetching } = useDiscoverGenres(
+  const { data: genreRails, isFetching: genresQueryFetching } = useDiscoverGenres(
     refreshNonce,
-    on('genres') || (on('hero') && noHistory),
+    ready && (on('genres') || (on('hero') && noHistory)),
   )
+  const genresFetching = genresQueryFetching || browseBundlePending
   const heroNeedsTrending = on('hero') && noHistory && !genresFetching && (genreRails?.length ?? 0) === 0
-  const { data: rails, isFetching, error } = useDiscover(
+  const { data: rails, isFetching: railsQueryFetching, error } = useDiscover(
     refreshNonce,
-    on('trending') || on('catalogue') || heroNeedsTrending,
+    ready && (on('trending') || on('catalogue') || heroNeedsTrending),
   )
+  const isFetching = railsQueryFetching || browseBundlePending
   // The cohort rail has no per-user server cache to bust, and its request body never changes
   // shape, so its query key never changes and bumping refreshNonce wouldn't refetch it the way it
   // does for the rails above. Refetch it directly instead; skip the initial nonce so this doesn't
@@ -1732,7 +1743,7 @@ function DiscoverBrowseTab({
 
     following: (
       <FollowingRail
-        enabled={on('following')}
+        enabled={ready && on('following')}
         limit={40}
         seriesIdFor={seriesIdFor}
         onOpen={openDetail}
@@ -1927,7 +1938,7 @@ function DiscoverBrowseTab({
         />
       )}
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'browse' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}

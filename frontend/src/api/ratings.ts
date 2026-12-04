@@ -39,11 +39,12 @@ const DEFAULT_SETTINGS: RatingSettings = {
 
 const settingsKey = ['settings', 'ratings']
 
-export function useRatingSettings() {
+export function useRatingSettings(enabled = true) {
   const query = useQuery({
     queryKey: settingsKey,
     queryFn: () => api<RatingSettings>('/settings/ratings'),
     staleTime: Infinity,
+    enabled,
   })
   return { ...query, settings: query.data ?? DEFAULT_SETTINGS }
 }
@@ -62,8 +63,8 @@ export function useSaveRatingSettings() {
 }
 
 /** The reader's rating precision and a formatter for it. Whole until the setting loads. */
-export function useRatingFormat() {
-  const { settings } = useRatingSettings()
+export function useRatingFormat(enabled = true) {
+  const { settings } = useRatingSettings(enabled)
   const precision = settings.precision
   const format = useCallback((value: number) => formatRating(value, precision), [precision])
   return { precision, format }

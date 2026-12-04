@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useSeries } from '../../api/hooks'
-import { activeSeries } from '../../lib/series'
+import { useSeriesLookup } from '../../api/seriesLookup'
+import type { SeriesDto } from '../../api/types'
 import { formatNumber } from '../../format'
 import { IconX } from '../../lib/icons'
 
@@ -38,15 +39,33 @@ export function DiscoverSeedStrip({
 }) {
   const { t } = useLingui()
   const resolvedLabel = label ?? t`Because you read`
-  const { data: library } = useSeries()
+  const { data: lookup } = useSeriesLookup()
+  const queryClient = useQueryClient()
+  const cachedLibrary = queryClient.getQueryData<SeriesDto[]>(['series'])
 
   const seeds = useMemo(() => {
-    if (!library) return []
+    if (!lookup) return []
+    const cachedById = cachedLibrary ? new Map(cachedLibrary.map((s) => [s.id, s])) : null
     const byMangaBaka = new Map(
-      activeSeries(library).filter((s) => s.mangaBakaId != null).map((s) => [s.mangaBakaId as number, s]),
+      lookup
+        .filter((s) => !s.archived && s.mangaBakaId != null)
+        .map((s) => {
+          const full = cachedById?.get(s.id)
+          return [
+            s.mangaBakaId as number,
+            {
+              id: s.id,
+              mangaBakaId: s.mangaBakaId,
+              coverUrl: s.coverUrl,
+              displayTitle: s.displayTitle ?? full?.displayTitle ?? '',
+              readChapterCount: full?.readChapterCount ?? null,
+              chapterFileCount: full?.chapterFileCount ?? 0,
+            },
+          ] as const
+        }),
     )
     return seedIds.map((id) => byMangaBaka.get(id)).filter((s): s is NonNullable<typeof s> => s != null)
-  }, [library, seedIds])
+  }, [lookup, cachedLibrary, seedIds])
 
   if (seeds.length === 0) return null
 

@@ -1,5 +1,5 @@
 import { errorText } from '../api/errorText'
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
+import { Fragment, Suspense, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   ActionIcon,
   Box,
@@ -91,7 +91,12 @@ import { useLabel } from '../i18n-context'
 import { pressable } from '../lib/pressable'
 import { SOURCE_ICONS, sourceHost } from '../sourceIcons'
 import { ApiError } from '../api/client'
-import { ManageSourcesModal, type WizardRequest } from '../pages/settings/ManageSourcesModal'
+import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
+import { retryableLazy } from '../lib/retryableLazy'
+
+const LazyManageSourcesModal = retryableLazy(() =>
+  import('../pages/settings/ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })),
+)
 import { useSourceLabel } from '../sourceLabels'
 import { MonoValue } from './ui/MonoValue'
 import { PanelTitle } from './ui/PanelTitle'
@@ -1200,15 +1205,17 @@ export function SourceMappingsSection({
         opened={compareOpen}
         onClose={() => setCompareOpen(false)}
       />
-      {can('Admin') && (
-        <ManageSourcesModal
-          opened={setupSite !== null}
-          onClose={() => setSetupSite(null)}
-          wizard={setupSite}
-          closeWithWizard
-          // The failed resolve is asked again, so the Link a source modal offers the new source.
-          onCustomSaved={() => void queryClient.invalidateQueries({ queryKey: ['resolve-source', pastedUrl] })}
-        />
+      {can('Admin') && setupSite !== null && (
+        <Suspense fallback={null}>
+          <LazyManageSourcesModal
+            opened
+            onClose={() => setSetupSite(null)}
+            wizard={setupSite}
+            closeWithWizard
+            // The failed resolve is asked again, so the Link a source modal offers the new source.
+            onCustomSaved={() => void queryClient.invalidateQueries({ queryKey: ['resolve-source', pastedUrl] })}
+          />
+        </Suspense>
       )}
     </>
   )
