@@ -1,10 +1,29 @@
 using System.Globalization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Primitives;
 
 namespace Maki.Data;
+
+/// <summary>
+/// Distinguishes runtime and design-time models in <see cref="EfQueryCache"/> without reflecting
+/// over EF Core's private <c>ModelCacheKey._designTime</c> field, while remaining a
+/// <see cref="ModelCacheKey"/> for diagnostics and callers that inspect cache keys.
+/// </summary>
+public sealed class MakiModelCacheKey(DbContext context, bool designTime) : ModelCacheKey(context, designTime)
+{
+    public bool DesignTime { get; } = designTime;
+}
+
+/// <summary>Produces <see cref="MakiModelCacheKey"/> so <see cref="EfQueryCache"/> pins only runtime models.</summary>
+public sealed class MakiModelCacheKeyFactory : IModelCacheKeyFactory
+{
+    public object Create(DbContext context, bool designTime) => new MakiModelCacheKey(context, designTime);
+
+    public object Create(DbContext context) => new MakiModelCacheKey(context, designTime: false);
+}
 
 /// <summary>
 /// The memory cache EF Core keeps its model and compiled queries in, with unused queries expiring.
@@ -26,10 +45,13 @@ namespace Maki.Data;
 /// </para>
 ///
 /// <para>
-/// The model (<see cref="ModelCacheKey"/>, runtime and design-time) is pinned: never expired and
-/// never compacted, because rebuilding it is the expensive part. EF sets its own priority and size
-/// on the entry after <see cref="CreateEntry"/> returns, so the pin is applied when the entry is
-/// committed, not when it is created.
+/// The runtime model (<see cref="ModelCacheKey"/> with <see cref="MakiModelCacheKey.DesignTime"/>
+/// false) is pinned: never expired, never compacted, and never replaced once cached, because
+/// rebuilding it is the expensive part and compiled queries key on its identity. Design-time models
+/// (built only for migrations or <c>EnsureCreated</c>) are not pinned and can be evicted via
+/// <see cref="EvictDesignTimeModels"/> once startup migrations finish. EF sets its own priority and
+/// size on the entry after <see cref="CreateEntry"/> returns, so the pin is applied when the entry
+/// is committed, not when it is created.
 /// </para>
 ///
 /// <para>
@@ -101,7 +123,40 @@ public sealed class EfQueryCache : IMemoryCache
     /// <summary>The memory of <paramref name="evictions"/> evicted entries has been collected.</summary>
     public void Collected(int evictions) => Interlocked.Add(ref _evicted, -evictions);
 
-    public ICacheEntry CreateEntry(object key) => new Entry(this, _inner.CreateEntry(key), key is ModelCacheKey);
+    /// <summary>
+    /// Removes cached design-time models (built only by migrations or <c>EnsureCreated</c>) so they
+    /// are not retained in Gen2 for the rest of the process lifetime.
+    /// </summary>
+    public int EvictDesignTimeModels()
+    {
+        var removed = 0;
+        foreach (var key in _inner.Keys.ToList())
+        {
+            if (key is MakiModelCacheKey { DesignTime: true })
+            {
+                _inner.Remove(key);
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    public ICacheEntry CreateEntry(object key)
+    {
+        var pinned = IsPinnedModelKey(key);
+        if (pinned && _inner.TryGetValue(key, out var existing) && existing is not null)
+        {
+            // Keep the already-pinned runtime model instance so rebuilding an evicted design-time
+            // model never replaces it and invalidates warm compiled queries keyed on model identity.
+            return new PreservedEntry(key, existing);
+        }
+
+        return new Entry(this, _inner.CreateEntry(key), pinned);
+    }
+
+    private static bool IsPinnedModelKey(object key) =>
+        key is ModelCacheKey and not MakiModelCacheKey { DesignTime: true };
 
     public bool TryGetValue(object key, out object? value) => _inner.TryGetValue(key, out value);
 
@@ -189,6 +244,11 @@ public sealed class EfQueryCache : IMemoryCache
             _disposed = true;
             if (pinned)
             {
+                if (owner._inner.TryGetValue(inner.Key, out var existing) && existing is not null)
+                {
+                    return;
+                }
+
                 inner.Priority = CacheItemPriority.NeverRemove;
                 inner.AbsoluteExpiration = null;
                 inner.AbsoluteExpirationRelativeToNow = null;
@@ -213,5 +273,19 @@ public sealed class EfQueryCache : IMemoryCache
 
             inner.Dispose();
         }
+    }
+
+    private sealed class PreservedEntry(object key, object existing) : ICacheEntry
+    {
+        public object Key => key;
+        public object? Value { get; set; } = existing;
+        public DateTimeOffset? AbsoluteExpiration { get; set; }
+        public TimeSpan? AbsoluteExpirationRelativeToNow { get; set; }
+        public TimeSpan? SlidingExpiration { get; set; }
+        public IList<IChangeToken> ExpirationTokens { get; } = new List<IChangeToken>();
+        public IList<PostEvictionCallbackRegistration> PostEvictionCallbacks { get; } = new List<PostEvictionCallbackRegistration>();
+        public CacheItemPriority Priority { get; set; }
+        public long? Size { get; set; }
+        public void Dispose() { }
     }
 }
