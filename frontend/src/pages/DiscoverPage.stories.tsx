@@ -127,6 +127,41 @@ export const ExpandedRail: Story = {
   },
 }
 
+/**
+ * A card opened from "Show more" stacks a second modal over the first. Browser Back steps the
+ * card's trail, then closes the card, then the "Show more" view, each in turn.
+ */
+export const DetailOverExpandedRail: Story = {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const history = canvasElement.ownerDocument.defaultView!.history
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Show more' }))[0])
+    const rail = await body.findByRole('dialog')
+    await userEvent.click((await within(rail).findAllByRole('button', { name: /^View and add / }))[0])
+    await waitFor(() => expect(body.getAllByRole('dialog')).toHaveLength(2))
+    const detail = (await body.findAllByRole('dialog')).find((d) => d !== rail)!
+    await userEvent.click(await within(detail).findByRole('button', { name: 'Where next' }))
+    const section = await within(detail).findByRole('region', { name: 'Where next' })
+    await userEvent.click((await within(section).findAllByRole('button', { name: /^View and add / }))[0])
+    const trail = await within(detail).findByRole('navigation', { name: 'Trail' })
+    await waitFor(() =>
+      expect(within(trail).getByRole('button', { name: /^Stop 2:/ })).toHaveAttribute('aria-current', 'step'),
+    )
+
+    history.back()
+    await waitFor(() =>
+      expect(within(trail).getByRole('button', { name: /^Stop 1:/ })).toHaveAttribute('aria-current', 'step'),
+    )
+    await waitFor(() => expect(body.getAllByRole('dialog')).toHaveLength(2))
+
+    history.back()
+    await waitFor(() => expect(body.getAllByRole('dialog')).toEqual([rail]))
+
+    history.back()
+    await waitFor(() => expect(body.queryAllByRole('dialog')).toHaveLength(0))
+  },
+}
+
 export const EditLayout: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))

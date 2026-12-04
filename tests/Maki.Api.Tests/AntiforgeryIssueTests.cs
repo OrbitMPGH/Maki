@@ -36,6 +36,11 @@ public class AntiforgeryIssueTests
     [InlineData("/api/v1/reader/chapter/5/page/2/enhanced")]
     [InlineData("/api/v1/reader/chapter/5/thumb/2")]
     [InlineData("/api/v1/creditgroups/notices/4/image")]
+    [InlineData("/api/v1/search/cover")]
+    [InlineData("/api/v1/suwayomi/thumbnail")]
+    [InlineData("/api/v1/signin/mosaic.webp")]
+    [InlineData("/api/v1/sourcemapping/compare/image")]
+    [InlineData("/api/v1/preview/42/page/1")]
     public void ImageGetsSkipTheToken(string path)
     {
         Assert.False(AntiforgeryTokenMiddleware.ShouldIssue(Context(path, IdentityConstants.ApplicationScheme)));

@@ -7,6 +7,7 @@ import { Trans, Plural } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { formatNumber, formatTimeSpent, monthName } from '../../format'
 import { GENRE_LABELS } from '../../components/CatalogueFilters'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import { IconBrandMark } from '../../components/IconBrandMark'
 
@@ -81,8 +82,10 @@ function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean })
       {shown.map((url, i) => (
         <img
           key={url}
-          src={url}
+          src={smallCoverUrl(url)}
           alt=""
+          loading="lazy"
+          decoding="async"
           style={{
             transform: `rotate(${(i - mid) * step}deg) translateY(${Math.abs(i - mid) * 8}px)`,
             zIndex: 10 - Math.abs(Math.round(i - mid)),
@@ -94,7 +97,7 @@ function CoverFan({ urls, muted }: { urls: (string | null)[]; muted?: boolean })
 }
 
 function Thumb({ url }: { url: string | null }) {
-  return url ? <img className="rewind-thumb" src={url} alt="" /> : <span className="rewind-thumb" />
+  return url ? <img className="rewind-thumb" src={smallCoverUrl(url)} alt="" loading="lazy" decoding="async" /> : <span className="rewind-thumb" />
 }
 
 /** Every distinct cover in the period, most-read first, for the opening wall. */

@@ -6,7 +6,7 @@ const meta = {
   component: ImportMatchFinder,
   tags: ['ai-generated'],
   args: {
-    folderName: 'zz_unsorted_scans_2019',
+    name: 'zz_unsorted_scans_2019',
     initialQuery: 'Paper Crane',
     onPick: fn(),
     onClose: fn(),

@@ -31,8 +31,10 @@ public class ShortlistController(ShortlistService shortlist, ILocalizer localize
             return NotFound();
         }
 
-        return Answer(await shortlist.SaveAsync(
-            mangaBakaId, body?.SavedFrom, body?.SavedFromDetail, body?.Note, ct));
+        var result = await shortlist.SaveAsync(mangaBakaId, body?.SavedFrom, body?.SavedFromDetail, body?.Note, ct);
+        return result.Entry is { } entry && result.Outcome is ShortlistInsertOutcome.Inserted or ShortlistInsertOutcome.Existing
+            ? Ok(new ShortlistSavedDto(ShortlistEntryDto.From(entry), result.Outcome == ShortlistInsertOutcome.Inserted))
+            : Answer(result);
     }
 
     [HttpPatch("{mangaBakaId:int}")]

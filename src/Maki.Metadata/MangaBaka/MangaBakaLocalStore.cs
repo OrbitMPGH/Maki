@@ -10,6 +10,7 @@ using Maki.Metadata.Catalogue;
 using Maki.Metadata.Embedding;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using Maki.Core.Text;
 
 namespace Maki.Metadata.MangaBaka;
 
@@ -186,7 +187,7 @@ public class MangaBakaLocalStore(
             return new TitleSearchOutcome(works, null, credits.Credits);
         }
 
-        var match = BuildMatchExpression(text);
+        var match = BuildScriptMatchExpression(text);
         if (match is null)
         {
             return TitleSearchOutcome.Empty with { Credits = credits.Credits };
@@ -422,6 +423,17 @@ public class MangaBakaLocalStore(
     /// filters to these candidate ids before returning them. Independent of lexical result limits.
     /// </summary>
     internal async Task<IReadOnlySet<long>> GetExactTitleIdsAsync(string query, CancellationToken ct = default)
+    {
+        var ids = new HashSet<long>();
+        foreach (var variant in ChineseScript.Variants(query))
+        {
+            ids.UnionWith(await ExactTitleIdsAsync(variant, ct));
+        }
+
+        return ids;
+    }
+
+    private async Task<HashSet<long>> ExactTitleIdsAsync(string query, CancellationToken ct)
     {
         var normalized = CatalogueText.Normalize(query);
         var ids = new HashSet<long>();
@@ -1398,6 +1410,92 @@ public class MangaBakaLocalStore(
         }
 
         return ids.Select(byId.GetValueOrDefault).OfType<MangaBakaRecommendation>().ToList();
+    }
+
+    /// <summary>
+    /// What the rabbit hole needs to tell picks apart and explain them: the native title (for
+    /// editions of one work), the credits, and the tags with their weight, spoiler flag and
+    /// category, per series. Ids missing from the dump are absent from the result.
+    /// </summary>
+    public virtual async Task<IReadOnlyDictionary<long, HopFacts>> GetHopFactsAsync(
+        IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0 || !await IsAvailableAsync(ct))
+        {
+            return new Dictionary<long, HopFacts>();
+        }
+
+        using var conn = Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT id, {DisplayTitleSql("series")}, native_title, authors, artists, tags_v2, content_rating
+            FROM series
+            WHERE id IN ({string.Join(",", ids.Take(MaxInlineIds).Select(id => id.ToString(CultureInfo.InvariantCulture)))})
+            """;
+        cmd.CommandTimeout = 600;
+        var facts = new Dictionary<long, HopFacts>(ids.Count);
+        using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            facts[reader.GetInt64(0)] = new HopFacts(
+                GetString(reader, 1) ?? string.Empty,
+                GetString(reader, 2),
+                ParseStringArray(GetString(reader, 3)),
+                ParseStringArray(GetString(reader, 4)),
+                ParseHopTags(GetString(reader, 5)),
+                GetString(reader, 6));
+        }
+
+        return facts;
+    }
+
+    internal static IReadOnlyList<HopTag> ParseHopTags(string? tagsV2Json)
+    {
+        if (string.IsNullOrWhiteSpace(tagsV2Json))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(tagsV2Json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var tags = new List<HopTag>();
+            foreach (var element in doc.RootElement.EnumerateArray())
+            {
+                if (element.ValueKind != JsonValueKind.Object ||
+                    !element.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String)
+                {
+                    continue;
+                }
+
+                var path = element.TryGetProperty("name_path", out var p) && p.ValueKind == JsonValueKind.String
+                    ? p.GetString()
+                    : null;
+                var separator = path?.IndexOf(" > ", StringComparison.Ordinal) ?? -1;
+                tags.Add(new HopTag(
+                    name.GetString()!,
+                    TagMath.ClassOf(element.TryGetProperty("weight", out var w) && w.ValueKind == JsonValueKind.String
+                        ? w.GetString()
+                        : null),
+                    element.TryGetProperty("is_spoiler", out var sp) && sp.ValueKind == JsonValueKind.True,
+                    separator > 0 ? path![..separator] : path,
+                    element.TryGetProperty("series_count", out var c) && c.ValueKind == JsonValueKind.Number &&
+                        c.TryGetInt32(out var count)
+                        ? count
+                        : int.MaxValue));
+            }
+
+            return tags;
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     public virtual async Task<IReadOnlyList<MangaBakaRecommendation>> HydratePicksAsync(
@@ -2725,6 +2823,21 @@ public class MangaBakaLocalStore(
         _lastOpened.Touch();
         Volatile.Write(ref _openedSinceDrop, 1);
         return conn;
+    }
+
+    /// <summary>
+    /// <see cref="BuildMatchExpression"/> for the query as typed, OR'd with its Simplified and
+    /// Traditional Chinese forms, since the index holds each title in the script it was written in.
+    /// </summary>
+    internal static string? BuildScriptMatchExpression(string query)
+    {
+        var expressions = ChineseScript.Variants(query).Select(BuildMatchExpression).OfType<string>().ToList();
+        return expressions.Count switch
+        {
+            0 => null,
+            1 => expressions[0],
+            _ => string.Join(" OR ", expressions.Select(e => $"({e})")),
+        };
     }
 
     /// <summary>Turns free text into an FTS5 expression: each token quoted, last token as prefix.</summary>

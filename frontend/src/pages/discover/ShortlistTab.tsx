@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ActionIcon,
@@ -124,6 +125,8 @@ function useSavedLine() {
       source = t`a series page`
     } else if (kind === 'anime') {
       source = t`Continue from the anime`
+    } else if (kind === 'wherenext') {
+      source = t`Where next`
     } else if (kind === 'importlist') {
       source = detail ? t`your ${detail} list` : t`an import list`
     }
@@ -205,9 +208,9 @@ function ShortlistRow({
     : []
   const genres = item ? item.matchedGenres.slice(0, 3) : []
 
-  const cover = item ? (item.thumbUrlHiDpi ?? item.thumbUrl ?? item.coverUrl) : null
-  const coverNode = cover ? (
-    <img src={cover} alt="" loading="lazy" decoding="async" />
+  const coverProps = item ? recommendationCoverProps(item) : null
+  const coverNode = coverProps ? (
+    <img {...coverProps} alt="" loading="lazy" decoding="async" />
   ) : (
     <div className="cover-placeholder" aria-hidden>
       {shown}
@@ -678,7 +681,7 @@ export function ShortlistTab() {
         <SeriesPreviewReader
           providerId={previewItem.providerId}
           title={previewItem.title}
-          coverUrl={previewItem.coverUrl ?? previewItem.thumbUrlHiDpi ?? previewItem.thumbUrl}
+          coverUrl={heroCoverUrl(previewItem)}
           seriesType={preview?.type ?? null}
           onClose={() => setPreview(null)}
         />

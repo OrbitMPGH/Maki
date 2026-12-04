@@ -25,6 +25,13 @@ public sealed class NameParsingProfile
     private const string Number = @"((?>[0-9]+(?:\.[0-9]+)?))";
     private const string NoLetterAfter = @"(?!\p{L})";
 
+    // A CJK suffix number: digits, or a numeral in characters ("第十二话", "全一册") only straight
+    // after 第, 全 or 제, since a title can hold those characters anywhere else.
+    private const string SuffixInteger = $@"((?>[0-9]+|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
+    private const string SuffixNumber = $@"((?>[0-9]+(?:\.[0-9]+)?|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
+    private const string SuffixEnd = $@"((?>[0-9]+|[{CjkNumeral.Characters}]+))";
+    private const string SuffixNumberEnd = $@"((?>[0-9]+(?:\.[0-9]+)?|[{CjkNumeral.Characters}]+))";
+
     public static NameParsingProfile Default { get; } = new([]);
 
     /// <summary>Every language on: what the release search uses to say a release would parse with another one.</summary>
@@ -43,6 +50,8 @@ public sealed class NameParsingProfile
     private readonly Regex? chapter;
     private readonly Regex? volumeSuffix;
     private readonly Regex? chapterSuffix;
+    private readonly Regex? anchoredVolumeSuffix;
+    private readonly Regex? anchoredChapterSuffix;
 
     /// <summary>Unknown codes and English are ignored, so a stale or hand-edited setting still loads.</summary>
     public NameParsingProfile(IEnumerable<string> languages)
@@ -80,12 +89,30 @@ public sealed class NameParsingProfile
         // ("ワンピース12巻"), and 第 is a letter itself. "全12巻" is a complete set, volumes 1 to 12.
         if (Alternation(MarkerKind.VolumeSuffix) is { } vs)
         {
-            volumeSuffix = new Regex($@"(?<!\p{{N}})(?<all>全)?(?:第|제)?\s*{Integer}(?:\s*[-~〜]\s*{Integer})?\s*(?:{vs})", Options);
+            volumeSuffix = new Regex($@"(?<!\p{{N}})(?<all>全)?(?:第|제)?\s*{SuffixInteger}(?:\s*[-~〜]\s*{SuffixEnd})?\s*(?:{vs})", Options);
         }
 
         if (Alternation(MarkerKind.ChapterSuffix) is { } cs)
         {
-            chapterSuffix = new Regex($@"(?<![\p{{N}}.])(?:第|제)?\s*{Number}(?:\s*[-~〜]\s*{Number})?\s*(?:{cs})", Options);
+            chapterSuffix = new Regex($@"(?<![\p{{N}}.])(?:第|제)?\s*{SuffixNumber}(?:\s*[-~〜]\s*{SuffixNumberEnd})?\s*(?:{cs})", Options);
+        }
+
+        // With 第, 全 or 제 in front a CJK marker cannot be anything but a number, so those forms read
+        // whatever languages are on. The bare "12巻" stays with its language.
+        string? Unanchored(MarkerKind kind) =>
+            ReleaseMarkers.Words.Where(w => w.Kind == kind && !words.Contains(w)).Select(w => w.Pattern).ToList()
+                is { Count: > 0 } rest
+                ? string.Join('|', rest)
+                : null;
+
+        if (Unanchored(MarkerKind.VolumeSuffix) is { } avs)
+        {
+            anchoredVolumeSuffix = new Regex($@"(?:(?<all>全)|第|제)\s*{SuffixInteger}(?:\s*[-~〜]\s*{SuffixEnd})?\s*(?:{avs})", Options);
+        }
+
+        if (Unanchored(MarkerKind.ChapterSuffix) is { } acs)
+        {
+            anchoredChapterSuffix = new Regex($@"(?:第|제)\s*{SuffixNumber}(?:\s*[-~〜]\s*{SuffixNumberEnd})?\s*(?:{acs})", Options);
         }
     }
 
@@ -104,12 +131,12 @@ public sealed class NameParsingProfile
     /// </summary>
     internal IReadOnlyList<Match> VolumeMatches(string text)
     {
-        var strong = InOrder(text, ReleaseNameParser.VolumePattern(), volume, volumeSuffix);
+        var strong = InOrder(text, ReleaseNameParser.VolumePattern(), volume, volumeSuffix, anchoredVolumeSuffix);
         return strong.Count > 0 || weakVolume is null ? strong : weakVolume.Matches(text).ToList();
     }
 
     internal IReadOnlyList<Match> ChapterMatches(string text) =>
-        InOrder(text, ReleaseNameParser.ChapterPattern(), chapter, chapterSuffix);
+        InOrder(text, ReleaseNameParser.ChapterPattern(), chapter, chapterSuffix, anchoredChapterSuffix);
 
     private static List<Match> InOrder(string text, params Regex?[] patterns) =>
         patterns.OfType<Regex>()

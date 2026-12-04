@@ -202,6 +202,32 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal("42", Assert.Single(results).ProviderId);
     }
 
+    [Theory]
+    [InlineData("名偵探柯南")]
+    [InlineData("名侦探柯南")]
+    public async Task Search_finds_a_chinese_title_in_either_script(string query)
+    {
+        _db.AddSeries(9, "Meitantei Conan",
+                titlesJson: """[{"title": "名侦探柯南", "language": "zh", "is_primary": true}]""")
+            .AddSeries(10, "Berserk",
+                titlesJson: """[{"title": "烙印勇士", "language": "zh-hk", "is_primary": true}]""")
+            .BuildSearchIndex();
+
+        var results = await Store.SearchAsync(query, ContentRating.Pornographic);
+
+        Assert.Equal("9", Assert.Single(results).ProviderId);
+    }
+
+    [Fact]
+    public async Task Exact_title_lookup_finds_a_chinese_title_in_the_other_script()
+    {
+        _db.AddSeries(9, "Meitantei Conan",
+                titlesJson: """[{"title": "名侦探柯南", "language": "zh", "is_primary": true}]""")
+            .BuildSearchIndex();
+
+        Assert.Contains(9L, await Store.GetExactTitleIdsAsync("名偵探柯南"));
+    }
+
     [Fact]
     public async Task Search_matches_prefix_of_last_token()
     {

@@ -345,6 +345,9 @@ public partial class SuwayomiController(
                 return this.BadGateway(localizer, "error.search.notAnImage");
             }
 
+            var acceptsWebp = MediaCoverController.AcceptsWebp(Request);
+            (bytes, mediaType) = await SearchController.ShrinkProxiedCoverAsync(bytes, mediaType, acceptsWebp, ct);
+            Response.Headers.Append(Microsoft.Net.Http.Headers.HeaderNames.Vary, Microsoft.Net.Http.Headers.HeaderNames.Accept);
             Response.Headers.CacheControl = "private,max-age=86400";
             Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
             return File(bytes, mediaType);

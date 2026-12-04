@@ -1,4 +1,5 @@
 import type { CSSProperties, HTMLAttributes } from 'react'
+import { fallbackCoverOnError, smallCoverUrl } from '../../lib/coverSrcSet'
 
 export type ThumbSize = 'sm' | 'md' | 'lg'
 
@@ -16,15 +17,16 @@ type ThumbProps = HTMLAttributes<HTMLSpanElement> & {
  */
 export function Thumb({ src, alt = '', size = 'md', width, className, style, children, ...rest }: ThumbProps) {
   const sized = width != null ? ({ '--thumb-w': `${width}px`, ...style } as CSSProperties) : style
+  const resolved = smallCoverUrl(src)
   return (
     <span
       {...rest}
       className={className ? `thumb ${className}` : 'thumb'}
       data-size={size}
-      data-empty={src ? undefined : ''}
+      data-empty={resolved ? undefined : ''}
       style={sized}
     >
-      {src && <img src={src} alt={alt} loading="lazy" decoding="async" />}
+      {resolved && <img src={resolved} alt={alt} loading="lazy" decoding="async" onError={fallbackCoverOnError} />}
       {children}
     </span>
   )

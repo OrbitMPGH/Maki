@@ -1312,6 +1312,11 @@ msgstr "Annuler cet import supprime une série. Cela nécessite l'autorisation S
 msgid "error.libraryImport.undoSeriesGone"
 msgstr "La série a été retirée de la bibliothèque depuis l'import, il n'y a donc rien à annuler"
 
+#. English: This series already has a MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.alreadyLinked"
+msgstr ""
+
 #. English: That file is not an image Maki can use. Upload a JPEG, PNG, GIF or WebP no larger than {pixels} pixels on either side.
 #: src/Maki.Api/Controllers/MediaCoverController.cs
 #, fuzzy
@@ -1347,6 +1352,11 @@ msgstr "Statut inconnu."
 #, fuzzy
 msgid "error.metadata.invalidYear"
 msgstr "L'année doit être comprise entre {minYear} et {maxYear}."
+
+#. English: Another series in the library already has this MangaBaka match
+#: src/Maki.Api/Controllers/SeriesMetadataController.cs
+msgid "error.metadata.linkTaken"
+msgstr ""
 
 #. English: The provider rates this series above your content rating limit, so its rating can't be reset.
 #: src/Maki.Api/Controllers/SeriesMetadataController.cs
