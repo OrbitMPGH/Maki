@@ -108,32 +108,32 @@ export function ImportMatchFinder({
           </ScrollArea.Autosize>
         )}
         {allowPaste && (
-        <>
-        <Divider label={t`or paste an id or link`} labelPosition="center" />
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (pasted.trim()) resolve.mutate(pasted.trim())
-          }}
-        >
-          <Group align="flex-end" wrap="nowrap">
-            <TextInput
-              style={{ flex: 1 }}
-              label={t`MangaBaka id, or a MangaBaka, AniList or MyAnimeList link`}
-              placeholder="https://anilist.co/manga/30013"
-              value={pasted}
-              onChange={(e) => {
-                setPasted(e.currentTarget.value)
-                resolve.reset()
+          <>
+            <Divider label={t`or paste an id or link`} labelPosition="center" />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (pasted.trim()) resolve.mutate(pasted.trim())
               }}
-              error={resolve.isError ? errorText(resolve.error) : undefined}
-            />
-            <Button type="submit" loading={resolve.isPending} disabled={!pasted.trim()}>
-              <Trans>Use</Trans>
-            </Button>
-          </Group>
-        </form>
-        </>
+            >
+              <Group align="flex-end" wrap="nowrap">
+                <TextInput
+                  style={{ flex: 1 }}
+                  label={t`MangaBaka id, or a MangaBaka, AniList or MyAnimeList link`}
+                  placeholder="https://anilist.co/manga/30013"
+                  value={pasted}
+                  onChange={(e) => {
+                    setPasted(e.currentTarget.value)
+                    resolve.reset()
+                  }}
+                  error={resolve.isError ? errorText(resolve.error) : undefined}
+                />
+                <Button type="submit" loading={resolve.isPending} disabled={!pasted.trim() || picking}>
+                  <Trans>Use</Trans>
+                </Button>
+              </Group>
+            </form>
+          </>
         )}
         <ModalFooter status={<Plural value={results.length} one="# result" other="# results" />}>
           <Button variant="default" onClick={onClose}>

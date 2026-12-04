@@ -182,6 +182,28 @@ public class ReleaseMarkersTests
         Assert.Null(CjkNumeral.Parse(text));
     }
 
+    [Fact]
+    public void Refuses_a_digit_run_too_long_for_an_int()
+    {
+        Assert.Equal(999_999_999, CjkNumeral.Parse("九九九九九九九九九"));
+        Assert.Null(CjkNumeral.Parse("四二九四九六七二九七"));
+        Assert.False(ReleaseNameParser.ParseFileName("名侦探柯南 第四二九四九六七二九七话.cbz", NameParsingProfile.Default).IsRecognized);
+    }
+
+    [Theory]
+    [MemberData(nameof(OffAndOn))]
+    public void An_anchored_cjk_chapter_range_can_end_in_characters(NameParsingProfile profile)
+    {
+        foreach (var file in new[] { "名侦探柯南 第十二-十五话.cbz", "名侦探柯南 第12~十五话.cbz" })
+        {
+            var parsed = ReleaseNameParser.ParseFileName(file, profile);
+
+            Assert.True(parsed.IsChapter, file);
+            Assert.Equal(12m, parsed.Number);
+            Assert.Equal(15m, parsed.NumberEnd);
+        }
+    }
+
     [Theory]
     [InlineData("Terminator T2 v05.cbz", null, 5)]
     [InlineData("Don't 2.cbz", 2.0, null)]

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using Maki.Core.Entities;
 using Maki.Core.Metadata;
+using Maki.Core.Paths;
 using Maki.Core.Reading;
 
 namespace Maki.Core.Import;
@@ -33,15 +34,8 @@ public static class LocalSeriesMetadata
         AuthorArt = Clean(info?.Penciller),
         Publisher = Clean(info?.Publisher),
         Genres = Split(info?.Genre),
-        Type = info?.Manga == "YesAndRightToLeft" ? SeriesTypes.Manga : null,
-        ContentRating = info?.AgeRating?.Trim() switch
-        {
-            "Teen" => "safe",
-            "Mature 17+" => "suggestive",
-            "Adults Only 18+" => "erotica",
-            "X18+" => "pornographic",
-            _ => null,
-        },
+        Type = info?.Manga?.Trim().ToLowerInvariant() is "yes" or "yesandrighttoleft" ? SeriesTypes.Manga : null,
+        ContentRating = ContentRatingOf(info?.AgeRating),
         Status = SeriesStatus.Unknown,
     };
 
@@ -54,7 +48,7 @@ public static class LocalSeriesMetadata
         try
         {
             var named = Directory.EnumerateFiles(dir)
-                .Where(f => CbzReader.IsImage(f) &&
+                .Where(f => CbzReader.IsImage(f) && !LibraryPaths.IsLink(f) &&
                             CoverNames.Contains(Path.GetFileNameWithoutExtension(f), StringComparer.OrdinalIgnoreCase))
                 .OrderBy(f => Array.FindIndex(CoverNames,
                     n => n.Equals(Path.GetFileNameWithoutExtension(f), StringComparison.OrdinalIgnoreCase)))
@@ -97,6 +91,19 @@ public static class LocalSeriesMetadata
             return null;
         }
     }
+
+    /// <summary>
+    /// The ComicInfo AgeRating vocabulary, read back to the four ratings. The four values
+    /// <c>ComicInfoBuilder.AgeRatingFor</c> writes come back as what it wrote them for.
+    /// </summary>
+    private static string? ContentRatingOf(string? ageRating) => ageRating?.Trim().ToLowerInvariant() switch
+    {
+        "early childhood" or "everyone" or "everyone 10+" or "g" or "kids to adults" or "pg" or "teen" => "safe",
+        "m" or "ma15+" or "mature 17+" => "suggestive",
+        "adults only 18+" or "r18+" => "erotica",
+        "x18+" => "pornographic",
+        _ => null,
+    };
 
     private static string? Clean(string? value)
     {

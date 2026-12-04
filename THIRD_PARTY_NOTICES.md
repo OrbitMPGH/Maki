@@ -347,5 +347,6 @@ SOFTWARE.
 - Files: `src/Maki.Core/Text/OpenCC/STCharacters.txt` and `TSCharacters.txt`, vendored unmodified
   and embedded in `Maki.Core.dll`
 - Author: Carbo Kuo (BYVoid) and the OpenCC contributors
-- Licence: Apache License 2.0, whose text ships beside the tables as `src/Maki.Core/Text/OpenCC/LICENSE.txt`
+- Licence: Apache License 2.0, whose text is kept beside the tables as `src/Maki.Core/Text/OpenCC/LICENSE.txt`
+  and ships with the server as `Text/OpenCC/LICENSE.txt`
 - Source: https://github.com/BYVoid/OpenCC, tag `ver.1.1.9`

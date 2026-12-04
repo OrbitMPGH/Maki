@@ -18,6 +18,12 @@ public static class CjkNumeral
 
         if (!text.Any(c => Unit(c) is not null))
         {
+            // Nine digits always fit an int.
+            if (text.Length > 9)
+            {
+                return null;
+            }
+
             var positional = 0;
             foreach (var c in text)
             {

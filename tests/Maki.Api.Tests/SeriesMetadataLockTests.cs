@@ -329,6 +329,45 @@ public class SeriesMetadataLockTests : IDisposable
     }
 
     [Fact]
+    public async Task A_link_above_the_editors_content_ceiling_is_refused()
+    {
+        var id = _db.SeedSeries("Local");
+        var adult = ProviderValues() with { MangaBakaId = 42, ContentRating = "pornographic" };
+        await using var db = _db.NewContext();
+
+        var result = await Controller(db, adult, maxContentRating: "suggestive").Link(
+            id, new SeriesMetadataController.LinkMetadataRequest("42"), [new Provider(adult)], new SourceMatchQueue(),
+            CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Null((await Reload(id)).MangaBakaId);
+    }
+
+    [Fact]
+    public async Task A_link_that_read_the_series_before_another_link_landed_is_refused()
+    {
+        var id = _db.SeedSeries("Local");
+        // Tracked before the first link commits, so the second request's own lookup still reads it unlinked.
+        await using var stale = _db.NewContext();
+        Assert.Null((await stale.Series.SingleAsync(s => s.Id == id)).MangaBakaId);
+        await using (var db = _db.NewContext())
+        {
+            var first = ProviderValues() with { MangaBakaId = 42 };
+            Assert.IsType<OkObjectResult>(await Controller(db, first).Link(
+                id, new SeriesMetadataController.LinkMetadataRequest("42"), [new Provider(first)], new SourceMatchQueue(),
+                CancellationToken.None));
+        }
+
+        var second = ProviderValues() with { MangaBakaId = 43 };
+        var controller = Controller(stale, second);
+
+        Assert.IsType<ConflictObjectResult>(await controller.Link(
+            id, new SeriesMetadataController.LinkMetadataRequest("43"), [new Provider(second)], new SourceMatchQueue(),
+            CancellationToken.None));
+        Assert.Equal(42, (await Reload(id)).MangaBakaId);
+    }
+
+    [Fact]
     public async Task A_restored_field_takes_an_empty_provider_value()
     {
         var series = UserSeries(SeriesMetadataField.None);

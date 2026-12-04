@@ -30,6 +30,7 @@ public sealed class NameParsingProfile
     private const string SuffixInteger = $@"((?>[0-9]+|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
     private const string SuffixNumber = $@"((?>[0-9]+(?:\.[0-9]+)?|(?<=[第全제]\s*)[{CjkNumeral.Characters}]+))";
     private const string SuffixEnd = $@"((?>[0-9]+|[{CjkNumeral.Characters}]+))";
+    private const string SuffixNumberEnd = $@"((?>[0-9]+(?:\.[0-9]+)?|[{CjkNumeral.Characters}]+))";
 
     public static NameParsingProfile Default { get; } = new([]);
 
@@ -93,7 +94,7 @@ public sealed class NameParsingProfile
 
         if (Alternation(MarkerKind.ChapterSuffix) is { } cs)
         {
-            chapterSuffix = new Regex($@"(?<![\p{{N}}.])(?:第|제)?\s*{SuffixNumber}(?:\s*[-~〜]\s*{SuffixNumber})?\s*(?:{cs})", Options);
+            chapterSuffix = new Regex($@"(?<![\p{{N}}.])(?:第|제)?\s*{SuffixNumber}(?:\s*[-~〜]\s*{SuffixNumberEnd})?\s*(?:{cs})", Options);
         }
 
         // With 第, 全 or 제 in front a CJK marker cannot be anything but a number, so those forms read
@@ -111,7 +112,7 @@ public sealed class NameParsingProfile
 
         if (Unanchored(MarkerKind.ChapterSuffix) is { } acs)
         {
-            anchoredChapterSuffix = new Regex($@"(?:第|제)\s*{SuffixNumber}(?:\s*[-~〜]\s*{SuffixNumber})?\s*(?:{acs})", Options);
+            anchoredChapterSuffix = new Regex($@"(?:第|제)\s*{SuffixNumber}(?:\s*[-~〜]\s*{SuffixNumberEnd})?\s*(?:{acs})", Options);
         }
     }
 

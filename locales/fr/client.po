@@ -13172,8 +13172,9 @@ msgid "Find a group"
 msgstr "Trouver un groupe"
 
 #: src/components/import/ImportMatchFinder.tsx
+#, fuzzy
 msgid "Find a match for {folderName}"
-msgstr ""
+msgstr "Trouver une correspondance pour {folderName}"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy

@@ -77,6 +77,37 @@ public class SeriesMetadataController(
 
     public record ResetMetadataRequest(IReadOnlyList<string>? Fields);
 
+    private static async Task RematchAfterAsync(
+        Task running, int seriesId, IServiceScopeFactory scopeFactory, SourceMatchQueue sourceMatchQueue)
+    {
+        try
+        {
+            await running;
+        }
+        catch
+        {
+            // The run's own failure is logged by the worker; the re-match below still goes ahead.
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        try
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
+            var flagged = await db.Series.IgnoreQueryFilters()
+                .Where(s => s.Id == seriesId && s.ArchivedAt == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.SourceMatchPending, true));
+            if (flagged > 0)
+            {
+                sourceMatchQueue.Enqueue(seriesId);
+            }
+        }
+        catch (Exception ex)
+        {
+            scope.ServiceProvider.GetRequiredService<ILogger<SeriesMetadataController>>()
+                .LogWarning(ex, "Could not queue a source re-match for linked series {Id}", seriesId);
+        }
+    }
+
     /// <param name="ProviderId">The MangaBaka id, as a metadata search or the import's resolve returns it.</param>
     public record LinkMetadataRequest(string? ProviderId);
 
@@ -268,7 +299,8 @@ public class SeriesMetadataController(
     [HttpPost("link")]
     public async Task<IActionResult> Link(
         int id, [FromBody] LinkMetadataRequest request, [FromServices] IEnumerable<IMetadataProvider> providers,
-        [FromServices] SourceMatchQueue sourceMatchQueue, CancellationToken ct)
+        [FromServices] SourceMatchQueue sourceMatchQueue, CancellationToken ct,
+        [FromServices] IServiceScopeFactory? scopeFactory = null)
     {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (series is null)
@@ -295,7 +327,21 @@ public class SeriesMetadataController(
         }
 
         using (await SeriesLocks.ProviderIdAsync(mangaBakaId, ct))
+        using (await SeriesLocks.SeriesAsync(id, ct))
         {
+            // Two links with different ids hold different provider locks, so the series lock is what
+            // keeps the second from overwriting the first.
+            await db.Entry(series).ReloadAsync(ct);
+            if (db.Entry(series).State == EntityState.Detached)
+            {
+                return NotFound();
+            }
+
+            if (series.MangaBakaId is not null)
+            {
+                return this.Conflict(localizer, "error.metadata.alreadyLinked");
+            }
+
             if (await db.Series.IgnoreQueryFilters().AnyAsync(s => s.MangaBakaId == mangaBakaId && s.Id != id, ct))
             {
                 return this.Conflict(localizer, "error.metadata.linkTaken");
@@ -319,10 +365,18 @@ public class SeriesMetadataController(
             var rematch = series.ArchivedAt is null && !series.SourceMatchPending;
             series.SourceMatchPending |= rematch;
             await SaveAsync(series, oldKey, SeriesMetadataField.None, SeriesMetadataField.None, ct);
+            // History an earlier, deleted copy of this work left under its MangaBaka key, as an add would adopt it.
+            await identity.AdoptOrphansAsync(series, ct);
             await changeLog.PublishAsync(ct);
             if (rematch)
             {
                 sourceMatchQueue.Enqueue(series.Id);
+            }
+            else if (series.ArchivedAt is null && scopeFactory is not null &&
+                     sourceMatchQueue.MatchInProgress(series.Id) is { IsCompleted: false } running)
+            {
+                // A run already going searches under the old title and clears the flag when it ends.
+                _ = RematchAfterAsync(running, series.Id, scopeFactory, sourceMatchQueue);
             }
         }
 

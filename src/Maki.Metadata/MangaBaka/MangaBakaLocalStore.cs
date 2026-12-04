@@ -2739,7 +2739,6 @@ public class MangaBakaLocalStore(
         return conn;
     }
 
-    /// <summary>Turns free text into an FTS5 expression: each token quoted, last token as prefix.</summary>
     /// <summary>
     /// <see cref="BuildMatchExpression"/> for the query as typed, OR'd with its Simplified and
     /// Traditional Chinese forms, since the index holds each title in the script it was written in.
@@ -2755,6 +2754,7 @@ public class MangaBakaLocalStore(
         };
     }
 
+    /// <summary>Turns free text into an FTS5 expression: each token quoted, last token as prefix.</summary>
     internal static string? BuildMatchExpression(string query)
     {
         var tokens = SplitTokens(query);

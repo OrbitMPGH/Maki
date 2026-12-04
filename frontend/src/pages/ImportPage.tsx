@@ -772,6 +772,8 @@ function FolderImport() {
                 {visibleCandidates.map((c) => {
                   const selected = selection[c.folderName] ?? ''
                   const local = selected === LOCAL_MATCH
+                  // A folder a series already holds imports into that series, never as a second one.
+                  const canImportLocal = c.existingSeriesId === null
                   const localTitle = localTitleOf(c)
                   const matches = matchesOf(c)
                   const match = matches.find((m) => m.providerId === selected)
@@ -799,13 +801,15 @@ function FolderImport() {
                             <Checkbox
                               aria-label={restoreLabel ?? t`Import ${folderName}`}
                               checked={selected !== ''}
-                              disabled={doImport.isPending || restoreLocked}
+                              disabled={
+                                doImport.isPending || restoreLocked || (matches.length === 0 && !canImportLocal)
+                              }
                               onChange={(e) => {
                                 // Capture before setState: React nulls currentTarget after the handler.
                                 const checked = e.currentTarget.checked
                                 setSelection((s) => ({
                                   ...s,
-                                  [c.folderName]: checked ? matches[0]?.providerId ?? LOCAL_MATCH : '',
+                                  [c.folderName]: checked ? matches[0]?.providerId ?? (canImportLocal ? LOCAL_MATCH : '') : '',
                                 }))
                               }}
                             />
@@ -936,14 +940,16 @@ function FolderImport() {
                                 >
                                   <Trans>Find match</Trans>
                                 </Button>
-                                <Button
-                                  size="xs"
-                                  variant="default"
-                                  onClick={() => setSelection((s) => ({ ...s, [c.folderName]: LOCAL_MATCH }))}
-                                  disabled={doImport.isPending}
-                                >
-                                  <Trans>Import without a match</Trans>
-                                </Button>
+                                {canImportLocal && (
+                                  <Button
+                                    size="xs"
+                                    variant="default"
+                                    onClick={() => setSelection((s) => ({ ...s, [c.folderName]: LOCAL_MATCH }))}
+                                    disabled={doImport.isPending}
+                                  >
+                                    <Trans>Import without a match</Trans>
+                                  </Button>
+                                )}
                               </Group>
                             </Stack>
                           ) : (
@@ -957,7 +963,7 @@ function FolderImport() {
                                       value: m.providerId,
                                       label: `${m.title}${m.year ? ` (${m.year})` : ''}`,
                                     })),
-                                    ...(c.existingSeriesId === null
+                                    ...(canImportLocal
                                       ? [{ value: LOCAL_MATCH, label: t`Import without a match` }]
                                       : []),
                                   ]}

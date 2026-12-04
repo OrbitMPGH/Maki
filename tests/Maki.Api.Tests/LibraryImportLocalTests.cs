@@ -130,6 +130,93 @@ public class LibraryImportLocalTests : IDisposable
         Assert.Equal(2, lanes.Count);
     }
 
+    [Fact]
+    public async Task Importing_the_same_folder_again_is_refused_and_leaves_the_first_series_in_place()
+    {
+        var rootId = SeedRoot();
+        WriteComic(Path.Combine(_root, "Conan", "Conan 01.cbz"));
+        var item = new ImportRequestItem("Conan", "", LocalTitle: "Detective Conan");
+
+        ImportResult first;
+        await using (var db = _db.NewContext())
+        {
+            first = await ImportService(db).ImportAsync(rootId, item);
+        }
+
+        Assert.True(first.Success, first.Error);
+        ImportResult second;
+        LibraryImportPlan plan;
+        await using (var db = _db.NewContext())
+        {
+            plan = await ImportService(db).PlanAsync(rootId, item with { FolderName = first.NewFolderName! });
+            second = await ImportService(db).ImportAsync(rootId, item with { FolderName = first.NewFolderName! });
+        }
+
+        Assert.NotNull(plan.Error);
+        Assert.False(second.Success);
+        await using var check = _db.NewContext();
+        var series = await check.Series.SingleAsync();
+        Assert.Equal(first.NewFolderName, series.FolderName);
+        Assert.True(File.Exists(Path.Combine(_root, series.FolderName, "Conan 01.cbz")));
+    }
+
+    [Fact]
+    public async Task The_preview_of_loose_files_reads_their_comic_info_like_the_import()
+    {
+        var rootId = SeedRoot();
+        WriteComic(Path.Combine(_root, "Conan 01.cbz"), "<ComicInfo><Year>1994</Year></ComicInfo>");
+        var item = new ImportRequestItem("Conan", "", ["Conan 01.cbz"], "Detective Conan");
+
+        LibraryImportPlan plan;
+        await using (var db = _db.NewContext())
+        {
+            plan = await ImportService(db).PlanAsync(rootId, item);
+        }
+
+        ImportResult result;
+        await using (var db = _db.NewContext())
+        {
+            result = await ImportService(db).ImportAsync(rootId, item);
+        }
+
+        Assert.Null(plan.Error);
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("1994", result.NewFolderName);
+        Assert.Equal(result.NewFolderName, plan.SeriesFolderName);
+    }
+
+    [Fact]
+    public void A_named_cover_image_beats_the_first_page()
+    {
+        var dir = Path.Combine(_root, "Covered");
+        WriteComic(Path.Combine(dir, "Covered 01.cbz"));
+        var poster = new Raster(4, 4).EncodePng();
+        File.WriteAllBytes(Path.Combine(dir, "folder.png"), new Raster(2, 2).EncodePng());
+        File.WriteAllBytes(Path.Combine(dir, "cover.png"), poster);
+
+        var cover = Maki.Core.Import.LocalSeriesMetadata.FindCover(dir, Maki.Core.Import.ComicSourceScanner.Scan(dir));
+
+        Assert.Equal(poster, cover);
+    }
+
+    [Theory]
+    [InlineData("Teen", "safe")]
+    [InlineData("everyone", "safe")]
+    [InlineData("MA15+", "suggestive")]
+    [InlineData("Mature 17+", "suggestive")]
+    [InlineData("R18+", "erotica")]
+    [InlineData("Adults Only 18+", "erotica")]
+    [InlineData("X18+", "pornographic")]
+    [InlineData("Rating Pending", null)]
+    public void Reads_the_comic_info_age_rating(string ageRating, string? contentRating)
+    {
+        var metadata = Maki.Core.Import.LocalSeriesMetadata.From(
+            "T", new Maki.Core.ComicInfo.ComicInfo { AgeRating = ageRating, Manga = "Yes" });
+
+        Assert.Equal(contentRating, metadata.ContentRating);
+        Assert.Equal(Maki.Core.Entities.SeriesTypes.Manga, metadata.Type);
+    }
+
     private sealed class NoProvider : IMetadataProvider
     {
         public string Name => "none";

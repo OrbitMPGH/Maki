@@ -741,10 +741,10 @@ public class LibraryImportService(
     }
 
     /// <summary>
-    /// The series a folder imported without a match becomes. Read from the folder as it stands, so a
-    /// plan for loose files not gathered yet reads only the typed title.
+    /// The series a folder imported without a match becomes. Loose files not gathered yet are read
+    /// where they lie, so the preview reads the same ComicInfo.xml the import will.
     /// </summary>
-    private SeriesMetadata? LocalMetadataOf(ImportRequestItem item, string sourceDir)
+    private SeriesMetadata? LocalMetadataOf(ImportRequestItem item, string rootPath, string sourceDir)
     {
         var title = item.LocalTitle?.Trim();
         if (string.IsNullOrEmpty(title) || title.Length > LocalSeriesMetadata.MaxTitleLength)
@@ -752,14 +752,20 @@ public class LibraryImportService(
             return null;
         }
 
-        return LocalSeriesMetadata.From(title, FolderMetadataHints.FirstComicInfo(ScanOrEmpty(sourceDir)));
+        var comics = item.LooseFiles is { Count: > 0 } loose && !Directory.Exists(sourceDir)
+            ? loose.Select(f => LibraryPaths.ResolveNoLinks(rootPath, f))
+                .OfType<string>()
+                .SelectMany(ScanOrEmpty)
+                .ToList()
+            : ScanOrEmpty(sourceDir);
+        return LocalSeriesMetadata.From(title, FolderMetadataHints.FirstComicInfo(comics));
     }
 
     private IReadOnlyList<ComicSource> ScanOrEmpty(string dir)
     {
         try
         {
-            return Directory.Exists(dir) ? ComicSourceScanner.Scan(dir) : [];
+            return Directory.Exists(dir) || File.Exists(dir) ? ComicSourceScanner.Scan(dir) : [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -788,6 +794,30 @@ public class LibraryImportService(
         }
     }
 
+    /// <summary>
+    /// Whether any series, archived or out of the caller's sight included, has the folder's top
+    /// segment as its own folder or holds a file under it.
+    /// </summary>
+    private async Task<bool> FolderClaimedAsync(int rootFolderId, string folderName, CancellationToken ct)
+    {
+        var top = folderName.Split('/')[0];
+        var seriesFolders = await db.Series.IgnoreQueryFilters()
+            .Where(s => s.RootFolderId == rootFolderId)
+            .Select(s => s.FolderName)
+            .ToListAsync(ct);
+        if (seriesFolders.Contains(top, LibraryPaths.FolderComparer))
+        {
+            return true;
+        }
+
+        var forward = top + "/";
+        var back = top + "\\";
+        var seriesInRoot = db.Series.IgnoreQueryFilters().Where(s => s.RootFolderId == rootFolderId).Select(s => s.Id);
+        return await db.ChapterFiles.IgnoreQueryFilters()
+            .AnyAsync(f => seriesInRoot.Contains(f.SeriesId) &&
+                           (f.RelativePath.StartsWith(forward) || f.RelativePath.StartsWith(back)), ct);
+    }
+
     private static string KindOf(Series? existing) => existing switch
     {
         null => ImportCandidateKind.New,
@@ -810,7 +840,7 @@ public class LibraryImportService(
         }
 
         var metadata = item.IsLocal
-            ? LocalMetadataOf(item, sourceDir)
+            ? LocalMetadataOf(item, rootFolder.Path, sourceDir)
             : await metadataProviders.First().GetAsync(item.MetadataProviderId, ct);
         if (metadata is null)
         {
@@ -831,6 +861,11 @@ public class LibraryImportService(
         if (existingSeries?.ArchivedAt is not null && !currentUser.Has(MakiPermission.ArchiveSeries))
         {
             return new LibraryImportPlan(item.FolderName, localizer.Get("error.series.archived"));
+        }
+
+        if (existingSeries is null && await FolderClaimedAsync(rootFolder.Id, item.FolderName, ct))
+        {
+            return new LibraryImportPlan(item.FolderName, localizer.Get("error.libraryImport.folderOwnedByOtherSeries"));
         }
 
         var series = existingSeries ?? SeriesMetadataMapper.NewFromMetadata(metadata);
@@ -986,7 +1021,7 @@ public class LibraryImportService(
     {
         await events.ImportProgress(item.FolderName, ImportStage.FetchingMetadata, operationId: operationId);
         var provider = metadataProviders.First();
-        var metadata = item.IsLocal ? LocalMetadataOf(item, sourceDir) : await provider.GetAsync(item.MetadataProviderId, ct);
+        var metadata = item.IsLocal ? LocalMetadataOf(item, rootFolder.Path, sourceDir) : await provider.GetAsync(item.MetadataProviderId, ct);
         if (metadata is null)
         {
             return new ImportResult(item.FolderName, false,
@@ -1079,6 +1114,13 @@ public class LibraryImportService(
         // Held from reading which folders are taken through the insert: imports run in parallel, and
         // two works standardizing to one name must not both be told it is free.
         using var folderNameLock = await SeriesLocks.FolderNamesAsync(ct);
+        // A local import has no provider id to find the series it may already be, so a resubmitted
+        // one would otherwise rename the first import's folder out from under it.
+        if (await FolderClaimedAsync(rootFolder.Id, item.FolderName, ct))
+        {
+            return new ImportResult(item.FolderName, false, localizer.Get("error.libraryImport.folderOwnedByOtherSeries"));
+        }
+
         var otherFolders = await SeriesCreationService.SeriesFoldersInRootAsync(db, rootFolder.Id, null, ct);
         var decision = DecideFolder(
             namingMode, standardName, series.MangaBakaId, rootFolder.Path, sourceDir, item.FolderName, otherFolders,
@@ -1129,13 +1171,14 @@ public class LibraryImportService(
                     await coverService.WriteLibraryCoverAsync(series.Id, targetDir, ct);
                 }
             }
-            else if (item.IsLocal)
-            {
-                await StoreLocalCoverAsync(series, targetDir, ct);
-            }
 
             var (added, skipped, built, registered) =
                 await RegisterAndDeferLinkAsync(series, item, targetDir, owedLink, operationId, ct);
+            // After the register step, which repacks RAR and 7z volumes into the CBZs a first page is read from.
+            if (item.IsLocal && metadata.CoverUrl is null)
+            {
+                await StoreLocalCoverAsync(series, targetDir, ct);
+            }
             var wroteCover = !coverExisted && File.Exists(folderCover);
             await RecordBatchFolderAsync(rootFolder.Id, operationId, series, created: true, item.FolderName, targetDir,
                 new ImportOperations

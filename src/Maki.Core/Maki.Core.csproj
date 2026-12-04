@@ -14,6 +14,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Text\OpenCC\STCharacters.txt" LogicalName="Maki.Core.Text.OpenCC.STCharacters.txt" />
     <EmbeddedResource Include="Text\OpenCC\TSCharacters.txt" LogicalName="Maki.Core.Text.OpenCC.TSCharacters.txt" />
+    <None Update="Text\OpenCC\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

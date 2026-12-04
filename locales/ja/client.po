@@ -13037,8 +13037,9 @@ msgid "Find a group"
 msgstr "グループを探す"
 
 #: src/components/import/ImportMatchFinder.tsx
+#, fuzzy
 msgid "Find a match for {folderName}"
-msgstr ""
+msgstr "{folderName}の一致候補を探す"
 
 #: src/pages/ImportPage.tsx
 #, fuzzy
