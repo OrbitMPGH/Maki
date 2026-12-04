@@ -1127,7 +1127,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
                     _stop.ThrowIfCancellationRequested();
                     counts[0] = counts[1] = 0;
                     clock.Restart();
-                    var decoded = await upscaler.DecodeAsync(bytes, _stop);
+                    using var decoded = await upscaler.DecodeAsync(bytes, _stop);
                     var decode = clock.Elapsed.TotalSeconds;
                     clock.Restart();
                     var pending = await upscaler.StartAsync(bytes, id, new UpscaleRun { Decoded = decoded }, _stop);
@@ -1144,7 +1144,7 @@ internal sealed class UpscaleCheckEngines : IDisposable
                     runs.Add((decode, tiles, finish));
                     Emit(new
                     {
-                        mode = Mode, step = "page", engine, model = id.Value, page = name, width = decoded?.Source?.Width, height = decoded?.Source?.Height,
+                        mode = Mode, step = "page", engine, model = id.Value, page = name, width = decoded?.Width, height = decoded?.Height,
                         outcome = result.Outcome.ToString(), reason = result.Reason, format = result.Extension, decodeSeconds = Math.Round(decode, 4),
                         tilesSeconds = Math.Round(tiles, 4), finishSeconds = Math.Round(finish, 4), pageSeconds = Math.Round(decode + tiles + finish, 4),
                         tiles = counts[0], skipped = counts[1],

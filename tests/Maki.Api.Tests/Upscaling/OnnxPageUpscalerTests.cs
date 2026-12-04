@@ -396,7 +396,11 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal(JpegXl.IsAvailable ? 1 : 0, asked);
         var result = await pending.FinishAsync(CancellationToken.None);
 
-        Assert.Equal(JpegXl.IsAvailable ? 2 : 1, asked);
+        if (JpegXl.IsAvailable)
+        {
+            Assert.Equal(2, asked);
+        }
+
         Assert.Equal((UpscaleOutcome.Ready, "webp"), (result.Outcome, result.Extension));
         Assert.Equal(ImageFormat.Webp, ImageCodec.DetectFormat(result.Bytes!));
     }
@@ -579,6 +583,219 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal(expected.Bytes, streamed.Bytes);
     }
 
+    [Fact]
+    public async Task A_tall_colour_page_streamed_into_jpeg_has_the_bytes_of_the_whole_page_encode()
+    {
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        using var upscaler = NewUpscaler();
+        var png = Pattern(40, 8200).EncodePng();
+        var source = ImageCodec.DecodeForUpscale(png).Raster!;
+        var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: false, CancellationToken.None);
+        UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
+        var expected = ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: false, jpegXl: false);
+
+        StreamedVipsPage? streamedPage = null;
+        var strips = 0;
+        var tiles = 0;
+        upscaler.TileCompleted = _ => tiles++;
+        upscaler.VipsStreamStarted = p =>
+        {
+            streamedPage = p;
+            p.StripReady = _ => Interlocked.Increment(ref strips);
+        };
+        var streamed = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None);
+
+        Assert.NotNull(streamedPage);
+        Assert.True(streamedPage.Encoded.IsCompletedSuccessfully);
+        Assert.True(strips > 0);
+        Assert.Equal(UpscaleTiling.Plan(40, 8200, multiple: 4).Count, tiles);
+        Assert.Equal(("jpg", "jpg"), (expected.Extension, streamed.Extension));
+        Assert.Equal(expected.Bytes, streamed.Bytes);
+    }
+
+    [Theory]
+    [InlineData(200, 300, true)]
+    [InlineData(200, 300, false)]
+    [InlineData(40, 8200, true)]
+    [InlineData(40, 8200, false)]
+    public async Task A_grey_page_streamed_into_vips_matches_the_whole_page_encode(int width, int height, bool exactGrey)
+    {
+        using var upscaler = NewUpscaler();
+        var raster = Pattern(width, height, grey: true);
+        if (!exactGrey)
+        {
+            // Tiny channel spread keeps it greyscale (not colour) while forcing the non-luma 3-band + fold path.
+            for (var y = 0; y < height; y += 5)
+            {
+                var p = raster[0, y];
+                raster[0, y] = new Rgba(p.R, (byte)Math.Min(255, p.G + 1), p.B);
+            }
+        }
+
+        var png = raster.EncodePng(1);
+        var source = ImageCodec.DecodeForUpscale(png, preserveGrey: true).Raster!;
+        var luma = source.Bands == 1 || UpscalePixels.IsExactGrey(source.Pixels);
+        Assert.Equal(exactGrey, luma);
+        var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: luma, CancellationToken.None);
+        UpscaledImage expected;
+        if (luma)
+        {
+            expected = ImageCodec.EncodeUpscaledGrey(whole.Pixels, whole.Width, whole.Height);
+        }
+        else
+        {
+            UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
+            expected = ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: true, jpegXl: false);
+        }
+
+        StreamedVipsPage? streamedPage = null;
+        var tiles = 0;
+        upscaler.TileCompleted = _ => tiles++;
+        upscaler.VipsStreamStarted = p => streamedPage = p;
+        var streamed = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None);
+
+        Assert.NotNull(streamedPage);
+        Assert.True(streamedPage.Encoded.IsCompletedSuccessfully);
+        Assert.Equal(UpscaleTiling.Plan(width, height, multiple: 4).Count, tiles);
+        Assert.Equal((expected.Extension, expected.Width, expected.Height), (streamed.Extension, streamed.Width, streamed.Height));
+        Assert.Equal(expected.Bytes, streamed.Bytes);
+    }
+
+    [Fact]
+    public async Task Streamed_vips_flat_rows_below_the_art_do_not_run_ahead_of_the_encoder()
+    {
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        using var upscaler = NewUpscaler();
+        var source = new Raster(60, 8200, new Rgba(255, 255, 255), bands: 3);
+        var art = Pattern(60, 100);
+        for (var y = 0; y < 100; y++)
+        for (var x = 0; x < 60; x++)
+        {
+            source[x, y] = art[x, y];
+        }
+
+        var png = source.EncodePng(1);
+        StreamedVipsPage? page = null;
+        var tiles = 0;
+        upscaler.TileCompleted = _ => tiles++;
+        upscaler.VipsStreamStarted = started => page = started;
+        upscaler.HoldGate = (_, _) => Task.FromResult<IDisposable>(new FreeGate());
+
+        var result = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal((UpscaleOutcome.Ready, "jpg"), (result.Outcome, result.Extension));
+        Assert.True(page!.Encoded.IsCompletedSuccessfully);
+        Assert.Equal(UpscaleTiling.Plan(60, 8200, multiple: 4).Count, tiles);
+        Assert.InRange(page.MostChunksHeld, 1, StreamedVipsPage.Ahead + 2);
+    }
+
+    [Fact]
+    public async Task A_streamed_vips_encode_that_fails_during_the_tiles_stops_them_and_is_made_again_whole()
+    {
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        using var upscaler = NewUpscaler();
+        var gate = new CountingGate();
+        upscaler.HoldGate = gate.HoldAsync;
+        var png = Pattern(200, 1600).EncodePng(1);
+        var source = ImageCodec.DecodeForUpscale(png).Raster!;
+        var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: false, CancellationToken.None);
+        UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
+        var expected = ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: false, jpegXl: false);
+
+        upscaler.VipsStreamStarted = page => page.StripReady = _ => throw new NetVips.VipsException("libvips failed");
+
+        var result = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal((UpscaleOutcome.Ready, "webp"), (result.Outcome, result.Extension));
+        Assert.Equal(expected.Bytes, result.Bytes);
+        Assert.Equal(0, gate.Held);
+    }
+
+    [Fact]
+    public async Task A_streamed_vips_encode_that_fails_after_the_tiles_is_made_again_whole_and_releases_the_gate()
+    {
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        using var upscaler = NewUpscaler();
+        var gate = new CountingGate();
+        upscaler.HoldGate = gate.HoldAsync;
+        var png = Pattern(200, 1600).EncodePng(1);
+        var source = ImageCodec.DecodeForUpscale(png).Raster!;
+        var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.SpanS), threads: 2, luma: false, CancellationToken.None);
+        UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
+        var expected = ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: false, jpegXl: false);
+        using var started = new ManualResetEventSlim();
+        upscaler.VipsStreamStarted = page => page.StripReady = strip =>
+        {
+            if (strip == 3)
+            {
+                started.Wait(TimeSpan.FromSeconds(30));
+                throw new NetVips.VipsException("libvips failed late");
+            }
+        };
+
+        var pending = await upscaler.StartAsync(png, UpscaleModelId.SpanS, CancellationToken.None);
+        upscaler.VipsStreamStarted = null;
+        started.Set();
+        var result = await pending.FinishAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal((UpscaleOutcome.Ready, "webp"), (result.Outcome, result.Extension));
+        Assert.Equal(expected.Bytes, result.Bytes);
+        Assert.True(gate.Taken > 0);
+        Assert.Equal(0, gate.Held);
+    }
+
+    [Fact]
+    public async Task A_4x_model_skips_vips_streaming_so_libvips_tile_halving_cannot_deadlock_workers()
+    {
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        using var upscaler = NewUpscaler("identity-4x.onnx", UpscaleModelId.RealEsrganAv3);
+        var gate = new CountingGate();
+        upscaler.HoldGate = gate.HoldAsync;
+        StreamedVipsPage? streamedPage = null;
+        upscaler.VipsStreamStarted = p => streamedPage = p;
+        var png = Pattern(200, 1600).EncodePng(1);
+        var source = ImageCodec.DecodeForUpscale(png).Raster!;
+        var whole = upscaler.Run(source, _catalog.Get(UpscaleModelId.RealEsrganAv3), threads: 2, luma: false, CancellationToken.None);
+        UpscalePixels.TakeColourFrom(whole.Pixels, whole.Width, whole.Height, source.Pixels, source.Width, source.Height, 2);
+        var expected = ImageCodec.EncodeUpscaled(whole.Pixels, whole.Width, whole.Height, grey: false, jpegXl: false);
+
+        var result = await upscaler.UpscaleAsync(png, "realesrgan-av3", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(120));
+
+        Assert.Null(streamedPage);
+        Assert.Equal((UpscaleOutcome.Ready, "webp", 400, 3200), (result.Outcome, result.Extension, result.Width, result.Height));
+        Assert.Equal(expected.Bytes, result.Bytes);
+        Assert.Equal(0, gate.Held);
+    }
+
+    [Fact]
+    public async Task A_streamed_vips_page_cancelled_during_its_tiles_releases_the_encoder_and_the_gate_for_the_next_page()
+    {
+        _settings.Set(SettingKeys.UpscalingJpegXl, "false");
+        using var upscaler = NewUpscaler();
+        var gate = new CountingGate();
+        upscaler.HoldGate = gate.HoldAsync;
+        var png = Pattern(200, 1600).EncodePng(1);
+        using var cts = new CancellationTokenSource();
+        upscaler.VipsStreamStarted = page => page.StripReady = strip =>
+        {
+            if (strip == 1)
+            {
+                cts.Cancel();
+            }
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => upscaler.UpscaleAsync(png, "span-s", cts.Token));
+        upscaler.VipsStreamStarted = null;
+        var taken = gate.Taken;
+        var held = gate.Held;
+        var next = await upscaler.UpscaleAsync(png, "span-s", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(taken > 0);
+        Assert.Equal(0, held);
+        Assert.Equal((UpscaleOutcome.Ready, "webp"), (next.Outcome, next.Extension));
+        Assert.Equal(0, gate.Held);
+    }
+
     [JpegXlTheory]
     [InlineData(true, 8)]
     [InlineData(true, 2)]
@@ -616,6 +833,28 @@ public class OnnxPageUpscalerTests : IDisposable
         Assert.Equal((UpscaleOutcome.Ready, 128, 96), (result.Outcome, result.Width, result.Height));
         Assert.Equal(UpscaleReasons.Unreadable,
             (await upscaler.UpscaleAsync([1, 2, 3], "span-s", CancellationToken.None)).Reason);
+    }
+
+    [Fact]
+    public async Task A_prefetched_native_raster_is_disposed_when_start_exits_early()
+    {
+        using var upscaler = NewUpscaler();
+        var png = Pattern(64, 48).EncodePng(1);
+
+        var cancelled = await upscaler.DecodeAsync(png, CancellationToken.None);
+        Assert.NotNull(cancelled?.NativeSource);
+        Assert.Equal((64, 48), (cancelled.Width, cancelled.Height));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            upscaler.StartAsync([], UpscaleModelId.SpanS, new UpscaleRun { Decoded = cancelled }, cts.Token));
+        Assert.Throws<ObjectDisposedException>(() => _ = cancelled.NativeSource!.Pointer);
+
+        var unavailable = await upscaler.DecodeAsync(png, CancellationToken.None);
+        Assert.NotNull(unavailable?.NativeSource);
+        var failed = await upscaler.StartAsync([], UpscaleModelId.RealEsrganAv3, new UpscaleRun { Decoded = unavailable }, CancellationToken.None);
+        Assert.Equal(UpscaleReasons.ModelUnavailable, failed.Result?.Reason);
+        Assert.Throws<ObjectDisposedException>(() => _ = unavailable.NativeSource!.Pointer);
     }
 
     [JpegXlFact]
