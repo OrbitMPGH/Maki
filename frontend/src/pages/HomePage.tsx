@@ -144,16 +144,16 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     isLoading: readingLoading,
     isError: readingFailed,
     refetch: refetchReading,
-  } = useHomeReading(undefined, needsReading)
-  const { data: recent, isLoading: recentLoading } = useHomeRecentlyAdded(undefined, on('recent'))
+  } = useHomeReading(24, needsReading)
+  const { data: recent, isLoading: recentLoading } = useHomeRecentlyAdded(24, on('recent'))
   const { data: fromAnime, isLoading: fromAnimeLoading } = useHomeFromAnime(on('fromanime'))
-  const { data: rails, isLoading: railsLoading } = useDiscover(0, needsDiscover && on('popular'))
+  const { data: rails, isLoading: railsLoading } = useDiscover(0, needsDiscover && on('popular'), 'popular')
   // An empty request object is deliberate: it hits the same server-side cache slot as Discover's
   // default Recommended tab, so this rail can never thrash that shared pool with different seeds.
   const recommendations = useRecommendations({}, needsDiscover && on('recommended'))
   // Fetched in the layout editor too, which says why the glance would be hidden.
   const { data: progress, isLoading: progressLoading } = useProgressSummary(undefined, glanceOn || editing)
-  const { data: heatmap, isLoading: heatmapLoading } = useReadingHeatmap(undefined, glanceOn && Boolean(progress?.enabled))
+  const { data: heatmap, isLoading: heatmapLoading } = useReadingHeatmap(undefined, glanceOn && Boolean(progress?.enabled), 42)
 
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)

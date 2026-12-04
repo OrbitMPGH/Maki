@@ -3,16 +3,41 @@ import { isJson, isUnreachable, matchIn, store, tryFetch } from './net'
 
 const SHELL = cacheNames.shell(__BUILD_ID__)
 const PRECACHED = new Set(__PRECACHE__)
-const CATALOGS = new Set(__CATALOGS__)
+const ALL_ASSETS = new Set(__ASSETS__)
 const NAVIGATION_TIMEOUT_MS = 5000
 const SOURCE_ICON_CAP = 500
 
-/** Safari fails a whole `addAll` on one bad entry, so the list goes in small batches. */
+/**
+ * Populates the new shell cache, reusing unchanged content-hashed `/assets/*` entries from
+ * earlier shell caches so upgrades only fetch files that actually changed.
+ */
 export async function installShell(): Promise<void> {
   const cache = await caches.open(SHELL)
-  const list = [...PRECACHED]
-  for (let i = 0; i < list.length; i += 20) {
-    const batch = list.slice(i, i + 20).map((url) => new Request(url, { cache: 'no-cache' }))
+  const existingNames = (await caches.keys()).filter(
+    (name) => (name.startsWith(SHELL_CACHE_PREFIX) && name !== SHELL) || name === cacheNames.assets,
+  )
+  const existingCaches = await Promise.all(existingNames.map((name) => caches.open(name)))
+
+  const toFetch: string[] = []
+  for (const url of PRECACHED) {
+    if (url.startsWith('/assets/') && existingCaches.length > 0) {
+      let reused = false
+      for (const prev of existingCaches) {
+        const hit = await prev.match(url)
+        if (hit && hit.status === 200) {
+          await cache.put(url, hit)
+          reused = true
+          break
+        }
+      }
+      if (reused) continue
+    }
+    toFetch.push(url)
+  }
+
+  // Safari fails a whole `addAll` on one bad entry, so missing entries go in small batches.
+  for (let i = 0; i < toFetch.length; i += 20) {
+    const batch = toFetch.slice(i, i + 20).map((url) => new Request(url, { cache: 'no-cache' }))
     try {
       await cache.addAll(batch)
     } catch {
@@ -27,7 +52,7 @@ export async function activateShell(): Promise<void> {
   }
   const assets = await caches.open(cacheNames.assets)
   for (const request of await assets.keys()) {
-    if (!CATALOGS.has(new URL(request.url).pathname)) await assets.delete(request)
+    if (!ALL_ASSETS.has(new URL(request.url).pathname)) await assets.delete(request)
   }
 }
 
@@ -69,7 +94,9 @@ export function shellRoute(event: FetchEvent, url: URL): Promise<Response> | und
   // offline until the next build.
   if (isPrecached(url)) return cacheFirst(event, SHELL, true)
   if (url.pathname.startsWith('/assets/')) return cacheFirst(event, cacheNames.assets, true)
-  if (url.pathname.startsWith('/source-icons/')) return cacheFirst(event, cacheNames.meta, true, SOURCE_ICON_CAP)
+  if (url.pathname.startsWith('/source-icons/') || url.pathname.startsWith('/site-icons/')) {
+    return cacheFirst(event, cacheNames.meta, true, SOURCE_ICON_CAP)
+  }
   if (url.pathname === '/initialize.json') return initialize(event)
   return undefined
 }

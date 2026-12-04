@@ -19,6 +19,7 @@ import { Rail } from './Rail'
 import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
+import { fallbackCoverOnError, recommendationCoverProps, smallCoverUrl, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
@@ -91,7 +92,7 @@ function reasonFor(item: RecommendationItem): string {
 }
 
 function posterUrl(item: RecommendationItem): string | null {
-  return item.thumbUrlHiDpi ?? item.thumbUrl ?? item.coverUrl
+  return smallCoverUrl(item.thumbUrl ?? item.thumbUrlHiDpi ?? item.coverUrl) ?? null
 }
 
 function RatingChip({ rating }: { rating: number }) {
@@ -214,20 +215,19 @@ export const RecommendationCard = memo(function RecommendationCard({
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
       <div className="cover-poster">
-        {/* Use the 334x500 proxy variant as the card baseline: the 167x250 version looks soft on
-            the wider default and comfortable cards. Keep the raw ~460x690 art for the detail card
-            and as a fallback only; using it for every catalogue poster made a 240-card page too
-            expensive to keep decoded. */}
-        {posterUrl(item) ? (
-          <img
-            src={posterUrl(item) ?? undefined}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (
-          <div className="cover-placeholder" aria-hidden>{item.title}</div>
-        )}
+        {(() => {
+          const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
+          return coverProps ? (
+            <img
+              {...coverProps}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <div className="cover-placeholder" aria-hidden>{item.title}</div>
+          )
+        })()}
         <div className="cover-scrim" />
 
         {item.rating != null && <RatingChip rating={item.rating} />}
@@ -549,16 +549,19 @@ export const EngineCard = memo(function EngineCard({
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
       <div className="cover-poster">
-        {posterUrl(item) ? (
-          <img
-            src={posterUrl(item) ?? undefined}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        ) : (
-          <div className="cover-placeholder" aria-hidden>{item.title}</div>
-        )}
+        {(() => {
+          const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
+          return coverProps ? (
+            <img
+              {...coverProps}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <div className="cover-placeholder" aria-hidden>{item.title}</div>
+          )
+        })()}
         <div className="cover-scrim" />
 
         {item.rating != null && <RatingChip rating={item.rating} />}
@@ -603,7 +606,7 @@ export const EngineCard = memo(function EngineCard({
           {seed ? (
             <span className="engine-why-seed-row" title={text}>
               {seedCoverUrl && (
-                <img className="engine-why-seed" src={seedCoverUrl} alt="" loading="lazy" decoding="async" />
+                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} />
               )}
               <span className="engine-why-seed-body">
                 <span className="engine-why-kind">
@@ -662,7 +665,7 @@ export function EngineRailRow({
     <>
       {shared && SharedGlyph && (
         <p className="engine-rail-reason">
-          {sharedCover && <img src={sharedCover} alt="" loading="lazy" decoding="async" />}
+          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} />}
           <SharedGlyph size={14} />
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>

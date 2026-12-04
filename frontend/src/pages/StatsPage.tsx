@@ -81,16 +81,23 @@ export default function StatsPage() {
   const [introOpen, setIntroOpen] = useState(false)
   const rewindYear = preset === 'year' ? year : currentYear
   const rewindRange = useMemo(() => calendarRange(rewindYear, null), [rewindYear])
-  const { data: rewindStats } = useActivityStats(rewindRange.from, rewindRange.to, viewUserId)
+  const { data: rewindStats } = useActivityStats(
+    rewindRange.from,
+    rewindRange.to,
+    viewUserId,
+    introOpen || (preset === 'year' && month === null),
+  )
 
   const canPlayRewind =
-    rewindStats !== undefined &&
-    (rewindStats.totals.chaptersRead > 0 ||
-      rewindStats.totals.volumesRead > 0 ||
-      rewindStats.totals.readingSeconds > 0 ||
-      rewindStats.totals.chaptersDownloaded > 0 ||
-      rewindStats.totals.seriesAdded > 0 ||
-      rewindStats.totals.seriesRemoved > 0)
+    years !== undefined
+      ? years.includes(rewindYear)
+      : rewindStats !== undefined &&
+        (rewindStats.totals.chaptersRead > 0 ||
+          rewindStats.totals.volumesRead > 0 ||
+          rewindStats.totals.readingSeconds > 0 ||
+          rewindStats.totals.chaptersDownloaded > 0 ||
+          rewindStats.totals.seriesAdded > 0 ||
+          rewindStats.totals.seriesRemoved > 0)
 
   const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
   const scopes: Partial<Record<StatsSectionKey, string>> = {

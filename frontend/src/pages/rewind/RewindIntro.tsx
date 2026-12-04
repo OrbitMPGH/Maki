@@ -9,6 +9,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { buildSlides } from './slides'
 import { AuthBandShapes } from '../../components/auth/AuthFrame'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 
 const SLIDE_MS = DWELL.rewindSlide * 1000
 
@@ -153,7 +154,7 @@ export function RewindIntro({
                   {slide.mosaic.length > 0 ? (
                     <div className="auth-band-shapes rewind-wall-covers">
                       {Array.from({ length: 60 }, (_, i) => (
-                        <img key={i} src={slide.mosaic![i % slide.mosaic!.length]} alt="" />
+                        <img key={i} src={smallCoverUrl(slide.mosaic![i % slide.mosaic!.length])} alt="" loading="lazy" decoding="async" />
                       ))}
                     </div>
                   ) : (
@@ -166,7 +167,7 @@ export function RewindIntro({
               <>
                 <motion.div
                   className="rewind-backdrop"
-                  style={{ backgroundImage: `url("${slide.backdrop}")` }}
+                  style={{ backgroundImage: `url("${smallCoverUrl(slide.backdrop)}")` }}
                   initial={reduced ? false : { scale: 1.12 }}
                   animate={{ scale: 1 }}
                   transition={{ duration: DWELL.rewindSlide + 1, ease: EASE }}

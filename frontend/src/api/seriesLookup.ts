@@ -9,6 +9,7 @@ export interface SeriesLookupRow {
   mangaBakaId: number | null
   coverUrl: string | null
   archived: boolean
+  displayTitle?: string | null
 }
 
 // Under the list's prefix, so everything that invalidates ['series'] refreshes this too.
@@ -26,6 +27,10 @@ const hasActiveSeries = (rows: SeriesLookupRow[]) => rows.some((s) => !s.archive
  * Whether the library holds any active series. A boolean rather than the list, so a page that only
  * needs to know doesn't re-render each time the lookup refreshes.
  */
+export function useSeriesLookup() {
+  return useQuery(seriesLookupQuery)
+}
+
 export function useHasLibrary() {
   return useQuery({ ...seriesLookupQuery, select: hasActiveSeries })
 }

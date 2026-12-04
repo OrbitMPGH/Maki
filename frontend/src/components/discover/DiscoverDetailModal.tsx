@@ -33,6 +33,7 @@ import { formatFixedDecimal } from '../../format'
 import { AnimeCoverageBar } from '../AnimeCoverageBar'
 import { AnimeResumeCallout } from '../series/AnimeResumeCallout'
 import { HeroBackdrop } from '../series/HeroBackdrop'
+import { fallbackCoverOnError, heroCoverUrl, preferWebpCover } from '../../lib/coverSrcSet'
 import { HeroChips } from '../series/HeroChips'
 import { HeroLength } from './HeroLength'
 import { engineReason } from '../ui/DiscoverRail'
@@ -200,7 +201,7 @@ export function DiscoverDetailModal({
   const title = detail?.title ?? item?.title ?? ''
   // The card's 334x500 thumbnail stands in until the detail row's full-size art arrives: it is
   // already in the browser's image cache, so the modal opens with a cover rather than a hole.
-  const cover = detail?.coverUrl ?? item?.thumbUrlHiDpi ?? item?.coverUrl ?? null
+  const cover = preferWebpCover(detail?.coverUrl) ?? (item ? heroCoverUrl(item) : null)
 
   // Every one of these is on the card's own row as well as the detail response, so the band is
   // complete from the first frame and the detail request fills in rather than rearranges.
@@ -323,7 +324,7 @@ export function DiscoverDetailModal({
           {/* Sticky at zero height, so it costs the band no room and only shows once scrolled. */}
           <div className="discover-bar-anchor">
             <div className="discover-bar" data-shown={barShown || undefined} inert={!barShown}>
-              {cover && <img className="discover-bar-poster" src={cover} alt="" />}
+              {cover && <img className="discover-bar-poster" src={cover} alt="" onError={fallbackCoverOnError} />}
               <div className="discover-bar-identity">
                 <div className="discover-bar-title">{title}</div>
                 <Text component="div" size="xs" c="var(--ink-3)" className="discover-bar-meta">
@@ -369,7 +370,7 @@ export function DiscoverDetailModal({
               <div className="series-hero-content">
                 <Group align="flex-start" gap={26} wrap="nowrap" className="series-hero-row">
                   {cover ? (
-                    <img className="series-hero-poster" src={cover} alt="" />
+                    <img className="series-hero-poster" src={cover} alt="" onError={fallbackCoverOnError} />
                   ) : (
                     // Sized here rather than through `.series-hero-poster`: Skeleton drives its own
                     // height from a CSS variable at the same specificity, so which one wins would

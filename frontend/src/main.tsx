@@ -8,7 +8,7 @@ import '@mantine/core/styles.css'
 // the theme's font stack named a face without anything ever loading it. Onest carries Cyrillic, so
 // the Russian locale sets in the same face as the rest.
 import '@fontsource-variable/onest'
-import '@fontsource-variable/bricolage-grotesque/opsz.css'
+import '@fontsource-variable/bricolage-grotesque'
 import './theme.css'
 // Before App: decides whether the window or the shell's <main> scrolls.
 import './lib/pageScroll'
@@ -89,10 +89,11 @@ const queryClient = new QueryClient({
       // the page's own state. Timeouts and rate limits are the 4xx worth another go.
       retry: (failureCount, error) => failureCount < 1 && !isFinalClientError(error),
       refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
       // Several components on one page often read the same key, and a quick back-navigation used to
       // refetch everything on the page. Mutations and live events invalidate what they change, and
       // invalidation ignores staleTime; a query that must refetch on every mount says so itself.
-      staleTime: 15_000,
+      staleTime: 60_000,
       ...(withWorker && { networkMode: 'offlineFirst' as const }),
     },
     mutations: withWorker ? { networkMode: 'always' } : {},

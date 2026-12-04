@@ -1,6 +1,5 @@
-// Loaded in the shell rather than the tab so it lands once, whichever tab opens first.
 import { errorText } from '../api/errorText'
-import '@mantine/charts/styles.css'
+import { smallCoverUrl } from '../lib/coverSrcSet'
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -55,7 +54,6 @@ import {
   useRecommendations,
   useRootFolders,
   useSaveRecommendationDefaults,
-  useSeries,
   useSeriesIdLookup,
   useUiSettings,
   isRailKey,
@@ -70,7 +68,7 @@ import {
   type RecommendationRequest,
   type RecommendationApplyState,
 } from '../api/hooks'
-import { useLibraryCoverLookup } from '../api/seriesLookup'
+import { useLibraryCoverLookup, useSeriesLookup } from '../api/seriesLookup'
 import {
   CHAPTER_MAX,
   CHAPTER_MIN,
@@ -327,7 +325,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
   const { t } = useLingui()
   const renderLabel = useLabel()
   const tabsId = useId()
-  const { data: library } = useSeries()
+  const { data: library } = useSeriesLookup()
   const coverFor = useLibraryCoverLookup()
   const { data: rootFolders } = useRootFolders()
   const { viewMode, density } = prefs
@@ -360,7 +358,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
     setLabelCache((prev) => {
       const next = { ...prev }
       for (const s of library ?? []) {
-        if (s.mangaBakaId != null) next[String(s.mangaBakaId)] = s.displayTitle
+        if (s.mangaBakaId != null && s.displayTitle) next[String(s.mangaBakaId)] = s.displayTitle
       }
       return next
     })
@@ -735,7 +733,7 @@ function RecommendedTab({ prefs, toolsTarget }: { prefs: ViewPrefs; toolsTarget:
       luckyItems.map((item) => ({
         key: item.providerId,
         title: item.title,
-        coverUrl: item.thumbUrlHiDpi ?? item.thumbUrl ?? item.coverUrl,
+        coverUrl: smallCoverUrl(item.thumbUrl ?? item.thumbUrlHiDpi ?? item.coverUrl) ?? null,
       })),
     [luckyItems],
   )

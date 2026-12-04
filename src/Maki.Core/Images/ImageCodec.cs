@@ -429,6 +429,18 @@ public static class ImageCodec
         return SaveJpeg(thumb, quality);
     }
 
+    public static byte[] WebpThumbnail(byte[] source, int width, int quality, bool enlarge, int effort = 4)
+    {
+        using var thumb = Thumbnail(source, width, 10_000_000, enlarge ? Enums.Size.Both : Enums.Size.Down, "srgb");
+        if (thumb.HasAlpha())
+        {
+            using var flat = thumb.Flatten(background: [255, 255, 255]);
+            return flat.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
+        }
+
+        return thumb.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
+    }
+
     /// <summary>
     /// The top <paramref name="share"/> of the image, or the bottom one when <paramref name="bottom"/>, as a JPEG
     /// at most <paramref name="width"/> wide (never enlarged). Shrunk before the crop, as

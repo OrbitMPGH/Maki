@@ -17,7 +17,7 @@ public record ReadingTimeEstimateDto(
 public record LocalizedTitleDto(string Title, string? Language);
 
 /// <summary>One row of <c>GET series/lookup</c>.</summary>
-public record SeriesLookupDto(int Id, int? MangaBakaId, string? CoverUrl, bool Archived);
+public record SeriesLookupDto(int Id, int? MangaBakaId, string? CoverUrl, bool Archived, string? DisplayTitle = null);
 
 /// <summary>
 /// A series' "Prepare chapters ahead" setting. <paramref name="Chapters"/> null follows the instance
@@ -41,6 +41,7 @@ public record SeriesDto(
     /// </summary>
     string DisplayTitle,
     string SortTitle,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? OriginalTitle,
     /// <summary>
     /// Other primary titles from the provider with the language each is written in, for the
@@ -55,8 +56,11 @@ public record SeriesDto(
     /// One of <see cref="SeriesTypes"/>, or null when the series predates the column and has not
     /// been refreshed since. What auto-selects a reading profile.
     /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Type,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Overview,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? Year,
     List<string> Genres,
     /// <summary>
@@ -68,6 +72,7 @@ public record SeriesDto(
     /// One of the "safe"/"suggestive"/"erotica"/"pornographic" vocabulary, or null when the series
     /// has never been refreshed since the column was added.
     /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? ContentRating,
     /// <summary>
     /// Ids of the user-assigned tags on this series (labels/colours come from <c>/api/v1/tags</c>,
@@ -89,22 +94,35 @@ public record SeriesDto(
     /// Null for non-admins and for endpoints that don't load <see cref="Series.RootFolder"/> — never
     /// derived client-side, since a non-admin has no business knowing the root folder's real path.
     /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? RootFolderPath,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? CoverUrl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? TotalChapters,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? TotalVolumes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? AuthorStory,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? AuthorArt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Publisher,
     /// <summary>The user's own rating on a 1–10 scale with up to one decimal, or null if unrated.</summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     double? Rating,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? MangaBakaId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? AniListId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? MalId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? KitsuId,
     /// <summary>Left out of library list rows: only the series page and the catalogue modal show them.</summary>
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     List<MetadataLink>? Links,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? NumberingClash,
     DateTime Added,
     /// <summary>
@@ -126,14 +144,18 @@ public record SeriesDto(
     /// <summary>Chapters actively in the download pipeline (fetching → importing).</summary>
     int DownloadingCount,
     bool HasAnime,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? AnimeName,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? AnimeStart,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? AnimeEnd,
     /// <summary>
     /// Downloaded chapters the caller has finished, counted from their completed progress rows
     /// (built-in reader and Kavita sync alike). Null when no progress exists for this series yet,
     /// distinct from 0 (tracked, but nothing read).
     /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     int? ReadChapterCount = null,
     /// <summary>
     /// Auto source matching is still queued or running (<see cref="Series.SourceMatchPending"/>).
@@ -164,7 +186,9 @@ public record SeriesDto(
     /// didn't (folder creation, source matching). Null everywhere else; the series still gets
     /// created, so these can't be errors, but silently returning 201 hid them entirely.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Warnings { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SeriesOperationDto? Operation { get; init; }
 
     /// <summary>
@@ -204,9 +228,11 @@ public record SeriesDto(
     /// When the caller last touched a chapter of this series in the reader, or null if never. Filled
     /// only by the Library list, for its "Recently read" sort.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? LastReadAt { get; init; }
 
     /// <summary>When the newest chapter file landed in this series, or null with no files. Library list only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? LastDownloadedAt { get; init; }
 
     /// <summary>
@@ -219,18 +245,22 @@ public record SeriesDto(
     /// The colour the cover lends to the card's foot (<see cref="CoverAccentCache"/>), as <c>#rrggbb</c>,
     /// or null when the art has no hue. Library list only.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CoverAccent { get; init; }
 
     /// <summary>The newest release date among this series' known chapters, or null when none has one. Library list only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? LatestChapterAt { get; init; }
 
     /// <summary>
     /// MangaBaka's aggregate score on a 0–10 scale, read from the local dump. Library list only; null
     /// without a MangaBaka link, without the dump, or when MangaBaka has no score for the series.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? CommunityRating { get; init; }
 
     /// <summary>Bytes of every chapter file the series has on disk. Library list only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? SizeOnDisk { get; init; }
 
     /// <summary>
@@ -238,26 +268,32 @@ public record SeriesDto(
     /// enabled source, finished, or still waiting on an import link). A series that is due carries
     /// a time already past: its last check, else when it was added. Library list only.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? NextCheckAt { get; init; }
 
     /// <summary>
     /// Personal time left, based on timed chapters from the built-in reader. Filled only by the
     /// detail endpoint; null when fewer than three comparable chapters have timing data.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ReadingTimeEstimateDto? ReadTimeEstimate { get; init; }
 
     /// <summary>The series' own upgrade profile pin. Null means it follows the instance default.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? UpgradeProfileId { get; init; }
 
     /// <summary>When the series was archived, or null while it is active.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? ArchivedAt { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ArchivedByUserId { get; init; }
 
     /// <summary>
     /// The series page should offer "finished, archive it?" to this caller. Detail endpoint only, and
     /// already false for a caller without ArchiveSeries.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ArchiveHintEligible { get; init; }
 
     /// <summary>
@@ -265,21 +301,26 @@ public record SeriesDto(
     /// (<see cref="Services.SeriesCompletion.AskAsync"/>): how many chapters they switched off, 0 when
     /// none. Null means no ask. Detail endpoint only.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? CompleteHintLeftOut { get; init; }
 
     /// <summary>
     /// The series page should ask this caller to rate it: they finished it, have not rated it and
     /// have not dismissed the ask. Detail endpoint only.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RateHintEligible { get; init; }
 
     /// <summary>The caller's "so far" score (1–10), or null. Never set alongside <see cref="Rating"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? ProvisionalRating { get; init; }
 
     /// <summary>The caller's category scores (key to a whole 1-10), or null. Detail endpoint only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, int>? RatingBreakdown { get; init; }
 
     /// <summary>The highest chapter number read when <see cref="ProvisionalRating"/> was set.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? ProvisionalAtChapter { get; init; }
 
     /// <summary>
@@ -293,27 +334,32 @@ public record SeriesDto(
     public string ReadingStatus { get; init; } = nameof(Maki.Core.Entities.ReadingStatus.PlanToRead);
 
     /// <summary><see cref="ReadingStatus"/> was set by an auto rule rather than by the caller.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReadingStatusAuto { get; init; }
 
     /// <summary>The series' prepare-ahead setting; null while the instance has it off. Detail endpoint only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SeriesPrepareAheadDto? PrepareAhead { get; init; }
 
     /// <summary>
     /// The "how is it so far?" prompt waiting for this caller: "hooked", "caughtUp", or null. Detail
     /// endpoint only.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? RatingCheckpoint { get; init; }
 
     /// <summary>"Default" | "On" | "Off": this series' choice about deleting read chapter files.</summary>
     public string ReadFileCleanup { get; init; } = nameof(Core.Entities.ReadFileCleanup.Default);
 
     /// <summary>Whether read files are actually being deleted, the series' choice and the instance switch combined. Detail endpoint only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReadFileCleanupActive { get; init; }
 
     /// <summary>"Default" (follow the rules), "Never", or a stop every file of the series is converted at.</summary>
     public string PageConversion { get; init; } = nameof(PageConversionOverride.Default);
 
     /// <summary>The last upgrade scan pass over this series, or null when it has never been scanned.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LastUpgradeScanDto? LastUpgradeScan { get; init; }
 
     /// <summary>
@@ -336,9 +382,11 @@ public record SeriesDto(
     /// What Read counts against: <see cref="ProgressHave"/> less downloaded chapters with Wanted off
     /// that are not read. Null on rows built without it; the client then uses <see cref="ProgressHave"/>.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ProgressReadable { get; init; }
 
     /// <summary><see cref="ReadChapterCount"/> clamped to <see cref="ProgressTotal"/>. Null when nothing has been read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ProgressRead { get; init; }
 
     /// <summary>Listed chapters with a decimal number (<see cref="Chapter.IsSpecial"/>).</summary>
@@ -348,12 +396,14 @@ public record SeriesDto(
     public int ProgressSkipped { get; init; }
 
     /// <summary>The series' pending torrent volume proposal, filled only by the detail endpoint.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? PendingProposalId { get; init; }
 
     /// <summary>
     /// What volume first holds back from automatic source downloads, filled only by the detail
     /// endpoint and only while something is held (<see cref="Services.VolumeFirstGate"/>).
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VolumeHoldDto? VolumeHold { get; init; }
 
     /// <summary>
@@ -478,17 +528,21 @@ public record SeriesDto(
     /// alt titles first and <see cref="Series.OriginalTitle"/> last — the original title has no
     /// language tag of its own, so it can only answer a preference no tagged title matched.
     /// </summary>
-    public static string DisplayTitleFor(Series s, string? titleLanguage)
+    public static string DisplayTitleFor(Series s, string? titleLanguage) =>
+        DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage);
+
+    public static string DisplayTitleFor(
+        string title, string? originalTitle, IReadOnlyList<LocalizedTitle> altTitles, string? titleLanguage)
     {
         var preferred = LocalizedTitle.ParsePreference(titleLanguage);
         if (preferred.Count == 0)
         {
-            return s.Title;
+            return title;
         }
 
-        return LocalizedTitle.Pick(s.AltTitles, preferred)
-            ?? (preferred.Contains("native", StringComparer.OrdinalIgnoreCase) ? s.OriginalTitle : null)
-            ?? s.Title;
+        return LocalizedTitle.Pick(altTitles, preferred)
+            ?? (preferred.Contains("native", StringComparer.OrdinalIgnoreCase) ? originalTitle : null)
+            ?? title;
     }
 }
 

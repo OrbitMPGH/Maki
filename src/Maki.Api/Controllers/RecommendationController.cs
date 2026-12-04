@@ -47,9 +47,14 @@ public class RecommendationController(
             // Relations skip the catalogue filters on purpose (a sequel is shown whatever the panel
             // says), but a never-show list is not a panel setting.
             var isHidden = await hidden.PredicateAsync(result.Related, ct);
-            return Ok(isHidden is null
-                ? result
-                : result with { Related = HiddenContentService.Without(result.Related, isHidden) });
+            var filteredRelated = isHidden is null
+                ? result.Related
+                : HiddenContentService.Without(result.Related, isHidden);
+            return Ok(result with
+            {
+                Similar = result.Similar.Select((item, i) => item.SlimForWire(keepDescription: i < 4)).ToList(),
+                Related = filteredRelated.Select(item => item.SlimForWire()).ToList(),
+            });
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -142,7 +147,8 @@ public class RecommendationController(
     /// only for an admin.
     /// </summary>
     [HttpGet("discover")]
-    public async Task<IActionResult> Discover([FromQuery] bool refresh, CancellationToken ct)
+    public async Task<IActionResult> Discover(
+        [FromQuery] bool refresh, [FromQuery] string? rail = null, CancellationToken ct = default)
     {
         try
         {
@@ -150,8 +156,13 @@ public class RecommendationController(
             var rails = await discover.GetFeedsAsync(
                 SharedRefresh(refresh), currentUser.MaxContentRating, ct,
                 RailDepth(suppressed, await hidden.HasTermsAsync(ct)));
+            if (!string.IsNullOrWhiteSpace(rail))
+            {
+                rails = rails.Where(r => string.Equals(r.Key, rail, StringComparison.OrdinalIgnoreCase)).ToList();
+            }
+
             var isHidden = await hidden.PredicateAsync(rails.SelectMany(r => r.Items), ct);
-            return Ok(LocalizeRails(FilterRails(rails, suppressed, isHidden)));
+            return Ok(SlimRails(LocalizeRails(FilterRails(rails, suppressed, isHidden)), keepTrendingLeadDescription: true));
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -167,8 +178,8 @@ public class RecommendationController(
         {
             var rails = await sideInterests.GetAsync(currentUser, refresh, ct);
             var isHidden = await hidden.PredicateAsync(rails.SelectMany(r => r.Items), ct);
-            return Ok(LocalizeRails(
-                rails.Select(r => r with { Items = HiddenContentService.Without(r.Items, isHidden) }).ToList()));
+            return Ok(SlimRails(LocalizeRails(
+                rails.Select(r => r with { Items = HiddenContentService.Without(r.Items, isHidden) }).ToList())));
         }
         catch (LocalCatalogueUnavailableException)
         {
@@ -195,10 +206,10 @@ public class RecommendationController(
             var rail = await recentActivity.GetAsync(currentUser, refresh, ct);
             return Ok(rail is null
                 ? null
-                : LocalizeRail(rail with
+                : SlimRail(LocalizeRail(rail with
                 {
                     Items = HiddenContentService.Without(rail.Items, await hidden.PredicateAsync(rail.Items, ct))
-                }));
+                })));
         }
         catch (LocalCatalogueUnavailableException)
         {
@@ -217,7 +228,7 @@ public class RecommendationController(
                 SharedRefresh(refresh), currentUser.MaxContentRating, ct,
                 RailDepth(suppressed, await hidden.HasTermsAsync(ct)));
             var isHidden = await hidden.PredicateAsync(rails.SelectMany(r => r.Items), ct);
-            return Ok(LocalizeRails(FilterRails(rails, suppressed, isHidden)));
+            return Ok(SlimRails(LocalizeRails(FilterRails(rails, suppressed, isHidden))));
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -236,7 +247,8 @@ public class RecommendationController(
         {
             var clamped = await ScopeAsync(request.Filters, ct);
             var exclude = await customRails.ExclusionsAsync(request.ExcludeOwned, request.ExcludeInteracted, ct);
-            return Ok(await discover.GetFeedAsync(request with { Filters = clamped }, ct, exclude));
+            var feed = await discover.GetFeedAsync(request with { Filters = clamped }, ct, exclude);
+            return Ok(feed.Select(item => item.SlimForWire()).ToList());
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -260,6 +272,7 @@ public class RecommendationController(
         {
             var clamped = await ScopeAsync(request.Filters, ct);
             var response = await discover.SearchAsync(request with { Filters = clamped }, ct);
+            response = response with { Items = response.Items.Select(item => item.SlimForWire()).ToList() };
             return Ok(response.Mode == DiscoverSearchRequest.TitleEngine && !request.WantsTitleOnly
                 ? response with { Fallback = semanticState.FallbackReason() }
                 : response);
@@ -288,7 +301,9 @@ public class RecommendationController(
             var clamped = await ScopeAsync(request.Filters, ct);
 
             var profile = await discover.GetCreatorAsync(request with { Filters = clamped }, ct, currentUser.MaxContentRating);
-            return profile is null ? this.NotFoundMessage(localizer, "error.recommendation.creatorNotFound") : Ok(profile);
+            return profile is null
+                ? this.NotFoundMessage(localizer, "error.recommendation.creatorNotFound")
+                : Ok(profile with { Items = profile.Items.Select(item => item.SlimForWire()).ToList() });
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -522,7 +537,7 @@ public class RecommendationController(
 
         var limit = Math.Clamp(request?.Limit ?? 40, 1, 120);
         var rail = await readerCohortRail.GetAsync(currentUser, filters, limit, ct, request?.Cohort);
-        return Ok(rail is null ? null : LocalizeRail(rail));
+        return Ok(rail is null ? null : SlimRail(LocalizeRail(rail)));
     }
 
     /// <param name="Cohort">Draw from this one cohort of the reader's, for a group's "See all".</param>
@@ -574,6 +589,15 @@ public class RecommendationController(
 
     private IReadOnlyList<DiscoverRail> LocalizeRails(IReadOnlyList<DiscoverRail> rails) =>
         rails.Select(LocalizeRail).ToList();
+
+    private static DiscoverRail SlimRail(DiscoverRail rail, bool keepFirstDescription = false) => rail with
+    {
+        Items = rail.Items.Select((item, i) => item.SlimForWire(keepDescription: keepFirstDescription && i == 0)).ToList()
+    };
+
+    private static IReadOnlyList<DiscoverRail> SlimRails(
+        IReadOnlyList<DiscoverRail> rails, bool keepTrendingLeadDescription = false) =>
+        rails.Select(r => SlimRail(r, keepFirstDescription: keepTrendingLeadDescription && r.Key == "trending")).ToList();
 
     /// <summary>
     /// The viewer's suppression over a shared rail. Returns a new list every time: the cached rail

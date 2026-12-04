@@ -54,8 +54,17 @@ public class SecurityHeadersMiddleware(RequestDelegate next)
     /// client-supplied, but a forged one only ever widens the policy of the attacker's own response.
     /// </para>
     /// </summary>
+    private const string NonDocumentCsp = "default-src 'none'; frame-ancestors 'none'";
+
     private static string PolicyFor(HttpContext context)
     {
+        var path = context.Request.Path;
+        if (path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWithSegments("/assets", StringComparison.OrdinalIgnoreCase))
+        {
+            return NonDocumentCsp;
+        }
+
         var host = context.Request.Host.Value;
         return string.IsNullOrEmpty(host)
             ? $"{StaticDirectives}; connect-src 'self'"

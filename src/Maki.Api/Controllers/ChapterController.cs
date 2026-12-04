@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using System.Text.Json.Serialization;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
 using Maki.Api.Localization;
@@ -106,8 +107,7 @@ public class ChapterController(
         // volume so the UI can show "Vol.x Ch.y" even for scrape-source chapters that
         // carry no volume metadata (parsing can't run inside the EF query, so it's
         // done here in memory over the materialized rows).
-        var chapters = ChapterOrder.Sort(rows, c => c.Number, c => c.Volume, c => c.Id).Select(c => new
-        {
+        var chapters = ChapterOrder.Sort(rows, c => c.Number, c => c.Volume, c => c.Id).Select(c => new ChapterRowDto(
             c.Id,
             c.SeriesId,
             c.Number,
@@ -122,18 +122,39 @@ public class ChapterController(
             c.FileRemovedAt,
             c.FileAutoRemoved,
             c.DelistedAt,
-            FileMissing = c.File != null && missingFiles.Contains(c.File.Id),
-            FileDeleteDueAt = deleteDue.TryGetValue(c.Id, out var dueAt) ? dueAt : (DateTime?)null,
+            c.File != null && missingFiles.Contains(c.File.Id),
+            deleteDue.TryGetValue(c.Id, out var dueAt) ? dueAt : null,
             c.FilePath,
             c.FileSourceName,
             c.FileReleaseName,
-            FileVolume = VolumeFileLabel(c.FilePath),
-            FileQuality = c.File is null ? null
-                : evaluator?.Quality(c.File, c.Language) ?? ChapterFileQualityDto.From(c.File)
-        });
+            VolumeFileLabel(c.FilePath),
+            c.File is null ? null : evaluator?.Quality(c.File, c.Language) ?? ChapterFileQualityDto.From(c.File)));
 
         return Ok(chapters);
     }
+
+    private sealed record ChapterRowDto(
+        int Id,
+        int SeriesId,
+        decimal? Number,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NumberRaw,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Volume,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsOneShot,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Language,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? ReleaseDate,
+        bool Wanted,
+        bool HasFile,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? FileRemovedAt,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FileAutoRemoved,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? DelistedAt,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool FileMissing,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTime? FileDeleteDueAt,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FilePath,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FileSourceName,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FileReleaseName,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FileVolume,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChapterFileQualityDto? FileQuality);
 
     /// <summary>The volume label ("3", "1-2") of a backing file when it is a volume compilation, else null.</summary>
     public static string? VolumeFileLabel(string? relativePath)
