@@ -45,7 +45,8 @@ public sealed record UpscaleProbeRequest(
     int ContextWidth = 0,
     int ContextHeight = 0,
     int ExpectedGpus = 0,
-    IReadOnlyList<int[]>? Shapes = null)
+    IReadOnlyList<int[]>? Shapes = null,
+    int InferenceThreads = 0)
 {
     public const string RunKind = "run";
     public const string DevicesKind = "devices";
@@ -441,7 +442,7 @@ public sealed class UpscaleProbe : IUpscaleProbe, IDisposable
         var gpu = request.Device.StartsWith("GPU", StringComparison.Ordinal);
         var kind = gpu ? UpscaleEngineKind.OpenVinoGpu : UpscaleEngineKind.OpenVinoCpu;
         var choice = new EngineChoice(kind, request.Device, request.TileSize, request.Square, request.InFlight, request.Streams,
-            request.Pinned, request.Device);
+            request.Pinned, request.Device, InferenceThreads: request.InferenceThreads);
         var pass = new Pass();
         UpscaleProbeOutput result;
         using (var ov = Upscaler(info, request.Path, choice, runtime, pass))

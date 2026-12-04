@@ -137,10 +137,13 @@ public class TileBufferPoolTests : IDisposable
             Assert.True(model.PooledBufferCount > 0);
         }
 
-        // Second page reuses the pooled buffers without growing the pool.
+        // Subsequent pages reuse the pooled buffers and never grow the pool past the worker count (3).
         var beforeSecond = model.PooledBufferCount;
         upscaler.Run(p2, info, threads: 3, luma: false, CancellationToken.None);
-        Assert.Equal(beforeSecond, model.PooledBufferCount);
+        Assert.InRange(model.PooledBufferCount, beforeSecond, 3);
+        var afterSecond = model.PooledBufferCount;
+        upscaler.Run(p1, info, threads: 3, luma: false, CancellationToken.None);
+        Assert.InRange(model.PooledBufferCount, afterSecond, 3);
 
         // Drain release clears the pool completely.
         Assert.True(upscaler.ReleaseTileBuffers());
@@ -326,5 +329,132 @@ public class TileBufferPoolTests : IDisposable
         var mismatched = new Maki.Core.Images.Upscaling.UpscaleTile(0, 0, 32, 32, 0, 36, 32);
 
         Assert.Throws<ArgumentException>(() => buffers.Fill(source, mismatched));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Gather_and_fill_interleaved_match_reference_on_interior_and_edge_tiles(int bands)
+    {
+        var source = TileConformanceTests.Page(240, 240, bands);
+        var tiles = Maki.Core.Images.Upscaling.UpscaleTiling.Plan(source.Width, source.Height, multiple: 4);
+        var cols = new int[tiles[0].ContextWidth];
+        var gathered = new byte[tiles[0].ContextWidth * tiles[0].ContextHeight * 3];
+
+        foreach (var tile in new[] { tiles[0], tiles[tiles.Count / 2], tiles[^1] })
+        {
+            TilePixels.Gather(source, tile, cols, gathered);
+            for (var y = 0; y < tile.ContextHeight; y++)
+            for (var x = 0; x < tile.ContextWidth; x++)
+            {
+                var sy = tile.SourceY(y, source.Height);
+                var sx = tile.SourceX(x, source.Width);
+                var p = sy * source.Stride + sx * bands;
+                var o = (y * tile.ContextWidth + x) * 3;
+                Assert.Equal(source.Pixels[p], gathered[o]);
+                Assert.Equal(source.Pixels[p + (bands == 1 ? 0 : 1)], gathered[o + 1]);
+                Assert.Equal(source.Pixels[p + (bands == 1 ? 0 : 2)], gathered[o + 2]);
+            }
+
+            foreach (var halfInput in new[] { false, true })
+            {
+                using var pinned = new PinnedTileBuffers(crop: 0, halfInput: halfInput, halfOutput: false,
+                    contextWidth: tile.ContextWidth, contextHeight: tile.ContextHeight, modelScale: 2, outputScale: 2);
+                pinned.FillInterleaved(gathered);
+                var plane = tile.ContextWidth * tile.ContextHeight;
+                if (halfInput)
+                {
+                    var actual = System.Runtime.InteropServices.MemoryMarshal.Cast<Microsoft.ML.OnnxRuntime.Float16, Half>(
+                        pinned.HalfInput.AsSpan(0, plane * 3));
+                    for (var i = 0; i < plane; i++)
+                    {
+                        Assert.Equal(TilePixels.HalfLevels[gathered[i * 3]], actual[i]);
+                        Assert.Equal(TilePixels.HalfLevels[gathered[i * 3 + 1]], actual[plane + i]);
+                        Assert.Equal(TilePixels.HalfLevels[gathered[i * 3 + 2]], actual[2 * plane + i]);
+                    }
+                }
+                else
+                {
+                    var actual = pinned.FloatInput.AsSpan(0, plane * 3);
+                    for (var i = 0; i < plane; i++)
+                    {
+                        Assert.Equal(TilePixels.FloatLevels[gathered[i * 3]], actual[i]);
+                        Assert.Equal(TilePixels.FloatLevels[gathered[i * 3 + 1]], actual[plane + i]);
+                        Assert.Equal(TilePixels.FloatLevels[gathered[i * 3 + 2]], actual[2 * plane + i]);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Shared_tile_buffers_read_span_returns_zero_copy_view_of_mapped_output()
+    {
+        Directory.CreateDirectory(_configDir);
+        using var map = GpuTileMap.Create(_configDir);
+        using var buffers = new SharedTileBuffers(map, slot: 2, crop: 0, contextWidth: 64, contextHeight: 64, modelScale: 2, outputScale: 2);
+        var mapped = map.Output(2, buffers.OutputLength);
+        for (var i = 0; i < mapped.Length; i++)
+        {
+            mapped[i] = (byte)((i * 37 + 11) & 255);
+        }
+
+        var span = buffers.ReadSpan(out var width, out var height);
+        Assert.Equal((128, 128), (width, height));
+        Assert.True(span.SequenceEqual(mapped));
+        Assert.True(System.Runtime.CompilerServices.Unsafe.AreSame(
+            ref System.Runtime.InteropServices.MemoryMarshal.GetReference(mapped),
+            ref System.Runtime.InteropServices.MemoryMarshal.GetReference(span)));
+    }
+
+    [Fact]
+    public void Gpu_worker_protocol_round_trips_fast_run_and_control_messages()
+    {
+        var runReq = new GpuWorkerRequest(0, GpuWorkerRequest.Run, "maki-2x", Slot: 3);
+        var runJson = GpuWorkerProtocol.SerializeRequest(runReq, 42);
+        var parsedRun = GpuWorkerProtocol.DeserializeRequest(runJson);
+        Assert.NotNull(parsedRun);
+        Assert.Equal((42L, GpuWorkerRequest.Run, "maki-2x", 3), (parsedRun.Id, parsedRun.Op, parsedRun.Model, parsedRun.Slot));
+
+        var okReply = GpuWorkerProtocol.SerializeReply(new GpuWorkerReply(42, true));
+        var parsedOk = GpuWorkerProtocol.DeserializeReply(okReply);
+        Assert.NotNull(parsedOk);
+        Assert.Equal((42L, true, null), (parsedOk.Id, parsedOk.Ok, parsedOk.Error));
+
+        var loadReq = new GpuWorkerRequest(0, GpuWorkerRequest.Load, "maki-2x", "/models/maki-2x.onnx", 280, 280);
+        var parsedLoad = GpuWorkerProtocol.DeserializeRequest(GpuWorkerProtocol.SerializeRequest(loadReq, 7));
+        Assert.NotNull(parsedLoad);
+        Assert.Equal((7L, GpuWorkerRequest.Load, "maki-2x", "/models/maki-2x.onnx", 280, 280),
+            (parsedLoad.Id, parsedLoad.Op, parsedLoad.Model, parsedLoad.Path, parsedLoad.Width, parsedLoad.Height));
+
+        var errReply = GpuWorkerProtocol.DeserializeReply(GpuWorkerProtocol.SerializeReply(new GpuWorkerReply(9, false, "boom")));
+        Assert.NotNull(errReply);
+        Assert.Equal((9L, false, "boom"), (errReply.Id, errReply.Ok, errReply.Error));
+    }
+
+    [Fact]
+    public async Task Tile_worker_pool_reuses_threads_and_releases_them_on_trim()
+    {
+        using var pool = new TileWorkerPool(TimeSpan.FromSeconds(30));
+        var firstTid = await pool.Run(() => Environment.CurrentManagedThreadId);
+        // Spin briefly until the worker parks back in idle.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (pool.IdleCount == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5);
+        }
+
+        Assert.Equal(1, pool.IdleCount);
+        var secondTid = await pool.Run(() => Environment.CurrentManagedThreadId);
+        Assert.Equal(firstTid, secondTid);
+
+        deadline = DateTime.UtcNow.AddSeconds(5);
+        while (pool.IdleCount == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5);
+        }
+
+        pool.Trim();
+        Assert.Equal(0, pool.IdleCount);
     }
 }

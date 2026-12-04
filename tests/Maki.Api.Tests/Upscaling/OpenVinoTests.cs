@@ -184,16 +184,51 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     }
 
     [Theory]
-    [InlineData("maki-2x", 32, 14, 14)]
-    [InlineData("maki-2x", 4, 14, 4)]
-    [InlineData("maki-2x", 32, 2, 2)]
-    [InlineData("maki-2x", 32, 32, 18)]
-    public void Streams_are_the_least_of_threads_cores_and_the_worker_budget(string model, int threads, int cores, int streams)
+    [InlineData("maki-2x", 32, 14, 7, 14)]
+    [InlineData("maki-2x", 4, 14, 4, 4)]
+    [InlineData("maki-2x", 32, 2, 2, 2)]
+    [InlineData("maki-2x", 32, 32, 9, 18)]
+    [InlineData("maki-2x", 12, 12, 6, 12)]
+    [InlineData("maki-2x", 8, 8, 4, 8)]
+    [InlineData("maki-2x", 9, 9, 3, 9)]
+    [InlineData("maki-2x", 7, 7, 7, 7)]
+    public void Streams_are_decoupled_from_inference_threads_and_bounded_by_budget(string model, int threads, int cores, int streams, int inferenceThreads)
     {
         var choice = UpscaleEngines.OpenVinoCpu(_catalog.Get(UpscaleModelId.Parse(model)), threads, cores, pinned: true);
 
-        Assert.Equal((UpscaleEngineKind.OpenVinoCpu, UpscaleTiling.TileSize, true, streams, true),
-            (choice.Kind, choice.TileSize, choice.SquareContext, choice.Streams, choice.Pinned));
+        Assert.Equal((UpscaleEngineKind.OpenVinoCpu, UpscaleTiling.TileSize, true, streams, inferenceThreads, true),
+            (choice.Kind, choice.TileSize, choice.SquareContext, choice.Streams, choice.InferenceThreads, choice.Pinned));
+    }
+
+    [Fact]
+    public void Cache_dir_is_versioned_per_prefix_and_prunes_stale_siblings()
+    {
+        var cacheRoot = Path.Combine(_configDir, "cache", "openvino");
+
+        var cpuV1 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "cpu", "ov-v1");
+        var gpuV1 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "gpu", "ov-v1|driver-1");
+        Assert.NotNull(cpuV1);
+        Assert.NotNull(gpuV1);
+        Assert.True(Directory.Exists(cpuV1));
+        Assert.True(Directory.Exists(gpuV1));
+
+        // Same key reuses the same folder.
+        Assert.Equal(cpuV1, OpenVinoRuntime.PrepareCacheDir(cacheRoot, "cpu", "ov-v1"));
+
+        // New CPU key creates a new folder and prunes only the stale cpu-* sibling, leaving gpu-* intact.
+        var cpuV2 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "cpu", "ov-v2");
+        Assert.NotNull(cpuV2);
+        Assert.NotEqual(cpuV1, cpuV2);
+        Assert.False(Directory.Exists(cpuV1));
+        Assert.True(Directory.Exists(cpuV2));
+        Assert.True(Directory.Exists(gpuV1));
+
+        // New GPU driver key prunes only the old gpu-* folder.
+        var gpuV2 = OpenVinoRuntime.PrepareCacheDir(cacheRoot, "gpu", "ov-v1|driver-2");
+        Assert.NotNull(gpuV2);
+        Assert.False(Directory.Exists(gpuV1));
+        Assert.True(Directory.Exists(gpuV2));
+        Assert.True(Directory.Exists(cpuV2));
     }
 
     [Theory]
@@ -361,6 +396,7 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(("3", "3", "NO", "f32"),
             (effective["NUM_STREAMS"], effective["INFERENCE_NUM_THREADS"], effective["ENABLE_HYPER_THREADING"],
                 effective["INFERENCE_PRECISION_HINT"]));
+        Assert.Equal("YES", effective["CPU_DENORMALS_OPTIMIZATION"]);
         Assert.Equal(pinned ? "YES" : "NO", effective["ENABLE_CPU_PINNING"]);
         using var page = model.Prepare(120, 120, info.ModelScale, workers: 8);
         Assert.Equal(3, page.Concurrency);

@@ -18,7 +18,9 @@ internal sealed record GpuWorkerLaunch(
     int TestDelayMs = 0,
     int TestHangAt = 0,
     string? Device = null,
-    int TestSkew = 0);
+    int TestSkew = 0,
+    string? CacheRoot = null,
+    string? OpenVinoIdentity = null);
 
 /// <summary>What a page needs its worker's child to be: on this OpenVINO device, from this runtime (empty takes any).</summary>
 internal readonly record struct GpuTarget(string Device, string Runtime);
@@ -770,8 +772,10 @@ internal sealed class GpuWorker : IDisposable
 
             map = CreateMap();
             var device = _launch.Device ?? target.Device;
+            var cacheDir = OpenVinoRuntime.PrepareCacheDir(_launch.CacheRoot, "gpu",
+                $"{_launch.OpenVinoIdentity ?? "none"}|{runtime ?? "none"}");
             var options = new GpuWorkerOptions(_launch.Backend, device, map.Path, EngineChoice.GpuInFlight, _launch.OpenVinoFolder,
-                _launch.TestDelayMs, _launch.TestHangAt, Environment.ProcessId, TestSkew: _launch.TestSkew);
+                _launch.TestDelayMs, _launch.TestHangAt, Environment.ProcessId, TestSkew: _launch.TestSkew, CacheDir: cacheDir);
             var start = new ProcessStartInfo(command.Executable)
             {
                 RedirectStandardInput = true,
@@ -789,7 +793,7 @@ internal sealed class GpuWorker : IDisposable
             }
 
             start.ArgumentList.Add(UpscaleGpuWorker.Argument);
-            start.ArgumentList.Add(JsonSerializer.Serialize(options, UpscaleProbe.Json));
+            start.ArgumentList.Add(JsonSerializer.Serialize(options, GpuWorkerJsonContext.Default.GpuWorkerOptions));
             if (lease is not null)
             {
                 foreach (var (key, value) in GpuRuntime.Environment(lease.Runtime))
@@ -933,7 +937,7 @@ internal sealed class GpuWorker : IDisposable
         {
             lock (child.Writer)
             {
-                child.Writer.WriteLine(JsonSerializer.Serialize(request with { Id = id }, UpscaleProbe.Json));
+                child.Writer.WriteLine(GpuWorkerProtocol.SerializeRequest(request, id));
                 child.Writer.Flush();
             }
         }
@@ -957,16 +961,7 @@ internal sealed class GpuWorker : IDisposable
                     continue;
                 }
 
-                GpuWorkerReply? reply;
-                try
-                {
-                    reply = JsonSerializer.Deserialize<GpuWorkerReply>(line, UpscaleProbe.Json);
-                }
-                catch (JsonException)
-                {
-                    continue;
-                }
-
+                var reply = GpuWorkerProtocol.DeserializeReply(line);
                 if (reply is null)
                 {
                     continue;
@@ -1056,7 +1051,7 @@ internal sealed class GpuWorker : IDisposable
             {
                 lock (child.Writer)
                 {
-                    child.Writer.WriteLine(JsonSerializer.Serialize(new GpuWorkerRequest(0, GpuWorkerRequest.Quit), UpscaleProbe.Json));
+                    child.Writer.WriteLine(GpuWorkerProtocol.SerializeRequest(new GpuWorkerRequest(0, GpuWorkerRequest.Quit), 0));
                     child.Writer.Flush();
                     child.Writer.Close();
                 }

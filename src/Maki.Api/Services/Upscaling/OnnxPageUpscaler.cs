@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Maki.Core.Configuration;
 using Maki.Core.Images;
 using Maki.Core.Images.Upscaling;
+using Maki.Core.Io;
 
 namespace Maki.Api.Services.Upscaling;
 
@@ -94,6 +95,9 @@ public sealed class OnnxPageUpscaler(
 
     /// <summary>Tracks active heavy encodes so Maki 2x caps overlap workers instead of stalling cores idle.</summary>
     private readonly HeavyEncodeTracker _heavyTracker = new();
+
+    /// <summary>Reusable background worker threads for tile inference and streamed encoders.</summary>
+    private readonly TileWorkerPool _workerPool = new();
 
     /// <summary>Exposes the tracker for deterministic concurrency tests.</summary>
     internal HeavyEncodeTracker HeavyTracker => _heavyTracker;
@@ -414,7 +418,7 @@ public sealed class OnnxPageUpscaler(
         var page = new StreamedJpegXlPage(source, info.OutputScale, _encoderSlot,
             () => EffectiveThreads(threads, run), HoldGate, _heavyEncodeGate, _heavyTracker);
         StreamStarted?.Invoke(page);
-        page.StartEncode();
+        page.StartEncode(_workerPool.Run);
         var isLightLowThread = info.Id == UpscaleModelId.Maki2x && threads <= MakiOverlapWorkers;
         var deferCompact = page.CanDeferOnCpu && !isLightLowThread;
         try
@@ -508,7 +512,7 @@ public sealed class OnnxPageUpscaler(
         var page = new StreamedVipsPage(source, info.OutputScale, grey, luma, _encoderSlot,
             () => EffectiveThreads(threads, run), HoldGate, _heavyEncodeGate, _heavyTracker);
         VipsStreamStarted?.Invoke(page);
-        page.StartEncode();
+        page.StartEncode(_workerPool.Run);
         var gateHeavy = page.RequiresHeavyGate && (info.Id != UpscaleModelId.Maki2x || threads > MakiOverlapWorkers);
         try
         {
@@ -765,6 +769,7 @@ public sealed class OnnxPageUpscaler(
     public int ReleaseIfIdle(TimeSpan idleFor)
     {
         var released = 0;
+        var allIdle = false;
         lock (_gate)
         {
             var now = DateTime.UtcNow;
@@ -781,6 +786,13 @@ public sealed class OnnxPageUpscaler(
                 logger.LogInformation("Unloaded upscale model {Model} after {Minutes:F0} idle minute(s)",
                     key.Id, (now - loaded.LastUsedUtc).TotalMinutes);
             }
+
+            allIdle = _sessions.Values.All(loaded => loaded.InUse == 0);
+        }
+
+        if (allIdle)
+        {
+            _workerPool.Trim();
         }
 
         engines?.ReleaseCoreIfUnused();
@@ -795,8 +807,10 @@ public sealed class OnnxPageUpscaler(
     public bool ReleaseWorkingMemory()
     {
         var released = false;
+        var allIdle = false;
         lock (_gate)
         {
+            allIdle = true;
             foreach (var loaded in _sessions.Values)
             {
                 if (loaded.InUse == 0)
@@ -804,7 +818,16 @@ public sealed class OnnxPageUpscaler(
                     released |= loaded.Model.ReleaseWorkingMemory();
                     loaded.Model.ReleaseTileBuffers();
                 }
+                else
+                {
+                    allIdle = false;
+                }
             }
+        }
+
+        if (allIdle)
+        {
+            _workerPool.Trim();
         }
 
         return released;
@@ -817,15 +840,26 @@ public sealed class OnnxPageUpscaler(
     public bool ReleaseTileBuffers()
     {
         var released = false;
+        var allIdle = false;
         lock (_gate)
         {
+            allIdle = true;
             foreach (var loaded in _sessions.Values)
             {
                 if (loaded.InUse == 0)
                 {
                     released |= loaded.Model.ReleaseTileBuffers();
                 }
+                else
+                {
+                    allIdle = false;
+                }
             }
+        }
+
+        if (allIdle)
+        {
+            _workerPool.Trim();
         }
 
         return released;
@@ -863,6 +897,7 @@ public sealed class OnnxPageUpscaler(
 
     public void Dispose()
     {
+        _workerPool.Dispose();
         lock (_gate)
         {
             foreach (var loaded in _sessions.Values)
@@ -1229,7 +1264,7 @@ public sealed class OnnxPageUpscaler(
 
                 while (helpers.Count < upTo - 1)
                 {
-                    helpers.Add(Task.Factory.StartNew(Work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+                    helpers.Add(_workerPool.Run(Work));
                 }
             }
         }
@@ -1314,6 +1349,8 @@ public sealed class OnnxPageUpscaler(
             }
 
             Task.WaitAll(started);
+            // Reusable worker threads do not exit at page end, so purge allocator dirty extents explicitly.
+            NativeHeap.PurgeAllocator();
         }
 
         ct.ThrowIfCancellationRequested();
@@ -1433,19 +1470,20 @@ public sealed class OnnxPageUpscaler(
         var scale = info.OutputScale;
         buffers.Fill(source, tile);
         runner.Run(ct);
-        var (rgb, tileWidth, tileHeight) = buffers.Read();
+        var rgb = buffers.ReadSpan(out var tileWidth, out var tileHeight);
         if (info.ModelScale != scale)
         {
             var halved = buffers.Resized;
             if (info.ModelScale == scale * 2)
             {
                 (tileWidth, tileHeight) = Lanczos3.DownscaleHalfRgb(
-                    rgb.AsSpan(0, tileWidth * tileHeight * 3), tileWidth, tileHeight, halved);
+                    rgb[..(tileWidth * tileHeight * 3)], tileWidth, tileHeight, halved);
             }
             else
             {
+                var copy = rgb[..(tileWidth * tileHeight * 3)].ToArray();
                 (tileWidth, tileHeight) = ImageWorkGate.RunAsync(
-                    () => Task.FromResult(ImageCodec.ResizeRgb(rgb, tileWidth, tileHeight, (double)scale / info.ModelScale, halved)),
+                    () => Task.FromResult(ImageCodec.ResizeRgb(copy, tileWidth, tileHeight, (double)scale / info.ModelScale, halved)),
                     ct).GetAwaiter().GetResult();
             }
 
@@ -1454,7 +1492,7 @@ public sealed class OnnxPageUpscaler(
                 throw new InvalidDataException($"Resizing a tile gave {tileWidth}x{tileHeight}.");
             }
 
-            rgb = halved;
+            rgb = halved.AsSpan(0, tileWidth * tileHeight * 3);
         }
 
         StitchTile(rgb, tileWidth, tile, crop, scale, output, bands);
@@ -1483,49 +1521,62 @@ public sealed class OnnxPageUpscaler(
     {
         var pixels = source.Pixels;
         var bands = source.Bands;
-        var first = tile.SourceY(0, source.Height) * source.Stride + tile.SourceX(0, source.Width) * bands;
+        var stride = source.Stride;
+        var first = tile.SourceY(0, source.Height) * stride + tile.SourceX(0, source.Width) * bands;
         var value = pixels[first];
         if (!KeepsFlat(info, value))
         {
             return null;
         }
 
-        if (bands == 1)
-        {
-            for (var y = 0; y < tile.ContextHeight; y++)
-            {
-                var row = tile.SourceY(y, source.Height) * source.Stride;
-                for (var x = 0; x < tile.ContextWidth; x++)
-                {
-                    if (pixels[row + tile.SourceX(x, source.Width)] != value)
-                    {
-                        return null;
-                    }
-                }
-            }
-
-            return value;
-        }
-
-        if (pixels[first + 1] != value || pixels[first + 2] != value)
+        if (bands == 3 && (pixels[first + 1] != value || pixels[first + 2] != value))
         {
             return null;
         }
 
-        for (var y = 0; y < tile.ContextHeight; y++)
+        // Reflect maps any contiguous interval onto a contiguous [min..max] range in [0, n - 1].
+        var (x0, x1) = ReflectedBounds(tile.X - tile.Pad, tile.ContextWidth, source.Width);
+        var (y0, y1) = ReflectedBounds(tile.Y - tile.Pad, tile.ContextHeight, source.Height);
+        var rowOffset = x0 * bands;
+        var rowLen = (x1 - x0 + 1) * bands;
+        for (var y = y0; y <= y1; y++)
         {
-            var row = tile.SourceY(y, source.Height) * source.Stride;
-            for (var x = 0; x < tile.ContextWidth; x++)
+            if (pixels.Slice(y * stride + rowOffset, rowLen).IndexOfAnyExcept(value) >= 0)
             {
-                var p = row + tile.SourceX(x, source.Width) * 3;
-                if (pixels[p] != value || pixels[p + 1] != value || pixels[p + 2] != value)
-                {
-                    return null;
-                }
+                return null;
             }
         }
 
         return value;
+    }
+
+    private static (int Min, int Max) ReflectedBounds(int start, int count, int limit)
+    {
+        var end = start + count - 1;
+        if (start >= 0 && end < limit)
+        {
+            return (start, end);
+        }
+
+        if (limit <= 1)
+        {
+            return (0, 0);
+        }
+
+        var min = limit - 1;
+        var max = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var p = UpscaleTiling.Reflect(start + i, limit);
+            if (p < min) min = p;
+            if (p > max) max = p;
+            if (min == 0 && max == limit - 1)
+            {
+                break;
+            }
+        }
+
+        return (min, max);
     }
 
     // Maki 2x drifts like Real-ESRGAN, up to 6 levels across the whole tile on light greys, so only 0 and 255
@@ -1656,14 +1707,19 @@ public sealed class OnnxPageUpscaler(
             return null;
         }
 
-        for (var y = tile.Y; y < tile.Y + tile.Height; y++)
+        // The union of 3x3 neighbourhoods over [tile.X..tile.X+tile.Width) x [tile.Y..tile.Y+tile.Height) is
+        // exactly the 1-px expanded clamped rectangle.
+        var xMin = Math.Max(0, tile.X - 1);
+        var xMax = Math.Min(width - 1, tile.X + tile.Width);
+        var yMin = Math.Max(0, tile.Y - 1);
+        var yMax = Math.Min(height - 1, tile.Y + tile.Height);
+        var rowOffset = xMin * srcBands;
+        var rowLen = (xMax - xMin + 1) * srcBands;
+        for (var y = yMin; y <= yMax; y++)
         {
-            for (var x = tile.X; x < tile.X + tile.Width; x++)
+            if (pixels.Slice(y * stride + rowOffset, rowLen).IndexOfAnyExcept(value) >= 0)
             {
-                if (!FlatAround(pixels, width, height, srcBands, stride, x, y, value))
-                {
-                    return null;
-                }
+                return null;
             }
         }
 
@@ -1720,24 +1776,44 @@ public sealed class OnnxPageUpscaler(
     /// Copies the tile's interior into the page, past the <c>(Pad - crop) × scale</c> px of context
     /// the model's output still carries: as RGB, or as its luma when the page has one band.
     /// </summary>
-    private static void StitchTile(
-        byte[] rgb, int rgbWidth, UpscaleTile tile, int crop, int scale, IStitchTarget output, int bands)
+    private static unsafe void StitchTile(
+        ReadOnlySpan<byte> rgb, int rgbWidth, UpscaleTile tile, int crop, int scale, IStitchTarget output, int bands)
     {
         var offset = (tile.Pad - crop) * scale;
         var rowPixels = tile.Width * scale;
-        for (var y = 0; y < tile.Height * scale; y++)
+        var outHeight = tile.Height * scale;
+        if (bands == 3)
         {
-            var from = ((offset + y) * rgbWidth + offset) * 3;
-            var to = output.Row(tile.Y * scale + y).Slice(tile.X * scale * bands, rowPixels * bands);
-            if (bands == 3)
+            var rowBytes = rowPixels * 3;
+            for (var y = 0; y < outHeight; y++)
             {
-                rgb.AsSpan(from, rowPixels * 3).CopyTo(to);
-                continue;
+                var from = ((offset + y) * rgbWidth + offset) * 3;
+                var to = output.Row(tile.Y * scale + y).Slice(tile.X * scale * 3, rowBytes);
+                rgb.Slice(from, rowBytes).CopyTo(to);
             }
 
-            for (var x = 0; x < rowPixels; x++, from += 3)
+            return;
+        }
+
+        var required = ((offset + outHeight - 1) * rgbWidth + offset + rowPixels) * 3;
+        if (outHeight > 0 && rowPixels > 0 && rgb.Length < required)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rgb));
+        }
+
+        fixed (byte* pRgb = rgb)
+        {
+            for (var y = 0; y < outHeight; y++)
             {
-                to[x] = (byte)UpscalePixels.Luma(rgb[from], rgb[from + 1], rgb[from + 2]);
+                var src = pRgb + ((offset + y) * rgbWidth + offset) * 3;
+                var to = output.Row(tile.Y * scale + y).Slice(tile.X * scale, rowPixels);
+                fixed (byte* pTo = to)
+                {
+                    for (var x = 0; x < rowPixels; x++, src += 3)
+                    {
+                        pTo[x] = (byte)UpscalePixels.LumaFast(src[0], src[1], src[2]);
+                    }
+                }
             }
         }
     }

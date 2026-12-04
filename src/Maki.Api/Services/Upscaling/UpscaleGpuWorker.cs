@@ -31,7 +31,7 @@ internal static class UpscaleGpuWorker
         int code;
         try
         {
-            var options = JsonSerializer.Deserialize<GpuWorkerOptions>(optionsJson, UpscaleProbe.Json)
+            var options = JsonSerializer.Deserialize(optionsJson, GpuWorkerJsonContext.Default.GpuWorkerOptions)
                 ?? throw new InvalidDataException("The worker options are empty.");
             if (!GpuChildLifetime.TieToParent(options.ParentPid))
             {
@@ -116,17 +116,7 @@ internal static class UpscaleGpuWorker
         return ExitUnfinished;
     }
 
-    private static GpuWorkerRequest? Parse(string line)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<GpuWorkerRequest>(line, UpscaleProbe.Json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
+    private static GpuWorkerRequest? Parse(string line) => GpuWorkerProtocol.DeserializeRequest(line);
 
     private sealed class Session : IDisposable
     {
@@ -158,7 +148,7 @@ internal static class UpscaleGpuWorker
 
         public void Write(GpuWorkerReply reply)
         {
-            var line = JsonSerializer.Serialize(reply, UpscaleProbe.Json);
+            var line = GpuWorkerProtocol.SerializeReply(reply);
             lock (_output)
             {
                 _output.WriteLine(line);
@@ -292,7 +282,12 @@ internal static class UpscaleGpuWorker
             }
 
             // The CPU device stands in for the GPU in tests: one stream per tile in flight.
-            var choice = EngineChoice.Gpu(_options.Device, _options.Device) with { InFlight = 0, Streams = _options.InFlight };
+            var choice = EngineChoice.Gpu(_options.Device, _options.Device) with
+            {
+                InFlight = 0,
+                Streams = _options.InFlight,
+                CacheDir = _options.CacheDir,
+            };
             var model = OpenVinoTileModel.Load(_runtime, path, info, choice, NullLogger.Instance);
             model.KeepShapes = OpenVinoTileModel.GpuKeptShapes;
             return model;

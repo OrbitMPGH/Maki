@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.IO.MemoryMappedFiles;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Maki.Core.Images;
 using Maki.Core.Images.Upscaling;
 using Maki.Core.Storage;
@@ -127,15 +130,13 @@ internal sealed unsafe class GpuTileMap : IDisposable
     }
 }
 
-internal sealed class SharedTileBacking(int outputCapacity, int resizedCapacity, int columnsCapacity)
+internal sealed class SharedTileBacking(int resizedCapacity, int columnsCapacity)
 {
     public int[] Columns { get; } = new int[columnsCapacity];
-    public byte[] Rgb { get; } = GC.AllocateUninitializedArray<byte>(outputCapacity);
     public byte[] Resized { get; } = resizedCapacity == 0 ? [] : GC.AllocateUninitializedArray<byte>(resizedCapacity);
 
-    public bool Fits(int outputLength, int resizedLength, int contextWidth) =>
-        Rgb.Length >= outputLength
-        && (resizedLength == 0 ? Resized.Length == 0 : Resized.Length >= resizedLength)
+    public bool Fits(int resizedLength, int contextWidth) =>
+        (resizedLength == 0 ? Resized.Length == 0 : Resized.Length >= resizedLength)
         && Columns.Length >= contextWidth;
 }
 
@@ -158,7 +159,6 @@ internal sealed class SharedTileBufferPool
 
     public SharedTileBuffers Rent(GpuTileMap map, int slot, int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
     {
-        var reqOut = (contextWidth - 2 * crop) * modelScale * (contextHeight - 2 * crop) * modelScale * 3;
         var reqResized = modelScale == outputScale
             ? 0
             : (contextWidth - 2 * crop) * outputScale * (contextHeight - 2 * crop) * outputScale * 3;
@@ -170,7 +170,7 @@ internal sealed class SharedTileBufferPool
             {
                 for (var i = _entries.Count - 1; i >= 0; i--)
                 {
-                    if (_entries[i].Fits(reqOut, reqResized, contextWidth))
+                    if (_entries[i].Fits(reqResized, contextWidth))
                     {
                         backing = _entries[i];
                         _entries.RemoveAt(i);
@@ -186,7 +186,7 @@ internal sealed class SharedTileBufferPool
             }
         }
 
-        backing ??= new SharedTileBacking(reqOut, reqResized, contextWidth);
+        backing ??= new SharedTileBacking(reqResized, contextWidth);
         return new SharedTileBuffers(map, slot, backing, this, crop, contextWidth, contextHeight, modelScale, outputScale);
     }
 
@@ -228,8 +228,8 @@ internal sealed class SharedTileBufferPool
 }
 
 /// <summary>
-/// A GPU host worker's slot: <see cref="Fill"/> writes the context bytes into it, and <see cref="Read"/> copies the
-/// child's result into the worker's own array, so the stitch and the 4x resize keep their signatures.
+/// A GPU host worker's slot: <see cref="Fill"/> writes the context bytes into it, and <see cref="ReadSpan"/>
+/// returns a direct view over the shared map's output region with no host copy.
 /// </summary>
 internal sealed class SharedTileBuffers : TileBuffers
 {
@@ -237,7 +237,6 @@ internal sealed class SharedTileBuffers : TileBuffers
     private readonly SharedTileBacking _backing;
     private readonly SharedTileBufferPool? _pool;
     private readonly int[] _columns;
-    private readonly byte[] _rgb;
     private int _returned;
 
     public SharedTileBuffers(GpuTileMap map, int slot, int crop, int contextWidth, int contextHeight, int modelScale, int outputScale)
@@ -245,7 +244,6 @@ internal sealed class SharedTileBuffers : TileBuffers
             map,
             slot,
             new SharedTileBacking(
-                (contextWidth - 2 * crop) * modelScale * (contextHeight - 2 * crop) * modelScale * 3,
                 modelScale == outputScale
                     ? 0
                     : (contextWidth - 2 * crop) * outputScale * (contextHeight - 2 * crop) * outputScale * 3,
@@ -270,7 +268,6 @@ internal sealed class SharedTileBuffers : TileBuffers
         _pool = pool;
         Slot = slot;
         _columns = backing.Columns;
-        _rgb = backing.Rgb;
     }
 
     public int Slot { get; }
@@ -278,10 +275,11 @@ internal sealed class SharedTileBuffers : TileBuffers
     public override void Fill(UpscaleSource source, UpscaleTile tile) =>
         TilePixels.Gather(source, tile, _columns, _map.Input(Slot, InputLength));
 
-    public override (byte[] Rgb, int Width, int Height) Read()
+    public override ReadOnlySpan<byte> ReadSpan(out int width, out int height)
     {
-        _map.Output(Slot, OutputLength).CopyTo(_rgb.AsSpan(0, OutputLength));
-        return (_rgb, ResultWidth, ResultHeight);
+        width = ResultWidth;
+        height = ResultHeight;
+        return _map.Output(Slot, OutputLength);
     }
 
     public override void Dispose()
@@ -311,7 +309,8 @@ internal sealed record GpuWorkerOptions(
     int TestHangAt = 0,
     int ParentPid = 0,
     int ShutdownMs = 3000,
-    int TestSkew = 0);
+    int TestSkew = 0,
+    string? CacheDir = null);
 
 /// <summary>One request line to the GPU worker; every one but <c>quit</c> gets exactly one reply with its id.</summary>
 internal sealed record GpuWorkerRequest(long Id, string Op, string? Model = null, string? Path = null, int Width = 0, int Height = 0,
@@ -360,4 +359,154 @@ internal sealed class GpuWorkerException(string message, bool crash = true, Exce
     public bool Crash { get; } = crash;
 
     public string? Worker { get; } = worker;
+}
+
+/// <summary>Source-generated JSON metadata for GPU worker IPC so no tile path touches reflection serialization.</summary>
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(GpuWorkerOptions))]
+[JsonSerializable(typeof(GpuWorkerRequest))]
+[JsonSerializable(typeof(GpuWorkerReply))]
+[JsonSerializable(typeof(GpuWorkerStats))]
+internal sealed partial class GpuWorkerJsonContext : JsonSerializerContext;
+
+/// <summary>
+/// Wire-compatible JSON formatting and parsing for the GPU worker IPC hot path (<c>run</c> requests and minimal ok replies),
+/// falling back to <see cref="GpuWorkerJsonContext"/> for control messages (<c>load</c>, <c>stats</c>, <c>ready</c>, errors).
+/// </summary>
+internal static class GpuWorkerProtocol
+{
+    private const string RunIdPrefix = "{\"id\":";
+    private const string RunOpMid = ",\"op\":\"run\",\"model\":\"";
+    private const string RunSlotMid = "\",\"slot\":";
+    private const string OkReplySuffix = ",\"ok\":true}";
+
+    public static string SerializeRequest(GpuWorkerRequest request, long id)
+    {
+        if (request.Op == GpuWorkerRequest.Run && request.Model is { Length: > 0 } model && IsSafeSlug(model))
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{RunIdPrefix}{id}{RunOpMid}{model}{RunSlotMid}{request.Slot}}}");
+        }
+
+        return JsonSerializer.Serialize(request with { Id = id }, GpuWorkerJsonContext.Default.GpuWorkerRequest);
+    }
+
+    public static GpuWorkerRequest? DeserializeRequest(string line)
+    {
+        if (TryParseRunRequest(line, out var fast))
+        {
+            return fast;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize(line, GpuWorkerJsonContext.Default.GpuWorkerRequest);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static string SerializeReply(GpuWorkerReply reply)
+    {
+        if (reply is { Ok: true, Error: null, Ready: false, CompileMs: 0, Compiled: false, Streams: null, Precision: null, OutputWidth: 0, OutputHeight: 0, Stats: null })
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{RunIdPrefix}{reply.Id}{OkReplySuffix}");
+        }
+
+        return JsonSerializer.Serialize(reply, GpuWorkerJsonContext.Default.GpuWorkerReply);
+    }
+
+    public static GpuWorkerReply? DeserializeReply(string line)
+    {
+        if (TryParseOkReply(line, out var id))
+        {
+            return new GpuWorkerReply(id, true);
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize(line, GpuWorkerJsonContext.Default.GpuWorkerReply);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsSafeSlug(string value)
+    {
+        foreach (var ch in value)
+        {
+            if (ch is '"' or '\\' or < (char)0x20)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryParseRunRequest(string line, out GpuWorkerRequest request)
+    {
+        request = null!;
+        var span = line.AsSpan();
+        if (!span.StartsWith(RunIdPrefix, StringComparison.Ordinal) || span.Length == 0 || span[^1] != '}')
+        {
+            return false;
+        }
+
+        var pos = RunIdPrefix.Length;
+        var mid = span[pos..].IndexOf(RunOpMid, StringComparison.Ordinal);
+        if (mid <= 0 || !long.TryParse(span.Slice(pos, mid), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+        {
+            return false;
+        }
+
+        pos += mid + RunOpMid.Length;
+        var slotMid = span[pos..].IndexOf(RunSlotMid, StringComparison.Ordinal);
+        if (slotMid <= 0)
+        {
+            return false;
+        }
+
+        var modelSpan = span.Slice(pos, slotMid);
+        foreach (var ch in modelSpan)
+        {
+            if (ch is '"' or '\\')
+            {
+                return false;
+            }
+        }
+
+        pos += slotMid + RunSlotMid.Length;
+        var slotSpan = span[pos..^1];
+        if (!int.TryParse(slotSpan, NumberStyles.Integer, CultureInfo.InvariantCulture, out var slot))
+        {
+            return false;
+        }
+
+        request = new GpuWorkerRequest(id, GpuWorkerRequest.Run, modelSpan.ToString(), Slot: slot);
+        return true;
+    }
+
+    private static bool TryParseOkReply(string line, out long id)
+    {
+        id = 0;
+        var span = line.AsSpan();
+        if (span.Length <= RunIdPrefix.Length + OkReplySuffix.Length
+            || !span.StartsWith(RunIdPrefix, StringComparison.Ordinal)
+            || !span.EndsWith(OkReplySuffix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return long.TryParse(
+            span.Slice(RunIdPrefix.Length, span.Length - RunIdPrefix.Length - OkReplySuffix.Length),
+            NumberStyles.Integer, CultureInfo.InvariantCulture, out id);
+    }
 }

@@ -43,11 +43,22 @@ public sealed class UpscaleWorker(
     /// </summary>
     private async Task<(byte[]? Page, string Marks)> ReadAsync(ReaderService.PageSlice slice, int absIndex, CancellationToken ct)
     {
-        var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
         var page = await ReaderPageCache.ReadPageBytesAsync(paths, archives, slice, absIndex, ct);
-        if (page is null || marks is null)
+        if (page is null)
         {
-            return (page, marks?.Suffix ?? string.Empty);
+            return (null, watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize)?.Suffix ?? string.Empty);
+        }
+
+        return await CleanPageAsync(slice, absIndex, page, ct);
+    }
+
+    private async Task<(byte[] Page, string Marks)> CleanPageAsync(
+        ReaderService.PageSlice slice, int absIndex, byte[] page, CancellationToken ct)
+    {
+        var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
+        if (marks is null)
+        {
+            return (page, string.Empty);
         }
 
         var cleaned = await watermarks!.CleanAsync(marks, slice.ChapterFileId, absIndex, page, ct);
@@ -81,16 +92,22 @@ public sealed class UpscaleWorker(
     /// </summary>
     internal const long PrefetchMaxSourcePixels = 6_000_000;
 
+    /// <summary>
+    /// Maximum compressed page size prefetched as raw zip bytes on CPU engines (4 MiB), overlapping archive
+    /// decompression with inference without ever holding decoded rasters or oversized files in RAM.
+    /// </summary>
+    internal const int PrefetchMaxRawBytes = 4 << 20;
+
     private readonly Lock _prefetchGate = new();
     private Prefetch? _prefetch;
 
-    /// <summary>Dropped decodes that have not ended yet. No new one starts until they have, so one runs at most.</summary>
+    /// <summary>Dropped prefetches that have not ended yet. No new one starts until they have, so one runs at most.</summary>
     private Task _prefetchSettling = Task.CompletedTask;
 
     private CancellationToken _stopping;
 
-    /// <summary>The next page, read and decoded while the GPU runs this one's tiles.</summary>
-    private sealed record Prefetch(UpscaleWorkKey Key, Task<(byte[] Page, DecodedPage Decoded, string Marks)?> Work, CancellationTokenSource Stop);
+    /// <summary>The next page, read and decoded while the GPU runs this one's tiles, or read as bounded raw zip bytes on the CPU.</summary>
+    private sealed record Prefetch(UpscaleWorkKey Key, bool Decodes, Task<(byte[] Page, DecodedPage? Decoded, string Marks)?> Work, CancellationTokenSource Stop);
 
     /// <summary>The key of the page decoded ahead, or null. Tests only.</summary>
     internal UpscaleWorkKey? PrefetchedKey
@@ -99,7 +116,19 @@ public sealed class UpscaleWorker(
         {
             lock (_prefetchGate)
             {
-                return _prefetch?.Key;
+                return _prefetch is { Decodes: true } p ? p.Key : null;
+            }
+        }
+    }
+
+    /// <summary>The key of the page prefetched as raw bytes ahead on a CPU engine, or null. Tests only.</summary>
+    internal UpscaleWorkKey? PrefetchedRawKey
+    {
+        get
+        {
+            lock (_prefetchGate)
+            {
+                return _prefetch is { Decodes: false } p ? p.Key : null;
             }
         }
     }
@@ -321,13 +350,7 @@ public sealed class UpscaleWorker(
             Narrow = job.Background && waiters.Count == 0,
             Widen = job.Widen,
             JpegXl = () => queue.DecodesJpegXl(job),
-            Started = start =>
-            {
-                if (start.Gpu)
-                {
-                    StartPrefetch(job.Key);
-                }
-            },
+            Started = start => StartPrefetch(job.Key, decode: start.Gpu),
         };
         var (started, marks) = await StartAsync(job, run, prefetched, ct);
         // Abandoned during its tiles: nothing to finish and nobody to tell, so the next page need not wait for
@@ -381,27 +404,36 @@ public sealed class UpscaleWorker(
         {
             if (prefetched is not null && await UsePrefetchAsync(prefetched, linked.Token) is var (bytes, decoded, marks))
             {
-                if (marks == job.Key.Marks)
+                if (decoded is not null)
                 {
-                    PrefetchUsed?.Invoke(job.Key);
-                    try
+                    if (marks == job.Key.Marks)
                     {
-                        var started = await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token);
-                        if (started.Result is not null)
+                        PrefetchUsed?.Invoke(job.Key);
+                        try
+                        {
+                            var started = await upscaler.StartAsync(bytes, job.Key.Model, run with { Decoded = decoded }, linked.Token);
+                            if (started.Result is not null)
+                            {
+                                decoded.Dispose();
+                            }
+
+                            return (started, marks);
+                        }
+                        catch
                         {
                             decoded.Dispose();
+                            throw;
                         }
+                    }
 
-                        return (started, marks);
-                    }
-                    catch
-                    {
-                        decoded.Dispose();
-                        throw;
-                    }
+                    decoded.Dispose();
                 }
-
-                decoded.Dispose();
+                else
+                {
+                    PrefetchUsed?.Invoke(job.Key);
+                    var (cleanedPage, readMarks) = await CleanPageAsync(job.Slice, job.Key.AbsIndex, bytes, linked.Token);
+                    return (await upscaler.StartAsync(cleanedPage, job.Key.Model, run, linked.Token), readMarks);
+                }
             }
 
             var (page, read) = await ReadAsync(job.Slice, job.Key.AbsIndex, linked.Token);
@@ -432,11 +464,12 @@ public sealed class UpscaleWorker(
     }
 
     /// <summary>
-    /// Once the page just started runs on the GPU, which leaves the CPU idle for its tiles: reads and decodes the page the
-    /// queue would hand out next, holding at most one and starting none while a dropped one is still decoding. Never for
-    /// a page in the cache already, nor one whose header says it is over <see cref="PrefetchMaxSourcePixels"/>.
+    /// Prefetches the next queued page while this page's tiles run, holding at most one and starting none while
+    /// a dropped one is still settling. On the GPU (<paramref name="decode"/> true), reads and decodes up to
+    /// <see cref="PrefetchMaxSourcePixels"/>; on CPU engines (<paramref name="decode"/> false), reads only bounded
+    /// raw archive bytes (up to <see cref="PrefetchMaxRawBytes"/>) without decoding or watermark cleaning.
     /// </summary>
-    private void StartPrefetch(UpscaleWorkKey current)
+    private void StartPrefetch(UpscaleWorkKey current, bool decode)
     {
         try
         {
@@ -455,18 +488,26 @@ public sealed class UpscaleWorker(
 
                 var stop = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
                 var token = stop.Token;
-                _prefetch = new Prefetch(next.Key, Task.Run(async () =>
+                _prefetch = new Prefetch(next.Key, decode, Task.Run(async () =>
                 {
+                    if (!decode)
+                    {
+                        var raw = await ReaderPageCache.ReadPageBytesAsync(paths, archives, next.Slice, next.Key.AbsIndex, token);
+                        return raw is not null && raw.Length <= PrefetchMaxRawBytes
+                            ? (raw, (DecodedPage?)null, string.Empty)
+                            : ((byte[] Page, DecodedPage? Decoded, string Marks)?)null;
+                    }
+
                     var (page, marks) = await ReadAsync(next.Slice, next.Key.AbsIndex, token);
                     return page is not null && SmallEnoughToDecodeAhead(page) && await upscaler.DecodeAsync(page, token) is { } decoded
                         ? (page, decoded, marks)
-                        : ((byte[] Page, DecodedPage Decoded, string Marks)?)null;
+                        : ((byte[] Page, DecodedPage? Decoded, string Marks)?)null;
                 }, token), stop);
             }
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Could not decode the next page ahead");
+            logger.LogDebug(ex, "Could not prefetch the next page ahead");
         }
     }
 
@@ -539,7 +580,7 @@ public sealed class UpscaleWorker(
             var (stop, dispose) = ((CancellationTokenSource, bool))state!;
             if (dispose && task.IsCompletedSuccessfully && task.Result is { } completed)
             {
-                completed.Decoded.Dispose();
+                completed.Decoded?.Dispose();
             }
 
             stop.Dispose();
@@ -569,8 +610,8 @@ public sealed class UpscaleWorker(
         }
     }
 
-    /// <summary>The prefetched page and its pixels; null when the prefetch failed, and the page is read again.</summary>
-    private async Task<(byte[] Page, DecodedPage Decoded, string Marks)?> UsePrefetchAsync(Prefetch prefetch, CancellationToken ct)
+    /// <summary>The prefetched page and its optional decoded pixels; null when the prefetch failed, and the page is read again.</summary>
+    private async Task<(byte[] Page, DecodedPage? Decoded, string Marks)?> UsePrefetchAsync(Prefetch prefetch, CancellationToken ct)
     {
         var handedOver = false;
         try

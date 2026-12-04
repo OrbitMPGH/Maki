@@ -30,8 +30,44 @@ public static unsafe class NativeHeap
 
     private static readonly Lazy<DetectedAllocator> Detected = new(DetectAllocator);
     private static readonly Lock JemallocStatsLock = new();
+    private static readonly Lock TrimHooksLock = new();
+    private static readonly List<Action> TrimHooks = [];
 
     private static int _trims;
+
+    /// <summary>Registers a cleanup callback run whenever <see cref="Trim"/> executes (such as dropping pooled native thread runners).</summary>
+    internal static void RegisterTrimHook(Action hook)
+    {
+        lock (TrimHooksLock)
+        {
+            TrimHooks.Add(hook);
+        }
+    }
+
+    private static void RunTrimHooks()
+    {
+        Action[]? hooks;
+        lock (TrimHooksLock)
+        {
+            hooks = TrimHooks.Count == 0 ? null : [.. TrimHooks];
+        }
+
+        if (hooks is null)
+        {
+            return;
+        }
+
+        foreach (var hook in hooks)
+        {
+            try
+            {
+                hook();
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
 
     /// <summary>How many trims have run since the process started.</summary>
     public static int Trims => Volatile.Read(ref _trims);
@@ -43,10 +79,47 @@ public static unsafe class NativeHeap
     public static string? Allocator => OperatingSystem.IsLinux() ? Detected.Value.Name : null;
 
     /// <summary>
-    /// Releases free pages back to the OS from the active native allocator. Takes allocator locks
-    /// briefly, so call it where something has just been released, never per request.
+    /// Releases idle pooled native resources (such as JXL thread runners) and hands free allocator pages
+    /// back to the OS. Call on idle or after releasing large working sets, never per request.
     /// </summary>
     public static void Trim()
+    {
+        RunTrimHooks();
+        PurgeAllocator();
+    }
+
+    /// <summary>
+    /// Flushes the calling thread's jemalloc tcache without touching other arenas or trim hooks.
+    /// Safe to call when a reusable worker thread finishes a native batch and is about to park.
+    /// </summary>
+    public static void FlushThreadCache()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var allocator = Detected.Value;
+        if (allocator.Kind != AllocatorKind.Jemalloc)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = CallMallctlAction(allocator.Mallctl, JemallocFlushTcache);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Releases free pages back to the OS from the active native allocator without running idle trim hooks.
+    /// Used at page boundaries so reusable worker threads and pooled runners do not accumulate dirty pages
+    /// between consecutive native bursts.
+    /// </summary>
+    public static void PurgeAllocator()
     {
         if (!OperatingSystem.IsLinux())
         {

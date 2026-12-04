@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Maki.Core.Images;
+using Maki.Core.Io;
 using Maki.Core.Images.Upscaling;
 
 namespace Maki.Api.Services.Upscaling;
@@ -160,28 +161,37 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
 
     public Task<UpscaledImage> Encoded => _encoded ?? throw new InvalidOperationException("The encode has not started.");
 
-    public void StartEncode() => _encoded = Task.Factory.StartNew(() =>
+    public void StartEncode(Func<Func<UpscaledImage>, Task<UpscaledImage>>? start = null)
     {
-        try
+        UpscaledImage Encode()
         {
-            return ImageCodec.EncodeUpscaledStream(this, _width, _height, _outputBands);
-        }
-        catch (Exception ex)
-        {
-            Fail(ex);
-            throw;
-        }
-        finally
-        {
-            ReleaseGate();
-            ReleaseHeavyLease(markEnded: true);
-            if (_holdsSlot)
+            try
             {
-                _encoderSlot.Release();
-                _holdsSlot = false;
+                return ImageCodec.EncodeUpscaledStream(this, _width, _height, _outputBands);
+            }
+            catch (Exception ex)
+            {
+                Fail(ex);
+                throw;
+            }
+            finally
+            {
+                ReleaseGate();
+                ReleaseHeavyLease(markEnded: true);
+                if (_holdsSlot)
+                {
+                    _encoderSlot.Release();
+                    _holdsSlot = false;
+                }
+
+                NativeHeap.PurgeAllocator();
             }
         }
-    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        _encoded = start is not null
+            ? start(Encode)
+            : Task.Factory.StartNew(Encode, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
 
     public void Fail(Exception ex)
     {

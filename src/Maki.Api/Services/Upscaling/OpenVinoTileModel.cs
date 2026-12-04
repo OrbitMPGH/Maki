@@ -24,16 +24,18 @@ internal sealed class OpenVinoTileModel : TileModel
     internal static readonly string[] ReadBack =
     [
         "NUM_STREAMS", "INFERENCE_NUM_THREADS", "ENABLE_CPU_PINNING", "ENABLE_HYPER_THREADING", "INFERENCE_PRECISION_HINT",
-        "OPTIMAL_NUMBER_OF_INFER_REQUESTS",
+        "OPTIMAL_NUMBER_OF_INFER_REQUESTS", "CPU_DENORMALS_OPTIMIZATION",
     ];
 
     private readonly OpenVinoRuntime _runtime;
     private readonly IntPtr _core;
     private readonly int _modelScale;
     private readonly int _streams;
+    private readonly int _inferenceThreads;
     private readonly bool _pinned;
     private readonly string _name;
     private readonly string _device;
+    private readonly string? _cacheDir;
     private readonly SemaphoreSlim? _inFlight;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
@@ -46,8 +48,8 @@ internal sealed class OpenVinoTileModel : TileModel
     private bool _holdsCore = true;
 
     private OpenVinoTileModel(
-        OpenVinoRuntime runtime, IntPtr core, IntPtr model, int crop, int modelScale, int streams, bool pinned, string name,
-        string device, int inFlight, ILogger logger)
+        OpenVinoRuntime runtime, IntPtr core, IntPtr model, int crop, int modelScale, int streams, int inferenceThreads,
+        bool pinned, string name, string device, int inFlight, string? cacheDir, ILogger logger)
     {
         _device = device;
         _inFlight = inFlight > 0 ? new SemaphoreSlim(inFlight) : null;
@@ -57,8 +59,10 @@ internal sealed class OpenVinoTileModel : TileModel
         ContextCrop = crop;
         _modelScale = modelScale;
         _streams = streams;
+        _inferenceThreads = inferenceThreads > 0 ? inferenceThreads : streams;
         _pinned = pinned;
         _name = name;
+        _cacheDir = cacheDir;
         _logger = logger;
         HalfInput = IsHalf(model, input: true);
         HalfOutput = IsHalf(model, input: false);
@@ -134,8 +138,10 @@ internal sealed class OpenVinoTileModel : TileModel
             Check(OperatingSystem.IsWindows()
                 ? ov_core_read_model_unicode(core, path, IntPtr.Zero, out model)
                 : ov_core_read_model(core, path, IntPtr.Zero, out model), "reading the model");
-            loaded = new OpenVinoTileModel(runtime, core, model, crop, info.ModelScale, choice.Streams, choice.Pinned,
-                info.Id.Value, device, choice.InFlight, logger);
+            var isGpu = device.StartsWith("GPU", StringComparison.Ordinal);
+            var cacheDir = choice.CacheDir ?? runtime.ResolveCacheDir(isGpu ? "gpu" : "cpu", isGpu ? choice.Runtime : null);
+            loaded = new OpenVinoTileModel(runtime, core, model, crop, info.ModelScale, choice.Streams, choice.InferenceThreads,
+                choice.Pinned, info.Id.Value, device, choice.InFlight, cacheDir, logger);
             if (choice.SquareContext)
             {
                 // Every page has this one shape, so a model whose output does not fit fails here, as a load.
@@ -292,8 +298,9 @@ internal sealed class OpenVinoTileModel : TileModel
     private Compiled Compile(int width, int height)
     {
         var streams = _streams.ToString(CultureInfo.InvariantCulture);
+        var inferenceThreads = _inferenceThreads.ToString(CultureInfo.InvariantCulture);
         // The GPU leaves NUM_STREAMS to the plugin (2 on the A310); the in-flight gate is what bounds it.
-        (string Key, string Value)[] asked = IsGpu
+        List<(string Key, string Value)> asked = IsGpu
             ?
             [
                 ("PERFORMANCE_HINT", "THROUGHPUT"),
@@ -304,18 +311,24 @@ internal sealed class OpenVinoTileModel : TileModel
             [
                 ("PERFORMANCE_HINT", "THROUGHPUT"),
                 ("NUM_STREAMS", streams),
-                ("INFERENCE_NUM_THREADS", streams),
+                ("INFERENCE_NUM_THREADS", inferenceThreads),
                 ("ENABLE_HYPER_THREADING", "NO"),
                 ("ENABLE_CPU_PINNING", _pinned ? "YES" : "NO"),
                 ("INFERENCE_PRECISION_HINT", "f32"),
                 ("ALLOW_AUTO_BATCHING", "NO"),
+                ("CPU_DENORMALS_OPTIMIZATION", "YES"),
             ];
-        var properties = new OvProperty[asked.Length];
+        if (!string.IsNullOrEmpty(_cacheDir))
+        {
+            asked.Add(("CACHE_DIR", _cacheDir));
+        }
+
+        var properties = new OvProperty[asked.Count];
         var clock = Stopwatch.StartNew();
         IntPtr handle;
         try
         {
-            for (var i = 0; i < asked.Length; i++)
+            for (var i = 0; i < asked.Count; i++)
             {
                 properties[i] = new OvProperty
                 {
@@ -345,8 +358,8 @@ internal sealed class OpenVinoTileModel : TileModel
             ? n
             : Math.Max(1, _streams);
         _logger.LogInformation(
-            "Compiled upscale model {Model} on OpenVINO {Device} for {Width}x{Height} in {Ms} ms: asked {Streams} streams, pinning {Pinned}; got {Properties}",
-            _name, _device, width, height, LastCompileMs, _streams, _pinned ? "on" : "off",
+            "Compiled upscale model {Model} on OpenVINO {Device} for {Width}x{Height} in {Ms} ms: asked {Streams} streams / {Threads} threads, pinning {Pinned}; got {Properties}",
+            _name, _device, width, height, LastCompileMs, _streams, _inferenceThreads, _pinned ? "on" : "off",
             string.Join(", ", effective.Select(p => $"{p.Key}={p.Value}")));
         return new Compiled(handle, width, height, concurrency);
     }

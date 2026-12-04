@@ -1,4 +1,8 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using Maki.Api.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using static Maki.Api.Services.Upscaling.OpenVinoNative;
 
 namespace Maki.Api.Services.Upscaling;
@@ -12,6 +16,7 @@ namespace Maki.Api.Services.Upscaling;
 public sealed class OpenVinoRuntime : IDisposable
 {
     public const string FolderName = "openvino";
+    public const string CacheFolderName = "openvino";
 
     private readonly ILogger<OpenVinoRuntime> _logger;
     private readonly Lock _gate = new();
@@ -19,18 +24,87 @@ public sealed class OpenVinoRuntime : IDisposable
     private int _users;
     private int _coreRequests;
 
-    public OpenVinoRuntime(ILogger<OpenVinoRuntime> logger)
-        : this(logger, Path.Combine(AppContext.BaseDirectory, FolderName))
+    [ActivatorUtilitiesConstructor]
+    public OpenVinoRuntime(ILogger<OpenVinoRuntime> logger, AppPaths paths)
+        : this(logger, Path.Combine(AppContext.BaseDirectory, FolderName), Path.Combine(paths.CacheDir, CacheFolderName))
     {
     }
 
-    internal OpenVinoRuntime(ILogger<OpenVinoRuntime> logger, string folder)
+    public OpenVinoRuntime(ILogger<OpenVinoRuntime> logger)
+        : this(logger, Path.Combine(AppContext.BaseDirectory, FolderName), cacheRoot: null)
+    {
+    }
+
+    internal OpenVinoRuntime(ILogger<OpenVinoRuntime> logger, string folder, string? cacheRoot = null)
     {
         _logger = logger;
         Folder = folder;
+        CacheRoot = cacheRoot;
     }
 
     internal string Folder { get; }
+
+    /// <summary>Root directory for persistent OpenVINO compiled-model blobs (<c>{ConfigDir}/cache/openvino</c>), or null when caching is off.</summary>
+    internal string? CacheRoot { get; }
+
+    /// <summary>
+    /// Returns a version-keyed subfolder under <see cref="CacheRoot"/> for <paramref name="prefix"/> (such as <c>cpu</c>
+    /// or <c>gpu</c>), pruning stale sibling folders with the same prefix. Returns null when caching is disabled or
+    /// the directory cannot be created.
+    /// </summary>
+    internal string? ResolveCacheDir(string prefix, string? extraKey = null) =>
+        PrepareCacheDir(CacheRoot, prefix, string.IsNullOrEmpty(extraKey) ? Identity : $"{Identity}|{extraKey}");
+
+    internal static string? PrepareCacheDir(string? cacheRoot, string prefix, string versionKey)
+    {
+        if (string.IsNullOrWhiteSpace(cacheRoot))
+        {
+            return null;
+        }
+
+        try
+        {
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(versionKey)))[..16];
+            var name = $"{prefix}-{hash}";
+            var target = Path.Combine(cacheRoot, name);
+            if (!Directory.Exists(target))
+            {
+                Directory.CreateDirectory(target);
+                PruneStaleCacheDirs(cacheRoot, $"{prefix}-", name);
+            }
+
+            return target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void PruneStaleCacheDirs(string cacheRoot, string prefix, string keepName)
+    {
+        try
+        {
+            foreach (var dir in Directory.GetDirectories(cacheRoot, $"{prefix}*"))
+            {
+                if (string.Equals(Path.GetFileName(dir), keepName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     /// <summary>Whether OpenVINO ships for this process: x64 Windows or Linux.</summary>
     internal static bool Shipped =>

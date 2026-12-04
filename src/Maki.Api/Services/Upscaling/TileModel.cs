@@ -22,6 +22,8 @@ internal enum UpscaleEngineKind
 /// <param name="Streams">OpenVINO CPU: the <c>NUM_STREAMS</c> asked for; else 0.</param>
 /// <param name="Pinned">OpenVINO CPU: <c>ENABLE_CPU_PINNING</c>.</param>
 /// <param name="Device">The OpenVINO device the GPU worker opens, such as <c>GPU.1</c>; empty otherwise.</param>
+/// <param name="InferenceThreads">OpenVINO CPU: the <c>INFERENCE_NUM_THREADS</c> asked for; 0 defaults to <paramref name="Streams"/>.</param>
+/// <param name="CacheDir">Optional explicit OpenVINO <c>CACHE_DIR</c> override (used by GPU worker child).</param>
 internal sealed record EngineChoice(
     UpscaleEngineKind Kind,
     string DeviceName,
@@ -33,7 +35,9 @@ internal sealed record EngineChoice(
     string Device = "",
     string DeviceKey = "",
     string Runtime = "",
-    int IntraOpThreads = 1)
+    int IntraOpThreads = 1,
+    int InferenceThreads = 0,
+    string? CacheDir = null)
 {
     public static readonly EngineChoice OnnxRuntime = new(UpscaleEngineKind.OnnxCpu, "CPU", UpscaleTiling.TileSize, false, 0);
 
@@ -167,7 +171,7 @@ internal abstract class TileBuffers : IDisposable
     public abstract void Fill(UpscaleSource source, UpscaleTile tile);
 
     /// <summary>What the model returned, as interleaved 8-bit RGB at the model's scale.</summary>
-    public abstract (byte[] Rgb, int Width, int Height) Read();
+    public abstract ReadOnlySpan<byte> ReadSpan(out int width, out int height);
 
     public virtual void Dispose()
     {
@@ -200,39 +204,104 @@ internal static class TilePixels
         value > 0f ? value < 1f ? (byte)(value * 255f + 0.5f) : (byte)255 : (byte)0;
 
     /// <summary>The tile's context as interleaved RGB: a one-band source gives three equal bytes a pixel.</summary>
-    internal static void Gather(UpscaleSource source, UpscaleTile tile, int[] columns, Span<byte> rgb)
+    internal static unsafe void Gather(UpscaleSource source, UpscaleTile tile, int[] columns, Span<byte> rgb)
     {
         var w = tile.ContextWidth;
+        var h = tile.ContextHeight;
         var bands = source.Bands;
-        for (var x = 0; x < w; x++)
+        var srcWidth = source.Width;
+        var srcHeight = source.Height;
+        var stride = source.Stride;
+        var pixels = source.Pixels;
+        var rowRgbBytes = checked(w * 3);
+        if (rgb.Length < checked(h * rowRgbBytes))
         {
-            columns[x] = tile.SourceX(x, source.Width) * bands;
+            throw new ArgumentOutOfRangeException(nameof(rgb));
         }
 
-        var pixels = source.Pixels;
-        for (var y = 0; y < tile.ContextHeight; y++)
+        var startX = tile.X - tile.Pad;
+        var contiguousX = startX >= 0 && startX + w <= srcWidth;
+        if (!contiguousX)
         {
-            var row = tile.SourceY(y, source.Height) * source.Stride;
-            var o = y * w * 3;
-            if (bands == 1)
+            for (var x = 0; x < w; x++)
             {
-                for (var x = 0; x < w; x++, o += 3)
-                {
-                    var v = pixels[row + columns[x]];
-                    rgb[o] = v;
-                    rgb[o + 1] = v;
-                    rgb[o + 2] = v;
-                }
+                columns[x] = tile.SourceX(x, srcWidth) * bands;
+            }
+        }
 
-                continue;
+        if (contiguousX && bands == 3)
+        {
+            var startOff = startX * 3;
+            for (var y = 0; y < h; y++)
+            {
+                var row = tile.SourceY(y, srcHeight) * stride + startOff;
+                pixels.Slice(row, rowRgbBytes).CopyTo(rgb.Slice(y * rowRgbBytes, rowRgbBytes));
             }
 
-            for (var x = 0; x < w; x++, o += 3)
+            return;
+        }
+
+        fixed (byte* pPixels = pixels)
+        fixed (byte* pRgb = rgb)
+        fixed (int* pCols = columns)
+        {
+            if (bands == 1)
             {
-                var p = row + columns[x];
-                rgb[o] = pixels[p];
-                rgb[o + 1] = pixels[p + 1];
-                rgb[o + 2] = pixels[p + 2];
+                for (var y = 0; y < h; y++)
+                {
+                    var srcRow = pPixels + (long)tile.SourceY(y, srcHeight) * stride;
+                    var dst = pRgb + (long)y * rowRgbBytes;
+                    if (contiguousX)
+                    {
+                        var s = srcRow + startX;
+                        var x = 0;
+                        var limit = w - 4;
+                        for (; x <= limit; x += 4, dst += 12)
+                        {
+                            var v0 = s[x];
+                            var v1 = s[x + 1];
+                            var v2 = s[x + 2];
+                            var v3 = s[x + 3];
+                            dst[0] = v0; dst[1] = v0; dst[2] = v0;
+                            dst[3] = v1; dst[4] = v1; dst[5] = v1;
+                            dst[6] = v2; dst[7] = v2; dst[8] = v2;
+                            dst[9] = v3; dst[10] = v3; dst[11] = v3;
+                        }
+
+                        for (; x < w; x++, dst += 3)
+                        {
+                            var v = s[x];
+                            dst[0] = v;
+                            dst[1] = v;
+                            dst[2] = v;
+                        }
+                    }
+                    else
+                    {
+                        for (var x = 0; x < w; x++, dst += 3)
+                        {
+                            var v = srcRow[pCols[x]];
+                            dst[0] = v;
+                            dst[1] = v;
+                            dst[2] = v;
+                        }
+                    }
+                }
+
+                return;
+            }
+
+            for (var y = 0; y < h; y++)
+            {
+                var srcRow = pPixels + (long)tile.SourceY(y, srcHeight) * stride;
+                var dst = pRgb + (long)y * rowRgbBytes;
+                for (var x = 0; x < w; x++, dst += 3)
+                {
+                    var p = srcRow + pCols[x];
+                    dst[0] = p[0];
+                    dst[1] = p[1];
+                    dst[2] = p[2];
+                }
             }
         }
     }
@@ -243,7 +312,7 @@ internal static class TilePixels
 /// scratch. Capacity may exceed a single page's exact context shape so pages in a chapter with varying heights
 /// share the same pinned arrays without POH churn.
 /// </summary>
-internal sealed class PinnedTileBacking
+internal sealed class PinnedTileBacking : IDisposable
 {
     public PinnedTileBacking(bool halfInput, bool halfOutput, int inputCapacity, int outputCapacity, int resizedCapacity, int columnsCapacity)
     {
@@ -277,6 +346,7 @@ internal sealed class PinnedTileBacking
     public int[] Columns { get; }
     public byte[] Rgb { get; }
     public byte[] Resized { get; }
+    public IDisposable? RunnerState { get; set; }
 
     public int InputCapacity => HalfInput?.Length ?? FloatInput!.Length;
     public int OutputCapacity => HalfOutput?.Length ?? FloatOutput!.Length;
@@ -288,6 +358,13 @@ internal sealed class PinnedTileBacking
         && OutputCapacity >= outputLength
         && (resizedLength == 0 ? Resized.Length == 0 : Resized.Length >= resizedLength)
         && Columns.Length >= contextWidth;
+
+    public void Dispose()
+    {
+        var state = RunnerState;
+        RunnerState = null;
+        state?.Dispose();
+    }
 }
 
 /// <summary>
@@ -325,6 +402,7 @@ internal sealed class TileBufferPool
             : (contextWidth - 2 * crop) * outputScale * (contextHeight - 2 * crop) * outputScale * 3;
 
         PinnedTileBacking? backing = null;
+        PinnedTileBacking? evicted = null;
         lock (_gate)
         {
             if (!_disposed)
@@ -342,10 +420,13 @@ internal sealed class TileBufferPool
                 // Drop the oldest non-fitting entry if present so incompatible shapes do not pin a slot.
                 if (backing is null && _entries.Count > 0)
                 {
+                    evicted = _entries[0];
                     _entries.RemoveAt(0);
                 }
             }
         }
+
+        evicted?.Dispose();
 
         if (backing is null)
         {
@@ -365,19 +446,28 @@ internal sealed class TileBufferPool
 
     public void Return(PinnedTileBacking backing)
     {
+        var dispose = false;
         lock (_gate)
         {
             if (_disposed || _entries.Count >= MaxEntries)
             {
-                return;
+                dispose = true;
             }
+            else
+            {
+                _entries.Add(backing);
+            }
+        }
 
-            _entries.Add(backing);
+        if (dispose)
+        {
+            backing.Dispose();
         }
     }
 
     public bool Clear()
     {
+        List<PinnedTileBacking>? toDispose = null;
         lock (_gate)
         {
             if (_entries.Count == 0)
@@ -385,17 +475,31 @@ internal sealed class TileBufferPool
                 return false;
             }
 
+            toDispose = [.. _entries];
             _entries.Clear();
-            return true;
         }
+
+        foreach (var entry in toDispose)
+        {
+            entry.Dispose();
+        }
+
+        return true;
     }
 
     public void Dispose()
     {
+        List<PinnedTileBacking> toDispose;
         lock (_gate)
         {
             _disposed = true;
+            toDispose = [.. _entries];
             _entries.Clear();
+        }
+
+        foreach (var entry in toDispose)
+        {
+            entry.Dispose();
         }
     }
 }
@@ -449,12 +553,21 @@ internal sealed class PinnedTileBuffers : TileBuffers
     public Float16[]? HalfInput { get; }
     public float[]? FloatOutput { get; }
     public Float16[]? HalfOutput { get; }
+    internal PinnedTileBacking Backing => _backing;
+    internal bool IsPooled => _pool is not null;
 
     public override void Dispose()
     {
-        if (_pool is not null && Interlocked.Exchange(ref _returned, 1) == 0)
+        if (Interlocked.Exchange(ref _returned, 1) == 0)
         {
-            _pool.Return(_backing);
+            if (_pool is not null)
+            {
+                _pool.Return(_backing);
+            }
+            else
+            {
+                _backing.Dispose();
+            }
         }
     }
 
@@ -632,35 +745,82 @@ internal sealed class PinnedTileBuffers : TileBuffers
     }
 
     /// <summary>The input from an interleaved RGB context, as <see cref="Fill"/> makes it from the page.</summary>
-    public void FillInterleaved(ReadOnlySpan<byte> rgb)
+    public unsafe void FillInterleaved(ReadOnlySpan<byte> rgb)
     {
-        var plane = ContextWidth * ContextHeight;
+        var plane = checked(ContextWidth * ContextHeight);
+        var tensorLen = checked(plane * 3);
+        if (rgb.Length < tensorLen)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rgb));
+        }
+
         if (HalfInput is not null)
         {
-            var halves = MemoryMarshal.Cast<Float16, Half>(HalfInput.AsSpan(0, plane * 3));
-            for (var s = 0; s < plane; s++)
+            var halves = MemoryMarshal.Cast<Float16, Half>(HalfInput.AsSpan(0, tensorLen));
+            var levels = TilePixels.HalfLevels;
+            fixed (byte* pRgb = rgb)
+            fixed (Half* pR = halves)
+            fixed (Half* pLevels = levels)
             {
-                halves[s] = TilePixels.HalfLevels[rgb[s * 3]];
-                halves[plane + s] = TilePixels.HalfLevels[rgb[s * 3 + 1]];
-                halves[2 * plane + s] = TilePixels.HalfLevels[rgb[s * 3 + 2]];
+                var pG = pR + plane;
+                var pB = pR + 2 * plane;
+                var src = pRgb;
+                var s = 0;
+                var limit = plane - 4;
+                for (; s <= limit; s += 4, src += 12)
+                {
+                    pR[s] = pLevels[src[0]]; pG[s] = pLevels[src[1]]; pB[s] = pLevels[src[2]];
+                    pR[s + 1] = pLevels[src[3]]; pG[s + 1] = pLevels[src[4]]; pB[s + 1] = pLevels[src[5]];
+                    pR[s + 2] = pLevels[src[6]]; pG[s + 2] = pLevels[src[7]]; pB[s + 2] = pLevels[src[8]];
+                    pR[s + 3] = pLevels[src[9]]; pG[s + 3] = pLevels[src[10]]; pB[s + 3] = pLevels[src[11]];
+                }
+
+                for (; s < plane; s++, src += 3)
+                {
+                    pR[s] = pLevels[src[0]];
+                    pG[s] = pLevels[src[1]];
+                    pB[s] = pLevels[src[2]];
+                }
             }
 
             return;
         }
 
-        var floats = FloatInput.AsSpan(0, plane * 3);
-        for (var s = 0; s < plane; s++)
+        var floats = FloatInput.AsSpan(0, tensorLen);
+        var floatLevels = TilePixels.FloatLevels;
+        fixed (byte* pRgb = rgb)
+        fixed (float* pR = floats)
+        fixed (float* pLevels = floatLevels)
         {
-            floats[s] = TilePixels.FloatLevels[rgb[s * 3]];
-            floats[plane + s] = TilePixels.FloatLevels[rgb[s * 3 + 1]];
-            floats[2 * plane + s] = TilePixels.FloatLevels[rgb[s * 3 + 2]];
+            var pG = pR + plane;
+            var pB = pR + 2 * plane;
+            var src = pRgb;
+            var s = 0;
+            var limit = plane - 4;
+            for (; s <= limit; s += 4, src += 12)
+            {
+                pR[s] = pLevels[src[0]]; pG[s] = pLevels[src[1]]; pB[s] = pLevels[src[2]];
+                pR[s + 1] = pLevels[src[3]]; pG[s + 1] = pLevels[src[4]]; pB[s + 1] = pLevels[src[5]];
+                pR[s + 2] = pLevels[src[6]]; pG[s + 2] = pLevels[src[7]]; pB[s + 2] = pLevels[src[8]];
+                pR[s + 3] = pLevels[src[9]]; pG[s + 3] = pLevels[src[10]]; pB[s + 3] = pLevels[src[11]];
+            }
+
+            for (; s < plane; s++, src += 3)
+            {
+                pR[s] = pLevels[src[0]];
+                pG[s] = pLevels[src[1]];
+                pB[s] = pLevels[src[2]];
+            }
         }
     }
 
-    public override (byte[] Rgb, int Width, int Height) Read()
+    public override ReadOnlySpan<byte> ReadSpan(out int width, out int height)
     {
-        ReadInto(_rgb.AsSpan(0, OutputLength));
-        return (_rgb, ResultWidth, ResultHeight);
+        var span = _rgb.AsSpan(0, OutputLength);
+        ReadInto(span);
+        width = ResultWidth;
+        height = ResultHeight;
+        return span;
     }
 
     /// <summary>The output as interleaved 8-bit RGB into <paramref name="rgb"/>.</summary>
@@ -922,24 +1082,24 @@ internal sealed class OnnxTileModel : TileModel
         }
     }
 
-    /// <summary>One <see cref="OrtValue"/> pair over the worker's buffers, bound once, so ORT writes each result in place.</summary>
-    private sealed class Runner : TileRunner
+    /// <summary>
+    /// Reusable ORT native binding over a worker's pinned buffers, cached on <see cref="PinnedTileBacking.RunnerState"/>
+    /// across pages of the same context shape so ORT writes each result in place without per-page native setup churn.
+    /// Disposed immediately on cancellation, shape change, buffer pool clear, or model disposal.
+    /// </summary>
+    private sealed class CachedBinding : IDisposable
     {
-        private readonly OnnxTileModel _model;
-        private readonly OrtIoBinding _binding;
-        private readonly OrtValue _input;
-        private readonly OrtValue _output;
-        private readonly RunOptions _runOptions = new();
-        private readonly CancellationTokenRegistration _terminate;
-
-        public Runner(OnnxTileModel model, PinnedTileBuffers buffers, CancellationToken stop)
+        public CachedBinding(OnnxTileModel model, PinnedTileBuffers buffers)
         {
-            _model = model;
+            Model = model;
+            ContextWidth = buffers.ContextWidth;
+            ContextHeight = buffers.ContextHeight;
             long[] inputShape = [1, 3, buffers.ContextHeight, buffers.ContextWidth];
             long[] outputShape = [1, 3, buffers.ResultHeight, buffers.ResultWidth];
             OrtValue? input = null;
             OrtValue? output = null;
             OrtIoBinding? binding = null;
+            RunOptions? runOptions = null;
             try
             {
                 input = buffers.HalfInput is not null
@@ -951,27 +1111,93 @@ internal sealed class OnnxTileModel : TileModel
                 binding = model._session.CreateIoBinding();
                 binding.BindInput(model._inputName, input);
                 binding.BindOutput(model._outputName, output);
-                _terminate = stop.Register(() => _runOptions.Terminate = true);
+                runOptions = new RunOptions();
             }
             catch
             {
+                runOptions?.Dispose();
                 binding?.Dispose();
                 input?.Dispose();
                 output?.Dispose();
-                _runOptions.Dispose();
                 throw;
             }
 
-            _input = input;
-            _output = output;
-            _binding = binding;
+            Input = input;
+            Output = output;
+            Binding = binding;
+            RunOptions = runOptions;
+        }
+
+        public OnnxTileModel Model { get; }
+        public int ContextWidth { get; }
+        public int ContextHeight { get; }
+        public OrtValue Input { get; }
+        public OrtValue Output { get; }
+        public OrtIoBinding Binding { get; }
+        public RunOptions RunOptions { get; }
+        public volatile bool Terminated;
+
+        public bool Matches(OnnxTileModel model, int contextWidth, int contextHeight) =>
+            ReferenceEquals(Model, model) && ContextWidth == contextWidth && ContextHeight == contextHeight && !Terminated;
+
+        public void Dispose()
+        {
+            RunOptions.Dispose();
+            Binding.Dispose();
+            Input.Dispose();
+            Output.Dispose();
+        }
+    }
+
+    /// <summary>One <see cref="OrtValue"/> pair over the worker's buffers, bound once and reused across same-shape pages.</summary>
+    private sealed class Runner : TileRunner
+    {
+        private readonly OnnxTileModel _model;
+        private readonly PinnedTileBuffers _buffers;
+        private readonly CachedBinding _cached;
+        private readonly bool _ownsCached;
+        private readonly CancellationTokenRegistration _terminate;
+        private int _disposed;
+
+        public Runner(OnnxTileModel model, PinnedTileBuffers buffers, CancellationToken stop)
+        {
+            _model = model;
+            _buffers = buffers;
+            if (buffers.IsPooled && buffers.Backing.RunnerState is CachedBinding existing && existing.Matches(model, buffers.ContextWidth, buffers.ContextHeight))
+            {
+                _cached = existing;
+                _ownsCached = false;
+            }
+            else
+            {
+                var old = buffers.Backing.RunnerState;
+                buffers.Backing.RunnerState = null;
+                old?.Dispose();
+                _cached = new CachedBinding(model, buffers);
+                if (buffers.IsPooled)
+                {
+                    buffers.Backing.RunnerState = _cached;
+                    _ownsCached = false;
+                }
+                else
+                {
+                    _ownsCached = true;
+                }
+            }
+
+            var cached = _cached;
+            _terminate = stop.Register(() =>
+            {
+                cached.Terminated = true;
+                cached.RunOptions.Terminate = true;
+            });
         }
 
         public override void Run(CancellationToken ct)
         {
             try
             {
-                _model._session.RunWithBinding(_runOptions, _binding);
+                _model._session.RunWithBinding(_cached.RunOptions, _cached.Binding);
             }
             catch (OnnxRuntimeException) when (ct.IsCancellationRequested)
             {
@@ -981,11 +1207,21 @@ internal sealed class OnnxTileModel : TileModel
 
         public override void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
             _terminate.Dispose();
-            _runOptions.Dispose();
-            _binding.Dispose();
-            _input.Dispose();
-            _output.Dispose();
+            if (_ownsCached || _cached.Terminated)
+            {
+                if (ReferenceEquals(_buffers.Backing.RunnerState, _cached))
+                {
+                    _buffers.Backing.RunnerState = null;
+                }
+
+                _cached.Dispose();
+            }
         }
     }
 }

@@ -842,7 +842,7 @@ public sealed class UpscaleCalibration : IDisposable
             // ONNX Runtime is timed as the server runs it, on today's plan.
             Square: choice.SquareContext, Streams: choice.Streams, Pinned: choice.Pinned, InFlight: choice.InFlight,
             Seconds: seconds, Half: half, OpenVinoFolder: openVino ? _runtime.Folder : null, SampleTiles: sampleTiles,
-            ExpectedSeconds: Math.Round(expected, 2)), ct);
+            ExpectedSeconds: Math.Round(expected, 2), InferenceThreads: choice.InferenceThreads), ct);
         // The CPUs as the child ends, so a change while it ran is seen before its result is stored.
         _topology();
         return result;

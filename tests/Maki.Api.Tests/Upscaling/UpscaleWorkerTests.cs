@@ -663,6 +663,64 @@ public sealed class UpscaleWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task On_the_cpu_the_next_page_is_prefetched_as_raw_bytes_without_decoding()
+    {
+        var upscaler = new EngineUpscaler { Gpu = false };
+        var worker = NewWorker(upscaler);
+        var used = new List<UpscaleWorkKey>();
+        worker.PrefetchUsed = used.Add;
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        Assert.Null(worker.PrefetchedKey);
+        Assert.Equal(Item(1).Key, worker.PrefetchedRawKey);
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Equal([Item(1).Key], used);
+        Assert.Equal(0, upscaler.DecodeCalls);
+        Assert.Null(upscaler.Runs[1].Decoded);
+        Assert.Null(worker.PrefetchedRawKey);
+        Assert.Equal(2, _broadcaster.Sent.Count(s => s.State == "ready"));
+    }
+
+    [Fact]
+    public async Task On_the_cpu_oversized_raw_pages_are_not_held_in_prefetch()
+    {
+        var cbz = Path.Combine(_configDir, "library", "oversized-raw.cbz");
+        Directory.CreateDirectory(Path.GetDirectoryName(cbz)!);
+        var oversized = new byte[UpscaleWorker.PrefetchMaxRawBytes + 1024];
+        using (var zip = System.IO.Compression.ZipFile.Open(cbz, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var e0 = zip.CreateEntry("001.png").Open())
+            {
+                e0.Write(new Maki.Core.Images.Raster(16, 16, new Maki.Core.Images.Rgba(10, 20, 30), bands: 3).EncodePng());
+            }
+
+            using (var e1 = zip.CreateEntry("002.bin", System.IO.Compression.CompressionLevel.NoCompression).Open())
+            {
+                e1.Write(oversized);
+            }
+        }
+
+        var slice = new ReaderService.PageSlice(7, 4, cbz, new FileInfo(cbz).Length, ["001.png", "002.bin"], 0, 2, 100);
+        UpscaleRequestItem Big(int page) => new(new UpscaleWorkKey(4, slice.ArchiveVersion, page, "span-s"), new UpscaleTarget(7, page), slice);
+        var upscaler = new EngineUpscaler { Gpu = false };
+        var worker = NewWorker(upscaler);
+        var used = new List<UpscaleWorkKey>();
+        worker.PrefetchUsed = used.Add;
+        _queue.Replace(1, 7, "span-s", [Big(0), Big(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Empty(used);
+        Assert.Equal(0, upscaler.DecodeCalls);
+        Assert.Equal(2, _broadcaster.Sent.Count(s => s.State == "ready"));
+    }
+
+    [Fact]
     public async Task A_next_page_over_six_megapixels_is_not_decoded_ahead_even_behind_a_small_one()
     {
         var cbz = Path.Combine(_configDir, "library", "tall.cbz");
