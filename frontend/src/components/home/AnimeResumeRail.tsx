@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react'
-import { coverSrcSet, fallbackCoverOnError, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
+import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
 import { IconClock, IconDeviceTv, IconDots, IconEyeOff, IconPlus } from '../../lib/icons'
@@ -222,7 +222,6 @@ function AnimeResumePoster({ item, children }: { item: HomeAnimeResumeItem; chil
           alt=""
           loading="lazy"
           decoding="async"
-          onError={fallbackCoverOnError}
         />
       ) : (
         <div className="cover-placeholder" aria-hidden>{item.seriesTitle}</div>

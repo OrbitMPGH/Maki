@@ -1,4 +1,4 @@
-import type { CSSProperties, SyntheticEvent } from 'react'
+import type { CSSProperties } from 'react'
 import { thumbHashStyle } from './thumbhash'
 
 const COVER_URL = /^(\/api\/v1\/mediacover\/\d+\/)cover\.jpg(\?.*)?$/
@@ -51,18 +51,6 @@ export function thumbHiDpiOf(
   return null
 }
 
-/** Falls back to the un-suffixed imgproxy URL once if `.webp` ever fails to load. */
-export function fallbackCoverOnError(e: SyntheticEvent<HTMLImageElement>): void {
-  const img = e.currentTarget
-  const src = img.currentSrc || img.src
-  if (img.dataset.webpFallback === src) return
-  if (src.startsWith('https://cdn.mangabaka.dev/imgproxy/plain/') && src.endsWith('.webp')) {
-    img.dataset.webpFallback = src
-    img.removeAttribute('srcset')
-    img.src = src.slice(0, -5)
-  }
-}
-
 export interface CoverSourceItem {
   coverUrl?: string | null
   thumbUrl?: string | null
@@ -71,7 +59,7 @@ export interface CoverSourceItem {
 }
 
 /**
- * Responsive cover props (`src`, `srcSet`, `onError`, and the ThumbHash placeholder as `style`) for
+ * Responsive cover props (`src`, `srcSet`, and the ThumbHash placeholder as `style`) for
  * Discover/recommendation cards. Uses MangaBaka's 1x preset (`x250@1.webp`) on 1x screens and 2x
  * (`x250@2.webp`) on HiDPI screens.
  */
@@ -82,7 +70,6 @@ export function recommendationCoverProps(
   src: string
   srcSet?: string
   style?: CSSProperties
-  onError: (e: SyntheticEvent<HTMLImageElement>) => void
 } | null {
   const lo = preferWebpCover(item.thumbUrl)
   const hi = preferWebpCover(thumbHiDpiOf(item.thumbUrl, item.thumbUrlHiDpi))
@@ -91,9 +78,9 @@ export function recommendationCoverProps(
   if (!src) return null
   const style = thumbHashStyle(item.thumbHash)
   if (lo && hi && lo !== hi) {
-    return { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style, onError: fallbackCoverOnError }
+    return { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style }
   }
-  return { src, style, onError: fallbackCoverOnError }
+  return { src, style }
 }
 
 /** Full-resolution poster for hero/detail views (334w WebP or raw cover), falling back cleanly. */

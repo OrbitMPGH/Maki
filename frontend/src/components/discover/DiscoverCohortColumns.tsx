@@ -12,7 +12,7 @@ import { ScoreInline } from '../ui/ScoreInline'
 import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { formatNumber } from '../../format'
-import { fallbackCoverOnError, recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
+import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 
 /** Rows per column on the page. */
 const ROWS = 3
@@ -100,7 +100,7 @@ function GroupColumn({
         {covers.length > 0 && (
           <span className="discover-cohort-yours" aria-hidden>
             {covers.map((c) => (
-              <img key={c} src={smallCoverUrl(c)} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} />
+              <img key={c} src={smallCoverUrl(c)} alt="" loading="lazy" decoding="async" />
             ))}
           </span>
         )}
