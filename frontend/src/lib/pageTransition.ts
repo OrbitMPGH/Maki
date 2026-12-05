@@ -3,6 +3,7 @@ import { UNSAFE_createBrowserHistory, useLocation } from 'react-router-dom'
 import { holdTint, tintSettled } from './coverTint'
 import { DUR, EASE_CSS, PAGE, pacedMs } from './motion'
 import { motionEnabled, prefersReducedMotion, syncMotionPace } from './motionPrefs'
+import { reapplyPendingScroll } from './navHistory'
 import { pageScroller } from './pageScroll'
 
 /**
@@ -418,10 +419,15 @@ async function reveal(
   // ScrollMemory's restore runs in the commit's passive effects, and the landing spot depends on it.
   await tick()
   if (from && release) {
-    let incoming = opening ? await posterReady(performance.now() + COMMIT_TIMEOUT_MS) : leaving ? linkedCover(leaving) : null
-    if (!incoming && leaving) {
-      await tick()
+    let incoming: HTMLElement | null = opening ? await posterReady(performance.now() + COMMIT_TIMEOUT_MS) : null
+    if (!opening && leaving) {
+      if (reapplyPendingScroll()) await tick()
       incoming = linkedCover(leaving)
+      if (!incoming) {
+        await tick()
+        reapplyPendingScroll()
+        incoming = linkedCover(leaving)
+      }
     }
     const flight = incoming ? flyCover(from, incoming) : null
     if (flight) {
@@ -555,9 +561,11 @@ appHistory.listen = (listener) =>
         let incoming: HTMLElement | null = null
         if (outgoing && opening) incoming = await posterReady(deadline)
         else if (outgoing && leaving) {
+          if (reapplyPendingScroll() && performance.now() < deadline) await tick()
           incoming = linkedCover(leaving)
           if (!incoming && performance.now() < deadline) {
             await tick()
+            if (reapplyPendingScroll() && performance.now() < deadline) await tick()
             incoming = linkedCover(leaving)
           }
         }

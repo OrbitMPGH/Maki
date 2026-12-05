@@ -241,6 +241,19 @@ export function onScrollRestored(listener: (top: number) => void): () => void {
   }
 }
 
+/**
+ * Re-applies an active Back scroll restore synchronously once the destination page has its data
+ * and full height, without waiting for a paused `requestAnimationFrame` during a View Transition.
+ */
+export function reapplyPendingScroll(): boolean {
+  if (!pendingRestore) return false
+  const target = pendingRestore.target
+  const before = pageScrollTop()
+  scrollPageTo(target)
+  for (const listener of restoreListeners) listener(target)
+  return Math.abs(pageScrollTop() - before) >= 1
+}
+
 function readStoredScroll(slot: string): number | null {
   try {
     const stored = sessionStorage.getItem(slot)

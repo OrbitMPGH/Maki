@@ -177,16 +177,11 @@ export function DiscoverLibraryRail({
   const title = detail?.title ?? item.title
   const animeResume = detail?.animeResume ?? null
 
-  const goToLibrary = () => {
+  const goToLibrary = (fromBar = false) => {
     if (seriesId != null) {
-      const heroEl = posterRef?.current ?? null
-      const barEl = barPosterRef?.current ?? null
-      const visible = (el: HTMLElement | null) => {
-        if (!el) return false
-        const r = el.getBoundingClientRect()
-        return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight
-      }
-      const coverEl = visible(heroEl) ? heroEl : visible(barEl) ? barEl : heroEl
+      const coverEl = fromBar
+        ? (barPosterRef?.current ?? posterRef?.current ?? null)
+        : (posterRef?.current ?? barPosterRef?.current ?? null)
       rememberCoverFlight(seriesId, coverEl)
       onClose()
       navigate(`/series/${seriesId}`)
@@ -194,7 +189,7 @@ export function DiscoverLibraryRail({
   }
 
   const add = () => {
-    if (!rootFolderId) return
+    if (!rootFolderId || confirmingAdd || addSeries.isPending) return
     addMutationId.current ??= randomUUID()
     addSeries.mutate(
       {
@@ -298,9 +293,8 @@ export function DiscoverLibraryRail({
         duration,
         easing: EASE_CSS,
       })
-      hAnim.finished.finally(() => {
-        panel.style.removeProperty('overflow')
-      })
+      const clearOverflow = () => panel.style.removeProperty('overflow')
+      hAnim.finished.then(clearOverflow, clearOverflow)
       anims.push(hAnim)
     }
     const content = ownedContentRef.current
@@ -356,11 +350,18 @@ export function DiscoverLibraryRail({
   // The bar repeats only a one-press action. A request needs its form, so it stays up in the card.
   const barAction =
     showOwned ? (
-      <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={goToLibrary}>
+      <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => goToLibrary(true)}>
         {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
       </Button>
     ) : confirmingAdd ? (
-      <Button className="discover-bar-add" size="sm" color="var(--ok)" leftSection={<IconCheck size={16} />} disabled>
+      <Button
+        className="discover-bar-add"
+        size="sm"
+        color="var(--ok)"
+        c="var(--ok-on)"
+        leftSection={<IconCheck size={16} />}
+        onClick={add}
+      >
         <Trans>Added</Trans>
       </Button>
     ) : canAdd && rootFolders !== undefined && rootFolders.length > 0 ? (
@@ -395,7 +396,7 @@ export function DiscoverLibraryRail({
               fullWidth
               variant="default"
               rightSection={<IconArrowRight size={16} />}
-              onClick={goToLibrary}
+              onClick={() => goToLibrary(false)}
             >
               <Trans>View series</Trans>
             </Button>
@@ -411,7 +412,7 @@ export function DiscoverLibraryRail({
             fullWidth
             variant="light"
             rightSection={<IconArrowRight size={16} />}
-            onClick={goToLibrary}
+            onClick={() => goToLibrary(false)}
           >
             {addedSeriesId != null ? <Trans>Go to series</Trans> : <Trans>View in library</Trans>}
           </Button>
@@ -585,10 +586,11 @@ export function DiscoverLibraryRail({
             mt="sm"
             size="md"
             color={confirmingAdd ? 'var(--ok)' : undefined}
+            c={confirmingAdd ? 'var(--ok-on)' : undefined}
             leftSection={confirmingAdd ? <IconCheck size={18} /> : <IconPlus size={18} />}
             onClick={add}
             loading={addSeries.isPending}
-            disabled={!rootFolderId || confirmingAdd}
+            disabled={!rootFolderId}
           >
             {confirmingAdd ? <Trans>Added</Trans> : <Trans>Add to library</Trans>}
           </Button>

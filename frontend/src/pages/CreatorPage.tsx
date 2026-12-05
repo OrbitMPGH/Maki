@@ -329,7 +329,7 @@ export default function CreatorPage() {
       {items.length > 0 && (
         <div
           className="filter-results"
-          data-stale={(!loadingMore && (isPlaceholderData || isFetching)) || undefined}
+          data-stale={(!loadingMore && isPlaceholderData) || undefined}
         >
           <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={savedFrom} />
           {loadingMore && <NextPageSkeleton density={prefs.density} viewMode={prefs.viewMode} />}

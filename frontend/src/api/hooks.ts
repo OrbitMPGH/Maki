@@ -2452,7 +2452,13 @@ export function useSearchChapter() {
   })
 }
 
-const wantedInFlight = new Map<number, symbol>()
+interface WantedChapterFlight {
+  token: symbol
+  /** Original server state before the first overlapping click on this chapter. */
+  baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt'> }[]
+  chain: Promise<unknown>
+}
+const wantedInFlight = new Map<number, WantedChapterFlight>()
 let wantedPendingCount = 0
 
 /**
@@ -2463,23 +2469,33 @@ let wantedPendingCount = 0
 export function useToggleChapterWanted() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ chapterId, wanted }: { chapterId: number; wanted: boolean }) =>
-      api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }),
+    mutationFn: ({ chapterId, wanted }: { chapterId: number; wanted: boolean }) => {
+      const flight = wantedInFlight.get(chapterId)
+      const prevChain = flight?.chain ?? Promise.resolve()
+      const next = prevChain
+        .catch(() => {})
+        .then(() => api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }))
+      if (flight) flight.chain = next
+      return next
+    },
     onMutate: async ({ chapterId, wanted }) => {
       const token = Symbol('wanted')
-      wantedInFlight.set(chapterId, token)
       wantedPendingCount++
       await queryClient.cancelQueries({ queryKey: ['chapters'] })
-      const snapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt'> }[] = []
+      const existingFlight = wantedInFlight.get(chapterId)
+      const baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt'> }[] =
+        existingFlight ? existingFlight.baseSnapshots : []
       for (const [queryKey, data] of queryClient.getQueriesData<unknown>({ queryKey: ['chapters'] })) {
         if (!Array.isArray(data)) continue
         const list = data as ChapterDto[]
         const existing = list.find((c) => c.id === chapterId)
         if (!existing) continue
-        snapshots.push({
-          queryKey,
-          prev: { wanted: existing.wanted, fileRemovedAt: existing.fileRemovedAt },
-        })
+        if (!existingFlight) {
+          baseSnapshots.push({
+            queryKey,
+            prev: { wanted: existing.wanted, fileRemovedAt: existing.fileRemovedAt },
+          })
+        }
         queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
           old?.map((c) =>
             c.id === chapterId
@@ -2488,11 +2504,16 @@ export function useToggleChapterWanted() {
           ),
         )
       }
-      return { token, chapterId, snapshots }
+      wantedInFlight.set(chapterId, {
+        token,
+        baseSnapshots,
+        chain: existingFlight?.chain ?? Promise.resolve(),
+      })
+      return { token, chapterId, baseSnapshots }
     },
     onError: (_err, _vars, ctx) => {
-      if (!ctx || wantedInFlight.get(ctx.chapterId) !== ctx.token) return
-      for (const { queryKey, prev } of ctx.snapshots) {
+      if (!ctx || wantedInFlight.get(ctx.chapterId)?.token !== ctx.token) return
+      for (const { queryKey, prev } of ctx.baseSnapshots) {
         queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
           old?.map((c) =>
             c.id === ctx.chapterId
@@ -2503,7 +2524,7 @@ export function useToggleChapterWanted() {
       }
     },
     onSettled: (_data, _err, vars, ctx) => {
-      if (ctx && wantedInFlight.get(vars.chapterId) === ctx.token) {
+      if (ctx && wantedInFlight.get(vars.chapterId)?.token === ctx.token) {
         wantedInFlight.delete(vars.chapterId)
       }
       wantedPendingCount = Math.max(0, wantedPendingCount - 1)

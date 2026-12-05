@@ -395,7 +395,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 :where(.mantine-active) {
   transition: scale var(--dur-fast) var(--ease);
 }
-:is(.mantine-active, .rail-arrow, .reading-card-menu):active:not(:disabled, [data-disabled], [data-loading]) {
+:is(.mantine-active, .rail-arrow, .reading-card-menu, .filter-bar-button):active:not(:disabled, [data-disabled], [data-loading]) {
   scale: 0.97;
 }
 /* Mantine's disabled label (dark-3 / gray-5) sat at 2.7:1 and under 2:1 on its own fill, so a
@@ -6259,15 +6259,12 @@ button.site-chip:hover {
     border-color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+    scale var(--dur-fast) var(--ease);
 }
 .filter-bar-button:hover {
   border-color: var(--border-strong);
   background: var(--surface-hover);
   color: var(--ink);
-}
-.filter-bar-button:active:not([data-disabled]) {
-  transform: scale(0.98);
 }
 .filter-bar-button[data-active] {
   border-color: color-mix(in srgb, var(--brand) 45%, transparent);
@@ -8191,12 +8188,6 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
 .chapter-row-read td:first-child,
 .chapter-row-reading td:first-child {
   box-shadow: inset 3px 0 0 var(--chapter-accent);
-}
-.chapter-table tbody tr:not(.chapter-volume-row) {
-  transition: background-color var(--dur-base) var(--ease);
-}
-.chapter-table tbody tr:not(.chapter-volume-row) > td:first-child {
-  transition: box-shadow var(--dur-base) var(--ease);
 }
 .chapter-row-read,
 .chapter-row-reading {
@@ -10175,7 +10166,6 @@ button.upscale-device:focus-visible {
 }
 :root[data-reduce-motion] :is(.mantine-active, .rail-arrow, .reading-card-menu, .filter-bar-button):active:not(:disabled, [data-disabled], [data-loading]) {
   scale: none;
-  transform: none;
 }
 /* The chapter flash is information, not decoration: collapsing its animation to nothing would
    leave it stuck on the final (invisible) keyframe and drop the cue entirely. It still clears

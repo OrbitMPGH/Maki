@@ -89,6 +89,13 @@ import { useModalHistory } from '../../lib/useModalHistory'
 /** The collapsed bar's height; also how far above the top edge the add card must go to bring it in. */
 const BAR_HEIGHT = 64
 
+/** On desktop `.discover-scroll` scrolls; on a phone it lets go and an outer modal container scrolls. */
+function scrollContainerFor(el: HTMLElement | null): HTMLElement | null {
+  let root: HTMLElement | null = el
+  while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement
+  return root ?? el
+}
+
 export function DiscoverDetailModal({
   item: openedItem,
   inLibrarySeriesId: openedInLibrary,
@@ -250,16 +257,16 @@ export function DiscoverDetailModal({
   const [actionCard, setActionCard] = useState<HTMLDivElement | null>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   const [barShown, setBarShown] = useState(false)
+  const suppressBarUntilRef = useRef(0)
   useEffect(() => {
     if (!scroller || !actionCard) return
-    // A desktop card scrolls this element; on a phone it lets go and the modal scrolls band and all,
-    // so the observer watches whichever ancestor is doing the scrolling.
-    let root: HTMLElement | null = scroller
-    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement
+    const root = scrollContainerFor(scroller)
     const observer = new IntersectionObserver(
       ([entry]) => {
         const top = entry.rootBounds?.top ?? 0
-        setBarShown(!entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1)
+        const shouldShow = !entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1
+        if (shouldShow && performance.now() < suppressBarUntilRef.current) return
+        setBarShown(shouldShow)
       },
       { root, rootMargin: `-${BAR_HEIGHT}px 0px 0px 0px` },
     )
@@ -325,12 +332,16 @@ export function DiscoverDetailModal({
     const swappedInPlace = prev !== null && prev !== shownId
     const dir = navDirRef.current ?? (swappedInPlace ? 'swap' : null)
     navDirRef.current = null
+    const scrollTarget = scrollContainerFor(scroller)
     if (!swappedInPlace) {
-      scroller?.scrollTo({ top: 0 })
+      suppressBarUntilRef.current = 0
+      scrollTarget?.scrollTo({ top: 0 })
       setBarShown(false)
       return
     }
-    scroller?.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' })
+    const smooth = !reduceMotion()
+    suppressBarUntilRef.current = smooth ? performance.now() + 500 : 0
+    scrollTarget?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })
     setBarShown(false)
     if (reduceMotion() || !dir) return
     const offset = dir === 'forward' ? 'translateX(14px)' : dir === 'back' ? 'translateX(-14px)' : 'translateY(8px)'

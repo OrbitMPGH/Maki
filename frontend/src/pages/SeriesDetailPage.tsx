@@ -1790,17 +1790,20 @@ function SeriesDetailBody() {
         next.add(chapterId)
         return next
       })
-      search.mutate(chapterId, {
-        onSuccess: () => notify.ok(staticT`Queued ${chapterLbl}`),
-        onSettled: () => {
+      // `mutateAsync` resolves per call so overlapping single-chapter downloads each fire their
+      // own toast and clear their own spinner (TanStack Query only runs `mutate` callbacks for the latest).
+      void search
+        .mutateAsync(chapterId)
+        .then(() => notify.ok(staticT`Queued ${chapterLbl}`))
+        .catch(() => {})
+        .finally(() => {
           setDownloadingChapterIds((prev) => {
             if (!prev.has(chapterId)) return prev
             const next = new Set(prev)
             next.delete(chapterId)
             return next
           })
-        },
-      })
+        })
     },
     pickChapter: setPickChapter,
     upgradeNow: (chapterId) =>
@@ -3740,7 +3743,9 @@ function SeriesDetailBody() {
                         data-open={selectionOpen || undefined}
                         inert={!selectionOpen || undefined}
                         onTransitionEnd={(e) => {
-                          if (e.target === e.currentTarget && !selectMode) setSelectionMounted(false)
+                          if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && !selectMode) {
+                            setSelectionMounted(false)
+                          }
                         }}
                     >
                       <div className="series-detail-chapter-selection-inner">
@@ -4247,6 +4252,7 @@ function SeriesDetailBody() {
                                           canSaveOffline={canSaveOffline}
                                           offline={offlineRecords.get(c.id)}
                                           offlineSaving={offlineProgress.get(c.id)}
+                                          // Single-row wanted and read toggles are optimistic and serialized per chapter.
                                           wantedPending={false}
                                           readPending={false}
                                           downloadPending={downloadingChapterIds.has(c.id)}

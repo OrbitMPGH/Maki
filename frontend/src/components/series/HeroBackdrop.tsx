@@ -93,11 +93,6 @@ export function HeroBackdrop({
             backgroundImage: `url(${layer.shown})`,
             animationDuration: layer.entering ? `${fadeMs}ms` : undefined,
           }}
-          onAnimationEnd={
-            layer.entering
-              ? () => setLayer((cur) => (cur.entering ? { shown: cur.shown, prev: null, entering: false } : cur))
-              : undefined
-          }
           aria-hidden
         />
       )}

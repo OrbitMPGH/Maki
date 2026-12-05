@@ -2,4 +2,4 @@
 type: improvement
 section: Discover
 ---
-Expanded cover-flight transitions across Discover cards, the detail modal, Shortlist, Home reading rails, card menus, and large scrolled libraries. Added smooth backdrop cross-fades, directional transitions when hopping between related titles, optimistic feedback and chapter toggles, per-chapter download spinners, animated progress bars, and filter loading cues.
+Covers now fly into place from more Discover, Shortlist, and Home surfaces, card menus, and scrolled large libraries. Discover heroes and detail modals cross-fade between picks and related titles, while feedback, shortlist, and chapter toggles respond right away with clearer loading and selection transitions.

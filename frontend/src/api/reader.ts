@@ -643,22 +643,40 @@ export function useSetChaptersState(seriesId: number) {
   })
 }
 
-const chapterReadInFlight = new Map<number, symbol>()
+interface ChapterReadFlight {
+  token: symbol
+  /** Original progress row before the first overlapping click on this chapter. */
+  baseRow: ChapterProgressDto | undefined
+  chain: Promise<unknown>
+}
+const chapterReadInFlight = new Map<number, ChapterReadFlight>()
 const seriesReadPendingCount = new Map<number, number>()
 
 export function useSetChapterRead(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ chapterId, read }: { chapterId: number; read: boolean }) =>
-      api(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`, { method: 'POST' }),
+    mutationFn: ({ chapterId, read }: { chapterId: number; read: boolean }) => {
+      const flight = chapterReadInFlight.get(chapterId)
+      const prevChain = flight?.chain ?? Promise.resolve()
+      const next = prevChain
+        .catch(() => {})
+        .then(() => api(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`, { method: 'POST' }))
+      if (flight) flight.chain = next
+      return next
+    },
     onMutate: async ({ chapterId, read }) => {
       const token = Symbol('read')
-      chapterReadInFlight.set(chapterId, token)
       seriesReadPendingCount.set(seriesId, (seriesReadPendingCount.get(seriesId) ?? 0) + 1)
       const key = ['reader-progress', seriesId] as const
       await queryClient.cancelQueries({ queryKey: key, exact: true })
       const current = queryClient.getQueryData<ChapterProgressDto[]>(key)
-      const prevRow = current?.find((p) => p.chapterId === chapterId)
+      const existingFlight = chapterReadInFlight.get(chapterId)
+      const baseRow = existingFlight ? existingFlight.baseRow : current?.find((p) => p.chapterId === chapterId)
+      chapterReadInFlight.set(chapterId, {
+        token,
+        baseRow,
+        chain: existingFlight?.chain ?? Promise.resolve(),
+      })
       const nowIso = new Date().toISOString()
       if (current) {
         queryClient.setQueryData<ChapterProgressDto[]>(key, (old) => {
@@ -692,24 +710,24 @@ export function useSetChapterRead(seriesId: number) {
           return old.map((p, i) => (i === idx ? nextRow : p))
         })
       }
-      return { token, chapterId, prevRow }
+      return { token, chapterId, baseRow }
     },
     onError: (_err, _vars, ctx) => {
-      if (!ctx || chapterReadInFlight.get(ctx.chapterId) !== ctx.token) return
+      if (!ctx || chapterReadInFlight.get(ctx.chapterId)?.token !== ctx.token) return
       const key = ['reader-progress', seriesId] as const
       queryClient.setQueryData<ChapterProgressDto[]>(key, (old) => {
         if (!old) return old
-        if (ctx.prevRow) {
+        if (ctx.baseRow) {
           const exists = old.some((p) => p.chapterId === ctx.chapterId)
           return exists
-            ? old.map((p) => (p.chapterId === ctx.chapterId ? ctx.prevRow! : p))
-            : [...old, ctx.prevRow]
+            ? old.map((p) => (p.chapterId === ctx.chapterId ? ctx.baseRow! : p))
+            : [...old, ctx.baseRow]
         }
         return old.filter((p) => p.chapterId !== ctx.chapterId)
       })
     },
     onSettled: (_data, _err, vars, ctx) => {
-      if (ctx && chapterReadInFlight.get(vars.chapterId) === ctx.token) {
+      if (ctx && chapterReadInFlight.get(vars.chapterId)?.token === ctx.token) {
         chapterReadInFlight.delete(vars.chapterId)
       }
       const left = Math.max(0, (seriesReadPendingCount.get(seriesId) ?? 1) - 1)

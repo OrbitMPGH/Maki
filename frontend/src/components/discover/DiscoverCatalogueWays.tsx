@@ -211,7 +211,7 @@ export function DiscoverCatalogueWays({
               cols={cols}
               spacing="md"
               className="discover-cat-grid filter-results"
-              data-stale={(results.isPlaceholderData || results.isFetching) || undefined}
+              data-stale={results.isPlaceholderData || undefined}
             >
               {shown.map((item) => (
                 <RecommendationCard

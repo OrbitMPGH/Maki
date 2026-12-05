@@ -303,7 +303,7 @@ export function CatalogueBrowser({
     !loading &&
     !loadingMore &&
     items.length > 0 &&
-    (searching ? search.isPlaceholderData || search.isFetching : browse.isPlaceholderData || browse.isFetching)
+    (searching ? search.isPlaceholderData : browse.isPlaceholderData)
   const hasMore =
     requested && !error && items.length > 0 && items.length < feedLimit && items.length >= PAGE_SIZE * pages
 

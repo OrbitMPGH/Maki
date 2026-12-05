@@ -338,7 +338,7 @@ export function useMutateFeedback() {
     onMutate: async (command) => {
       const nextSentiment = optimisticSentimentFor(command.action)
       let stateSnapshot:
-        | { prev: FeedbackState | null | undefined; optimistic: FeedbackState }
+        | { prev: FeedbackState | null | undefined; stored: FeedbackState | null | undefined }
         | null = null
       if (nextSentiment !== null) {
         pendingStateOptimistic.set(command.id, command.clientMutationId)
@@ -362,8 +362,8 @@ export function useMutateFeedback() {
               genres: null,
               updatedAtUtc: null,
             }
-        client.setQueryData(['feedback-state', command.id], optimistic)
-        stateSnapshot = { prev, optimistic }
+        const stored = client.setQueryData<FeedbackState | null>(['feedback-state', command.id], optimistic)
+        stateSnapshot = { prev, stored }
       }
 
       const snapshots: [readonly unknown[], unknown, unknown][] = []
@@ -384,8 +384,12 @@ export function useMutateFeedback() {
     onError: (_error, command, context) => {
       if (context?.stateSnapshot && pendingStateOptimistic.get(command.id) === command.clientMutationId) {
         pendingStateOptimistic.delete(command.id)
-        if (client.getQueryData(['feedback-state', command.id]) === context.stateSnapshot.optimistic) {
-          client.setQueryData(['feedback-state', command.id], context.stateSnapshot.prev)
+        if (client.getQueryData(['feedback-state', command.id]) === context.stateSnapshot.stored) {
+          if (context.stateSnapshot.prev === undefined) {
+            client.removeQueries({ queryKey: ['feedback-state', command.id], exact: true })
+          } else {
+            client.setQueryData(['feedback-state', command.id], context.stateSnapshot.prev)
+          }
         }
       }
       if (pendingOptimistic.get(command.id) === command.clientMutationId) {

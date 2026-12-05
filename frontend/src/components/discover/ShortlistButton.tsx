@@ -105,7 +105,9 @@ export function ShortlistNote({
       data-open={open || undefined}
       inert={!open || undefined}
       onTransitionEnd={(e) => {
-        if (e.target === e.currentTarget && !wantOpen) setMounted(false)
+        if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && !wantOpen) {
+          setMounted(false)
+        }
       }}
     >
       <div className="shortlist-note-collapse-inner">
