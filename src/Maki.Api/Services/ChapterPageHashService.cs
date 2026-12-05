@@ -30,7 +30,7 @@ public class ChapterPageHasher(PageDownloader pageDownloader, ILogger<ChapterPag
         try
         {
             var files = await pageDownloader.DownloadAsync(pages, source.Name, dir, null, ct, source as IPageClientSource);
-            return files.Count == pages.Pages.Count ? PageHashStore.Of(files, logger) : null;
+            return files.Count == pages.Pages.Count ? await PageHashStore.OfAsync(files, logger, ct) : null;
         }
         finally
         {
@@ -50,36 +50,22 @@ public static class PageHashStore
     /// <summary>
     /// Every page's hash in order, and the chapter's strip (<see cref="StripHash"/>); null when a page
     /// does not decode, since a partial set would score as a better match. A strip that cannot be made
-    /// (a very long webtoon) is left out and the pages alone are kept.
+    /// (a very long webtoon) is left out and the pages alone are kept. Gated through
+    /// <see cref="ImageWorkGate"/>.
     /// </summary>
-    public static PageEvidence? Of(IReadOnlyList<string> files, ILogger logger)
+    public static async Task<PageEvidence?> OfAsync(IReadOnlyList<string> files, ILogger logger, CancellationToken ct = default)
     {
-        var hashes = new List<ulong>(files.Count);
-        foreach (var file in files)
+        if (files.Count == 0)
         {
-            try
-            {
-                hashes.Add(PerceptualHash.OfFile(file));
-            }
-            catch (Exception ex)
-            {
-                logger.LogDebug(ex, "Could not hash page {File}", Path.GetFileName(file));
-                return null;
-            }
+            return null;
         }
 
-        ulong[]? strip;
-        try
-        {
-            strip = StripHash.OfFiles(files);
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "Could not make the page strip of {Files} pages", files.Count);
-            strip = null;
-        }
-
-        return hashes.Count == 0 ? null : new PageEvidence(hashes, strip);
+        var hashed = await StripHash.HashFilesAsync(
+            files,
+            ct,
+            onPageError: (file, ex) => logger.LogDebug(ex, "Could not hash page {File}", Path.GetFileName(file)),
+            onStripError: ex => logger.LogDebug(ex, "Could not make the page strip of {Files} pages", files.Count));
+        return hashed is { Pages.Length: > 0 } result ? new PageEvidence(result.Pages, result.Strip) : null;
     }
 
     /// <summary>

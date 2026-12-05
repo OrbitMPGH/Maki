@@ -141,6 +141,31 @@ public sealed class Raster
     public static NativeRaster DecodeNative(byte[] bytes) => DecodeNative(bytes, out _);
 
     /// <summary>
+    /// Decodes the first frame as 8-bit sRGB in native memory, using 3-band RGB unless
+    /// <paramref name="preserveAlpha"/> is true and the image has an alpha channel (4-band RGBA).
+    /// </summary>
+    public static NativeRaster DecodeNative(byte[] bytes, bool preserveAlpha)
+    {
+        if (!preserveAlpha)
+        {
+            return DecodeNative(bytes);
+        }
+
+        using var loaded = ImageCodec.Open(bytes);
+        using var srgb = ToSrgb(loaded);
+        var bands = srgb.HasAlpha() ? 4 : 3;
+        if (srgb.Bands != bands)
+        {
+            using var shaped = srgb.Bands > bands ? srgb.ExtractBand(0, n: bands) : srgb.Bandjoin(255);
+            var shapedPtr = shaped.WriteToMemory(out var shapedSize);
+            return NativeRaster.FromVipsMemory(shapedPtr, shapedSize, shaped.Width, shaped.Height, bands);
+        }
+
+        var ptr = srgb.WriteToMemory(out var size);
+        return NativeRaster.FromVipsMemory(ptr, size, srgb.Width, srgb.Height, bands);
+    }
+
+    /// <summary>
     /// As <see cref="DecodeNative(byte[])"/>, also reporting the stored EXIF orientation tag (1 when absent)
     /// so callers that edit in stored pixel coordinates can rotate the result to upright afterwards.
     /// </summary>
@@ -348,25 +373,60 @@ public sealed class Raster
         }
     }
 
-    /// <summary>Encodes a 3-band native RGB raster as JPEG (4:2:0, metadata stripped) without a managed pixel copy.</summary>
+    /// <summary>Encodes a 3- or 4-band native raster as JPEG (4:2:0, alpha ignored, metadata stripped) without a managed pixel copy.</summary>
     public static byte[] EncodeJpeg(NativeRaster raster, int quality)
     {
-        if (raster.Bands != 3) throw new ArgumentOutOfRangeException(nameof(raster), raster.Bands, "3 bands");
-        using var raw = VipsImage.NewFromMemory(raster.Pointer, (ulong)raster.ByteLength, raster.Width, raster.Height, 3, Enums.BandFormat.Uchar);
-        using var image = raw.Copy(interpretation: Enums.Interpretation.Srgb);
+        using var image = ToVips(raster, dropAlpha: true);
         return image.JpegsaveBuffer(q: quality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
     }
 
     /// <summary>
-    /// Encodes a 3-band native RGB raster as WebP (metadata stripped) without a managed pixel copy.
+    /// Encodes a 3- or 4-band native raster as WebP (metadata stripped) without a managed pixel copy.
     /// Defaults to <paramref name="effort"/> 2 for live ephemeral cleaned page serving.
     /// </summary>
     public static byte[] EncodeWebp(NativeRaster raster, int quality, int effort = 2)
     {
-        if (raster.Bands != 3) throw new ArgumentOutOfRangeException(nameof(raster), raster.Bands, "3 bands");
-        using var raw = VipsImage.NewFromMemory(raster.Pointer, (ulong)raster.ByteLength, raster.Width, raster.Height, 3, Enums.BandFormat.Uchar);
-        using var image = raw.Copy(interpretation: Enums.Interpretation.Srgb);
+        using var image = ToVips(raster, dropAlpha: false);
         return image.WebpsaveBuffer(q: quality, effort: effort, smartSubsample: false, keep: Enums.ForeignKeep.None);
+    }
+
+    /// <summary>Encodes a 3- or 4-band native raster as lossless WebP (metadata stripped) without a managed pixel copy.</summary>
+    public static byte[] EncodeWebpLossless(NativeRaster raster)
+    {
+        using var image = ToVips(raster, dropAlpha: false);
+        return image.WebpsaveBuffer(lossless: true, exact: true, keep: Enums.ForeignKeep.None);
+    }
+
+    /// <summary>Encodes a 3- or 4-band native raster as PNG (metadata stripped) without a managed pixel copy.</summary>
+    public static byte[] EncodePng(NativeRaster raster, int compression = 6)
+    {
+        using var image = ToVips(raster, dropAlpha: false);
+        return image.PngsaveBuffer(compression: compression, keep: Enums.ForeignKeep.None);
+    }
+
+    /// <summary>Encodes a 3- or 4-band native raster as GIF (metadata stripped) without a managed pixel copy.</summary>
+    public static byte[] EncodeGif(NativeRaster raster)
+    {
+        using var image = ToVips(raster, dropAlpha: false);
+        return image.GifsaveBuffer(keep: Enums.ForeignKeep.None);
+    }
+
+    private static VipsImage ToVips(NativeRaster raster, bool dropAlpha)
+    {
+        if (raster.Bands is not (3 or 4))
+        {
+            throw new ArgumentOutOfRangeException(nameof(raster), raster.Bands, "3 or 4 bands");
+        }
+
+        using var raw = VipsImage.NewFromMemory(
+            raster.Pointer, (ulong)raster.ByteLength, raster.Width, raster.Height, raster.Bands, Enums.BandFormat.Uchar);
+        if (dropAlpha && raster.Bands == 4)
+        {
+            using var rgb = raw.ExtractBand(0, n: 3);
+            return rgb.Copy(interpretation: Enums.Interpretation.Srgb);
+        }
+
+        return raw.Copy(interpretation: Enums.Interpretation.Srgb);
     }
 
     /// <summary>JPEG ignores alpha, the way Maki's pages always have: the colour values are kept as they are.</summary>

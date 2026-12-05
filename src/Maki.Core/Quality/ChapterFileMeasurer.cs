@@ -77,11 +77,27 @@ public static class ChapterFileMeasurer
         private readonly List<int> _heights = [];
         private readonly List<string> _formats = [];
 
-        public void Add(string name, byte[] buffer, int length)
+        public void Add(string name, byte[] buffer, int length, string? fullPath = null)
         {
             var bytes = buffer.AsSpan(0, length);
             if (IsAvif(bytes))
             {
+                if (fullPath is not null)
+                {
+                    try
+                    {
+                        var info = ImageCodec.IdentifyFile(fullPath);
+                        if (info.Width > 0 && info.Height > 0)
+                        {
+                            _widths.Add(info.Width);
+                            _heights.Add(info.Height);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
                 // The signature alone says what format the page is in, and a header cut short at
                 // HeaderBytes would not get through the HEIF loader anyway.
                 _formats.Add("avif");
@@ -141,6 +157,24 @@ public static class ChapterFileMeasurer
             }
             catch
             {
+                if (fullPath is not null && length >= HeaderBytes)
+                {
+                    try
+                    {
+                        var info = ImageCodec.IdentifyFile(fullPath);
+                        if (info.Width > 0 && info.Height > 0)
+                        {
+                            _widths.Add(info.Width);
+                            _heights.Add(info.Height);
+                            _formats.Add(FormatName(format) ?? FormatName(info.Format) ?? FormatFromExtension(name));
+                            return;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+
                 // Undecodable, or a header cut short by HeaderBytes. The signature still names the
                 // format when it sniffed; otherwise the page is skipped entirely.
                 if (FormatName(format) is { } sniffed) _formats.Add(sniffed);
@@ -178,7 +212,7 @@ public static class ChapterFileMeasurer
                     length = stream.ReadAtLeast(buffer.AsSpan(0, HeaderBytes), HeaderBytes, throwOnEndOfStream: false);
                 }
 
-                tally.Add(page.Name, buffer, length);
+                tally.Add(page.Name, buffer, length, page.Path);
             }
 
             return tally.Result(pages.Count);
@@ -204,27 +238,10 @@ public static class ChapterFileMeasurer
         }
 
         var falloffs = new List<double>();
-        using var nativeBuffer = new NativePageBuffer();
         foreach (var index in UpscaleSample(pagePaths.Count))
         {
             ct.ThrowIfCancellationRequested();
-            int length;
-            using (var stream = new FileStream(pagePaths[index], FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1))
-            {
-                if (stream.Length is <= 0 or > UpscaleDetector.MaxPageBytes)
-                {
-                    continue;
-                }
-
-                length = (int)stream.Length;
-                nativeBuffer.EnsureCapacity(length);
-                if (stream.ReadAtLeast(nativeBuffer.WritableSpan(length), length, throwOnEndOfStream: false) != length)
-                {
-                    continue;
-                }
-            }
-
-            if (await UpscaleDetector.AnalyseAsync(nativeBuffer.AsMemory(length), ct) is { } falloff)
+            if (await UpscaleDetector.AnalyseFileAsync(pagePaths[index], ct) is { } falloff)
             {
                 falloffs.Add(falloff);
             }

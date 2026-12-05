@@ -345,38 +345,53 @@ public class CuuTruyenSource(IHtmlFetcher htmlFetcher, IHttpClientFactory httpCl
             })
             .ToList();
 
+        var format = ImageCodec.DetectFormat(imageBytes);
+        var preserveAlpha = format is not (null or ImageFormat.Jpeg);
         return await ImageWorkGate.RunAsync(() =>
         {
-            var source = Raster.Decode(imageBytes);
-            var destination = new Raster(source.Width, source.Height);
-
-            var sourceY = 0;
-            foreach (var (dy, h) in strips)
+            NativeRaster? destination = null;
+            try
             {
-                // Clipped like a draw would be: a map that runs past either edge loses the overhang
-                // rather than throwing away the whole page.
-                var height = Math.Min(h, Math.Min(source.Height - sourceY, destination.Height - dy));
-                if (height > 0 && dy >= 0)
+                using (var source = Raster.DecodeNative(imageBytes, preserveAlpha))
                 {
-                    destination.CopyFrom(source, 0, sourceY, source.Width, height, 0, dy);
+                    destination = NativeRaster.Allocate(
+                        source.Width, source.Height, source.Bands, zeroInitialize: true, opaqueAlpha: true);
+
+                    var sourceY = 0;
+                    foreach (var (dy, h) in strips)
+                    {
+                        // Clipped like a draw would be: a map that runs past either edge loses the overhang
+                        // rather than throwing away the whole page.
+                        var height = Math.Min(h, Math.Min(source.Height - sourceY, destination.Height - dy));
+                        if (height > 0 && dy >= 0)
+                        {
+                            destination.CopyFrom(source, 0, sourceY, source.Width, height, 0, dy);
+                        }
+
+                        sourceY += h;
+                    }
                 }
 
-                sourceY += h;
+                return Task.FromResult(Encode(destination, format, imageBytes));
             }
-
-            return Task.FromResult(Encode(destination, ImageCodec.DetectFormat(imageBytes), imageBytes));
+            finally
+            {
+                destination?.Dispose();
+            }
         }, 2 * ImageWorkGate.Weigh(imageBytes), ct);
     }
 
     private const int ReencodeQuality = 90;
 
     /// <summary>The page goes back out in the format it came in, so its saved name still matches its bytes.</summary>
-    private static byte[] Encode(Raster page, ImageFormat? format, byte[] original) => format switch
+    private static byte[] Encode(NativeRaster page, ImageFormat? format, byte[] original) => format switch
     {
-        null or ImageFormat.Jpeg => page.EncodeJpeg(ReencodeQuality),
-        ImageFormat.Webp => IsLosslessWebp(original) ? page.EncodeWebpLossless() : page.EncodeWebp(ReencodeQuality),
-        ImageFormat.Gif => page.EncodeGif(),
-        _ => page.EncodePng(),
+        null or ImageFormat.Jpeg => Raster.EncodeJpeg(page, ReencodeQuality),
+        ImageFormat.Webp => IsLosslessWebp(original)
+            ? Raster.EncodeWebpLossless(page)
+            : Raster.EncodeWebp(page, ReencodeQuality, effort: 4),
+        ImageFormat.Gif => Raster.EncodeGif(page),
+        _ => Raster.EncodePng(page),
     };
 
     /// <summary>

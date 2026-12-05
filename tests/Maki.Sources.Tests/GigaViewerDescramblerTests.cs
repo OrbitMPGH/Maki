@@ -102,6 +102,25 @@ public class GigaViewerDescramblerTests
         Assert.Equal(bytes, result);
     }
 
+    [Fact]
+    public void Descramble_bytes_matches_managed_reference_byte_for_byte_including_margins()
+    {
+        var source = new Raster(140, 108, bands: 3);
+        for (var y = 0; y < source.Height; y++)
+        {
+            for (var x = 0; x < source.Width; x++)
+            {
+                source[x, y] = new Rgba((byte)((x * 7 + y) % 256), (byte)((y * 5 + x) % 256), (byte)((x ^ y) % 256));
+            }
+        }
+
+        var encodedInput = source.EncodePng();
+        var expected = GigaViewerDescrambler.Descramble(Raster.Decode(encodedInput, bands: 3)).EncodeJpeg(90);
+        var actual = GigaViewerDescrambler.Descramble(encodedInput);
+
+        Assert.Equal(expected, actual);
+    }
+
     private static Rgba[] BuildDistinctColors() =>
         Enumerable.Range(0, 16)
             .Select(i => new Rgba((byte)(i * 16), (byte)(255 - i * 16), (byte)(i * 8 + 4), 255))

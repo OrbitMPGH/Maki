@@ -436,11 +436,18 @@ public sealed class SourceComparePreviewService(
                 try
                 {
                     ct.ThrowIfCancellationRequested();
-                    var info = ImageCodec.IdentifyFile(files[i]);
+                    var file = files[i];
+                    var info = ImageCodec.IdentifyFile(file);
                     width = info.Width;
                     height = info.Height;
                     format = ChapterFileMeasurer.FormatName(info.Format);
-                    hash = PerceptualHash.OfFile(files[i]);
+                    var weight = info.Format is ImageFormat.Jxl or ImageFormat.Avif
+                        ? ImageWorkGate.Weigh(info.Width, info.Height)
+                        : 1;
+                    using (await ImageWorkGate.HoldAsync(weight, ct))
+                    {
+                        hash = PerceptualHash.OfFile(file);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -531,45 +538,56 @@ public sealed class SourceComparePreviewService(
                     ChapterFileMeasurer.Median([.. x.Rows.Select(i => x.p.Pages[i]!.Width).OfType<int>()])))];
         }
 
-        foreach (var (panel, rows) in work)
+        if (work.Count == 0)
         {
-            foreach (var row in ChapterFileMeasurer.UpscaleSample(rows.Count).Select(i => rows[i]))
+            return;
+        }
+
+        try
+        {
+            foreach (var (panel, rows) in work)
             {
-                ct.ThrowIfCancellationRequested();
-                ComparePage? page;
-                lock (job.Sync) page = row < panel.Pages.Count ? panel.Pages[row] : null;
-                if (page?.File is not { } file)
+                foreach (var row in ChapterFileMeasurer.UpscaleSample(rows.Count).Select(i => rows[i]))
                 {
-                    continue;
-                }
-
-                double? falloff = null;
-                try
-                {
-                    var info = new FileInfo(file);
-                    if (info.Exists && info.Length <= UpscaleDetector.MaxPageBytes)
+                    ct.ThrowIfCancellationRequested();
+                    ComparePage? page;
+                    lock (job.Sync) page = row < panel.Pages.Count ? panel.Pages[row] : null;
+                    if (page?.File is not { } file)
                     {
-                        falloff = await UpscaleDetector.AnalyseAsync(await File.ReadAllBytesAsync(file, ct), ct);
+                        continue;
                     }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    logger.LogDebug(ex, "Could not check {File} for upscaling", file);
-                }
 
-                if (falloff is null)
-                {
-                    continue;
-                }
-
-                lock (job.Sync)
-                {
-                    if (row < panel.Pages.Count && ReferenceEquals(panel.Pages[row], page))
+                    double? falloff = null;
+                    try
                     {
-                        panel.Pages[row] = page with { Falloff = falloff };
+                        if (File.Exists(file))
+                        {
+                            falloff = await UpscaleDetector.AnalyseFileAsync(file, ct);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogDebug(ex, "Could not check {File} for upscaling", file);
+                    }
+
+                    if (falloff is null)
+                    {
+                        continue;
+                    }
+
+                    lock (job.Sync)
+                    {
+                        if (row < panel.Pages.Count && ReferenceEquals(panel.Pages[row], page))
+                        {
+                            panel.Pages[row] = page with { Falloff = falloff };
+                        }
                     }
                 }
             }
+        }
+        finally
+        {
+            UpscaleDetector.ResetPools();
         }
     }
 

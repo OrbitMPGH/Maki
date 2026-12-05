@@ -75,6 +75,12 @@ public class UpscaleDetectorParityTests
                 }
             case "small":
                 using (var image = Colour(700, 300, 7, upscaled)) return image.JpegsaveBuffer(q: 90);
+            case "tall-jpeg":
+                using (var image = Colour(1400, 4800, 12, upscaled)) return image.JpegsaveBuffer(q: 92);
+            case "tall-png":
+                using (var image = Colour(1200, 4800, 13, upscaled)) return image.PngsaveBuffer(compression: 3);
+            case "tall-webp":
+                using (var image = Colour(1200, 4800, 14, upscaled)) return image.WebpsaveBuffer(q: 90);
             case "jxl":
                 using (var image = Colour(1600, 2000, 8, upscaled)) return ImageCodec.EncodeJpegXl(image, 1.0f);
             case "jxlgrey":
@@ -149,7 +155,36 @@ public class UpscaleDetectorParityTests
     [InlineData("cmyk-up")]
     [InlineData("icc")]
     [InlineData("icc-up")]
+    [InlineData("tall-jpeg")]
+    [InlineData("tall-png")]
+    [InlineData("tall-webp")]
     public Task The_falloff_is_bit_identical_to_the_whole_plane_copy(string fixture) => AssertParity(fixture);
+
+    [Theory]
+    [InlineData("jpeg")]
+    [InlineData("png")]
+    [InlineData("webp")]
+    [InlineData("tall-png")]
+    public async Task AnalyseFileAsync_is_bit_identical_and_releases_file_handle(string fixture)
+    {
+        var page = Fixture(fixture);
+        var expected = Reference(page);
+        var path = Path.Combine(Path.GetTempPath(), $"maki-upscale-file-{Guid.NewGuid():N}.bin");
+        await File.WriteAllBytesAsync(path, page);
+        try
+        {
+            var actual = await UpscaleDetector.AnalyseFileAsync(path);
+            Assert.NotNull(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(BitConverter.DoubleToInt64Bits(expected.Value), BitConverter.DoubleToInt64Bits(actual.Value));
+            File.Delete(path);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
 
     [Fact]
     public void The_cmyk_and_icc_fixtures_carry_what_they_are_named_for()
@@ -200,5 +235,42 @@ public class UpscaleDetectorParityTests
         Assert.NotNull(before);
         Assert.Equal(before, during);
         Assert.Equal(before, await UpscaleDetector.AnalyseAsync(page));
+    }
+
+    [Fact]
+    public async Task Sample_deviation_divisor_matches_libvips_at_threshold_boundary()
+    {
+        // Balanced 116 / 140 luma has population std dev = 12.0 (excluded by > 12),
+        // while libvips sample std dev (N - 1) is slightly above 12.0 (included).
+        var w = 1280;
+        var h = 1536;
+        var rgb = new byte[w * h * 3];
+        for (var i = 0; i < w * h; i++)
+        {
+            var v = (byte)((i & 1) == 0 ? 116 : 140);
+            rgb[i * 3] = v;
+            rgb[i * 3 + 1] = v;
+            rgb[i * 3 + 2] = v;
+        }
+
+        using var raw = VipsImage.NewFromMemoryCopy(rgb, w, h, 3, Enums.BandFormat.Uchar);
+        using var srgb = raw.Copy(interpretation: Enums.Interpretation.Srgb);
+        var png = srgb.PngsaveBuffer();
+
+        var expected = Reference(png);
+        var actual = await UpscaleDetector.AnalyseAsync(png);
+        Assert.NotNull(expected);
+        Assert.NotNull(actual);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected.Value), BitConverter.DoubleToInt64Bits(actual.Value));
+    }
+
+    [Fact]
+    public void NativeRaster_rejects_overflowing_copy_coordinates_and_stride()
+    {
+        using var src = NativeRaster.Allocate(16, 16, 3, zeroInitialize: true);
+        using var dst = NativeRaster.Allocate(16, 16, 3, zeroInitialize: true);
+        Assert.Throws<ArgumentOutOfRangeException>(() => dst.CopyFrom(src, int.MaxValue, 0, 10, 1, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dst.CopyFrom(src, 0, 0, 10, 1, int.MaxValue, 0));
+        Assert.Throws<OverflowException>(() => NativeRaster.Allocate((int.MaxValue / 3) + 1, 1, 3));
     }
 }
