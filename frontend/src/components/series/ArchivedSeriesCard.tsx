@@ -197,7 +197,7 @@ export const ArchivedSeriesCard = memo(function ArchivedSeriesCard({
   }
 
   return (
-    <div>
+    <div className="archived-card">
       <CoverCard
         series={series}
         selectMode={selectMode}

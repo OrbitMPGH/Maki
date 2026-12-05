@@ -68,6 +68,7 @@ export const SeriesRow = memo(function SeriesRow({
     <Link
       to={`/series/${series.id}`}
       className={`series-row ${density}`}
+      data-series-id={series.id}
       data-selected={selected || undefined}
       data-offline={offline}
       onClick={(e) => {
@@ -77,7 +78,7 @@ export const SeriesRow = memo(function SeriesRow({
         }
       }}
     >
-      {selectMode && <span className="row-check" data-checked={selected || undefined} />}
+      <span className="row-check" data-visible={selectMode || undefined} data-checked={selected || undefined} aria-hidden />
 
       <Thumb className="row-cover" src={series.coverUrl} size="lg" width={thumbSize} />
 

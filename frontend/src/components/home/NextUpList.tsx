@@ -1,6 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { VisuallyHidden } from '@mantine/core'
+import { Skeleton, VisuallyHidden } from '@mantine/core'
 import { IconBookFilled } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -8,6 +8,7 @@ import type { HomeReadingItem } from '../../api/hooks'
 import { warmReaderCredits } from '../../api/reader'
 import { relativeTime } from '../ui/time'
 import { Thumb } from '../ui/Thumb'
+import { ReadingCardMenu } from './ReadingCardMenu'
 import { serverChapterLabel } from '../../format'
 
 /**
@@ -81,36 +82,64 @@ const NextUpRow = memo(function NextUpRow({ item }: { item: HomeReadingItem }) {
   const style = item.coverAccent ? ({ '--series-accent': item.coverAccent } as CSSProperties) : undefined
 
   return (
-    <Link
-      to={`/read/${item.chapterId}`}
-      className={item.coverAccent ? 'next-up-row has-accent' : 'next-up-row'}
-      style={style}
-      onPointerEnter={() => warmReaderCredits(item.chapterId)}
-      onFocus={() => warmReaderCredits(item.chapterId)}
-    >
-      {/* The verb first, hidden: the row's text names the link, so a reader hears "Resume <title>, <chapter>". */}
-      <VisuallyHidden>{started ? <Trans>Resume</Trans> : <Trans>Start</Trans>} </VisuallyHidden>
-      <Thumb src={item.coverUrl} size="sm" data-series-cover={item.seriesId} />
-      <span className="next-up-copy">
-        <span className="next-up-name series-title" data-lines="1">{seriesTitle}</span>
-        <span className="next-up-meta">
-          <span>{chapterLabel}</span>
-          {lastRead && <span>{lastRead}</span>}
+    <div className={item.coverAccent ? 'next-up-item has-accent' : 'next-up-item'} style={style}>
+      <Link
+        to={`/read/${item.chapterId}`}
+        className="next-up-row"
+        onPointerEnter={() => warmReaderCredits(item.chapterId)}
+        onFocus={() => warmReaderCredits(item.chapterId)}
+      >
+        {/* The verb first, hidden: the row's text names the link, so a reader hears "Resume <title>, <chapter>". */}
+        <VisuallyHidden>{started ? <Trans>Resume</Trans> : <Trans>Start</Trans>} </VisuallyHidden>
+        <Thumb src={item.coverUrl} size="sm" data-series-cover={item.seriesId} />
+        <span className="next-up-copy">
+          <span className="next-up-name series-title" data-lines="1">{seriesTitle}</span>
+          <span className="next-up-meta">
+            <span>{chapterLabel}</span>
+            {lastRead && <span>{lastRead}</span>}
+          </span>
+          <span className="next-up-progress">
+            {hasProgress && (
+              <span className="next-up-bar" aria-hidden>
+                <span style={{ width: `${resumePct}%` }} />
+              </span>
+            )}
+            {unreadChapters > 0 && (
+              <span className="next-up-unread">{plural(unreadChapters, { one: '# unread', other: '# unread' })}</span>
+            )}
+          </span>
         </span>
-        <span className="next-up-progress">
-          {hasProgress && (
-            <span className="next-up-bar" aria-hidden>
-              <span style={{ width: `${resumePct}%` }} />
-            </span>
-          )}
-          {unreadChapters > 0 && (
-            <span className="next-up-unread">{plural(unreadChapters, { one: '# unread', other: '# unread' })}</span>
-          )}
+        <span className="next-up-play" aria-hidden>
+          <IconBookFilled size={12} />
         </span>
-      </span>
-      <span className="next-up-play" aria-hidden>
-        <IconBookFilled size={12} />
-      </span>
-    </Link>
+      </Link>
+      <ReadingCardMenu item={item} className="next-up-menu" variant="default" size={26} />
+    </div>
   )
 })
+
+/** Loading stand-in matching `NextUpList` geometry when Next up sits beside the Continue hero. */
+export function NextUpListSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="next-up" aria-hidden>
+      <div className="next-up-head">
+        <Skeleton h={14} w={68} />
+        <Skeleton h={12} w={20} />
+      </div>
+      <div className="next-up-list">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="next-up-item">
+            <div className="next-up-row">
+              <Skeleton w={30} h={45} radius="var(--radius-thumb)" />
+              <span className="next-up-copy">
+                <Skeleton h={12} w={i % 2 === 0 ? '78%' : '62%'} />
+                <Skeleton h={10} w="46%" mt={2} />
+                <Skeleton h={3} w="100%" mt={4} radius="xl" />
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

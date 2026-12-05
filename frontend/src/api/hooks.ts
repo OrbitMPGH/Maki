@@ -3367,6 +3367,13 @@ export interface SetReadingStatusResult {
  * flag. On hold and Dropped also leave Home's continue-reading rail, which is dropped from the cache
  * here so the card goes at once.
  */
+const readingStatusVersions = new Map<number, number>()
+
+/** Monotonic counter per series incremented whenever a reading-status change starts. */
+export function readingStatusVersion(seriesId: number): number {
+  return readingStatusVersions.get(seriesId) ?? 0
+}
+
 export function useSetReadingStatus() {
   const queryClient = useQueryClient()
   const series = optimisticSeries<{ seriesId: number; status: ReadingStatus }, SeriesDto>(queryClient, ({ status }) => ({
@@ -3379,16 +3386,39 @@ export function useSetReadingStatus() {
         method: 'PUT',
         body: JSON.stringify({ status }),
       }),
+    meta: { silent: true },
     onMutate: async (vars) => {
+      readingStatusVersions.set(vars.seriesId, (readingStatusVersions.get(vars.seriesId) ?? 0) + 1)
+      let removedHomeReading: { key: readonly unknown[]; item: HomeReadingItem; index: number }[] | null = null
       if (vars.status === 'OnHold' || vars.status === 'Dropped') {
         await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
-        queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
-          data && { continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId) },
-        )
+        removedHomeReading = []
+        for (const [key, data] of queryClient.getQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] })) {
+          if (!data) continue
+          const index = data.continueReading.findIndex((i) => i.seriesId === vars.seriesId)
+          if (index < 0) continue
+          removedHomeReading.push({ key, item: data.continueReading[index], index })
+          queryClient.setQueryData<HomeReadingResponse>(key, {
+            continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId),
+          })
+        }
       }
-      return series.onMutate(vars)
+      const seriesCtx = await series.onMutate(vars)
+      return { seriesCtx, removedHomeReading }
     },
-    onError: series.onError,
+    onError: (err, vars, ctx) => {
+      if (ctx?.removedHomeReading) {
+        for (const { key, item, index } of ctx.removedHomeReading) {
+          queryClient.setQueryData<HomeReadingResponse>(key, (cur) => {
+            if (!cur || cur.continueReading.some((i) => i.seriesId === item.seriesId)) return cur
+            const next = [...cur.continueReading]
+            next.splice(Math.min(index, next.length), 0, item)
+            return { continueReading: next }
+          })
+        }
+      }
+      series.onError(err, vars, ctx?.seriesCtx)
+    },
     onSettled: (data, err, vars) => {
       series.onSettled(data, err, vars)
       void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
@@ -3410,7 +3440,10 @@ export function useBulkSetReadingStatus() {
         method: 'POST',
         body: JSON.stringify({ seriesIds, status }),
       }),
-    onSuccess: () => {
+    onSuccess: (_data, { seriesIds }) => {
+      for (const id of seriesIds) {
+        readingStatusVersions.set(id, (readingStatusVersions.get(id) ?? 0) + 1)
+      }
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
     },

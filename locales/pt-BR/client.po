@@ -10151,6 +10151,10 @@ msgstr "Não foi possível reverter este upgrade"
 msgid "Could not undo: {reason}"
 msgstr "Não foi possível desfazer: {reason}"
 
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr ""
+
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -11842,6 +11846,10 @@ msgstr "pasta de entrada, pasta observada, importação automática, entrada, bl
 #, fuzzy
 msgid "Dropped"
 msgstr "Abandonado"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Dropped {seriesTitle}."
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -22881,6 +22889,10 @@ msgstr "rebaixa títulos próximos a ele"
 #, fuzzy
 msgid "Pushes down titles close to this one"
 msgstr "Rebaixa títulos próximos a este"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Put {seriesTitle} on hold."
+msgstr ""
 
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy

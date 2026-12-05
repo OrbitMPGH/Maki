@@ -10018,6 +10018,10 @@ msgstr "このアップグレードを元に戻せませんでした"
 msgid "Could not undo: {reason}"
 msgstr "取り消せませんでした：{reason}"
 
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr ""
+
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -11709,6 +11713,10 @@ msgstr "ドロップフォルダー, 監視フォルダー, 自動インポー�
 #, fuzzy
 msgid "Dropped"
 msgstr "視聴中止"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Dropped {seriesTitle}."
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -22724,6 +22732,10 @@ msgstr "近いタイトルの順位を下げる"
 #, fuzzy
 msgid "Pushes down titles close to this one"
 msgstr "このタイトルに近い作品の順位を下げます"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Put {seriesTitle} on hold."
+msgstr ""
 
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy

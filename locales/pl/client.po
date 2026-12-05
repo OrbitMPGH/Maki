@@ -10151,6 +10151,10 @@ msgstr "Nie udało się cofnąć tego ulepszenia"
 msgid "Could not undo: {reason}"
 msgstr "Nie udało się cofnąć: {reason}"
 
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr ""
+
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -11842,6 +11846,10 @@ msgstr "folder importu, folder obserwowany, automatyczny import, przychodzące, 
 #, fuzzy
 msgid "Dropped"
 msgstr "Porzucone"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Dropped {seriesTitle}."
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -22881,6 +22889,10 @@ msgstr "obniża pozycję podobnych tytułów"
 #, fuzzy
 msgid "Pushes down titles close to this one"
 msgstr "Obniża pozycję tytułów podobnych do tego"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Put {seriesTitle} on hold."
+msgstr ""
 
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy
