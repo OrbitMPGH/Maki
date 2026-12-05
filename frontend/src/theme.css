@@ -2200,12 +2200,12 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   margin-left: auto;
 }
 .cover-corner-left {
-  transition: margin-left var(--dur-fast) var(--ease);
+  transition: transform var(--dur-fast) var(--ease);
 }
 /* Select mode puts its checkbox in the top-left corner; the ring and download state move over
    beside it rather than sit underneath. */
 .cover-check[data-visible] ~ .cover-corners .cover-corner-left {
-  margin-left: 26px;
+  transform: translateX(26px);
 }
 .cover-badge {
   display: inline-flex;
@@ -10583,7 +10583,7 @@ button.upscale-device:focus-visible {
   opacity: 1;
   transform: scale(1);
 }
-@keyframes check-enter {
+@keyframes table-check-enter {
   from {
     opacity: 0;
     transform: scale(0.75);
@@ -10738,7 +10738,7 @@ button.upscale-device:focus-visible {
   top: auto;
   left: auto;
   display: block;
-  animation: check-enter var(--dur-fast) var(--ease) both;
+  animation: table-check-enter var(--dur-fast) var(--ease) both;
 }
 .library-table-title {
   display: flex;
@@ -13225,6 +13225,10 @@ button.import-plan-folder-head:hover {
   background: color-mix(in srgb, var(--tile-accent) 15%, transparent);
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
+}
+.continue-hero-skeleton-slot {
+  padding: 0;
+  background: transparent;
 }
 .continue-hero-actions {
   display: flex;

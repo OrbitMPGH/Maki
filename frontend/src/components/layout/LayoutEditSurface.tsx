@@ -40,6 +40,7 @@ import {
   type CustomRailPlacement,
 } from '../../api/customRails'
 import { useLabel } from '../../i18n-context'
+import { pendingScrollRestore } from '../../lib/navHistory'
 import { onPageScroll, pageScrollTop, pageScroller, pageViewportHeight, scrollPageTo } from '../../lib/pageScroll'
 import { SectionErrorBoundary } from '../SectionErrorBoundary'
 import { CustomRailEditor, type CustomRailDraft } from '../rails/CustomRailEditor'
@@ -277,8 +278,9 @@ export function LayoutEditSurface({
   }, [dirty])
 
   // Render the first two visible sections on the initial paint and stream below-the-fold sections
-  // in on the following frame so Home and Discover paint with a minimal initial DOM tree.
-  const [mountAll, setMountAll] = useState(editActive)
+  // in on the following frame so Home and Discover paint with a minimal initial DOM tree. Mount all
+  // immediately when restoring scroll on back navigation so restored offsets do not clamp short.
+  const [mountAll, setMountAll] = useState(() => editActive || pendingScrollRestore() != null)
   useEffect(() => {
     if (mountAll) return
     const id = requestAnimationFrame(() => {

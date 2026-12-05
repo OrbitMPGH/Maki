@@ -6,7 +6,7 @@ import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconBan, IconDots, IconEyeOff, IconPlayerPause } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '../../api/hooks'
+import { readingStatusVersion, useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '../../api/hooks'
 import type { SeriesDto } from '../../api/types'
 import type { ReadingStatus } from '../ui/status'
 import { rememberCoverNear } from '../../lib/pageTransition'
@@ -118,6 +118,7 @@ function ReadingCardMenuDropdown({
       notifications.show({ color: 'var(--danger)', message: t`Could not update ${seriesTitle}: ${reason}` })
       return
     }
+    const appliedVersion = readingStatusVersion(seriesId)
     let undone = false
     const id = notifications.show({
       id: `reading-status-${seriesId}`,
@@ -140,6 +141,12 @@ function ReadingCardMenuDropdown({
               if (undone) return
               undone = true
               notifications.hide(id)
+              // Skip if another status change ran for this series since this toast appeared.
+              if (readingStatusVersion(seriesId) !== appliedVersion) return
+              const currentStatus =
+                queryClient.getQueryData<SeriesDto>(['series', seriesId])?.readingStatus ??
+                queryClient.getQueryData<SeriesDto[]>(['series'])?.find((s) => s.id === seriesId)?.readingStatus
+              if (currentStatus != null && currentStatus !== status) return
               setReadingStatus.mutateAsync({ seriesId, status: previousStatus }).catch((error: unknown) => {
                 const reason = errorText(error)
                 notifications.show({ color: 'var(--danger)', message: t`Could not restore ${seriesTitle}: ${reason}` })

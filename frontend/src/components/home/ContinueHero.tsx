@@ -96,13 +96,17 @@ export function ContinueHeroSkeleton({ queue = 'tray' }: { queue?: HeroQueue }) 
             <div className="continue-hero-copy">
               <Skeleton h={14} w={118} mb={8} />
               <Skeleton h={44} w="64%" radius="sm" />
-              <Skeleton h={14} w={132} mt={10} mb={2} />
+              <div className="continue-hero-when">
+                <Skeleton h={14} w={132} />
+              </div>
               <Group gap="xs" mt={14}>
                 <Skeleton h={18} w={96} />
                 <Skeleton h={14} w={76} />
               </Group>
               <Skeleton h={4} w="min(440px, 100%)" mt={10} radius="xl" />
-              <Skeleton h={26} w={84} mt={14} radius="md" />
+              <div className="continue-hero-unread continue-hero-skeleton-slot">
+                <Skeleton h={26} w={84} radius="md" />
+              </div>
               <div className="continue-hero-actions">
                 <Skeleton h={36} w={116} radius="md" />
                 <Skeleton h={36} w={116} radius="md" />
@@ -317,7 +321,7 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
             <Button component={Link} to={`/series/${item.seriesId}`} variant="default">
               <Trans>Open series</Trans>
             </Button>
-            <ReadingCardMenu item={item} className="continue-hero-menu" variant="default" size={36} />
+            <ReadingCardMenu key={item.seriesId} item={item} className="continue-hero-menu" variant="default" size={36} />
           </div>
         </div>
         {/* Last in the DOM so Resume stays the first tab stop; the grid places it. */}

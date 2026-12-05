@@ -1440,11 +1440,23 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     })
   }, [])
 
-  const exitSelectMode = useCallback(() => {
+  const selectBtnRef = useRef<HTMLButtonElement>(null)
+  const restoreSelectFocusRef = useRef(false)
+  const exitSelectMode = useCallback((restoreFocus = false) => {
     selectAnchor.current = null
+    if (restoreFocus) restoreSelectFocusRef.current = true
     setSelectMode(false)
     setSelected(new Set())
   }, [])
+
+  useEffect(() => {
+    if (selectMode || !restoreSelectFocusRef.current) return
+    restoreSelectFocusRef.current = false
+    const active = document.activeElement
+    if (!active || active === document.body) {
+      selectBtnRef.current?.focus({ preventScroll: true })
+    }
+  }, [selectMode])
 
   const anyOverlayOpen =
     filtersOpen ||
@@ -1484,7 +1496,8 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown')) {
         return
       }
-      exitSelectMode()
+      const inSelectionBar = Boolean(target?.closest('.library-selection-bar'))
+      exitSelectMode(inSelectionBar)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -2112,7 +2125,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   }, [showChrome])
 
   // Restore scroll to the series that was at the top of the viewport before a Grid / List / Table switch.
-  // Retries briefly if the target is behind a lazy Table chunk, progressive expansion, or a windowed slice.
+  // Retries while a lazy Table chunk, progressive expansion, or a windowed slice mounts the target.
   useLayoutEffect(() => {
     const anchor = viewAnchorRef.current
     if (!anchor) return
@@ -2123,10 +2136,12 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     }
 
     let cancelled = false
-    let estimated = false
+    let estimates = 0
     let raf = 0
-    let attempts = 0
-    const MAX_ATTEMPTS = 90
+    let renderedAttempts = 0
+    const MAX_RENDERED_ATTEMPTS = 45
+    const startedAt = performance.now()
+    const MAX_WAIT_MS = 5000
 
     const stop = () => {
       cancelled = true
@@ -2134,10 +2149,25 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       window.removeEventListener('wheel', stop)
       window.removeEventListener('touchstart', stop)
       window.removeEventListener('pointerdown', stop)
+      window.removeEventListener('keydown', onScrollKey)
+    }
+    const onScrollKey = (e: KeyboardEvent) => {
+      if (
+        e.key === 'PageDown' ||
+        e.key === 'PageUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'Home' ||
+        e.key === 'End' ||
+        e.key === ' '
+      ) {
+        stop()
+      }
     }
     window.addEventListener('wheel', stop, { passive: true })
     window.addEventListener('touchstart', stop, { passive: true })
     window.addEventListener('pointerdown', stop, { passive: true })
+    window.addEventListener('keydown', onScrollKey)
 
     const tryRestore = () => {
       if (cancelled || viewAnchorRef.current !== anchor) return
@@ -2151,32 +2181,54 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         return
       }
 
+      const firstEl = container.querySelector<HTMLElement>('[data-series-id]')
       // In windowed mode (>= 600 items), jump near the series's estimated row so the window mounts it.
-      if (windowOn && !estimated && groups == null) {
-        const idx = visibleRef.current.findIndex((s) => s.id === anchor.seriesId)
-        const firstEl = container.querySelector<HTMLElement>('[data-series-id]')
-        if (idx >= 0 && firstEl) {
-          const itemBox = firstEl.closest<HTMLElement>('.library-card') ?? firstEl
-          const parent = itemBox.parentElement
-          if (parent) {
-            const style = getComputedStyle(parent)
-            const perRow =
-              style.display === 'grid'
-                ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
-                : 1
-            const gap = parseFloat(style.rowGap) || 0
-            const stride = itemBox.offsetHeight + gap
-            if (stride > 0) {
-              const containerTop = container.getBoundingClientRect().top + pageScrollTop()
-              const estimatedTop = containerTop + Math.floor(idx / perRow) * stride - (anchorLine + anchor.offset)
-              estimated = true
+      if (windowOn && estimates < 2 && firstEl) {
+        const itemBox = firstEl.closest<HTMLElement>('.library-card, .archived-card') ?? firstEl
+        const parent = itemBox.parentElement
+        if (parent) {
+          const style = getComputedStyle(parent)
+          const perRow =
+            style.display === 'grid'
+              ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
+              : 1
+          const gap = parseFloat(style.rowGap) || 0
+          const stride = itemBox.offsetHeight + gap
+          if (stride > 0) {
+            let estimatedTop: number | null = null
+            if (groups == null) {
+              const idx = visibleRef.current.findIndex((s) => s.id === anchor.seriesId)
+              if (idx >= 0) {
+                const containerTop = container.getBoundingClientRect().top + pageScrollTop()
+                estimatedTop = containerTop + Math.floor(idx / perRow) * stride - (anchorLine + anchor.offset)
+              }
+            } else {
+              const groupEls = container.querySelectorAll<HTMLElement>('.library-group')
+              let groupIndex = 0
+              for (const g of groups) {
+                const idx = g.items.findIndex((s) => s.id === anchor.seriesId)
+                if (idx >= 0) {
+                  const headerEl = groupEls[groupIndex]
+                  if (headerEl) {
+                    const headerBottom = headerEl.getBoundingClientRect().bottom + pageScrollTop()
+                    estimatedTop = headerBottom + Math.floor(idx / perRow) * stride - (anchorLine + anchor.offset)
+                  }
+                  break
+                }
+                groupIndex++
+              }
+            }
+            if (estimatedTop != null) {
+              estimates++
               scrollPageTo(Math.max(0, estimatedTop))
             }
           }
         }
       }
 
-      if (++attempts < MAX_ATTEMPTS) {
+      // Only count down retries after at least one real item has rendered (not while TableSkeleton is up).
+      if (firstEl) renderedAttempts++
+      if (renderedAttempts < MAX_RENDERED_ATTEMPTS && performance.now() - startedAt < MAX_WAIT_MS) {
         raf = requestAnimationFrame(tryRestore)
       } else {
         viewAnchorRef.current = null
@@ -2391,6 +2443,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             <>
               {showScopeSwitch && scopeSwitch(false)}
               <Button
+                ref={selectBtnRef}
                 variant="default"
                 className="library-select-button"
                 aria-label={t`Select`}
@@ -2441,7 +2494,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   hiddenFrom="sm"
                   variant="default"
                   disabled={busy !== null}
-                  onClick={exitSelectMode}
+                  onClick={() => exitSelectMode(true)}
                   aria-label={t`Done`}
                 >
                   <IconX size={16} />
@@ -2465,7 +2518,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     <Trans>Select all</Trans>
                   )}
                 </Button>
-                <Text size="xs" c="var(--ink-3)" className="tnum" visibleFrom="lg" style={{ whiteSpace: 'nowrap' }}>
+                <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
                   {filtersActive ? (
                     plural(totalCount, {
                       one: `${visibleCount} of # series match`,
@@ -2571,7 +2624,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   variant="default"
                   leftSection={<IconX size={16} />}
                   disabled={busy !== null}
-                  onClick={exitSelectMode}
+                  onClick={() => exitSelectMode(true)}
                 >
                   <Trans>Done</Trans>
                 </Button>
@@ -3223,7 +3276,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               setDeleteModalOpen(false)
               void runBulk(removeKey, (id) =>
                 api(`/series/${id}?deleteFiles=${deleteFiles}`, { method: 'DELETE' }),
-              ).then(exitSelectMode)
+              ).then(() => exitSelectMode())
             }}
           >
             <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
