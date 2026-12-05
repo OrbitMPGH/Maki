@@ -720,12 +720,12 @@ public sealed class PageTextReaderTests : IDisposable
         Assert.True(_reader.HasRetainedArena);
 
         // Shrink does not block or run while another read holds the reader gate.
+        // Calling ReadAsync directly acquires _gate synchronously before awaiting ImageWorkGate.
         var gateHeld = await ImageWorkGate.HoldAsync(ImageWorkGate.BudgetMegapixels);
         Task<string?> inFlight;
         try
         {
-            inFlight = Task.Run(() => _reader.ReadAsync(standardBytes, 1, default));
-            await Task.Delay(50);
+            inFlight = _reader.ReadAsync(standardBytes, 1, default);
             Assert.False(_reader.ShrinkArenaIfIdle());
         }
         finally

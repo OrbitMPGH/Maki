@@ -248,7 +248,10 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 }
 
                 var streamTiles = false;
-                if (header is { } hdr && hdr.Format != ImageFormat.Jxl)
+                // Only JPEG and PNG decode scanline-by-scanline in libvips; whole-frame loaders
+                // (WebP, AVIF, GIF, JXL) retain their full decoder frame while open, so they stay
+                // on the full-image path that disposes the decoder before ORT inference runs.
+                if (header is { } hdr && hdr.Format is ImageFormat.Jpeg or ImageFormat.Png)
                 {
                     var (_, regionHeight) = ComputeRegion(hdr.Height, share, bottom);
                     streamTiles = regionHeight > TileAbove * hdr.Width;
@@ -1041,7 +1044,6 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     /// <summary>Oriented text boxes in the tile's own pixels, top to bottom, written into <see cref="Scratch.Boxes"/>.</summary>
     private static void Boxes(Models models, Scratch scratch, ReadOnlySpan<byte> tile, int w, int h, int dw, int dh)
     {
-        // The detection input buffer is freed before thresholding and recognition; the output map stays live until boxes are extracted.
         using var results = RunDetection(models, scratch, tile, w, h, dw, dh);
         var output = results[0];
         var dims = output.GetTensorTypeAndShape().Shape;
@@ -1950,26 +1952,33 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         public TileBandStream(VipsImage rgb, double share, bool bottom, List<(int Top, int Bottom)> tiles)
         {
             _rgb = rgb;
-            Width = rgb.Width;
-            _sourceHeight = rgb.Height;
-            (_regionTop, RegionHeight) = ComputeRegion(_sourceHeight, share, bottom);
-            _stride = checked((long)Width * 3);
-            ComputeTiles(Width, RegionHeight, tiles);
-
-            var maxTileHeight = 0;
-            for (var i = 0; i < tiles.Count; i++)
+            try
             {
-                var h = tiles[i].Bottom - tiles[i].Top;
-                if (h > maxTileHeight) maxTileHeight = h;
-            }
+                Width = rgb.Width;
+                _sourceHeight = rgb.Height;
+                (_regionTop, RegionHeight) = ComputeRegion(_sourceHeight, share, bottom);
+                _stride = checked((long)Width * 3);
+                ComputeTiles(Width, RegionHeight, tiles);
 
-            _tileBufBytes = checked(_stride * maxTileHeight);
-            _tailBufBytes = checked(_stride * StripAlign);
-            if (tiles.Count > 1 && _tileBufBytes > int.MaxValue)
+                var maxTileHeight = 0;
+                for (var i = 0; i < tiles.Count; i++)
+                {
+                    var h = tiles[i].Bottom - tiles[i].Top;
+                    if (h > maxTileHeight) maxTileHeight = h;
+                }
+
+                _tileBufBytes = checked(_stride * maxTileHeight);
+                _tailBufBytes = checked(_stride * StripAlign);
+                if (tiles.Count > 1 && _tileBufBytes > int.MaxValue)
+                {
+                    throw new InvalidOperationException("Tile buffer exceeds span limit.");
+                }
+            }
+            catch
             {
                 _rgb.Dispose();
                 _rgb = null;
-                throw new InvalidOperationException("Tile buffer exceeds span limit.");
+                throw;
             }
         }
 
@@ -2271,7 +2280,6 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         private int _capacity;
 
         public IntPtr Pointer => Volatile.Read(ref _ptr);
-        public int Capacity => _capacity;
 
         public Span<T> Rent(int required)
         {

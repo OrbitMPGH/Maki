@@ -667,7 +667,11 @@ public sealed class CreditScanWorker(
                BrowserBlocking || conversion.Working is not null ||
                upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true })
         {
-            ShrinkOcrArenaIfIdle();
+            if (archives.SinceLastServed >= ReadingQuiet)
+            {
+                ShrinkOcrArenaIfIdle();
+            }
+
             if (buildGate is { IsIdle: false })
             {
                 await buildGate.WaitUntilIdleAsync(ct);
@@ -686,13 +690,15 @@ public sealed class CreditScanWorker(
             return false;
         }
 
-        if (!ocr.ShrinkArenaIfIdle())
+        try
         {
+            return ocr.ShrinkArenaIfIdle();
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Could not shrink OCR arena");
             return false;
         }
-
-        NativeHeap.Trim();
-        return true;
     }
 
     internal bool ReleaseOcrIfIdle()
