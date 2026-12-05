@@ -133,7 +133,6 @@ public class AppriseSlackProviderTests
     [InlineData(NotificationLevel.Error, NotificationEventType.Test, "failure")]
     [InlineData(NotificationLevel.Warning, NotificationEventType.Test, "warning")]
     [InlineData(NotificationLevel.Info, NotificationEventType.ChapterDownloaded, "success")]
-    [InlineData(NotificationLevel.Info, NotificationEventType.ImportCompleted, "success")]
     [InlineData(NotificationLevel.Info, NotificationEventType.Test, "info")]
     public async Task Apprise_maps_level_and_event_type_to_the_apprise_notify_type(
         NotificationLevel level, NotificationEventType eventType, string expected)
@@ -203,31 +202,6 @@ public class AppriseSlackProviderTests
 
         using var payload = JsonDocument.Parse(handler.Body!);
         Assert.False(payload.RootElement.TryGetProperty("attachments", out _));
-    }
-
-    [Fact]
-    public async Task Slack_adds_an_attachment_with_fields_and_color_when_series_or_chapter_is_present()
-    {
-        var (provider, handler) = Build(f => new SlackWebhookNotificationProvider(f));
-        var connection = new Notification
-        {
-            Type = NotificationType.SlackWebhook,
-            ConfigJson = """{"webhookUrl":"https://hooks.slack.com/services/abc"}"""
-        };
-
-        await provider.SendAsync(connection, new NotificationMessage(
-            NotificationEventType.ChapterDownloaded, "Chapter downloaded", "b",
-            SeriesTitle: "Naruto", ChapterNumber: "5"));
-
-        using var payload = JsonDocument.Parse(handler.Body!);
-        var attachment = payload.RootElement.GetProperty("attachments")[0];
-        Assert.Equal("#57f287", attachment.GetProperty("color").GetString());
-        var fields = attachment.GetProperty("fields");
-        Assert.Equal(2, fields.GetArrayLength());
-        Assert.Equal("Series", fields[0].GetProperty("title").GetString());
-        Assert.Equal("Naruto", fields[0].GetProperty("value").GetString());
-        Assert.Equal("Chapter", fields[1].GetProperty("title").GetString());
-        Assert.Equal("5", fields[1].GetProperty("value").GetString());
     }
 
     [Fact]

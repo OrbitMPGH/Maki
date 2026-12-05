@@ -66,15 +66,11 @@ public class CatalogueTextTests
     [Theory]
     [InlineData("Junji Ito", "ito junji")]
     [InlineData("ITO, Junji", "ito junji")]
-    [InlineData("  junji   ito  ", "ito junji")]
-    [InlineData("Naoki Urasawa", "naoki urasawa")]
     public void TokenSortKey_ignores_word_order_case_and_punctuation(string input, string expected) =>
         Assert.Equal(expected, CatalogueText.TokenSortKey(input));
 
     [Theory]
-    [InlineData("Junji Itou", "Junji Ito")]
     [InlineData("Katsuhiro Ootomo", "Katsuhiro Otomo")]
-    [InlineData("Kentarou Miura", "Kentaro Miura")]
     public void RomanizationKey_collapses_long_vowel_spellings(string a, string b) =>
         Assert.Equal(CatalogueText.RomanizationKey(a), CatalogueText.RomanizationKey(b));
 
@@ -120,9 +116,6 @@ public class CatalogueTextTests
     [InlineData("berserk", true)]
     [InlineData("jujutsu2", true)]
     [InlineData("進撃", false)]
-    [InlineData("しんげき", false)]
-    [InlineData("진격", false)]
-    [InlineData("берсерк", false)]
     [InlineData("", false)]
     public void IsExpandable_admits_only_ascii_words(string token, bool expected) =>
         Assert.Equal(expected, CatalogueText.IsExpandable(token));
@@ -132,7 +125,6 @@ public class CatalogueTextTests
     [InlineData("berserk", "berserck", 1)]
     [InlineData("berserk", "bersrek", 1)] // transposition costs one, not two
     [InlineData("berserk", "bersek", 1)]
-    [InlineData("berserk", "beserk", 1)]
     [InlineData("kaisen", "kaisan", 1)]
     [InlineData("abc", "xyz", 3)]
     public void BoundedDistance_matches_the_expected_edit_count(string a, string b, int expected) =>

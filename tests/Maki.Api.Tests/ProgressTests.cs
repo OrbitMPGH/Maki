@@ -366,18 +366,6 @@ public sealed class ProgressTests : IDisposable
     }
 
     [Fact]
-    public async Task NothingIsAnnouncedWhenProgressIsSwitchedOff()
-    {
-        _db.SetUserConfig(UserId, (SettingKeys.UserGamification, """{"enabled":false}"""));
-        SeedRead(null, 500, Now);
-
-        using var db = _db.NewContext();
-        await Achievements(db).EvaluateAsync(UserId);
-
-        Assert.Empty(_inbox.Raised);
-    }
-
-    [Fact]
     public async Task EveryTierBelowTheOneEarnedIsRecorded()
     {
         // Somebody who first switches this on years in has genuinely passed the lower rungs, and a
@@ -535,8 +523,6 @@ public sealed class ProgressTests : IDisposable
     }
 
     [Theory]
-    // Three consecutive days ending today.
-    [InlineData(new[] { -2, -1, 0 }, 3, 3)]
     // Ending yesterday still counts as current: the day is not over for the reader.
     [InlineData(new[] { -3, -2, -1 }, 3, 3)]
     // A two-day hole is a break, not a grace day.

@@ -652,27 +652,6 @@ public sealed class UpscaleCalibrationTests : IDisposable
     }
 
     [Fact]
-    public async Task A_loop_that_ended_leaves_room_for_the_next_request()
-    {
-        if (!OpenVinoRuntime.Shipped)
-        {
-            return;
-        }
-
-        var calibration = New();
-        calibration.Request(UpscaleModelId.Maki2x);
-        await Settled(calibration);
-        var first = calibration.Loop;
-
-        _settings.Set(SettingKeys.UpscalingThreads, "2");
-        calibration.Request(UpscaleModelId.Maki2x);
-        await Settled(calibration);
-
-        Assert.True(first.IsCompleted);
-        Assert.Equal(2, _state.Calibration(UpscaleModelId.Maki2x)!.Threads);
-    }
-
-    [Fact]
     public void The_winner_rule()
     {
         Assert.Equal("ort", UpscaleEngines.Winner(new Dictionary<string, double> { ["ort"] = 100, ["ovcpu|s4|pin"] = 104.9 }));

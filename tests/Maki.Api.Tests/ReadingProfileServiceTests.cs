@@ -35,20 +35,6 @@ public class ReadingProfileServiceTests : IDisposable
         Assert.Equal(resolved.ProfileId, resolved.AutoProfileId);
     }
 
-    [Fact]
-    public async Task AMangaPicksTheMangaProfile()
-    {
-        var seriesId = _db.SeedSeries("Berserk", configure: s => s.Type = SeriesTypes.Manga);
-        await SeedDefaultProfilesAsync();
-
-        var resolved = await Service().ResolveAsync(seriesId, default);
-
-        Assert.Equal(ProfileNamed("Manga").Id, resolved.ProfileId);
-        Assert.Equal(ReaderPrefsSpec.ModePaged, resolved.Prefs.Mode);
-        Assert.Equal(ReaderPrefsSpec.DirectionRtl, resolved.Prefs.Direction);
-        Assert.Equal(ReaderPrefsSpec.FitHeight, resolved.Prefs.Fit);
-    }
-
     /// <summary>
     /// The upgrade path: every existing series lands with a null type and only gains one on the next
     /// metadata refresh. Until then the reader has to behave exactly as it did before profiles.

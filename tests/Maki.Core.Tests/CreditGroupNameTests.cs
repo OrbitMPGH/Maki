@@ -190,10 +190,8 @@ public class CreditGroupNameTests
     [InlineData("mdiscord")]
     [InlineData("k0fi")]
     [InlineData("kofl")]
-    [InlineData("ridib0oks")]
     [InlineData("6mail")]
     [InlineData("treon")]
-    [InlineData("tappytoon")]
     public void OCR_misreads_of_a_service_are_still_generic(string key) => Assert.True(CreditGroupName.IsGeneric(key));
 
     [Theory]

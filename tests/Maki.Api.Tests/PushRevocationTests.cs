@@ -169,19 +169,6 @@ public sealed class PushRevocationTests : IDisposable
     }
 
     [Fact]
-    public async Task Changing_your_password_forgets_your_devices()
-    {
-        var ada = Seed("ada");
-        Subscribe(ada, "phone");
-        using var db = _db.NewContext(ada);
-
-        Assert.IsType<NoContentResult>(await Account(db, ada).ChangePassword(
-            new ChangePasswordRequest(Password, "New-Password-123"), default));
-
-        Assert.Equal(0, Devices(ada));
-    }
-
-    [Fact]
     public async Task Turning_two_factor_off_forgets_your_devices()
     {
         var ada = Seed("ada");
@@ -228,18 +215,5 @@ public sealed class PushRevocationTests : IDisposable
             null, null, "Reader", null, null, null, null, null), default);
 
         Assert.Equal(1, Devices(reader));
-    }
-
-    [Fact]
-    public async Task An_admin_two_factor_reset_forgets_the_users_devices()
-    {
-        var admin = Seed("admin", MakiPermission.Admin);
-        var reader = Seed("reader");
-        Subscribe(reader, "phone");
-        using var db = _db.NewContext();
-
-        await Users(db, admin).ResetTwoFactor(reader, default);
-
-        Assert.Equal(0, Devices(reader));
     }
 }

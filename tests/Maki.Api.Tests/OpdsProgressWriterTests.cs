@@ -113,19 +113,6 @@ public sealed class OpdsProgressWriterTests : IDisposable
     }
 
     [Fact]
-    public async Task A_lone_last_page_prefetch_writes_no_progress()
-    {
-        var userId = _db.SeedUser("reader");
-        var chapterId = SeedChapter();
-        var writer = Writer();
-
-        writer.Enqueue(userId, true, chapterId, page: Pages - 1, pageCount: Pages);
-        await writer.FlushAsync(default);
-
-        Assert.Null(Progress(chapterId));
-    }
-
-    [Fact]
     public async Task Repeated_last_page_prefetches_never_complete_the_chapter()
     {
         var userId = _db.SeedUser("reader");

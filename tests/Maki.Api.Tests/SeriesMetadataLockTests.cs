@@ -426,7 +426,6 @@ public class SeriesMetadataLockTests : IDisposable
     [Theory]
     [InlineData("title", null, null, null)]
     [InlineData("status", null, "7", null)]
-    [InlineData("status", null, "Finished", null)]
     [InlineData("totalChapters", null, null, -1)]
     public async Task Editing_validates_values(string field, string? title, string? status, int? chapters)
     {

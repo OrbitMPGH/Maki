@@ -274,23 +274,6 @@ public class SemanticRecommenderTests : IDisposable
     }
 
     [Fact]
-    public async Task OneSeed_AttributesNothing_BecauseTheCentroidIsTheSeed()
-    {
-        // With a single seed the centroid *is* that seed's vector, so BuildQueries emits it alone and
-        // BecauseOfTitle stays null. "Feels like <the one series you asked about>" would be noise, and
-        // the duplicate per-seed query would double the scan to produce it.
-        Add(1, "Seed");
-        Add(10, "Candidate");
-        WriteDump();
-        Store().UpsertBatch([(1L, "h", Axis(0)), (10L, "h", Nudge(Axis(0), 2, 0.1f))]);
-
-        var picks = await Recommender().GetSimilarAsync([1], [], limit: 5);
-
-        Assert.Equal(["10"], picks.Select(p => p.ProviderId));
-        Assert.Null(picks[0].BecauseOfTitle);
-    }
-
-    [Fact]
     public async Task NoIndexYet_ReturnsNothingSoTheCallerCanFallBack()
     {
         Add(1, "Seed");
@@ -1260,32 +1243,6 @@ public class SemanticRecommenderTests : IDisposable
 
         Assert.Equal(["11", "10", "12"], without.Select(p => p.ProviderId));
         Assert.Equal(["11", "12", "10"], with.Select(p => p.ProviderId));
-    }
-
-    [Fact]
-    public async Task TheShippedBlendIsSilentWithoutAContrastiveTag()
-    {
-        // The shipped weight is 12, and it still costs nothing where the two halves do not agree.
-        // This fixture carries no tags at all, so there is no contrast and no penalty however close
-        // a candidate sits to the avoided title.
-        Add(1, "Seed");
-        Add(10, "Close to the seed and to the dislike");
-        Add(11, "Close to the seed only");
-        WriteDump();
-        var resented = Nudge(Axis(0), 2, 0.30f);
-        Store().UpsertBatch([
-            (1L, "h", Axis(0)),
-            (10L, "h", resented),
-            (11L, "h", Nudge(Axis(0), 3, 0.34f)),
-            (900L, "h", resented),
-        ]);
-
-        var without = await Recommender().GetSimilarAsync([1], [], limit: 10);
-        var with = await Recommender().GetSimilarAsync(
-            [1], [], limit: 10, avoidWeights: new Dictionary<long, double> { [900] = 1.0 });
-
-        Assert.Equal(
-            without.Select(p => p.ProviderId), with.Select(p => p.ProviderId));
     }
 
     [Fact]

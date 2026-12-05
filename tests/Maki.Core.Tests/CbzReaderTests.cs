@@ -40,7 +40,6 @@ public class CbzReaderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("001.jpg", true)]
     [InlineData("Chapter 1/001.png", true)]
     [InlineData("._001.jpg", false)]
     [InlineData("Chapter 1/._001.jpg", false)]

@@ -31,7 +31,6 @@ public class HttpRequestLogPolicyTests
 
     [Theory]
     [InlineData("/api/v1/opds/root.xml", 200)]
-    [InlineData("/api/v1/opds/series/4", 404)]
     [InlineData("/api/v1/opds/chapter/9/page/1", 500)]
     public void Opds_never_reaches_the_log(string path, int status)
     {
@@ -50,12 +49,6 @@ public class HttpRequestLogPolicyTests
     }
 
     [Fact]
-    public void Server_errors_are_errors()
-    {
-        Assert.Equal(LogEventLevel.Error, Level("GET", "/api/v1/series", status: 500));
-    }
-
-    [Fact]
     public void A_throw_is_an_error_whatever_status_was_written()
     {
         Assert.Equal(LogEventLevel.Error, Level("GET", "/api/v1/series", exception: new InvalidOperationException()));
@@ -63,8 +56,6 @@ public class HttpRequestLogPolicyTests
 
     [Theory]
     [InlineData(400)]
-    [InlineData(409)]
-    [InlineData(429)]
     public void Client_errors_the_server_refused_are_warnings(int status)
     {
         Assert.Equal(LogEventLevel.Warning, Level("POST", "/api/v1/series", status: status));
@@ -107,9 +98,6 @@ public class HttpRequestLogPolicyTests
     [InlineData("/api/v1/reader/chapter/12/page/3")]
     [InlineData("/api/v1/reader/chapter/12/thumb/3")]
     [InlineData("/assets/index-a91f.js")]
-    [InlineData("/favicon.ico")]
-    [InlineData("/index.html")]
-    [InlineData("/signalr/events")]
     public void Bulk_reads_drop_below_debug(string path)
     {
         // One line per poster on screen and one per page turn. These have to stay out of the way

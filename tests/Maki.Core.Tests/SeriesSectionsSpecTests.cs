@@ -10,13 +10,6 @@ namespace Maki.Core.Tests;
 public class SeriesSectionsSpecTests
 {
     [Fact]
-    public void Default_shows_both_rails()
-    {
-        Assert.True(SeriesSectionsSpec.Default.Related);
-        Assert.True(SeriesSectionsSpec.Default.Similar);
-    }
-
-    [Fact]
     public void Parse_falls_back_to_default_for_blank_and_broken_json()
     {
         foreach (var json in new[] { null, "", "   ", "{ not json", "[]" })

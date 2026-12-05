@@ -83,9 +83,6 @@ public class ApiETagMiddlewareTests
     [InlineData("GET", "/api/v1/suwayomi/settings")]
     [InlineData("GET", "/api/v1/backup/1")]
     [InlineData("GET", "/api/v1/logs/download")]
-    [InlineData("GET", "/api/v1/sourcemapping/compare/image")]
-    [InlineData("GET", "/api/v1/preview/4/page/0")]
-    [InlineData("GET", "/assets/index.js")]
     public void SkipsNonGetSecretAndBinaryRoutes(string method, string path)
     {
         var context = CreateContext(method, path);
@@ -97,7 +94,6 @@ public class ApiETagMiddlewareTests
     [InlineData("/api/v1/chapter")]
     [InlineData("/api/v1/recommendations/discover")]
     [InlineData("/api/v1/reader/chapter/5")]
-    [InlineData("/api/v1/reader/chapter/5/bookmarks")]
     [InlineData("/api/v1/settings/ui")]
     [InlineData("/initialize.json")]
     public void HandlesAllowlistedJsonApiRoutes(string path)

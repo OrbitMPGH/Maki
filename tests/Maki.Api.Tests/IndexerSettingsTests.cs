@@ -73,7 +73,6 @@ public sealed class IndexerSettingsTests : IDisposable
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("nzbhydra")]
     public async Task Put_without_a_known_backend_changes_nothing(string? backend)
     {

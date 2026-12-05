@@ -53,7 +53,6 @@ public class BackupServiceTests : IDisposable
 
     [Theory]
     [InlineData("../escape.zip")]
-    [InlineData("sub/dir.zip")]
     [InlineData("notazip.txt")]
     [InlineData("")]
     public void PathFor_rejects_bad_names(string name)

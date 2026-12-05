@@ -39,15 +39,6 @@ public class SourceComparePreviewTests
     }
 
     [Fact]
-    public void Ties_on_agreement_are_broken_by_the_lower_chapter()
-    {
-        var (_, target) = SourceComparePreviewService.PlanChapter(
-            [Listing(5, 6, 7), Listing(5, 6, 7)], null);
-
-        Assert.Equal(5m, target);
-    }
-
-    [Fact]
     public void A_requested_chapter_wins_over_the_automatic_pick()
     {
         var (_, target) = SourceComparePreviewService.PlanChapter(

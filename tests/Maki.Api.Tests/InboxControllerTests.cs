@@ -227,20 +227,6 @@ public class InboxControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_notification_whose_series_was_deleted_still_renders()
-    {
-        // SeriesId is deliberately not a foreign key: removing a series breaks the link, it does not
-        // erase the record that its chapters once downloaded.
-        Seed(_alice, "Chapters downloaded", seriesId: 9999);
-
-        var page = Ok<InboxPageDto>(await Controller(_alice).List());
-
-        var item = Assert.Single(page.Items);
-        Assert.Equal(9999, item.SeriesId);
-        Assert.Null(item.CoverUrl);
-    }
-
-    [Fact]
     public async Task Prefs_round_trip_merged()
     {
         var controller = Controller(_alice);

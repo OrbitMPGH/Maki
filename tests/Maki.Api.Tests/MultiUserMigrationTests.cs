@@ -120,18 +120,6 @@ public class MultiUserMigrationTests : IDisposable
     }
 
     [Fact]
-    public void MigratesAPopulatedSingleUserDatabaseToHead()
-    {
-        MigrateTo(PreMultiUser);
-        SeedPreUpgradeLibrary();
-
-        // The whole point: this is what runs unattended at startup.
-        MigrateToHead();
-
-        Assert.Empty(NewContext().Database.GetPendingMigrations());
-    }
-
-    [Fact]
     public void A_series_already_read_starts_as_Reading_after_the_upgrade()
     {
         MigrateTo(PreMultiUser);

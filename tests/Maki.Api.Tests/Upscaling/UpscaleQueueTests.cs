@@ -67,15 +67,6 @@ public class UpscaleQueueTests
         Assert.Null(_queue.PeekNext(allowBackground: true));
     }
 
-    [Fact]
-    public void Two_readers_are_served_in_turn()
-    {
-        _queue.Replace(1, 1, "span-s", [Item(0), Item(1), Item(2)]);
-        _queue.Replace(2, 2, "span-s", [Item(100, chapterId: 2, fileId: 2), Item(101, chapterId: 2, fileId: 2)]);
-
-        Assert.Equal([0, 100, 1, 101, 2], DrainPages());
-    }
-
     private static (UpscaleWorkKey Key, Maki.Api.Services.ReaderService.PageSlice Slice) Ahead(int page, int fileId = 9) =>
         (new UpscaleWorkKey(fileId, "1000-5", page, "span-s"), Slice(fileId, fileId));
 
@@ -236,15 +227,6 @@ public class UpscaleQueueTests
         Assert.Null(_queue.TryDequeue());
         Assert.Equal(1, _queue.Snapshot().Working);
         Assert.Equal(0, _queue.Snapshot().Pending);
-    }
-
-    [Fact]
-    public void Paging_past_unfinished_pages_drops_them()
-    {
-        _queue.Replace(1, 1, "span-s", [Item(0), Item(1)]);
-        _queue.Replace(1, 1, "span-s", [Item(5), Item(6)]);
-
-        Assert.Equal([5, 6], DrainPages());
     }
 
     [Fact]

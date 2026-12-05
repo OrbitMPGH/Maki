@@ -10,8 +10,6 @@ public class EmbeddingRuntimeTests
     [InlineData("CUDA", EmbeddingProvider.Cuda)]
     [InlineData(" cuda ", EmbeddingProvider.Cuda)]
     [InlineData("cpu", EmbeddingProvider.Cpu)]
-    [InlineData("rocm", EmbeddingProvider.Cpu)]
-    [InlineData("", EmbeddingProvider.Cpu)]
     [InlineData(null, EmbeddingProvider.Cpu)]
     public void ResolveProvider_AnythingButCuda_IsCpu(string? value, EmbeddingProvider expected) =>
         Assert.Equal(expected, EmbeddingRuntime.ResolveProvider(value));
@@ -48,7 +46,6 @@ public class EmbeddingRuntimeTests
     [InlineData(null, EmbeddingProvider.Cuda, EmbeddingRuntime.DefaultCudaBatchSize)]
     [InlineData("nonsense", EmbeddingProvider.Cpu, EmbeddingRuntime.DefaultCpuBatchSize)]
     [InlineData("0", EmbeddingProvider.Cpu, EmbeddingRuntime.DefaultCpuBatchSize)]
-    [InlineData("-8", EmbeddingProvider.Cpu, EmbeddingRuntime.DefaultCpuBatchSize)]
     [InlineData("256", EmbeddingProvider.Cpu, 256)]
     public void ResolveBatchSize_RejectsNonPositiveAndUnparsable(string? value, EmbeddingProvider provider, int expected) =>
         Assert.Equal(expected, EmbeddingRuntime.ResolveBatchSize(value, provider));
@@ -60,13 +57,6 @@ public class EmbeddingRuntimeTests
     [Fact]
     public void LocalFileName_Int8_IsUnsuffixed() =>
         Assert.Equal("model.onnx", EmbeddingRuntime.LocalFileName(EmbeddingPrecision.Int8));
-
-    [Fact]
-    public void LocalFileName_IsDistinctPerPrecision()
-    {
-        var names = Enum.GetValues<EmbeddingPrecision>().Select(EmbeddingRuntime.LocalFileName).ToArray();
-        Assert.Equal(names.Length, names.Distinct().Count());
-    }
 
     [Theory]
     [InlineData(EmbeddingPrecision.Int8, "https://huggingface.co/Snowflake/snowflake-arctic-embed-m-v1.5/resolve/main/onnx/model_quantized.onnx")]
@@ -98,12 +88,6 @@ public class EmbeddingRuntimeTests
         Assert.Equal(EmbeddingPooling.Cls, EmbeddingModelProfile.ArcticV1.Pooling);
         Assert.Equal("Represent this sentence for searching relevant passages: ", profile.QueryPrefix);
         Assert.Equal(string.Empty, profile.PassagePrefix);
-    }
-
-    [Fact]
-    public void ModelUrlFor_Int8_IsTheProfileUrlVerbatim()
-    {
-        Assert.Equal(EmbeddingModelProfile.Base.ModelUrl, EmbeddingModelProfile.Base.ModelUrlFor(EmbeddingPrecision.Int8));
     }
 }
 

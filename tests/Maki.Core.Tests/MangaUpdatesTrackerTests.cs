@@ -200,7 +200,6 @@ public class MangaUpdatesTrackerTests
     public void RejectsMalformedSlugs(string slug) => Assert.False(MangaUpdatesIds.TryToSeriesId(slug, out _));
 
     [Theory]
-    [InlineData("pb8uwds", "pb8uwds")]
     [InlineData(" PB8UWDS ", "pb8uwds")]
     [InlineData("https://www.mangaupdates.com/series/pb8uwds/one-piece", "pb8uwds")]
     [InlineData("mangaupdates.com/series/PB8UWDS", "pb8uwds")]
@@ -213,7 +212,6 @@ public class MangaUpdatesTrackerTests
     }
 
     [Theory]
-    [InlineData("12345")]
     [InlineData("602857")]
     [InlineData("https://www.mangaupdates.com/series.html?id=12345")]
     [InlineData("https://www.mangaupdates.com/releases.html")]

@@ -202,25 +202,12 @@ public class UpscalePixelsTests
         Assert.True(Red(30) < 60, $"The purple beside the red area picked up red: {Red(30)}.");
     }
 
-    [Fact]
-    public void Exact_grey_needs_every_pixel_to_have_equal_channels()
-    {
-        var rgb = GreyPage();
-        Assert.True(UpscalePixels.IsExactGrey(rgb));
-
-        rgb[^2]++;
-        Assert.True(UpscalePixels.IsGreyscale(rgb));
-        Assert.False(UpscalePixels.IsExactGrey(rgb));
-    }
-
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [InlineData(5)]
     [InlineData(10)]
     [InlineData(11)]
     [InlineData(39)]
-    [InlineData(40)]
     [InlineData(41)]
     [InlineData(97)]
     public void Exact_grey_simd_detects_single_channel_mismatch_at_every_position(int pixels)

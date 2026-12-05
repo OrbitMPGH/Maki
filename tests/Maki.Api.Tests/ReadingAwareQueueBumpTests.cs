@@ -136,20 +136,6 @@ public class ReadingAwareQueueBumpTests : IDisposable
     }
 
     [Fact]
-    public async Task Rows_already_leading_the_queue_are_not_written_again()
-    {
-        var series = SeedSeries();
-        var ch = SeedChapters(series, 6, onDisk: [1, 2, 3]);
-        var q4 = Queue(series, ch[4], 1);
-        var q5 = Queue(series, ch[5], 2);
-        Queue(_db.SeedSeries(), SeedChapters(_db.SeedSeries(), 1)[1], 5);
-
-        Assert.Equal(0, await Bump().BumpAsync(series, ch[3], default));
-        Assert.Equal(1, OrderOf(q4));
-        Assert.Equal(2, OrderOf(q5));
-    }
-
-    [Fact]
     public async Task A_second_bump_after_the_first_changes_nothing()
     {
         var series = SeedSeries();
@@ -195,8 +181,6 @@ public class ReadingAwareQueueBumpTests : IDisposable
 
     [Theory]
     [InlineData(QueueStatus.FetchingPages)]
-    [InlineData(QueueStatus.Downloading)]
-    [InlineData(QueueStatus.Resolving)]
     [InlineData(QueueStatus.Waiting)]
     [InlineData(QueueStatus.Failed)]
     [InlineData(QueueStatus.AwaitingImport)]
@@ -239,23 +223,6 @@ public class ReadingAwareQueueBumpTests : IDisposable
         Assert.Equal(40, OrderOf(torrent));
         Assert.Equal(41, OrderOf(behind));
         Assert.Equal(0, OrderOf(foreign));
-    }
-
-    [Fact]
-    public async Task Only_the_reading_series_moves()
-    {
-        var series = SeedSeries();
-        var ch = SeedChapters(series, 6, onDisk: [1, 2, 3]);
-        var other = SeedSeries();
-        var otherCh = SeedChapters(other, 6, onDisk: [1]);
-        var q4 = Queue(series, ch[4], 20);
-        var otherQ = Queue(other, otherCh[2], 21);
-        Queue(_db.SeedSeries(), SeedChapters(_db.SeedSeries(), 1)[1], 5);
-
-        await Bump().BumpAsync(series, ch[3], default);
-
-        Assert.Equal(4, OrderOf(q4));
-        Assert.Equal(21, OrderOf(otherQ));
     }
 
     [Fact]

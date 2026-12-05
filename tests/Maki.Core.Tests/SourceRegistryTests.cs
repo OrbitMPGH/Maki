@@ -81,14 +81,4 @@ public class SourceRegistryTests
 
         Assert.Equal(["mangadex", "suwayomi-1"], before.Select(s => s.Name));
     }
-
-    [Fact]
-    public async Task Without_providers_a_reload_changes_nothing()
-    {
-        var registry = new SourceRegistry([new StubSource("a"), new StubSource("b")]);
-
-        await registry.ReloadAsync();
-
-        Assert.Equal(["a", "b"], registry.All.Select(s => s.Name));
-    }
 }

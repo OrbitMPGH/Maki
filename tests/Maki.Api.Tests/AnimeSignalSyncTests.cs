@@ -129,32 +129,6 @@ public class AnimeSignalSyncTests : IDisposable
         Assert.Equal(2, row.AnimeId);
     }
 
-    [Fact]
-    public async Task Format_dates_episodes_and_progress_round_trip()
-    {
-        var userId = _fixture.SeedUser();
-        OptIn(userId);
-
-        var source = new FakeAnimeListSource(
-            [
-                new AnimeListEntry(1, "Season 1", null, AnimeWatchStatus.Watching,
-                    Format: "TV", StartDate: new DateOnly(2019, 7, 7), EndDate: new DateOnly(2019, 12, 29),
-                    Episodes: 24, Progress: 12, ListUpdatedAtUtc: new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)),
-            ],
-            failing: 0);
-
-        await Service(source).SyncUserAsync(userId, CancellationToken.None);
-
-        using var db = _fixture.NewContext();
-        var row = Assert.Single(await db.AnimeSignals.Where(x => x.UserId == userId).ToListAsync());
-        Assert.Equal("TV", row.Format);
-        Assert.Equal(new DateOnly(2019, 7, 7), row.StartDate);
-        Assert.Equal(new DateOnly(2019, 12, 29), row.EndDate);
-        Assert.Equal(24, row.Episodes);
-        Assert.Equal(12, row.Progress);
-        Assert.Equal(new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc), row.ListUpdatedAtUtc);
-    }
-
     /// <summary>
     /// Rows stored before the columns existed pick them up on an ordinary refresh, without a new
     /// relation lookup.

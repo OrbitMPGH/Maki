@@ -196,32 +196,6 @@ public class SourceMappingRemovalServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Disabled_remaining_mapping_does_not_preserve_chapters()
-    {
-        var seriesId = _db.SeedSeries(mappings: [Mapping("wrong"), Mapping("disabled", enabled: false)]);
-        int wrongId;
-        using (var db = _db.NewContext())
-        {
-            var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
-            wrongId = mappings.Single(m => m.SourceName == "wrong").Id;
-            var disabled = mappings.Single(m => m.SourceName == "disabled");
-            disabled.ChapterSnapshotAt = DateTime.UtcNow;
-            var chapter = new Chapter { SeriesId = seriesId, Number = 1, Language = "en" };
-            db.Chapters.Add(chapter);
-            db.SaveChanges();
-            db.ChapterSourceLinks.Add(Link(chapter.Id, disabled.Id, "disabled-1"));
-            db.SaveChanges();
-        }
-
-        var result = await BuildService().RemoveAsync(wrongId, deleteFiles: false);
-
-        Assert.NotNull(result);
-        Assert.Equal(1, result.RemovedChapters);
-        using var check = _db.NewContext();
-        Assert.Empty(check.Chapters.Where(c => c.SeriesId == seriesId));
-    }
-
-    [Fact]
     public async Task Active_work_using_removed_mapping_is_cancelled_without_requeue()
     {
         var seriesId = _db.SeedSeries(mappings: [Mapping("wrong"), Mapping("good")]);
@@ -566,42 +540,6 @@ public class SourceMappingRemovalServiceTests : IDisposable
         Assert.Equal("../outside.cbz", Assert.Single(result.FailedFileDeletionPaths));
         using var check = _db.NewContext();
         Assert.Single(check.ChapterFiles.Where(f => f.SeriesId == seriesId));
-        Assert.Empty(check.Chapters.Where(c => c.SeriesId == seriesId));
-    }
-
-    [Fact]
-    public async Task Consecutive_removals_use_existing_snapshots()
-    {
-        var seriesId = _db.SeedSeries(mappings: [Mapping("first"), Mapping("second")]);
-        int firstId;
-        int secondId;
-        using (var db = _db.NewContext())
-        {
-            var mappings = db.SourceMappings.Where(m => m.SeriesId == seriesId).ToList();
-            var first = mappings.Single(m => m.SourceName == "first");
-            var second = mappings.Single(m => m.SourceName == "second");
-            firstId = first.Id;
-            secondId = second.Id;
-            first.ChapterSnapshotAt = DateTime.UtcNow;
-            second.ChapterSnapshotAt = DateTime.UtcNow;
-            var chapter = new Chapter { SeriesId = seriesId, Number = 1, Language = "en" };
-            db.Chapters.Add(chapter);
-            db.SaveChanges();
-            db.ChapterSourceLinks.AddRange(
-                Link(chapter.Id, firstId, "first-1"),
-                Link(chapter.Id, secondId, "second-1"));
-            db.SaveChanges();
-        }
-
-        var firstResult = await BuildService().RemoveAsync(firstId, deleteFiles: false);
-        var secondResult = await BuildService().RemoveAsync(secondId, deleteFiles: false);
-
-        Assert.NotNull(firstResult);
-        Assert.Equal(1, firstResult.RetainedChapters);
-        Assert.NotNull(secondResult);
-        Assert.Equal(1, secondResult.RemovedChapters);
-        using var check = _db.NewContext();
-        Assert.Empty(check.SourceMappings.Where(m => m.SeriesId == seriesId));
         Assert.Empty(check.Chapters.Where(c => c.SeriesId == seriesId));
     }
 

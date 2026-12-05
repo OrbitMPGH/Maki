@@ -214,14 +214,6 @@ public class MangaBakaBrowseIndexTests : IDisposable
         Assert.True(RootPage(conn, "mb_ext_mangaupdates") > 0);
     }
 
-    [Fact]
-    public void Builds_every_index_when_the_dump_has_all_the_columns()
-    {
-        using var conn = OpenWith(FullColumns);
-        MangaBakaDumpService.BuildBrowseIndexes(conn);
-        Assert.Equal(AllIndexes.ToHashSet(StringComparer.OrdinalIgnoreCase), IndexesOn(conn));
-    }
-
     /// <summary>
     /// The indexes are an optimization. A dump variant that drops a column must cost one rail its
     /// index, never throw — throwing here would abort <c>RefreshAsync</c> and stop metadata

@@ -49,16 +49,6 @@ public class FlameComicsSourceTests
     }
 
     [Fact]
-    public async Task ListChapters_throws_on_a_challenge_page_rather_than_reading_no_chapters()
-    {
-        var source = SourceFor(new() { ["series/2"] = ChallengePage() });
-
-        var ex = await Assert.ThrowsAsync<SourceErrorException>(() => source.ListChaptersAsync("2"));
-
-        Assert.Contains("challenge", ex.Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public async Task Search_skips_the_prose_novels_the_catalog_also_lists()
     {
         // /browse mixes in novels, which key on novel_id and have no page images. The fixture

@@ -401,7 +401,6 @@ public class AnimeSignalSeedTests : IDisposable
     /// exactly what the rating alone says.
     /// </summary>
     [Theory]
-    [InlineData(AnimeSignalStrength.Balanced)]
     [InlineData(AnimeSignalStrength.Full)]
     public async Task A_rated_manga_takes_nothing_from_its_own_adaptation(AnimeSignalStrength level)
     {

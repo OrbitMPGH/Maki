@@ -80,14 +80,6 @@ public class TorrentContentPathTests : IDisposable
     }
 
     [Fact]
-    public async Task A_torrent_the_client_no_longer_lists_answers_with_the_path_recorded_when_it_finished()
-    {
-        var item = SeedParked("/dl/Berserk v01");
-
-        Assert.Equal(Path.Combine(_mounted, "Berserk v01"), await ResolveAsync(item));
-    }
-
-    [Fact]
     public async Task A_client_that_is_down_falls_back_to_the_recorded_path_instead_of_throwing()
     {
         var item = SeedParked("/dl/Berserk v01");

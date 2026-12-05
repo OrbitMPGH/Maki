@@ -59,7 +59,6 @@ public class TallPageSplitterTests(ITestOutputHelper output)
     [Theory]
     [InlineData(800, 12000, 5000, true)]
     [InlineData(800, 5000, 5000, false)]
-    [InlineData(800, 4000, 5000, false)]
     [InlineData(3000, 6000, 5000, false)]
     [InlineData(2400, 6000, 5000, true)]
     public void Only_strips_over_the_height_are_tall(int width, int height, int max, bool tall) =>

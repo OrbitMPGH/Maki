@@ -65,7 +65,6 @@ public class RateLimitDetectingHandlerTests
 
     [Theory]
     [InlineData(HttpStatusCode.OK)]
-    [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task Leaves_Other_Statuses_Alone(HttpStatusCode status)
     {

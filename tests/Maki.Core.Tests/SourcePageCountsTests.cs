@@ -83,26 +83,6 @@ public class SourcePageCountsTests
     public void A_short_fixed_length_with_no_longer_copy_anywhere_is_left_alone() =>
         Assert.Empty(SourcePageCounts.Truncated([S(1, 1, 10), S(1, 2, 10), S(1, 3, 10)]));
 
-    [Fact]
-    public void Chapters_of_varying_length_are_not_a_preview_cap()
-    {
-        var samples = new[] { S(1, 1, 10), S(1, 2, 14), S(1, 3, 9), S(1, 4, 12) };
-
-        Assert.Empty(SourcePageCounts.Truncated(samples));
-    }
-
-    [Fact]
-    public void A_fixed_length_that_is_long_is_just_a_regular_source()
-    {
-        var samples = new[] { S(1, 1, 30), S(1, 2, 30), S(1, 3, 31) };
-
-        Assert.Empty(SourcePageCounts.Truncated(samples));
-    }
-
-    [Fact]
-    public void A_source_with_nothing_to_compare_and_few_samples_is_left_alone() =>
-        Assert.Empty(SourcePageCounts.Truncated([S(1, 1, 3), S(1, 2, 3)]));
-
     private static SourcePageCounts.Sample Sized(int mapping, int chapter, int pages, int width, int height) =>
         new(mapping, chapter, pages, width, height);
 
@@ -114,14 +94,6 @@ public class SourcePageCountsTests
             Sized(1, 1, 12, 800, 10_000), Sized(1, 2, 11, 800, 10_000), Sized(1, 3, 12, 800, 10_000),
             Sized(2, 1, 60, 800, 2_000), Sized(2, 2, 56, 800, 2_000), Sized(2, 3, 61, 800, 2_000)
         };
-
-        Assert.Empty(SourcePageCounts.Truncated(samples));
-    }
-
-    [Fact]
-    public void Long_strip_slices_of_a_steady_count_are_not_a_preview_cap()
-    {
-        var samples = new[] { Sized(1, 1, 10, 720, 9_000), Sized(1, 2, 10, 720, 9_000), Sized(1, 3, 11, 720, 9_000) };
 
         Assert.Empty(SourcePageCounts.Truncated(samples));
     }

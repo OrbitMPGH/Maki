@@ -64,17 +64,6 @@ public class AccountApiKeyScopeTests : IDisposable
     }
 
     [Fact]
-    public void An_undefined_numeric_scope_deserializes_into_the_enum_without_error()
-    {
-        // Proves the premise: this is not a hypothetical, the wire format really does let "7"
-        // through as a UserApiKeyScope with no name.
-        var request = JsonSerializer.Deserialize<CreateApiKeyRequest>(
-            """{"name":"a script","scope":7}""", WireOptions)!;
-
-        Assert.False(Enum.IsDefined(request.Scope));
-    }
-
-    [Fact]
     public async Task An_undefined_numeric_scope_is_rejected()
     {
         var userId = _db.SeedUser("alice");

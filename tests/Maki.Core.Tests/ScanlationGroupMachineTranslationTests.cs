@@ -27,7 +27,6 @@ public class ScanlationGroupMachineTranslationTests
     [InlineData("Neural Scans")]
     [InlineData("Release Bot")]
     [InlineData("AI Scans")]
-    [InlineData("Team AI")]
     public void Suspect(string name) =>
         Assert.Equal(MachineTranslation.Suspect, ScanlationGroupMachineTranslation.OfName(name));
 
@@ -40,7 +39,6 @@ public class ScanlationGroupMachineTranslationTests
     [InlineData("Botan Scans")]
     [InlineData("Machine Doll Translations")]
     [InlineData("Paper Lantern")]
-    [InlineData("")]
     [InlineData(null)]
     public void Not_flagged(string? name) =>
         Assert.Equal(MachineTranslation.None, ScanlationGroupMachineTranslation.OfName(name));

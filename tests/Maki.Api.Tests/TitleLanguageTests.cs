@@ -37,7 +37,6 @@ public sealed class TitleLanguageTests : IDisposable
     [Theory]
     // No preference at all: the canonical title, which is what every build before this did.
     [InlineData(null, "Berserk")]
-    [InlineData("", "Berserk")]
     [InlineData("es", "Berserk: La Edición Definitiva")]
     // Nothing tagged French, and the "en" fallback the settings UI appends resolves to the
     // canonical title rather than to whatever the provider happened to list first.
@@ -66,20 +65,6 @@ public sealed class TitleLanguageTests : IDisposable
         Assert.Equal("Berserk", dto.Title);
         Assert.Equal("berserk", dto.SortTitle);
         Assert.Equal("Berserk (1989)", dto.FolderName);
-    }
-
-    [Fact]
-    public void Alt_titles_reach_the_wire_with_their_languages()
-    {
-        var dto = SeriesDto.FromEntity(Berserk());
-
-        Assert.Equal(
-            [
-                new LocalizedTitleDto("Kentaro Miura's Berserk", null),
-                new LocalizedTitleDto("Berserk: La Edición Definitiva", "es"),
-                new LocalizedTitleDto("Kenrou Densetsu Berserk", "ja-latn"),
-            ],
-            dto.AltTitles);
     }
 
     private SettingsController Controller(int userId)

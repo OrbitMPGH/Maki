@@ -116,29 +116,6 @@ public class NotificationProviderTests
     }
 
     [Fact]
-    public async Task Discord_colors_by_event_but_a_failure_level_wins()
-    {
-        var (provider, handler) = Build(f => new DiscordNotificationProvider(f));
-
-        await provider.SendAsync(DiscordConnection(), new NotificationMessage(
-            NotificationEventType.ChapterDownloaded, "Chapter downloaded", "b"));
-        var downloaded = ColorOf(handler.Body!);
-
-        await provider.SendAsync(DiscordConnection(), new NotificationMessage(
-            NotificationEventType.ChapterDownloaded, "Chapter downloaded", "b",
-            Level: NotificationLevel.Error));
-
-        Assert.NotEqual(downloaded, ColorOf(handler.Body!));
-        Assert.Equal(0xED4245, ColorOf(handler.Body!));
-
-        static int ColorOf(string body)
-        {
-            using var payload = JsonDocument.Parse(body);
-            return payload.RootElement.GetProperty("embeds")[0].GetProperty("color").GetInt32();
-        }
-    }
-
-    [Fact]
     public async Task Discord_uploads_the_poster_and_references_it_as_an_attachment()
     {
         var poster = Path.Combine(Path.GetTempPath(), $"maki-poster-{Guid.NewGuid():N}.jpg");

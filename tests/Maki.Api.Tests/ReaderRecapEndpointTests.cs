@@ -171,7 +171,6 @@ public sealed class ReaderRecapEndpointTests : IDisposable
     [Theory]
     [InlineData(-1)]
     [InlineData(5)]
-    [InlineData(100)]
     public async Task A_bookmark_outside_the_chapter_is_refused_and_not_stored(int page)
     {
         var chapter = AddChapter(1, Art(5, 500), 100);

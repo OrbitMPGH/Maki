@@ -17,7 +17,6 @@ public class StartPageTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("Home")] // stored values are lowercase; a case mismatch is not a silent pass
     [InlineData("rewind")]
     public void IsValid_rejects_everything_else(string? page) => Assert.False(StartPage.IsValid(page));

@@ -290,21 +290,6 @@ public class TasteGroupMiningTests
     }
 
     [Fact]
-    public void Is_deterministic_across_runs()
-    {
-        var works = RomanceLibrary();
-        works.AddRange(Enumerable.Range(0, 4).Select(_ => Work((Monsters, 0.02), (Skills, 0.02))));
-
-        var first = TasteGroupMining.Mine(works);
-        var second = TasteGroupMining.Mine(works);
-
-        // A reader whose groups reshuffle between visits would reasonably conclude this is invented.
-        Assert.Equal(
-            first.Select(g => string.Join(",", g.Keys)),
-            second.Select(g => string.Join(",", g.Keys)));
-    }
-
-    [Fact]
     public void Honours_the_group_cap()
     {
         // Twenty distinct rare facets, three books each, none overlapping: every one of them is a

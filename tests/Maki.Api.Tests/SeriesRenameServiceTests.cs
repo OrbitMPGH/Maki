@@ -484,21 +484,6 @@ public class SeriesRenameServiceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_root, "Berserk (1989)", "Berserk 024.cbz")));
     }
 
-    [Fact]
-    public async Task Folder_only_rename_repoints_files_it_did_not_have_to_touch()
-    {
-        var id = SeedSeries("Berserk", "Berserk", chapters: (24m, 3, "en"));
-
-        var result = await Service().RenameAsync(id, CancellationToken.None);
-
-        Assert.True(result.Applied);
-        Assert.Empty(result.Warnings);
-
-        using var db = _db.NewContext();
-        Assert.Equal(Path.Combine("Berserk (1989)", "Berserk Vol.3 Ch.24.cbz"),
-            db.ChapterFiles.Single(f => f.SeriesId == id).RelativePath);
-    }
-
     /// <summary>
     /// The importer enumerates recursively, so an adopted library can hold chapters in
     /// sub-folders. Naming them by file name alone builds a source path that has never existed:

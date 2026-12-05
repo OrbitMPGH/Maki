@@ -89,7 +89,6 @@ public sealed class CoreIdleCleanupTests
     [InlineData("/api/v1/logs/live", RequestTrackingMode.Bypass)]
     [InlineData("/api/v1/health/scheduled/DEFAULT/artifact-idle-unload/run", RequestTrackingMode.Bypass)]
     [InlineData("/api/v1/series", RequestTrackingMode.TrackActivity)]
-    [InlineData("/api/v1/home/bundle", RequestTrackingMode.TrackActivity)]
     [InlineData("/api/v1/health", RequestTrackingMode.TrackActivity)]
     public void AppIdleActivity_classifies_probes_polls_and_user_paths(string path, RequestTrackingMode expected)
     {

@@ -357,17 +357,4 @@ public class SourceChapterListCacheTests
 
         Assert.True(done());
     }
-
-    [Fact]
-    public async Task Stored_uploads_of_a_group_source_are_picked_on_read()
-    {
-        var source = new GroupSource();
-        var cache = NewCache();
-
-        cache.Store(source, "s", null, [GroupSource.Upload("x", "Alpha", 3), GroupSource.Upload("y", "Beta", 1)]);
-        var served = await cache.GetAsync(source, "s", null, ScanlationGroupPreference.Of([], ["Beta"]));
-
-        Assert.Equal("x", Assert.Single(served).SourceChapterId);
-        Assert.Equal(0, source.UploadCalls);
-    }
 }

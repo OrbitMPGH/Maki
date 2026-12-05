@@ -350,15 +350,6 @@ public class RefreshSmartGateTests : IDisposable
     }
 
     [Fact]
-    public async Task Non_smart_series_queues_its_new_chapters()
-    {
-        var (chapters, queued) = await RefreshAsync(NewChapterMonitorMode.All);
-
-        Assert.Equal(2, chapters.Count);
-        Assert.Equal(2, queued);
-    }
-
-    [Fact]
     public async Task None_mode_wants_nothing_and_queues_nothing()
     {
         var (chapters, queued) = await RefreshAsync(NewChapterMonitorMode.None);

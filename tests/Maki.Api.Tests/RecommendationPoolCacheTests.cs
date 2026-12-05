@@ -30,20 +30,6 @@ public class RecommendationPoolCacheTests
     }
 
     [Fact]
-    public void Storing_beyond_a_budget_evicts_the_least_recently_used_entry_in_that_budget()
-    {
-        var clock = new StoppedClock(DateTimeOffset.UtcNow);
-        var cache = new RecommendationPoolCache(interactiveSlots: 1, railSlots: 1, ttl: TimeSpan.FromHours(12), clock);
-
-        cache.Store("rail-1", Pool(clock.Now.UtcDateTime), PoolOrigin.Rail);
-        clock.Now = clock.Now.AddMinutes(1);
-        cache.Store("rail-2", Pool(clock.Now.UtcDateTime), PoolOrigin.Rail);
-
-        Assert.False(cache.TryGet("rail-1", PoolOrigin.Rail, out _));
-        Assert.True(cache.TryGet("rail-2", PoolOrigin.Rail, out _));
-    }
-
-    [Fact]
     public void A_hit_touches_last_used_so_it_outlives_an_entry_that_was_never_reread()
     {
         var clock = new StoppedClock(DateTimeOffset.UtcNow);

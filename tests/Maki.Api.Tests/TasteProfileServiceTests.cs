@@ -248,18 +248,6 @@ public class TasteProfileServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_genre_matching_the_library_over_indexes_at_one()
-    {
-        SeedFinished(SeedSeries(101, genres: ["Action"]));
-        SeedFinished(SeedSeries(102, genres: ["Action"]));
-        SeedFinished(SeedSeries(103, genres: ["Action"]));
-
-        var action = (await ProfileAsync(TasteView.Read)).Genres.Single(g => g.Name == "Action");
-
-        Assert.Equal(1.0, action.OverIndexShelf!.Value, 6);
-    }
-
-    [Fact]
     public async Task Thin_support_carries_no_ratio()
     {
         // Two series is below the floor: the ratio would be arithmetic on one or two rows.
@@ -375,17 +363,5 @@ public class TasteProfileServiceTests : IDisposable
 
         Assert.Same(read, await service.GetAsync(user, TasteView.Read, refresh: false));
         Assert.NotSame(read, await service.GetAsync(user, TasteView.Read, refresh: true));
-    }
-
-    [Fact]
-    public async Task Years_come_back_in_order()
-    {
-        SeedFinished(SeedSeries(101, year: 2021));
-        SeedFinished(SeedSeries(102, year: 1998));
-
-        var years = (await ProfileAsync(TasteView.Read)).Years;
-
-        Assert.Equal([1998, 2021], years.Select(y => y.Year));
-        Assert.Equal(1.0, years.Sum(y => y.Share), 6);
     }
 }

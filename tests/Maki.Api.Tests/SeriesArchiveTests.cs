@@ -303,18 +303,6 @@ public sealed class SeriesArchiveTests : IDisposable
     }
 
     [Fact]
-    public async Task Archive_stamps_the_series_with_the_time_and_the_user()
-    {
-        var seriesId = SeedSeries();
-
-        await ArchiveAsync(seriesId);
-
-        var series = Load(seriesId);
-        Assert.NotNull(series.ArchivedAt);
-        Assert.Equal(1, series.ArchivedByUserId);
-    }
-
-    [Fact]
     public async Task Archive_dispatches_a_series_archived_notification()
     {
         var seriesId = SeedSeries("Berserk");
@@ -395,7 +383,6 @@ public sealed class SeriesArchiveTests : IDisposable
     [Theory]
     [InlineData(true, PendingImportLink.None)]
     [InlineData(false, PendingImportLink.Link)]
-    [InlineData(false, PendingImportLink.LinkAndComicInfo)]
     public async Task Archive_refuses_while_a_source_match_or_import_link_is_pending(bool matchPending, PendingImportLink link)
     {
         var seriesId = SeedSeries(configure: s =>

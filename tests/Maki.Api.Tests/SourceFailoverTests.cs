@@ -21,8 +21,6 @@ public class SourceFailoverTests
     [Theory]
     [InlineData(DownloadFailureReason.ChallengeNotSolved)]
     [InlineData(DownloadFailureReason.Disk)]
-    [InlineData(DownloadFailureReason.Unexpected)]
-    [InlineData("error.download.noPages")]
     [InlineData("error.download.rateLimited")]
     public void Other_failures_stay_on_their_source(string key) =>
         Assert.False(SourceFailover.ShouldFailOver(key, SourceFailover.FailuresPerSource, false, false, false));

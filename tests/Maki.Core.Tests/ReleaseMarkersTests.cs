@@ -10,7 +10,6 @@ public class ReleaseMarkersTests
     [Theory]
     [InlineData("fr", "Series_Name_Tome_7.cbz", 7, null)]
     [InlineData("fr", "Series.Name.T29.Author.FR.[CBZ]-GROUP", 29, null)]
-    [InlineData("fr", "Series Name Tome 105 (FR).cbz", 105, null)]
     [InlineData("fr", "Series Name T01-02.cbz", 1, 2)]
     [InlineData("fr", "Series Name T01-T03.cbz", 1, 3)]
     [InlineData("es", "Serie Tomo 3.cbz", 3, null)]

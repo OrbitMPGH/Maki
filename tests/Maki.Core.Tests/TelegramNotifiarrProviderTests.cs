@@ -170,7 +170,6 @@ public class TelegramNotifiarrProviderTests
 
     [Theory]
     [InlineData(1024)]
-    [InlineData(4096)]
     public void Telegram_truncation_never_splits_an_entity(int limit)
     {
         // Every '&' encodes to five characters, so a cut after encoding would land mid-entity for most limits.

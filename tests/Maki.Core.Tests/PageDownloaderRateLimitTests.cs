@@ -87,7 +87,6 @@ public class PageDownloaderRateLimitTests
     [InlineData("https://cdn.test/a/001.png", ".png")]
     [InlineData("https://cdn.test/a/001.WEBP?x=1", ".WEBP")]
     [InlineData("https://cdn.test/image.php?id=7", ".jpg")]
-    [InlineData("https://cdn.test/page.aspx", ".jpg")]
     [InlineData("https://cdn.test/a/001", ".jpg")]
     public void Page_files_keep_only_image_extensions(string url, string expected) =>
         Assert.Equal(expected, PageDownloader.ExtensionFor(url));

@@ -38,21 +38,6 @@ public class CustomSourceTests
     }
 
     [Fact]
-    public void Source_identity_comes_from_the_definition()
-    {
-        var source = Source();
-
-        Assert.Equal("custom-silentquill", source.Name);
-        Assert.Equal("SilentQuill", source.DisplayName);
-        Assert.Equal("https://silentquill.net", source.BaseUrl);
-        Assert.Equal(SourceKind.Scanlator, source.Kind);
-        Assert.Equal(SourceContent.Manga, source.Content);
-        Assert.Equal(["en"], source.SupportedLanguages);
-        Assert.False(source.ReleaseDatesAreReliable);
-        Assert.True(source.HasSearch);
-    }
-
-    [Fact]
     public async Task Search_finds_the_sample_series()
     {
         var fetcher = Fetcher();

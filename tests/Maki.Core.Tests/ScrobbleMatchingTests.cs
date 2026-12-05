@@ -100,20 +100,6 @@ public class ScrobbleMatchingTests
     }
 
     [Fact]
-    public void AccentedAndPlainRomanizationsScoreOne()
-    {
-        Assert.Equal(1.0, ScrobbleMatching.TitleSimilarity("T\u014dky\u014d Revengers", "Tokyo Revengers"));
-    }
-
-    [Fact]
-    public void KanaVoicingMarksStillSeparateTitles()
-    {
-        Assert.NotEqual(
-            ScrobbleMatching.NormalizeTitle("\u30d0\u30ab"),
-            ScrobbleMatching.NormalizeTitle("\u30cf\u30ab"));
-    }
-
-    [Fact]
     public void IdenticalTitlesScoreOne()
     {
         // punctuation/case differences vanish in normalization

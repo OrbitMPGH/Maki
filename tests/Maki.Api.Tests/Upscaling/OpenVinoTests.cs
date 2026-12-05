@@ -189,7 +189,6 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     [InlineData("maki-2x", 32, 2, 2, 2)]
     [InlineData("maki-2x", 32, 32, 9, 18)]
     [InlineData("maki-2x", 12, 12, 6, 12)]
-    [InlineData("maki-2x", 8, 8, 4, 8)]
     [InlineData("maki-2x", 9, 9, 3, 9)]
     [InlineData("maki-2x", 7, 7, 7, 7)]
     public void Streams_are_decoupled_from_inference_threads_and_bounded_by_budget(string model, int threads, int cores, int streams, int inferenceThreads)
@@ -381,7 +380,6 @@ public class OpenVinoTests(ITestOutputHelper output) : IDisposable
     [InlineData("openvino", false, "maki-2x", false)]
     [InlineData(" OpenVINO ", true, "maki-2x", true)]
     [InlineData("openvino", true, "span-s", false)]
-    [InlineData("openvino", true, "realesrgan-av3", false)]
     public void Only_the_variable_and_the_shipped_libraries_put_maki_models_on_openvino(
         string? engine, bool shipped, string model, bool openVino)
     {

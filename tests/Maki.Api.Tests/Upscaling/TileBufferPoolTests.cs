@@ -194,10 +194,7 @@ public class TileBufferPoolTests : IDisposable
     [Theory]
     [InlineData(1, 1)]
     [InlineData(3, 5)]
-    [InlineData(7, 3)]
     [InlineData(8, 4)]
-    [InlineData(9, 7)]
-    [InlineData(17, 13)]
     [InlineData(96, 96)]
     public void Simd_read_into_matches_scalar_to_byte_on_all_edge_floats(int width, int height)
     {

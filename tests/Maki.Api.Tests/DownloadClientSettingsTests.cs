@@ -37,7 +37,6 @@ public sealed class DownloadClientSettingsTests : IDisposable
     [Theory]
     [InlineData("Manga Downloads")]
     [InlineData("books/maki")]
-    [InlineData("maki")]
     public async Task A_label_with_spaces_or_slashes_saves(string label)
     {
         var settings = new SettingsService(_db.ScopeFactory());

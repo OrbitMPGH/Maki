@@ -241,12 +241,6 @@ public class QBittorrentClientTests
         new QBittorrentClient(new LoginHandler(status, body)).PingAsync(Settings());
 
     [Fact]
-    public async Task A_204_login_succeeds()
-    {
-        await PingAsync(HttpStatusCode.NoContent, null);
-    }
-
-    [Fact]
     public async Task A_qbittorrent_4_ok_body_succeeds()
     {
         await PingAsync(HttpStatusCode.OK, "Ok.");

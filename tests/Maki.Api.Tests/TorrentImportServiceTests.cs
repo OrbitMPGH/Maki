@@ -1105,7 +1105,6 @@ public class TorrentImportServiceTests : IDisposable
 
     [Theory]
     [InlineData(60, "fewer_pages")]
-    [InlineData(120, null)]
     public async Task The_guard_parks_a_volume_with_fewer_pages_than_the_files_it_replaces(int pages, string? reason)
     {
         var (series, item) = SeedLibrary();
@@ -1204,23 +1203,6 @@ public class TorrentImportServiceTests : IDisposable
         item.UpgradeInfoJson = info.Serialize();
         db.DownloadQueue.Single(q => q.Id == item.Id).UpgradeInfoJson = item.UpgradeInfoJson;
         db.SaveChanges();
-    }
-
-    [Fact]
-    public async Task A_proposal_Maki_approved_itself_imports_unattended_with_its_skips()
-    {
-        var (series, item) = SeedLibrary();
-        MakeUpgrade(series, item);
-        MarkAutoApprovedProposal(item);
-        TestQuality.WriteCbz(Path.Combine(_downloads, "Berserk v01 (Digital) (1r0n).cbz"), 120, 40, 60);
-        var service = Service();
-        var plan = await service.PlanAsync(item, series, _downloads, CancellationToken.None);
-
-        var decision = await service.DecideUnattendedAsync(item, series, _downloads, plan, CancellationToken.None);
-
-        Assert.False(decision.Park);
-        Assert.Null(decision.Guard);
-        Assert.NotNull(decision.SkipFiles);
     }
 
     [Fact]

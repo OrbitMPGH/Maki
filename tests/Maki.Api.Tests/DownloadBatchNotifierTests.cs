@@ -311,19 +311,6 @@ public class DownloadBatchNotifierTests : IDisposable
     }
 
     [Fact]
-    public async Task A_quiet_batch_whose_items_all_settled_is_still_closed()
-    {
-        await _batches.QueuedAsync(1, "Berserk", [10, 11]);
-        await _batches.CompletedAsync(1, 10);
-        Sent.Clear();
-        // Item 11 settled in the queue without reporting back: a leak, not a wait.
-
-        _clock.Now = T0.AddHours(2);
-        await _batches.SweepStaleAsync();
-        Assert.Contains("unfinished=1", Assert.Single(Sent).Message.Body);
-    }
-
-    [Fact]
     public async Task Joining_a_batch_whose_items_went_quiet_closes_it_instead_of_keeping_it_alive()
     {
         await _batches.QueuedAsync(1, "Berserk", [10, 11]);

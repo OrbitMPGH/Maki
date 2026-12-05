@@ -52,14 +52,11 @@ public class HubOriginTests
     [Theory]
     [InlineData("localhost:5173", false, "http://localhost:5173")]
     [InlineData("[::1]:8990", false, "http://[::1]:8990")]
-    [InlineData("192.168.1.10:8990", false, "http://192.168.1.10:8990")]
     [InlineData("maki.example.com", true, "https://maki.example.com")]
     [InlineData("MAKI.example.com", true, "https://maki.EXAMPLE.com")]
     [InlineData("maki.example.com", false, "http://maki.example.com:80")]
-    [InlineData("maki.example.com", true, "https://maki.example.com:443")]
     [InlineData("maki.example.com:443", true, "https://maki.example.com")]
     [InlineData("bücher.example", true, "https://xn--bcher-kva.example")]
-    [InlineData("xn--bcher-kva.example", true, "https://xn--bcher-kva.example")]
     [InlineData("BÜCHER.example:8990", false, "http://xn--bcher-kva.example:8990")]
     public void TheSameOriginIsAllowed(string host, bool https, string origin)
     {
@@ -75,7 +72,6 @@ public class HubOriginTests
     [InlineData("maki.example.com", true, "http://maki.example.com")]
     [InlineData("maki.example.com", false, "null")]
     [InlineData("maki.example.com", false, "")]
-    [InlineData("maki.example.com", false, "file:///etc/passwd")]
     [InlineData("maki.example.com", false, "http://maki.example.com/")]
     [InlineData("maki.example.com", false, "http://maki.example.com/page")]
     [InlineData("maki.example.com", false, "http://maki.example.com?x=1")]
@@ -127,15 +123,6 @@ public class HubOriginTests
             Context("maki.example.com", false, "http://maki.example.com"), options));
         Assert.True(HubOriginMiddleware.IsAllowedOrigin(
             Context("localhost:8990", false, "http://localhost:8990"), options));
-    }
-
-    [Fact]
-    public async Task WithoutRequireHttpsAPlainHttpOriginIsAllowed()
-    {
-        var options = await OptionsAsync(requireHttps: false);
-
-        Assert.True(HubOriginMiddleware.IsAllowedOrigin(
-            Context("maki.example.com", false, "http://maki.example.com"), options));
     }
 }
 

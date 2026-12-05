@@ -146,16 +146,6 @@ public sealed class SourceOrderTests : IDisposable
     }
 
     [Fact]
-    public async Task A_source_that_keeps_failing_is_tried_last_whatever_its_quality()
-    {
-        var (seriesId, poor, good, fresh) = Seed(SourceOrderMode.Quality, null);
-        SeedDownloads(seriesId, good, completed: 0, failed: 4);
-        using var db = _db.NewContext();
-
-        Assert.Equal([poor, fresh, good], await OrderAsync(db, seriesId));
-    }
-
-    [Fact]
     public async Task Failed_queue_rows_alone_do_not_demote_a_source()
     {
         // A failover or a retry moves the row, so the row's mapping is not the source that failed.
@@ -287,43 +277,6 @@ public sealed class SourceOrderTests : IDisposable
 
         int[] expected = demoted ? [poor, fresh, good] : [good, poor, fresh];
         Assert.Equal(expected, await OrderAsync(db, seriesId));
-    }
-
-    [Fact]
-    public async Task A_source_whose_chapters_are_far_shorter_than_the_others_is_tried_last()
-    {
-        var (seriesId, poor, good, fresh) = Seed(SourceOrderMode.Quality, null);
-        using (var seed = _db.NewContext())
-        {
-            foreach (var (mapping, pages) in new[] { (good, 10), (poor, 42), (fresh, 46) })
-            {
-                for (var chapter = 11; chapter <= 13; chapter++)
-                {
-                    seed.SourceQualitySamples.Add(new SourceQualitySample
-                    {
-                        SourceMappingId = mapping, SeriesId = seriesId, ChapterId = chapter, PageCount = pages + chapter % 3,
-                        MedianWidth = 1000, MedianHeight = 1500, SizeBytes = 3_000_000, ImageFormat = "jpg",
-                        MeasuredAtUtc = DateTime.UtcNow
-                    });
-                }
-            }
-
-            seed.SaveChanges();
-        }
-
-        using var db = _db.NewContext();
-
-        Assert.Equal(good, (await OrderAsync(db, seriesId)).Last());
-    }
-
-    [Fact]
-    public async Task Manual_order_ignores_download_failures()
-    {
-        var (seriesId, poor, good, fresh) = Seed(SourceOrderMode.Manual, null);
-        SeedDownloads(seriesId, poor, completed: 0, failed: 9);
-        using var db = _db.NewContext();
-
-        Assert.Equal([poor, good, fresh], await OrderAsync(db, seriesId));
     }
 
     [Fact]

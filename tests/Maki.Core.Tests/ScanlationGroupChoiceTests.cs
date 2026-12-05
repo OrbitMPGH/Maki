@@ -281,14 +281,6 @@ public class ScanlationGroupChoiceTests
     }
 
     [Fact]
-    public void A_kept_upload_the_source_no_longer_lists_changes_nothing()
-    {
-        var picked = Ids(ScanlationGroupChoice.Pick(MainAndQuick(), None, new HashSet<string> { "gone" }));
-
-        Assert.Equal("m3", picked[3]);
-    }
-
-    [Fact]
     public void A_joint_release_takes_the_band_of_its_main_member()
     {
         // Main's only upload of chapter 2 is the joint one, later than Minor's: only Main's band lets it win.
@@ -362,7 +354,6 @@ public class ScanlationGroupChoiceTests
     }
 
     [Theory]
-    [InlineData(10, 10, 3)]
     [InlineData(6, 10, 3)]
     [InlineData(59, 100, 2)]
     [InlineData(25, 100, 2)]

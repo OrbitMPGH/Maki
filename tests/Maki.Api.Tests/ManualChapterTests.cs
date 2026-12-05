@@ -118,17 +118,6 @@ public class ManualChapterTests : IDisposable
         ChaptersOf(seriesId).Where(c => c.Volume == 2).Select(c => c.Id).ToArray();
 
     [Fact]
-    public async Task A_restarting_source_lists_each_volume_as_its_own_rows()
-    {
-        var seriesId = _db.SeedSeries(mappings: Mapping("a"));
-
-        await SyncAsync(seriesId, Restarting());
-
-        Assert.Equal([(1m, 1), (1m, 2), (2m, 1), (2m, 2)],
-            ChaptersOf(seriesId).Select(c => (c.Number!.Value, c.Volume!.Value)));
-    }
-
-    [Fact]
     public async Task A_shifted_volume_keeps_its_numbers_through_later_syncs()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("a"));

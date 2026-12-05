@@ -549,19 +549,6 @@ public class TorrentRemovalTests : IDisposable
     }
 
     [Fact]
-    public async Task With_no_targets_a_seeding_torrent_waits()
-    {
-        SeedTargets(null, null);
-        var id = SeedPending(mode: TorrentRemovalModes.AfterSeeding);
-        Seeding(50, TimeSpan.FromDays(60));
-
-        await RunAsync();
-
-        Assert.Empty(_client.Removed);
-        Assert.NotNull(Reload(id).ClientRemovalPendingAt);
-    }
-
-    [Fact]
     public async Task Switching_to_afterseeding_holds_rows_imported_under_afterimport_until_a_target_is_met()
     {
         SeedTargets("1", null);

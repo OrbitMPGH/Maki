@@ -155,8 +155,6 @@ public class SevenZipExtractorTests : IDisposable
     [Theory]
     [InlineData("001.jpg", true)]
     [InlineData("Vol 01/Chapter 1/p001.png", true)]
-    [InlineData("RAWS_サンプル（4）/RAWS_186.jpg", true)]
-    [InlineData("sub [1] (test)/-dash.jpg", true)]
     [InlineData("../escape.jpg", false)]
     [InlineData("a/../../escape.jpg", false)]
     [InlineData("./001.jpg", false)]

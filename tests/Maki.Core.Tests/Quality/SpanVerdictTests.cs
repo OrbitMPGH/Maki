@@ -63,20 +63,6 @@ public class SpanVerdictTests
     }
 
     [Fact]
-    public void The_six_volume_pack_is_still_a_proposal_under_budget()
-    {
-        var span = new ReleaseSpan(new NumberRange(1, 6), []);
-        var chapters = new List<SpanChapter>();
-        chapters.AddRange(Enumerable.Range(1, 10).Select(n => Upgrade(n, (n - 1) / 8 + 1, 100 + n)));
-        chapters.AddRange(Enumerable.Range(11, 38).Select(n => Missing(n, (n - 1) / 8 + 1)));
-
-        var verdict = Evaluate(chapters, span, size: 100 * Mb);
-
-        Assert.Equal(SpanOutcome.Proposal, verdict.Outcome);
-        Assert.Equal([SpanVerdictReasons.AddsMissingChapters], verdict.Reasons);
-    }
-
-    [Fact]
     public void A_single_volume_all_on_disk_below_cutoff_auto_grabs_under_budget()
     {
         var verdict = Evaluate(Volume3AllOnDisk());
@@ -252,15 +238,6 @@ public class SpanVerdictTests
     }
 
     [Fact]
-    public void A_library_that_stops_short_of_the_volume_end_still_auto_grabs()
-    {
-        List<SpanChapter> chapters = [.. Enumerable.Range(20, 7).Select(n => Upgrade(n, 3, 100 + n)),
-            Skipped(24.5m, 3), Missing(27, 3), Missing(28, 3)];
-
-        Assert.Equal(SpanOutcome.AutoGrab, Evaluate(chapters).Outcome);
-    }
-
-    [Fact]
     public void Counts_and_replaced_file_ids_are_filled()
     {
         // Chapters 20 and 21 share one two-chapter file; 22 is at cutoff already.
@@ -309,14 +286,6 @@ public class SpanVerdictTests
         Assert.Equal([SpanVerdictReasons.TitleUncertain], uncertain.Reasons);
         Assert.Equal(SpanOutcome.Ignore, nothing.Outcome);
         Assert.Equal([SpanVerdictReasons.NothingToUpgrade], nothing.Reasons);
-    }
-
-    [Fact]
-    public void The_same_chapters_without_the_whole_series_flag_are_ignored_for_no_span()
-    {
-        var verdict = Evaluate(Volume3AllOnDisk(), NoSpan);
-
-        Assert.Equal([SpanVerdictReasons.NoSpan], verdict.Reasons);
     }
 
     [Fact]

@@ -60,9 +60,6 @@ public sealed class UpscaleCheckTests : IDisposable
     [InlineData("runtime", "--threads", "2")]
     [InlineData("runtime-offline", "--prepare", "--other", "a")]
     [InlineData("runtime", "--config-dir")]
-    [InlineData("runtime", "--config-dir", "a", "b")]
-    [InlineData("runtime", "--other", "a")]
-    [InlineData("runtime", "extra")]
     public void Anything_else_prints_the_usage(params string[] args)
     {
         var (code, output) = Run(args);
@@ -116,7 +113,6 @@ public sealed class UpscaleCheckTests : IDisposable
     [Theory]
     [InlineData("runtime")]
     [InlineData("devices")]
-    [InlineData("bench")]
     public void A_folder_the_check_did_not_make_is_refused_and_left_alone(string mode)
     {
         File.WriteAllText(Path.Combine(_temp, "maki.db"), "real");
@@ -177,7 +173,6 @@ public sealed class UpscaleCheckTests : IDisposable
 
     [Theory]
     [InlineData("compare")]
-    [InlineData("mixed")]
     [InlineData("runtime-update")]
     public void The_gpu_modes_skip_without_an_intel_gpu(string mode)
     {

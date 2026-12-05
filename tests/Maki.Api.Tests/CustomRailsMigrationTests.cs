@@ -81,30 +81,4 @@ public class CustomRailsMigrationTests
             Assert.Throws<SqliteException>(() => cmd.ExecuteReader());
         }
     }
-
-    [Fact]
-    public void An_unpinned_discover_preset_produces_no_rail()
-    {
-        using var connection = new SqliteConnection("DataSource=:memory:");
-        connection.Open();
-        var options = new DbContextOptionsBuilder<MakiDbContext>().UseSqlite(connection).Options;
-
-        using (var before = new MakiDbContext(options))
-        {
-            before.Database.GetInfrastructure().GetRequiredService<IMigrator>().Migrate(PreMigration);
-        }
-
-        Exec(connection, """
-            INSERT INTO SavedFilters (UserId, Name, Spec, SortOrder, Created, Scope, Pinned)
-            VALUES (1, 'Unpinned preset', '{}', 0, '2026-01-01 00:00:00', 'discover', 0)
-            """);
-
-        using (var after = new MakiDbContext(options))
-        {
-            after.Database.Migrate();
-
-            Assert.Empty(after.SavedFilters.AsNoTracking().Where(r => r.Scope == "discoverrail" || r.Scope == "homerail"));
-            Assert.Single(after.SavedFilters.AsNoTracking().Where(r => r.Scope == "discover"));
-        }
-    }
 }

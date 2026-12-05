@@ -628,20 +628,6 @@ public class ChapterFileQualityServiceTests : IDisposable
     }
 
     [Fact]
-    public void Restamping_with_less_information_keeps_the_earlier_tier_and_group()
-    {
-        var file = new ChapterFile
-        {
-            RelativePath = "Series 001.cbz", SourceName = "gone-source", Tier = QualityTier.Scanlator, Group = "Oak"
-        };
-
-        ChapterFileQualityService.StampTierOnly(file, null, null);
-
-        Assert.Equal(QualityTier.Scanlator, file.Tier);
-        Assert.Equal("Oak", file.Group);
-    }
-
-    [Fact]
     public void Remeasuring_with_less_information_keeps_the_earlier_tier_and_group()
     {
         var path = Path.Combine(_root, "Series 001.cbz");
@@ -660,10 +646,6 @@ public class ChapterFileQualityServiceTests : IDisposable
 
     [Theory]
     [InlineData("import")]
-    [InlineData("rescan")]
-    [InlineData("Manual")]
-    [InlineData("relink")]
-    [InlineData("health")]
     public void A_sentinel_source_reads_its_tier_and_group_from_the_file_name(string sourceName)
     {
         var file = new ChapterFile

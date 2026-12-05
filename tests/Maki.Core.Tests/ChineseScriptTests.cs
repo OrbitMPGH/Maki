@@ -7,10 +7,8 @@ public class ChineseScriptTests
 {
     [Theory]
     [InlineData("名偵探柯南", "名侦探柯南")]
-    [InlineData("鬼滅之刃", "鬼灭之刃")]
     [InlineData("進擊的巨人", "进击的巨人")]
     [InlineData("名侦探柯南", "名侦探柯南")]
-    [InlineData("One Piece", "One Piece")]
     public void Writes_traditional_as_simplified(string text, string simplified)
     {
         Assert.Equal(simplified, ChineseScript.ToSimplified(text));

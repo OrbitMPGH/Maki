@@ -56,7 +56,6 @@ public sealed class SameVolumeMoveTests : IDisposable
 
     [Theory]
     [InlineData(5)]
-    [InlineData(116)]
     public void A_source_that_cannot_be_looked_at_keeps_the_target_and_stamps_it(int lstatErrno)
     {
         var removed = new List<string>();

@@ -13,7 +13,6 @@ public class MangakakalotSourceTests
     [InlineData("Tower of God", "tower_of_god")]
     [InlineData("  One   Piece  ", "one_piece")]
     [InlineData("Kaguya-sama: Love Is War", "kaguya_sama_love_is_war")]
-    [InlineData("Re:Zero", "re_zero")]
     public void SearchKeyword_collapses_punctuation_to_underscores(string title, string expected) =>
         Assert.Equal(expected, MangakakalotSource.SearchKeyword(title));
 

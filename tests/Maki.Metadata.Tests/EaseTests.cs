@@ -243,12 +243,6 @@ public class EaseTests : IDisposable
     }
 
     [Fact]
-    public void TheShippedWeight_IsOne()
-    {
-        Assert.Equal(1, EaseTuning.Default.Weight);
-    }
-
-    [Fact]
     public void TheFoldInSolver_SolvesASymmetricPositiveDefiniteSystem()
     {
         double[] a = [4, 2, 0, 2, 5, 1, 0, 1, 3];

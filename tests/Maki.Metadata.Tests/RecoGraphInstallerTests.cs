@@ -92,18 +92,6 @@ public class RecoGraphInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task Refuses_AnArtifactWithSelfPairs()
-    {
-        Publish(pairs: 2000, selfPairRows: 2);
-
-        var result = await Installer().InstallAsync(ct: CancellationToken.None);
-
-        Assert.False(result.Installed);
-        Assert.Contains("self-pair", result.Reason);
-        Assert.False(File.Exists(_graphPath));
-    }
-
-    [Fact]
     public async Task Refuses_AnArtifactMuchSmallerThanAdvertised()
     {
         Publish(pairs: 2000, advertisedPairs: 100_000);

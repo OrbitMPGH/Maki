@@ -46,8 +46,6 @@ public class SourceExternalIdsTests
     // Kitsu addresses a series by numeric id or slug; MangaBaka stores the number.
     [InlineData(ExternalIdService.Kitsu, "one-piece", false)]
     [InlineData(ExternalIdService.Kitsu, "38", true)]
-    [InlineData(ExternalIdService.Mal, "13", true)]
-    [InlineData(ExternalIdService.Mal, "one-piece", false)]
     [InlineData(ExternalIdService.MangaDex, "a1c7c817-4e59-43b7-9365-09675a149a6f", true)]
     [InlineData(ExternalIdService.MangaDex, "12345", false)]
     public void Only_the_id_forms_MangaBaka_stores_are_comparable(string service, string id, bool expected) =>

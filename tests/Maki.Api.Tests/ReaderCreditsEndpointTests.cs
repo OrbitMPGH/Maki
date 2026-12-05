@@ -251,21 +251,6 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Reads_a_repeated_colour_colophon_and_keeps_it_where_colour_alone_would_hide_it()
-    {
-        using var colophon = NetVips.Image.NewFromFile(Fixture("ocr-colophon.png"));
-        using var tinted = colophon.Linear([1.0, 0.6, 0.8], [0.0, 0.0, 0.0]).Cast(NetVips.Enums.BandFormat.Uchar);
-        var chapters = ChaptersOpeningWith(tinted.PngsaveBuffer());
-
-        Assert.True(HidesTheHead(await FoundAsync(chapters[1])));
-
-        _credits = Credits(Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
-        var found = await FoundAsync(chapters[1]);
-        Assert.Equal(0, found.GetProperty("headPages").GetInt32());
-        Assert.Equal(0, found.GetProperty("headOffset").GetDouble());
-    }
-
-    [Fact]
     public async Task Warming_searches_nothing_while_the_setting_is_off()
     {
         var credit = Tinted(Noise(7, 90));

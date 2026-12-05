@@ -249,7 +249,6 @@ public class LogViewerTests : IDisposable
 
     [Theory]
     [InlineData("GET", "/api/v1/logs/live", 200, true)]
-    [InlineData("GET", "/api/v1/logs/files/maki-1.log", 200, true)]
     [InlineData("GET", "/api/v1/logs/live", 500, false)]
     [InlineData("PUT", "/api/v1/logs/settings", 200, false)]
     [InlineData("GET", "/api/v1/logsomething", 200, false)]

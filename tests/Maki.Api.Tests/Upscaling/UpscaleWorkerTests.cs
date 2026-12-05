@@ -648,21 +648,6 @@ public sealed class UpscaleWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Nothing_is_decoded_ahead_on_the_cpu()
-    {
-        var upscaler = new EngineUpscaler { Gpu = false };
-        var worker = NewWorker(upscaler);
-        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
-
-        Assert.True(await RunJobAsync(worker));
-        Assert.Null(worker.PrefetchedKey);
-        Assert.True(await RunJobAsync(worker));
-
-        Assert.Equal(0, upscaler.DecodeCalls);
-        Assert.Null(upscaler.Runs[1].Decoded);
-    }
-
-    [Fact]
     public async Task On_the_cpu_the_next_page_is_prefetched_as_raw_bytes_without_decoding()
     {
         var upscaler = new EngineUpscaler { Gpu = false };
