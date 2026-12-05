@@ -40,36 +40,77 @@ public static class AvifPages
     public static bool NeedsTranscode(ReadOnlySpan<byte> page, AvifSupport support) =>
         support == AvifSupport.None || (support == AvifSupport.NoGrid && ImageCodec.IsAvifGrid(page));
 
+    public static bool NeedsTranscode(Stream page, AvifSupport support) =>
+        support == AvifSupport.None || (support == AvifSupport.NoGrid && ImageCodec.IsAvifGrid(page));
+
     /// <summary>
-    /// The page as the browser can show it: the stored bytes when it decodes them, else WebP (JPEG past
-    /// WebP's edge limit). <c>Converted</c> is false when the page had to be sent as stored because it
-    /// did not decode. Disposes <paramref name="page"/>.
+    /// Result of <see cref="ServeAsync"/>: either a transcoded buffer (<see cref="Bytes"/>) or the original
+    /// <see cref="Stream"/> ready to stream directly (owned by the caller when non-null).
     /// </summary>
-    public static async Task<(byte[] Bytes, string ContentType, bool Converted)> ServeAsync(
+    public readonly record struct ServedAvif(byte[]? Bytes, Stream? Stream, string ContentType, bool Converted);
+
+    /// <summary>
+    /// The page as the browser can show it: the stored stream when it decodes it, else WebP (JPEG past
+    /// WebP's edge limit). <c>Converted</c> is false when the page had to be sent as stored because it
+    /// did not decode. Takes ownership of <paramref name="page"/>, disposing it when returning <see cref="ServedAvif.Bytes"/>.
+    /// </summary>
+    public static async Task<ServedAvif> ServeAsync(
         Stream page, AvifSupport support, CancellationToken ct)
     {
-        byte[] bytes;
-        await using (page)
+        Stream src = page;
+        if (!page.CanSeek)
         {
-            using var buffer = PooledStreams.Get("avif-page");
-            await page.CopyToAsync(buffer, ct);
-            bytes = buffer.ToArray();
+            var copy = PooledStreams.Get("avif-page");
+            try
+            {
+                await using (page)
+                {
+                    await page.CopyToAsync(copy, ct);
+                }
+
+                copy.Position = 0;
+                src = copy;
+            }
+            catch
+            {
+                copy.Dispose();
+                throw;
+            }
         }
 
-        if (!NeedsTranscode(bytes, support))
-        {
-            return (bytes, "image/avif", true);
-        }
-
+        var startPos = src.Position;
         try
         {
-            var (converted, type) = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(ImageCodec.TranscodeForBrowser(bytes)), 2 * ImageWorkGate.Weigh(bytes), ct);
-            return (converted, type, true);
+            if (support == AvifSupport.Full)
+            {
+                return new ServedAvif(null, src, "image/avif", true);
+            }
+
+            var (isGrid, width, height, unknown) = ImageCodec.InspectAvif(src);
+            if (support == AvifSupport.NoGrid && !isGrid && !unknown)
+            {
+                return new ServedAvif(null, src, "image/avif", true);
+            }
+
+            var weight = 2 * (width > 0 && height > 0 ? ImageWorkGate.Weigh(width, height) : ImageWorkGate.Weigh(src));
+
+            try
+            {
+                var (converted, type) = await ImageWorkGate.RunAsync(
+                    () => Task.FromResult(ImageCodec.TranscodeForBrowser(src)), weight, ct);
+                await src.DisposeAsync();
+                return new ServedAvif(converted, null, type, true);
+            }
+            catch (NetVips.VipsException)
+            {
+                src.Position = startPos;
+                return new ServedAvif(null, src, "image/avif", false);
+            }
         }
-        catch (NetVips.VipsException)
+        catch
         {
-            return (bytes, "image/avif", false);
+            await src.DisposeAsync();
+            throw;
         }
     }
 }

@@ -195,9 +195,14 @@ public sealed class ReaderPageFormatTests : IDisposable
         Assert.Equal(new ImageHeader(720, 4200, ImageFormat.Webp), ImageCodec.Identify(converted.FileContents));
         Assert.EndsWith("-0-nogrid\"", converted.EntityTag!.Tag.ToString());
 
-        var kept = Assert.IsType<FileContentResult>(await flagged.Page(chapterId, 1, default));
+        var kept = Assert.IsType<FileStreamResult>(await flagged.Page(chapterId, 1, default));
         Assert.Equal("image/avif", kept.ContentType);
-        Assert.Equal(single, kept.FileContents);
+        await using (var keptStream = kept.FileStream)
+        {
+            using var ms = new MemoryStream();
+            await keptStream.CopyToAsync(ms);
+            Assert.Equal(single, ms.ToArray());
+        }
 
         var stored = Assert.IsType<FileStreamResult>(await Controller(db).Page(chapterId, 0, default));
         Assert.Equal("image/avif", stored.ContentType);
@@ -216,6 +221,30 @@ public sealed class ReaderPageFormatTests : IDisposable
 
         Assert.Equal("image/webp", converted.ContentType);
         Assert.EndsWith("-0-noavif\"", converted.EntityTag!.Tag.ToString());
+    }
+
+    [Fact]
+    public async Task A_corrupt_avif_under_noavif_is_sent_as_stored_without_etag()
+    {
+        byte[] broken = [0, 0, 0, 20, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'a', (byte)'v', (byte)'i', (byte)'f', 1, 2, 3, 4, 5, 6, 7, 8];
+        var chapterId = SeedChapter(("001.avif", broken));
+        using var db = _db.NewContext();
+
+        var controller = Controller(db, r =>
+        {
+            r.QueryString = new QueryString("?avif=none&v=ignored");
+        });
+        var sent = Assert.IsType<FileStreamResult>(await controller.Page(chapterId, 0, default));
+
+        Assert.Equal("image/avif", sent.ContentType);
+        Assert.Null(sent.EntityTag);
+        Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
+        await using (var s = sent.FileStream)
+        {
+            using var ms = new MemoryStream();
+            await s.CopyToAsync(ms);
+            Assert.Equal(broken, ms.ToArray());
+        }
     }
 
     [Fact]

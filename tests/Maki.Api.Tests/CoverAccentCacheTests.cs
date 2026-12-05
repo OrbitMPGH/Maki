@@ -79,4 +79,18 @@ public sealed class CoverAccentCacheTests : IDisposable
         Assert.NotNull(hex);
         Assert.Equal(_accents.AccentFor(7), hex);
     }
+
+    [Fact]
+    public void DeleteCover_evicts_cached_accent()
+    {
+        WriteRedCover(19);
+        var first = _accents.AccentFor(19);
+        Assert.NotNull(first);
+        Assert.Equal(first, _accents.CachedAccentFor(19));
+
+        _covers.DeleteCover(19);
+
+        Assert.Null(_accents.CachedAccentFor(19));
+        Assert.Null(_accents.AccentFor(19));
+    }
 }

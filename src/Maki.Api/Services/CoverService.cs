@@ -26,20 +26,19 @@ public class CoverService(
             throw new InvalidDataException($"Cover is {contentLength} bytes, over the {cap} byte limit");
         }
 
-        using var buffer = new MemoryStream(contentLength is > 0 ? (int)contentLength.Value : 0);
-        var chunk = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct)) > 0)
-        {
-            if (buffer.Length + read > cap)
-            {
-                throw new InvalidDataException($"Cover is over the {cap} byte limit");
-            }
+        return await PooledStreams.ReadAllBytesCappedAsync(stream, cap, "cover-download", ct, expectedLength: contentLength)
+            ?? throw new InvalidDataException($"Cover is over the {cap} byte limit");
+    }
 
-            buffer.Write(chunk, 0, read);
+    private static async Task<MemoryStream> CopyCappedAsync(Stream stream, long? contentLength, long cap, CancellationToken ct)
+    {
+        if (contentLength > cap)
+        {
+            throw new InvalidDataException($"Cover is {contentLength} bytes, over the {cap} byte limit");
         }
 
-        return buffer.ToArray();
+        return await PooledStreams.CopyCappedAsync(stream, cap, "cover-download", ct, expectedLength: contentLength)
+            ?? throw new InvalidDataException($"Cover is over the {cap} byte limit");
     }
 
     public string CoverPathFor(int seriesId) => Path.Combine(paths.MediaCoverDir, seriesId.ToString(), "cover.jpg");
@@ -143,10 +142,13 @@ public class CoverService(
     /// file on disk belongs to the series that still exists. Leaving the folder behind means the
     /// new series serves the deleted one's cover until its own download happens to overwrite it.
     /// </summary>
+    internal event Action<int>? CoverDeleted;
+
     public void DeleteCover(int seriesId)
     {
         var dir = Path.GetDirectoryName(CoverPathFor(seriesId))!;
         CoverVersionCache.Remove(CoverPathFor(seriesId));
+        CoverDeleted?.Invoke(seriesId);
         try
         {
             if (Directory.Exists(dir))
@@ -185,9 +187,9 @@ public class CoverService(
             using var response = await client.GetAsync(coverUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
-            var bytes = await ReadCappedAsync(stream, response.Content.Headers.ContentLength, MaxDownloadBytes, ct);
+            using var buffered = await CopyCappedAsync(stream, response.Content.Headers.ContentLength, MaxDownloadBytes, ct);
             return await ImageWorkGate.RunAsync(
-                () => Task.FromResult(SavePoster(seriesId, bytes)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(SavePoster(seriesId, buffered)), ImageWorkGate.Weigh(buffered), ct);
         }
         catch (Exception ex)
         {
@@ -204,28 +206,20 @@ public class CoverService(
     /// users can fetch.
     /// </summary>
     public Task<string> StoreUploadedCoverAsync(int seriesId, Stream content, CancellationToken ct = default) =>
-        ImageWorkGate.RunAsync(async () =>
-        {
-            return SavePoster(seriesId, await PooledStreams.ReadAllBytesAsync(content, "cover-upload", ct));
-        }, ct);
+        ImageWorkGate.RunAsync(() => Task.FromResult(SavePoster(seriesId, content)), ct);
 
     /// <summary>The first frame of an animation, shrunk to <see cref="PosterWidth"/> when wider and never enlarged.</summary>
-    private string SavePoster(int seriesId, byte[] source)
+    private string SavePoster(int seriesId, Stream source)
     {
-        var poster = ImageCodec.JpegThumbnail(source, PosterWidth, 90, enlarge: false);
-        byte[]? small = null;
-        byte[]? posterWebp = null;
-        byte[]? smallWebp = null;
-        try
-        {
-            small = SmallPoster(source);
-            posterWebp = ImageCodec.WebpThumbnail(source, PosterWidth, 82, enlarge: false);
-            smallWebp = ImageCodec.WebpThumbnail(source, SmallPosterWidth, 80, enlarge: false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Could not make derived covers for series {SeriesId}", seriesId);
-        }
+        var posters = ImageCodec.RenderPosters(
+            source,
+            PosterWidth, jpegQuality: 90, webpQuality: 82,
+            SmallPosterWidth, smallJpegQuality: 85, smallWebpQuality: 80,
+            ex => logger.LogWarning(ex, "Could not make derived covers for series {SeriesId}", seriesId));
+        var poster = posters.Jpeg;
+        var small = posters.SmallJpeg;
+        var posterWebp = posters.Webp;
+        var smallWebp = posters.SmallWebp;
 
         var target = CoverPathFor(seriesId);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
