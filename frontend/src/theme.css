@@ -2199,10 +2199,13 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .cover-corner-right {
   margin-left: auto;
 }
+.cover-corner-left {
+  transition: transform var(--dur-fast) var(--ease);
+}
 /* Select mode puts its checkbox in the top-left corner; the ring and download state move over
    beside it rather than sit underneath. */
-.cover-check ~ .cover-corners .cover-corner-left {
-  margin-left: 26px;
+.cover-check[data-visible] ~ .cover-corners .cover-corner-left {
+  transform: translateX(26px);
 }
 .cover-badge {
   display: inline-flex;
@@ -2461,20 +2464,41 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   border-radius: var(--mantine-radius-sm);
   border: 1px solid color-mix(in srgb, white 35%, transparent);
   background: rgba(6, 7, 11, 0.65);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.75);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.cover-check[data-visible] {
+  opacity: 1;
+  transform: scale(1);
 }
 .cover-check[data-checked] {
   border-color: var(--brand);
   background: var(--brand);
 }
-.cover-check[data-checked]::after {
+.cover-check::after {
   content: '';
   position: absolute;
   inset: 3px;
   background: var(--brand-on);
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
   -webkit-mask: 50% / 12px 12px no-repeat
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
   mask: 50% / 12px 12px no-repeat
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+}
+.cover-check[data-checked]::after {
+  opacity: 1;
+  transform: scale(1);
 }
 .cover-meta {
   position: absolute;
@@ -3351,33 +3375,69 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     transparent
   );
 }
-.next-up-row {
+.next-up-item {
   --tile-accent: var(--brand);
   --tile-accent-fg: var(--brand-fg);
-  display: grid;
+  display: flex;
   flex: none;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 4px 6px 4px 4px;
+  gap: 2px;
   border-radius: var(--radius-thumb);
-  color: inherit;
-  text-decoration: none;
   transition: background var(--dur-base) var(--ease);
 }
-.next-up-row.has-accent {
+.next-up-item.has-accent {
   --tile-accent: var(--series-accent);
   --tile-accent-fg: color-mix(in oklab, var(--series-accent) 68%, white);
 }
-:root[data-theme='light'] .next-up-row.has-accent {
+:root[data-theme='light'] .next-up-item.has-accent {
   --tile-accent-fg: color-mix(in oklab, var(--series-accent) 60%, black);
 }
-.next-up-row:hover {
+.next-up-item:hover,
+.next-up-item:has(.next-up-menu[data-expanded]) {
   background: var(--surface-hover);
+}
+.next-up-row {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 4px;
+  border-radius: var(--radius-thumb);
+  color: inherit;
+  text-decoration: none;
 }
 .next-up-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
+}
+.next-up-menu {
+  flex: none;
+  margin-inline-end: 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-3);
+  transition:
+    opacity var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    color var(--dur-base) var(--ease);
+}
+.next-up-menu:hover,
+.next-up-menu[data-expanded] {
+  color: var(--ink-hi);
+  background: var(--surface-hover);
+}
+@media (hover: hover) and (pointer: fine) {
+  .next-up-menu {
+    opacity: 0;
+  }
+  .next-up-item:hover .next-up-menu,
+  .next-up-item:focus-within .next-up-menu,
+  .next-up-menu:focus-visible,
+  .next-up-menu[data-expanded] {
+    opacity: 1;
+  }
 }
 .next-up-copy {
   display: flex;
@@ -3454,7 +3514,7 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     opacity var(--dur-base) var(--ease),
     transform var(--dur-base) var(--ease);
 }
-.next-up-row:hover .next-up-play,
+.next-up-item:hover .next-up-play,
 .next-up-row:focus-visible .next-up-play {
   opacity: 1;
   transform: none;
@@ -10490,17 +10550,48 @@ button.upscale-device:focus-visible {
   background: var(--surface);
   z-index: 2;
   flex-shrink: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.75);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.row-check[data-visible] {
+  opacity: 1;
+  transform: scale(1);
 }
 .row-check[data-checked='true'] {
   background: var(--brand);
   border-color: var(--brand);
 }
-.row-check[data-checked='true']::after {
+.row-check::after {
   content: '';
   position: absolute;
   inset: 3px;
   background: var(--brand-on);
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
   clip-path: polygon(14% 48%, 0 65%, 40% 100%, 100% 20%, 84% 4%, 38% 65%);
+}
+.row-check[data-checked='true']::after {
+  opacity: 1;
+  transform: scale(1);
+}
+@keyframes table-check-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .row-body {
@@ -10643,8 +10734,11 @@ button.upscale-device:focus-visible {
   white-space: nowrap;
 }
 .library-table-check {
-  position: static;
+  position: relative;
+  top: auto;
+  left: auto;
   display: block;
+  animation: table-check-enter var(--dur-fast) var(--ease) both;
 }
 .library-table-title {
   display: flex;
@@ -12208,6 +12302,8 @@ button.import-plan-folder-head:hover {
 }
 .library-toolbar {
   padding: 0.875rem 1.125rem;
+  min-height: 4rem;
+  justify-content: center;
 }
 .library-toolbar-row {
   align-items: center;
@@ -12333,6 +12429,11 @@ button.import-plan-folder-head:hover {
 .library-saved-filters {
   min-height: 1.75rem;
   margin: 0 0 var(--mantine-spacing-lg);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.library-saved-filters[data-select-muted] {
+  opacity: 0.45;
+  pointer-events: none;
 }
 .library-saved-label {
   display: inline-flex;
@@ -12373,6 +12474,21 @@ button.import-plan-folder-head:hover {
 }
 .library-selection-bar {
   padding: 0.875rem 1.125rem;
+  min-height: 4rem;
+  animation: library-bar-in var(--dur-fast) var(--ease) both;
+}
+.library-selection-actions .mantine-Button-root {
+  padding-inline: 10px;
+}
+@keyframes library-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 /* Remove is the one action that cannot be taken back, so a rule keeps it out of the run of the rest. */
 .library-bulk-divider {
@@ -12991,6 +13107,15 @@ button.import-plan-folder-head:hover {
   height: 100%;
   object-fit: cover;
 }
+.continue-hero-poster-prev {
+  position: absolute;
+  inset: 0;
+}
+.continue-hero-poster-entering {
+  position: relative;
+  z-index: 1;
+  animation: hero-backdrop-in var(--dur-slow) var(--ease) both;
+}
 .continue-hero-placeholder {
   display: grid;
   height: 100%;
@@ -13100,6 +13225,10 @@ button.import-plan-folder-head:hover {
   background: color-mix(in srgb, var(--tile-accent) 15%, transparent);
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
+}
+.continue-hero-skeleton-slot {
+  padding: 0;
+  background: transparent;
 }
 .continue-hero-actions {
   display: flex;
@@ -13239,11 +13368,17 @@ button.import-plan-folder-head:hover {
   }
 }
 
-:root[data-reduce-motion] .continue-hero-body {
+:root[data-reduce-motion] .continue-hero-body,
+:root[data-reduce-motion] .continue-hero-poster-entering,
+:root[data-reduce-motion] .library-selection-bar,
+:root[data-reduce-motion] .library-table-check {
   animation: none;
 }
 :root[data-reduce-motion] .continue-hero-poster:hover {
   transform: none;
+}
+:root[data-reduce-motion] :is(.cover-check, .cover-check::after, .cover-corner-left, .row-check, .row-check::after, .library-saved-filters, .next-up-menu) {
+  transition: none;
 }
 
 /* --- Utility modal tier --------------------------------------------------- */

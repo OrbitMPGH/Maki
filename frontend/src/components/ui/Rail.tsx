@@ -278,8 +278,27 @@ export function Rail({
     const rail = ref.current
     if (!rail) return
     const first = rail.firstElementChild
-    const step = (first?.getBoundingClientRect().width ?? 180) + RAIL_GAP
-    rail.scrollBy({ left: direction * step * 2, behavior: scrollBehavior() })
+    const second = first?.nextElementSibling
+    const cardWidth = first?.getBoundingClientRect().width ?? 180
+    const style = getComputedStyle(rail)
+    const gap = parseFloat(style.columnGap || style.gap) || RAIL_GAP
+    const step =
+      first && second
+        ? Math.max(1, second.getBoundingClientRect().left - first.getBoundingClientRect().left)
+        : cardWidth + gap
+    // Advance ~85% of the visible rail width, snapped to whole card boundaries, minimum 2 cards.
+    const visibleWidth = rail.clientWidth
+    const targetCards = Math.max(2, Math.floor((visibleWidth * 0.85) / step))
+    const stride = targetCards * step
+    const maxScroll = Math.max(0, rail.scrollWidth - visibleWidth)
+    const currentCard =
+      direction > 0 ? Math.floor((rail.scrollLeft + 2) / step) : Math.ceil((rail.scrollLeft - 2) / step)
+    const snapped = Math.min(maxScroll, Math.max(0, (currentCard + direction * targetCards) * step))
+    const nextLeft =
+      Math.abs(snapped - rail.scrollLeft) < 2
+        ? Math.min(maxScroll, Math.max(0, rail.scrollLeft + direction * stride))
+        : snapped
+    rail.scrollTo({ left: nextLeft, behavior: scrollBehavior() })
   }
 
   const scrollable = reach.left || reach.right

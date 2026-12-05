@@ -10019,6 +10019,10 @@ msgstr "无法还原此次升级"
 msgid "Could not undo: {reason}"
 msgstr "无法撤销：{reason}"
 
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr ""
+
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -11710,6 +11714,10 @@ msgstr "投放文件夹、监视文件夹、自动导入、待处理、黑洞、
 #, fuzzy
 msgid "Dropped"
 msgstr "已弃看"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Dropped {seriesTitle}."
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -22726,6 +22734,10 @@ msgstr "降低相近标题的排名"
 #, fuzzy
 msgid "Pushes down titles close to this one"
 msgstr "降低与此标题相近的标题排名"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Put {seriesTitle} on hold."
+msgstr ""
 
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy

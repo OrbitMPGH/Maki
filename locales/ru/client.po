@@ -10152,6 +10152,10 @@ msgstr "Не удалось откатить это улучшение"
 msgid "Could not undo: {reason}"
 msgstr "Не удалось отменить: {reason}"
 
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr ""
+
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -11843,6 +11847,10 @@ msgstr "папка для импорта, папка наблюдения, ав�
 #, fuzzy
 msgid "Dropped"
 msgstr "Брошено"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Dropped {seriesTitle}."
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -22884,6 +22892,10 @@ msgstr "понижает близкие к нему названия"
 #, fuzzy
 msgid "Pushes down titles close to this one"
 msgstr "Понижает названия, близкие к этому"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Put {seriesTitle} on hold."
+msgstr ""
 
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy

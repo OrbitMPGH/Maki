@@ -42,6 +42,7 @@ import { DiscoverRailRow, EngineRailRow, type OpenItem } from '../ui/DiscoverRai
 import type { ShortlistSource } from '../../api/shortlist'
 import { EmptyState } from '../ui/EmptyState'
 import { Rail } from '../ui/Rail'
+import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { DensityMenu, LIBRARY_POSTER_COLS_BY_DENSITY, useDensityPref } from '../ui/viewPrefs'
 import type { CustomRailDraft } from './CustomRailEditor'
@@ -199,7 +200,7 @@ export function CustomRailSection({
           <Trans>Nothing matches this rail right now.</Trans>
         </Text>
       ) : !data || isLoading ? (
-        <RailPlaceholder engine={source === 'recommendations'} />
+        <RailSkeleton flush engine={source === 'recommendations'} />
       ) : source === 'library' ? (
         <LibraryRailRow ids={data.seriesIds} />
       ) : source === 'recommendations' ? (
@@ -224,18 +225,6 @@ export function CustomRailSection({
           />
         </Suspense>
       )}
-    </div>
-  )
-}
-
-function RailPlaceholder({ engine }: { engine: boolean }) {
-  return (
-    <div className="discover-rail" data-engine={engine || undefined} aria-hidden>
-      {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="discover-rail-item">
-          <Skeleton radius="var(--radius-cover)" style={{ aspectRatio: '2 / 3' }} />
-        </div>
-      ))}
     </div>
   )
 }
