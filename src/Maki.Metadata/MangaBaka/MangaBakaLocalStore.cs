@@ -3,6 +3,7 @@ using Maki.Core.Io;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using Maki.Core.Configuration;
 using Maki.Core.Entities;
@@ -196,6 +197,14 @@ public class MangaBakaLocalStore(
         }
 
         var exact = await RunMatchAsync(conn, match, allowed, restriction, limit, ct);
+        if (exact.Count == 0)
+        {
+            var byParts = await RunPartsMatchAsync(conn, text, allowed, restriction, limit, ct);
+            if (byParts.Count > 0)
+            {
+                return new TitleSearchOutcome(byParts, null, credits.Credits);
+            }
+        }
 
         var fuzzy = tuning.Fuzzy;
         if (catalogue is null || exact.Count >= fuzzy.RescueBelow)
@@ -419,6 +428,111 @@ public class MangaBakaLocalStore(
 
         return results;
     }
+
+    /// <summary>
+    /// The index keeps a run of CJK and Latin letters as one word, so "死亡进化BIOMEGA" matches no
+    /// title even though the series is indexed as both 死亡进化 and Biomega. For a query with CJK text
+    /// that found nothing, this splits it at script changes and punctuation and takes the series
+    /// where every part matches one of its titles, not necessarily the same one.
+    /// </summary>
+    private async Task<IReadOnlyList<MetadataSearchResult>> RunPartsMatchAsync(
+        SqliteConnection conn,
+        string text,
+        IReadOnlyList<string> allowed,
+        IReadOnlyCollection<long>? restrictToIds,
+        int limit,
+        CancellationToken ct)
+    {
+        var parts = ScriptParts(text);
+        if (parts.Count < 2 || !parts.Any(p => IsCjk(p[0])))
+        {
+            return [];
+        }
+
+        var expressions = parts.Select((p, i) => PartExpression(p, prefix: i == parts.Count - 1)).ToList();
+        var ids = new List<long>();
+        using (var cmd = conn.CreateCommand())
+        {
+            var unions = expressions.Select((_, i) =>
+                $"SELECT series_id, {i} AS part FROM {MangaBakaDumpService.SearchTableName} " +
+                $"WHERE {MangaBakaDumpService.SearchTableName} MATCH $part{i}");
+            cmd.CommandText = $"""
+                SELECT series_id FROM ({string.Join(" UNION ", unions)})
+                GROUP BY series_id
+                HAVING COUNT(DISTINCT part) = {expressions.Count}
+                LIMIT {MaxInlineIds}
+                """;
+            for (var i = 0; i < expressions.Count; i++)
+            {
+                cmd.Parameters.AddWithValue($"$part{i}", expressions[i]);
+            }
+
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                ids.Add(reader.GetInt64(0));
+            }
+        }
+
+        var restriction = Intersect(restrictToIds, ids.ToArray());
+        if (restriction is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        var any = string.Join(" OR ", expressions.Select(e => $"({e})"));
+        return await RunMatchAsync(conn, any, allowed, restriction, limit, ct);
+    }
+
+    /// <summary>One part of <see cref="RunPartsMatchAsync"/>, in either Chinese script.</summary>
+    private static string PartExpression(string part, bool prefix) =>
+        string.Join(" OR ", ChineseScript.Variants(part).Select(v => prefix ? $"\"{v}\" *" : $"\"{v}\""));
+
+    /// <summary>Query words split at punctuation and wherever CJK text meets other letters or digits.</summary>
+    internal static List<string> ScriptParts(string text)
+    {
+        var parts = new List<string>();
+        var current = new StringBuilder();
+        bool? cjk = null;
+        foreach (var c in text)
+        {
+            if (!char.IsLetterOrDigit(c) && !char.IsSurrogate(c) &&
+                CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark))
+            {
+                Flush();
+                continue;
+            }
+
+            var isCjk = IsCjk(c);
+            if (cjk is { } previous && previous != isCjk)
+            {
+                Flush();
+            }
+
+            current.Append(c);
+            cjk = isCjk;
+        }
+
+        Flush();
+        return parts;
+
+        void Flush()
+        {
+            if (current.Length > 0)
+            {
+                parts.Add(current.ToString());
+                current.Clear();
+            }
+
+            cjk = null;
+        }
+    }
+
+    private static bool IsCjk(char c) =>
+        c is >= 'ᄀ' and <= 'ᇿ' or >= '぀' and <= 'ヿ' or >= '㄰' and <= '㆏'
+            or >= 'ㇰ' and <= 'ㇿ' or >= '㐀' and <= '鿿' or >= '가' and <= '힯'
+            or >= '豈' and <= '﫿'
+        || char.IsSurrogate(c);
 
     /// <summary>
     /// Full-title equality across every indexed variant. The caller must apply its visibility

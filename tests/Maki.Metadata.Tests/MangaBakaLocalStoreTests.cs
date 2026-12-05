@@ -218,6 +218,40 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.Equal("9", Assert.Single(results).ProviderId);
     }
 
+    [Theory]
+    [InlineData("死亡进化BIOMEGA")]
+    [InlineData("死亡進化 Biomega")]
+    [InlineData("BIOMEGA：死亡进化")]
+    public async Task Search_finds_a_chinese_title_joined_to_its_latin_one(string query)
+    {
+        _db.AddSeries(12033, "Biomega",
+                titlesJson: """[{"title": "死亡进化", "language": "zh", "is_primary": true}]""")
+            .BuildSearchIndex();
+
+        var results = await Store.SearchAsync(query, ContentRating.Pornographic);
+
+        Assert.Equal("12033", Assert.Single(results).ProviderId);
+    }
+
+    [Fact]
+    public async Task Joined_parts_must_name_the_same_series()
+    {
+        _db.AddSeries(1, "Biomega")
+            .AddSeries(2, "Death Evolution",
+                titlesJson: """[{"title": "死亡进化", "language": "zh", "is_primary": true}]""")
+            .BuildSearchIndex();
+
+        Assert.Empty(await Store.SearchAsync("死亡进化BIOMEGA", ContentRating.Pornographic));
+    }
+
+    [Theory]
+    [InlineData("死亡进化BIOMEGA", new[] { "死亡进化", "BIOMEGA" })]
+    [InlineData("異世界おじさん", new[] { "異世界おじさん" })]
+    [InlineData("进击的巨人2", new[] { "进击的巨人", "2" })]
+    [InlineData("Uncle from Another World", new[] { "Uncle", "from", "Another", "World" })]
+    public void Script_parts_split_at_script_changes_and_punctuation(string text, string[] expected) =>
+        Assert.Equal(expected, MangaBakaLocalStore.ScriptParts(text));
+
     [Fact]
     public async Task Exact_title_lookup_finds_a_chinese_title_in_the_other_script()
     {

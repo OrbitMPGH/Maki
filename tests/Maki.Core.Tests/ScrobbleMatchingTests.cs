@@ -21,6 +21,8 @@ public class ScrobbleMatchingTests
     [Theory]
     [InlineData("https://mangabaka.org/8215", "8215")]         // no /series/ segment
     [InlineData("https://mangabaka.dev/8215", "8215")]  // .dev domain
+    [InlineData("https://mangabaka.org/manga/12033/Biomega", "12033")]
+    [InlineData("https://mangabaka.org/manga/12033?ref=search", "12033")]
     public void ParsesMangaBakaLinkVariants(string url, string expected)
     {
         Assert.Equal(expected, ScrobbleMatching.ParseWebLinks([url])["mangabaka"]);

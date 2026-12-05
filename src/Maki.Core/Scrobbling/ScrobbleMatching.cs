@@ -20,7 +20,7 @@ public static partial class ScrobbleMatching
     [GeneratedRegex(@"^/manga/(\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex MalPath();
 
-    [GeneratedRegex(@"^/(?:series/)?(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/(?:series/|manga/)?(\d+)(?:/|$)", RegexOptions.IgnoreCase)]
     private static partial Regex MangaBakaPath();
 
     // The base36 slug form, which may be all digits. Legacy "/series.html?id=" links never match.

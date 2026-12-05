@@ -85,7 +85,7 @@ public static partial class SourceExternalIds
         RegexOptions.IgnoreCase)]
     private static partial Regex MangaDexLink();
 
-    [GeneratedRegex(@"mangabaka\.(?:org|dev)/(?:series/)?(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"mangabaka\.(?:org|dev)/(?:series/|manga/)?(\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex MangaBakaLink();
 
     private static readonly (string Service, Regex Pattern)[] LinkPatterns =

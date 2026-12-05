@@ -18,9 +18,11 @@ public class SourceExternalIdsTests
             "https://anilist.co/manga/30013/ONE-PIECE/",
             "https://www.mangaupdates.com/series/pb8uwds/one-piece",
             "https://mangadex.org/title/a1c7c817-4e59-43b7-9365-09675a149a6f/one-piece",
-            "https://kitsu.io/manga/38"
+            "https://kitsu.io/manga/38",
+            "https://mangabaka.org/manga/12033/Biomega"
         ]);
 
+        Assert.Equal("12033", ids[ExternalIdService.MangaBaka]);
         Assert.Equal("13", ids[ExternalIdService.Mal]);
         Assert.Equal("30013", ids[ExternalIdService.AniList]);
         Assert.Equal("pb8uwds", ids[ExternalIdService.MangaUpdates]);
