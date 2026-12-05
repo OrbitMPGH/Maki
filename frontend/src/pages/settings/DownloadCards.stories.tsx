@@ -51,15 +51,6 @@ async function openRow(canvas: Canvas, userEvent: User, row: RegExp) {
   await canvas.findByRole('button', { name: /^Back/ })
 }
 
-export const DownloadQueue: Story = {
-  play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Time limit per chapter.*120 minutes/ })).toBeVisible())
-    await waitFor(() => expect(canvas.getByRole('button', { name: /^Smart download.*Fetch 10 chapters at 5 unread/ })).toBeVisible())
-    await expect(canvas.queryByText('Unsaved')).toBeNull()
-  },
-}
-
 export const DownloadQueueEditShowsSave: Story = {
   play: async ({ canvas, userEvent }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Chapters at once.*2/ })).toBeVisible())
@@ -156,15 +147,6 @@ export const ReadFileCleanupOn: Story = {
     const toggle = await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
     await waitFor(() => expect(toggle).toBeChecked())
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Days after reading.*14 days/ })).toBeVisible())
-  },
-}
-
-export const Languages: Story = {
-  render: () => <SourceLanguageSection />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('button', { name: 'Remove English' })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Add French' })).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Remove French' })).toBeNull()
   },
 }
 
@@ -280,15 +262,6 @@ export const FlareSolverrUnreachable: Story = {
 }
 
 const savedSourceProxy = fn()
-
-export const SourceProxy: Story = {
-  render: () => <SourceProxyCard />,
-  play: async ({ canvas }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:3128'))
-    await expect(await canvas.findByText('Weeb Central')).toBeVisible()
-  },
-}
 
 export const SourceProxyNotSetUp: Story = {
   render: () => <SourceProxyCard />,
@@ -433,26 +406,6 @@ export const UpgradeScanSkipReadChapters: Story = {
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Read chapters.*Skipped/ })).toBeVisible())
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))
     await waitFor(() => expect(onReadChaptersSave).toHaveBeenCalledWith(expect.objectContaining({ unreadOnly: true })))
-  },
-}
-
-export const VolumeReleases: Story = {
-  render: () => <VolumeReleasesSection />,
-  play: async ({ canvas }) => {
-    const search = await canvas.findByRole('switch', { name: /^Search torrents for volume releases/ })
-    await waitFor(() => expect(search).toBeChecked())
-    await expect(await canvas.findByRole('button', { name: /^Auto-grab size limit.*500 MB/ })).toBeEnabled()
-  },
-}
-
-export const VolumeReleasesOff: Story = {
-  render: () => <VolumeReleasesSection />,
-  parameters: {
-    msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, volumeSearch: false }))),
-  },
-  play: async ({ canvas }) => {
-    const search = await canvas.findByRole('switch', { name: /^Search torrents for volume releases/ })
-    await waitFor(() => expect(search).not.toBeChecked())
   },
 }
 

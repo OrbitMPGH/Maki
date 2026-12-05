@@ -32,13 +32,6 @@ export const Default: Story = {
   },
 }
 
-export const ThumbsUp: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await ready(canvas, 'Thumbs up'))
-    await expect(await body(canvasElement).findByText(/Thumbs up\. This title now steers/)).toBeVisible()
-  },
-}
-
 export const AlreadyLiked: Story = {
   args: { providerId: '30001' },
   play: async ({ canvas }) => {

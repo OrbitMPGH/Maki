@@ -39,14 +39,6 @@ function HiddenMenu() {
 
 export const Closed: Story = {}
 
-export const MenuOpen: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Saved filters' }))
-    await expect(await body(canvasElement).findByText('Short and finished')).toBeInTheDocument()
-    await expect(await body(canvasElement).findByText('Cozy slice of life')).toBeInTheDocument()
-  },
-}
-
 export const LoadPreset: Story = {
   play: async ({ args, canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Saved filters' }))

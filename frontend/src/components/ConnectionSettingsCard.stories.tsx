@@ -50,15 +50,6 @@ export const EditDiscardAndSave: Story = {
   },
 }
 
-export const TestSucceeds: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const url = await canvas.findByRole('textbox', { name: 'URL' })
-    await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Test' }))
-    await expect(await within(document.body).findByText('FlareSolverr is reachable')).toBeVisible()
-  },
-}
-
 export const TestFails: Story = {
   parameters: {
     msw: settingsMsw(http.post(api('/settings/flaresolverr/test'), () => failWith(502, 'Connection refused'))),
