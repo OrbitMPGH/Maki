@@ -9,12 +9,13 @@ import {
   type ReactNode,
 } from 'react'
 import { Button, Group, MantineThemeProvider, type MantineThemeOverride } from '@mantine/core'
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { IconCheck } from '../../lib/icons'
 import { Panel, type PanelProps } from '../../components/ui/Panel'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { UnsavedSettingsContext } from '../../components/settings/SaveButton'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
+import { announce } from '../../lib/announce'
 import { onPageScroll } from '../../lib/pageScroll'
 import { SettingsFocusContext } from './newSettings'
 
@@ -79,6 +80,7 @@ export function SettingsSection({
   panelProps,
   children,
 }: SettingsSectionProps) {
+  const { t } = useLingui()
   const reportId = useId()
   const report = useContext(UnsavedSettingsContext)
   // On the New tab a card shown for one new control keeps Save and Discard, not its own buttons.
@@ -95,8 +97,9 @@ export function SettingsSection({
   const flashSaved = useCallback(() => {
     window.clearTimeout(savedTimerRef.current)
     setSavedCue(true)
+    announce(t`Saved`)
     savedTimerRef.current = window.setTimeout(() => setSavedCue(false), SAVED_CUE_MS)
-  }, [])
+  }, [t])
 
   useEffect(() => () => window.clearTimeout(savedTimerRef.current), [])
 
@@ -162,7 +165,7 @@ export function SettingsSection({
         {(status || shownActions || unsaved || showSaved) && (
           <Group gap="xs" wrap="nowrap" className="settings-section-actions">
             {showSaved && (
-              <span className="settings-section-saved" role="status" aria-live="polite">
+              <span className="settings-section-saved" aria-hidden="true">
                 <IconCheck size={13} aria-hidden />
                 <Trans>Saved</Trans>
               </span>

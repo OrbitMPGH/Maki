@@ -252,55 +252,103 @@ export function useInboxUnread() {
   })
 }
 
+let activeInboxMutations = 0
+
 export function useMarkInboxRead() {
   const queryClient = useQueryClient()
-  const othersPending = () => queryClient.isMutating({ mutationKey: ['inbox', 'mutate'] }) > 1
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'read'],
     mutationFn: (id: number) => api<void>(`/inbox/${id}/read`, { method: 'POST' }),
     onMutate: async (id) => {
+      activeInboxMutations++
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
         queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
       ])
-      const previousFeeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
-      const previousUnread = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])
+      const feeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
       let wasUnread = false
-      for (const [, data] of previousFeeds) {
+      for (const [, data] of feeds) {
         if (data?.pages.some((p) => p.items.some((item) => item.id === id && !item.read))) {
           wasUnread = true
           break
         }
       }
+      const removedFromUnreadOnly: Array<{
+        key: readonly unknown[]
+        pageIndex: number
+        itemIndex: number
+        item: InboxItem
+      }> = []
+      for (const [key, data] of feeds) {
+        if (!data) continue
+        const unreadOnly = key[2] === true
+        queryClient.setQueryData<InfiniteData<InboxPage>>(key, {
+          ...data,
+          pages: data.pages.map((page, pageIndex) => {
+            if (unreadOnly) {
+              const itemIndex = page.items.findIndex((item) => item.id === id)
+              if (itemIndex !== -1) {
+                removedFromUnreadOnly.push({ key, pageIndex, itemIndex, item: page.items[itemIndex] })
+              }
+              return {
+                ...page,
+                unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
+                items: itemIndex === -1 ? page.items : [...page.items.slice(0, itemIndex), ...page.items.slice(itemIndex + 1)],
+              }
+            }
+            return {
+              ...page,
+              unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
+              items: page.items.map((item) => (item.id === id ? { ...item, read: true } : item)),
+            }
+          }),
+        })
+      }
+      if (wasUnread) {
+        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
+          curr ? { count: Math.max(0, curr.count - 1) } : curr,
+        )
+      }
+      return { id, wasUnread, removedFromUnreadOnly }
+    },
+    onError: (_err, _id, context) => {
+      if (!context) return
+      // Targeted rollback: preserve any newer SignalR notifications that arrived while in flight.
       queryClient.setQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] }, (data) => {
         if (!data) return data
         return {
           ...data,
           pages: data.pages.map((page) => ({
             ...page,
-            unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
-            items: page.items.map((item) => (item.id === id ? { ...item, read: true } : item)),
+            unread: context.wasUnread ? page.unread + 1 : page.unread,
+            items: page.items.map((item) => (item.id === context.id && context.wasUnread ? { ...item, read: false } : item)),
           })),
         }
       })
-      if (wasUnread && previousUnread) {
-        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], {
-          count: Math.max(0, previousUnread.count - 1),
+      for (const { key, pageIndex, itemIndex, item } of context.removedFromUnreadOnly) {
+        queryClient.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
+          if (!curr || !curr.pages[pageIndex]) return curr
+          if (curr.pages.some((p) => p.items.some((existing) => existing.id === item.id))) return curr
+          const pages = curr.pages.map((page, idx) => {
+            if (idx !== pageIndex) return page
+            const items = [...page.items]
+            items.splice(Math.min(itemIndex, items.length), 0, item)
+            return { ...page, items }
+          })
+          return { ...curr, pages }
         })
       }
-      return { previousFeeds, previousUnread }
-    },
-    onError: (_err, _id, context) => {
-      if (othersPending()) return
-      context?.previousFeeds.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      if (context?.previousUnread !== undefined) {
-        queryClient.setQueryData(['inbox', 'unread'], context.previousUnread)
+      if (context.wasUnread) {
+        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
+          curr ? { count: curr.count + 1 } : curr,
+        )
       }
     },
     // A repeat replaces a stacked row under a new id, so a click can name one that is gone (404).
     // Refetching either way shows the replacement instead of a list that silently did nothing.
     onSettled: () => {
-      if (!othersPending()) invalidateInbox(queryClient)
+      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
+      if (activeInboxMutations === 0) invalidateInbox(queryClient)
     },
     meta: { inlineNotFound: true },
   })
@@ -308,20 +356,30 @@ export function useMarkInboxRead() {
 
 export function useMarkAllInboxRead() {
   const queryClient = useQueryClient()
-  const othersPending = () => queryClient.isMutating({ mutationKey: ['inbox', 'mutate'] }) > 1
   return useMutation({
     mutationKey: ['inbox', 'mutate', 'read-all'],
     mutationFn: () => api<{ marked: number }>('/inbox/read-all', { method: 'POST' }),
     onMutate: async () => {
+      activeInboxMutations++
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
         queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
       ])
-      const previousFeeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
-      const previousUnread = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])
-      for (const [key, data] of previousFeeds) {
+      const feeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
+      const unreadDelta = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])?.count ?? 0
+      const markedIds = new Set<number>()
+      const clearedUnreadFeeds: Array<{ key: readonly unknown[]; pages: InboxPage[] }> = []
+      for (const [key, data] of feeds) {
         if (!data) continue
         const unreadOnly = key[2] === true
+        if (unreadOnly) {
+          clearedUnreadFeeds.push({ key, pages: data.pages })
+        }
+        for (const page of data.pages) {
+          for (const item of page.items) {
+            if (!item.read) markedIds.add(item.id)
+          }
+        }
         queryClient.setQueryData<InfiniteData<InboxPage>>(key, {
           ...data,
           pages: data.pages.map((page) => ({
@@ -333,68 +391,127 @@ export function useMarkAllInboxRead() {
         })
       }
       queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], { count: 0 })
-      return { previousFeeds, previousUnread }
+      return { markedIds, unreadDelta, clearedUnreadFeeds }
     },
     onError: (_err, _vars, context) => {
-      if (othersPending()) return
-      context?.previousFeeds.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      if (context?.previousUnread !== undefined) {
-        queryClient.setQueryData(['inbox', 'unread'], context.previousUnread)
-      }
-    },
-    onSettled: () => {
-      if (!othersPending()) invalidateInbox(queryClient)
-    },
-  })
-}
-
-export function useDismissInbox() {
-  const queryClient = useQueryClient()
-  const othersPending = () => queryClient.isMutating({ mutationKey: ['inbox', 'mutate'] }) > 1
-  return useMutation({
-    mutationKey: ['inbox', 'mutate', 'dismiss'],
-    mutationFn: (id: number) => api<void>(`/inbox/${id}`, { method: 'DELETE' }),
-    onMutate: async (id) => {
-      await Promise.all([
-        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
-        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
-      ])
-      const previousFeeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
-      const previousUnread = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])
-      let wasUnread = false
-      for (const [, data] of previousFeeds) {
-        if (data?.pages.some((p) => p.items.some((item) => item.id === id && !item.read))) {
-          wasUnread = true
-          break
-        }
-      }
+      if (!context) return
+      // Targeted rollback: flip only the items we marked and preserve any newer SignalR arrivals.
       queryClient.setQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] }, (data) => {
         if (!data) return data
         return {
           ...data,
           pages: data.pages.map((page) => ({
             ...page,
-            unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
-            items: page.items.filter((item) => item.id !== id),
+            unread: page.unread + context.unreadDelta,
+            items: page.items.map((item) => (context.markedIds.has(item.id) ? { ...item, read: false } : item)),
           })),
         }
       })
-      if (wasUnread && previousUnread) {
-        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], {
-          count: Math.max(0, previousUnread.count - 1),
+      for (const { key, pages } of context.clearedUnreadFeeds) {
+        queryClient.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
+          if (!curr) return curr
+          const currentIds = new Set(curr.pages.flatMap((p) => p.items.map((i) => i.id)))
+          const restored = pages.map((oldPage, idx) => {
+            const livePage = curr.pages[idx]
+            const existing = livePage?.items ?? []
+            const missing = oldPage.items.filter((i) => !currentIds.has(i.id))
+            return {
+              ...oldPage,
+              unread: (livePage?.unread ?? 0) + oldPage.unread,
+              items: [...existing, ...missing],
+            }
+          })
+          return { ...curr, pages: restored }
         })
       }
-      return { previousFeeds, previousUnread }
-    },
-    onError: (_err, _id, context) => {
-      if (othersPending()) return
-      context?.previousFeeds.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      if (context?.previousUnread !== undefined) {
-        queryClient.setQueryData(['inbox', 'unread'], context.previousUnread)
+      if (context.unreadDelta > 0) {
+        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) => ({
+          count: (curr?.count ?? 0) + context.unreadDelta,
+        }))
       }
     },
     onSettled: () => {
-      if (!othersPending()) invalidateInbox(queryClient)
+      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
+      if (activeInboxMutations === 0) invalidateInbox(queryClient)
+    },
+  })
+}
+
+export function useDismissInbox() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: ['inbox', 'mutate', 'dismiss'],
+    mutationFn: (id: number) => api<void>(`/inbox/${id}`, { method: 'DELETE' }),
+    onMutate: async (id) => {
+      activeInboxMutations++
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
+        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
+      ])
+      const feeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
+      let wasUnread = false
+      const removedFrom: Array<{
+        key: readonly unknown[]
+        pageIndex: number
+        itemIndex: number
+        item: InboxItem
+      }> = []
+      for (const [, data] of feeds) {
+        if (data?.pages.some((p) => p.items.some((item) => item.id === id && !item.read))) {
+          wasUnread = true
+          break
+        }
+      }
+      for (const [key, data] of feeds) {
+        if (!data) continue
+        queryClient.setQueryData<InfiniteData<InboxPage>>(key, {
+          ...data,
+          pages: data.pages.map((page, pageIndex) => {
+            const itemIndex = page.items.findIndex((item) => item.id === id)
+            if (itemIndex !== -1) {
+              removedFrom.push({ key, pageIndex, itemIndex, item: page.items[itemIndex] })
+            }
+            return {
+              ...page,
+              unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
+              items: itemIndex === -1 ? page.items : [...page.items.slice(0, itemIndex), ...page.items.slice(itemIndex + 1)],
+            }
+          }),
+        })
+      }
+      if (wasUnread) {
+        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
+          curr ? { count: Math.max(0, curr.count - 1) } : curr,
+        )
+      }
+      return { wasUnread, removedFrom }
+    },
+    onError: (_err, _id, context) => {
+      if (!context) return
+      // Targeted rollback: re-insert only the failed item without overwriting concurrent updates.
+      for (const { key, pageIndex, itemIndex, item } of context.removedFrom) {
+        queryClient.setQueryData<InfiniteData<InboxPage>>(key, (curr) => {
+          if (!curr || !curr.pages[pageIndex]) return curr
+          if (curr.pages.some((p) => p.items.some((existing) => existing.id === item.id))) return curr
+          const pages = curr.pages.map((page, idx) => {
+            const nextUnread = context.wasUnread ? page.unread + 1 : page.unread
+            if (idx !== pageIndex) return { ...page, unread: nextUnread }
+            const items = [...page.items]
+            items.splice(Math.min(itemIndex, items.length), 0, item)
+            return { ...page, unread: nextUnread, items }
+          })
+          return { ...curr, pages }
+        })
+      }
+      if (context.wasUnread) {
+        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], (curr) =>
+          curr ? { count: curr.count + 1 } : curr,
+        )
+      }
+    },
+    onSettled: () => {
+      activeInboxMutations = Math.max(0, activeInboxMutations - 1)
+      if (activeInboxMutations === 0) invalidateInbox(queryClient)
     },
     meta: { inlineNotFound: true },
   })

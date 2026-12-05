@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent 
 import { ActionIcon, Tooltip } from '@mantine/core'
 import { IconCheck, IconCopy } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
+import { announce } from '../../lib/announce'
 import { useCopyText } from './useCopyText'
 
 const NUMBER_TOKEN = /(?<=^|[\s_\-[(./\\])(?:vol(?:ume)?\.?|ch(?:apter)?\.?|v|c)\s?\d/gi
@@ -229,7 +230,11 @@ export function MonoValue({
             variant="subtle"
             color={copied ? 'var(--ok)' : 'var(--neutral)'}
             aria-label={copied ? t`Copied` : t`Copy ${whole}`}
-            onClick={() => void copyValue(whole)}
+            onClick={() =>
+              void copyValue(whole).then((ok) => {
+                if (ok) announce(t`Copied`)
+              })
+            }
             onFocus={showOnKeyboardFocus}
             onBlur={hide}
           >

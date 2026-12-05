@@ -2910,72 +2910,95 @@ export function useSettleImport() {
   })
 }
 
+const pendingQueueRemovals = new Set<number>()
+let activeQueueRemovals = 0
+
+/** True while a DELETE /queue/{id} mutation is in flight, so SignalR progress pushes don't re-add it. */
+export function isQueueRemovalPending(id: number): boolean {
+  return pendingQueueRemovals.has(id)
+}
+
 /** `blockRelease` only matters for a torrent row: it keeps the volume search from grabbing that release again. */
 export function useRemoveQueueItem() {
   const queryClient = useQueryClient()
   const isQueueList = (q: { queryKey: readonly unknown[] }) =>
     typeof q.queryKey[1] === 'number' || q.queryKey[1] === 'series'
-  const othersPending = () =>
-    queryClient.isMutating({ mutationKey: ['queue', 'remove'] }) > 1
   return useMutation({
     mutationKey: ['queue', 'remove'],
     mutationFn: ({ id, blockRelease = true }: { id: number; blockRelease?: boolean }) =>
       api<void>(`/queue/${id}?blockRelease=${blockRelease}`, { method: 'DELETE' }),
     onMutate: async ({ id }) => {
+      activeQueueRemovals++
+      pendingQueueRemovals.add(id)
       await Promise.all([
         queryClient.cancelQueries({ queryKey: ['queue'] }),
         queryClient.cancelQueries({ queryKey: ['queue-summary'] }),
       ])
-      const previousQueues = queryClient.getQueriesData<QueueHistoryDto>({
+      const queueSnapshots = queryClient.getQueriesData<QueueHistoryDto>({
         queryKey: ['queue'],
         predicate: isQueueList,
       })
-      const previousSummary = queryClient.getQueryData<QueueSummaryDto>(['queue-summary'])
       let removedItem: QueueItemDto | undefined
-      for (const [, data] of previousQueues) {
-        const found = data?.items?.find((q) => q.id === id)
-        if (found) {
-          removedItem = found
-          break
-        }
-      }
-      queryClient.setQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: isQueueList }, (data) => {
-        if (!data || !Array.isArray(data.items)) return data
-        const items = data.items.filter((q) => q.id !== id)
-        if (items.length === data.items.length) return data
-        return { ...data, items, total: Math.max(0, data.total - 1) }
-      })
-      if (removedItem && previousSummary) {
-        const isReview = removedItem.status === 'AwaitingImport'
-        const isFailed = removedItem.status === 'Failed'
-        const isWaiting = removedItem.status === 'Waiting'
-        const isActive =
-          removedItem.status !== 'Completed' &&
-          removedItem.status !== 'Cancelled' &&
-          !isFailed &&
-          !isWaiting &&
-          !isReview
-        queryClient.setQueryData<QueueSummaryDto>(['queue-summary'], {
-          ...previousSummary,
-          active: isActive ? Math.max(0, previousSummary.active - 1) : previousSummary.active,
-          awaitingImport: isReview ? Math.max(0, previousSummary.awaitingImport - 1) : previousSummary.awaitingImport,
-          failed: isFailed ? Math.max(0, previousSummary.failed - 1) : previousSummary.failed,
-          ...(previousSummary.waiting != null
-            ? { waiting: isWaiting ? Math.max(0, previousSummary.waiting - 1) : previousSummary.waiting }
-            : {}),
+      const removedFrom: Array<{ key: readonly unknown[]; index: number; item: QueueItemDto }> = []
+      for (const [key, data] of queueSnapshots) {
+        if (!data || !Array.isArray(data.items)) continue
+        const index = data.items.findIndex((q) => q.id === id)
+        if (index === -1) continue
+        const item = data.items[index]
+        removedItem ??= item
+        removedFrom.push({ key, index, item })
+        queryClient.setQueryData<QueueHistoryDto>(key, {
+          ...data,
+          items: [...data.items.slice(0, index), ...data.items.slice(index + 1)],
+          total: Math.max(0, data.total - 1),
         })
       }
-      return { previousQueues, previousSummary }
+      let summaryField: 'active' | 'awaitingImport' | 'failed' | 'waiting' | null = null
+      if (removedItem) {
+        if (removedItem.status === 'AwaitingImport') summaryField = 'awaitingImport'
+        else if (removedItem.status === 'Failed') summaryField = 'failed'
+        else if (removedItem.status === 'Waiting') summaryField = 'waiting'
+        else if (removedItem.status !== 'Completed' && removedItem.status !== 'Cancelled') summaryField = 'active'
+      }
+      if (summaryField) {
+        queryClient.setQueryData<QueueSummaryDto>(['queue-summary'], (curr) => {
+          if (!curr) return curr
+          if (summaryField === 'waiting') {
+            return curr.waiting != null ? { ...curr, waiting: Math.max(0, curr.waiting - 1) } : curr
+          }
+          return { ...curr, [summaryField]: Math.max(0, curr[summaryField] - 1) }
+        })
+      }
+      return { removedFrom, summaryField }
     },
-    onError: (_err, _vars, context) => {
-      if (othersPending()) return
-      context?.previousQueues.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      if (context?.previousSummary !== undefined) {
-        queryClient.setQueryData(['queue-summary'], context.previousSummary)
+    onError: (_err, { id }, context) => {
+      pendingQueueRemovals.delete(id)
+      if (!context) return
+      // Targeted rollback: restore only this item without clobbering concurrent SignalR updates to other rows.
+      for (const { key, index, item } of context.removedFrom) {
+        queryClient.setQueryData<QueueHistoryDto>(key, (curr) => {
+          if (!curr || !Array.isArray(curr.items)) return curr
+          if (curr.items.some((q) => q.id === item.id)) return curr
+          const next = [...curr.items]
+          next.splice(Math.min(index, next.length), 0, item)
+          return { ...curr, items: next, total: curr.total + 1 }
+        })
+      }
+      const field = context.summaryField
+      if (field) {
+        queryClient.setQueryData<QueueSummaryDto>(['queue-summary'], (curr) => {
+          if (!curr) return curr
+          if (field === 'waiting') {
+            return curr.waiting != null ? { ...curr, waiting: curr.waiting + 1 } : curr
+          }
+          return { ...curr, [field]: curr[field] + 1 }
+        })
       }
     },
-    onSettled: () => {
-      if (othersPending()) return
+    onSettled: (_data, _err, { id }) => {
+      pendingQueueRemovals.delete(id)
+      activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
+      if (activeQueueRemovals > 0) return
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })

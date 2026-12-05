@@ -19253,6 +19253,10 @@ msgstr "Henüz demografik veri yok"
 msgid "No difference we could see."
 msgstr "Fark edebildiğimiz bir fark yok."
 
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"

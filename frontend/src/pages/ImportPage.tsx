@@ -906,19 +906,30 @@ function FolderImport() {
                                   : 0
                             return (
                             <Stack gap={4} style={{ flex: 1 }}>
-                              <Progress
-                                value={progressValue}
-                                animated={!rowProgress.done && hasCount}
-                                data-indeterminate={indeterminate || undefined}
-                                color={
-                                  rowProgress.done
-                                    ? rowProgress.success
-                                      ? 'var(--ok)'
-                                      : 'var(--danger)'
-                                    : undefined
-                                }
-                                aria-label={t`Import progress`}
-                              />
+                              {indeterminate ? (
+                                <Progress.Root
+                                  size="sm"
+                                  radius="xl"
+                                  data-indeterminate=""
+                                  role="progressbar"
+                                  aria-label={t`Import progress`}
+                                >
+                                  <Progress.Section value={0} color="var(--info)" withAria={false} />
+                                </Progress.Root>
+                              ) : (
+                                <Progress
+                                  value={progressValue}
+                                  animated={!rowProgress.done && hasCount}
+                                  color={
+                                    rowProgress.done
+                                      ? rowProgress.success
+                                        ? 'var(--ok)'
+                                        : 'var(--danger)'
+                                      : undefined
+                                  }
+                                  aria-label={t`Import progress`}
+                                />
+                              )}
                               <Text
                                 size="xs"
                                 c={rowProgress.done && !rowProgress.success ? 'var(--danger)' : 'var(--ink-3)'}

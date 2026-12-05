@@ -1,5 +1,5 @@
 import '../../styles/stats.css'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Box, Group, Text, Title, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -79,10 +79,53 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
 
   // Narrower than a year, the grid opens on its newest weeks, where today is.
   const scrollRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollLeft = el.scrollWidth
   }, [columns])
+
+  // Single-tab-stop roving focus: default to today (last active cell) and move with arrow keys.
+  const [focusedDate, setFocusedDate] = useState<string>(todayKey)
+  const activeDate = focusedDate <= todayKey ? focusedDate : todayKey
+
+  const onCellKeyDown = (weekIdx: number, dayIdx: number, e: KeyboardEvent<HTMLElement>) => {
+    let nextW = weekIdx
+    let nextD = dayIdx
+    if (e.key === 'ArrowRight') nextW += 1
+    else if (e.key === 'ArrowLeft') nextW -= 1
+    else if (e.key === 'ArrowDown') nextD += 1
+    else if (e.key === 'ArrowUp') nextD -= 1
+    else if (e.key === 'Home') {
+      nextW = 0
+      nextD = 0
+    } else if (e.key === 'End') {
+      nextW = columns.length - 1
+      nextD = DAYS_IN_WEEK - 1
+    } else {
+      return
+    }
+    e.preventDefault()
+    if (nextD < 0) {
+      nextW -= 1
+      nextD = DAYS_IN_WEEK - 1
+    } else if (nextD >= DAYS_IN_WEEK) {
+      nextW += 1
+      nextD = 0
+    }
+    nextW = Math.max(0, Math.min(columns.length - 1, nextW))
+    nextD = Math.max(0, Math.min(DAYS_IN_WEEK - 1, nextD))
+    let candidate = columns[nextW]?.[nextD]
+    // Clamp past-today cells in the final week back to today.
+    while (candidate && candidate.date > todayKey && nextD > 0) {
+      nextD -= 1
+      candidate = columns[nextW]?.[nextD]
+    }
+    if (!candidate || candidate.date > todayKey) return
+    setFocusedDate(candidate.date)
+    const target = gridRef.current?.querySelector<HTMLElement>(`[data-date="${candidate.date}"]`)
+    target?.focus()
+  }
 
   return (
     <Panel p="md">
@@ -105,10 +148,10 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
               )
             })}
           </Box>
-          <Box style={{ display: 'flex', gap: 3 }}>
+          <Box ref={gridRef} style={{ display: 'flex', gap: 3 }}>
             {columns.map((column, i) => (
               <Box key={i} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                {column.map((cell) => {
+                {column.map((cell, dayIdx) => {
                   // Appending a local time-of-day avoids the bare "yyyy-MM-dd" being read as UTC
                   // midnight, which would shift the printed date back a day west of UTC.
                   const cellDate = formatDate(`${cell.date}T00:00:00`)
@@ -140,10 +183,13 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                     <Box
                       key={cell.date}
                       className="stats-heatmap-cell"
-                      role="img"
+                      data-date={cell.date}
+                      tabIndex={cell.date === activeDate ? 0 : -1}
                       aria-label={tip}
                       data-tip={tip}
                       data-empty={level === 0 || undefined}
+                      onFocus={() => setFocusedDate(cell.date)}
+                      onKeyDown={(e) => onCellKeyDown(i, dayIdx, e)}
                       style={{ background: HEAT_SHADES[level] }}
                     />
                   )

@@ -137,11 +137,14 @@ export default function NotificationsPage() {
   // types, and the endpoint takes one. Paging still comes from the server, so this narrows the page
   // in hand rather than the feed — which is the honest behaviour for a "show me only downloads"
   // chip over an infinite list.
-  const wanted = category
-    ? new Set<InboxEventType>(categories.find((c) => c.id === category)?.types ?? [])
-    : null
+  const wanted = useMemo(
+    () =>
+      category ? new Set<InboxEventType>(categories.find((c) => c.id === category)?.types ?? []) : null,
+    [category, categories],
+  )
 
   const all = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data])
+  const feedRef = useRef<HTMLDivElement>(null)
   const [leaving, setLeaving] = useState<Array<{ item: InboxItem; index: number }>>([])
   const leaveTimersRef = useRef<Map<number, number>>(new Map())
 
@@ -171,8 +174,19 @@ export default function NotificationsPage() {
     }
   }, [all, leaving, clearLeaving])
 
+  const focusAdjacentNotification = useCallback((dismissingId: number) => {
+    const container = feedRef.current
+    if (!container) return
+    const liveRows = Array.from(container.querySelectorAll<HTMLElement>('.inbox-record:not([data-leaving])'))
+    const idx = liveRows.findIndex((el) => Number(el.dataset.inboxId) === dismissingId)
+    if (idx === -1) return
+    const nextRow = liveRows[idx + 1] ?? liveRows[idx - 1]
+    nextRow?.querySelector<HTMLElement>('[data-inbox-dismiss]')?.focus()
+  }, [])
+
   const dismissItem = useCallback(
-    (item: InboxItem, index: number) => {
+    (item: InboxItem, index: number, button: HTMLButtonElement) => {
+      if (document.activeElement === button) focusAdjacentNotification(item.id)
       if (!reduceMotion()) {
         setLeaving((prev) => (prev.some((e) => e.item.id === item.id) ? prev : [...prev, { item, index }]))
         const existing = leaveTimersRef.current.get(item.id)
@@ -184,11 +198,11 @@ export default function NotificationsPage() {
       }
       dismiss.mutate(item.id)
     },
-    [clearLeaving, dismiss],
+    [clearLeaving, dismiss, focusAdjacentNotification],
   )
 
-  const liveItems = wanted ? all.filter((i) => wanted.has(i.type)) : all
-  const leavingIds = new Set(leaving.map((e) => e.item.id))
+  const liveItems = useMemo(() => (wanted ? all.filter((i) => wanted.has(i.type)) : all), [all, wanted])
+  const leavingIds = useMemo(() => new Set(leaving.map((e) => e.item.id)), [leaving])
   const items = useMemo(() => {
     if (leaving.length === 0) return liveItems
     const liveIds = new Set(liveItems.map((i) => i.id))
@@ -299,7 +313,7 @@ export default function NotificationsPage() {
           />
         ) : (
           <Panel className="notifications-feed" p={0}>
-            <Stack gap={0}>
+            <Stack ref={feedRef} gap={0}>
               {groups.map((group) => (
                 <section
                   className="notification-date-group"
@@ -323,7 +337,7 @@ export default function NotificationsPage() {
                         leaving={isLeaving}
                         onLeaveEnd={() => clearLeaving(item.id)}
                         onOpen={open}
-                        onDismiss={() => dismissItem(item, liveIndex < 0 ? 0 : liveIndex)}
+                        onDismiss={(button) => dismissItem(item, liveIndex < 0 ? 0 : liveIndex, button)}
                       />
                     )
                   })}
@@ -387,16 +401,24 @@ function Row({
   leaving: boolean
   onLeaveEnd: () => void
   onOpen: (item: InboxItem) => void
-  onDismiss: () => void
+  onDismiss: (button: HTMLButtonElement) => void
 }) {
   const { t } = useLingui()
   return (
     <Group
       className="inbox-record"
+      data-inbox-id={item.id}
       data-read={item.read ? 'true' : 'false'}
       data-leaving={leaving || undefined}
       aria-hidden={leaving || undefined}
-      onAnimationEnd={leaving ? onLeaveEnd : undefined}
+      inert={leaving || undefined}
+      onAnimationEnd={
+        leaving
+          ? (e) => {
+              if (e.target === e.currentTarget) onLeaveEnd()
+            }
+          : undefined
+      }
       gap={0}
       wrap="nowrap"
       align="stretch"
@@ -440,8 +462,10 @@ function Row({
         <ActionIcon
           variant="subtle"
           color="var(--neutral)"
+          data-inbox-dismiss=""
+          disabled={leaving}
           aria-label={t`Dismiss notification`}
-          onClick={onDismiss}
+          onClick={(e) => onDismiss(e.currentTarget)}
           m="sm"
         >
           <IconX size={16} />

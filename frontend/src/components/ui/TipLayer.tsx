@@ -63,7 +63,8 @@ export function TipLayer() {
       cancelLeave()
       if (target.current && target.current !== el) describe(target.current, false)
       target.current = el
-      describe(el, true)
+      // Avoid duplicating an identical aria-label as an aria-describedby description.
+      if (el.getAttribute('aria-label') !== text) describe(el, true)
       const r = el.getBoundingClientRect()
       const below = r.top < FLIP_THRESHOLD
       setPos(null)

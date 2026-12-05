@@ -19094,6 +19094,10 @@ msgstr "아직 인구통계 데이터가 없습니다"
 msgid "No difference we could see."
 msgstr "차이를 찾지 못했습니다."
 
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"

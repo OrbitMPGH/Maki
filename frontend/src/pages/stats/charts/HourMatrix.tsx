@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useRef, useState, type KeyboardEvent } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatHour, weekdayName } from '../../../format'
 
@@ -13,10 +13,28 @@ const WEEKDAYS = Array.from({ length: 7 }, (_, d) => d)
 export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: number[] }) {
   const { t } = useLingui()
   const max = Math.max(1, ...secondsByWeekdayHour)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [focusedIndex, setFocusedIndex] = useState(0)
+
+  const onCellKeyDown = (day: number, hour: number, e: KeyboardEvent<HTMLSpanElement>) => {
+    let nextDay = day
+    let nextHour = hour
+    if (e.key === 'ArrowRight') nextHour = Math.min(23, hour + 1)
+    else if (e.key === 'ArrowLeft') nextHour = Math.max(0, hour - 1)
+    else if (e.key === 'ArrowDown') nextDay = Math.min(6, day + 1)
+    else if (e.key === 'ArrowUp') nextDay = Math.max(0, day - 1)
+    else if (e.key === 'Home') nextHour = 0
+    else if (e.key === 'End') nextHour = 23
+    else return
+    e.preventDefault()
+    const nextIdx = nextDay * 24 + nextHour
+    setFocusedIndex(nextIdx)
+    gridRef.current?.querySelector<HTMLElement>(`[data-cell-index="${nextIdx}"]`)?.focus()
+  }
 
   return (
     <div className="stats-matrix-scroll">
-      <div className="stats-matrix">
+      <div ref={gridRef} className="stats-matrix">
         <span className="stats-matrix-label" aria-hidden />
         {HOURS.map((hour) => (
           <span key={hour} className="stats-matrix-hour">
@@ -27,7 +45,8 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
           <Fragment key={day}>
             <span className="stats-matrix-label">{weekdayName(day, 'short')}</span>
             {HOURS.map((hour) => {
-              const seconds = secondsByWeekdayHour[day * 24 + hour] ?? 0
+              const cellIndex = day * 24 + hour
+              const seconds = secondsByWeekdayHour[cellIndex] ?? 0
               const minutes = Math.round(seconds / 60)
               const weekday = weekdayName(day, 'long')
               const hourLabel = formatHour(hour)
@@ -37,9 +56,12 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
                 <span
                   key={hour}
                   className="stats-matrix-cell"
-                  role="img"
+                  data-cell-index={cellIndex}
+                  tabIndex={cellIndex === focusedIndex ? 0 : -1}
                   aria-label={tip}
                   data-tip={tip}
+                  onFocus={() => setFocusedIndex(cellIndex)}
+                  onKeyDown={(e) => onCellKeyDown(day, hour, e)}
                   style={
                     seconds > 0
                       ? { background: `color-mix(in srgb, var(--brand) ${share}%, var(--surface-2))` }

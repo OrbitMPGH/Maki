@@ -19252,6 +19252,10 @@ msgstr "Пока нет данных о демографии"
 msgid "No difference we could see."
 msgstr "Заметной разницы нет."
 
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"

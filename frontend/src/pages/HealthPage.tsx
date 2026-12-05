@@ -584,12 +584,23 @@ export default function HealthPage() {
                     <Trans>Cancel scan</Trans>
                   </Button>
                 </Group>
-                <Progress
-                  value={progressValue}
-                  animated={!indeterminate && scanStatus === 'running'}
-                  data-indeterminate={indeterminate || undefined}
-                  aria-label={scanTitle}
-                />
+                {indeterminate ? (
+                  <Progress.Root
+                    size="sm"
+                    radius="xl"
+                    data-indeterminate=""
+                    role="progressbar"
+                    aria-label={scanTitle}
+                  >
+                    <Progress.Section value={0} color="var(--info)" withAria={false} />
+                  </Progress.Root>
+                ) : (
+                  <Progress
+                    value={progressValue}
+                    animated={scanStatus === 'running'}
+                    aria-label={scanTitle}
+                  />
+                )}
               </Stack>
             </Panel>
           )

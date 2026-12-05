@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { Thumb } from './ui/Thumb'
 import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconCircleCheck, IconDownload } from '../lib/icons'
+import { IconAlertTriangle, IconCircleCheck, IconDownload } from '../lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -26,16 +26,27 @@ const MAX_ROWS = 8
 export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom-end' | 'top-start' }) {
   const { t } = useLingui()
   const [opened, { open, close, toggle }] = useDisclosure(false)
+  const triggerRef = useRef<HTMLDivElement>(null)
   const { data: summary } = useQueueSummary()
   const active = summary?.active ?? 0
   // A download waiting on an import decision outranks work in progress: progress finishes on its
   // own, this does not, and the count is the only thing telling anyone it is there.
   const review = summary?.awaitingImport ?? 0
+  const failed = summary?.failed ?? 0
   const count = review > 0 ? review : active
   const hasActivity = active > 0 || review > 0
   // Once opened, keep the popover alive until dismissed so the last finishing download settles
   // gracefully into an empty state instead of slamming shut under the user's cursor.
   const interactive = hasActivity || opened
+
+  const handleClose = useCallback(() => {
+    const restoreFocus = !hasActivity && triggerRef.current?.contains(document.activeElement)
+    close()
+    // When the button swaps back to a Link on dismiss, keep keyboard focus on the trigger.
+    if (restoreFocus) {
+      requestAnimationFrame(() => triggerRef.current?.querySelector<HTMLElement>('a, button')?.focus())
+    }
+  }, [close, hasActivity])
 
   const accessibleName =
     review > 0
@@ -65,9 +76,14 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
       withArrow
       disabled={opened}
     >
-      <CountIndicator count={count} tone={review > 0 ? 'warn' : 'brand'}>
+      <CountIndicator ref={triggerRef} count={count} tone={review > 0 ? 'warn' : 'brand'}>
         {interactive ? (
-          <ActionIcon variant="subtle" color="var(--neutral)" aria-label={accessibleName} onClick={toggle}>
+          <ActionIcon
+            variant="subtle"
+            color="var(--neutral)"
+            aria-label={accessibleName}
+            onClick={() => (opened ? handleClose() : toggle())}
+          >
             <IconDownload size={19} />
           </ActionIcon>
         ) : (
@@ -88,18 +104,18 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
       // Same reason as the bell: the icon sits in the fixed sidebar and header.
       floatingStrategy="fixed"
       opened={opened}
-      onChange={(next) => (next ? open() : close())}
+      onChange={(next) => (next ? open() : handleClose())}
     >
       <Popover.Target>{icon}</Popover.Target>
       <Popover.Dropdown p={0} aria-labelledby={undefined} aria-label={t`Activity`}>
-        <ActivityDropdown active={active} onClose={close} />
+        <ActivityDropdown active={active} failed={failed} onClose={handleClose} />
       </Popover.Dropdown>
     </Popover>
   )
 }
 
 /** Its own component so the queue page and pause state are only fetched while the dropdown is open. */
-function ActivityDropdown({ active, onClose }: { active: number; onClose: () => void }) {
+function ActivityDropdown({ active, failed, onClose }: { active: number; failed: number; onClose: () => void }) {
   const navigate = useNavigate()
   const { data: queue, isPending } = useQueue()
   const pause = useQueuePause().data
@@ -136,10 +152,21 @@ function ActivityDropdown({ active, onClose }: { active: number; onClose: () => 
         </Text>
       ) : shown.length === 0 ? (
         <Stack align="center" gap={6} px="sm" py="lg" className="activity-settled">
-          <IconCircleCheck size={22} color="var(--ok)" aria-hidden />
-          <Text size="xs" c="var(--ink-3)">
-            <Trans>All downloads finished</Trans>
-          </Text>
+          {failed > 0 ? (
+            <>
+              <IconAlertTriangle size={22} color="var(--warn)" aria-hidden />
+              <Text size="xs" c="var(--ink-3)">
+                <Trans>No downloads in progress</Trans>
+              </Text>
+            </>
+          ) : (
+            <>
+              <IconCircleCheck size={22} color="var(--ok)" aria-hidden />
+              <Text size="xs" c="var(--ink-3)">
+                <Trans>All downloads finished</Trans>
+              </Text>
+            </>
+          )}
         </Stack>
       ) : (
         <ScrollArea.Autosize mah={380} type="auto">

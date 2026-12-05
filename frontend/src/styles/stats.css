@@ -577,14 +577,16 @@
     box-shadow var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
 }
-.stats-matrix-cell:hover {
+.stats-matrix-cell:hover,
+.stats-matrix-cell:focus-visible {
   position: relative;
   z-index: 1;
+  outline: none;
   box-shadow: 0 0 0 1.5px var(--ink-hi);
   transform: scale(1.12);
 }
 
-/* Reading heatmap cells: delegated TipLayer tooltips + crisp hover ring. */
+/* Reading heatmap cells: delegated TipLayer tooltips + crisp hover/focus ring. */
 .stats-heatmap-cell {
   width: 11px;
   height: 11px;
@@ -597,9 +599,11 @@
 .stats-heatmap-cell[data-empty] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent);
 }
-.stats-heatmap-cell:hover {
+.stats-heatmap-cell:hover,
+.stats-heatmap-cell:focus-visible {
   position: relative;
   z-index: 1;
+  outline: none;
   box-shadow: 0 0 0 1.5px var(--ink-hi);
   transform: scale(1.18);
 }
@@ -851,7 +855,7 @@
 ) {
   transition: none;
 }
-:root[data-reduce-motion] :is(.stats-matrix-cell, .stats-heatmap-cell):hover {
+:root[data-reduce-motion] :is(.stats-matrix-cell, .stats-heatmap-cell):is(:hover, :focus-visible) {
   transform: none;
 }
 

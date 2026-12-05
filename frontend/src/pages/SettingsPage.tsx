@@ -365,6 +365,7 @@ export default function SettingsPage() {
     const show = () => locate()?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
 
     let flashed = false
+    let flashedEl: HTMLElement | null = null
     let cleanupListeners: (() => void) | null = null
     let removeTimer: number | undefined
     const triggerFlash = () => {
@@ -374,10 +375,14 @@ export default function SettingsPage() {
       cleanupListeners = null
       const el = locate()
       if (!el) return
+      flashedEl = el
       el.classList.remove('settings-flash')
       void el.offsetWidth
       el.classList.add('settings-flash')
-      removeTimer = window.setTimeout(() => el.classList.remove('settings-flash'), 2200)
+      removeTimer = window.setTimeout(() => {
+        el.classList.remove('settings-flash')
+        flashedEl = null
+      }, 2200)
     }
 
     const startTimer = window.setTimeout(() => {
@@ -420,6 +425,8 @@ export default function SettingsPage() {
       window.clearTimeout(reanchor1)
       window.clearTimeout(reanchor2)
       window.clearTimeout(removeTimer)
+      flashedEl?.classList.remove('settings-flash')
+      flashedEl = null
       cleanupListeners?.()
       cleanupListeners = null
     }

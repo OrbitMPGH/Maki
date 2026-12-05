@@ -680,7 +680,7 @@ export default function ActivityPage() {
       prevQueueItemsRef.current = null
       for (const timer of exitTimersRef.current.values()) window.clearTimeout(timer)
       exitTimersRef.current.clear()
-      setExitingRows([])
+      setExitingRows((prev) => (prev.length > 0 ? [] : prev))
       return
     }
     if (!queue) return
@@ -695,7 +695,7 @@ export default function ActivityPage() {
     }
 
     if (reduceMotion()) {
-      setExitingRows([])
+      setExitingRows((curr) => (curr.length > 0 ? [] : curr))
       return
     }
 
@@ -751,19 +751,21 @@ export default function ActivityPage() {
       return
     }
     const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-queue-id]'))
+    const tbodyTop = tbody.getBoundingClientRect().top
     const nextTops = new Map<number, number>()
     const hadPrevious = prevTopsRef.current.size > 0
     const allowMotion = !reduceMotion()
 
     for (const row of rows) {
       const id = Number(row.dataset.queueId)
-      const rect = row.getBoundingClientRect()
-      nextTops.set(id, rect.top)
+      // Measure relative to tbody so page scrolling never registers as a row position change.
+      const top = row.getBoundingClientRect().top - tbodyTop
+      nextTops.set(id, top)
       if (!allowMotion || !hadPrevious || row.hasAttribute('data-exiting')) continue
 
       const oldTop = prevTopsRef.current.get(id)
       if (oldTop !== undefined) {
-        const dy = oldTop - rect.top
+        const dy = oldTop - top
         if (Math.abs(dy) >= 1 && Math.abs(dy) < 600) {
           row.getAnimations().forEach((a) => a.cancel())
           row.animate(
@@ -784,6 +786,17 @@ export default function ActivityPage() {
     }
     prevTopsRef.current = nextTops
   }, [queueRowOrderKey])
+
+  const focusAdjacentQueueRow = useCallback((removingId: number) => {
+    const tbody = queueTbodyRef.current
+    if (!tbody) return
+    const liveRows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-queue-id]:not([data-exiting])'))
+    const idx = liveRows.findIndex((r) => Number(r.dataset.queueId) === removingId)
+    if (idx === -1) return
+    const nextRow = liveRows[idx + 1] ?? liveRows[idx - 1]
+    const nextButton = nextRow?.querySelector<HTMLElement>('[data-queue-remove]')
+    nextButton?.focus()
+  }, [])
 
   const moveItem = (index: number, direction: -1 | 1) => {
     const target = index + direction
@@ -986,8 +999,21 @@ export default function ActivityPage() {
                       data-queue-id={q.id}
                       data-exiting={exiting || undefined}
                       aria-hidden={exiting || undefined}
+                      inert={exiting || undefined}
                       className={exiting ? 'queue-row-leaving' : undefined}
-                      onAnimationEnd={exiting ? () => clearExitRow(q.id) : undefined}
+                      onAnimationEnd={
+                        exiting
+                          ? (e) => {
+                              if (
+                                e.target instanceof HTMLElement &&
+                                e.target.parentElement === e.currentTarget &&
+                                (e.animationName === 'queue-row-leaving' || e.animationName === 'source-row-leaving-reduced')
+                              ) {
+                                clearExitRow(q.id)
+                              }
+                            }
+                          : undefined
+                      }
                     >
                       <Table.Td>
                         <QueueSeriesCell item={q} />
@@ -1144,8 +1170,10 @@ export default function ActivityPage() {
                               <ActionIcon
                                 variant="subtle"
                                 color="var(--danger)"
-                                onClick={() => {
+                                data-queue-remove=""
+                                onClick={(e) => {
                                   if (q.releaseTitle === null) {
+                                    if (document.activeElement === e.currentTarget) focusAdjacentQueueRow(q.id)
                                     remove.mutate({ id: q.id })
                                     return
                                   }
