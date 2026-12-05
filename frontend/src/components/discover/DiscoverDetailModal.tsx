@@ -470,8 +470,6 @@ export function DiscoverDetailModal({
     <Modal
       opened={item !== null}
       onClose={onClose}
-      // Once the reader has hopped, a stray click beside the card must not throw the trail away.
-      closeOnClickOutside={!hopped}
       // The preview reader portals out of the card, so while it is up the card must neither take
       // Escape for itself nor pull focus back from the reader's controls.
       // A deeper page of the add card takes Escape to step back a page.
