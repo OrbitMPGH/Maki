@@ -440,6 +440,25 @@ public class MangaDeniziDescramblerTests
         Assert.True(wrongSeedDiff > 30.0, $"Wrong seed unexpectedly close to the expected output ({wrongSeedDiff})");
     }
 
+    [Fact]
+    public async Task Native_descramble_and_process_page_match_managed_reference_byte_for_byte()
+    {
+        var raw = FakeHttpClientFactory.BinaryFixture("mangadenizi-page1.bin");
+        var managedSource = Raster.Decode(raw, bands: 3);
+        var managedDescrambled = MangaDeniziDescrambler.Descramble(managedSource, 10, 316064641u);
+        var expectedWebp = managedDescrambled.EncodeWebp(90);
+
+        using var nativeSource = Raster.DecodeNative(raw);
+        using var nativeDescrambled = MangaDeniziDescrambler.Descramble(nativeSource, 10, 316064641u);
+        Assert.True(managedDescrambled.Pixels.AsSpan().SequenceEqual(nativeDescrambled.Span));
+
+        using var doc = JsonDocument.Parse(
+            """{"image_url":"https://img.mangadenizi.net/p.webp","scramble":{"method":"tiled-v1","grid":10,"seed":316064641}}""");
+        var actualWebp = await MangaDeniziSource.ProcessPageAsync(
+            raw, doc.RootElement, "https://img.mangadenizi.net/p.webp", CancellationToken.None);
+        Assert.Equal(expectedWebp, actualWebp);
+    }
+
     private static double MeanAbsoluteDifference(Raster a, Raster b)
     {
         Assert.Equal(a.Width, b.Width);

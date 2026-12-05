@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Maki.Core.Images;
 using Maki.Core.Sources;
+using Maki.Core.Tests.Quality;
 using Xunit.Abstractions;
 
 namespace Maki.Core.Tests;
@@ -70,5 +72,154 @@ public class ChapterStripMatchTests(ITestOutputHelper output)
         Assert.Equal(windows, ChapterPageMatch.ParseStrip(ChapterPageMatch.FormatStrip(windows)));
         Assert.Null(ChapterPageMatch.ParseStrip("not base64!"));
         Assert.Empty(ChapterPageMatch.ParseStrip(ChapterPageMatch.FormatStrip([]))!);
+    }
+
+    [Fact]
+    public async Task Combined_page_and_strip_hash_matches_separate_passes_bit_for_bit()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"maki-hash-parity-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var files = new List<string>();
+            void Save(string name, byte[] data)
+            {
+                var path = Path.Combine(dir, name);
+                File.WriteAllBytes(path, data);
+                files.Add(path);
+            }
+
+            // Cover small JPEG (shrink=1), medium JPEG (sp=4 vs ss=8), large JPEG (sp=ss=8), spread JPEG, PNG, RGBA PNG, and WebP.
+            Save("001.jpg", MakePattern(300, 400, 1).EncodeJpeg(90));
+            Save("002.jpg", MakePattern(1600, 2200, 2).EncodeJpeg(90));
+            Save("003.jpg", MakePattern(2500, 2500, 3).EncodeJpeg(90));
+            Save("004.jpg", MakePattern(2400, 1700, 4).EncodeJpeg(90));
+            Save("005.png", MakePattern(800, 1100, 5, bands: 3).EncodePng(3));
+            Save("006.png", MakePattern(700, 1000, 6, bands: 4).EncodePng(3));
+            Save("007.webp", MakePattern(900, 1200, 7, bands: 3).EncodeWebp(88));
+
+            var expectedPages = files.Select(PerceptualHash.OfFile).ToArray();
+            var expectedStrip = StripHash.OfFiles(files);
+
+            var actual = await StripHash.HashFilesAsync(files);
+
+            Assert.NotNull(actual);
+            Assert.Equal(expectedPages, actual.Value.Pages);
+            Assert.Equal(expectedStrip, actual.Value.Strip);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [JpegXlFact]
+    public async Task Combined_page_and_strip_hash_matches_separate_passes_for_jpeg_xl()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"maki-hash-jxl-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var files = new List<string>();
+            for (var i = 0; i < 3; i++)
+            {
+                var raster = MakePattern(i == 1 ? 1200 : 800, i == 1 ? 850 : 1100, 20 + i, bands: 3);
+                using var raw = NetVips.Image.NewFromMemory(raster.Pixels, raster.Width, raster.Height, 3, NetVips.Enums.BandFormat.Uchar);
+                using var srgb = raw.Copy(interpretation: NetVips.Enums.Interpretation.Srgb);
+                var path = Path.Combine(dir, $"{i:000}.jxl");
+                File.WriteAllBytes(path, ImageCodec.EncodeJpegXl(srgb, 1.5f));
+                files.Add(path);
+            }
+
+            var expectedPages = files.Select(PerceptualHash.OfFile).ToArray();
+            var expectedStrip = StripHash.OfFiles(files);
+            var actual = await StripHash.HashFilesAsync(files);
+
+            Assert.NotNull(actual);
+            Assert.Equal(expectedPages, actual.Value.Pages);
+            Assert.Equal(expectedStrip, actual.Value.Strip);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Combined_hash_returns_null_when_a_page_is_unreadable()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"maki-hash-bad-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var good = Path.Combine(dir, "001.jpg");
+            var bad = Path.Combine(dir, "002.jpg");
+            File.WriteAllBytes(good, MakePattern(300, 400, 1).EncodeJpeg(90));
+            File.WriteAllBytes(bad, "not an image"u8.ToArray());
+
+            var errors = 0;
+            var result = await StripHash.HashFilesAsync([good, bad], onPageError: (_, _) => errors++);
+
+            Assert.Null(result);
+            Assert.Equal(1, errors);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static Raster MakePattern(int width, int height, int seed, int bands = 3)
+    {
+        var rng = new Random(seed);
+        var raster = new Raster(width, height, bands);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var r = (byte)((x * 3 + y * 5 + seed * 17) & 0xFF);
+                var g = (byte)(((x ^ y) + seed * 31) & 0xFF);
+                var b = (byte)((y * 7 + rng.Next(8)) & 0xFF);
+                raster[x, y] = new Rgba(r, g, b, bands == 4 ? (byte)((x + y) % 2 == 0 ? 255 : 180) : (byte)255);
+            }
+        }
+
+        return raster;
+    }
+}
+
+[Collection(nameof(ImageGateHolders))]
+public class StripHashGateTests
+{
+    [Fact]
+    public async Task HashFilesAsync_waits_for_room_in_the_image_gate()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"maki-hash-gate-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "001.jpg");
+            var r = new Raster(400, 500, bands: 3);
+            for (var y = 0; y < r.Height; y++)
+            for (var x = 0; x < r.Width; x++)
+                r[x, y] = new Rgba((byte)(x % 256), (byte)(y % 256), (byte)((x + y) % 256));
+            File.WriteAllBytes(file, r.EncodeJpeg(90));
+
+            Task<(ulong[] Pages, ulong[]? Strip)?> task;
+            using (await ImageWorkGate.HoldAsync(ImageWorkGate.BudgetMegapixels))
+            {
+                task = Task.Run(() => StripHash.HashFilesAsync([file]));
+                await Task.Delay(300);
+                Assert.False(task.IsCompleted);
+            }
+
+            var result = await task.WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.NotNull(result);
+            Assert.Single(result.Value.Pages);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

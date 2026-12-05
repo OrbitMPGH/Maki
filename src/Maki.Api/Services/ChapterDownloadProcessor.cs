@@ -1683,7 +1683,7 @@ public class ChapterDownloadProcessor(
         try
         {
             if ((folded || await PageHashStore.WantedForAsync(db, seriesId, number, ct)) &&
-                PageHashStore.Of(pageFiles, logger) is { } hashes)
+                await PageHashStore.OfAsync(pageFiles, logger, ct) is { } hashes)
             {
                 await PageHashStore.StoreAsync(db, mappingId, sourceChapterId, hashes, ct);
             }

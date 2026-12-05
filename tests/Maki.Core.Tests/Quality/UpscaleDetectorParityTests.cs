@@ -75,6 +75,12 @@ public class UpscaleDetectorParityTests
                 }
             case "small":
                 using (var image = Colour(700, 300, 7, upscaled)) return image.JpegsaveBuffer(q: 90);
+            case "tall-jpeg":
+                using (var image = Colour(1400, 4800, 12, upscaled)) return image.JpegsaveBuffer(q: 92);
+            case "tall-png":
+                using (var image = Colour(1200, 4800, 13, upscaled)) return image.PngsaveBuffer(compression: 3);
+            case "tall-webp":
+                using (var image = Colour(1200, 4800, 14, upscaled)) return image.WebpsaveBuffer(q: 90);
             case "jxl":
                 using (var image = Colour(1600, 2000, 8, upscaled)) return ImageCodec.EncodeJpegXl(image, 1.0f);
             case "jxlgrey":
@@ -149,7 +155,36 @@ public class UpscaleDetectorParityTests
     [InlineData("cmyk-up")]
     [InlineData("icc")]
     [InlineData("icc-up")]
+    [InlineData("tall-jpeg")]
+    [InlineData("tall-png")]
+    [InlineData("tall-webp")]
     public Task The_falloff_is_bit_identical_to_the_whole_plane_copy(string fixture) => AssertParity(fixture);
+
+    [Theory]
+    [InlineData("jpeg")]
+    [InlineData("png")]
+    [InlineData("webp")]
+    [InlineData("tall-png")]
+    public async Task AnalyseFileAsync_is_bit_identical_and_releases_file_handle(string fixture)
+    {
+        var page = Fixture(fixture);
+        var expected = Reference(page);
+        var path = Path.Combine(Path.GetTempPath(), $"maki-upscale-file-{Guid.NewGuid():N}.bin");
+        await File.WriteAllBytesAsync(path, page);
+        try
+        {
+            var actual = await UpscaleDetector.AnalyseFileAsync(path);
+            Assert.NotNull(expected);
+            Assert.NotNull(actual);
+            Assert.Equal(BitConverter.DoubleToInt64Bits(expected.Value), BitConverter.DoubleToInt64Bits(actual.Value));
+            File.Delete(path);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
 
     [Fact]
     public void The_cmyk_and_icc_fixtures_carry_what_they_are_named_for()
