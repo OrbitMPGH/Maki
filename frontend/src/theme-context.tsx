@@ -325,20 +325,24 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useSystemScheme(background.scheme === 'system')
   const scheme = background.scheme === 'system' ? systemScheme : background.scheme
 
-  const backgroundIdRef = useRef(background.id)
-  backgroundIdRef.current = background.id
-  const accentIdRef = useRef(accent.id)
-  accentIdRef.current = accent.id
+  // Track the latest requested choice synchronously so rapid A -> B -> A switches (e.g. arrow keys
+  // in the picker) never early-return against a stale committed value or let B overwrite A.
+  const targetBackgroundRef = useRef(background.id)
+  const targetAccentRef = useRef(accent.id)
 
   const setBackground = useCallback((id: string) => {
-    storageSet(BACKGROUND_KEY, id)
-    if (backgroundFor(id).id === backgroundIdRef.current) return
-    runThemeTransition(() => setBackgroundState(id))
+    const next = backgroundFor(id).id
+    storageSet(BACKGROUND_KEY, next)
+    if (next === targetBackgroundRef.current) return
+    targetBackgroundRef.current = next
+    runThemeTransition(() => setBackgroundState(targetBackgroundRef.current))
   }, [])
   const setAccent = useCallback((id: AccentOption['id']) => {
-    storageSet(ACCENT_KEY, id)
-    if (accentFor(id).id === accentIdRef.current) return
-    runThemeTransition(() => setAccentState(id))
+    const next = accentFor(id).id
+    storageSet(ACCENT_KEY, next)
+    if (next === targetAccentRef.current) return
+    targetAccentRef.current = next
+    runThemeTransition(() => setAccentState(targetAccentRef.current))
   }, [])
 
   // The custom CSS in theme.css reads `[data-accent]`, `[data-ground]` and `[data-theme]` on the

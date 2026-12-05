@@ -2084,7 +2084,7 @@ export default function DiscoverPage() {
         </Tabs.List>
       </Tabs>
 
-      <div className="tab-panel-stage" data-tab-fade={tabFade}>
+      <div className="tab-panel-stage" {...tabFade}>
         {active === 'recommended' ? (
           <RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />
         ) : active === 'taste' ? (

@@ -225,7 +225,7 @@ export default function ImportPage() {
           )}
         </Tabs.List>
       </Tabs>
-      <div className="tab-panel-stage" data-tab-fade={tabFade}>
+      <div className="tab-panel-stage" {...tabFade}>
         {mihonMode ? (
           <MihonImport />
         ) : manualMode ? (

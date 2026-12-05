@@ -62,6 +62,8 @@ import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
 import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { pageScroller } from './lib/pageScroll'
+import { reduceMotion } from './lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { useShortcut } from './lib/shortcuts'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
@@ -564,6 +566,8 @@ function AppShellRoutes() {
       // Collapsed means the phone layout at every width: a breakpoint no screen reaches keeps
       // Mantine in its mobile mode, where the navbar is an overlay and the page keeps its width.
       navbar={{ width: 232, breakpoint: navCollapsed ? 100000 : 'sm', collapsed: { mobile: !opened } }}
+      transitionDuration={reduceMotion() ? 0 : pacedMs(DUR.medium)}
+      transitionTimingFunction={EASE_CSS}
       padding="lg"
       className={navCollapsed ? 'nav-collapsed' : undefined}
       data-nav-moving={navMoving || undefined}

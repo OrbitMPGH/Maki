@@ -10,42 +10,56 @@ interface ListState {
   visible: boolean
   lastActive: HTMLElement | null
   enableFrame: number
+  tabs: Set<HTMLElement>
 }
 
 const states = new WeakMap<HTMLElement, ListState>()
-const observedTabs = new WeakSet<HTMLElement>()
-const pending = new Map<HTMLElement, boolean>() // list -> animate
+const pending = new Set<HTMLElement>()
 let flushFrame = 0
 
-function schedule(list: HTMLElement, animate: boolean) {
-  const prev = pending.get(list)
-  // A non-animated layout sync (resize, visibility restore) wins over an animation in the same frame.
-  pending.set(list, prev === undefined ? animate : prev && animate)
+function schedule(list: HTMLElement) {
+  pending.add(list)
   if (flushFrame) return
   flushFrame = requestAnimationFrame(() => {
     flushFrame = 0
-    const batch = [...pending.entries()]
+    const batch = [...pending]
     pending.clear()
     flush(batch)
   })
 }
 
-function flush(batch: Array<[HTMLElement, boolean]>) {
+function unobserveList(list: HTMLElement) {
+  const state = states.get(list)
+  if (!state) return
+  if (state.enableFrame) {
+    cancelAnimationFrame(state.enableFrame)
+    state.enableFrame = 0
+  }
+  resize?.unobserve(list)
+  for (const tab of state.tabs) resize?.unobserve(tab)
+  state.tabs.clear()
+  states.delete(list)
+  pending.delete(list)
+}
+
+function flush(batch: HTMLElement[]) {
   // Read phase: measure every queued tab strip before mutating any DOM styles or attributes.
   const measurements: Array<{
     list: HTMLElement
-    animate: boolean
     active: HTMLElement | null
     x: number
     width: number
     visible: boolean
   }> = []
 
-  for (const [list, animate] of batch) {
-    if (!list.isConnected) continue
+  for (const list of batch) {
+    if (!list.isConnected) {
+      unobserveList(list)
+      continue
+    }
     const active = list.querySelector<HTMLElement>(ACTIVE_SELECTOR)
     if (!active) {
-      measurements.push({ list, animate: false, active: null, x: 0, width: 0, visible: false })
+      measurements.push({ list, active: null, x: 0, width: 0, visible: false })
       continue
     }
     const listRect = list.getBoundingClientRect()
@@ -54,7 +68,7 @@ function flush(batch: Array<[HTMLElement, boolean]>) {
     const scaleX = visible ? listRect.width / list.offsetWidth : 1
     const x = visible ? (tabRect.left - listRect.left) / scaleX + list.scrollLeft - list.clientLeft : 0
     const width = visible ? tabRect.width / scaleX : 0
-    measurements.push({ list, animate, active, x, width, visible })
+    measurements.push({ list, active, x, width, visible })
   }
 
   // Write phase.
@@ -80,7 +94,9 @@ function flush(batch: Array<[HTMLElement, boolean]>) {
       continue
     }
 
-    const shouldAnimate = m.animate && state.ready && state.visible && state.lastActive !== null && state.lastActive !== m.active
+    // Only snap on first placement or when a hidden rail becomes visible again; once visible, keep
+    // `data-ink-animated` so a same-frame scrollbar resize retargets instead of aborting the glide.
+    const keepAnimated = state.ready && state.visible
     state.lastActive = m.active
     state.visible = true
     state.ready = true
@@ -90,7 +106,7 @@ function flush(batch: Array<[HTMLElement, boolean]>) {
       state.enableFrame = 0
     }
 
-    if (shouldAnimate) {
+    if (keepAnimated) {
       m.list.dataset.inkAnimated = ''
     } else {
       delete m.list.dataset.inkAnimated
@@ -100,7 +116,7 @@ function flush(batch: Array<[HTMLElement, boolean]>) {
     m.list.style.setProperty('--tab-ink-w', `${m.width}`)
     m.list.dataset.inkReady = ''
 
-    if (!shouldAnimate) {
+    if (!keepAnimated) {
       const target = m.list
       state.enableFrame = requestAnimationFrame(() => {
         state.enableFrame = 0
@@ -119,33 +135,61 @@ const resize =
         for (const entry of entries) {
           const el = entry.target as HTMLElement
           const list = el.matches(LIST_SELECTOR) ? el : el.closest<HTMLElement>(LIST_SELECTOR)
-          if (list && states.has(list)) schedule(list, false)
+          if (list && states.has(list)) schedule(list)
         }
       })
 
-function observeTabChildren(list: HTMLElement) {
+function syncTabObservers(list: HTMLElement, state: ListState) {
   if (!resize) return
-  for (const tab of list.querySelectorAll<HTMLElement>('.series-tab')) {
-    if (observedTabs.has(tab)) continue
-    observedTabs.add(tab)
-    resize.observe(tab)
+  const current = new Set(list.querySelectorAll<HTMLElement>('.series-tab'))
+  for (const oldTab of state.tabs) {
+    if (!current.has(oldTab)) {
+      resize.unobserve(oldTab)
+      state.tabs.delete(oldTab)
+    }
+  }
+  for (const tab of current) {
+    if (!state.tabs.has(tab)) {
+      state.tabs.add(tab)
+      resize.observe(tab)
+    }
   }
 }
 
 function adoptList(list: HTMLElement) {
-  if (states.has(list)) {
-    observeTabChildren(list)
+  const existing = states.get(list)
+  if (existing) {
+    syncTabObservers(list, existing)
     return
   }
-  states.set(list, { ready: false, visible: false, lastActive: null, enableFrame: 0 })
+  const state: ListState = {
+    ready: false,
+    visible: false,
+    lastActive: null,
+    enableFrame: 0,
+    tabs: new Set(),
+  }
+  states.set(list, state)
   resize?.observe(list)
-  observeTabChildren(list)
-  schedule(list, false)
+  syncTabObservers(list, state)
+  schedule(list)
 }
 
 function adoptAll() {
   for (const list of document.querySelectorAll<HTMLElement>(LIST_SELECTOR)) {
     adoptList(list)
+  }
+}
+
+function cleanupRemoved(nodes: NodeList) {
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement)) continue
+    if (node.matches(LIST_SELECTOR) && !node.isConnected) {
+      unobserveList(node)
+    }
+    for (const list of node.querySelectorAll<HTMLElement>(LIST_SELECTOR)) {
+      if (!list.isConnected) unobserveList(list)
+    }
   }
 }
 
@@ -168,16 +212,17 @@ if (typeof document !== 'undefined') {
           const list = target.closest<HTMLElement>(LIST_SELECTOR)
           if (list) {
             if (!states.has(list)) adoptList(list)
-            else schedule(list, true)
+            else schedule(list)
           }
         }
       } else if (record.type === 'childList') {
+        if (record.removedNodes.length > 0) cleanupRemoved(record.removedNodes)
         const target = record.target
         if (target instanceof HTMLElement) {
           const list = target.matches(LIST_SELECTOR) ? target : target.closest<HTMLElement>(LIST_SELECTOR)
           if (list && states.has(list)) {
-            observeTabChildren(list)
-            schedule(list, false)
+            syncTabObservers(list, states.get(list)!)
+            schedule(list)
             continue
           }
         }
@@ -195,7 +240,7 @@ if (typeof document !== 'undefined') {
   if (document.fonts?.ready) {
     void document.fonts.ready.then(() => {
       for (const list of document.querySelectorAll<HTMLElement>(LIST_SELECTOR)) {
-        if (states.has(list)) schedule(list, false)
+        if (states.has(list)) schedule(list)
       }
     })
   }

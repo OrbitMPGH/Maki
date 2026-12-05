@@ -1,6 +1,8 @@
 ---
 type: improvement
 ---
-Tab bars across Maki now glide the active underline to the newly selected tab and gently fade the panel content in, including on series pages at standard desktop widths. Switching tabs on Discover keeps the page header and tab bar stationary instead of lifting the whole page.
+Tab bars now slide the underline to the selected tab and fade in the new content, including on series pages at standard desktop widths. Switching tabs on Discover keeps the header and tab bar in place.
 
-The search palette now anchors near the top of the screen so the input field stays put while you type, glides its selection highlight between rows, and always resets selection when results change. Switching backgrounds or accents cross-fades the page smoothly, and mobile drawers, scrolled page headers, dropdown menus, and collapsed synopses fade in and out more cleanly.
+The search palette now opens near the top of the screen so the input field stays put while you type, and its highlight slides between rows. Changing background or accent cross-fades the page, and mobile drawers, scrolled page headers, dropdown menus, and collapsed synopses fade in and out.
+
+Fixed the search palette keeping an old selection when a new search returned the same number of results.

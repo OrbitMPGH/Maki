@@ -5378,13 +5378,13 @@ button.site-chip:hover {
 }
 .series-tab-stage[data-tab-switched] > .series-body,
 .tab-stage[data-tab-switched] > .mantine-Tabs-panel {
-  animation: series-stage-in var(--dur-medium) var(--ease) both;
+  animation: series-stage-in var(--dur-medium) var(--ease) backwards;
 }
 .tab-panel-stage[data-tab-fade='a'] {
-  animation: tab-panel-in-a var(--dur-medium) var(--ease) both;
+  animation: tab-panel-in-a var(--dur-medium) var(--ease) backwards;
 }
 .tab-panel-stage[data-tab-fade='b'] {
-  animation: tab-panel-in-b var(--dur-medium) var(--ease) both;
+  animation: tab-panel-in-b var(--dur-medium) var(--ease) backwards;
 }
 /* Firefox paints the frame after the switch only once the new tab's rows have rendered, about
    60ms later; on the front-loaded curve the fade is over by then and reads as a cut. */
@@ -7283,7 +7283,7 @@ button.site-chip:hover {
   color: var(--ink-hi);
   border-bottom-color: var(--brand);
 }
-.series-tabs[data-ink-ready] .series-tab[data-active] {
+.series-tabs[data-ink-ready] .series-tab:is([data-active], [aria-selected='true']) {
   border-bottom-color: transparent;
 }
 /* The gap on `.series-tab` never reaches this: Mantine wraps a tab's children in its own label

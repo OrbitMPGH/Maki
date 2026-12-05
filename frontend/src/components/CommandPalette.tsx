@@ -333,8 +333,26 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
     }
     const sameList = highlightIdentityRef.current === resultIdentity
     highlightIdentityRef.current = resultIdentity
+    if (!sameList && listRef.current) {
+      listRef.current.scrollTop = 0
+    }
     syncHighlight(sameList)
   }, [opened, selected, resultIdentity, syncHighlight])
+  useEffect(() => {
+    if (!opened) return
+    const resync = () => {
+      fitList()
+      syncHighlight(false)
+    }
+    window.addEventListener('resize', resync)
+    const stack = rowsRef.current
+    const observer = typeof ResizeObserver !== 'undefined' && stack ? new ResizeObserver(resync) : null
+    if (observer && stack) observer.observe(stack)
+    return () => {
+      window.removeEventListener('resize', resync)
+      observer?.disconnect()
+    }
+  }, [opened, fitList, syncHighlight])
   useEffect(
     () => () => {
       if (highlightEnableFrameRef.current) cancelAnimationFrame(highlightEnableFrameRef.current)
