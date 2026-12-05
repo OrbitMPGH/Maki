@@ -26,8 +26,10 @@ public static unsafe class JpegXl
     private const int InfoExtraChannels = 14;
 
     private const int EncSuccess = 0;
-    private const int EncNeedMoreOutput = 2;
     private const int FrameSettingEffort = 0;
+    private const int FrameSettingOutputMode = 40;
+    private const long OutputModeSeekable = 1;
+    private const uint OutputModeMinVersion = 12_000;
 
     private const int DecSuccess = 0;
     private const int DecNeedImageOutBuffer = 5;
@@ -60,25 +62,14 @@ public static unsafe class JpegXl
     {
         if (bands is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
         if ((long)width * height * bands > pixels.Length) throw new ArgumentException("Fewer pixels than the size says.", nameof(pixels));
-        EnsureAvailable();
-
-        var encoder = CreateEncoder(width, height, bands, distance, effort, out var settings);
-        var runner = IntPtr.Zero;
-        var failed = true;
+        var pinned = GCHandle.Alloc(pixels, GCHandleType.Pinned);
         try
         {
-            runner = AttachRunner(encoder, threads);
-            var format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
-            Check(JxlEncoderAddImageFrame(settings, ref format, pixels, (nuint)((long)width * height * bands)), "JxlEncoderAddImageFrame");
-            JxlEncoderCloseInput(encoder);
-            var encoded = Drain(encoder, Math.Max(64 * 1024, width * height / 4));
-            failed = false;
-            return encoded;
+            return EncodeRows(new BufferRows(pinned.AddrOfPinnedObject(), width * bands), width, height, bands, distance, effort, threads);
         }
         finally
         {
-            JxlEncoderDestroy(encoder);
-            ReleaseRunner(runner, threads, destroy: failed);
+            pinned.Free();
         }
     }
 
@@ -87,25 +78,19 @@ public static unsafe class JpegXl
     {
         if (bands is not (1 or 3)) throw new ArgumentOutOfRangeException(nameof(bands), bands, "1 or 3");
         if ((long)width * height * bands > byteLength) throw new ArgumentException("Fewer pixels than the size says.", nameof(pixels));
-        EnsureAvailable();
+        return EncodeRows(new BufferRows(pixels, width * bands), width, height, bands, distance, effort, threads);
+    }
 
-        var encoder = CreateEncoder(width, height, bands, distance, effort, out var settings);
-        var runner = IntPtr.Zero;
-        var failed = true;
-        try
+    private sealed class BufferRows(IntPtr pixels, int stride) : IJpegXlRows
+    {
+        public IntPtr Acquire(int top, int count, out int rowStride)
         {
-            runner = AttachRunner(encoder, threads);
-            var format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
-            Check(JxlEncoderAddImageFrame(settings, ref format, pixels, (nuint)((long)width * height * bands)), "JxlEncoderAddImageFrame");
-            JxlEncoderCloseInput(encoder);
-            var encoded = Drain(encoder, Math.Max(64 * 1024, width * height / 4));
-            failed = false;
-            return encoded;
+            rowStride = stride;
+            return pixels + (nint)((long)top * stride);
         }
-        finally
+
+        public void Release(IntPtr rows)
         {
-            JxlEncoderDestroy(encoder);
-            ReleaseRunner(runner, threads, destroy: failed);
         }
     }
 
@@ -130,7 +115,13 @@ public static unsafe class JpegXl
         try
         {
             runner = AttachRunner(encoder, threads);
-            stream = new RowStream(rows, width, bands, Math.Max(64 * 1024, width * height / 4));
+            if (LoadedVersion.Value >= OutputModeMinVersion)
+            {
+                _ = JxlEncoderFrameSettingsSetOption(settings, FrameSettingOutputMode, OutputModeSeekable);
+            }
+
+            var initialOutput = (int)Math.Min(int.MaxValue, Math.Max(64 * 1024L, (long)width * height / 4));
+            stream = new RowStream(rows, width, bands, initialOutput);
             handle = GCHandle.Alloc(stream);
             var opaque = GCHandle.ToIntPtr(handle);
             // libjxl only streams the input when it can also stream the output.
@@ -964,33 +955,6 @@ public static unsafe class JpegXl
         }
     }
 
-    private static byte[] Drain(IntPtr encoder, int initial)
-    {
-        var buffer = new byte[initial];
-        var written = 0;
-        while (true)
-        {
-            var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-            int status;
-            try
-            {
-                var start = handle.AddrOfPinnedObject() + written;
-                var next = start;
-                var avail = (nuint)(buffer.Length - written);
-                status = JxlEncoderProcessOutput(encoder, ref next, ref avail);
-                written += (int)(next - start);
-            }
-            finally
-            {
-                handle.Free();
-            }
-
-            if (status == EncSuccess) return buffer.AsSpan(0, written).ToArray();
-            if (status != EncNeedMoreOutput) throw new JpegXlException($"JxlEncoderProcessOutput returned {status}");
-            Array.Resize(ref buffer, buffer.Length * 2);
-        }
-    }
-
     /// <summary>Larger than JxlColorEncoding (five enums and nine doubles, about 104 bytes).</summary>
     private const int ColorEncodingBytes = 256;
 
@@ -1053,14 +1017,10 @@ public static unsafe class JpegXl
     [DllImport(Library)] private static extern IntPtr JxlEncoderFrameSettingsCreate(IntPtr encoder, IntPtr source);
     [DllImport(Library)] private static extern int JxlEncoderSetFrameDistance(IntPtr settings, float distance);
     [DllImport(Library)] private static extern int JxlEncoderFrameSettingsSetOption(IntPtr settings, int option, long value);
-    [DllImport(Library)] private static extern int JxlEncoderAddImageFrame(IntPtr settings, ref PixelFormat format, [In] byte[] buffer, nuint size);
-    [DllImport(Library)] private static extern int JxlEncoderAddImageFrame(IntPtr settings, ref PixelFormat format, IntPtr buffer, nuint size);
     [DllImport(Library)] private static extern int JxlEncoderAddChunkedFrame(IntPtr settings, int isLastFrame, ChunkedSource source);
     [DllImport(Library)] private static extern int JxlEncoderSetOutputProcessor(IntPtr encoder, OutputProcessor processor);
     [DllImport(Library)] private static extern int JxlEncoderFlushInput(IntPtr encoder);
-    [DllImport(Library)] private static extern void JxlEncoderCloseInput(IntPtr encoder);
     [DllImport(Library)] private static extern int JxlEncoderSetParallelRunner(IntPtr encoder, IntPtr runner, IntPtr runnerOpaque);
-    [DllImport(Library)] private static extern int JxlEncoderProcessOutput(IntPtr encoder, ref IntPtr nextOut, ref nuint availOut);
     [DllImport(Library)] private static extern IntPtr JxlDecoderCreate(IntPtr memoryManager);
     [DllImport(Library)] private static extern void JxlDecoderDestroy(IntPtr decoder);
     [DllImport(Library)] private static extern void JxlDecoderReset(IntPtr decoder);
