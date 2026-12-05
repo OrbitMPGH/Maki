@@ -3297,15 +3297,23 @@ export function useSetReadingStatus() {
         body: JSON.stringify({ status }),
       }),
     onMutate: async (vars) => {
+      let prevHomeReading: [readonly unknown[], HomeReadingResponse | undefined][] | null = null
       if (vars.status === 'OnHold' || vars.status === 'Dropped') {
         await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
+        prevHomeReading = queryClient.getQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] })
         queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
           data && { continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId) },
         )
       }
-      return series.onMutate(vars)
+      const seriesCtx = await series.onMutate(vars)
+      return { seriesCtx, prevHomeReading }
     },
-    onError: series.onError,
+    onError: (err, vars, ctx) => {
+      if (ctx?.prevHomeReading) {
+        for (const [key, data] of ctx.prevHomeReading) queryClient.setQueryData(key, data)
+      }
+      series.onError(err, vars, ctx?.seriesCtx)
+    },
     onSettled: (data, err, vars) => {
       series.onSettled(data, err, vars)
       void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })

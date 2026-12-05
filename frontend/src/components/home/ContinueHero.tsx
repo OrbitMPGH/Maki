@@ -1,17 +1,19 @@
-import { memo, useEffect, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Skeleton } from '@mantine/core'
+import { Button, Group, Skeleton } from '@mantine/core'
 import { IconBook, IconPlayerTrackNext } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { HomeReadingItem } from '../../api/hooks'
 import { warmReaderCredits } from '../../api/reader'
+import { reduceMotion } from '../../lib/a11yPrefs'
 import { useCoverTint } from '../../lib/coverTint'
+import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { RailSkeleton } from '../ui/RailSkeleton'
 import { SectionHeader } from '../ui/SectionHeader'
 import { relativeTime } from '../ui/time'
-import { NextUpList } from './NextUpList'
+import { NextUpList, NextUpListSkeleton } from './NextUpList'
 import { ReadingCardMenu } from './ReadingCardMenu'
 import { ReadingRail } from './ReadingRail'
 import { serverChapterLabel } from '../../format'
@@ -54,12 +56,12 @@ export const ContinueHero = memo(function ContinueHero({
   const lane =
     queue === 'beside' ? (
       <div className="continue-lead" data-queue="beside" data-solo={rest.length === 0 || undefined}>
-        <ContinueHeroCard key={lead.chapterId} item={lead} glance={glance} />
+        <ContinueHeroCard item={lead} glance={glance} />
         {rest.length > 0 && <NextUpList items={rest} />}
       </div>
     ) : (
       <div className="continue-lead">
-        <ContinueHeroCard key={lead.chapterId} item={lead} glance={glance} />
+        <ContinueHeroCard item={lead} glance={glance} />
         {rest.length > 0 && (
           <div className="continue-tray">
             <SectionHeader icon={IconPlayerTrackNext} title={t`Next up`} count={rest.length} />
@@ -85,19 +87,49 @@ export const ContinueHero = memo(function ContinueHero({
 export function ContinueHeroSkeleton({ queue = 'tray' }: { queue?: HeroQueue }) {
   return (
     <div className="continue-section" data-queue={queue} aria-hidden>
-      <div className="continue-lead" data-queue={queue === 'beside' ? 'beside' : undefined} data-solo={queue === 'beside' || undefined}>
+      <div className="continue-lead" data-queue={queue === 'beside' ? 'beside' : undefined}>
         <div className="continue-hero">
-          <Skeleton pos="absolute" inset={0} radius={0} />
+          <div className="continue-hero-body">
+            <div className="continue-hero-poster">
+              <Skeleton w="100%" h="100%" radius={0} />
+            </div>
+            <div className="continue-hero-copy">
+              <Skeleton h={14} w={118} mb={8} />
+              <Skeleton h={44} w="64%" radius="sm" />
+              <Skeleton h={14} w={132} mt={10} mb={2} />
+              <Group gap="xs" mt={14}>
+                <Skeleton h={18} w={96} />
+                <Skeleton h={14} w={76} />
+              </Group>
+              <Skeleton h={4} w="min(440px, 100%)" mt={10} radius="xl" />
+              <Skeleton h={26} w={84} mt={14} radius="md" />
+              <div className="continue-hero-actions">
+                <Skeleton h={36} w={116} radius="md" />
+                <Skeleton h={36} w={116} radius="md" />
+                <Skeleton h={36} w={36} radius="md" />
+              </div>
+            </div>
+          </div>
         </div>
-        {queue === 'tray' && (
+        {queue === 'beside' ? (
+          <NextUpListSkeleton />
+        ) : (
           <div className="continue-tray">
-            <Skeleton h={18} w={110} mb="sm" />
+            <div className="section-header">
+              <Skeleton h={14} w={92} />
+            </div>
             <RailSkeleton flush />
           </div>
         )}
       </div>
     </div>
   )
+}
+
+interface PosterLayerState {
+  shown: string | null
+  prev: string | null
+  entering: boolean
 }
 
 const ContinueHeroCard = memo(function ContinueHeroCard({
@@ -110,6 +142,85 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
   const { t } = useLingui()
   // The lead is the likeliest next read, so its credit page search starts now.
   useEffect(() => warmReaderCredits(item.chapterId), [item.chapterId])
+
+  const [posterLayer, setPosterLayer] = useState<PosterLayerState>(() => ({
+    shown: item.coverUrl,
+    prev: null,
+    entering: false,
+  }))
+  const posterFadeMs = pacedMs(DUR.slow)
+
+  useEffect(() => {
+    if (item.coverUrl === posterLayer.shown) return
+    if (!item.coverUrl || reduceMotion()) {
+      setPosterLayer({ shown: item.coverUrl, prev: null, entering: false })
+      return
+    }
+    let cancelled = false
+    const commit = () => {
+      if (cancelled) return
+      setPosterLayer((cur) =>
+        cur.shown === item.coverUrl
+          ? cur
+          : { shown: item.coverUrl, prev: cur.shown, entering: cur.shown !== null },
+      )
+    }
+    const img = new Image()
+    img.src = item.coverUrl
+    if (img.complete) {
+      commit()
+    } else {
+      img.onload = commit
+      img.onerror = commit
+    }
+    return () => {
+      cancelled = true
+      img.onload = null
+      img.onerror = null
+    }
+  }, [item.coverUrl, posterLayer.shown])
+
+  useEffect(() => {
+    if (!posterLayer.entering || !posterLayer.prev) return
+    const timer = window.setTimeout(() => {
+      setPosterLayer((cur) => (cur.entering ? { shown: cur.shown, prev: null, entering: false } : cur))
+    }, posterFadeMs + 60)
+    return () => window.clearTimeout(timer)
+  }, [posterLayer.entering, posterLayer.prev, posterLayer.shown, posterFadeMs])
+
+  const copyRef = useRef<HTMLDivElement>(null)
+  const prevLeadKeyRef = useRef<string | null>(null)
+  const leadKey = `${item.seriesId}:${item.chapterId}`
+  useLayoutEffect(() => {
+    const prev = prevLeadKeyRef.current
+    prevLeadKeyRef.current = leadKey
+    if (prev === null || prev === leadKey || reduceMotion()) return
+    const copy = copyRef.current
+    if (!copy) return
+    // On phone widths `.continue-hero-copy` uses `display: contents`, so animate its direct children there.
+    const targets: HTMLElement[] =
+      getComputedStyle(copy).display === 'contents'
+        ? Array.from(copy.children).filter((el): el is HTMLElement => el instanceof HTMLElement)
+        : [copy]
+    const anims: Animation[] = []
+    for (const el of targets) {
+      if (!el.animate) continue
+      for (const running of el.getAnimations()) running.cancel()
+      anims.push(
+        el.animate(
+          [
+            { opacity: 0, transform: 'translateY(6px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: pacedMs(DUR.slide), easing: EASE_CSS, fill: 'backwards' },
+        ),
+      )
+    }
+    return () => {
+      for (const a of anims) a.cancel()
+    }
+  }, [leadKey])
+
   // Kavita-imported rows carry no slice length, so there is no honest fraction to draw.
   const hasProgress = item.pageCount > 0
   const resumePct = hasProgress ? Math.min(100, (item.page / item.pageCount) * 100) : 0
@@ -136,14 +247,25 @@ const ContinueHeroCard = memo(function ContinueHeroCard({
               : t`Start ${seriesTitle}, ${chapterLabel}`
           }
         >
-          {item.coverUrl ? (
-            <img src={item.coverUrl} alt="" decoding="async" fetchPriority="high" />
+          {posterLayer.prev && (
+            <img src={posterLayer.prev} alt="" decoding="async" aria-hidden className="continue-hero-poster-prev" />
+          )}
+          {posterLayer.shown ? (
+            <img
+              key={posterLayer.shown}
+              src={posterLayer.shown}
+              alt=""
+              decoding="async"
+              fetchPriority="high"
+              className={posterLayer.entering ? 'continue-hero-poster-entering' : undefined}
+              style={posterLayer.entering ? { animationDuration: `${posterFadeMs}ms` } : undefined}
+            />
           ) : (
             <span className="continue-hero-placeholder">{seriesTitle}</span>
           )}
         </Link>
 
-        <div className="continue-hero-copy">
+        <div ref={copyRef} className="continue-hero-copy">
           <div className="continue-hero-label">
             {started ? <Trans>Continue reading</Trans> : <Trans>New chapter</Trans>}
           </div>

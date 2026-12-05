@@ -8296,6 +8296,10 @@ msgstr "Could not revert this upgrade"
 msgid "Could not undo: {reason}"
 msgstr "Could not undo: {reason}"
 
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr "Could not update {seriesTitle}: {reason}"
+
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Could not update feedback: {reason}"
@@ -9681,6 +9685,10 @@ msgstr "drop folder, watch folder, auto import, incoming, blackhole, move, copy,
 #: src/pages/stats/ActivityFeed.tsx
 msgid "Dropped"
 msgstr "Dropped"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Dropped {seriesTitle}."
+msgstr "Dropped {seriesTitle}."
 
 #: src/pages/rewind/slides.tsx
 msgid "dropped at ch. {maxChapter}"
@@ -18676,6 +18684,10 @@ msgstr "pushes down titles close to it"
 #: src/pages/discover/ManageSignalsModal.tsx
 msgid "Pushes down titles close to this one"
 msgstr "Pushes down titles close to this one"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Put {seriesTitle} on hold."
+msgstr "Put {seriesTitle} on hold."
 
 #: src/components/settings/ReadingStatusSection.tsx
 msgid "Put a series on hold when I stop reading it"

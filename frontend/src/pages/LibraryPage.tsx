@@ -6,7 +6,7 @@ import { LazyBoundary } from '../components/LazyOverlay'
 import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
-import { onPageScroll } from '../lib/pageScroll'
+import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
 import { afterPaint } from '../lib/afterPaint'
 import { onRovingKeyDown } from '../lib/rovingFocus'
 import { shownRating } from '../lib/rating'
@@ -129,6 +129,7 @@ import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
 import { PosterSkeletons } from '../components/PosterSkeletons'
+import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
 import { CoverCard, type OfflineAvailability } from '../components/ui/CoverCard'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
@@ -639,7 +640,33 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   )
   // The table has no room for the archived view's restore and delete actions, so it shows the list.
   const shownView: ViewMode = archivedScope && viewMode === 'table' ? 'list' : viewMode
+  const contentRef = useRef<HTMLDivElement>(null)
+  const viewAnchorRef = useRef<{ seriesId: number; offset: number } | null>(null)
+  const captureViewAnchor = () => {
+    if (pageScrollTop() <= 8) {
+      viewAnchorRef.current = null
+      return
+    }
+    const container = contentRef.current
+    if (!container) return
+    const anchorLine = Math.max(0, indexRef.current?.getBoundingClientRect().bottom ?? 0) + 8
+    const items = container.querySelectorAll<HTMLElement>('[data-series-id]')
+    for (const el of items) {
+      const rect = el.getBoundingClientRect()
+      if (rect.bottom > anchorLine) {
+        const seriesId = Number(el.dataset.seriesId)
+        if (!Number.isNaN(seriesId)) {
+          // Clamp negative offsets so a tall poster partially scrolled past lands cleanly below the sticky bar.
+          viewAnchorRef.current = { seriesId, offset: Math.max(0, rect.top - anchorLine) }
+        }
+        return
+      }
+    }
+    viewAnchorRef.current = null
+  }
   const chooseView = (mode: ViewMode) => {
+    const nextShown: ViewMode = archivedScope && mode === 'table' ? 'list' : mode
+    if (nextShown !== shownView) captureViewAnchor()
     setViewMode(mode)
     writeStored(LS_VIEW, mode)
   }
@@ -1413,11 +1440,55 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     })
   }, [])
 
-  const exitSelectMode = () => {
+  const exitSelectMode = useCallback(() => {
     selectAnchor.current = null
     setSelectMode(false)
     setSelected(new Set())
-  }
+  }, [])
+
+  const anyOverlayOpen =
+    filtersOpen ||
+    tagManagerOpen ||
+    saveFilterOpen ||
+    renameTarget != null ||
+    tagModalOpen ||
+    autoMatchModalOpen ||
+    renameModalOpen ||
+    readStateModalOpen ||
+    settingModal != null ||
+    deleteModalOpen ||
+    archiveModalOpen ||
+    restoreAsk != null ||
+    removeFilesAsk != null ||
+    deleteOne != null ||
+    monitorModalOpen ||
+    profileModalOpen ||
+    readingStatusModalOpen ||
+    notifyModalOpen ||
+    moveModalOpen ||
+    columnsOpen
+
+  // Pressing Escape leaves Select mode when no modal, drawer, menu, popover, or text control owns it.
+  useEffect(() => {
+    if (!selectMode || anyOverlayOpen || busy !== null) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.matches('input, textarea, select, [contenteditable="true"]') ||
+          target.closest('[role="dialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown'))
+      ) {
+        return
+      }
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown')) {
+        return
+      }
+      exitSelectMode()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectMode, anyOverlayOpen, busy, exitSelectMode])
 
   const removeSavedFilter = (f: SavedFilterDto) => {
     deleteSavedFilter.mutate(f.id, {
@@ -2040,6 +2111,85 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     }
   }, [showChrome])
 
+  // Restore scroll to the series that was at the top of the viewport before a Grid / List / Table switch.
+  // Retries briefly if the target is behind a lazy Table chunk, progressive expansion, or a windowed slice.
+  useLayoutEffect(() => {
+    const anchor = viewAnchorRef.current
+    if (!anchor) return
+    const container = contentRef.current
+    if (!container) {
+      viewAnchorRef.current = null
+      return
+    }
+
+    let cancelled = false
+    let estimated = false
+    let raf = 0
+    let attempts = 0
+    const MAX_ATTEMPTS = 90
+
+    const stop = () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
+      window.removeEventListener('wheel', stop)
+      window.removeEventListener('touchstart', stop)
+      window.removeEventListener('pointerdown', stop)
+    }
+    window.addEventListener('wheel', stop, { passive: true })
+    window.addEventListener('touchstart', stop, { passive: true })
+    window.addEventListener('pointerdown', stop, { passive: true })
+
+    const tryRestore = () => {
+      if (cancelled || viewAnchorRef.current !== anchor) return
+      const anchorLine = Math.max(0, indexRef.current?.getBoundingClientRect().bottom ?? 0) + 8
+      const target = container.querySelector<HTMLElement>(`[data-series-id="${anchor.seriesId}"]`)
+      if (target) {
+        const delta = target.getBoundingClientRect().top - (anchorLine + anchor.offset)
+        if (Math.abs(delta) > 1) scrollPageTo(Math.max(0, pageScrollTop() + delta))
+        viewAnchorRef.current = null
+        stop()
+        return
+      }
+
+      // In windowed mode (>= 600 items), jump near the series's estimated row so the window mounts it.
+      if (windowOn && !estimated && groups == null) {
+        const idx = visibleRef.current.findIndex((s) => s.id === anchor.seriesId)
+        const firstEl = container.querySelector<HTMLElement>('[data-series-id]')
+        if (idx >= 0 && firstEl) {
+          const itemBox = firstEl.closest<HTMLElement>('.library-card') ?? firstEl
+          const parent = itemBox.parentElement
+          if (parent) {
+            const style = getComputedStyle(parent)
+            const perRow =
+              style.display === 'grid'
+                ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
+                : 1
+            const gap = parseFloat(style.rowGap) || 0
+            const stride = itemBox.offsetHeight + gap
+            if (stride > 0) {
+              const containerTop = container.getBoundingClientRect().top + pageScrollTop()
+              const estimatedTop = containerTop + Math.floor(idx / perRow) * stride - (anchorLine + anchor.offset)
+              estimated = true
+              scrollPageTo(Math.max(0, estimatedTop))
+            }
+          }
+        }
+      }
+
+      if (++attempts < MAX_ATTEMPTS) {
+        raf = requestAnimationFrame(tryRestore)
+      } else {
+        viewAnchorRef.current = null
+        stop()
+      }
+    }
+
+    tryRestore()
+    return stop
+    // Runs on view mode change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownView])
+
   const reverseSort = () => {
     const next: SortDir = sortDir === 'asc' ? 'desc' : 'asc'
     setSortDirOverride(next === SORT_DEFAULT_DIR[sort] ? '' : next)
@@ -2285,7 +2435,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
           {selectMode ? (
             <Group className="library-selection-bar" justify="space-between" wrap="wrap" gap="xs">
-              <Group gap="xs">
+              <Group gap="xs" wrap="nowrap">
                 {/* On a phone Done is this icon beside the count; the text button is desktop only. */}
                 <ActionIcon
                   hiddenFrom="sm"
@@ -2296,7 +2446,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                 >
                   <IconX size={16} />
                 </ActionIcon>
-                <Text size="sm" c="var(--ink-3)" className="tnum">
+                <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
                   <Plural value={selectedCount} one="# selected" other="# selected" />
                 </Text>
                 <Button
@@ -2315,7 +2465,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     <Trans>Select all</Trans>
                   )}
                 </Button>
-                <Text size="xs" c="var(--ink-3)" className="tnum">
+                <Text size="xs" c="var(--ink-3)" className="tnum" visibleFrom="lg" style={{ whiteSpace: 'nowrap' }}>
                   {filtersActive ? (
                     plural(totalCount, {
                       one: `${visibleCount} of # series match`,
@@ -2326,7 +2476,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   )}
                 </Text>
               </Group>
-              <Group gap="xs">
+              <Group className="library-selection-actions" gap={6} wrap="wrap">
                 {primaryActions.map((a) => (
                   <Button
                     key={a.key}
@@ -2589,9 +2739,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Panel>
       )}
 
-      {showChrome && !selectMode && ((savedFilters ?? []).length > 0 || filtersActive || offlineSeries.size > 0) && (
+      {showChrome && ((savedFilters ?? []).length > 0 || filtersActive || offlineSeries.size > 0) && (
         <Group
           className="library-saved-filters"
+          data-select-muted={selectMode || undefined}
+          inert={selectMode}
           gap="xs"
           wrap="wrap"
         >
@@ -3454,13 +3606,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
       </Modal>
       )}
 
-      {isLoading && (
-        <PosterSkeletons
-          density={density}
-          viewMode={shownView === 'grid' ? 'grid' : 'list'}
-          colsByDensity={LIBRARY_POSTER_COLS_BY_DENSITY}
-        />
-      )}
+      {isLoading &&
+        (shownView === 'table' ? (
+          <TableSkeleton columns={tableColumns.length + 1 + (selectMode ? 1 : 0)} rows={10} />
+        ) : (
+          <PosterSkeletons
+            density={density}
+            viewMode={shownView === 'grid' ? 'grid' : 'list'}
+            colsByDensity={LIBRARY_POSTER_COLS_BY_DENSITY}
+          />
+        ))}
       {error && (
         <EmptyState
           title={t`Failed to load library`}
@@ -3508,24 +3663,26 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           be worth it (see useWindowedRows for the threshold and what it costs), each group through
           its own window. Bulk selection is unaffected: "select filtered" works off `visible`,
           never off what is mounted. */}
-      {visible.length > 0 && shownView === 'table' && (
-        <SectionErrorBoundary>
-          <Suspense fallback={null}>
-            <LazyLibraryTableFrame columns={tableColumns} selectMode={selectMode}>
-              <LazyLibraryTableHeader
-                columns={tableColumns}
-                selectMode={selectMode}
-                sort={sort}
-                sortDir={sortDir}
-                sorts={scopeSorts}
-                onSort={sortByColumn}
-              />
-              {itemsBody}
-            </LazyLibraryTableFrame>
-          </Suspense>
-        </SectionErrorBoundary>
-      )}
-      {visible.length > 0 && shownView !== 'table' && itemsBody}
+      <div ref={contentRef}>
+        {visible.length > 0 && shownView === 'table' && (
+          <SectionErrorBoundary>
+            <Suspense fallback={<TableSkeleton columns={tableColumns.length + 1 + (selectMode ? 1 : 0)} rows={10} />}>
+              <LazyLibraryTableFrame columns={tableColumns} selectMode={selectMode}>
+                <LazyLibraryTableHeader
+                  columns={tableColumns}
+                  selectMode={selectMode}
+                  sort={sort}
+                  sortDir={sortDir}
+                  sorts={scopeSorts}
+                  onSort={sortByColumn}
+                />
+                {itemsBody}
+              </LazyLibraryTableFrame>
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
+        {visible.length > 0 && shownView !== 'table' && itemsBody}
+      </div>
       {columnsOpen && (
       <LibraryColumnsModal
         opened

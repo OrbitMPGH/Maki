@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Box, Button, Group, Title, VisuallyHidden } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -41,15 +41,8 @@ import {
 import { useCustomRails } from '../api/customRails'
 import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
 import type { CatalogueSeed } from '../components/CatalogueBrowser'
-import { retryableLazy } from '../lib/retryableLazy'
 import { useLayoutDraft } from '../components/layout/useLayoutDraft'
-
-const LazyLayoutEditSurface = retryableLazy(() =>
-  import('../components/layout/LayoutEditSurface').then((m) => ({ default: m.LayoutEditSurface })),
-)
-const LazyLayoutEditLoading = retryableLazy(() =>
-  import('../components/layout/LayoutEditSurface').then((m) => ({ default: m.LayoutEditLoading })),
-)
+import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
 import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
 import { reconcileLayout, sectionVisible } from '../components/layout/pageLayout'
 import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '../components/home/homeSectionDefs'
@@ -290,7 +283,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   // yields null and takes up no space, exactly as when it is switched off.
   const sections: Record<HomeSectionKey, React.ReactNode> = {
     continue: readingLoading ? (
-      heroOn('continue') ? <ContinueHeroSkeleton queue={queueOf('continue')} /> : <RailSkeleton />
+      heroOn('continue') ? <ContinueHeroSkeleton queue={queueOf('continue')} /> : <RailSkeleton title titleWidth={165} />
     ) : readingFailed ? (
       <ReadingErrorPrompt onRetry={() => void refetchReading()} />
     ) : continueReading.length > 0 ? (
@@ -314,7 +307,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     recent: recentLoading ? (
-      <RailSkeleton />
+      <RailSkeleton title titleWidth={155} />
     ) : (
       recent && recent.length > 0 && (
         <>
@@ -325,7 +318,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     fromanime: fromAnimeLoading ? (
-      <RailSkeleton />
+      <RailSkeleton title titleWidth={210} />
     ) : (
       fromAnime && fromAnime.items.length > 0 && (
         <>
@@ -363,7 +356,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     recommended: recommendations.isLoading || (needsDiscover && on('recommended') && homeBundlePending) ? (
-      <RailSkeleton />
+      <RailSkeleton engine title titleWidth={150} />
     ) : (
       youMightLike.length > 0 && (
         <>
@@ -379,7 +372,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     popular: railsLoading ? (
-      <RailSkeleton />
+      <RailSkeleton title titleWidth={170} />
     ) : (
       popular.length > 0 && (
         <>
@@ -413,77 +406,73 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     return (
       <SurfaceFrame width="full" pageStyle="editorial">
         {homeTitle}
-        <Suspense fallback={null}>
-          <LazyLayoutEditLoading failed={uiFailed || railsFailed} onExit={exitEditing} />
-        </Suspense>
+        <LayoutEditLoading failed={uiFailed || railsFailed} onExit={exitEditing} />
       </SurfaceFrame>
     )
   }
 
   const covers = (items: { coverUrl?: string | null; thumbUrl?: string | null }[] | undefined) =>
     (items ?? []).map((i) => i.thumbUrl ?? i.coverUrl ?? null)
-  // Load LayoutEditSurface only once the user enters edit mode; outside edit mode the sections
-  // render directly without pulling the 1,600-line drag/drop layout editor into the boot bundle.
-  const surface = editing ? (
-    <Suspense fallback={null}>
-      <LazyLayoutEditSurface
-        page="home"
-        placement="home"
-        registry={HOME_SECTION_DEFS}
-        editing={editing}
-        draft={draft}
-        sections={visible}
-        rails={homeRails ?? []}
-        railLimit={RAIL_SIZE}
-        render={(key) => renderSection(key as HomeLayoutKey)}
-        preview={(key) =>
-          key === 'continue'
-            ? covers(continueReading)
-            : key === 'recent'
-              ? covers(recent)
-              : key === 'recommended'
-                ? covers(youMightLike)
-                : key === 'popular'
-                  ? covers(popular)
-                  : key === 'fromanime'
-                    ? covers(fromAnime?.items)
-                    : []
-        }
-        unavailable={(key) =>
-          !discoverAvailable &&
-          (key === 'recommended' ||
-            key === 'popular' ||
-            key === 'following' ||
-            (isRailKey(key) && homeRails?.find((r) => r.id === railIdOf(key))?.spec.source !== 'library'))
-            ? msg`Needs the local MangaBaka database`
-            : null
-        }
-        optionHint={(key, option) =>
-          key === 'continue' && option === 'glance'
-            ? !readTracking
-              ? msg`Needs read tracking: use the reader or connect Kavita.`
-              : progress && !progress.enabled
-                ? msg`Hidden while progression is switched off.`
-                : null
-            : null
-        }
-        onExit={exitEditing}
-      />
-    </Suspense>
-  ) : null
+  // Keep the sections in the same LayoutEditSurface frames in and out of edit mode (matching
+  // DiscoverPage), so entering and exiting edit mode shrinks/grows in place with zero remount or
+  // rail scroll loss.
+  const surface = (
+    <LayoutEditSurface
+      page="home"
+      placement="home"
+      registry={HOME_SECTION_DEFS}
+      editing={editing}
+      draft={draft}
+      sections={visible}
+      rails={homeRails ?? []}
+      railLimit={RAIL_SIZE}
+      render={(key) => renderSection(key as HomeLayoutKey)}
+      preview={(key) =>
+        key === 'continue'
+          ? covers(continueReading)
+          : key === 'recent'
+            ? covers(recent)
+            : key === 'recommended'
+              ? covers(youMightLike)
+              : key === 'popular'
+                ? covers(popular)
+                : key === 'fromanime'
+                  ? covers(fromAnime?.items)
+                  : []
+      }
+      unavailable={(key) =>
+        !discoverAvailable &&
+        (key === 'recommended' ||
+          key === 'popular' ||
+          key === 'following' ||
+          (isRailKey(key) && homeRails?.find((r) => r.id === railIdOf(key))?.spec.source !== 'library'))
+          ? msg`Needs the local MangaBaka database`
+          : null
+      }
+      optionHint={(key, option) =>
+        key === 'continue' && option === 'glance'
+          ? !readTracking
+            ? msg`Needs read tracking: use the reader or connect Kavita.`
+            : progress && !progress.enabled
+              ? msg`Hidden while progression is switched off.`
+              : null
+          : null
+      }
+      onExit={exitEditing}
+    />
+  )
 
   const inLibraryZone = (key: HomeLayoutKey) =>
     isRailKey(key)
       ? homeRails?.find((r) => r.id === railIdOf(key))?.spec.source === 'library'
       : LIBRARY_SECTIONS.includes(key)
 
-  const rendered = visible.map((s) => ({ key: s.key, node: renderSection(s.key), library: inLibraryZone(s.key) }))
-  // One bad rail payload takes down its own section, not the page.
-  const plain = (r: (typeof rendered)[number]) => <SectionErrorBoundary key={r.key}>{r.node}</SectionErrorBoundary>
-  const catalogue = rendered.filter((r) => !r.library)
-
-  const body =
-    separation === 'tagged' ? (
+  const separatedBody = (() => {
+    if (separation === 'none') return null
+    const rendered = visible.map((s) => ({ key: s.key, node: renderSection(s.key), library: inLibraryZone(s.key) }))
+    const plain = (r: (typeof rendered)[number]) => <SectionErrorBoundary key={r.key}>{r.node}</SectionErrorBoundary>
+    const catalogue = rendered.filter((r) => !r.library)
+    return separation === 'tagged' ? (
       rendered.map((r) =>
         r.library ? (
           plain(r)
@@ -493,7 +482,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           </SectionTagContext.Provider>
         ),
       )
-    ) : separation === 'break' || separation === 'well' ? (
+    ) : (
       <>
         {rendered.filter((r) => r.library).map(plain)}
         {catalogue.some((r) => r.node) && (
@@ -502,9 +491,8 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           </DiscoverZone>
         )}
       </>
-    ) : (
-      rendered.map(plain)
     )
+  })()
 
   return (
     <SurfaceFrame
@@ -521,10 +509,10 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           actionLabel={t`Edit layout`}
           onAction={enterEditing}
         />
-      ) : editing ? (
-        surface
+      ) : !editing && separatedBody ? (
+        separatedBody
       ) : (
-        body
+        surface
       )}
 
       {!editing && (

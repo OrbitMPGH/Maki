@@ -155,6 +155,7 @@ export const CoverCard = memo(function CoverCard({
       to={`/series/${series.id}`}
       className="cover-card"
       style={series.coverAccent ? ({ '--series-accent': series.coverAccent } as React.CSSProperties) : undefined}
+      data-series-id={series.id}
       data-selected={selected || undefined}
       data-offline={offline}
       role={selectMode ? 'checkbox' : undefined}
@@ -188,7 +189,7 @@ export const CoverCard = memo(function CoverCard({
         )}
         <div className="cover-scrim" />
 
-        {selectMode && <span className="cover-check" data-checked={selected || undefined} aria-hidden />}
+        <span className="cover-check" data-visible={selectMode || undefined} data-checked={selected || undefined} aria-hidden />
 
         {/* Ahead of the corner marks in the DOM so the link's accessible name starts with the title. */}
         <div className="cover-meta">

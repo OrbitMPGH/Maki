@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { errorText } from '../../api/errorText'
 import { useNavigate } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
 import { notifications } from '../../lib/toast'
 import { IconArrowRight, IconBan, IconDots, IconEyeOff, IconPlayerPause } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useHideHomeReading, type HomeReadingItem } from '../../api/hooks'
-import { useChangeReadingStatus } from '../series/ReadingStatus'
+import { useHideHomeReading, useSetReadingStatus, type HomeReadingItem } from '../../api/hooks'
+import type { SeriesDto } from '../../api/types'
+import type { ReadingStatus } from '../ui/status'
 import { rememberCoverNear } from '../../lib/pageTransition'
 
 /**
@@ -91,21 +93,81 @@ function ReadingCardMenuDropdown({
 }) {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const hide = useHideHomeReading()
-  const changeStatus = useChangeReadingStatus()
+  const setReadingStatus = useSetReadingStatus()
+  const pendingRef = useRef(false)
   const { seriesId, seriesTitle } = item
 
   // mutateAsync, not mutate with callbacks: the optimistic update unmounts this card at once, and
   // per-call callbacks never fire for a component that is gone.
+  const updateStatus = async (status: Extract<ReadingStatus, 'OnHold' | 'Dropped'>) => {
+    if (pendingRef.current) return
+    pendingRef.current = true
+    onClose()
+    const cached =
+      queryClient.getQueryData<SeriesDto>(['series', seriesId])?.readingStatus ??
+      queryClient.getQueryData<SeriesDto[]>(['series'])?.find((s) => s.id === seriesId)?.readingStatus
+    const previousStatus: ReadingStatus =
+      cached && cached !== 'OnHold' && cached !== 'Dropped' ? (cached as ReadingStatus) : 'Reading'
+    try {
+      await setReadingStatus.mutateAsync({ seriesId, status })
+    } catch (error) {
+      pendingRef.current = false
+      const reason = errorText(error)
+      notifications.show({ color: 'var(--danger)', message: t`Could not update ${seriesTitle}: ${reason}` })
+      return
+    }
+    let undone = false
+    const id = notifications.show({
+      id: `reading-status-${seriesId}`,
+      autoClose: 8000,
+      withAction: true,
+      message: (
+        <Group gap="xs" wrap="nowrap" justify="space-between">
+          <Text size="sm">
+            {status === 'OnHold' ? (
+              <Trans>Put {seriesTitle} on hold.</Trans>
+            ) : (
+              <Trans>Dropped {seriesTitle}.</Trans>
+            )}
+          </Text>
+          <Button
+            size="xs"
+            variant="subtle"
+            style={{ flexShrink: 0 }}
+            onClick={() => {
+              if (undone) return
+              undone = true
+              notifications.hide(id)
+              setReadingStatus.mutateAsync({ seriesId, status: previousStatus }).catch((error: unknown) => {
+                const reason = errorText(error)
+                notifications.show({ color: 'var(--danger)', message: t`Could not restore ${seriesTitle}: ${reason}` })
+              })
+            }}
+          >
+            <Trans>Undo</Trans>
+          </Button>
+        </Group>
+      ),
+    })
+  }
+
   const remove = async () => {
+    if (pendingRef.current) return
+    pendingRef.current = true
+    onClose()
     try {
       await hide.mutateAsync({ seriesId, hidden: true })
     } catch (error) {
+      pendingRef.current = false
       const reason = errorText(error)
       notifications.show({ color: 'var(--danger)', message: t`Could not remove ${seriesTitle}: ${reason}` })
       return
     }
+    let undone = false
     const id = notifications.show({
+      id: `home-hide-${seriesId}`,
       autoClose: 8000,
       withAction: true,
       message: (
@@ -118,6 +180,8 @@ function ReadingCardMenuDropdown({
             variant="subtle"
             style={{ flexShrink: 0 }}
             onClick={() => {
+              if (undone) return
+              undone = true
               notifications.hide(id)
               hide.mutateAsync({ seriesId, hidden: false }).catch((error: unknown) => {
                 const reason = errorText(error)
@@ -146,10 +210,10 @@ function ReadingCardMenuDropdown({
           <Trans>Open series</Trans>
         </Menu.Item>
         <Menu.Divider />
-        <Menu.Item leftSection={<IconPlayerPause size={16} />} onClick={() => changeStatus(seriesId, 'OnHold')}>
+        <Menu.Item leftSection={<IconPlayerPause size={16} />} onClick={() => void updateStatus('OnHold')}>
           <Trans>Put on hold</Trans>
         </Menu.Item>
-        <Menu.Item leftSection={<IconBan size={16} />} onClick={() => changeStatus(seriesId, 'Dropped')}>
+        <Menu.Item leftSection={<IconBan size={16} />} onClick={() => void updateStatus('Dropped')}>
           <Trans>Drop</Trans>
         </Menu.Item>
         <Menu.Divider />
