@@ -1,18 +1,29 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
+  "plugins": [
+    "react",
+    "typescript",
+    "oxc"
+  ],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/jsx-key": "error",
     "no-unused-vars": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "react/only-export-components": [
+      "warn",
+      {
+        "allowConstantExport": true
+      }
+    ],
     "no-restricted-imports": [
       "error",
       {
         "paths": [
           {
             "name": "@mantine/notifications",
-            "importNames": ["notifications"],
+            "importNames": [
+              "notifications"
+            ],
             "message": "Import notifications from lib/toast, which gives every toast its status icon."
           }
         ]
@@ -21,8 +32,48 @@
   },
   "overrides": [
     {
-      "files": ["src/lib/toast.tsx", "**/*.stories.tsx", ".storybook/**"],
-      "rules": { "no-restricted-imports": "off" }
+      "files": [
+        "src/lib/toast.tsx",
+        "**/*.stories.tsx",
+        ".storybook/**"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": [
+        "**/*.stories.tsx"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@lingui/core/macro",
+                "message": "Stories use plain English literals; Lingui macros put story text into the translation catalogue."
+              },
+              {
+                "name": "@lingui/react/macro",
+                "message": "Stories use plain English literals; Lingui macros put story text into the translation catalogue."
+              },
+              {
+                "name": "@lingui/macro",
+                "message": "Stories use plain English literals; Lingui macros put story text into the translation catalogue."
+              },
+              {
+                "name": "@lingui/react",
+                "message": "Stories use plain English literals; Lingui macros put story text into the translation catalogue."
+              },
+              {
+                "name": "@lingui/core",
+                "message": "Stories use plain English literals; Lingui macros put story text into the translation catalogue."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

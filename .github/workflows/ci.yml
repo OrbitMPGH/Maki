@@ -218,8 +218,15 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Antigravity rule wrappers match their sources
         run: node scripts/agents/sync-antigravity-rules.mjs --check
+      # Rules that used to be prose in AGENTS.md: CLAUDE.md stubs, live rule globs, settings
+      # registry marks, constants that must move together, and (on PRs) no em dash or filler in
+      # added lines and since: 'next' on new settings.
+      - name: Repo conventions
+        run: node scripts/ci/check-conventions.mjs ${{ github.event_name == 'pull_request' && format('--base {0}', github.event.pull_request.base.sha) || '' }}
 
   # Release notes are collected in changes/ as work lands (changes/README.md). A PR that touches the
   # app without an entry is usually fine (refactor, fix to unreleased work), so this warns, never fails.
