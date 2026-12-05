@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, other {一个月内阅读了 # 个章节。}}"
 msgid "{busiestShareLabel} of your time"
 msgstr "你的时间中有 {busiestShareLabel}"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}：{chapters, plural, other {# 个章节}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6122,6 +6117,10 @@ msgstr "共享此归档的所有章节都必须有候选项。在你批准应用
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "所有已下载章节均已读"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19104,6 +19103,10 @@ msgstr "尚无受众类型数据"
 msgid "No difference we could see."
 msgstr "我们看不出差别。"
 
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"
@@ -20312,11 +20315,6 @@ msgstr "尚未从此来源下载或采样任何内容。"
 #, fuzzy
 msgid "Nothing downloaded yet."
 msgstr "尚未下载任何内容。"
-
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "目前没有正在下载的内容"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -25999,6 +25997,7 @@ msgstr "保存你的恢复代码"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

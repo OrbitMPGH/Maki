@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, one {# rozdział w jednym miesiącu.} few {# r
 msgid "{busiestShareLabel} of your time"
 msgstr "{busiestShareLabel} twojego czasu"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, one {# rozdział} few {# rozdziały} many {# rozdziałów} other {# rozdziału}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6231,6 +6226,10 @@ msgstr "Wszystkie rozdziały współdzielące to archiwum muszą mieć kandydata
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "Wszystkie pobrane rozdziały przeczytane"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19260,6 +19259,10 @@ msgstr "Brak jeszcze danych demograficznych"
 msgid "No difference we could see."
 msgstr "Nie widzieliśmy żadnej różnicy."
 
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"
@@ -20468,11 +20471,6 @@ msgstr "Z tego źródła nic jeszcze nie pobrano ani nie próbkowano."
 #, fuzzy
 msgid "Nothing downloaded yet."
 msgstr "Jeszcze nic nie pobrano."
-
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "Nic się teraz nie pobiera"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -26164,6 +26162,7 @@ msgstr "Zapisz kody odzyskiwania"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

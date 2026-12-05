@@ -8,7 +8,7 @@ import { api } from './client'
 import { inboxPrefsQuery, type InboxPush } from './inbox'
 import { InboxToastTitle } from '../components/NotificationBell'
 import { refreshNotes } from './notes'
-import type { SourceMatchProgress, SourceMatchState } from './hooks'
+import { isQueueRemovalPending, type SourceMatchProgress, type SourceMatchState } from './hooks'
 import { createSeriesListRefresher } from './seriesListPatch'
 import type { ChapterDto, QueueHistoryDto, QueueItemDto } from './types'
 
@@ -341,6 +341,9 @@ export function useLiveEvents() {
       void queryClient.invalidateQueries({ queryKey: ['queue-pause'] })
       listen(conn, 'queueUpdated', (item: QueueItemDto) => {
         const isDone = item.status === 'Completed' || item.status === 'Cancelled'
+        // An in-flight progress push arriving before DELETE /queue/{id} lands would otherwise find
+        // idx === -1 and re-insert the optimistically removed download at the top of the queue.
+        if (!isDone && isQueueRemovalPending(item.id)) return
         // Only the paged lists ['queue', page, pageSize] and the per-series ['queue', 'series', id]
         // hold `items`; the import plan, keyed ['import-plan', id], is outside this prefix.
         const patch = (old: QueueHistoryDto | undefined) => {

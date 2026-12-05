@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, one {# Kapitel in einem Monat.} other {# Kapit
 msgid "{busiestShareLabel} of your time"
 msgstr "{busiestShareLabel} deiner Zeit"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, one {# Kapitel} other {# Kapitel}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6231,6 +6226,10 @@ msgstr "Alle Kapitel, die dieses Archiv verwenden, müssen einen Kandidaten habe
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "Alle heruntergeladenen Kapitel gelesen"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -19261,6 +19260,10 @@ msgstr "Noch keine demografischen Daten"
 msgid "No difference we could see."
 msgstr "Kein Unterschied zu erkennen."
 
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr ""
+
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
 msgid "No feedback yet"
@@ -20469,11 +20472,6 @@ msgstr "Von dieser Quelle wurde noch nichts heruntergeladen oder als Stichprobe 
 #, fuzzy
 msgid "Nothing downloaded yet."
 msgstr "Noch nichts heruntergeladen."
-
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "Gerade wird nichts heruntergeladen"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -26165,6 +26163,7 @@ msgstr "Deine Wiederherstellungscodes speichern"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

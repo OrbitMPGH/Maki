@@ -1041,10 +1041,6 @@ msgstr "{busiestChapters, plural, one {# chapter in one month.} other {# chapter
 msgid "{busiestShareLabel} of your time"
 msgstr "{busiestShareLabel} of your time"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 msgid "{cellDate}: nothing read"
@@ -5086,6 +5082,10 @@ msgstr "All chapters sharing this archive must have a candidate. The original st
 #: src/components/ui/SeriesRow.tsx
 msgid "All downloaded chapters read"
 msgstr "All downloaded chapters read"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr "All downloads finished"
 
 #: src/pages/HealthPage.tsx
 msgid "All findings"
@@ -15732,6 +15732,10 @@ msgstr "No demographic data yet"
 msgid "No difference we could see."
 msgstr "No difference we could see."
 
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr "No downloads in progress"
+
 #: src/pages/discover/FeedbackLab.tsx
 msgid "No feedback yet"
 msgstr "No feedback yet"
@@ -16711,10 +16715,6 @@ msgstr "Nothing downloaded or sampled from this source yet."
 #: src/pages/stats/SourceReliability.tsx
 msgid "Nothing downloaded yet."
 msgstr "Nothing downloaded yet."
-
-#: src/components/ActivityButton.tsx
-msgid "Nothing downloading right now"
-msgstr "Nothing downloading right now"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 msgid "Nothing enabled."
@@ -21367,6 +21367,7 @@ msgstr "Save your recovery codes"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

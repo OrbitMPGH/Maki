@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Button, Group, Input, SegmentedControl, Select, Stack, Switch, Text } from '@mantine/core'
 import { IconLayoutDashboard } from '../../lib/icons'
-import { SettingsSection } from './SettingsSection'
+import { SettingsSection, useNotifySettingsSaved } from './SettingsSection'
 import { ContentRatingCards } from '../../components/ContentRatingCards'
 import { useApplyLanguage, useLanguageOptions } from '../../components/ui/language'
 import {
@@ -31,6 +32,7 @@ export function DiscoverSection() {
       id="discover-rating"
       title={<Trans>Content rating</Trans>}
       description={<Trans>The most explicit rating shown outside your own library.</Trans>}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
     >
       <ContentRatingCards
         value={settings?.maxContentRating ?? 'erotica'}
@@ -47,16 +49,21 @@ export function DiscoverSection() {
  * Returns null while the settings are still loading, which is the caller's cue to stay read-only
  * rather than save a half-known record.
  */
-function useUiPatch(): ((patch: Partial<UiSettings>) => void) | null {
+function useUiPatch(): { patch: ((patch: Partial<UiSettings>) => void) | null; savedAt: number } {
   const { data: ui } = useUiSettings()
   const save = useSaveUiSettings()
   const queryClient = useQueryClient()
-  if (!ui) return null
+  const notifySaved = useNotifySettingsSaved()
+  const savedAt = save.isSuccess ? save.submittedAt : 0
+  if (!ui) return { patch: null, savedAt }
   // Merge over the freshest cache, not `ui`: that's a render snapshot, and two patches fired
   // before the first refetch lands would otherwise have the second undo the first.
-  return (patch) => {
-    const current = queryClient.getQueryData<UiSettings>(['settings', 'ui']) ?? ui
-    save.mutate({ ...current, ...patch })
+  return {
+    patch: (patch) => {
+      const current = queryClient.getQueryData<UiSettings>(['settings', 'ui']) ?? ui
+      save.mutate({ ...current, ...patch }, { onSuccess: notifySaved })
+    },
+    savedAt,
   }
 }
 
@@ -67,7 +74,7 @@ function useUiPatch(): ((patch: Partial<UiSettings>) => void) | null {
 function StartPageSelect() {
   const { t } = useLingui()
   const { data: ui } = useUiSettings()
-  const patch = useUiPatch()
+  const { patch } = useUiPatch()
   const { data: metadata } = useMetadataSettings()
   const discoverAvailable = Boolean(metadata?.dumpPresent)
   const homeEnabled = ui?.homeLayout.enabled ?? true
@@ -141,7 +148,7 @@ export function LanguageSection() {
 export function TitleLanguageSection() {
   const { t } = useLingui()
   const { data: ui } = useUiSettings()
-  const patch = useUiPatch()
+  const { patch, savedAt } = useUiPatch()
 
   // The languages MangaBaka actually tags primary titles with, plus "native" for the
   // original-script title, which carries no code of its own.
@@ -169,6 +176,7 @@ export function TitleLanguageSection() {
       id="title-language"
       title={<Trans>Title language</Trans>}
       description={<Trans>Folders and file names keep the English title.</Trans>}
+      savedAt={savedAt}
     >
       <Select
         aria-label={t`Title language`}
@@ -193,10 +201,10 @@ export function TitleLanguageSection() {
 export function SeriesCardsSection() {
   const { t } = useLingui()
   const { data: ui } = useUiSettings()
-  const patch = useUiPatch()
+  const { patch, savedAt } = useUiPatch()
 
   return (
-    <SettingsSection id="series-cards" title={<Trans>Series cards</Trans>}>
+    <SettingsSection id="series-cards" title={<Trans>Series cards</Trans>} savedAt={savedAt}>
       <div>
         <Input.Wrapper label={t`Reading progress`}>
           <SegmentedControl
@@ -227,8 +235,9 @@ export function SeriesCardsSection() {
 export function SeriesPageSection() {
   const { t } = useLingui()
   const { data: ui } = useUiSettings()
-  const patch = useUiPatch()
+  const { patch, savedAt } = useUiPatch()
   const [fullWidth, setFullWidth] = useFullWidthSeriesPage()
+  const [localSavedAt, setLocalSavedAt] = useState(0)
   const fullWidthMark = useNewControlMark('series-page-width')
   const sections = ui?.seriesSections
   const related = sections?.related !== false
@@ -241,6 +250,7 @@ export function SeriesPageSection() {
     <SettingsSection
       id="series-page"
       title={<Trans>Series page</Trans>}
+      savedAt={Math.max(savedAt, localSavedAt)}
     >
       <Stack gap="sm">
         <div id="setting-series-page-width" {...fullWidthMark}>
@@ -252,7 +262,10 @@ export function SeriesPageSection() {
               </>
             }
             checked={fullWidth}
-            onChange={(e) => setFullWidth(e.currentTarget.checked)}
+            onChange={(e) => {
+              setFullWidth(e.currentTarget.checked)
+              setLocalSavedAt(Date.now())
+            }}
           />
         </div>
         <Switch
@@ -281,7 +294,7 @@ export function HomeSectionsSection() {
   const { t } = useLingui()
   const { data: ui } = useUiSettings()
   const { data: metadata } = useMetadataSettings()
-  const patch = useUiPatch()
+  const { patch, savedAt } = useUiPatch()
   const homeEnabled = ui?.homeLayout.enabled ?? true
   const discoverAvailable = Boolean(metadata?.dumpPresent)
 
@@ -289,6 +302,7 @@ export function HomeSectionsSection() {
     <SettingsSection
       id="home-screen"
       title={<Trans>Start page &amp; Home</Trans>}
+      savedAt={savedAt}
     >
       <StartPageSelect />
 
@@ -346,6 +360,7 @@ export function AppearanceSection() {
  * Reduce motion, from the OS or chosen here, turns the other three off. */
 function MotionSwitches() {
   const { t } = useLingui()
+  const notifySaved = useNotifySettingsSaved()
   const [transitions, setTransitions] = useMotionPref('pageTransitions')
   const [covers, setCovers] = useMotionPref('coverMorph')
   const [fast, setFast] = useMotionPref('fastMotion')
@@ -376,26 +391,38 @@ function MotionSwitches() {
                 { value: 'always', label: t`Always` },
               ]}
               value={reduceChoice}
-              onChange={(value) => setA11yPref('reduceMotion', value as 'system' | 'always')}
+              onChange={(value) => {
+                setA11yPref('reduceMotion', value as 'system' | 'always')
+                notifySaved()
+              }}
             />
           </Input.Wrapper>
         </div>
         <Switch
           checked={transitions && !reduced}
           disabled={reduced}
-          onChange={(e) => setTransitions(e.currentTarget.checked)}
+          onChange={(e) => {
+            setTransitions(e.currentTarget.checked)
+            notifySaved()
+          }}
           label={t`Page transitions`}
         />
         <Switch
           checked={transitions && covers && !reduced}
           disabled={reduced || !transitions}
-          onChange={(e) => setCovers(e.currentTarget.checked)}
+          onChange={(e) => {
+            setCovers(e.currentTarget.checked)
+            notifySaved()
+          }}
           label={t`Moving covers`}
         />
         <Switch
           checked={fast && !reduced}
           disabled={reduced}
-          onChange={(e) => setFast(e.currentTarget.checked)}
+          onChange={(e) => {
+            setFast(e.currentTarget.checked)
+            notifySaved()
+          }}
           label={t`Faster animations`}
         />
         {reduced && reduceChoice === 'system' && (

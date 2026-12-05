@@ -1,11 +1,33 @@
-import { useContext, useEffect, useId, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Button, Group, MantineThemeProvider, type MantineThemeOverride } from '@mantine/core'
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { IconCheck } from '../../lib/icons'
 import { Panel, type PanelProps } from '../../components/ui/Panel'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { UnsavedSettingsContext } from '../../components/settings/SaveButton'
 import { NewSettingPill } from '../../components/settings/NewSettingPill'
+import { announce } from '../../lib/announce'
+import { onPageScroll } from '../../lib/pageScroll'
 import { SettingsFocusContext } from './newSettings'
+
+const SAVED_CUE_MS = 1600
+
+/** Lets nested instant-save controls inside a card flash the section's inline "Saved" cue. */
+const SettingsSavedContext = createContext<(() => void) | null>(null)
+
+export function useNotifySettingsSaved(): () => void {
+  const notify = useContext(SettingsSavedContext)
+  return useCallback(() => notify?.(), [notify])
+}
 
 /**
  * Inside a card every field reads label, input, hint. With the hint above the input, fields side by
@@ -31,6 +53,8 @@ export interface SettingsSectionProps {
   saveDisabled?: boolean
   onSave?: () => void
   onDiscard?: () => void
+  /** Monotonic timestamp (e.g. `save.isSuccess ? save.submittedAt : 0`) to flash an inline "Saved" cue. */
+  savedAt?: number
   panelProps?: Omit<PanelProps, 'children'>
   children: ReactNode
 }
@@ -52,9 +76,11 @@ export function SettingsSection({
   saveDisabled,
   onSave,
   onDiscard,
+  savedAt = 0,
   panelProps,
   children,
 }: SettingsSectionProps) {
+  const { t } = useLingui()
   const reportId = useId()
   const report = useContext(UnsavedSettingsContext)
   // On the New tab a card shown for one new control keeps Save and Discard, not its own buttons.
@@ -63,21 +89,87 @@ export function SettingsSection({
   const shownDescription = focus ? focus.note : description
   const unsaved = Boolean(dirty && onSave)
   const titleId = `setting-${id}-title`
+  const headRef = useRef<HTMLDivElement>(null)
+  const [savedCue, setSavedCue] = useState(false)
+  const savedTimerRef = useRef<number | undefined>(undefined)
+  const lastSavedAtRef = useRef(savedAt)
+
+  const flashSaved = useCallback(() => {
+    window.clearTimeout(savedTimerRef.current)
+    setSavedCue(true)
+    announce(t`Saved`)
+    savedTimerRef.current = window.setTimeout(() => setSavedCue(false), SAVED_CUE_MS)
+  }, [t])
+
+  useEffect(() => () => window.clearTimeout(savedTimerRef.current), [])
+
+  useEffect(() => {
+    if (savedAt > 0 && savedAt !== lastSavedAtRef.current) {
+      lastSavedAtRef.current = savedAt
+      flashSaved()
+    }
+  }, [savedAt, flashSaved])
+
+  useEffect(() => {
+    if (!unsaved) return
+    window.clearTimeout(savedTimerRef.current)
+    setSavedCue(false)
+  }, [unsaved])
 
   useEffect(() => {
     report?.(reportId, unsaved)
     return () => report?.(reportId, false)
   }, [report, reportId, unsaved])
 
+  // Mark the sticky dirty header while pinned so it can draw a hairline and subtle shadow over scrolled fields.
+  useEffect(() => {
+    const head = headRef.current
+    if (!head) return
+    if (!unsaved) {
+      delete head.dataset.stuck
+      return
+    }
+    let frame = 0
+    const check = () => {
+      frame = 0
+      const style = getComputedStyle(head)
+      const stuck =
+        style.position === 'sticky' &&
+        head.getBoundingClientRect().top <= (parseFloat(style.top) || 0) + 0.5
+      if (stuck) head.dataset.stuck = ''
+      else delete head.dataset.stuck
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check)
+    }
+    check()
+    const stop = onPageScroll(schedule)
+    window.addEventListener('resize', schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      stop()
+      window.removeEventListener('resize', schedule)
+      delete head.dataset.stuck
+    }
+  }, [unsaved])
+
+  const showSaved = savedCue && !unsaved
+
   return (
     <section className="settings-section" aria-labelledby={titleId} data-dirty={unsaved || undefined}>
-      <div className="settings-section-head">
+      <div ref={headRef} className="settings-section-head">
         <h2 id={titleId} className="settings-section-title">
           {title}
           <NewSettingPill id={id} />
         </h2>
-        {(status || shownActions || unsaved) && (
+        {(status || shownActions || unsaved || showSaved) && (
           <Group gap="xs" wrap="nowrap" className="settings-section-actions">
+            {showSaved && (
+              <span className="settings-section-saved" aria-hidden="true">
+                <IconCheck size={13} aria-hidden />
+                <Trans>Saved</Trans>
+              </span>
+            )}
             {status && <span className="settings-section-status">{status}</span>}
             {shownActions}
             {unsaved && (
@@ -104,7 +196,9 @@ export function SettingsSection({
         </div>
       )}
       <Panel {...panelProps}>
-        <MantineThemeProvider theme={SETTINGS_FIELDS}>{children}</MantineThemeProvider>
+        <SettingsSavedContext value={flashSaved}>
+          <MantineThemeProvider theme={SETTINGS_FIELDS}>{children}</MantineThemeProvider>
+        </SettingsSavedContext>
       </Panel>
     </section>
   )
