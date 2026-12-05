@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using Maki.Core.Io;
 using NetVips;
@@ -195,6 +196,145 @@ internal static class AvifGrid
         }
 
         return false;
+    }
+
+    private const int MaxStreamMetaBoxBytes = 4 * 1024 * 1024;
+
+    internal readonly record struct AvifInfo(bool IsGrid, int Width, int Height);
+
+    /// <summary>
+    /// <see cref="IsGrid(ReadOnlySpan{byte})"/> over a seekable stream, walking top-level box headers
+    /// and reading only the <c>meta</c> box so the payload (<c>mdat</c>) is never copied. Restores position.
+    /// </summary>
+    internal static bool IsGrid(Stream stream) => Inspect(stream).IsGrid;
+
+    /// <summary>
+    /// Reads whether the primary item is a <c>grid</c> and the largest <c>ispe</c> dimensions from the
+    /// <c>meta</c> box of a seekable AVIF stream, without touching <c>mdat</c>. Restores position.
+    /// </summary>
+    internal static AvifInfo Inspect(Stream stream)
+    {
+        if (!stream.CanSeek)
+        {
+            return default;
+        }
+
+        var startPos = stream.Position;
+        var limit = stream.Length;
+        Span<byte> header = stackalloc byte[16];
+        try
+        {
+            var pos = startPos;
+            while (pos + 8 <= limit)
+            {
+                stream.Position = pos;
+                if (stream.ReadAtLeast(header[..8], 8, throwOnEndOfStream: false) < 8)
+                {
+                    return default;
+                }
+
+                var size32 = BinaryPrimitives.ReadUInt32BigEndian(header);
+                var headerLen = 8;
+                ulong boxSize;
+                if (size32 == 0)
+                {
+                    boxSize = (ulong)(limit - pos);
+                }
+                else if (size32 == 1)
+                {
+                    if (pos + 16 > limit || stream.ReadAtLeast(header.Slice(8, 8), 8, throwOnEndOfStream: false) < 8)
+                    {
+                        return default;
+                    }
+
+                    boxSize = BinaryPrimitives.ReadUInt64BigEndian(header.Slice(8, 8));
+                    headerLen = 16;
+                }
+                else
+                {
+                    boxSize = size32;
+                }
+
+                if (boxSize < (ulong)headerLen || boxSize > (ulong)(limit - pos))
+                {
+                    return default;
+                }
+
+                var end = pos + (long)boxSize;
+                if (header.Slice(4, 4).SequenceEqual("meta"u8))
+                {
+                    var bodyStart = pos + headerLen + 4;
+                    var bodyLen = end - bodyStart;
+                    if (bodyLen <= 0 || bodyLen > MaxStreamMetaBoxBytes)
+                    {
+                        return default;
+                    }
+
+                    stream.Position = bodyStart;
+                    var rented = ArrayPool<byte>.Shared.Rent((int)bodyLen);
+                    try
+                    {
+                        var read = stream.ReadAtLeast(rented.AsSpan(0, (int)bodyLen), (int)bodyLen, throwOnEndOfStream: false);
+                        var meta = rented.AsSpan(0, read);
+                        var isGrid = PrimaryIsGrid(meta, 0, read);
+                        var (w, h) = MaxIspeDimensions(meta, 0, read);
+                        return new AvifInfo(isGrid, w, h);
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(rented);
+                    }
+                }
+
+                pos = end;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+        }
+        finally
+        {
+            stream.Position = startPos;
+        }
+
+        return default;
+    }
+
+    private static (int Width, int Height) MaxIspeDimensions(ReadOnlySpan<byte> data, int start, int end)
+    {
+        int bestW = 0, bestH = 0;
+        long bestArea = 0;
+        for (var pos = start; pos + 8 <= end;)
+        {
+            var (boxEnd, headerLen) = ReadBoxHeader(data, pos, end);
+            var type = data.Slice(pos + 4, 4);
+            var body = pos + headerLen;
+            if (type.SequenceEqual("iprp"u8) || type.SequenceEqual("ipco"u8))
+            {
+                var (w, h) = MaxIspeDimensions(data, body, boxEnd);
+                if ((long)w * h > bestArea)
+                {
+                    bestW = w;
+                    bestH = h;
+                    bestArea = (long)w * h;
+                }
+            }
+            else if (type.SequenceEqual("ispe"u8) && body + 12 <= boxEnd)
+            {
+                var w = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(body + 4, 4));
+                var h = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(body + 8, 4));
+                if (w is > 0 and <= int.MaxValue && h is > 0 and <= int.MaxValue && (long)w * h > bestArea)
+                {
+                    bestW = (int)w;
+                    bestH = (int)h;
+                    bestArea = (long)w * h;
+                }
+            }
+
+            pos = boxEnd;
+        }
+
+        return (bestW, bestH);
     }
 
     private static bool PrimaryIsGrid(ReadOnlySpan<byte> data, int start, int end)

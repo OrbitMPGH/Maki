@@ -85,6 +85,18 @@ public static class RecapDetector
     public static GreyPage Shrink(byte[] image)
     {
         using var thumb = ImageCodec.Thumbnail(image, Width, 10_000_000, Enums.Size.Both);
+        return ShrinkThumb(thumb);
+    }
+
+    /// <inheritdoc cref="Shrink(byte[])"/>
+    public static GreyPage Shrink(Stream image)
+    {
+        using var thumb = ImageCodec.ThumbnailLoaded(image, Width, 10_000_000, Enums.Size.Both);
+        return ShrinkThumb(thumb.Image);
+    }
+
+    private static GreyPage ShrinkThumb(VipsImage thumb)
+    {
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var grey = srgb.Colourspace(Enums.Interpretation.Bw);
         using var flat = grey.HasAlpha() ? grey.Flatten(background: [255]) : grey.Copy();

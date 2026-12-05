@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Maki.Core.Images;
-using Maki.Core.Io;
 using Maki.Core.Reading;
 
 namespace Maki.Api.Services;
@@ -78,10 +77,9 @@ public sealed class ReaderRecapCache(ReaderArchiveCache archives, ILogger<Reader
                         return null;
                     }
 
-                    var bytes = await PooledStreams.ReadAllBytesAsync(source, "recap-page", token);
                     try
                     {
-                        return RecapDetector.Shrink(bytes);
+                        return RecapDetector.Shrink(source);
                     }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {

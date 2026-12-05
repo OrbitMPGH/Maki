@@ -627,15 +627,15 @@ public sealed class ReaderCreditsCache(
 
             try
             {
-                var bytes = await ReadAsync(slice.ArchivePath, entry, ct);
-                if (bytes is null)
+                await using var source = await archives.OpenPageUnmarkedAsync(slice.ArchivePath, entry, ct);
+                if (source is null)
                 {
                     return null;
                 }
 
                 try
                 {
-                    return CreditDetector.Shrink(bytes);
+                    return CreditDetector.Shrink(source);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {

@@ -1,6 +1,5 @@
 using Maki.Api.Configuration;
 using Maki.Core.Images;
-using Maki.Core.Io;
 using Maki.Core.Reading;
 
 namespace Maki.Api.Services;
@@ -22,11 +21,15 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
     /// </summary>
     internal static byte[] Render(byte[] page) => ImageCodec.JpegThumbnail(page, ThumbnailWidth, 80, enlarge: true);
 
+    internal static byte[] Render(Stream page) => ImageCodec.JpegThumbnail(page, ThumbnailWidth, 80, enlarge: true);
+
     /// <summary>
     /// The strip's WebP thumbnail. Effort 2 encodes a 200 px page 2.3 to 2.9 times faster than the default 4,
     /// and at this size the few percent it adds is a few hundred bytes.
     /// </summary>
     internal static byte[] RenderWebp(byte[] page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 2);
+
+    internal static byte[] RenderWebp(Stream page) => ImageCodec.WebpThumbnail(page, ThumbnailWidth, 78, enlarge: true, effort: 2);
 
     /// <summary>
     /// The cached thumbnail of a page, rendered on the first request. <paramref name="page"/> is
@@ -97,25 +100,11 @@ public sealed class ReaderThumbnailCache(AppPaths paths, ReaderService reader, I
                     return;
                 }
 
-                // One copy into an array of the exact size: the thumbnailer takes nothing else,
-                // and a growing MemoryStream allocated a series of large buffers per page.
-                byte[] bytes;
+                byte[] thumbnail;
                 await using (source)
                 {
-                    if (source.CanSeek)
-                    {
-                        bytes = new byte[source.Length - source.Position];
-                        await source.ReadExactlyAsync(bytes, ct);
-                    }
-                    else
-                    {
-                        using var copy = PooledStreams.Get("thumbnail");
-                        await source.CopyToAsync(copy, ct);
-                        bytes = copy.ToArray();
-                    }
+                    thumbnail = webp ? RenderWebp(source) : Render(source);
                 }
-
-                var thumbnail = webp ? RenderWebp(bytes) : Render(bytes);
 
                 // Written aside and moved into place: an aborted request would otherwise leave a
                 // truncated JPEG at the final path, served as immutable for a year.

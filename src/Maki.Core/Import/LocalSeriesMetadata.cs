@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using Maki.Core.Entities;
+using Maki.Core.Io;
 using Maki.Core.Metadata;
 using Maki.Core.Paths;
 using Maki.Core.Reading;
@@ -82,9 +83,7 @@ public static class LocalSeriesMetadata
             }
 
             using var stream = entry.Open();
-            using var buffer = new MemoryStream((int)entry.Length);
-            stream.CopyTo(buffer);
-            return buffer.ToArray();
+            return PooledStreams.ReadAllBytesCapped(stream, MaxCoverBytes, "local-cover", expectedLength: entry.Length);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

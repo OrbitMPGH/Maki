@@ -11,12 +11,26 @@ namespace Maki.Api.Services;
 /// cover URL's cache-buster follows, so a replaced cover gets a fresh colour and an unchanged one
 /// never decodes twice. Not persisted: the whole library recomputes in well under a second.
 /// </summary>
-public class CoverAccentCache(CoverService covers, ILogger<CoverAccentCache> logger)
+public class CoverAccentCache
 {
+    private readonly CoverService covers;
+    private readonly ILogger<CoverAccentCache> logger;
     private readonly ConcurrentDictionary<int, (long Version, string? Hex)> cache = new();
     private readonly ConcurrentDictionary<int, byte> queued = new();
     private readonly Channel<int> pending = Channel.CreateUnbounded<int>(new UnboundedChannelOptions { SingleReader = true });
     private int workerStarted;
+
+    public CoverAccentCache(CoverService covers, ILogger<CoverAccentCache> logger)
+    {
+        this.covers = covers;
+        this.logger = logger;
+        if (covers is not null)
+        {
+            covers.CoverDeleted += Remove;
+        }
+    }
+
+    public void Remove(int seriesId) => cache.TryRemove(seriesId, out _);
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 

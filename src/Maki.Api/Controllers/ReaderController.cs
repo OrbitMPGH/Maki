@@ -506,15 +506,19 @@ public class ReaderController(
 
         if (avif != AvifSupport.Full)
         {
-            var (bytes, type, converted) = await AvifPages.ServeAsync(stream, avif, ct);
-            if (!converted)
+            var served = await AvifPages.ServeAsync(stream, avif, ct);
+            if (!served.Converted)
             {
                 // The page did not convert, so this is not the page the ETag names; never let it be kept.
                 Response.Headers.CacheControl = "no-store";
-                return File(bytes, type);
+                return served.Stream is not null
+                    ? File(served.Stream, served.ContentType)
+                    : File(served.Bytes!, served.ContentType);
             }
 
-            return File(bytes, type, lastModified: null, entityTag: etag);
+            return served.Stream is not null
+                ? File(served.Stream, served.ContentType, lastModified: null, entityTag: etag)
+                : File(served.Bytes!, served.ContentType, lastModified: null, entityTag: etag);
         }
 
         return File(stream, contentType, lastModified: null, entityTag: etag);
@@ -734,10 +738,10 @@ public class ReaderController(
                 return Ok();
             }
 
-            byte[] bytes;
+            NativeByteBuffer raw;
             try
             {
-                bytes = await System.IO.File.ReadAllBytesAsync(cached, ct);
+                raw = await NativeByteBuffer.ReadFileAsync(cached, ct);
             }
             catch (IOException)
             {
@@ -746,26 +750,29 @@ public class ReaderController(
             }
 
             UpscaledImage converted;
-            try
+            using (raw)
             {
-                // A conversion peaks at about 7 bytes a pixel (49 MB for a 7.5 MP page), twice what the
-                // gate's pixel budget assumes.
-                var (width, height) = JpegXl.ReadSize(bytes);
-                converted = await ImageWorkGate.RunAsync(
-                    () => Task.FromResult(ImageCodec.TranscodeUpscaledJpegXl(bytes)), 2 * ImageWorkGate.Weigh(width, height), ct);
-            }
-            catch (JpegXlException ex)
-            {
-                // Dropped, or the reader would read the 404 as an eviction, ask again, find the same file
-                // cached and loop. Without it the page is made again.
-                logger.LogInformation(ex, "Dropped the unreadable upscaled page {Path}", cached);
-                cache.Discard(cached);
-                return NotFound();
-            }
-            catch (NetVips.VipsException ex)
-            {
-                logger.LogInformation(ex, "Converting the upscaled page {Path} to WebP failed", cached);
-                return StatusCode(StatusCodes.Status500InternalServerError);
+                try
+                {
+                    // A conversion peaks at about 7 bytes a pixel (49 MB for a 7.5 MP page), twice what the
+                    // gate's pixel budget assumes.
+                    var (width, height) = JpegXl.ReadSize(raw.Span);
+                    converted = await ImageWorkGate.RunAsync(
+                        () => Task.FromResult(ImageCodec.TranscodeUpscaledJpegXl(raw.Span)), 2 * ImageWorkGate.Weigh(width, height), ct);
+                }
+                catch (JpegXlException ex)
+                {
+                    // Dropped, or the reader would read the 404 as an eviction, ask again, find the same file
+                    // cached and loop. Without it the page is made again.
+                    logger.LogInformation(ex, "Dropped the unreadable upscaled page {Path}", cached);
+                    cache.Discard(cached);
+                    return NotFound();
+                }
+                catch (NetVips.VipsException ex)
+                {
+                    logger.LogInformation(ex, "Converting the upscaled page {Path} to WebP failed", cached);
+                    return StatusCode(StatusCodes.Status500InternalServerError);
+                }
             }
 
             PageCache.DropAfterScan(cached);

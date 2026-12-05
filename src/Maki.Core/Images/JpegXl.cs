@@ -831,89 +831,93 @@ public static unsafe class JpegXl
     /// Decodes a JPEG XL image into a native buffer allocated with <see cref="Marshal.AllocHGlobal(nint)"/>,
     /// avoiding a large managed array copy. Caller owns and must free the returned pointer.
     /// </summary>
-    internal static (IntPtr Pixels, long ByteLength, int Width, int Height, int Bands) DecodeNative(byte[] data, long maxPixels, int maxThreads = 0)
+    internal static (IntPtr Pixels, long ByteLength, int Width, int Height, int Bands) DecodeNative(byte[] data, long maxPixels, int maxThreads = 0) =>
+        DecodeNative(data.AsSpan(), maxPixels, maxThreads);
+
+    internal static (IntPtr Pixels, long ByteLength, int Width, int Height, int Bands) DecodeNative(ReadOnlySpan<byte> data, long maxPixels, int maxThreads = 0)
     {
         EnsureAvailable();
         var decoder = JxlDecoderCreate(IntPtr.Zero);
         if (decoder == IntPtr.Zero) throw new JpegXlException("JxlDecoderCreate");
-        var input = GCHandle.Alloc(data, GCHandleType.Pinned);
         var pixels = IntPtr.Zero;
         var runner = IntPtr.Zero;
         var runnerThreads = 0;
         var failed = true;
         var desiredThreads = maxThreads > 0 ? Math.Clamp(maxThreads, 1, 4) : DecodeThreads;
-        try
+        fixed (byte* inputPtr = data)
         {
-            CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
-            CheckDec(JxlDecoderSetInput(decoder, input.AddrOfPinnedObject(), (nuint)data.Length), "JxlDecoderSetInput");
-            JxlDecoderCloseInput(decoder);
-
-            long byteLength = 0;
-            int width = 0, height = 0, bands = 0;
-            var format = default(PixelFormat);
-            var parallelTried = false;
-            while (true)
+            try
             {
-                var status = JxlDecoderProcessInput(decoder);
-                switch (status)
-                {
-                    case DecBasicInfo:
-                        var info = new int[BasicInfoInts];
-                        CheckDec(JxlDecoderGetBasicInfo(decoder, info), "JxlDecoderGetBasicInfo");
-                        width = info[InfoXSize];
-                        height = info[InfoYSize];
-                        bands = info[InfoColorChannels] == 1 ? 1 : 3;
-                        if (width <= 0 || height <= 0 || (long)width * height > maxPixels)
-                        {
-                            throw new JpegXlException($"{width}x{height} is over the size limit");
-                        }
+                CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
+                CheckDec(JxlDecoderSetInput(decoder, (IntPtr)inputPtr, (nuint)data.Length), "JxlDecoderSetInput");
+                JxlDecoderCloseInput(decoder);
 
-                        if (!parallelTried && (long)width * height > ParallelDecodeMinPixels && desiredThreads > 1
-                            && !t_withoutThreadsLibrary && Threads.Value is not null)
-                        {
-                            parallelTried = true;
-                            JxlDecoderReset(decoder);
-                            runner = AttachDecodeRunner(decoder, desiredThreads);
-                            if (runner != IntPtr.Zero)
+                long byteLength = 0;
+                int width = 0, height = 0, bands = 0;
+                var format = default(PixelFormat);
+                var parallelTried = false;
+                while (true)
+                {
+                    var status = JxlDecoderProcessInput(decoder);
+                    switch (status)
+                    {
+                        case DecBasicInfo:
+                            var info = new int[BasicInfoInts];
+                            CheckDec(JxlDecoderGetBasicInfo(decoder, info), "JxlDecoderGetBasicInfo");
+                            width = info[InfoXSize];
+                            height = info[InfoYSize];
+                            bands = info[InfoColorChannels] == 1 ? 1 : 3;
+                            if (width <= 0 || height <= 0 || (long)width * height > maxPixels)
                             {
-                                runnerThreads = desiredThreads;
+                                throw new JpegXlException($"{width}x{height} is over the size limit");
                             }
 
-                            CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
-                            CheckDec(JxlDecoderSetInput(decoder, input.AddrOfPinnedObject(), (nuint)data.Length), "JxlDecoderSetInput");
-                            JxlDecoderCloseInput(decoder);
-                            continue;
-                        }
+                            if (!parallelTried && (long)width * height > ParallelDecodeMinPixels && desiredThreads > 1
+                                && !t_withoutThreadsLibrary && Threads.Value is not null)
+                            {
+                                parallelTried = true;
+                                JxlDecoderReset(decoder);
+                                runner = AttachDecodeRunner(decoder, desiredThreads);
+                                if (runner != IntPtr.Zero)
+                                {
+                                    runnerThreads = desiredThreads;
+                                }
 
-                        format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
-                        break;
-                    case DecNeedImageOutBuffer:
-                        if (pixels != IntPtr.Zero) throw new JpegXlException("more than one frame");
-                        CheckDec(JxlDecoderImageOutBufferSize(decoder, ref format, out var size), "JxlDecoderImageOutBufferSize");
-                        if ((long)size != (long)width * height * bands) throw new JpegXlException("unexpected output size");
-                        byteLength = (long)size;
-                        pixels = Marshal.AllocHGlobal((nint)byteLength);
-                        CheckDec(JxlDecoderSetImageOutBuffer(decoder, ref format, pixels, size), "JxlDecoderSetImageOutBuffer");
-                        break;
-                    case DecFullImage:
-                        break;
-                    case DecSuccess:
-                        if (pixels == IntPtr.Zero) throw new JpegXlException("no image");
-                        var result = pixels;
-                        pixels = IntPtr.Zero;
-                        failed = false;
-                        return (result, byteLength, width, height, bands);
-                    default:
-                        throw new JpegXlException($"JxlDecoderProcessInput returned {status}");
+                                CheckDec(JxlDecoderSubscribeEvents(decoder, DecBasicInfo | DecFullImage), "JxlDecoderSubscribeEvents");
+                                CheckDec(JxlDecoderSetInput(decoder, (IntPtr)inputPtr, (nuint)data.Length), "JxlDecoderSetInput");
+                                JxlDecoderCloseInput(decoder);
+                                continue;
+                            }
+
+                            format = new PixelFormat((uint)bands, TypeUint8, 0, 0);
+                            break;
+                        case DecNeedImageOutBuffer:
+                            if (pixels != IntPtr.Zero) throw new JpegXlException("more than one frame");
+                            CheckDec(JxlDecoderImageOutBufferSize(decoder, ref format, out var size), "JxlDecoderImageOutBufferSize");
+                            if ((long)size != (long)width * height * bands) throw new JpegXlException("unexpected output size");
+                            byteLength = (long)size;
+                            pixels = Marshal.AllocHGlobal((nint)byteLength);
+                            CheckDec(JxlDecoderSetImageOutBuffer(decoder, ref format, pixels, size), "JxlDecoderSetImageOutBuffer");
+                            break;
+                        case DecFullImage:
+                            break;
+                        case DecSuccess:
+                            if (pixels == IntPtr.Zero) throw new JpegXlException("no image");
+                            var result = pixels;
+                            pixels = IntPtr.Zero;
+                            failed = false;
+                            return (result, byteLength, width, height, bands);
+                        default:
+                            throw new JpegXlException($"JxlDecoderProcessInput returned {status}");
+                    }
                 }
             }
-        }
-        finally
-        {
-            if (pixels != IntPtr.Zero) Marshal.FreeHGlobal(pixels);
-            input.Free();
-            JxlDecoderDestroy(decoder);
-            ReleaseRunner(runner, runnerThreads, destroy: failed);
+            finally
+            {
+                if (pixels != IntPtr.Zero) Marshal.FreeHGlobal(pixels);
+                JxlDecoderDestroy(decoder);
+                ReleaseRunner(runner, runnerThreads, destroy: failed);
+            }
         }
     }
 
