@@ -68,6 +68,7 @@ public class FileNameBuilderTests
     [Theory]
     [InlineData("Aux", "Aux_")]
     [InlineData("nul", "nul_")]
+    [InlineData("COM1", "COM1_")]
     [InlineData("Con.Air", "Con_.Air")]
     [InlineData("Aux Ch.1", "Aux Ch.1")]
     [InlineData("Console", "Console")]

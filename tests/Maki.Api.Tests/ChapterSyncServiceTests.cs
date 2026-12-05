@@ -1107,4 +1107,22 @@ public class ChapterSyncServiceTests : IDisposable
         await BuildService(null, source).SyncSeriesAsync(seriesId);
         Assert.Null(LinksOf(seriesId).Single().PageCount);
     }
+
+    [Fact]
+    public async Task MangaDex_uuid_is_backfilled_from_the_mapping()
+    {
+        var seriesId = _db.SeedSeries(mappings: new SourceMapping
+        {
+            SourceName = "mangadex",
+            SourceSeriesId = "uuid-123",
+            Url = "https://mangadex.test/series",
+            Enabled = true
+        });
+        var source = new FakeSource { Name = "mangadex", OnListChapters = _ => [] };
+
+        await BuildService(null, source).SyncSeriesAsync(seriesId);
+
+        using var db = _db.NewContext();
+        Assert.Equal("uuid-123", db.Series.Single(s => s.Id == seriesId).MangaDexUuid);
+    }
 }

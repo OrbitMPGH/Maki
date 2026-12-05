@@ -92,7 +92,10 @@ public class ApiETagMiddlewareTests
     [Theory]
     [InlineData("/api/v1/series")]
     [InlineData("/api/v1/chapter")]
+    [InlineData("/api/v1/recommendations/discover")]
     [InlineData("/api/v1/reader/chapter/5")]
+    [InlineData("/api/v1/settings/ui")]
+    [InlineData("/initialize.json")]
     public void HandlesAllowlistedJsonApiRoutes(string path)
     {
         var context = CreateContext(HttpMethods.Get, path);

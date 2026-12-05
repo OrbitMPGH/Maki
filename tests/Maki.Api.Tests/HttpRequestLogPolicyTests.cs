@@ -63,6 +63,7 @@ public class HttpRequestLogPolicyTests
 
     [Theory]
     [InlineData(401)]
+    [InlineData(403)]
     [InlineData(404)]
     [InlineData(499)]
     public void Unauthenticated_and_missing_are_ordinary_traffic(int status)

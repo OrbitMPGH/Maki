@@ -11,6 +11,8 @@ public class StartPageTests
 {
     [Theory]
     [InlineData("home")]
+    [InlineData("library")]
+    [InlineData("discover")]
     public void IsValid_accepts_known_pages(string page) => Assert.True(StartPage.IsValid(page));
 
     [Theory]

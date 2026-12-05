@@ -143,6 +143,7 @@ public class SevenZipExtractorTests : IDisposable
     [InlineData("-rw-r--r--", false, false)]
     [InlineData("lrwxrwxrwx", false, true)]
     [InlineData("A prw-r--r--", false, true)]
+    [InlineData("A brw-rw----", false, true)]
     public void ParseAttributes_classifies_windows_and_unix_modes(
         string attr, bool expectedDir, bool expectedLinkOrSpecial)
     {

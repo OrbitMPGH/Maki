@@ -576,6 +576,19 @@ public class ChapterFileMeasureServiceTests : IDisposable
         Assert.Equal([Path.GetFullPath(unread), Path.GetFullPath(upscaled)], dropped);
         archives.Handles.Invalidate(read);
     }
+
+    [Fact]
+    public void Dto_serialises_the_tier_as_its_lowercase_name()
+    {
+        var options = new JsonOptions().JsonSerializerOptions;
+        options.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        var dto = ChapterFileQualityDto.From(new ChapterFile { Tier = QualityTier.Scanlator, Group = "Oak" });
+
+        var json = JsonSerializer.Serialize(dto, options);
+
+        Assert.Contains("\"tier\":\"scanlator\"", json);
+        Assert.Contains("\"measured\":false", json);
+    }
 }
 
 public class ChapterFileQualityServiceTests : IDisposable
@@ -598,6 +611,20 @@ public class ChapterFileQualityServiceTests : IDisposable
 
         Assert.Null(file.MeasuredAtUtc);
         Assert.Null(file.PageCount);
+    }
+
+    [Fact]
+    public void A_zip_of_garbage_bytes_is_stamped_unknown()
+    {
+        var path = Path.Combine(_root, "Series 001.cbz");
+        File.WriteAllBytes(path, Enumerable.Range(0, 4096).Select(i => (byte)(i * 37)).ToArray());
+        var file = new ChapterFile { RelativePath = "Series 001.cbz", SourceName = "import" };
+
+        TestQuality.Create().Stamp(file, path, null, null, 0, CancellationToken.None);
+
+        Assert.NotNull(file.MeasuredAtUtc);
+        Assert.Equal(0, file.PageCount);
+        Assert.Equal("unknown", file.ImageFormat);
     }
 
     [Fact]
