@@ -312,13 +312,13 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
             }
 
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
-            if (!ReaderCohortIndexBuilder.WriteSnapshotStreamed(
+            if (!ReaderCohortIndexBuilder.WriteSnapshotStreamedFromSqlite(
                     temp.Writer,
-                    StreamGlobal(conn, ct),
-                    StreamCohortItems(conn, ct),
+                    conn,
                     cohortReaders,
                     ReadInt(conn, "completionP99"),
-                    ReadGeneratedAt(conn)))
+                    ReadGeneratedAt(conn),
+                    ct))
             {
                 return (true, null);
             }
@@ -451,38 +451,6 @@ public sealed class ReaderCohortCache(ReaderCohortOptions options, ILogger<Reade
         }
 
         return [.. readers];
-    }
-
-    private static IEnumerable<(long Id, int Completions, int Raters, float? Mean)> StreamGlobal(
-        SqliteConnection conn, CancellationToken ct)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, completions, raters, mean FROM item_global";
-        cmd.CommandTimeout = 120;
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
-        {
-            ct.ThrowIfCancellationRequested();
-            yield return (
-                reader.GetInt64(0), reader.GetInt32(1), reader.GetInt32(2),
-                reader.IsDBNull(3) ? null : (float)reader.GetDouble(3));
-        }
-    }
-
-    private static IEnumerable<(long Id, int Cohort, int Completions, int Raters, float? Mean)> StreamCohortItems(
-        SqliteConnection conn, CancellationToken ct)
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT id, cohort, completions, raters, mean FROM cohort_item";
-        cmd.CommandTimeout = 120;
-        using var reader = cmd.ExecuteReader();
-        while (reader.Read())
-        {
-            ct.ThrowIfCancellationRequested();
-            yield return (
-                reader.GetInt64(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3),
-                reader.IsDBNull(4) ? null : (float)reader.GetDouble(4));
-        }
     }
 
     private static List<(long Id, int Completions, int Raters, float? Mean)> ReadGlobal(

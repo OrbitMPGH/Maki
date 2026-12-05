@@ -279,6 +279,13 @@ public class RecommendationController(
         var followingSpec = needFollowing ? FollowedCreatorsSpec.Parse(followingJson) : null;
         var genreCt = refresh ? ct : hostLifetime.ApplicationStopping;
 
+        if (On(DiscoverSections.Hero))
+        {
+            // Overlap cold ScoreStandings build with the rail fan-out so Detail(leadId) does not
+            // pay a sequential browse-table scan after Task.WhenAll completes.
+            scoreStandings.Prefetch(hostLifetime.ApplicationStopping);
+        }
+
         var recentTask = needRecent
             ? ScopedBundleRunner.RunAsync<RecommendationController>(
                 scopeFactory, HttpContext, currentUser, locale, (c, _) => c.DiscoverRecent(refresh, ct), ct)
