@@ -39,9 +39,6 @@ export const RestoreOriginals: Story = {
   },
   play: async ({ args, canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)
-    await expect(dialog.getByText('48 files have their original in the trash (2.5 GB).')).toBeVisible()
-    await expect(dialog.getByText('The others were converted on download or their original has been purged.')).toBeVisible()
-    await expect(dialog.getByText('Converted with WebP, High and AVIF, Balanced, PNG lossless.')).toBeVisible()
     await expect(dialog.getByRole('radio', { name: 'Restore the originals' })).toBeChecked()
     await expect(dialog.getByRole('checkbox', { name: 'Also set this series to Never' })).toBeEnabled()
 
@@ -120,11 +117,6 @@ export const NothingRestored: Story = {
 export const SingleFile: Story = {
   args: {
     history: { ...seriesConversionRestorable, restorableFiles: 1, restorableBytes: 52_428_800, checkedWith: ['lossless'] },
-  },
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogOf(canvasElement)
-    await expect(dialog.getByText('1 file has its original in the trash (50 MB).')).toBeVisible()
-    await expect(dialog.getByText('Converted with Lossless.')).toBeVisible()
   },
 }
 

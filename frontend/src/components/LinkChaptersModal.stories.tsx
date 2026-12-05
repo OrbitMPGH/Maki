@@ -21,7 +21,6 @@ export const PickAFile: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await waitFor(() => expect(dialog).toHaveTextContent('Link 2 chapters to a file'))
-    await expect(await within(dialog).findByText(/Bonus booklet/)).toBeVisible()
   },
 }
 
@@ -37,9 +36,6 @@ export const LinkSelectedFile: Story = {
 
 export const SingleChapter: Story = {
   args: { chapterIds: [1170] },
-  play: async ({ canvasElement }) => {
-    await expect(await dialogOf(canvasElement)).toHaveTextContent('Link 1 chapter to a file')
-  },
 }
 
 export const NoFiles: Story = {

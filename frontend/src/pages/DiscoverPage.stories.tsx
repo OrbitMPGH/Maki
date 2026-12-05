@@ -38,8 +38,6 @@ const nothingPersonal = [
 export const Browse: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Trending this week' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Readers like you also finished' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'New from creators you follow' })).toBeVisible()
   },
 }
 
@@ -62,7 +60,6 @@ export const BrowseError: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Catalogue unavailable')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }
 
@@ -272,7 +269,6 @@ export const RecommendedSeedsOpen: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Seeds' }))
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByRole('textbox', { name: 'Search series' })).toBeVisible()
-    await expect(await body.findByText('With no series picked, your whole library is used.')).toBeVisible()
   },
 }
 

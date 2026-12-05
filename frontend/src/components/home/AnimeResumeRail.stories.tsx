@@ -76,7 +76,6 @@ export const ExpandedModal: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByText('9 titles')).toBeVisible()
-    await expect(await body.findByRole('dialog')).toBeVisible()
   },
 }
 

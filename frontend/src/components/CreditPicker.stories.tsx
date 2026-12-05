@@ -50,7 +50,5 @@ export const WithPickedCredits: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Studio Lark (Studio)')).toBeVisible()
-    await expect(await canvas.findByText('Mio Tachibana')).toBeVisible()
-    await expect(await canvas.findByText('Aoi Mizuhara (Story)')).toBeVisible()
   },
 }

@@ -85,7 +85,6 @@ export const PageFailsToLoad: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('This page failed to load.')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }
 

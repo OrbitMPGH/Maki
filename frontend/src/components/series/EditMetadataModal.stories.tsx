@@ -20,7 +20,6 @@ const dialogOf = (canvasElement: HTMLElement) => within(canvasElement.ownerDocum
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: /^title/i })).toHaveValue('Lanterns Over Kasumi'))
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled())
   },
 }

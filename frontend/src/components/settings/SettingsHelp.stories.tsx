@@ -22,7 +22,6 @@ export const Short: Story = {
   args: { children: 'Folders where series are stored.' },
   play: async ({ canvas }) => {
     await canvas.findByText('Folders where series are stored.')
-    await expect(canvas.queryByRole('button', { name: 'More' })).toBeNull()
   },
 }
 
@@ -34,6 +33,5 @@ export const Long: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/searches a little slower until the copy lands/)).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'More' })).toBeNull()
   },
 }

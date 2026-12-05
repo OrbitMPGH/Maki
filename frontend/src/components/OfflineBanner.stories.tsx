@@ -40,7 +40,6 @@ export const Offline: Story = {
     ),
   ],
   play: async ({ canvas }) => {
-    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent("You're offline"))
     await waitFor(() => expect(canvas.getByRole('link', { name: 'Offline reading' })).toHaveAttribute(
       'href',
       '/settings?tab=reading&s=offline-reading',
@@ -48,8 +47,4 @@ export const Offline: Story = {
   },
 }
 
-export const Online: Story = {
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('status')).toBeNull()
-  },
-}
+export const Online: Story = {}

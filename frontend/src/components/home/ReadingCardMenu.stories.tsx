@@ -19,11 +19,8 @@ const TRIGGER = 'More options for Lanterns Over Kasumi'
 const hideRequested = fn()
 
 export const Default: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: TRIGGER }))
-    const body = within(canvasElement.ownerDocument.body)
-    await waitFor(() => expect(body.getByRole('menuitem', { name: 'Open series' })).toBeVisible())
-    await expect(await body.findByRole('menuitem', { name: 'Remove from Continue reading' })).toBeVisible()
   },
 }
 

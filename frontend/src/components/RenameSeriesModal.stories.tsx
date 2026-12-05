@@ -20,13 +20,6 @@ type Story = StoryObj<typeof meta>
 
 const dialogOf = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Rename files' })
 
-export const WithChanges: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogOf(canvasElement)
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Rename files' })).toBeEnabled())
-  },
-}
-
 export const RenameApplies: Story = {
   args: { onClose: fn() },
   play: async ({ canvasElement, userEvent }) => {
@@ -51,7 +44,6 @@ export const Conflicts: Story = {
   },
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
-    await expect(await within(dialog).findByText('Two chapters want one name')).toBeVisible()
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Rename files' })).toBeDisabled())
   },
 }

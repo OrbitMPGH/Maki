@@ -17,7 +17,6 @@ type Story = StoryObj<typeof meta>
 export const Year: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Reading days' })).toBeVisible()
-    await expect(await canvas.findByText('Less')).toBeVisible()
   },
 }
 

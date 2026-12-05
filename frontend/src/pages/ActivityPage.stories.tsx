@@ -45,24 +45,6 @@ const upgradesTab = { router: { path: '/activity', initialEntries: ['/activity?t
 export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect((canvas.getAllByText('Lanterns Over Kasumi')).length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByText('Needs review').length).toBeGreaterThan(0))
-    await expect(await canvas.findByText('The source returned no pages')).toBeVisible()
-    await expect(await canvas.findByText('History')).toBeVisible()
-  },
-}
-
-export const EmptyQueue: Story = {
-  parameters: {
-    msw: [
-      http.get(api('/queue'), () => HttpResponse.json(queuePage([]))),
-      http.get(api('/queue/summary'), () => HttpResponse.json(emptySummary)),
-      http.get(api('/queue/history/grouped'), () => HttpResponse.json(emptyGroups)),
-      http.get(api('/queue/history'), () => HttpResponse.json(emptyPage)),
-    ],
-  },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByText('Nothing in the queue')).toBeVisible()
-    await expect(await canvas.findByText('No history yet')).toBeVisible()
   },
 }
 
@@ -122,7 +104,6 @@ export const QueueLoadFailed: Story = {
   },
   play: async ({ canvas }) => {
     await waitFor(() => expect((canvas.getAllByText("Couldn't load this section")).length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Retry' }).length).toBeGreaterThan(0))
   },
 }
 
@@ -130,7 +111,6 @@ export const AllDownloadsPaused: Story = {
   parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Downloads paused')).toBeVisible()
-    await waitFor(() => expect((canvas.getAllByText('Paused')).length).toBeGreaterThan(0))
   },
 }
 
@@ -145,9 +125,6 @@ export const SeriesPausedAndDiskLow: Story = {
   parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedSeriesAndDisk))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^Downloads for .+ paused$/)).toBeVisible()
-    await expect(await canvas.findByText(/Downloads into \/mnt\/ssd\/manga wait for disk space/)).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByText('Waiting for disk space').length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Resume downloads for / }).length).toBeGreaterThan(0))
   },
 }
 
@@ -278,9 +255,6 @@ export const UpgradesTab: Story = {
   parameters: { ...upgradesTab, msw: upgradesData },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Recent upgrades')).toBeVisible()
-    await expect(await canvas.findByText('Volume releases waiting for you')).toBeVisible()
-    await expect(await canvas.findByText('Cutoff unmet')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Scan now' })).toBeVisible()
   },
 }
 

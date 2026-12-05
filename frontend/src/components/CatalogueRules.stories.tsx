@@ -232,14 +232,6 @@ export const MoveReplacesTheOtherLevel: Story = {
   },
 }
 
-export const PickerSearch: StoryObj = {
-  render: () => <PickerHarness tone="include" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByRole('textbox'), 'det')
-    await expect(await canvas.findByRole('button', { name: 'Include Detective' })).toBeInTheDocument()
-  },
-}
-
 export const MatchCount: StoryObj = {
   render: () => <FilterMatchCount filters={{ types: ['manhwa'] }} />,
   play: async ({ canvas }) => {

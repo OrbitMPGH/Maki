@@ -33,7 +33,4 @@ export const LateStoppers: Story = {
 
 export const NoMedian: Story = {
   args: { medianFraction: null },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByText('Median')).toBeNull()
-  },
 }

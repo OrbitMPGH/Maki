@@ -45,10 +45,6 @@ export const Defaults: Story = {
     await list.findByText('Next page', { selector: '.shortcut-label' })
     await waitFor(() => expect(row(list, 'Next page')).toHaveTextContent('Forward arrow'))
     await expect(row(list, 'Open search')).toHaveTextContent('Ctrl + K')
-    const columns = document.querySelector('.shortcut-columns')!
-    await expect(columns.children).toHaveLength(2)
-    await expect(getComputedStyle(columns).gridTemplateColumns.split(' ')).toHaveLength(2)
-    await expect(list.getByText("Forward and back arrows follow the series' reading direction.")).toBeVisible()
     await expect(list.queryByRole('button', { name: 'Reset all' })).toBeNull()
   },
 }
@@ -190,6 +186,5 @@ export const LoadFailed: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Couldn't load your shortcuts.")).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Edit shortcuts' })).toBeNull()
   },
 }

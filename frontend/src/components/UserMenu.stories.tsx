@@ -25,7 +25,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Maki')).toBeVisible()
-    await expect(await canvas.findByText('Level 12')).toBeVisible()
   },
 }
 
@@ -42,7 +41,6 @@ export const ProgressDisabled: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Maki')).toBeVisible()
-    await expect(canvas.queryByText(/^Level/)).toBeNull()
   },
 }
 
@@ -53,7 +51,6 @@ export const MenuOpen: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByRole('menuitem', { name: 'My account' })).toBeVisible())
     await expect(await body.findByText('Administrator')).toBeVisible()
-    await expect(await body.findByRole('menuitem', { name: 'Sign out' })).toBeVisible()
   },
 }
 

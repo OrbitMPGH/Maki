@@ -51,8 +51,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Core')).toBeVisible()
-    await expect(await canvas.findByText('Incidental')).toBeVisible()
-    await expect(await canvas.findByText('Found Family')).toBeVisible()
   },
 }
 

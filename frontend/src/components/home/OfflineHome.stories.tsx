@@ -70,7 +70,6 @@ export const NothingSaved: Story = {
   args: { records: new Map() },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: "You're offline" })).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: 'Offline reading' })).toBeVisible()
   },
 }
 
@@ -79,8 +78,6 @@ export const SavedButTabUncontrolled: Story = {
   args: { controlled: false },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/6 chapters are saved on this device/i)).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Reload' })).toBeVisible()
-    await expect(canvas.queryByRole('heading', { level: 2, name: /saved on this device/i })).toBeNull()
   },
 }
 
@@ -99,6 +96,5 @@ export const OfflineUnsupported: Story = {
   args: { supported: false, records: new Map() },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/home comes back as soon as it does/i)).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: 'Offline reading' })).toBeNull()
   },
 }

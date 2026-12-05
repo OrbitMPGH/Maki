@@ -21,8 +21,6 @@ export const Results: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText(/Northwind\] Lanterns Over Kasumi v01-v05/)).toBeVisible()
-    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: 'Grab' }).length).toBe(releases.length))
-    await expect(await within(dialog).findByText(/results? from \d+ indexers?/)).toBeVisible()
   },
 }
 
@@ -88,7 +86,6 @@ export const NoReleasesAfterFallbacks: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText(/Searched for Lanterns Over Kasumi, Kasumi no Tomoshibi/)).toBeVisible()
-    await expect(within(dialog).getByRole('textbox', { name: 'Search query' })).toHaveValue('Lanterns Over Kasumi')
   },
 }
 

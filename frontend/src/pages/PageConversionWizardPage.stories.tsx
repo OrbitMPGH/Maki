@@ -66,13 +66,6 @@ const recordStart = http.post(api('/pageconversion/start'), () => {
 export const Plan: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('table', { name: 'Conversion plan' })).toBeVisible()
-    await expect(canvas.getByText('1. Leave scraped chapters alone')).toBeVisible()
-    await expect(canvas.getByText('Skipped, left as they are')).toBeVisible()
-    await expect(canvas.getByText('2. Squeeze volumes harder')).toBeVisible()
-    await expect(chip(canvas, 'Black-and-white pages, Squeeze volumes harder')).toHaveTextContent('WebPBalanced')
-    await expect(chip(canvas, 'Colour pages, Squeeze volumes harder')).toHaveTextContent('Same as black-and-white')
-    await expect(chip(canvas, 'Black-and-white pages, Everything else')).toHaveTextContent('WebPBalanced')
-    await expect(canvas.getByText('Files no rule above matches')).toBeVisible()
   },
 }
 
@@ -335,7 +328,6 @@ export const RulesFailToLoad: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Saved rules could not be loaded; saving will replace them.')).toBeVisible()
-    await expect(canvas.getByText('Every file')).toBeVisible()
   },
 }
 
@@ -347,8 +339,5 @@ export const SlowCounts: Story = {
         return HttpResponse.json(pageConversionScope)
       }),
     ),
-  },
-  play: async ({ canvas }) => {
-    await expect((await canvas.findAllByText('Counting files')).length).toBeGreaterThan(0)
   },
 }

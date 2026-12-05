@@ -20,10 +20,6 @@ type Story = StoryObj<typeof meta>
 
 export const WithCover: Story = {}
 
-export const DifferentCover: Story = {
-  args: { coverUrl: cover(3) },
-}
-
 export const NoCover: Story = {
   args: { coverUrl: null },
 }

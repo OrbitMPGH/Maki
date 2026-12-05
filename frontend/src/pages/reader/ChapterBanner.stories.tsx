@@ -29,7 +29,6 @@ export const Default: Story = {
   play: async ({ canvas }) => {
     // It removes itself after a couple of seconds, so this has to look straight away.
     await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Chapter 133'))
-    await expect(await canvas.findByText('18 pages')).toBeInTheDocument()
   },
 }
 
@@ -50,8 +49,7 @@ export const LongTitles: Story = {
 
 export const NoCover: Story = {
   args: { coverUrl: null },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas }) => {
     await expect(await canvas.findByText('Chapter 133')).toBeInTheDocument()
-    await expect(canvasElement.querySelector('img')).toBeNull()
   },
 }

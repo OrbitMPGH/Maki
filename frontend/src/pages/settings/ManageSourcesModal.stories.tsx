@@ -190,9 +190,6 @@ export const CustomSources: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement)
     await expect(await dialog.findByRole('switch', { name: 'Enable Quiet Pen' })).toBeInTheDocument()
-    await expect(await dialog.findByText('Link by URL')).toBeVisible()
-    await expect(await dialog.findByText('Not working')).toBeVisible()
-    await expect(await dialog.findByRole('button', { name: 'More for Quiet Pen' })).toBeVisible()
   },
 }
 

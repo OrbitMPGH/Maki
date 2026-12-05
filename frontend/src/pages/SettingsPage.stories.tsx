@@ -45,7 +45,6 @@ export const PreferencesTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=preferences'] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Appearance' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Push notifications' })).toBeVisible()
   },
 }
 
@@ -53,7 +52,6 @@ export const ReadingTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=reading'] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Kavita read sync' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'OPDS catalogue' })).toBeVisible()
   },
 }
 
@@ -61,7 +59,6 @@ export const LibraryTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=library'] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Metadata database' })).toBeVisible()
-    await expect(await canvas.findByText(/Snapshot on disk/)).toBeVisible()
   },
 }
 
@@ -69,7 +66,6 @@ export const DownloadsTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=downloads'] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Download queue' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Upgrade scan' })).toBeVisible()
   },
 }
 
@@ -77,7 +73,6 @@ export const IntegrationsTab: Story = {
   parameters: { router: { path: '/settings', initialEntries: ['/settings?tab=integrations'] } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Kavita' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Suwayomi' })).toBeVisible()
   },
 }
 

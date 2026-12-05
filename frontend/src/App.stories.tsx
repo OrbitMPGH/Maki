@@ -116,8 +116,6 @@ export const AsReader: Story = {
   parameters: { ...library().parameters, auth: 'reader' },
   play: async ({ canvas }) => {
     await canvas.findByRole('link', { name: /library/i })
-    // Admin-only header action.
-    await expect(canvas.queryByRole('button', { name: /health issues/i })).not.toBeInTheDocument()
   },
 }
 

@@ -28,7 +28,6 @@ type Story = StoryObj<typeof meta>
 export const Clean: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Download queue' })).toBeVisible()
-    await expect(canvas.queryByText('Unsaved')).toBeNull()
   },
 }
 

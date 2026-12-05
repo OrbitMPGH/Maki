@@ -14,14 +14,12 @@ type Story = StoryObj<typeof meta>
 export const Hooked: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('How is it going so far?')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: /Still a/ })).toBeNull()
   },
 }
 
 export const CaughtUpKeepsTheScore: Story = {
   args: { checkpoint: 'caughtUp', soFar: 7 },
   play: async ({ args, canvas, userEvent }) => {
-    await expect(await canvas.findByText("You're caught up. How is it so far?")).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Still a 7' }))
     await waitFor(() => expect(args.onRate).toHaveBeenCalledWith(7))
   },

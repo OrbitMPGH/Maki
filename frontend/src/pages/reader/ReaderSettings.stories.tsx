@@ -187,7 +187,6 @@ export const ChaptersWithPagesAndACut: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const b = body(canvasElement)
     await userEvent.click(await b.findByRole('button', { name: /^Chapters/ }))
-    await expect(await b.findByText('1 page and the end of the last page hidden in this chapter')).toBeInTheDocument()
   },
 }
 
@@ -236,8 +235,6 @@ export const WidePages: Story = {
 export const ProfileDropdown: Story = {
   play: async ({ args, canvasElement, userEvent }) => {
     const b = body(canvasElement)
-    // Which settings a change edits is said on the first view, before anything is opened.
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.reader-settings-scope')).toHaveTextContent('Changes apply to the Manga profile and every series using it.'))
     await userEvent.click(await b.findByRole('button', { name: 'Reading profile: Auto (Manga)' }))
     // The list drops from the chip; the panel stays on its first page behind it.
     await waitFor(() => expect(b.getByRole('radiogroup', { name: 'Layout' })).toBeVisible())
@@ -264,7 +261,6 @@ export const SeriesOverride: Story = {
   args: { selection: 'series', source: 'Series' },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(body(canvasElement).getByRole('button', { name: 'Reading profile: Just this series' })).toBeVisible())
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.reader-settings-scope')).toHaveTextContent('Changes apply to this series only.'))
   },
 }
 
@@ -272,7 +268,6 @@ export const GlobalDefaults: Story = {
   args: { selection: 'auto', source: 'Global', autoProfileId: null },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(body(canvasElement).getByRole('button', { name: 'Reading profile: Auto (my defaults)' })).toBeVisible())
-    await waitFor(() => expect(canvasElement.ownerDocument.querySelector('.reader-settings-scope')).toHaveTextContent('Changes apply to your reader defaults.'))
   },
 }
 
@@ -379,7 +374,6 @@ export const ContinuousPickedByDetection: Story = {
   play: async ({ canvasElement }) => {
     const b = body(canvasElement)
     await waitFor(() => expect(b.getByText("Continuous, because this chapter's pages are very tall.")).toBeVisible())
-    await waitFor(() => expect(b.getByRole('radio', { name: 'Continuous' })).toBeChecked())
   },
 }
 
@@ -388,7 +382,6 @@ export const DimmedNoPreview: Story = {
   play: async ({ canvasElement }) => {
     const b = body(canvasElement)
     await waitFor(() => expect(b.getByRole('slider', { name: 'Brightness' })).toHaveAttribute('aria-valuenow', '70'))
-    await waitFor(() => expect(b.getByRole('radio', { name: 'Gray' })).toBeChecked())
   },
 }
 

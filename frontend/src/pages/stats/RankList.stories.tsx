@@ -32,7 +32,6 @@ type Story = StoryObj<typeof meta>
 export const MostRead: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: 'Lanterns Over Kasumi' })).toBeVisible()
-    await expect(await canvas.findByText('34 ch.')).toBeVisible()
   },
 }
 

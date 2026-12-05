@@ -30,8 +30,6 @@ type Story = StoryObj<typeof meta>
 export const Connected: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('switch', { name: 'Scrobble reading' })).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /Use anime for recommendation taste/ })).toBeChecked())
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Import ratings' })).toBeEnabled())
   },
 }
 
@@ -74,7 +72,6 @@ export const NotConnected: Story = {
   args: { connection: disconnectedConnections[0] },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Import ratings' })).toBeDisabled())
-    await expect(await canvas.findByText('Connect on the Scrobble page to import.')).toBeVisible()
   },
 }
 

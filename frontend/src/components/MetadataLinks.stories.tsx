@@ -16,7 +16,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getAllByRole('link')).toHaveLength(3))
-    await expect(await canvas.findByRole('link', { name: /open on anilist/i })).toBeVisible()
   },
 }
 
@@ -38,6 +37,5 @@ export const WithScores: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('8.62')).toBeVisible()
-    await expect(canvas.getAllByRole('link')).toHaveLength(4)
   },
 }

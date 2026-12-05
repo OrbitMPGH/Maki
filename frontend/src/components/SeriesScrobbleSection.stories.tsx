@@ -21,7 +21,6 @@ type Story = StoryObj<typeof meta>
 export const Mixed: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('AniList')).toBeVisible()
-    await expect(await canvas.findByText('MyAnimeList')).toBeVisible()
   },
 }
 

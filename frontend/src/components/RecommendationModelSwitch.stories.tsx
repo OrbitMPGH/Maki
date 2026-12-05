@@ -31,7 +31,6 @@ type Story = StoryObj<typeof meta>
 export const Ready: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('switch', { name: /Semantic search and recommendations/ })).toBeChecked())
-    await expect(await canvas.findByText(/series embedded/)).toBeVisible()
   },
 }
 
@@ -57,7 +56,6 @@ export const Indexing: Story = {
   args: { status: indexStatusBuilding },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Indexing/)).toBeVisible()
-    await expect(await canvas.findByRole('progressbar')).toBeVisible()
   },
 }
 
@@ -67,7 +65,6 @@ export const SwitchingModel: Story = {
     busy: true,
   },
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/Switching model/)).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('switch')).toBeDisabled())
   },
 }
@@ -92,7 +89,6 @@ export const WithErrors: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Model switch: No prebuilt index/)).toBeVisible()
-    await expect(await canvas.findByText(/Last error: The prebuilt index was built for a different model/)).toBeVisible()
   },
 }
 

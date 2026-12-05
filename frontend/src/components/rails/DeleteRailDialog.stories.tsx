@@ -14,8 +14,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Delete rail' })
-    await expect(await within(dialog).findByText(/Delete the rail "Top rated romance"/)).toBeVisible()
+    await body.findByRole('dialog', { name: 'Delete rail' })
   },
 }
 

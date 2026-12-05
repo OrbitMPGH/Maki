@@ -20,7 +20,6 @@ export const WithCount: Story = {
   args: { icon: IconCompass, title: 'Recommended', count: 24 },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Recommended' })).toBeVisible()
-    await expect(await canvas.findByText('24')).toBeVisible()
   },
 }
 

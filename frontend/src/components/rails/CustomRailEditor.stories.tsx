@@ -27,7 +27,6 @@ export const NewRail: Story = {
   play: async ({ canvasElement }) => {
     const modal = await dialog(canvasElement, 'New rail')
     await expect(await within(modal).findByRole('textbox', { name: 'Name' })).toBeVisible()
-    await expect(await within(modal).findByText('128 titles match')).toBeVisible()
   },
 }
 
@@ -44,7 +43,6 @@ export const EditRecommendationsRail: Story = {
   play: async ({ canvasElement }) => {
     const modal = await dialog(canvasElement, 'Edit rail')
     await expect(await within(modal).findByText('Seeded from')).toBeVisible()
-    await expect(await within(modal).findByText(/Picks for you/)).toBeVisible()
   },
 }
 

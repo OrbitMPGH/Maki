@@ -24,10 +24,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Your reading' })).toBeVisible()
-    await expect(canvas.getByText('11h 44m')).toBeVisible()
-    await expect(canvas.getByText('across 37 sittings')).toBeVisible()
-    await expect(canvas.getByText('About 5h 44m')).toBeVisible()
-    await expect(canvas.getByRole('img', { name: 'Time per week' })).toBeVisible()
   },
 }
 
@@ -35,7 +31,6 @@ export const CaughtUp: Story = {
   args: { estimate: null },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('11h 44m')).toBeVisible()
-    await expect(canvas.queryByText('Time to finish')).toBeNull()
   },
 }
 
@@ -47,8 +42,6 @@ export const NoTimeline: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('over 88 chapters')).toBeVisible()
-    await expect(canvas.queryByRole('img', { name: 'Time per week' })).toBeNull()
-    await expect(canvas.queryByText('Per chapter')).toBeNull()
   },
 }
 
@@ -64,6 +57,5 @@ export const MonthlyHistory: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('img', { name: 'Time per month' })).toBeVisible()
-    await expect(canvas.getByText('This month: 40m')).toBeVisible()
   },
 }

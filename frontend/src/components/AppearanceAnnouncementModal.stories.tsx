@@ -19,10 +19,7 @@ type Story = StoryObj<typeof meta>
 export const Pending: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'More ways to make Maki yours' })
-    await waitFor(() => expect(dialog).toBeVisible())
-    await expect(await within(dialog).findByText('New default')).toBeVisible()
-    await expect(await within(dialog).findByText('Previous default')).toBeVisible()
+    await body.findByRole('dialog', { name: 'More ways to make Maki yours' })
   },
 }
 

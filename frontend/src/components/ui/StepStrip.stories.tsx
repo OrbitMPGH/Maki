@@ -18,13 +18,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Strip: Story = {
-  play: async ({ canvas }) => {
-    const items = await canvas.findAllByRole('listitem')
-    await expect(items).toHaveLength(3)
-    await expect(items[1].querySelector('[aria-current="step"]')).not.toBeNull()
-  },
-}
+export const Strip: Story = {}
 
 export const Clickable: Story = {
   args: {

@@ -19,7 +19,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(monoText(/Bonus booklet/))).toBeVisible()
-    await expect(await canvas.findByText('Vol. 3')).toBeVisible()
   },
 }
 

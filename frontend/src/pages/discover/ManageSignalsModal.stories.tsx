@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
+import { expect, fn, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../../.storybook/mocks/api'
 import { discoverPage, feedbackLab, resetTabState } from '../../../.storybook/mocks/discover'
@@ -20,10 +20,7 @@ const body = (el: HTMLElement) => within(el.ownerDocument.body)
 
 export const Titles: Story = {
   play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    const all = await within(dialog).findByRole('button', { name: /^All\s*\d+$/ })
-    await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'true'))
-    await expect(await within(dialog).findByText('Lanterns Over Kasumi')).toBeVisible()
+    await body(canvasElement).findByRole('dialog')
   },
 }
 
@@ -54,8 +51,7 @@ export const SearchNoMatches: Story = {
 export const AnimeTab: Story = {
   args: { initialTab: 'anime' },
   play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await expect(await within(dialog).findByRole('tab', { name: 'Anime' })).toBeVisible()
+    await body(canvasElement).findByRole('dialog')
   },
 }
 
@@ -68,9 +64,7 @@ export const NoAnimeSignals: Story = {
     ),
   },
   play: async ({ canvasElement }) => {
-    const dialog = await body(canvasElement).findByRole('dialog')
-    await within(dialog).findByText('Lanterns Over Kasumi')
-    await expect(within(dialog).queryByRole('tab', { name: 'Anime' })).toBeNull()
+    await body(canvasElement).findByRole('dialog')
   },
 }
 

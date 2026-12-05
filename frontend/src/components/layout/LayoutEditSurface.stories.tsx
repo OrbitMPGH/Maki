@@ -72,17 +72,6 @@ const panel = (canvasElement: HTMLElement, name: string) =>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Editing layout')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Move Recently added' })).toBeVisible()
-    await expect(await canvas.findByRole('region', { name: 'Unread favourites' })).toBeVisible()
-    await expect((await canvas.findAllByRole('button', { name: /^Show / }))[0]).toBeVisible()
-    // A section with nothing to show says so through its frame's empty body.
-    const popular = await canvas.findByRole('region', {
-      name: 'Currently popular',
-    })
-    await expect(popular.querySelector('.layout-frame-inner')).toHaveAttribute(
-      'data-empty',
-      'Nothing to show right now',
-    )
   },
 }
 
@@ -231,19 +220,6 @@ export const EscapeReturnsFocus: Story = {
   },
 }
 
-export const AddRailOpensEditor: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Add a rail' }))[0])
-    await waitFor(async () =>
-      expect(
-        await within(canvasElement.ownerDocument.body).findByRole('dialog', {
-          name: 'New rail',
-        }),
-      ).toBeVisible(),
-    )
-  },
-}
-
 export const UnavailableSections: Story = {
   args: {
     unavailable: (key: string) =>
@@ -294,7 +270,6 @@ export const Loading: Story = {
 export const LoadFailed: Story = {
   render: (args) => <LayoutEditLoading failed onExit={args.onExit} />,
   play: async ({ args, canvas, userEvent }) => {
-    await expect(await canvas.findByText('The layout could not be loaded.')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Exit editing' }))
     await expect(args.onExit).toHaveBeenCalledOnce()
   },

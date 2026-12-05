@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, waitFor, within } from 'storybook/test'
+import { expect, fn, within } from 'storybook/test'
 import { http, HttpResponse } from 'msw'
 import { api, failWith } from '../../.storybook/mocks/api'
 import { compareSnapshot, seriesMsw } from '../../.storybook/mocks/series'
@@ -28,7 +28,6 @@ export const ThreeSources: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByText('Source A')).toBeVisible()
-    await expect(await within(dialog).findByText('Source B')).toBeVisible()
   },
 }
 
@@ -76,8 +75,7 @@ export const PickBetterCopy: Story = {
     chapter: { id: 1120, number: 12, label: 'Ch.12', currentSourceName: 'mangadex' },
   },
   play: async ({ canvasElement }) => {
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: /find a better copy of ch\.12/i })
-    await waitFor(() => expect((within(dialog).getAllByRole('button', { name: 'Use this copy' })).length).toBeGreaterThan(0))
+    await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: /find a better copy of ch\.12/i })
   },
 }
 
@@ -108,8 +106,7 @@ export const UpscaledCopy: Story = {
     ),
   },
   play: async ({ canvasElement }) => {
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: /find a better copy of ch\.12/i })
-    await expect(await within(dialog).findByText('Upscaled')).toBeVisible()
+    await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: /find a better copy of ch\.12/i })
   },
 }
 

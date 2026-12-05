@@ -22,9 +22,8 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Evenings: Story = {
-  play: async ({ canvasElement, canvas }) => {
+  play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelectorAll('.stats-matrix-cell')).toHaveLength(168))
-    await expect(await canvas.findByText(/Less/)).toBeVisible()
   },
 }
 

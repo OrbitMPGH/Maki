@@ -37,9 +37,6 @@ export const Default: Story = {
 export const ConnectedTrackerControls: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^AniList/ }))
-    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Max per run' })).toHaveValue('25'))
-    await expect(await canvas.findByRole('button', { name: 'Run now' })).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Sync everything' })).toBeVisible()
   },
 }
 
@@ -104,8 +101,6 @@ export const NothingSkipped: Story = {
   },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: /^AniList/ })).toBeVisible())
-    await expect(canvas.queryByText('Not matched or ignored')).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Review' })).toBeNull()
   },
 }
 

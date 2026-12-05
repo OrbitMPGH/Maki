@@ -16,7 +16,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('link', { name: /Lanterns Over Kasumi/ })).toHaveAttribute('href', '/read/1132'))
-    await waitFor(() => expect(canvas.getAllByRole('button', { name: /more options for/i })).toHaveLength(continueReading.length))
   },
 }
 

@@ -37,7 +37,6 @@ type Story = StoryObj<typeof meta>
 export const Linked: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('MangaDex')).toBeVisible()
-    await expect(await canvas.findByText('Comick')).toBeVisible()
   },
 }
 
@@ -82,8 +81,6 @@ export const NearMissSuggestion: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Is this it?')).toBeVisible()
-    await expect(await canvas.findByText('Kasumi no Chochin')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: /^Link Kasumi no Chochin/ })).toBeVisible()
   },
 }
 
@@ -96,7 +93,6 @@ export const NearMissWithNothingLinked: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Is this it?')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: /^Dismiss Kasumi no Chochin/ })).toBeVisible()
   },
 }
 

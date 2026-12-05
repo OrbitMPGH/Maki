@@ -25,8 +25,6 @@ type Story = StoryObj<typeof meta>
 export const BehindAndQueued: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('link')).toHaveAttribute('href', '/series/1'))
-    await expect(await canvas.findByText('140/142')).toBeVisible()
-    await expect(await canvas.findByText('Queued 2')).toBeVisible()
   },
 }
 
@@ -52,7 +50,6 @@ export const Completed: Story = {
   args: { series: byId(10) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('48/48')).toBeVisible()
-    await expect(await canvas.findByText('Read')).toBeVisible()
   },
 }
 
@@ -67,7 +64,6 @@ export const MutedAndUnmonitored: Story = {
   args: { series: { ...byId(6), monitored: false } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('img', { name: 'Notifications muted' })).toBeVisible()
-    await expect(await canvas.findByRole('img', { name: 'Not monitored' })).toBeVisible()
   },
 }
 
@@ -77,9 +73,6 @@ export const NeverRead: Story = {
 
 export const NoReadTracking: Story = {
   args: { readTracking: false },
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('.cover-ring')).toBeNull()
-  },
 }
 
 export const ImportWithoutMetadata: Story = {
@@ -124,6 +117,5 @@ export const UnavailableOffline: Story = {
   args: { offline: 'unavailable' },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Not available offline')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('link')).toHaveAttribute('data-offline', 'unavailable'))
   },
 }

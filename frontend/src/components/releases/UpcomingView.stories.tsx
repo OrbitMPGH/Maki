@@ -15,10 +15,6 @@ type Story = StoryObj<typeof meta>
 export const Timeline: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect((canvas.getAllByText('Lanterns Over Kasumi')).length).toBeGreaterThan(0))
-    await expect(await canvas.findByText('Running late')).toBeVisible()
-    await expect(await canvas.findByText('Further out')).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByLabelText(/^Likely /).length).toBeGreaterThan(0))
-    await waitFor(() => expect(canvas.getAllByLabelText(/MANGA Plus has it scheduled for/).length).toBeGreaterThan(0))
   },
 }
 

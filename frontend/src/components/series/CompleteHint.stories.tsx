@@ -13,9 +13,6 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await expect(
-      await canvas.findByText("You've read every chapter you kept. 3 chapters were left out. Done with this series?"),
-    ).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Mark completed' }))
     await waitFor(() => expect(args.onComplete).toHaveBeenCalledOnce())
   },

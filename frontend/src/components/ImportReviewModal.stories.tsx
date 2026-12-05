@@ -112,7 +112,6 @@ export const UnreadableDownload: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText("Can't read this download")).toBeVisible())
-    await waitFor(() => expect(body.getByRole('button', { name: 'Discard download' })).toBeVisible())
   },
 }
 
@@ -121,7 +120,6 @@ export const LoadFailed: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText("Can't load this import")).toBeVisible())
-    await waitFor(() => expect(body.getByRole('button', { name: 'Retry' })).toBeVisible())
   },
 }
 

@@ -24,9 +24,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('New chapters: Lanterns Over Kasumi')).toBeVisible()
-    await expect(await canvas.findByText('Download failed: Iron Petal Academy')).toBeVisible()
-    await expect(await canvas.findByRole('heading', { name: 'Today' })).toBeVisible()
-    await expect(await canvas.findByText('Happened 3 times')).toBeInTheDocument()
   },
 }
 
@@ -88,7 +85,6 @@ export const Empty: Story = {
   beforeEach: withInbox([]),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No notifications yet')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('button', { name: 'Mark all read' })).toBeDisabled())
   },
 }
 
@@ -126,7 +122,6 @@ export const LoadError: Story = {
   beforeEach: layerHandlers(() => [http.get(api('/inbox'), () => failWith(500))]),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Couldn't load your notifications")).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

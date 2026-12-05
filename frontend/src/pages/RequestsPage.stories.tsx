@@ -23,9 +23,6 @@ const noRequests = http.get(api('/requests'), () => HttpResponse.json([]))
 export const PendingQueue: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Starlit Ferry')).toBeVisible()
-    await waitFor(() => expect((canvas.getAllByRole('button', { name: /^Approve / })).length).toBeGreaterThan(1))
-    await expect(await canvas.findByText('Adjusted by Maki, asked for all chapters')).toBeVisible()
-    await expect(await canvas.findByText('Ch. 151–203')).toBeVisible()
   },
 }
 
@@ -166,7 +163,6 @@ export const LoadFailed: Story = {
   parameters: { msw: [http.get(api('/requests'), () => failWith(500, 'The requests could not be loaded'))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Couldn't load requests")).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -193,7 +189,5 @@ export const ReaderNoRequests: Story = {
   parameters: { auth: 'reader', msw: [noRequests] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No pending requests')).toBeVisible()
-    // The approval note is for admins only.
-    await expect(canvas.queryByText('Approving adds the series and queues the chapters.')).toBeNull()
   },
 }

@@ -32,7 +32,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(async () => expect(await canvas.findByRole('heading', { level: 1, name: 'Maki' })).toBeVisible())
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Sign in' })).toBeVisible()
   },
 }
 

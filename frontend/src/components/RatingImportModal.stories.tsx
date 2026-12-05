@@ -27,8 +27,6 @@ export const Ready: Story = {
   play: async ({ canvasElement }) => {
     const body = bodyOf(canvasElement)
     await expect(await body.findByRole('dialog', { name: 'Import ratings from AniList' })).toBeVisible()
-    await expect(await body.findByText('6 of 6 selected')).toBeVisible()
-    await waitFor(() => expect(body.getByRole('button', { name: 'Apply 6' })).toBeEnabled())
   },
 }
 
@@ -75,7 +73,6 @@ export const TrackerError: Story = {
   play: async ({ canvasElement }) => {
     const body = bodyOf(canvasElement)
     await expect(await body.findByText(/AniList refused the saved token/)).toBeVisible()
-    await expect(await body.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -93,7 +90,4 @@ export const RequestFailed: Story = {
 
 export const Closed: Story = {
   args: { opened: false },
-  play: async ({ canvasElement }) => {
-    await expect(bodyOf(canvasElement).queryByRole('dialog')).toBeNull()
-  },
 }

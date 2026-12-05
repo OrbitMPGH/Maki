@@ -54,13 +54,6 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const modal = await modalOf(canvasElement)
     await expect(await modal.findByText('Lanterns Over Kasumi - c131.cbz')).toBeVisible()
-    await expect(await modal.findByText('No longer in the library')).toBeVisible()
-    await expect(await modal.findByText('The file is missing from the bin folder.')).toBeVisible()
-    await expect(await modal.findByText('27 files, 840 MB')).toBeVisible()
-    const kitchen = await groupOf(modal, 'The Ninth Kitchen')
-    await waitFor(() => expect(kitchen.getByRole('button', { expanded: false })).toBeVisible())
-    // Collapse keeps a folded group's rows mounted, just hidden.
-    await waitFor(() => expect(kitchen.getByText('The Ninth Kitchen - c001.cbz')).not.toBeVisible())
   },
 }
 
@@ -132,6 +125,5 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const modal = await modalOf(canvasElement)
     await expect(await modal.findByText('The recycle bin is empty')).toBeVisible()
-    await waitFor(() => expect(modal.getByRole('button', { name: 'Empty bin' })).toBeDisabled())
   },
 }

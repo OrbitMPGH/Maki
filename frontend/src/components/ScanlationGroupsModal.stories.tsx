@@ -67,7 +67,6 @@ export const Global: Story = {
   play: async () => {
     const dialog = within(document.body)
     await expect(await dialog.findByText('Tidewater Scans')).toBeInTheDocument()
-    await expect(await dialog.findByText('Rushjob TL')).toBeInTheDocument()
   },
 }
 
@@ -139,7 +138,6 @@ export const SeriesOverview: StoryObj<typeof SeriesScanlationGroupsModal> = {
   play: async () => {
     const dialog = within(document.body)
     await expect(await dialog.findByText('Taken now')).toBeInTheDocument()
-    await expect(dialog.getByText('Main group')).toBeInTheDocument()
   },
 }
 

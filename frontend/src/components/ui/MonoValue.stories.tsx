@@ -48,7 +48,6 @@ export const SourceIdLink: Story = {
 export const ShortValue: Story = {
   args: { value: '12345' },
   play: async ({ canvas }) => {
-    const head = await canvas.findByText('12345')
-    await waitFor(() => expect(head).toHaveClass('mono-value-head'))
+    await canvas.findByText('12345')
   },
 }

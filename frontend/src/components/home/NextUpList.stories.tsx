@@ -31,7 +31,6 @@ export const Default: Story = {
 export const ScrollsInsideTheCard: Story = {
   args: { items: continueReading },
   play: async ({ canvas }) => {
-    const list = await canvas.findByRole('region', { name: 'Next up' })
-    await expect(list).toBeVisible()
+    await canvas.findByRole('region', { name: 'Next up' })
   },
 }

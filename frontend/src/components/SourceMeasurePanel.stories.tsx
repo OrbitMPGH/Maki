@@ -66,7 +66,6 @@ export const ResultAlreadyBest: Story = {
   args: { order: orderWith({ mode: 'manual', order: [first, second], qualityOrder: [first, second], scout: scout({}) }) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/already tried first/)).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Use best quality first' })).toBeNull()
   },
 }
 

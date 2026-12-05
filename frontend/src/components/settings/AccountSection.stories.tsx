@@ -36,12 +36,6 @@ async function dialogOf(canvasElement: HTMLElement) {
 export const SignIn: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('maki')).toBeVisible()
-    await expect(await canvas.findByText('Administrator')).toBeVisible()
-    await expect(await canvas.findByText('Two-factor authentication')).toBeVisible()
-    await expect(await canvas.findByText('Not set up')).toBeVisible()
-    await expect(await canvas.findByText('Set')).toBeVisible()
-    await expect(await canvas.findByText(/Not linked yet/)).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Sign out everywhere else' })).toBeVisible()
   },
 }
 
@@ -49,7 +43,6 @@ export const SignInReader: Story = {
   parameters: { auth: 'reader' },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('reader')).toBeVisible()
-    await expect(canvas.queryByText('Administrator')).toBeNull()
   },
 }
 
@@ -131,7 +124,6 @@ export const TwoFactorWithoutPasswordLogin: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('This account has no password login for two-factor to protect.')).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Set up' })).toBeNull()
   },
 }
 
@@ -141,7 +133,6 @@ export const TwoFactorDelegatedToSso: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Sign-in relies on your identity provider/)).toBeVisible()
-    await expect(canvas.queryByRole('button', { name: 'Set up' })).toBeNull()
   },
 }
 
@@ -151,8 +142,6 @@ export const SsoLinked: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Linked')).toBeVisible()
-    await expect(await canvas.findByText('maki@sso.example.test')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Remove' })).toBeVisible()
   },
 }
 

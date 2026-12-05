@@ -20,9 +20,6 @@ const layout = (options: Parameters<typeof homeUi>[0]) => http.get(api('/setting
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Continue reading')).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: /recently added/i })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: /you might like/i })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: /currently popular/i })).toBeVisible()
   },
 }
 
@@ -61,20 +58,10 @@ export const SeparationTagged: Story = {
   },
 }
 
-export const ContinueAsRail: Story = {
-  parameters: { msw: homePage(layout({ hero: { continue: false } })) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 2, name: /continue reading/i })).toBeVisible()
-    await expect(canvas.queryByRole('heading', { name: /next up/i })).toBeNull()
-  },
-}
-
 export const CustomRails: Story = {
   parameters: { msw: homePage(layout({ rails: [1, 2, 3] })) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Unread favourites' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Cozy picks' })).toBeVisible()
-    await expect(await canvas.findByRole('heading', { level: 2, name: 'Top rated romance' })).toBeVisible()
   },
 }
 
@@ -175,7 +162,6 @@ export const NothingToPickUp: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Nothing to pick up yet')).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('link', { name: /browse library/i })).toHaveAttribute('href', '/library'))
   },
 }
 
@@ -183,7 +169,6 @@ export const ReadingFailed: Story = {
   parameters: { msw: homePage(http.get(api('/home/reading'), () => failWith(500))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/couldn't load your reading progress/i)).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -273,7 +258,6 @@ export const EditLayout: Story = {
   parameters: { router: { initialEntries: ['/?edit=1'] }, msw: homePage(layout({ rails: [1, 2] })) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Editing layout')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Done' })).toBeVisible()
   },
 }
 

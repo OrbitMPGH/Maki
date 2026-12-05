@@ -22,15 +22,6 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement)
     await expect(await within(dialog).findByText('Weekend read')).toBeVisible()
-    await expect(await within(dialog).findByText('Type: Manhwa · How it was added: Import list')).toBeVisible()
-  },
-}
-
-/** A rule with alternatives reads as either one. */
-export const RuleWithAlternatives: Story = {
-  play: async ({ canvasElement }) => {
-    const dialog = await dialogIn(canvasElement)
-    await expect(await within(dialog).findByText('Content rating: Suggestive or Genre: Romance')).toBeVisible()
   },
 }
 

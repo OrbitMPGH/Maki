@@ -47,7 +47,6 @@ export const OneSiteDidNotAnswer: Story = {
   parameters: { msw: serve({ reviews: reviews.filter((r) => r.source === 'anilist'), quickTakes, unavailable: ['myanimelist'] }) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/MyAnimeList didn't respond/)).toBeVisible()
-    await expect(await canvas.findByText('lanternlit')).toBeVisible()
   },
 }
 

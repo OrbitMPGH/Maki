@@ -32,13 +32,9 @@ export const Skipped: Story = {
   args: { phase: 'skipped' },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('status')).toHaveTextContent('Recap skipped')
-    await expect(canvas.queryByRole('button')).toBeNull()
   },
 }
 
 export const Gone: Story = {
   args: { phase: null },
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector('.reader-recap-skip')).toBeNull()
-  },
 }

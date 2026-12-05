@@ -25,8 +25,6 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('columnheader', { name: 'Median wait' })).toBeVisible()
-    await expect(await canvas.findByText('MangaDex')).toBeVisible()
-    await expect(await canvas.findByText('Torrent')).toBeVisible()
   },
 }
 

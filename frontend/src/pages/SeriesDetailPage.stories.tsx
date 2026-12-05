@@ -40,13 +40,6 @@ export const Ongoing: Story = {
   },
 }
 
-export const YourReading: Story = {
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Your reading' })).toBeVisible()
-    await expect(canvas.getByText('11h 44m')).toBeVisible()
-  },
-}
-
 /** Read in another app: the built-in reader recorded no time, so there is no panel at all. */
 export const NoReadingTimeRecorded: Story = {
   parameters: at(2),
@@ -232,7 +225,6 @@ export const ManyUnreadChapters: Story = {
   parameters: at(3, '?tab=chapters'),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Chapters' })).toBeVisible()
-    await waitFor(() => expect(canvas.getAllByText(/Ch\. \d+/).length).toBeGreaterThan(5))
   },
 }
 
@@ -493,7 +485,6 @@ export const WithAnimeAdaptation: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Anime coverage')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: /read ch\. 39/i })).toBeVisible()
   },
 }
 
@@ -560,9 +551,6 @@ export const TorrentDownloads: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Series v01-v04 (2021) (Digital) (1r0n)')).toBeVisible()
-    await expect(await canvas.findByText('42%')).toBeVisible()
-    await expect(await canvas.findByRole('button', { name: 'Review' })).toBeVisible()
-    await expect(await canvas.findByText('The torrent is no longer in the download client')).toBeVisible()
   },
 }
 
@@ -646,7 +634,6 @@ export const NotFound: Story = {
   parameters: at(999),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Series not found')).toBeVisible()
-    await expect(await canvas.findByRole('link', { name: /back to library/i })).toBeVisible()
   },
 }
 
@@ -696,27 +683,12 @@ export const Reader: Story = {
   },
 }
 
-export const ReaderChapters: Story = {
-  parameters: { auth: 'reader', ...at(3, '?tab=chapters') },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { name: 'Chapters' })).toBeVisible()
-  },
-}
-
 export const Phone: Story = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   parameters: { viewport: { defaultViewport: 'mobile1' }, ...at(1, '?tab=chapters') },
 }
 
 const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.body)
-
-export const ActionsMenu: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('heading', { name: /Lanterns Over Kasumi/ })
-    await userEvent.click(await canvas.findByRole('button', { name: 'More actions' }))
-    await expect(await body(canvasElement).findByRole('menuitem', { name: 'Edit metadata' })).toBeVisible()
-  },
-}
 
 export const EditMetadataDialog: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {

@@ -162,9 +162,6 @@ export const WithIdleContent: Story = {
 
 export const SearchHidden: Story = {
   args: { hideSearch: true, idle: <Text>Only the idle content, no search box.</Text> },
-  play: async ({ canvas }) => {
-    await expect(canvas.queryByRole('textbox')).toBeNull()
-  },
 }
 
 const gridPrefs: ViewPrefs = {

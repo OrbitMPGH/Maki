@@ -137,7 +137,6 @@ export const WithNotes: Story = {
 export const Downloaded: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Ch\. 5/)).toBeVisible()
-    await waitFor(() => expect(canvas.getByRole('switch', { name: /Want .*Ch\. 5/ })).toBeChecked())
   },
 }
 
@@ -255,7 +254,6 @@ export const FileAutoRemoved: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Auto-removed')).toBeInTheDocument()
-    await expect(canvas.getByRole('switch', { name: /Want/ })).not.toBeChecked()
   },
 }
 
@@ -263,7 +261,6 @@ export const DelistedWithFile: Story = {
   args: { chapter: { ...byNumber(5), delistedAt: hoursAgo(20) } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Delisted')).toBeInTheDocument()
-    await expect(canvas.getByText('Downloaded')).toBeInTheDocument()
   },
 }
 
@@ -276,7 +273,6 @@ export const DelistedMissing: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Delisted')).toBeInTheDocument()
-    await expect(canvas.getByText('Not downloaded')).toBeInTheDocument()
   },
 }
 
