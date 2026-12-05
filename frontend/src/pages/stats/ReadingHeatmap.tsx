@@ -136,21 +136,21 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
         {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
         {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
       </VisuallyHidden>
-      <Box ref={scrollRef} style={{ overflowX: 'auto' }} role="region" aria-label={t`Reading days`} tabIndex={0}>
-        <Box style={{ minWidth: WEEKS * 14 }}>
-          <Box style={{ display: 'flex', gap: 3, marginBottom: 4, paddingLeft: 0 }}>
+      <Box ref={scrollRef} className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
+        <div className="stats-heatmap-inner">
+          <div className="stats-heatmap-months">
             {columns.map((_, i) => {
               const label = monthLabels.find((m) => m.index === i)
               return (
-                <Box key={i} style={{ width: 11, fontSize: 'var(--type-micro)', whiteSpace: 'nowrap', color: 'var(--ink-3)' }}>
+                <span key={i} className="stats-heatmap-month">
                   {label?.label ?? ''}
-                </Box>
+                </span>
               )
             })}
-          </Box>
-          <Box ref={gridRef} style={{ display: 'flex', gap: 3 }}>
+          </div>
+          <div ref={gridRef} className="stats-heatmap-grid">
             {columns.map((column, i) => (
-              <Box key={i} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div key={i} className="stats-heatmap-col">
                 {column.map((cell, dayIdx) => {
                   // Appending a local time-of-day avoids the bare "yyyy-MM-dd" being read as UTC
                   // midnight, which would shift the printed date back a day west of UTC.
@@ -161,15 +161,10 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                   // The last column runs to Sunday; days that have not happened are not missed days.
                   if (cell.date > todayKey) {
                     return (
-                      <Box
+                      <span
                         key={cell.date}
-                        style={{
-                          width: 11,
-                          height: 11,
-                          borderRadius: 'var(--radius-2xs)',
-                          background: HEAT_SHADES[0],
-                          opacity: 0.4,
-                        }}
+                        className="stats-heatmap-cell stats-heatmap-cell-future"
+                        style={{ background: HEAT_SHADES[0] }}
                       />
                     )
                   }
@@ -180,7 +175,7 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                         other: `${cellDate}: # chapters`,
                       })
                   return (
-                    <Box
+                    <span
                       key={cell.date}
                       className="stats-heatmap-cell"
                       data-date={cell.date}
@@ -194,10 +189,10 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                     />
                   )
                 })}
-              </Box>
+              </div>
             ))}
-          </Box>
-        </Box>
+          </div>
+        </div>
       </Box>
       <Group justify="flex-end" gap={4} mt="xs">
         <Text size="xs" c="var(--ink-3)">

@@ -143,7 +143,8 @@ export function TipLayer() {
   useLayoutEffect(() => {
     if (!tip || !bubble.current) return
     const w = bubble.current.offsetWidth
-    const left = Math.min(Math.max(tip.anchorX - w / 2, EDGE), window.innerWidth - w - EDGE)
+    const viewportW = document.documentElement.clientWidth || window.innerWidth
+    const left = Math.min(Math.max(tip.anchorX - w / 2, EDGE), viewportW - w - EDGE)
     setPos({ left, arrow: tip.anchorX - left })
   }, [tip])
 

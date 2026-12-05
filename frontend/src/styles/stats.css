@@ -554,6 +554,8 @@
   gap: 3px;
   align-items: center;
   min-width: 26rem;
+  padding-block: 5px;
+  padding-inline-end: 5px;
 }
 .stats-matrix-label {
   padding-inline-end: 6px;
@@ -583,29 +585,123 @@
   z-index: 1;
   outline: none;
   box-shadow: 0 0 0 1.5px var(--ink-hi);
-  transform: scale(1.12);
+  transform: scale(1.06);
 }
 
-/* Reading heatmap cells: delegated TipLayer tooltips + crisp hover/focus ring. */
+/* Reading heatmap: fluid 53-week CSS grid on wide screens, horizontally scrollable on phones. */
+.stats-heatmap-scroll {
+  overflow-x: auto;
+}
+.stats-heatmap-inner {
+  min-width: 742px;
+  padding: 4px 5px 5px 4px;
+}
+.stats-heatmap-months {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 4px;
+}
+.stats-heatmap-month {
+  overflow: visible;
+  color: var(--ink-3);
+  font-size: var(--type-micro);
+  white-space: nowrap;
+}
+.stats-heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(53, minmax(0, 1fr));
+  gap: 3px;
+}
+.stats-heatmap-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
 .stats-heatmap-cell {
-  width: 11px;
-  height: 11px;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
   border-radius: var(--radius-2xs);
   transition:
     background-color var(--dur-base) var(--ease),
     box-shadow var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
 }
+.stats-heatmap-cell-future {
+  opacity: 0.4;
+  pointer-events: none;
+}
 .stats-heatmap-cell[data-empty] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent);
 }
-.stats-heatmap-cell:hover,
-.stats-heatmap-cell:focus-visible {
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):hover,
+.stats-heatmap-cell:not(.stats-heatmap-cell-future):focus-visible {
   position: relative;
   z-index: 1;
   outline: none;
   box-shadow: 0 0 0 1.5px var(--ink-hi);
-  transform: scale(1.18);
+  transform: scale(1.1);
+}
+
+/* Rhythm: Habits in numbers fills its column cleanly as a 2x3 figure grid + bookmarks footer. */
+.stats-habits-panel {
+  display: flex;
+  flex-direction: column;
+}
+.figure-strip.stats-habits-figures {
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: stretch;
+}
+.figure-strip.stats-habits-figures > .figure-strip-item {
+  align-content: center;
+}
+.stats-habits-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: var(--mantine-spacing-xs);
+  padding: 0.65rem 1.1rem 0.15rem;
+  border-top: 1px solid var(--border);
+}
+.stats-habits-footer-label {
+  color: var(--ink-3);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-semibold);
+}
+.stats-habits-footer .figure {
+  color: var(--ink-hi);
+  font-size: var(--type-figure);
+  font-weight: var(--fw-bold);
+  line-height: 1.05;
+}
+.stats-habits-footer .figure[data-zero] {
+  color: var(--ink-4);
+}
+
+/* Activity feed: multi-column grid on wide screens so short rows don't leave a void before dates. */
+.stats-feed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.stats-feed-row {
+  min-width: 0;
+}
+@media (min-width: 56rem) {
+  .stats-feed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 28px;
+  }
+}
+@media (min-width: 100rem) {
+  .stats-feed {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px 32px;
+  }
 }
 .stats-matrix-scale {
   display: flex;
