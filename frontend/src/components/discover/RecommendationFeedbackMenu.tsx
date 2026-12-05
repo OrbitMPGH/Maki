@@ -57,6 +57,7 @@ export function RecommendationFeedbackMenu({
   const exposed = (state?.exposure.length ?? 0) > 0
 
   async function submit(action: string, medium?: string, retry?: Command) {
+    if (!retry && (mutation.isPending || franchise.isPending || undo.isPending)) return
     // Falling back to 0 is what a title with no feedback yet needs. If the state query failed rather
     // than 404'd, a wrong guess here comes back as a 409 carrying the real state, which is a better
     // outcome than the disabled button this used to render.
@@ -155,7 +156,7 @@ export function RecommendationFeedbackMenu({
     }
   }
 
-  const busy = mutation.isPending || franchise.isPending || undo.isPending || isLoading
+  const nonThumbBusy = franchise.isPending || undo.isPending
   const idle = compact ? 'subtle' : 'default'
   const iconSize = compact ? 'md' : 'lg'
 
@@ -165,7 +166,7 @@ export function RecommendationFeedbackMenu({
         <ActionIcon
           size={iconSize} variant={sentiment === 'liked' ? 'filled' : idle} color="var(--ok)"
           c={sentiment === 'liked' ? 'var(--ok-on)' : undefined}
-          loading={busy} aria-pressed={sentiment === 'liked'} aria-label={t`Thumbs up`}
+          disabled={isLoading || nonThumbBusy} aria-pressed={sentiment === 'liked'} aria-label={t`Thumbs up`}
           onClick={() => void submit(sentiment === 'liked' ? 'clear-sentiment' : 'like')}
         >
           <IconThumbUp size={18} />
@@ -175,7 +176,7 @@ export function RecommendationFeedbackMenu({
         <ActionIcon
           size={iconSize} variant={sentiment === 'disliked' ? 'filled' : idle} color="var(--danger)"
           c={sentiment === 'disliked' ? 'var(--danger-on)' : undefined}
-          loading={busy} aria-pressed={sentiment === 'disliked'} aria-label={t`Thumbs down`}
+          disabled={isLoading || nonThumbBusy} aria-pressed={sentiment === 'disliked'} aria-label={t`Thumbs down`}
           onClick={() => void submit(sentiment === 'disliked' ? 'clear-sentiment' : 'dislike')}
         >
           <IconThumbDown size={18} />

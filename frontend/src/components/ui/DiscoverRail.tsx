@@ -214,7 +214,7 @@ export const RecommendationCard = memo(function RecommendationCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster">
+      <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
         {(() => {
           const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
           return coverProps ? (
@@ -553,7 +553,7 @@ export const EngineCard = memo(function EngineCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster">
+      <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
         {(() => {
           const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
           return coverProps ? (

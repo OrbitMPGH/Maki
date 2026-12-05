@@ -117,6 +117,7 @@ type ChapterRowProps = {
   offlineSaving: SaveProgress | undefined
   wantedPending: boolean
   readPending: boolean
+  downloadPending?: boolean
   upgradePending: boolean
   upgradingThis: boolean
   fileOrigin: (name: string, releaseName: string | null) => FileOrigin
@@ -146,6 +147,7 @@ export const ChapterRow = memo(function ChapterRow({
   offlineSaving,
   wantedPending,
   readPending,
+  downloadPending = false,
   upgradePending,
   upgradingThis,
   fileOrigin,
@@ -540,10 +542,11 @@ export const ChapterRow = memo(function ChapterRow({
                   <LightActionIcon
                       variant="subtle"
                       color="brand"
+                      loading={downloadPending}
                       data-disabled={sourceToolsDisabledReason !== null || undefined}
                       aria-disabled={sourceToolsDisabledReason !== null || undefined}
                       onClick={() => {
-                        if (sourceToolsDisabledReason === null) actions.download(c.id, chapterLbl)
+                        if (!downloadPending && sourceToolsDisabledReason === null) actions.download(c.id, chapterLbl)
                       }}
                       aria-label={t`Download ${chapterLbl}`}
                   >
@@ -1058,7 +1061,7 @@ export const ChapterVolumeRow = memo(function ChapterVolumeRow({
                 aria-describedby={numbers.length > 0 ? rangeId : undefined}
                 {...pressable(toggle)}
             >
-              {collapsed ? <IconChevronRight size={16} /> : <IconChevronDown size={16} />}
+              <IconChevronRight size={16} className="chapter-volume-chevron" />
               <span className="chapter-volume-title">{name}</span>
               {numbers.length > 0 && (
                   <span id={rangeId} className="chapter-volume-range tnum">

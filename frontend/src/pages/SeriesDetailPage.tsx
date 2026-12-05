@@ -2,6 +2,8 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
+import { reduceMotion } from '../lib/a11yPrefs'
+import { DUR, pacedMs } from '../lib/motion'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
@@ -735,6 +737,7 @@ function SeriesDetailBody() {
   const [moveTarget, setMoveTarget] = useState<string | null>(null)
   const [moveFiles, setMoveFiles] = useState(true)
   const search = useSearchChapter()
+  const [downloadingChapterIds, setDownloadingChapterIds] = useState<Set<number>>(() => new Set())
   const toggleWanted = useToggleChapterWanted()
   const searchMissing = useSearchMissing()
   const downloadChapters = useDownloadChapters()
@@ -935,6 +938,26 @@ function SeriesDetailBody() {
   }
   const [chapterPage, setChapterPage] = useState(1)
   const [selectMode, setSelectMode] = useState(false)
+  const [selectionMounted, setSelectionMounted] = useState(false)
+  const [selectionOpen, setSelectionOpen] = useState(false)
+  useEffect(() => {
+    if (selectMode) {
+      setSelectionMounted(true)
+      if (reduceMotion()) {
+        setSelectionOpen(true)
+        return
+      }
+      const raf = requestAnimationFrame(() => setSelectionOpen(true))
+      return () => cancelAnimationFrame(raf)
+    }
+    setSelectionOpen(false)
+    if (reduceMotion()) {
+      setSelectionMounted(false)
+      return
+    }
+    const timer = window.setTimeout(() => setSelectionMounted(false), pacedMs(DUR.slide) + 40)
+    return () => window.clearTimeout(timer)
+  }, [selectMode])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   // Only notes the viewer can see; other people's private notes are not announced.
   const selectedNoteCount = useMemo(() => {
@@ -1760,10 +1783,25 @@ function SeriesDetailBody() {
     toggleWanted: (chapterId, wanted) => toggleWanted.mutate({ chapterId, wanted }),
     setRead: (chapterId, read) => setRead.mutate({ chapterId, read }),
     link: (chapterId) => setLinkChapterIds([chapterId]),
-    download: (chapterId, chapterLbl) =>
+    download: (chapterId, chapterLbl) => {
+      if (downloadingChapterIds.has(chapterId)) return
+      setDownloadingChapterIds((prev) => {
+        const next = new Set(prev)
+        next.add(chapterId)
+        return next
+      })
       search.mutate(chapterId, {
         onSuccess: () => notify.ok(staticT`Queued ${chapterLbl}`),
-      }),
+        onSettled: () => {
+          setDownloadingChapterIds((prev) => {
+            if (!prev.has(chapterId)) return prev
+            const next = new Set(prev)
+            next.delete(chapterId)
+            return next
+          })
+        },
+      })
+    },
     pickChapter: setPickChapter,
     upgradeNow: (chapterId) =>
       upgradeChapterNow.mutate(chapterId, {
@@ -3696,8 +3734,17 @@ function SeriesDetailBody() {
                       />
                     </Group>
                 )}
-                {selectMode && (
-                    <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
+                {selectionMounted && (
+                    <div
+                        className="series-detail-chapter-selection-wrap"
+                        data-open={selectionOpen || undefined}
+                        inert={!selectionOpen || undefined}
+                        onTransitionEnd={(e) => {
+                          if (e.target === e.currentTarget && !selectMode) setSelectionMounted(false)
+                        }}
+                    >
+                      <div className="series-detail-chapter-selection-inner">
+                        <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
                       <Group justify="space-between" wrap="wrap" gap="xs">
                         <Group gap="xs">
                           <ActionIcon hiddenFrom="sm" variant="default" onClick={exitSelectMode} aria-label={t`Done`}>
@@ -3855,6 +3902,8 @@ function SeriesDetailBody() {
                           </Button>
                         </Group>
                       </Group>
+                        </div>
+                      </div>
                     </div>
                 )}
               </Stack>
@@ -4198,8 +4247,9 @@ function SeriesDetailBody() {
                                           canSaveOffline={canSaveOffline}
                                           offline={offlineRecords.get(c.id)}
                                           offlineSaving={offlineProgress.get(c.id)}
-                                          wantedPending={toggleWanted.isPending && toggleWanted.variables?.chapterId === c.id}
-                                          readPending={setRead.isPending && setRead.variables?.chapterId === c.id}
+                                          wantedPending={false}
+                                          readPending={false}
+                                          downloadPending={downloadingChapterIds.has(c.id)}
                                           upgradePending={upgradeChapterNow.isPending}
                                           upgradingThis={upgradeChapterNow.isPending && upgradeChapterNow.variables === c.id}
                                           fileOrigin={fileOrigin}

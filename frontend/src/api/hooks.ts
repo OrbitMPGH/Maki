@@ -2452,6 +2452,9 @@ export function useSearchChapter() {
   })
 }
 
+const wantedInFlight = new Map<number, symbol>()
+let wantedPendingCount = 0
+
 /**
  * Both wanted mutations invalidate `['series']` as well as `['chapters']`: the flag is the series'
  * chapter-total denominator, and the detail page reads that total from the series DTO rather than
@@ -2462,9 +2465,52 @@ export function useToggleChapterWanted() {
   return useMutation({
     mutationFn: ({ chapterId, wanted }: { chapterId: number; wanted: boolean }) =>
       api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+    onMutate: async ({ chapterId, wanted }) => {
+      const token = Symbol('wanted')
+      wantedInFlight.set(chapterId, token)
+      wantedPendingCount++
+      await queryClient.cancelQueries({ queryKey: ['chapters'] })
+      const snapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt'> }[] = []
+      for (const [queryKey, data] of queryClient.getQueriesData<unknown>({ queryKey: ['chapters'] })) {
+        if (!Array.isArray(data)) continue
+        const list = data as ChapterDto[]
+        const existing = list.find((c) => c.id === chapterId)
+        if (!existing) continue
+        snapshots.push({
+          queryKey,
+          prev: { wanted: existing.wanted, fileRemovedAt: existing.fileRemovedAt },
+        })
+        queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
+          old?.map((c) =>
+            c.id === chapterId
+              ? { ...c, wanted, fileRemovedAt: wanted ? null : c.fileRemovedAt }
+              : c,
+          ),
+        )
+      }
+      return { token, chapterId, snapshots }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (!ctx || wantedInFlight.get(ctx.chapterId) !== ctx.token) return
+      for (const { queryKey, prev } of ctx.snapshots) {
+        queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
+          old?.map((c) =>
+            c.id === ctx.chapterId
+              ? { ...c, wanted: prev.wanted, fileRemovedAt: prev.fileRemovedAt }
+              : c,
+          ),
+        )
+      }
+    },
+    onSettled: (_data, _err, vars, ctx) => {
+      if (ctx && wantedInFlight.get(vars.chapterId) === ctx.token) {
+        wantedInFlight.delete(vars.chapterId)
+      }
+      wantedPendingCount = Math.max(0, wantedPendingCount - 1)
+      if (wantedPendingCount === 0) {
+        void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+        void queryClient.invalidateQueries({ queryKey: ['series'] })
+      }
     },
   })
 }

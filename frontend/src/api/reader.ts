@@ -643,12 +643,81 @@ export function useSetChaptersState(seriesId: number) {
   })
 }
 
+const chapterReadInFlight = new Map<number, symbol>()
+const seriesReadPendingCount = new Map<number, number>()
+
 export function useSetChapterRead(seriesId: number) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ chapterId, read }: { chapterId: number; read: boolean }) =>
       api(`/reader/chapter/${chapterId}/${read ? 'read' : 'unread'}`, { method: 'POST' }),
-    onSuccess: () => {
+    onMutate: async ({ chapterId, read }) => {
+      const token = Symbol('read')
+      chapterReadInFlight.set(chapterId, token)
+      seriesReadPendingCount.set(seriesId, (seriesReadPendingCount.get(seriesId) ?? 0) + 1)
+      const key = ['reader-progress', seriesId] as const
+      await queryClient.cancelQueries({ queryKey: key, exact: true })
+      const current = queryClient.getQueryData<ChapterProgressDto[]>(key)
+      const prevRow = current?.find((p) => p.chapterId === chapterId)
+      const nowIso = new Date().toISOString()
+      if (current) {
+        queryClient.setQueryData<ChapterProgressDto[]>(key, (old) => {
+          if (!old) return old
+          const idx = old.findIndex((p) => p.chapterId === chapterId)
+          if (read) {
+            const nextRow: ChapterProgressDto =
+              idx >= 0
+                ? { ...old[idx], completed: true, watched: false, unreadAt: null, updatedAt: nowIso }
+                : {
+                    chapterId,
+                    pageIndex: 0,
+                    pageCount: 0,
+                    completed: true,
+                    external: false,
+                    watched: false,
+                    unreadAt: null,
+                    updatedAt: nowIso,
+                  }
+            return idx >= 0 ? old.map((p, i) => (i === idx ? nextRow : p)) : [...old, nextRow]
+          }
+          if (idx < 0) return old
+          const nextRow: ChapterProgressDto = {
+            ...old[idx],
+            pageIndex: 0,
+            completed: false,
+            watched: false,
+            unreadAt: nowIso,
+            updatedAt: nowIso,
+          }
+          return old.map((p, i) => (i === idx ? nextRow : p))
+        })
+      }
+      return { token, chapterId, prevRow }
+    },
+    onError: (_err, _vars, ctx) => {
+      if (!ctx || chapterReadInFlight.get(ctx.chapterId) !== ctx.token) return
+      const key = ['reader-progress', seriesId] as const
+      queryClient.setQueryData<ChapterProgressDto[]>(key, (old) => {
+        if (!old) return old
+        if (ctx.prevRow) {
+          const exists = old.some((p) => p.chapterId === ctx.chapterId)
+          return exists
+            ? old.map((p) => (p.chapterId === ctx.chapterId ? ctx.prevRow! : p))
+            : [...old, ctx.prevRow]
+        }
+        return old.filter((p) => p.chapterId !== ctx.chapterId)
+      })
+    },
+    onSettled: (_data, _err, vars, ctx) => {
+      if (ctx && chapterReadInFlight.get(vars.chapterId) === ctx.token) {
+        chapterReadInFlight.delete(vars.chapterId)
+      }
+      const left = Math.max(0, (seriesReadPendingCount.get(seriesId) ?? 1) - 1)
+      if (left > 0) {
+        seriesReadPendingCount.set(seriesId, left)
+        return
+      }
+      seriesReadPendingCount.delete(seriesId)
       void queryClient.invalidateQueries({ queryKey: ['reader-progress', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['reader-continue', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['chapters', seriesId, 'summary'] })

@@ -58,6 +58,62 @@ document.addEventListener(
   true,
 )
 
+interface CoverSnapshot {
+  rect: DOMRect
+  src: string | null
+  borderRadius: string
+}
+
+let rememberedCover: { id: string; el: HTMLElement; snapshot: CoverSnapshot; at: number } | null = null
+
+function snapshotCover(cover: HTMLElement): CoverSnapshot | null {
+  const rect = cover.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  const img = cover instanceof HTMLImageElement ? cover : cover.querySelector('img')
+  const src = img?.currentSrc || img?.src || null
+  return { rect, src, borderRadius: getComputedStyle(cover).borderTopLeftRadius }
+}
+
+/**
+ * Records the cover element the next navigation to `/series/{id}` should fly from. Used by
+ * controls in a portal (card menus) or overlays that close on click (`DiscoverDetailModal`), where
+ * the click target is outside the card or the cover unmounts before the route updates.
+ */
+export function rememberCoverFlight(id: number | string, el: HTMLElement | null) {
+  if (!el) return
+  const cover = coverIn(el) ?? el
+  const snapshot = snapshotCover(cover)
+  if (!snapshot) return
+  rememberedCover = { id: String(id), el: cover, snapshot, at: performance.now() }
+}
+
+/**
+ * Finds the visible cover for `id` nearest `anchor` (walking up the card wrapper) and remembers it
+ * for the next navigation to `/series/{id}`. Keeps portalled card menus anchored to their own card
+ * instead of falling back to the first matching cover in the document.
+ */
+export function rememberCoverNear(id: number | string, anchor: Element | null) {
+  if (!anchor) return
+  const key = String(id)
+  for (let el: Element | null = anchor; el; el = el.parentElement) {
+    const cover = visibleCover(coversFor(key, el))
+    if (cover) {
+      rememberCoverFlight(key, cover)
+      return
+    }
+  }
+}
+
+function consumeRememberedCover(id: string): CoverSnapshot | null {
+  const entry = rememberedCover
+  rememberedCover = null
+  if (!entry || entry.id !== id || performance.now() - entry.at > 1000) return null
+  if (entry.el.isConnected && onScreen(entry.el)) {
+    return snapshotCover(entry.el) ?? entry.snapshot
+  }
+  return entry.snapshot
+}
+
 function onScreen(el: Element): boolean {
   const r = el.getBoundingClientRect()
   return r.width > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
@@ -362,7 +418,11 @@ async function reveal(
   // ScrollMemory's restore runs in the commit's passive effects, and the landing spot depends on it.
   await tick()
   if (from && release) {
-    const incoming = opening ? await posterReady(performance.now() + COMMIT_TIMEOUT_MS) : leaving ? linkedCover(leaving) : null
+    let incoming = opening ? await posterReady(performance.now() + COMMIT_TIMEOUT_MS) : leaving ? linkedCover(leaving) : null
+    if (!incoming && leaving) {
+      await tick()
+      incoming = linkedCover(leaving)
+    }
     const flight = incoming ? flyCover(from, incoming) : null
     if (flight) {
       await Promise.race([flight.decoded, tick(100)])
@@ -398,13 +458,16 @@ function hideLanding(opening: string | null, leaving: string | null): () => void
  * Without a view transition the old page is gone the moment the route changes, so a copy of the cover
  * stays where it was until the new page has somewhere for it to fly. Returns its removal.
  */
-function holdCover(cover: HTMLElement, at: DOMRect, opening: string | null, leaving: string | null): (fade: boolean) => void {
-  const img = cover instanceof HTMLImageElement ? cover : cover.querySelector('img')
-  const src = img?.currentSrc || img?.src
-  if (!src) return () => {}
+function holdCover(
+  snapshot: CoverSnapshot,
+  opening: string | null,
+  leaving: string | null,
+): (fade: boolean) => void {
+  if (!snapshot.src) return () => {}
+  const at = snapshot.rect
   const held = document.createElement('img')
   held.className = 'cover-ghost'
-  held.src = src
+  held.src = snapshot.src
   held.alt = ''
   Object.assign(held.style, {
     position: 'fixed',
@@ -412,7 +475,7 @@ function holdCover(cover: HTMLElement, at: DOMRect, opening: string | null, leav
     top: `${at.top}px`,
     width: `${at.width}px`,
     height: `${at.height}px`,
-    borderRadius: getComputedStyle(cover).borderTopLeftRadius,
+    borderRadius: snapshot.borderRadius,
   })
   document.body.append(held)
   const showLanding = hideLanding(opening, leaving)
@@ -438,11 +501,14 @@ appHistory.listen = (listener) =>
     const opening = seriesId(to)
     const leaving = seriesId(from)
     const morph = motionEnabled('coverMorph')
-    const outgoing = !morph ? null : opening ? clickedCover(opening) : leaving ? heroPoster() : null
-    const fromRect = outgoing?.getBoundingClientRect()
+    const remembered = morph && opening ? consumeRememberedCover(opening) : null
+    if (!remembered) rememberedCover = null
+    const outgoingEl = !morph || remembered ? null : opening ? clickedCover(opening) : leaving ? heroPoster() : null
+    const outgoing = remembered ?? (outgoingEl ? snapshotCover(outgoingEl) : null)
+    const fromRect = outgoing?.rect
 
     if (!document.startViewTransition || (webkit && outgoing && fromRect)) {
-      const release = outgoing && fromRect ? holdCover(outgoing, fromRect, opening, leaving) : null
+      const release = outgoing && fromRect ? holdCover(outgoing, opening, leaving) : null
       listener(update)
       settle = () => {
         settle = null
@@ -488,7 +554,13 @@ appHistory.listen = (listener) =>
         await pageDataReady(deadline)
         let incoming: HTMLElement | null = null
         if (outgoing && opening) incoming = await posterReady(deadline)
-        else if (outgoing && leaving) incoming = linkedCover(leaving)
+        else if (outgoing && leaving) {
+          incoming = linkedCover(leaving)
+          if (!incoming && performance.now() < deadline) {
+            await tick()
+            incoming = linkedCover(leaving)
+          }
+        }
         if (fromRect && incoming && !skipped) flight = flyCover(fromRect, incoming)
         // The flight's image, and the new cover's tint so it can ease in with the cross-fade.
         await Promise.race([

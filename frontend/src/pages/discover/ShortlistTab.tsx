@@ -221,11 +221,17 @@ function ShortlistRow({
   return (
     <Panel className="shortlist-row" p="md" data-changed={isChanged(entry) || undefined}>
       {item ? (
-        <button type="button" className="shortlist-cover" aria-label={t`View ${title}`} onClick={() => onOpen(item)}>
+        <button
+          type="button"
+          className="shortlist-cover"
+          data-series-cover={ownedId ?? undefined}
+          aria-label={t`View ${title}`}
+          onClick={() => onOpen(item)}
+        >
           {coverNode}
         </button>
       ) : (
-        <div className="shortlist-cover" data-gone="true">
+        <div className="shortlist-cover" data-gone="true" data-series-cover={ownedId ?? undefined}>
           {coverNode}
         </div>
       )}

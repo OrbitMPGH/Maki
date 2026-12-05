@@ -145,6 +145,14 @@ const outputKeys = [
 const restoresTitle = (action: string) =>
   action === 'clear-suppression' || action === 'clear-exposure' || action === 'clear-sentiment'
 const pendingOptimistic = new Map<number, string>()
+const pendingStateOptimistic = new Map<number, string>()
+
+function optimisticSentimentFor(action: string): FeedbackState['sentiment'] | null {
+  if (action === 'like') return 'liked'
+  if (action === 'dislike') return 'disliked'
+  if (action === 'clear-sentiment') return 'none'
+  return null
+}
 
 /**
  * A "Where next" answer without one title: its lanes drop it (and a lane left empty goes, which
@@ -328,24 +336,61 @@ export function useMutateFeedback() {
       method: 'PUT', body: JSON.stringify({ action, medium, expectedRevision, clientMutationId }),
     }),
     onMutate: async (command) => {
-      if (!['hide', 'dismiss', 'mark-exposed', 'like', 'dislike'].includes(command.action)) return null
-      pendingOptimistic.set(command.id, command.clientMutationId)
+      const nextSentiment = optimisticSentimentFor(command.action)
+      let stateSnapshot:
+        | { prev: FeedbackState | null | undefined; optimistic: FeedbackState }
+        | null = null
+      if (nextSentiment !== null) {
+        pendingStateOptimistic.set(command.id, command.clientMutationId)
+        await client.cancelQueries({ queryKey: ['feedback-state', command.id] })
+        const prev = client.getQueryData<FeedbackState | null>(['feedback-state', command.id])
+        const optimistic: FeedbackState = prev
+          ? {
+              ...prev,
+              sentiment: nextSentiment,
+              suppression: nextSentiment === 'disliked' ? 'hidden' : prev.suppression,
+            }
+          : {
+              mangaBakaId: command.id,
+              suppression: nextSentiment === 'disliked' ? 'hidden' : 'none',
+              exposure: [],
+              dismissedUntilUtc: null,
+              revision: command.expectedRevision,
+              title: null,
+              sentiment: nextSentiment,
+              coverUrl: null,
+              genres: null,
+              updatedAtUtc: null,
+            }
+        client.setQueryData(['feedback-state', command.id], optimistic)
+        stateSnapshot = { prev, optimistic }
+      }
+
       const snapshots: [readonly unknown[], unknown, unknown][] = []
-      for (const key of outputKeys) {
-        await client.cancelQueries({ queryKey: [key] })
-        for (const [queryKey, value] of client.getQueriesData({ queryKey: [key] })) {
-          const optimistic = withoutPick(queryKey, value, command.id)
-          if (optimistic === value) continue
-          client.setQueryData(queryKey, optimistic)
-          snapshots.push([queryKey, value, client.getQueryData(queryKey)])
+      if (['hide', 'dismiss', 'mark-exposed', 'like', 'dislike'].includes(command.action)) {
+        pendingOptimistic.set(command.id, command.clientMutationId)
+        for (const key of outputKeys) {
+          await client.cancelQueries({ queryKey: [key] })
+          for (const [queryKey, value] of client.getQueriesData({ queryKey: [key] })) {
+            const optimistic = withoutPick(queryKey, value, command.id)
+            if (optimistic === value) continue
+            client.setQueryData(queryKey, optimistic)
+            snapshots.push([queryKey, value, client.getQueryData(queryKey)])
+          }
         }
       }
-      return snapshots
+      return { snapshots, stateSnapshot }
     },
-    onError: (_error, command, snapshots) => {
+    onError: (_error, command, context) => {
+      if (context?.stateSnapshot && pendingStateOptimistic.get(command.id) === command.clientMutationId) {
+        pendingStateOptimistic.delete(command.id)
+        if (client.getQueryData(['feedback-state', command.id]) === context.stateSnapshot.optimistic) {
+          client.setQueryData(['feedback-state', command.id], context.stateSnapshot.prev)
+        }
+      }
       if (pendingOptimistic.get(command.id) === command.clientMutationId) {
         pendingOptimistic.delete(command.id)
-        for (const [queryKey, value, optimistic] of snapshots ?? []) {
+        for (const [queryKey, value, optimistic] of context?.snapshots ?? []) {
           if (client.getQueryData(queryKey) !== optimistic) continue
           let restored = value
           for (const pendingId of pendingOptimistic.keys()) restored = withoutPick(queryKey, restored, pendingId)
@@ -354,7 +399,11 @@ export function useMutateFeedback() {
       }
       refresh('lazy')
     },
-    onSuccess: (_result, command) => {
+    onSuccess: (result, command) => {
+      if (pendingStateOptimistic.get(command.id) === command.clientMutationId) {
+        pendingStateOptimistic.delete(command.id)
+      }
+      client.setQueryData(['feedback-state', command.id], result.state)
       if (pendingOptimistic.get(command.id) === command.clientMutationId) pendingOptimistic.delete(command.id)
       refresh(restoresTitle(command.action) ? 'full' : 'lazy')
     },

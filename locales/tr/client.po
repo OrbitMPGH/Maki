@@ -5996,6 +5996,7 @@ msgstr "Ayarlar'da bilgilerinizi ekleyin."
 msgid "added"
 msgstr "eklendi"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx

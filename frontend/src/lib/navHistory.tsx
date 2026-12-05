@@ -225,6 +225,33 @@ const RESTORE_WINDOW_MS = 4000
 /** Events that mean the reader has taken over and the restore should stop fighting them. */
 const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
+let pendingRestore: { slot: string; target: number } | null = null
+const restoreListeners = new Set<(top: number) => void>()
+
+/** The scroll offset `ScrollMemory` is currently restoring on a Back navigation, if any. */
+export function pendingScrollRestore(): number | null {
+  return pendingRestore?.target ?? null
+}
+
+/** Fires synchronously whenever `ScrollMemory` applies a restored scroll offset. */
+export function onScrollRestored(listener: (top: number) => void): () => void {
+  restoreListeners.add(listener)
+  return () => {
+    restoreListeners.delete(listener)
+  }
+}
+
+function readStoredScroll(slot: string): number | null {
+  try {
+    const stored = sessionStorage.getItem(slot)
+    if (!stored) return null
+    const target = Number(stored)
+    return Number.isFinite(target) && target > 0 ? target : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Restores the scroll offset when you go back.
  *
@@ -255,8 +282,14 @@ export function ScrollMemory() {
   useLayoutEffect(() => {
     if (pathRef.current === location.pathname) return
     pathRef.current = location.pathname
-    if (navigationType !== 'POP') scrollPageTo(0)
-  }, [location.pathname, navigationType])
+    if (navigationType !== 'POP') {
+      pendingRestore = null
+      scrollPageTo(0)
+      return
+    }
+    const target = !initialMount.current ? readStoredScroll(slot) : null
+    pendingRestore = target != null ? { slot, target } : null
+  }, [location.pathname, navigationType, slot])
 
   // Recorded continuously rather than on unmount: a POP unmounts the old page *after* the router
   // has already moved, so anything read in a cleanup is the new page's offset, not the old one's.
@@ -280,17 +313,14 @@ export function ScrollMemory() {
 
   useEffect(() => {
     if (navigationType !== 'POP') return
-    let stored: string | null = null
-    try {
-      stored = sessionStorage.getItem(slot)
-    } catch { return }
-    const target = Number(stored)
-    if (!stored || !Number.isFinite(target) || target <= 0) return
+    const target = readStoredScroll(slot)
+    if (target == null) return
 
     let frame = 0
     const stop = () => {
       if (frame) cancelAnimationFrame(frame)
       frame = 0
+      if (pendingRestore?.slot === slot) pendingRestore = null
       for (const ev of USER_SCROLL_EVENTS) window.removeEventListener(ev, stop)
     }
     for (const ev of USER_SCROLL_EVENTS) window.addEventListener(ev, stop, { passive: true })
@@ -300,9 +330,14 @@ export function ScrollMemory() {
     // restore after first paint so scrollTo never forces a synchronous layout during mount.
     const isInitial = initialMount.current
     initialMount.current = false
-    if (!isInitial) scrollPageTo(target)
+    if (!isInitial) {
+      pendingRestore = { slot, target }
+      scrollPageTo(target)
+      for (const listener of restoreListeners) listener(target)
+    }
     frame = requestAnimationFrame(function step() {
       scrollPageTo(target)
+      for (const listener of restoreListeners) listener(target)
       // Landed, or out of patience: the document may simply never get that tall again, if rows
       // were deleted or filtered away while we were gone.
       if (Math.abs(pageScrollTop() - target) < 2 || performance.now() > deadline) {

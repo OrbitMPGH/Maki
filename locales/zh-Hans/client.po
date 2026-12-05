@@ -5886,6 +5886,7 @@ msgstr "请在设置中添加你的信息。"
 msgid "added"
 msgstr "已添加"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx

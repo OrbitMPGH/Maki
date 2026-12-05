@@ -299,6 +299,11 @@ export function CatalogueBrowser({
   const fetching = searching ? search.isFetching : browse.isFetching
   const requested = searching ? searchRequest != null : browseRequest != null
   const loadingMore = requested && fetching && items.length > 0 && items.length < PAGE_SIZE * pages
+  const stale =
+    !loading &&
+    !loadingMore &&
+    items.length > 0 &&
+    (searching ? search.isPlaceholderData || search.isFetching : browse.isPlaceholderData || browse.isFetching)
   const hasMore =
     requested && !error && items.length > 0 && items.length < feedLimit && items.length >= PAGE_SIZE * pages
 
@@ -457,7 +462,11 @@ export function CatalogueBrowser({
             />
           )}
 
-          {items.length > 0 && <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={savedFrom} />}
+          {items.length > 0 && (
+            <div className="filter-results" data-stale={stale || undefined}>
+              <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={savedFrom} />
+            </div>
+          )}
 
           {loadingMore && <NextPageSkeleton density={prefs.density} viewMode={prefs.viewMode} />}
           {hasMore && !fetching && <div ref={setSentinel} className="recommended-stream-sentinel" aria-hidden />}
