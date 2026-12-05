@@ -577,13 +577,14 @@ export function SourceMappingsSection({
                   )}
                 </Table.Td>
                 <Table.Td>
-                  <Group gap="xs" wrap="nowrap">
+                  <Group gap="xs" wrap="nowrap" align="flex-start">
                     {SOURCE_ICONS[m.sourceName] && (
                         <Image
                             src={SOURCE_ICONS[m.sourceName]}
                             alt=""
                             w={16}
                             h={16}
+                            mt={3}
                             fit="contain"
                             style={{
                               flex: '0 0 auto',
@@ -591,7 +592,8 @@ export function SourceMappingsSection({
                             }}
                         />
                     )}
-                    <Group gap={6} wrap="nowrap" miw={0}>
+                    {/* Wraps so the badges and the error drop below the name in a narrow column instead of spilling into Languages. */}
+                    <Group gap={6} miw={0} style={{ rowGap: 4 }}>
                         <Text
                           fw={600}
                           size="sm"
