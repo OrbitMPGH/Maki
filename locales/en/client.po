@@ -120,6 +120,11 @@ msgstr "{0, plural, one {# change} other {# changes}}"
 msgid "{0, plural, one {# chapter at your usual {paceMinutes} min a chapter.} other {# chapters at your usual {paceMinutes} min a chapter.}}"
 msgstr "{0, plural, one {# chapter at your usual {paceMinutes} min a chapter.} other {# chapters at your usual {paceMinutes} min a chapter.}}"
 
+#. placeholder {0}: unnumbered.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
+msgstr "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
+
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 msgid "{0, plural, one {# chapter moves onto a volume} other {# chapters move onto volumes}}"
@@ -140,7 +145,9 @@ msgstr "{0, plural, one {# chapter relinked} other {# chapters relinked}}"
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, one {# chapter removed} other {# chapters removed}}"
 
+#. placeholder {0}: held.length
 #. placeholder {0}: selected.size
+#: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
 msgstr "{0, plural, one {# chapter selected} other {# chapters selected}}"
@@ -780,6 +787,11 @@ msgstr "{0, plural, one {This moves # file to the recycle bin.} other {This move
 #: src/pages/SeriesDetailPage.tsx
 msgid "{0, plural, one {Unlinked # chapter} other {Unlinked # chapters}}"
 msgstr "{0, plural, one {Unlinked # chapter} other {Unlinked # chapters}}"
+
+#. placeholder {0}: changed.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
+msgstr "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -1715,6 +1727,10 @@ msgstr "{found} of {total} series folders are there. The others will show their 
 msgid "{free} free"
 msgstr "{free} free"
 
+#: src/components/EditChaptersModal.tsx
+msgid "{from} becomes {to}"
+msgstr "{from} becomes {to}"
+
 #: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 msgid "{from} to {to}"
@@ -2135,6 +2151,18 @@ msgstr "{MAX_KEYS_PER_ACTION, plural, one {# key at most} other {# keys at most}
 #: src/components/series/UpgradeNowResultModal.tsx
 msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter, and this one can't be merged into it."
+msgstr "{mergeLabel} is already a chapter, and this one can't be merged into it."
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter. Saving merges the two."
+msgstr "{mergeLabel} is already a chapter. Saving merges the two."
+
+#: src/components/EditChaptersModal.tsx
+msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
+msgstr "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
 
 #: src/components/NotificationsSection.tsx
 msgid "{min} or more"
@@ -2644,6 +2672,10 @@ msgstr "{reasonCount, plural, one {{reason}, like # series you've read.} other {
 #: src/components/series/UpgradeNowResultModal.tsx
 msgid "{reasonText} - {measurement}"
 msgstr "{reasonText} - {measurement}"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
+msgstr "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
 
 #: src/pages/ActivityPage.tsx
 msgid "{rejected, plural, one {# not upgraded} other {# not upgraded}}"
@@ -3816,6 +3848,15 @@ msgstr "A chapter everyone reading the series has finished gets no upgrades, fro
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 
+#: src/components/EditChaptersModal.tsx
+msgid "A chapter with no number or title needs a volume."
+msgstr "A chapter with no number or title needs a volume."
+
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "A chapter with no number or volume needs a title."
+msgstr "A chapter with no number or volume needs a title."
+
 #. Glossary: what the manga term "Tsundere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "A character who acts cold or prickly toward someone they like, and only slowly shows their soft side."
@@ -4791,6 +4832,10 @@ msgstr "Add a series"
 msgid "Add a series and Maki starts tracking its chapters."
 msgstr "Add a series and Maki starts tracking its chapters."
 
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Add and link"
+msgstr "Add and link"
+
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 msgid "Add condition"
@@ -4893,6 +4938,10 @@ msgstr "added"
 #: src/pages/stats/sections/LibrarySection.tsx
 msgid "Added"
 msgstr "Added"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Added {label} and linked it to {fileName}"
+msgstr "Added {label} and linked it to {fileName}"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 msgid "Added {title}"
@@ -6582,6 +6631,7 @@ msgid "Can't sign in with the saved details."
 msgstr "Can't sign in with the saved details."
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/ImportMatchFinder.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -6929,6 +6979,8 @@ msgstr "Changing it signs out your other devices."
 msgid "Channel"
 msgstr "Channel"
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 msgid "Chapter"
@@ -8360,6 +8412,10 @@ msgstr "Couldn't load this rail"
 #: src/pages/ActivityPage.tsx
 msgid "Couldn't load this section"
 msgstr "Couldn't load this section"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Couldn't load this series' chapters"
+msgstr "Couldn't load this series' chapters"
 
 #: src/components/discover/DiscoverDetailModal.tsx
 msgid "Couldn't load this title"
@@ -9806,6 +9862,11 @@ msgstr "Edit as JSON"
 #: src/components/series/RatingPanel.tsx
 msgid "Edit categories"
 msgstr "Edit categories"
+
+#: src/components/EditChaptersModal.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit chapter"
+msgstr "Edit chapter"
 
 #: src/components/NotificationsSection.tsx
 msgid "Edit connection"
@@ -13355,6 +13416,10 @@ msgstr "Leave empty to send to every device."
 msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "Leave empty to use this profile only on series you pin it to."
 
+#: src/components/EditChaptersModal.tsx
+msgid "Leave it empty to clear the volume."
+msgstr "Leave it empty to clear the volume."
+
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
 msgstr "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -15362,6 +15427,7 @@ msgid "New category"
 msgstr "New category"
 
 #: src/components/home/ContinueHero.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 msgid "New chapter"
 msgstr "New chapter"
 
@@ -19649,6 +19715,10 @@ msgstr "Refresh picks"
 msgid "Refresh started, downloading in the background if a new snapshot is available"
 msgstr "Refresh started, downloading in the background if a new snapshot is available"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Refreshes keep what you set here, and sources stay linked."
+msgstr "Refreshes keep what you set here, and sources stay linked."
+
 #: src/pages/HealthPage.tsx
 msgid "Refreshing"
 msgstr "Refreshing"
@@ -20240,6 +20310,14 @@ msgstr "Renaming folder"
 msgid "Renaming series"
 msgstr "Renaming series"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Renumber"
+msgstr "Renumber"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Renumber chapters"
+msgstr "Renumber chapters"
+
 #: src/pages/HealthPage.tsx
 msgid "Reopen"
 msgstr "Reopen"
@@ -20730,6 +20808,7 @@ msgstr "Retries"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -21219,6 +21298,7 @@ msgid "Samples a few pages from every linked source."
 msgstr "Samples a few pages from every linked source."
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -21374,6 +21454,10 @@ msgstr "Save your recovery codes"
 #: src/pages/settings/UpscalingSectionSetup.tsx
 msgid "Saved"
 msgstr "Saved"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Saved {label}"
+msgstr "Saved {label}"
 
 #: src/pages/discover/ShortlistTab.tsx
 msgid "Saved {when}"
@@ -22422,6 +22506,10 @@ msgstr "Set monitoring"
 msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "Set one up in <0>Settings - Quality profiles</0>."
 
+#: src/components/EditChaptersModal.tsx
+msgid "Set the volume"
+msgstr "Set the volume"
+
 #: src/components/settings/SecuritySection.tsx
 msgid "Set to <0>0</0> to disable lockout."
 msgstr "Set to <0>0</0> to disable lockout."
@@ -22467,6 +22555,10 @@ msgstr "Set up this site as a source"
 #: src/pages/ScrobblePage.tsx
 msgid "Set up trackers"
 msgstr "Set up trackers"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Set volume"
+msgstr "Set volume"
 
 #: src/pages/PageConversionWizardPage.tsx
 msgid "Sets the targets for files no rule covers."
@@ -23532,6 +23624,10 @@ msgstr "Start here"
 #: src/components/MetadataDumpProgress.tsx
 msgid "Start now"
 msgstr "Start now"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Start numbering at"
+msgstr "Start numbering at"
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
@@ -25266,10 +25362,6 @@ msgstr "This repository lists no definitions."
 msgid "This series has no chapter files to compare."
 msgstr "This series has no chapter files to compare."
 
-#: src/components/LinkFileToChaptersModal.tsx
-msgid "This series has no chapters yet. Add a source mapping first so Maki knows what to link."
-msgstr "This series has no chapters yet. Add a source mapping first so Maki knows what to link."
-
 #: src/api/queue.ts
 msgid "This series has no enabled sources"
 msgstr "This series has no enabled sources"
@@ -25514,8 +25606,10 @@ msgstr "Tinted black"
 
 #: src/api/customRails.ts
 #: src/components/CatalogueBrowser.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -25924,6 +26018,10 @@ msgstr "Turning this on opens a short setup that finds the fastest way to upscal
 #: src/components/RenameSeriesModal.tsx
 msgid "Two chapters want one name"
 msgstr "Two chapters want one name"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Two of these chapters would end up as the same chapter."
+msgstr "Two of these chapters would end up as the same chapter."
 
 #: src/components/settings/ReadingProfilesSection.tsx
 msgid "Two pages"
@@ -26903,6 +27001,7 @@ msgid "Vol. {volume} Ch. {chapterNumber}"
 msgstr "Vol. {volume} Ch. {chapterNumber}"
 
 #: src/format.ts
+#: src/lib/chapterEdit.ts
 msgid "Vol. {volumeNumber}"
 msgstr "Vol. {volumeNumber}"
 
@@ -26919,6 +27018,8 @@ msgid "Vol.<0/>"
 msgstr "Vol.<0/>"
 
 #: src/api/upgrades.ts
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 msgid "Volume"
 msgstr "Volume"
 

@@ -344,6 +344,36 @@ msgstr "El capítulo ya está en cola"
 msgid "error.chapter.differentSeries"
 msgstr "Los capítulos pertenecen a series distintas"
 
+#. English: {label} is already a chapter of this series
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.numberTaken"
+msgstr ""
+
+#. English: {label} is already a chapter, and the two can't be merged while both have reading progress or one is downloading
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.cannotMerge"
+msgstr ""
+
+#. English: A chapter number can't be negative
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.numberInvalid"
+msgstr ""
+
+#. English: A volume number can't be negative
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.volumeInvalid"
+msgstr ""
+
+#. English: A chapter with no number or volume needs a title
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.oneShotNeedsTitle"
+msgstr ""
+
+#. English: Choose a shift or a volume to change
+#: src/Maki.Api/Controllers/ChapterController.cs
+msgid "error.chapter.nothingToChange"
+msgstr ""
+
 #. The cause is in the server log.
 #. English: Could not queue the chapter. Details are in the server log.
 #: src/Maki.Api/Controllers/ChapterController.cs

@@ -54,8 +54,28 @@ export const Closed: Story = {
 
 export const NoChapters: Story = {
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => HttpResponse.json([]))) },
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogOf(canvasElement)
+    await within(dialog).findByRole('button', { name: 'Add and link' })
+  },
 }
 
 export const LoadingChapters: Story = {
   parameters: { msw: seriesMsw(http.get(api('/chapter'), () => neverResolve())) },
+}
+
+export const NewChapter: Story = {
+  parameters: {
+    msw: seriesMsw(http.post(api('/chapter'), () => HttpResponse.json({ id: 999 }))),
+  },
+  play: async ({ canvasElement, args, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'New chapter' }))
+    await userEvent.type(await within(dialog).findByRole('textbox', { name: 'Title' }), 'Bonus art')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Add and link' }))
+    await waitFor(() => {
+      expect(within(dialog).queryByRole('button', { name: 'Add and link' })).toBeNull()
+      expect(args.onClose).not.toHaveBeenCalled()
+    })
+  },
 }

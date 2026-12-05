@@ -142,6 +142,11 @@ msgstr "{0, plural, other {# 处改动}}"
 msgid "{0, plural, one {# chapter at your usual {paceMinutes} min a chapter.} other {# chapters at your usual {paceMinutes} min a chapter.}}"
 msgstr "{0, plural, other {按你平常每章 {paceMinutes} 分钟计算，共 # 章。}}"
 
+#. placeholder {0}: unnumbered.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
+msgstr ""
+
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -166,7 +171,9 @@ msgstr "{0, plural, other {# 个章节已重新关联}}"
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, other {已移除 # 个章节}}"
 
+#. placeholder {0}: held.length
 #. placeholder {0}: selected.size
+#: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
@@ -924,6 +931,11 @@ msgstr "{0, plural, other {此操作会将 # 个文件移入回收站。}}"
 #, fuzzy
 msgid "{0, plural, one {Unlinked # chapter} other {Unlinked # chapters}}"
 msgstr "{0, plural, other {已取消关联 # 个章节}}"
+
+#. placeholder {0}: changed.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
+msgstr ""
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -2079,6 +2091,10 @@ msgstr "已找到 {found} / {total} 个系列文件夹。其余文件夹放回�
 msgid "{free} free"
 msgstr "{free} 可用"
 
+#: src/components/EditChaptersModal.tsx
+msgid "{from} becomes {to}"
+msgstr ""
+
 #: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -2599,6 +2615,18 @@ msgstr "{MAX_KEYS_PER_ACTION, plural, other {每个操作最多 # 个按键}}"
 #, fuzzy
 msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter, and this one can't be merged into it."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter. Saving merges the two."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -3231,6 +3259,10 @@ msgstr "{reasonCount, plural, other {{reason}，因为你读过 # 个相似的�
 #, fuzzy
 msgid "{reasonText} - {measurement}"
 msgstr "{reasonText} - {measurement}"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -4677,6 +4709,15 @@ msgstr "所有读者都已读完的章节，不会再从来源或分卷发布中
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "章节取自此列表中第一个上传它的组。如果列表中的组都没有上传，则取翻译该系列最多的那个组。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "A chapter with no number or title needs a volume."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "A chapter with no number or volume needs a title."
+msgstr ""
+
 #. Glossary: what the manga term "Tsundere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "A character who acts cold or prickly toward someone they like, and only slowly shows their soft side."
@@ -5764,6 +5805,10 @@ msgstr "添加系列"
 msgid "Add a series and Maki starts tracking its chapters."
 msgstr "添加系列后，Maki 即开始追踪其章节。"
 
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Add and link"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -5888,6 +5933,10 @@ msgstr "已添加"
 #, fuzzy
 msgid "Added"
 msgstr "已添加"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Added {label} and linked it to {fileName}"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -7938,6 +7987,7 @@ msgid "Can't sign in with the saved details."
 msgstr "无法使用已保存的信息登录。"
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/ImportMatchFinder.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -8357,6 +8407,8 @@ msgstr "更改后，你的其他设备将被登出。"
 msgid "Channel"
 msgstr "频道"
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10096,6 +10148,10 @@ msgstr "无法加载此横栏"
 #, fuzzy
 msgid "Couldn't load this section"
 msgstr "无法加载此部分"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Couldn't load this series' chapters"
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -11861,6 +11917,11 @@ msgstr "以 JSON 编辑"
 #, fuzzy
 msgid "Edit categories"
 msgstr "编辑分类"
+
+#: src/components/EditChaptersModal.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit chapter"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -16200,6 +16261,10 @@ msgstr "留空则发送到所有设备。"
 msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "留空则只在你固定到该配置的系列上使用此配置。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Leave it empty to clear the volume."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -18645,6 +18710,7 @@ msgid "New category"
 msgstr "新建分类"
 
 #: src/components/home/ContinueHero.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "New chapter"
 msgstr "新章节"
@@ -23909,6 +23975,10 @@ msgstr "刷新推荐"
 msgid "Refresh started, downloading in the background if a new snapshot is available"
 msgstr "刷新已开始，如有新快照会在后台下载"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Refreshes keep what you set here, and sources stay linked."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Refreshing"
@@ -24637,6 +24707,14 @@ msgstr "正在重命名文件夹"
 msgid "Renaming series"
 msgstr "正在重命名系列"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Renumber"
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "Renumber chapters"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Reopen"
@@ -25237,6 +25315,7 @@ msgstr "重试次数"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -25821,6 +25900,7 @@ msgid "Samples a few pages from every linked source."
 msgstr "从每个已关联的来源抽取几页作为样本。"
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -26005,6 +26085,10 @@ msgstr "保存你的恢复代码"
 #, fuzzy
 msgid "Saved"
 msgstr "已保存"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Saved {label}"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -27291,6 +27375,10 @@ msgstr "设置监控"
 msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "请在 <0>设置 - 质量配置</0> 中设置一个。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Set the volume"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Set to <0>0</0> to disable lockout."
@@ -27347,6 +27435,10 @@ msgstr "将此网站设置为来源"
 #, fuzzy
 msgid "Set up trackers"
 msgstr "配置跟踪器"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Set volume"
+msgstr ""
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -28636,6 +28728,10 @@ msgstr "从这里开始"
 #, fuzzy
 msgid "Start now"
 msgstr "立即开始"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Start numbering at"
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
@@ -30739,11 +30835,6 @@ msgstr "此仓库未列出任何定义。"
 msgid "This series has no chapter files to compare."
 msgstr "此系列没有可比较的章节文件。"
 
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "This series has no chapters yet. Add a source mapping first so Maki knows what to link."
-msgstr "此系列还没有章节。请先添加来源映射，让 Maki 知道要关联哪些内容。"
-
 #: src/api/queue.ts
 #, fuzzy
 msgid "This series has no enabled sources"
@@ -31044,8 +31135,10 @@ msgstr "带色调的黑色"
 
 #: src/api/customRails.ts
 #: src/components/CatalogueBrowser.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -31539,6 +31632,10 @@ msgstr "开启后会打开一个简短的设置，找出在此服务器上最快
 #, fuzzy
 msgid "Two chapters want one name"
 msgstr "两个章节需要同一个名称"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Two of these chapters would end up as the same chapter."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -32739,6 +32836,7 @@ msgid "Vol. {volume} Ch. {chapterNumber}"
 msgstr "第 {volume} 卷 第 {chapterNumber} 章"
 
 #: src/format.ts
+#: src/lib/chapterEdit.ts
 #, fuzzy
 msgid "Vol. {volumeNumber}"
 msgstr "第 {volumeNumber} 卷"
@@ -32759,6 +32857,8 @@ msgid "Vol.<0/>"
 msgstr "卷<0/>"
 
 #: src/api/upgrades.ts
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Volume"
 msgstr "卷"

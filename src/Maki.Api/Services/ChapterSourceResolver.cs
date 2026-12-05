@@ -207,7 +207,8 @@ public class ChapterSourceResolver(
     {
         if (source is INewestFirstChapterSource && listingSchedule is not null && !listingSchedule.FullDue(mapping.Id))
         {
-            if (chapterLists.TryGetFresh(source, mapping.SourceSeriesId, mapping.LanguageFilter) is { } fresh &&
+            if (chapter.EditedAt is null &&
+                chapterLists.TryGetFresh(source, mapping.SourceSeriesId, mapping.LanguageFilter) is { } fresh &&
                 Match(fresh, chapter, requireExactMatch) is { } listed)
             {
                 return listed;
@@ -222,6 +223,33 @@ public class ChapterSourceResolver(
                 return new SourceChapter(source.Name, mapping.SourceSeriesId, stored, chapter.NumberRaw,
                     chapter.Number, chapter.Volume, chapter.Title, chapter.Language, chapter.ReleaseDate);
             }
+        }
+
+        // A renumbered chapter is listed under the source's own number, so its link says which entry it is.
+        if (chapter.EditedAt is not null &&
+            await db.ChapterSourceLinks.AsNoTracking()
+                .FirstOrDefaultAsync(l => l.SourceMappingId == mapping.Id && l.ChapterId == chapter.Id, ct) is { } link)
+        {
+            var linked = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);
+            if (link.Parts is not null)
+            {
+                return await FoldedAsync(db, linked, mapping, chapter, ct);
+            }
+
+            var sameLanguage = linked.Where(c => SourceLanguages.Same(c.Language, chapter.Language)).ToList();
+            if (link.SourceChapterId.Length > 0 &&
+                sameLanguage.FirstOrDefault(c => c.SourceChapterId == link.SourceChapterId) is { } byId)
+            {
+                return byId;
+            }
+
+            // An upload another chapter's link names is that chapter's, whatever number it is listed under now.
+            var taken = (await db.ChapterSourceLinks.AsNoTracking()
+                    .Where(l => l.SourceMappingId == mapping.Id && l.ChapterId != chapter.Id)
+                    .Select(l => l.SourceChapterId)
+                    .ToListAsync(ct))
+                .ToHashSet(StringComparer.Ordinal);
+            return sameLanguage.FirstOrDefault(c => !taken.Contains(c.SourceChapterId) && ChapterSyncService.ListedAs(link, c));
         }
 
         var listing = await ListingAsync(db, source, mapping, chapter.SeriesId, chapter.Id, ct);
