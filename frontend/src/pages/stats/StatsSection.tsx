@@ -13,6 +13,7 @@ export function StatsSection({
   title,
   scope,
   insight,
+  stale = false,
   children,
 }: {
   sectionKey: StatsSectionKey
@@ -21,10 +22,18 @@ export function StatsSection({
   /** "All time", "Whole library". */
   scope?: string
   insight?: ReactNode
+  /** True while keeping previous window's data on screen during a range switch. */
+  stale?: boolean
   children: ReactNode
 }) {
   return (
-    <section id={sectionElementId(sectionKey)} className="stats-section" aria-label={title}>
+    <section
+      id={sectionElementId(sectionKey)}
+      className="stats-section"
+      aria-label={title}
+      data-stale={stale || undefined}
+      aria-busy={stale || undefined}
+    >
       <SectionHeader
         icon={icon}
         title={title}

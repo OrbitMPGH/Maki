@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { build, type Plugin } from 'vite'
 
-const SHELL_FILES = ['index.html', 'manifest.webmanifest', 'theme-init.js', 'favicon.svg']
-const OFFLINE_ROUTE = /[\\/]src[\\/]pages[\\/](?:(?:HomePage|LibraryPage|SeriesDetailPage)|reader[\\/]ReaderPage)\.tsx$/
+const SHELL_FILES = ['index.html', 'manifest.webmanifest', 'favicon.svg']
+const OFFLINE_ROUTE =
+  /[\\/]src[\\/](?:pages[\\/](?:(?:HomePage|LibraryPage|SeriesDetailPage)|reader[\\/](?:ReaderPage|ReaderSettings))|components[\\/](?:notes[\\/](?:NotesPanel|NotesDropdown)|library[\\/](?:LibraryTable|LibraryFilterPanel)))\.tsx$/
 const CORE_LATIN_FONT = /^(?:onest|bricolage-grotesque)-latin-wght-normal-[^.]+\.woff2$/
 
 function list(dir: string): string[] {

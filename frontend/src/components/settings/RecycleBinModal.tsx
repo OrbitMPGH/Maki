@@ -1,3 +1,4 @@
+import '../../styles/settings-modals.css'
 import { useMemo, useState } from 'react'
 import {
   ActionIcon,

@@ -32,7 +32,7 @@ import type { ShortlistSource } from '../api/shortlist'
 import { CREDIT_ROLE_LABELS } from '../components/CreditPicker'
 import { PresetMenu } from '../components/DiscoverPresets'
 import { SortControl } from '../components/ListControls'
-import { DiscoverDetailModal } from '../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from '../components/discover/LazyDiscoverDetailModal'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
@@ -327,11 +327,14 @@ export default function CreatorPage() {
       )}
 
       {items.length > 0 && (
-        <>
+        <div
+          className="filter-results"
+          data-stale={(!loadingMore && isPlaceholderData) || undefined}
+        >
           <Results items={items} prefs={prefs} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={savedFrom} />
           {loadingMore && <NextPageSkeleton density={prefs.density} viewMode={prefs.viewMode} />}
           {hasMore && <div ref={setSentinel} className="recommended-stream-sentinel" aria-hidden />}
-        </>
+        </div>
       )}
 
       {appliedCount > 0 && data && items.length > 0 && items.length < data.workCount && !canLoadMore && (
@@ -345,7 +348,7 @@ export default function CreatorPage() {
         </Callout>
       )}
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}
         rootFolders={rootFolders}

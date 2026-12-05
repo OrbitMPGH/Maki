@@ -191,8 +191,10 @@ public static class FranchiseGraph
         Targets(typed, flat, SameWork.Contains);
 
     /// <summary>The ids one row's typed blob names as an <c>alternative</c> version of it.</summary>
-    public static IEnumerable<long> AlternativeTargets(string? typed) =>
-        typed is null ? [] : TypedTargets(typed, kind => string.Equals(kind, "alternative", StringComparison.OrdinalIgnoreCase));
+    public static IReadOnlyList<long> AlternativeTargets(string? typed) =>
+        typed is null || (typed.IndexOf("alternative", StringComparison.OrdinalIgnoreCase) < 0 && typed.IndexOf('\\') < 0)
+            ? []
+            : TypedTargets(typed, kind => string.Equals(kind, "alternative", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Every id one row points at, whatever the relation type. A parody, an adaptation or an

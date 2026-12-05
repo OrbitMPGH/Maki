@@ -1,3 +1,4 @@
+import '../../styles/settings.css'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import {
   ActionIcon,

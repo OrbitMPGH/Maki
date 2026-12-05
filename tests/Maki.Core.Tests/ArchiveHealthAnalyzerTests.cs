@@ -151,4 +151,44 @@ public class ArchiveHealthAnalyzerTests : IDisposable
         using var ct = new CancellationTokenSource(); ct.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>ArchiveHealthAnalyzer.AnalyzeAsync(Archive(("1.png",Png())),ct.Token));
     }
+    [Fact] public async Task Corrupt_tail_byte_is_caught_by_crc_check()
+    {
+        var page = Png();
+        // Round up to a length with remainder 5 mod 8 so the slicing-by-8 tail loop is exercised.
+        var padded = new byte[((page.Length + 7) & ~7) + 5];
+        page.CopyTo(padded, 0);
+        var path = Path.Combine(root, Guid.NewGuid() + ".cbz");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using var stream = zip.CreateEntry("1.png", CompressionLevel.NoCompression).Open();
+            stream.Write(padded);
+        }
+        var bytes = await File.ReadAllBytesAsync(path);
+        var at = Enumerable.Range(0, bytes.Length - padded.Length)
+            .First(i => bytes.Skip(i).Take(padded.Length).SequenceEqual(padded));
+        bytes[at + padded.Length - 1] ^= 0x01;
+        await File.WriteAllBytesAsync(path, bytes);
+
+        var result = await ArchiveHealthAnalyzer.AnalyzeAsync(path, default, null, null, verify: true);
+        Assert.Contains(result.Problems, p => p.Kind == "corrupt" && p.MessageKey == "health.finding.entryChecksumFailed");
+    }
+    [Fact] public async Task Corrupt_non_image_entry_is_caught_by_streaming_crc_check()
+    {
+        var xml = new byte[100_000];
+        new Random(77).NextBytes(xml);
+        var path = Path.Combine(root, Guid.NewGuid() + ".cbz");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using (var s = zip.CreateEntry("ComicInfo.xml", CompressionLevel.NoCompression).Open()) s.Write(xml);
+            using (var s = zip.CreateEntry("1.png", CompressionLevel.NoCompression).Open()) s.Write(Png());
+        }
+        var bytes = await File.ReadAllBytesAsync(path);
+        var at = Enumerable.Range(0, bytes.Length - xml.Length)
+            .First(i => bytes.Skip(i).Take(xml.Length).SequenceEqual(xml));
+        bytes[at + xml.Length - 3] ^= 0x40;
+        await File.WriteAllBytesAsync(path, bytes);
+
+        var result = await ArchiveHealthAnalyzer.AnalyzeAsync(path, default, null, null, verify: true);
+        Assert.Contains(result.Problems, p => p.Kind == "corrupt" && p.MessageKey == "health.finding.entryChecksumFailed");
+    }
 }

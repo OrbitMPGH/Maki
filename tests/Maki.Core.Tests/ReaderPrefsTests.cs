@@ -28,11 +28,11 @@ public class ReaderPrefsTests
     }
 
     [Fact]
-    public void Adaptive_scroll_defaults_off_and_round_trips_when_enabled()
+    public void Adaptive_scroll_defaults_on_and_round_trips_when_disabled()
     {
-        Assert.False(ReaderPrefsSpec.Parse("""{"mode":"vertical"}""").AdaptiveScroll);
-        var json = ReaderPrefsSpec.Serialize(new ReaderPrefsSpec(AdaptiveScroll: true));
-        Assert.True(ReaderPrefsSpec.Parse(json).AdaptiveScroll);
+        Assert.True(ReaderPrefsSpec.Parse("""{"mode":"vertical"}""").AdaptiveScroll);
+        var json = ReaderPrefsSpec.Serialize(new ReaderPrefsSpec(AdaptiveScroll: false));
+        Assert.False(ReaderPrefsSpec.Parse(json).AdaptiveScroll);
     }
 
     [Theory]

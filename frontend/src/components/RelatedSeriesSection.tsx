@@ -8,7 +8,7 @@ import {
   useUiSettings,
   type RecommendationItem,
 } from '../api/hooks'
-import { DiscoverDetailModal } from './discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal } from './discover/LazyDiscoverDetailModal'
 import { DiscoverRailRow } from './ui/DiscoverRail'
 import { SERIES_SOURCE } from '../api/shortlist'
 import { SectionHeader } from './ui/SectionHeader'
@@ -39,7 +39,7 @@ export function RelatedSeriesSection({ seriesId }: { seriesId: number }) {
       <SectionHeader icon={IconAffiliate} title={t`Related series`} />
       <DiscoverRailRow items={related} seriesIdFor={seriesIdFor} onOpen={setDetailItem} savedFrom={SERIES_SOURCE} />
 
-      <DiscoverDetailModal
+      <LazyDiscoverDetailModal
         item={detailItem}
         feedbackContext={{ surface: 'related' }}
         inLibrarySeriesId={detailItem ? seriesIdFor(detailItem) : null}

@@ -2,18 +2,17 @@ import { useState } from 'react'
 import { Button, type ButtonProps } from '@mantine/core'
 import { IconArchiveOff } from '../../lib/icons'
 import { Trans } from '@lingui/react/macro'
-import { useRestoreSeries, useSeries } from '../../api/hooks'
+import { useRestoreSeries, useSeriesDetail } from '../../api/hooks'
+import { useSeriesLookup } from '../../api/seriesLookup'
 import { useAuth } from '../../auth/AuthProvider'
-import { isArchived } from '../../lib/series'
 import { RestoreSeriesDialog } from '../series/RestoreSeriesDialog'
 import { showRestoreResult } from '../series/restoreToast'
 
 /** True when the library series with this id is archived. Null and unknown ids are not. */
 export function useIsArchivedSeries(seriesId: number | null | undefined): boolean {
-  const { data: library } = useSeries()
+  const { data: lookup } = useSeriesLookup()
   if (seriesId == null) return false
-  const series = library?.find((s) => s.id === seriesId)
-  return series != null && isArchived(series)
+  return lookup?.find((s) => s.id === seriesId)?.archived ?? false
 }
 
 /**
@@ -28,11 +27,10 @@ export function RestoreArchivedButton({
 }: { seriesId: number; onRestored?: () => void } & Omit<ButtonProps, 'onClick' | 'loading' | 'children'>) {
   const { can } = useAuth()
   const restore = useRestoreSeries()
-  const { data: library } = useSeries()
+  const { data: series } = useSeriesDetail(seriesId)
   const [asking, setAsking] = useState(false)
   if (!can('ArchiveSeries')) return null
 
-  const series = library?.find((s) => s.id === seriesId)
   const run = (redownloadRemoved: boolean) =>
     restore.mutate(
       { id: seriesId, redownloadRemoved },

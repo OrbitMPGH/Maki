@@ -294,6 +294,7 @@ public sealed class ControllerAuthorizationInventoryTests
         "KomgaController.OnDeck",
         "KomgaController.OneSeries",
         "KomgaController.Page",
+        "KomgaController.PageThumbnail",
         "KomgaController.Pages",
         "KomgaController.PreviousBook",
         "KomgaController.Publishers",

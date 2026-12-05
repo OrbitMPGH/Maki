@@ -1,3 +1,4 @@
+import '../../styles/settings-modals.css'
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent } from 'react'
 import {
   Badge,

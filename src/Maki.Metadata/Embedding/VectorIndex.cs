@@ -107,7 +107,7 @@ public sealed record VectorIndexColumns(
     Column<int> Popularity,
     PackedTags Tags,
     Column<byte> ContentRatings,
-    int[] Franchise,
+    Column<int> Franchise,
     Column<int> StartDays = default);
 
 /// <summary>
@@ -300,7 +300,7 @@ public sealed class VectorIndex(
     VectorIndexColumns columns,
     VectorIndexVocabularies vocabularies,
     TasteLayer? taste = null,
-    Func<int[]>? franchiseLoader = null,
+    Func<Column<int>>? franchiseLoader = null,
     TasteLayer? feel = null)
 {
     /// <summary>Sentinel for a column the dump left null (or unparseable), used by years/chapters/popularity.</summary>
@@ -324,7 +324,7 @@ public sealed class VectorIndex(
         VectorIndexColumns columns,
         VectorIndexVocabularies vocabularies,
         TasteLayer? taste = null,
-        Func<int[]>? franchiseLoader = null,
+        Func<Column<int>>? franchiseLoader = null,
         TasteLayer? feel = null)
     {
         var stride = EmbeddingMath.PackedStride(dimensions);
@@ -345,12 +345,16 @@ public sealed class VectorIndex(
     // Null when the ids are sorted, which is how the cache builds them: a binary search over the id
     // array then replaces a 128k-entry dictionary.
     private readonly Dictionary<long, int>? _rowById = IsSorted(ids) ? null : BuildRowMap(ids);
-    private readonly Lazy<int[]> _franchises = new(() => franchiseLoader?.Invoke() ?? columns.Franchise);
+    private readonly Column<int> _preloadedFranchises = columns.Franchise.Length == ids.Length ? columns.Franchise : default;
+    private readonly Lazy<Column<int>> _franchises = new(() => franchiseLoader?.Invoke() ?? columns.Franchise);
 
     public int Count => ids.Length;
 
     /// <summary>True when the vectors are read from a mapped snapshot.</summary>
     internal bool IsMapped => data.IsMapped;
+
+    /// <summary>Dump file stamp this index was built against, or default for synthetic in-memory indices.</summary>
+    internal (long Ticks, long Length) DumpStamp { get; set; }
 
     internal VectorIndexVocabularies Vocabularies => vocabularies;
 
@@ -418,14 +422,26 @@ public sealed class VectorIndex(
         return (values.LongLength, changed);
     }
 
+    /// <summary>True when the author name map is read from a mapped snapshot.</summary>
+    internal bool AuthorsMapped => vocabularies.Authors is NameMap { IsMapped: true };
+
+    /// <summary>True when the franchise column is read from a mapped snapshot.</summary>
+    internal bool FranchisesMapped => _preloadedFranchises.IsMapped;
+
     /// <summary>
     /// This index's franchise components, for an index over the same rows: one load serves both,
     /// including one already in flight.
     /// </summary>
-    internal Func<int[]> SharedFranchises
+    internal Func<Column<int>> SharedFranchises
     {
         get
         {
+            if (_preloadedFranchises.Length > 0)
+            {
+                var preloaded = _preloadedFranchises;
+                return () => preloaded;
+            }
+
             var franchises = _franchises;
             return () => franchises.Value;
         }
@@ -486,7 +502,7 @@ public sealed class VectorIndex(
     /// disabled; what does reach it is <c>RecommendationService</c>, which reads the component per
     /// pick to space a franchise out on the surfaces rather than to drop anything.
     /// </summary>
-    public int FranchiseAt(int row) => _franchises.Value[row];
+    public int FranchiseAt(int row) => _preloadedFranchises.Length > 0 ? _preloadedFranchises[row] : _franchises.Value[row];
 
     public bool TryGetRow(long id, out int row)
     {
@@ -1148,6 +1164,8 @@ public sealed class VectorIndex(
         }
 
         var packedQuery = EmbeddingMath.QuantizeQuery(query, out var queryScale);
+        var wideQuery = new short[dimensions];
+        EmbeddingMath.WidenSbytesToShorts(packedQuery, wideQuery);
 
         // Chunked SOH scan + bounded min-heap: keeps per-search working memory at 16 KB off the
         // LOH instead of three catalogue-sized (~1.5 MB) arrays per concurrent query.
@@ -1166,6 +1184,7 @@ public sealed class VectorIndex(
                     var localStart = b << 6;
                     var blockLen = Math.Min(64, chunkLen - localStart);
                     Span<sbyte> unpacked = stackalloc sbyte[dimensions];
+                    var wideSpan = wideQuery.AsSpan();
                     for (var i = 0; i < blockLen; i++)
                     {
                         var localRow = localStart + i;
@@ -1173,7 +1192,7 @@ public sealed class VectorIndex(
                         if (Matches(row, plan))
                         {
                             UnpackRow(row, unpacked);
-                            chunk[localRow] = EmbeddingMath.QuantizedDot(packedQuery, queryScale, unpacked, scales[row]);
+                            chunk[localRow] = EmbeddingMath.QuantizedDotShortSbyte(wideSpan, queryScale, unpacked, scales[row]);
                         }
                         else
                         {

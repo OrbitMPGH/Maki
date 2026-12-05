@@ -107,11 +107,36 @@ public class ChapterFileQualityService(
             measurement = new ChapterFileMeasurement(0, null, null, "unknown");
         }
 
+        ApplyMeasurement(file, measurement);
+    }
+
+    /// <summary>
+    /// <see cref="Stamp"/> with a measurement the caller already took, for a download that measured its
+    /// pages before packaging them rather than reading the placed archive back.
+    /// </summary>
+    public void Stamp(ChapterFile file, ChapterFileMeasurement measurement, SourceKind? sourceKind, string? group)
+    {
+        StampTierOnly(file, sourceKind, group);
+        ApplyMeasurement(file, measurement);
+    }
+
+    private void ApplyMeasurement(ChapterFile file, ChapterFileMeasurement measurement)
+    {
         file.PageCount = measurement.PageCount;
         file.MedianWidth = measurement.MedianWidth;
         file.MedianHeight = measurement.MedianHeight;
         file.ImageFormat = measurement.ImageFormat;
         file.MeasuredAtUtc = time.GetUtcNow().UtcDateTime;
+    }
+
+    /// <summary>
+    /// Stamps a verdict <see cref="StampUpscaleAsync"/> would have reached, taken by the caller from the same
+    /// pages before they were packaged. Null is a check without a verdict.
+    /// </summary>
+    public void StampUpscale(ChapterFile file, double? factor)
+    {
+        file.UpscaleFactor = factor;
+        file.UpscaleCheckedAtUtc = time.GetUtcNow().UtcDateTime;
     }
 
     /// <summary>
@@ -150,8 +175,7 @@ public class ChapterFileQualityService(
             }
         }
 
-        file.UpscaleFactor = factor;
-        file.UpscaleCheckedAtUtc = time.GetUtcNow().UtcDateTime;
+        StampUpscale(file, factor);
         return true;
     }
 }

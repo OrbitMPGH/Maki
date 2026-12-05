@@ -41,6 +41,16 @@ export const Linked: Story = {
   },
 }
 
+/** On a phone the Source column is narrow, so the badges and the error wrap below the name. */
+export const Narrow: Story = {
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText('Comick')).toBeVisible()
+    await expect(await canvas.findByText('Error')).toBeVisible()
+  },
+}
+
 export const NoSourcesLinked: Story = {
   parameters: { msw: seriesMsw(http.get(api('/sourcemapping'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {

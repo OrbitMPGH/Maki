@@ -1433,4 +1433,108 @@ public class MangaBakaLocalStoreTests : IDisposable
         Assert.False(store.DropScanCacheIfIdle(TimeSpan.Zero));
         Assert.Equal(2, dropped.Count);
     }
+
+    [Fact]
+    public async Task GetBrowseAsync_chunked_hydration_falls_back_when_duplicates_exceed_initial_chunk()
+    {
+        // Seed 35 duplicate rows sharing one title followed by 10 distinct titles; limit=5 has
+        // initialTake=25 (limit*5=25) -> use limit=8 (initialTake=32, limit*5=40) with 30 duplicates.
+        for (var i = 1; i <= 30; i++)
+        {
+            _db.AddSeries(i, "Duplicate Title", rating: 80, coverUrl: $"https://c/{i}", popularity: i);
+        }
+
+        for (var i = 31; i <= 40; i++)
+        {
+            _db.AddSeries(i, $"Unique {i}", rating: 80, coverUrl: $"https://c/{i}", popularity: i);
+        }
+
+        var rail = await Store.GetBrowseAsync(BrowseFeed.Popular, limit: 8);
+
+        Assert.Equal(8, rail.Count);
+        Assert.Equal("Duplicate Title", rail[0].Title);
+        Assert.Equal("1", rail[0].ProviderId);
+        Assert.Equal("Unique 31", rail[1].Title);
+        Assert.Equal("Unique 37", rail[7].Title);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetGenreBrowseBatchAsync_matches_per_genre_GetBrowseAsync_with_ties_overlap_and_fallback(bool withBrowseTable)
+    {
+        // limit=8 gives initialTake = 32 < limit*5 = 40. Seed 33 Action duplicates with tied
+        // popularity ranks followed by 7 unique tail rows so both GetBrowseAsync and
+        // GetGenreBrowseBatchAsync must trigger the deeper fallback pass to fill 8 items.
+        for (var i = 1; i <= 33; i++)
+        {
+            _db.AddSeries(i, "Duplicate Action", rating: 90, coverUrl: $"https://c/{i}", popularity: 10, genresJson: """["Action","Fantasy"]""");
+        }
+
+        for (var i = 34; i <= 40; i++)
+        {
+            _db.AddSeries(i, $"Action Tail {i}", rating: 85, coverUrl: $"https://c/{i}", popularity: 20, genresJson: """["Action"]""");
+        }
+
+        _db.AddSeries(41, "Fantasy Romance", rating: 84, coverUrl: "https://c/41", popularity: 25, genresJson: """["Fantasy","Romance"]""")
+            .AddSeries(42, "Romance Only", rating: 82, coverUrl: "https://c/42", popularity: 30, genresJson: """["Romance"]""");
+
+        if (withBrowseTable)
+        {
+            using var conn = _db.Open();
+            MangaBakaDumpService.BuildBrowseIndexes(conn);
+        }
+
+        string[] genres = ["Action", "Fantasy", "Romance", "Horror"];
+        var batched = await Store.GetGenreBrowseBatchAsync(genres, limit: 8);
+
+        foreach (var genre in genres)
+        {
+            var single = await Store.GetBrowseAsync(BrowseFeed.GenreSpotlight, limit: 8, genre: genre);
+            Assert.Equal(single.Select(x => x.ProviderId), batched[genre].Select(x => x.ProviderId));
+            Assert.Equal(single.Select(x => x.Title), batched[genre].Select(x => x.Title));
+        }
+
+        Assert.Equal(8, batched["Action"].Count);
+        Assert.Equal("Duplicate Action", batched["Action"][0].Title);
+        Assert.Equal("Action Tail 34", batched["Action"][1].Title);
+        Assert.Equal("Action Tail 40", batched["Action"][7].Title);
+    }
+
+    [Fact]
+    public async Task GetNearTitleIdsAsync_skips_cold_from_scratch_build_but_reloads_existing_snapshot()
+    {
+        _db.AddSeries(1, "Berserk").BuildSearchIndex();
+        var snapDir = Path.Combine(Path.GetTempPath(), "maki-neartitle-snap-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(snapDir);
+        try
+        {
+            var dumpOptions = new MangaBakaDumpOptions(_db.Path, Path.GetTempPath(), SnapshotDirectory: snapDir);
+            var coldCache = new CatalogueIndexCache(dumpOptions, NullLogger<CatalogueIndexCache>.Instance);
+            var store = new MangaBakaLocalStore(
+                dumpOptions, NullLogger<MangaBakaLocalStore>.Instance, coldCache, CatalogueOptions.Default);
+
+            // Cold catalogue with no snapshot returns immediately instead of blocking on a full build.
+            var coldMatches = await store.GetNearTitleIdsAsync("bersrek");
+            Assert.Empty(coldMatches);
+
+            // Build once to persist the snapshot, then simulate idle unload.
+            Assert.NotNull(await coldCache.GetAsync());
+            await coldCache.SnapshotSavedForTest;
+            Assert.True(File.Exists(coldCache.SnapshotPath));
+            Assert.True(coldCache.ReleaseIfIdle(TimeSpan.Zero));
+            Assert.False(coldCache.IsLoaded);
+
+            // With a snapshot on disk, near-title lookup reloads it and finds the typo match.
+            var reloadedMatches = await store.GetNearTitleIdsAsync("bersrek");
+            Assert.True(reloadedMatches.ContainsKey(1));
+        }
+        finally
+        {
+            if (Directory.Exists(snapDir))
+            {
+                Directory.Delete(snapDir, recursive: true);
+            }
+        }
+    }
 }

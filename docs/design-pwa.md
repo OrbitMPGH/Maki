@@ -107,7 +107,7 @@ Cache caps are enforced after a write by deleting the first keys `cache.keys()` 
 
 ### Precache and updates
 
-The precache list: `/index.html`, `/manifest.webmanifest`, `/theme-init.js`, `/favicon.svg`, the icon PNGs, and every JS, CSS and font file under `dist/assets/` except the locale catalogs (`catalog-*`). Every route chunk is precached so the reader and series page work offline after an update even if the user never opened them on the new build. Catalogs are runtime-cached: the one in use loads at boot and is then stored.
+The precache list: `/index.html`, `/manifest.webmanifest`, `/favicon.svg`, the icon PNGs, and every JS, CSS and font file under `dist/assets/` (including the content-hashed `/assets/theme-init-<hash>.js`) except the locale catalogs (`catalog-*`). Every route chunk is precached so the reader and series page work offline after an update even if the user never opened them on the new build. Catalogs are runtime-cached: the one in use loads at boot and is then stored.
 
 `install` adds the list to `maki-shell-{buildId}` in chunks of 20 (Safari fails a whole `addAll` on one bad entry) and calls `skipWaiting()`. `activate` deletes other `maki-shell-*` caches and calls `clients.claim()`. This is safe because navigations are network-first: an online page always gets the current `index.html`, and an old page missing a lazy chunk hits the existing `vite:preloadError` reload, as today.
 

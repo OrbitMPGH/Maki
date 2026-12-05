@@ -53,7 +53,7 @@ export const ReadingCard = memo(function ReadingCard({ item, note }: { item: Hom
       onPointerEnter={() => warmReaderCredits(item.chapterId)}
       onFocus={() => warmReaderCredits(item.chapterId)}
     >
-      <div className="cover-poster">
+      <div className="cover-poster" data-series-cover={item.seriesId}>
         {item.coverUrl ? (
           <img
             src={item.coverUrl}

@@ -1,8 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core'
-import { animate, motion } from 'motion/react'
 import { useReduceMotion } from '../../lib/a11yPrefs'
-import { CINEMATIC, EASE, paced } from '../../lib/motion'
+import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Trans, Plural } from '@lingui/react/macro'
 import type { ActivityStats } from '../../api/hooks'
 import { formatNumber, formatTimeSpent, monthName } from '../../format'
@@ -14,15 +13,30 @@ import { IconBrandMark } from '../../components/IconBrandMark'
 /** Staggered fade-up wrapper used by every slide; collapses to instant cuts under reduced motion. */
 function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
   const reduced = useReduceMotion()
-  return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0, y: 26 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: paced(delay), duration: paced(CINEMATIC.fade), ease: EASE }}
-    >
-      {children}
-    </motion.div>
-  )
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (reduced || !el || typeof el.animate !== 'function') return
+    const anim = el.animate(
+      [
+        { opacity: 0, transform: 'translateY(26px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      {
+        delay: pacedMs(delay),
+        duration: pacedMs(CINEMATIC.fade),
+        easing: EASE_CSS,
+        fill: 'backwards',
+      },
+    )
+    return () => anim.cancel()
+  }, [delay, reduced])
+  return <div ref={ref}>{children}</div>
+}
+
+// Fast-out ease matching `--ease` (`cubic-bezier(0.16, 1, 0.3, 1)`).
+function easeOutExpoish(t: number): number {
+  return t >= 1 ? 1 : 1 - (1 - t) ** 4
 }
 
 function useCountUp(target: number): number {
@@ -33,12 +47,20 @@ function useCountUp(target: number): number {
       setValue(target)
       return
     }
-    const controls = animate(0, target, {
-      duration: paced(CINEMATIC.countUp),
-      ease: EASE,
-      onUpdate: (v) => setValue(Math.round(v)),
-    })
-    return () => controls.stop()
+    const duration = pacedMs(CINEMATIC.countUp)
+    if (duration <= 0) {
+      setValue(target)
+      return
+    }
+    let frame = 0
+    const start = performance.now()
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration)
+      setValue(Math.round(target * easeOutExpoish(progress)))
+      if (progress < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
   }, [target, reduced])
   return value
 }

@@ -84,7 +84,7 @@ public class RecoGraphSnapshotTests : IDisposable
     }
 
     [Fact]
-    public async Task A_loaded_graph_is_swapped_for_the_mapped_snapshot_without_moving_the_generation()
+    public async Task A_cold_load_maps_the_streamed_snapshot_without_moving_the_generation()
     {
         Write(Pairs);
         var cache = Cache();
@@ -94,10 +94,45 @@ public class RecoGraphSnapshotTests : IDisposable
 
         var published = (await cache.GetAsync())!;
 
-        Assert.False(loaded.IsMapped);
-        Assert.True(published.IsMapped);
+        Assert.True(loaded.IsMapped);
+        Assert.Same(loaded, published);
         Assert.Equal(generation, cache.Generation);
-        Assert.Equal(Describe(loaded), Describe(published));
+    }
+
+    [Fact]
+    public async Task Cold_sqlite_streamed_load_matches_in_memory_build_and_clamps_oversized_meta_hints()
+    {
+        Write(Pairs);
+        using (var conn = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT OR REPLACE INTO meta VALUES
+                    ('pairCount', '100000000'),
+                    ('seriesCount', '100000000');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        var valid = Pairs.Where(p => p.Item1 != p.Item2 && (p.Item3 > 0 || p.Item4 > 0)).ToArray();
+        var aniNonZero = valid.Select(p => p.Item3).Where(v => v > 0).OrderBy(v => v).ToArray();
+        var malNonZero = valid.Select(p => p.Item4).Where(v => v > 0).OrderBy(v => v).ToArray();
+        static int Percentile90(int[] sorted) => sorted.Length == 0
+            ? 0
+            : sorted[Math.Min(sorted.Length - 1, (int)(sorted.Length * 0.9))];
+        var aniScale = Percentile90(aniNonZero);
+        var malScale = Percentile90(malNonZero);
+        var ratio = aniScale > 0 && malScale > 0 ? (double)aniScale / malScale : 1.0;
+
+        var cache = Cache();
+        var streamed = (await cache.GetAsync())!;
+        var inMemory = PairGraphBuilder.Build(
+            () => valid.Select(p => (p.Item1, p.Item2, p.Item3 + (float)Math.Round(p.Item4 * ratio))),
+            streamed.GeneratedAt);
+
+        Assert.True(streamed.IsMapped);
+        Assert.Equal(Describe(inMemory), Describe(streamed));
     }
 
     [Fact]

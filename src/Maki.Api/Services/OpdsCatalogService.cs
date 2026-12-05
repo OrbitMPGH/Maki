@@ -429,7 +429,7 @@ public class OpdsCatalogService(
         }
 
         var ids = rows.Select(r => r.Id).ToList();
-        var slices = await reader.SlicesAsync(ids, ct);
+        var slices = await reader.FeedSlicesAsync(ids, ct);
 
         var progress = await db.ChapterProgress
             .AsNoTracking()

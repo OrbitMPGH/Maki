@@ -10,12 +10,24 @@ namespace Maki.Core.Http.Proxy;
 /// client had before routing existed.
 /// <para>
 /// Inner handlers live as long as this one: <c>IHttpClientFactory</c> retires the whole handler on
-/// its usual rotation, which is what eventually drops a proxy the admin changed. Nothing is evicted
-/// early, so a response stream from an old route stays readable.
+/// its rotation (<see cref="HandlerLifetime"/>), which is what eventually drops a proxy the admin
+/// changed. A changed proxy is a new fingerprint, so new requests take it at once; the old route only
+/// idles until then, its connections closing after the pool's idle timeout. Nothing is evicted early,
+/// so a response stream from an old route stays readable.
 /// </para>
 /// </summary>
 public sealed class ProxyRoutingHandler(Func<Uri?, HttpMessageHandler> build) : HttpMessageHandler
 {
+    /// <summary>
+    /// How long the factory keeps one routing handler. Its two-minute default tore down every route's
+    /// connections and TLS sessions twice in a chapter batch; DNS changes are picked up per connection
+    /// by <see cref="PooledConnectionLifetime"/> instead.
+    /// </summary>
+    public static readonly TimeSpan HandlerLifetime = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long one pooled connection is reused before it is opened again (and DNS read again).</summary>
+    public static readonly TimeSpan PooledConnectionLifetime = TimeSpan.FromMinutes(10);
+
     private readonly ConcurrentDictionary<string, Lazy<HttpMessageInvoker>> _routes = new();
     private bool _disposed;
 
@@ -25,6 +37,8 @@ public sealed class ProxyRoutingHandler(Func<Uri?, HttpMessageHandler> build) : 
         AutomaticDecompression = DecompressionMethods.All,
         Proxy = proxy is null ? null : new WebProxy(proxy),
         UseProxy = true,
+        PooledConnectionLifetime = PooledConnectionLifetime,
+        EnableMultipleHttp2Connections = true,
     };
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)

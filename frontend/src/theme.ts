@@ -17,9 +17,10 @@ import {
   Paper,
   PasswordInput,
   type PopoverProps,
-  Progress,
+  type ProgressProps,
   Rating,
   type SegmentedControlProps,
+  type SpoilerProps,
   Table,
   type TooltipProps,
   type VariantColorsResolver,
@@ -414,6 +415,14 @@ const overlayTransition = (seconds: number, transition?: MantineTransition) => (
   timingFunction: EASE_CSS,
 })
 
+const popoverScaleFade: MantineTransition = {
+  in: { opacity: 1, transform: 'scale(1)' },
+  out: { opacity: 0, transform: 'scale(0.97)' },
+  transitionProperty: 'transform, opacity',
+}
+
+const popoverTransition = () => overlayTransition(DUR.base, reduceMotion() ? 'fade' : popoverScaleFade)
+
 const modalDefaults = () => ({
   attributes: dialogHeaderAttributes,
   radius: 'lg',
@@ -496,9 +505,14 @@ const themeBase: MantineThemeOverride = {
       defaultProps: { radius: 'sm', fw: 600 },
     }),
     // Blue is "happening now"; reading progress passes the accent explicitly.
-    Progress: Progress.extend({
-      defaultProps: { color: 'var(--info)', size: 'sm', radius: 'xl' },
-    }),
+    Progress: {
+      defaultProps: (): Partial<ProgressProps> => ({
+        color: 'var(--info)',
+        size: 'sm',
+        radius: 'xl',
+        transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
+      }),
+    },
     Rating: Rating.extend({
       defaultProps: { color: 'var(--rating)' },
     }),
@@ -514,8 +528,8 @@ const themeBase: MantineThemeOverride = {
      */
     Modal: { defaultProps: (): Partial<ModalProps> => modalDefaults() },
     // Menu and HoverCard render a Popover and inherit this.
-    Popover: { defaultProps: (): Partial<PopoverProps> => ({ transitionProps: overlayTransition(DUR.base) }) },
-    Combobox: { defaultProps: (): Partial<ComboboxProps> => ({ transitionProps: overlayTransition(DUR.base) }) },
+    Popover: { defaultProps: (): Partial<PopoverProps> => ({ transitionProps: popoverTransition() }) },
+    Combobox: { defaultProps: (): Partial<ComboboxProps> => ({ transitionProps: popoverTransition() }) },
     // Focus opens a tip for keyboard users (Mantine checks :focus-visible, so a click does not).
     // Touch stays opt-in per call site: on by default it would pop a tip on every icon tap.
     Tooltip: {
@@ -538,6 +552,11 @@ const themeBase: MantineThemeOverride = {
       defaultProps: (): Partial<SegmentedControlProps> => ({
         transitionDuration: pacedMs(DUR.medium),
         transitionTimingFunction: EASE_CSS,
+      }),
+    },
+    Spoiler: {
+      defaultProps: (): Partial<SpoilerProps> => ({
+        transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.slide),
       }),
     },
     Table: Table.extend({

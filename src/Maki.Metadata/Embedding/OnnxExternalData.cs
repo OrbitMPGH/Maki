@@ -23,6 +23,8 @@ internal static class OnnxExternalData
     /// <summary>Smaller initializers stay inline; mapping them would only add padding.</summary>
     public const int MinExternalBytes = 1024;
 
+    private static readonly byte[] ZeroBlock = new byte[4096];
+
     private const int ModelGraph = 7;
     private const int GraphInitializer = 5;
     private const int TensorRawData = 9;
@@ -113,9 +115,11 @@ internal static class OnnxExternalData
         }
 
         var padding = (int)((Alignment - (data.Position % Alignment)) % Alignment);
-        if (padding > 0)
+        while (padding > 0)
         {
-            data.Write(new byte[padding]);
+            var chunk = Math.Min(padding, ZeroBlock.Length);
+            data.Write(ZeroBlock, 0, chunk);
+            padding -= chunk;
         }
 
         var offset = data.Position;
@@ -142,20 +146,52 @@ internal static class OnnxExternalData
     /// <summary>A <c>StringStringEntryProto</c> (key 1, value 2) in <c>external_data</c>.</summary>
     private static void WriteEntry(Stream output, string key, string value)
     {
-        var keyBytes = Encoding.UTF8.GetBytes(key);
-        var valueBytes = Encoding.UTF8.GetBytes(value);
-        using var entry = new MemoryStream();
-        WriteTag(entry, 1, WireLengthDelimited);
-        WriteVarint(entry, (ulong)keyBytes.Length);
-        entry.Write(keyBytes);
-        WriteTag(entry, 2, WireLengthDelimited);
-        WriteVarint(entry, (ulong)valueBytes.Length);
-        entry.Write(valueBytes);
+        var keyLen = Encoding.UTF8.GetByteCount(key);
+        var valueLen = Encoding.UTF8.GetByteCount(value);
+        var entryLen = 1 + VarintSize((ulong)keyLen) + keyLen + 1 + VarintSize((ulong)valueLen) + valueLen;
 
         WriteTag(output, TensorExternalData, WireLengthDelimited);
-        WriteVarint(output, (ulong)entry.Length);
-        entry.Position = 0;
-        entry.CopyTo(output);
+        WriteVarint(output, (ulong)entryLen);
+        WriteTag(output, 1, WireLengthDelimited);
+        WriteVarint(output, (ulong)keyLen);
+        WriteUtf8(output, key, keyLen);
+        WriteTag(output, 2, WireLengthDelimited);
+        WriteVarint(output, (ulong)valueLen);
+        WriteUtf8(output, value, valueLen);
+    }
+
+    private static int VarintSize(ulong value)
+    {
+        var size = 1;
+        while (value >= 0x80)
+        {
+            size++;
+            value >>= 7;
+        }
+
+        return size;
+    }
+
+    private static void WriteUtf8(Stream output, string text, int byteCount)
+    {
+        if (byteCount <= 256)
+        {
+            Span<byte> buf = stackalloc byte[byteCount];
+            Encoding.UTF8.GetBytes(text, buf);
+            output.Write(buf);
+            return;
+        }
+
+        var rented = ArrayPool<byte>.Shared.Rent(byteCount);
+        try
+        {
+            var written = Encoding.UTF8.GetBytes(text, rented);
+            output.Write(rented, 0, written);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     internal readonly record struct Field(int Number, int Wire, long Start, long PayloadStart, long End);
@@ -256,7 +292,8 @@ internal static class OnnxExternalData
     private static void CopyRange(Stream source, long start, long length, Stream destination)
     {
         source.Position = start;
-        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(length, 1024 * 1024));
+        // 64 KB stays on SOH so ArrayPool<byte>.Shared does not retain a 1 MiB LOH array after the rewrite.
+        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(length, 64 * 1024));
         try
         {
             while (length > 0)

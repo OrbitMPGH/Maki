@@ -10,11 +10,163 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { afterPaint } from '../../lib/afterPaint'
 import { IconChevronLeft, IconChevronRight } from '../../lib/icons'
 import { useLingui } from '@lingui/react/macro'
 
 const RAIL_GAP = 14
 const HEADER_SEARCH_LIMIT = 8
+
+type RailMeasureEntry = {
+  rail: HTMLDivElement
+  apply: (left: boolean, right: boolean) => void
+  lastLeftPx: number
+  lastRightPx: number
+}
+
+// Coalesce all Rail geometry reads before any CSS custom-property writes. Initial post-mount
+// measurements defer via afterPaint so they never block FCP; interactive scroll/resize updates
+// flush on the next animation frame so edge fades stay responsive.
+const pendingRails = new Map<HTMLDivElement, RailMeasureEntry>()
+let cancelBatch: (() => void) | null = null
+let batchUrgent = false
+
+function flushRailBatch() {
+  cancelBatch = null
+  batchUrgent = false
+  const entries = [...pendingRails.values()]
+  pendingRails.clear()
+
+  const measurements: Array<{
+    entry: RailMeasureEntry
+    leftPx: number
+    rightPx: number
+    left: boolean
+    right: boolean
+  }> = []
+
+  // Read phase: measure all rails while styles are clean.
+  for (const entry of entries) {
+    const { rail } = entry
+    if (!rail.isConnected) continue
+    const first = rail.firstElementChild
+    if (first?.checkVisibility && !first.checkVisibility({ contentVisibilityAuto: true })) continue
+    const max = rail.scrollWidth - rail.clientWidth
+    const scrollLeft = rail.scrollLeft
+    measurements.push({
+      entry,
+      leftPx: Math.round(Math.max(0, scrollLeft)),
+      rightPx: Math.round(Math.max(0, max - scrollLeft)),
+      left: scrollLeft > 1,
+      right: max > 1 && scrollLeft < max - 1,
+    })
+  }
+
+  // Write phase: update CSS variables only when changed, then sync React arrow reach state.
+  for (const m of measurements) {
+    const { entry, leftPx, rightPx, left, right } = m
+    if (entry.lastLeftPx !== leftPx) {
+      entry.lastLeftPx = leftPx
+      entry.rail.style.setProperty('--rail-left', `${leftPx}px`)
+    }
+    if (entry.lastRightPx !== rightPx) {
+      entry.lastRightPx = rightPx
+      entry.rail.style.setProperty('--rail-right', `${rightPx}px`)
+    }
+    entry.apply(left, right)
+  }
+}
+
+function enqueueRailMeasure(entry: RailMeasureEntry, urgent: boolean) {
+  pendingRails.set(entry.rail, entry)
+  if (urgent && !batchUrgent && cancelBatch) {
+    cancelBatch()
+    cancelBatch = null
+  }
+  if (!cancelBatch) {
+    batchUrgent = urgent
+    if (urgent) {
+      const id = requestAnimationFrame(flushRailBatch)
+      cancelBatch = () => cancelAnimationFrame(id)
+    } else {
+      cancelBatch = afterPaint(flushRailBatch)
+    }
+  }
+}
+
+// Shared module-level observers and window resize listener across every mounted Rail so Home and
+// Discover don't allocate a separate ResizeObserver, IntersectionObserver, and window listener per rail.
+const activeRails = new Set<RailMeasureEntry>()
+const resizeTargets = new WeakMap<Element, RailMeasureEntry>()
+const visibleTargets = new WeakMap<Element, RailMeasureEntry>()
+let sharedResizeObserver: ResizeObserver | null = null
+let sharedIntersectionObserver: IntersectionObserver | null = null
+
+function onWindowResize() {
+  for (const entry of activeRails) enqueueRailMeasure(entry, true)
+}
+
+function getSharedResizeObserver(): ResizeObserver | null {
+  if (typeof ResizeObserver === 'undefined') return null
+  sharedResizeObserver ??= new ResizeObserver((entries) => {
+    for (const r of entries) {
+      const entry = resizeTargets.get(r.target)
+      if (entry) enqueueRailMeasure(entry, false)
+    }
+  })
+  return sharedResizeObserver
+}
+
+function getSharedIntersectionObserver(): IntersectionObserver | null {
+  if (typeof IntersectionObserver === 'undefined') return null
+  sharedIntersectionObserver ??= new IntersectionObserver((entries) => {
+    for (const r of entries) {
+      const entry = visibleTargets.get(r.target)
+      if (entry) enqueueRailMeasure(entry, false)
+    }
+  })
+  return sharedIntersectionObserver
+}
+
+function observeRail(entry: RailMeasureEntry): () => void {
+  const { rail } = entry
+  const firstChild = rail.firstElementChild
+  if (activeRails.size === 0) window.addEventListener('resize', onWindowResize)
+  activeRails.add(entry)
+
+  const ro = getSharedResizeObserver()
+  if (ro) {
+    resizeTargets.set(rail, entry)
+    ro.observe(rail)
+    if (firstChild) {
+      resizeTargets.set(firstChild, entry)
+      ro.observe(firstChild)
+    }
+  }
+  const io = getSharedIntersectionObserver()
+  if (io) {
+    visibleTargets.set(rail, entry)
+    io.observe(rail)
+  }
+
+  return () => {
+    pendingRails.delete(rail)
+    activeRails.delete(entry)
+    if (activeRails.size === 0) window.removeEventListener('resize', onWindowResize)
+    if (ro) {
+      ro.unobserve(rail)
+      resizeTargets.delete(rail)
+      if (firstChild) {
+        ro.unobserve(firstChild)
+        resizeTargets.delete(firstChild)
+      }
+    }
+    if (io) {
+      io.unobserve(rail)
+      visibleTargets.delete(rail)
+    }
+  }
+}
 
 /**
  * The `.section-header` a rail belongs to: the nearest one before it among its siblings, looking
@@ -52,32 +204,28 @@ export function Rail({
   const ref = useRef<HTMLDivElement>(null)
   const [reach, setReach] = useState({ left: false, right: false })
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const frame = useRef(0)
+  const entryRef = useRef<RailMeasureEntry | null>(null)
   // `children` is a new array every render; the effects below only care when the set of cards changes.
   const childKeys = Children.toArray(children)
     .map((child) => (isValidElement(child) ? child.key : ''))
     .join('|')
 
-  const measure = useCallback(() => {
-    const rail = ref.current
-    if (!rail) return
-    // An offscreen rail's cards are skipped (content-visibility: auto) and it reports no overflow, so
-    // measuring it then would drop the fades it still needs when it comes back on screen.
-    const first = rail.firstElementChild
-    if (first?.checkVisibility && !first.checkVisibility({ contentVisibilityAuto: true })) return
-    const max = rail.scrollWidth - rail.clientWidth
-    const left = rail.scrollLeft > 1
-    const right = max > 1 && rail.scrollLeft < max - 1
-    // How far each edge is from its end, so the fades grow with the scroll instead of snapping on.
-    rail.style.setProperty('--rail-left', `${Math.round(Math.max(0, rail.scrollLeft))}px`)
-    rail.style.setProperty('--rail-right', `${Math.round(Math.max(0, max - rail.scrollLeft))}px`)
-    setReach((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+  const getEntry = useCallback((rail: HTMLDivElement): RailMeasureEntry => {
+    if (!entryRef.current || entryRef.current.rail !== rail) {
+      entryRef.current = {
+        rail,
+        lastLeftPx: -1,
+        lastRightPx: -1,
+        apply: (left, right) => setReach((prev) => (prev.left === left && prev.right === right ? prev : { left, right })),
+      }
+    }
+    return entryRef.current
   }, [])
 
-  const schedule = useCallback(() => {
-    cancelAnimationFrame(frame.current)
-    frame.current = requestAnimationFrame(measure)
-  }, [measure])
+  const scheduleImmediate = useCallback(() => {
+    const rail = ref.current
+    if (rail) enqueueRailMeasure(getEntry(rail), true)
+  }, [getEntry])
 
   // The header can mount after the rail, and a rail can be replaced under a stale slot, so the
   // lookup repeats whenever the children change or the stored slot has left the document.
@@ -89,30 +237,22 @@ export function Rail({
   }, [childKeys, slot?.isConnected])
 
   // Offscreen rails are content-visibility: auto, so their scrollWidth is only real once they have
-  // been laid out. Children resizing is what reports that, since the scroller's own box never changes.
-  useLayoutEffect(() => {
-    measure()
+  // been laid out. Batch measurements through the shared read-then-write queue so multiple rails
+  // never interleave reads and writes.
+  useEffect(() => {
     const rail = ref.current
     if (!rail) return
-    rail.addEventListener('scroll', schedule, { passive: true })
-    rail.addEventListener('load', schedule, { capture: true, passive: true })
-    rail.addEventListener('contentvisibilityautostatechange', schedule)
-    window.addEventListener('resize', schedule)
-    const resize = new ResizeObserver(schedule)
-    resize.observe(rail)
-    for (const child of Array.from(rail.children)) resize.observe(child)
-    const visible = new IntersectionObserver(schedule)
-    visible.observe(rail)
+    const entry = getEntry(rail)
+    enqueueRailMeasure(entry, false)
+    rail.addEventListener('scroll', scheduleImmediate, { passive: true })
+    rail.addEventListener('contentvisibilityautostatechange', scheduleImmediate)
+    const unobserve = observeRail(entry)
     return () => {
-      cancelAnimationFrame(frame.current)
-      rail.removeEventListener('scroll', schedule)
-      rail.removeEventListener('load', schedule, { capture: true })
-      rail.removeEventListener('contentvisibilityautostatechange', schedule)
-      window.removeEventListener('resize', schedule)
-      resize.disconnect()
-      visible.disconnect()
+      rail.removeEventListener('scroll', scheduleImmediate)
+      rail.removeEventListener('contentvisibilityautostatechange', scheduleImmediate)
+      unobserve()
     }
-  }, [measure, schedule, childKeys])
+  }, [getEntry, scheduleImmediate, childKeys])
 
   useEffect(() => {
     const rail = ref.current
@@ -138,8 +278,27 @@ export function Rail({
     const rail = ref.current
     if (!rail) return
     const first = rail.firstElementChild
-    const step = (first?.getBoundingClientRect().width ?? 180) + RAIL_GAP
-    rail.scrollBy({ left: direction * step * 2, behavior: scrollBehavior() })
+    const second = first?.nextElementSibling
+    const cardWidth = first?.getBoundingClientRect().width ?? 180
+    const style = getComputedStyle(rail)
+    const gap = parseFloat(style.columnGap || style.gap) || RAIL_GAP
+    const step =
+      first && second
+        ? Math.max(1, second.getBoundingClientRect().left - first.getBoundingClientRect().left)
+        : cardWidth + gap
+    // Advance ~85% of the visible rail width, snapped to whole card boundaries, minimum 2 cards.
+    const visibleWidth = rail.clientWidth
+    const targetCards = Math.max(2, Math.floor((visibleWidth * 0.85) / step))
+    const stride = targetCards * step
+    const maxScroll = Math.max(0, rail.scrollWidth - visibleWidth)
+    const currentCard =
+      direction > 0 ? Math.floor((rail.scrollLeft + 2) / step) : Math.ceil((rail.scrollLeft - 2) / step)
+    const snapped = Math.min(maxScroll, Math.max(0, (currentCard + direction * targetCards) * step))
+    const nextLeft =
+      Math.abs(snapped - rail.scrollLeft) < 2
+        ? Math.min(maxScroll, Math.max(0, rail.scrollLeft + direction * stride))
+        : snapped
+    rail.scrollTo({ left: nextLeft, behavior: scrollBehavior() })
   }
 
   const scrollable = reach.left || reach.right

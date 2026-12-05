@@ -212,4 +212,56 @@ public class UpscalePixelsTests
         Assert.True(UpscalePixels.IsGreyscale(rgb));
         Assert.False(UpscalePixels.IsExactGrey(rgb));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(39)]
+    [InlineData(40)]
+    [InlineData(41)]
+    [InlineData(97)]
+    public void Exact_grey_simd_detects_single_channel_mismatch_at_every_position(int pixels)
+    {
+        var rgb = new byte[pixels * 3];
+        for (var p = 0; p < pixels; p++)
+        {
+            var v = (byte)((p * 17 + 3) & 255);
+            rgb[p * 3] = v;
+            rgb[p * 3 + 1] = v;
+            rgb[p * 3 + 2] = v;
+        }
+
+        Assert.True(UpscalePixels.IsExactGrey(rgb));
+
+        for (var i = 0; i < rgb.Length; i++)
+        {
+            rgb[i] ^= 1;
+            Assert.False(UpscalePixels.IsExactGrey(rgb));
+            rgb[i] ^= 1;
+        }
+    }
+
+    [Fact]
+    public void Luma_fast_matches_floating_point_luma_for_every_8bit_channel_sample()
+    {
+        for (var r = 0; r <= 255; r += 5)
+        for (var g = 0; g <= 255; g += 5)
+        for (var b = 0; b <= 255; b += 5)
+        {
+            Assert.Equal(UpscalePixels.Luma((byte)r, (byte)g, (byte)b), UpscalePixels.LumaFast((byte)r, (byte)g, (byte)b));
+        }
+
+        // Also check all 256 grey values and RGB channel extremes.
+        for (var v = 0; v <= 255; v++)
+        {
+            var b = (byte)v;
+            Assert.Equal(UpscalePixels.Luma(b, b, b), UpscalePixels.LumaFast(b, b, b));
+            Assert.Equal(UpscalePixels.Luma(b, 0, 255), UpscalePixels.LumaFast(b, 0, 255));
+            Assert.Equal(UpscalePixels.Luma(255, b, 0), UpscalePixels.LumaFast(255, b, 0));
+            Assert.Equal(UpscalePixels.Luma(0, 255, b), UpscalePixels.LumaFast(0, 255, b));
+        }
+    }
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Menu } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -7,6 +7,7 @@ import type { SeriesDto } from '../../api/types'
 import { useLibrarySettings, useSetMonitorMode, useSetSeriesNotificationMode } from '../../api/hooks'
 import { useContinueReading } from '../../api/reader'
 import { useAuth } from '../../auth/AuthProvider'
+import { rememberCoverNear } from '../../lib/pageTransition'
 
 /**
  * The ⋯ button on a library cover. A sibling of the card's link, like Home's `ReadingCardMenu`, but
@@ -52,12 +53,20 @@ export function CoverCardMenu({ series }: { series: SeriesDto }) {
       >
         <IconDots size={16} />
       </button>
-      {open && <CoverCardMenuDropdown series={series} onClose={close} />}
+      {open && <CoverCardMenuDropdown series={series} anchorRef={buttonRef} onClose={close} />}
     </>
   )
 }
 
-function CoverCardMenuDropdown({ series, onClose }: { series: SeriesDto; onClose: () => void }) {
+function CoverCardMenuDropdown({
+  series,
+  anchorRef,
+  onClose,
+}: {
+  series: SeriesDto
+  anchorRef: RefObject<HTMLButtonElement | null>
+  onClose: () => void
+}) {
   const navigate = useNavigate()
   const { can } = useAuth()
   const { data: continueAt } = useContinueReading(series.id)
@@ -76,7 +85,13 @@ function CoverCardMenuDropdown({ series, onClose }: { series: SeriesDto; onClose
         <span className="cover-card-menu-anchor" aria-hidden />
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item leftSection={<IconArrowRight size={16} />} onClick={() => navigate(`/series/${seriesId}`)}>
+        <Menu.Item
+          leftSection={<IconArrowRight size={16} />}
+          onClick={() => {
+            rememberCoverNear(seriesId, anchorRef.current)
+            navigate(`/series/${seriesId}`)
+          }}
+        >
           <Trans>Open series</Trans>
         </Menu.Item>
         {continueAt && (

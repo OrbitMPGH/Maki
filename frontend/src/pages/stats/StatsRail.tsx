@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { UnstyledButton } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
@@ -20,7 +20,7 @@ import {
  * `end` sits at the far side of the strip, so the window picker stays reachable while scrolled.
  */
 export function StatsRail({ end }: { end?: ReactNode }) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const { singleUser } = useAuth()
   const renderLabel = useLabel()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -30,6 +30,8 @@ export function StatsRail({ end }: { end?: ReactNode }) {
   })
   const railRef = useRef<HTMLElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null)
+  const [indicatorReady, setIndicatorReady] = useState(false)
 
   // Deep link: jump once on mount. Panels above are still loading and grow as they fill in, so
   // it jumps again shortly after, unless the reader has started scrolling on their own by then.
@@ -125,11 +127,40 @@ export function StatsRail({ end }: { end?: ReactNode }) {
     }
   }, [active])
 
+  // Slide the underline smoothly between sections; snap on the first paint and keep aligned across resizes.
+  useLayoutEffect(() => {
+    const rail = railRef.current
+    if (!rail) return
+    const measure = () => {
+      const link = rail.querySelector<HTMLElement>(`[data-section="${active}"]`)
+      if (!link) return
+      const next = { left: link.offsetLeft, width: link.offsetWidth }
+      setIndicator((prev) =>
+        prev && prev.left === next.left && prev.width === next.width ? prev : next,
+      )
+    }
+    measure()
+    const readyFrame = !indicatorReady ? requestAnimationFrame(() => setIndicatorReady(true)) : 0
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    ro?.observe(rail)
+    window.addEventListener('resize', measure)
+    return () => {
+      if (readyFrame) cancelAnimationFrame(readyFrame)
+      ro?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [active, singleUser, i18n.locale, indicatorReady])
+
   return (
     <div ref={boxRef} className="stats-rail">
       {/* Its own box so a phone can pin the links alone and let the window picker scroll away. */}
       <div className="stats-rail-bar">
-      <nav ref={railRef} className="stats-rail-links" aria-label={t`Stats sections`}>
+      <nav
+        ref={railRef}
+        className="stats-rail-links"
+        aria-label={t`Stats sections`}
+        data-indicator={indicator ? '' : undefined}
+      >
         {STATS_SECTIONS.map((s) => {
         const isActive = active === s.key
         return (
@@ -158,6 +189,14 @@ export function StatsRail({ end }: { end?: ReactNode }) {
           </UnstyledButton>
         )
       })}
+        {indicator && (
+          <span
+            className="stats-rail-indicator"
+            aria-hidden="true"
+            data-ready={indicatorReady || undefined}
+            style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
+          />
+        )}
       </nav>
       </div>
       {end &&<div className="stats-rail-end">{end}</div>}

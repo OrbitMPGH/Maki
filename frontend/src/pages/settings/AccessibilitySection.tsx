@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Input, SegmentedControl, Stack, Switch } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { SettingsSection } from './SettingsSection'
@@ -38,11 +39,17 @@ function Choice<V extends string>({ id, label, value, data, onChange }: ChoicePr
 export function AccessibilitySection() {
   const { t } = useLingui()
   const prefs = useA11yPrefs()
+  const [savedAt, setSavedAt] = useState(0)
   const system = t`Match system`
+
+  const updatePref = <K extends keyof A11yPrefs>(key: K, value: A11yPrefs[K]) => {
+    setA11yPref(key, value)
+    setSavedAt(Date.now())
+  }
 
   const toggle = (id: string, key: 'largeTargets' | 'underlineLinks' | 'readableFont' | 'wideSpacing', label: string) => (
     <div id={`setting-${id}`}>
-      <Switch checked={prefs[key]} onChange={(e) => setA11yPref(key, e.currentTarget.checked)} label={label} />
+      <Switch checked={prefs[key]} onChange={(e) => updatePref(key, e.currentTarget.checked)} label={label} />
     </div>
   )
 
@@ -51,6 +58,7 @@ export function AccessibilitySection() {
       id="accessibility"
       title={<Trans>Accessibility</Trans>}
       description={<Trans>Saved on this device only.</Trans>}
+      savedAt={savedAt}
     >
       <Stack gap="md">
         <Choice
@@ -58,7 +66,7 @@ export function AccessibilitySection() {
           label={t`Text size`}
           value={String(prefs.textScale)}
           data={TEXT_SCALES.map((scale) => ({ value: String(scale), label: formatPercent(scale / 100) }))}
-          onChange={(value) => setA11yPref('textScale', Number(value) as A11yPrefs['textScale'])}
+          onChange={(value) => updatePref('textScale', Number(value) as A11yPrefs['textScale'])}
         />
         <Choice
           id="high-contrast"
@@ -69,7 +77,7 @@ export function AccessibilitySection() {
             { value: 'on', label: t`On` },
             { value: 'off', label: t`Off` },
           ]}
-          onChange={(value) => setA11yPref('contrast', value)}
+          onChange={(value) => updatePref('contrast', value)}
         />
         <Choice
           id="colour-palette"
@@ -80,7 +88,7 @@ export function AccessibilitySection() {
             { value: 'redgreen', label: t`Red-green` },
             { value: 'blueyellow', label: t`Blue-yellow` },
           ]}
-          onChange={(value) => setA11yPref('palette', value)}
+          onChange={(value) => updatePref('palette', value)}
         />
         <Choice
           id="reduce-transparency"
@@ -90,7 +98,7 @@ export function AccessibilitySection() {
             { value: 'system', label: system },
             { value: 'reduce', label: t`Always` },
           ]}
-          onChange={(value) => setA11yPref('transparency', value)}
+          onChange={(value) => updatePref('transparency', value)}
         />
         <Choice
           id="notification-timing"
@@ -101,7 +109,7 @@ export function AccessibilitySection() {
             { value: 'longer', label: t`Longer` },
             { value: 'persist', label: t`Until dismissed` },
           ]}
-          onChange={(value) => setA11yPref('toastTiming', value)}
+          onChange={(value) => updatePref('toastTiming', value)}
         />
         <Stack gap="sm">
           {toggle('larger-controls', 'largeTargets', t`Larger controls`)}

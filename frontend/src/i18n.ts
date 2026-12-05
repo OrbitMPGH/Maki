@@ -101,22 +101,16 @@ export function resolveInitialLocale(): LocaleCode {
   return storedLocale() ?? browserLocale()
 }
 
-/**
- * Loads one catalogue and makes it current. Each locale is its own chunk, so a browser only ever
- * fetches the language it is actually showing.
- *
- * Untranslated entries are filled with English at build time (`fallbackLocales` in
- * `lingui.config.js`), which is what stops a missing translation rendering as its internal message
- * id. That is a silent failure, so the fallback is not optional.
- */
+type CatalogModule = Promise<{ messages: Record<string, string> }>
+type LocaleLoaderMap = Record<LocaleCode, () => CatalogModule>
+
+export type CatalogGroup = 'settings' | 'stats' | 'health' | 'ops' | 'discover' | 'glossary'
+
+const ALL_GROUPS: readonly CatalogGroup[] = ['settings', 'stats', 'health', 'ops', 'discover', 'glossary']
+
 // Static literal specifiers, one per shipped locale, through the `@locales` alias (`vite.config.ts`)
-// rather than a relative `../../locales/...` traversal. `import.meta.glob`'s runtime key format for
-// that relative path was not stable across environments (matched on this machine, not the Docker
-// build's clean install), and even a static relative `import()` past the package root resolved on
-// Windows but failed with "Module not found" in the Linux/musl Docker build. The alias resolves to
-// an absolute path up front, so there is no boundary-crossing resolution left to disagree about. The
-// locale set is closed, so no runtime key matching is needed either: we just call the right function.
-const CATALOG_LOADERS: Record<LocaleCode, () => Promise<{ messages: Record<string, string> }>> = {
+// rather than a relative `../../locales/...` traversal so Linux/musl Docker builds resolve cleanly.
+const CORE_LOADERS: LocaleLoaderMap = {
   en: () => import('@locales/en/client.po'),
   de: () => import('@locales/de/client.po'),
   fr: () => import('@locales/fr/client.po'),
@@ -130,9 +124,165 @@ const CATALOG_LOADERS: Record<LocaleCode, () => Promise<{ messages: Record<strin
   ko: () => import('@locales/ko/client.po'),
 }
 
+const GROUP_LOADERS: Record<CatalogGroup, LocaleLoaderMap> = {
+  settings: {
+    en: () => import('@locales/en/client.po?slice=settings'),
+    de: () => import('@locales/de/client.po?slice=settings'),
+    fr: () => import('@locales/fr/client.po?slice=settings'),
+    es: () => import('@locales/es/client.po?slice=settings'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=settings'),
+    pl: () => import('@locales/pl/client.po?slice=settings'),
+    ru: () => import('@locales/ru/client.po?slice=settings'),
+    tr: () => import('@locales/tr/client.po?slice=settings'),
+    ja: () => import('@locales/ja/client.po?slice=settings'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=settings'),
+    ko: () => import('@locales/ko/client.po?slice=settings'),
+  },
+  stats: {
+    en: () => import('@locales/en/client.po?slice=stats'),
+    de: () => import('@locales/de/client.po?slice=stats'),
+    fr: () => import('@locales/fr/client.po?slice=stats'),
+    es: () => import('@locales/es/client.po?slice=stats'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=stats'),
+    pl: () => import('@locales/pl/client.po?slice=stats'),
+    ru: () => import('@locales/ru/client.po?slice=stats'),
+    tr: () => import('@locales/tr/client.po?slice=stats'),
+    ja: () => import('@locales/ja/client.po?slice=stats'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=stats'),
+    ko: () => import('@locales/ko/client.po?slice=stats'),
+  },
+  health: {
+    en: () => import('@locales/en/client.po?slice=health'),
+    de: () => import('@locales/de/client.po?slice=health'),
+    fr: () => import('@locales/fr/client.po?slice=health'),
+    es: () => import('@locales/es/client.po?slice=health'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=health'),
+    pl: () => import('@locales/pl/client.po?slice=health'),
+    ru: () => import('@locales/ru/client.po?slice=health'),
+    tr: () => import('@locales/tr/client.po?slice=health'),
+    ja: () => import('@locales/ja/client.po?slice=health'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=health'),
+    ko: () => import('@locales/ko/client.po?slice=health'),
+  },
+  ops: {
+    en: () => import('@locales/en/client.po?slice=ops'),
+    de: () => import('@locales/de/client.po?slice=ops'),
+    fr: () => import('@locales/fr/client.po?slice=ops'),
+    es: () => import('@locales/es/client.po?slice=ops'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=ops'),
+    pl: () => import('@locales/pl/client.po?slice=ops'),
+    ru: () => import('@locales/ru/client.po?slice=ops'),
+    tr: () => import('@locales/tr/client.po?slice=ops'),
+    ja: () => import('@locales/ja/client.po?slice=ops'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=ops'),
+    ko: () => import('@locales/ko/client.po?slice=ops'),
+  },
+  discover: {
+    en: () => import('@locales/en/client.po?slice=discover'),
+    de: () => import('@locales/de/client.po?slice=discover'),
+    fr: () => import('@locales/fr/client.po?slice=discover'),
+    es: () => import('@locales/es/client.po?slice=discover'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=discover'),
+    pl: () => import('@locales/pl/client.po?slice=discover'),
+    ru: () => import('@locales/ru/client.po?slice=discover'),
+    tr: () => import('@locales/tr/client.po?slice=discover'),
+    ja: () => import('@locales/ja/client.po?slice=discover'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=discover'),
+    ko: () => import('@locales/ko/client.po?slice=discover'),
+  },
+  glossary: {
+    en: () => import('@locales/en/client.po?slice=glossary'),
+    de: () => import('@locales/de/client.po?slice=glossary'),
+    fr: () => import('@locales/fr/client.po?slice=glossary'),
+    es: () => import('@locales/es/client.po?slice=glossary'),
+    'pt-BR': () => import('@locales/pt-BR/client.po?slice=glossary'),
+    pl: () => import('@locales/pl/client.po?slice=glossary'),
+    ru: () => import('@locales/ru/client.po?slice=glossary'),
+    tr: () => import('@locales/tr/client.po?slice=glossary'),
+    ja: () => import('@locales/ja/client.po?slice=glossary'),
+    'zh-Hans': () => import('@locales/zh-Hans/client.po?slice=glossary'),
+    ko: () => import('@locales/ko/client.po?slice=glossary'),
+  },
+}
+
+const neededGroups = new Set<CatalogGroup>()
+const loadedSlices = new Map<LocaleCode, Set<CatalogGroup | 'core'>>()
+const inFlight = new Map<string, Promise<void>>()
+let activeLocale: LocaleCode = DEFAULT_LOCALE
+let loadSeq = 0
+
+function loadedSet(locale: LocaleCode) {
+  let set = loadedSlices.get(locale)
+  if (!set) {
+    set = new Set()
+    loadedSlices.set(locale, set)
+  }
+  return set
+}
+
+function loadSlice(locale: LocaleCode, slice: CatalogGroup | 'core'): Promise<void> {
+  const set = loadedSet(locale)
+  if (set.has(slice)) return Promise.resolve()
+  const key = `${locale}:${slice}`
+  let pending = inFlight.get(key)
+  if (!pending) {
+    const loader = slice === 'core' ? CORE_LOADERS[locale] : GROUP_LOADERS[slice][locale]
+    pending = loader()
+      .then(({ messages }) => {
+        i18n.load(locale, messages)
+        set.add(slice)
+      })
+      .finally(() => {
+        inFlight.delete(key)
+      })
+    inFlight.set(key, pending)
+  }
+  return pending
+}
+
+/**
+ * Loads the core catalogue for `locale` and activates it immediately, then loads any route slices
+ * already opened in this session. Keeping core independent of optional slices ensures an offline
+ * direct navigation still activates the cached language instead of falling back to English; failed
+ * optional slices stay unloaded so they retry automatically once back online.
+ */
 export async function loadLocale(locale: LocaleCode): Promise<void> {
-  const { messages } = await CATALOG_LOADERS[locale]()
-  i18n.loadAndActivate({ locale, messages })
+  const seq = ++loadSeq
+  await loadSlice(locale, 'core')
+  if (seq !== loadSeq) return
+  activeLocale = locale
+  i18n.activate(locale)
+
+  const groups = [...neededGroups]
+  if (groups.length === 0) return
+  const results = await Promise.allSettled(groups.map((g) => loadSlice(locale, g)))
+  if (seq === loadSeq && results.some((r) => r.status === 'fulfilled')) {
+    // Re-activate so React subscribers re-render with any slices that landed after core.
+    i18n.activate(locale)
+  }
+}
+
+/**
+ * Loads a lazy route's message slice for the current locale before the route mounts, so no frame
+ * renders untranslated keys. Also remembers the slice so later language switches load it too.
+ */
+export async function ensureCatalogGroup(group: CatalogGroup): Promise<void> {
+  neededGroups.add(group)
+  while (true) {
+    const target = activeLocale
+    const hadSlice = loadedSet(target).has(group)
+    await loadSlice(target, group)
+    if (target === activeLocale) {
+      if (!hadSlice && i18n.locale === target) i18n.activate(target)
+      return
+    }
+  }
+}
+
+/** Loads every slice for `locale`. Used by Storybook, where stories mount lazy components directly. */
+export async function loadFullLocale(locale: LocaleCode): Promise<void> {
+  for (const g of ALL_GROUPS) neededGroups.add(g)
+  await loadLocale(locale)
 }
 
 export { i18n }

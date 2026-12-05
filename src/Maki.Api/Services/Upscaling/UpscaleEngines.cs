@@ -93,25 +93,60 @@ public sealed class UpscaleEngines
     /// <summary>The models OpenVINO's CPU engine was measured on.</summary>
     internal static bool SuitsOpenVino(UpscaleModelId id) => id == UpscaleModelId.Maki2x;
 
-    /// <summary>One probe's key: engine, model, streams and pinning, such as <c>ovcpu|maki-2x|s8|pin</c>.</summary>
-    internal static string ProbeKey(UpscaleModelId id, EngineChoice choice) =>
-        string.Create(CultureInfo.InvariantCulture, $"ovcpu|{id.Value}|s{choice.Streams}|{(choice.Pinned ? "pin" : "nopin")}");
-
-    /// <summary>A calibration candidate's key: <see cref="OrtKey"/>, or <c>ovcpu|s8|pin</c> and <c>ovcpu|s8|nopin</c>.</summary>
-    internal static string CandidateKey(EngineChoice choice) => choice.Kind == UpscaleEngineKind.OnnxCpu
-        ? OrtKey
-        : string.Create(CultureInfo.InvariantCulture, $"ovcpu|s{choice.Streams}|{(choice.Pinned ? "pin" : "nopin")}");
+    /// <summary>Maximum concurrent OpenVINO CPU streams: beyond 12, extra streams add ~10 MiB each while competing for L2/L3 cache.</summary>
+    internal const int MaxOpenVinoStreams = 12;
 
     /// <summary>
-    /// The square plan (one 120 x 120 compile per model) with one single-threaded stream per worker:
-    /// <c>min(threads, physical cores, MaxWorkers)</c>.
+    /// Decoupled stream count for <paramref name="inferenceThreads"/>: keeps 1:1 up to 4 threads, and above 4 picks
+    /// the largest exact divisor at most <c>min(MaxOpenVinoStreams, inferenceThreads / 2)</c> so OpenVINO's
+    /// <c>NUM_STREAMS * floor(INFERENCE_NUM_THREADS / NUM_STREAMS)</c> scheduler uses every requested thread while
+    /// cutting per-stream activation memory.
+    /// </summary>
+    internal static int OpenVinoStreams(int inferenceThreads)
+    {
+        if (inferenceThreads <= 4)
+        {
+            return Math.Max(1, inferenceThreads);
+        }
+
+        var cap = Math.Min(MaxOpenVinoStreams, inferenceThreads / 2);
+        for (var streams = cap; streams >= 2; streams--)
+        {
+            if (inferenceThreads % streams == 0)
+            {
+                return streams;
+            }
+        }
+
+        return Math.Min(inferenceThreads, MaxOpenVinoStreams);
+    }
+
+    private static string StreamTag(EngineChoice choice) =>
+        choice.InferenceThreads > 0 && choice.InferenceThreads != choice.Streams
+            ? string.Create(CultureInfo.InvariantCulture, $"s{choice.Streams}t{choice.InferenceThreads}")
+            : string.Create(CultureInfo.InvariantCulture, $"s{choice.Streams}");
+
+    /// <summary>One probe's key: engine, model, streams and pinning, such as <c>ovcpu|maki-2x|s8|pin</c> or <c>ovcpu|maki-2x|s8t12|pin</c>.</summary>
+    internal static string ProbeKey(UpscaleModelId id, EngineChoice choice) =>
+        $"ovcpu|{id.Value}|{StreamTag(choice)}|{(choice.Pinned ? "pin" : "nopin")}";
+
+    /// <summary>A calibration candidate's key: <see cref="OrtKey"/>, or <c>ovcpu|s8|pin</c> and <c>ovcpu|s8t12|nopin</c>.</summary>
+    internal static string CandidateKey(EngineChoice choice) => choice.Kind == UpscaleEngineKind.OnnxCpu
+        ? OrtKey
+        : $"ovcpu|{StreamTag(choice)}|{(choice.Pinned ? "pin" : "nopin")}";
+
+    /// <summary>
+    /// The square plan (one 120 x 120 compile per model) with decoupled streams and inference threads:
+    /// <c>INFERENCE_NUM_THREADS = min(threads, physical cores, MaxWorkers)</c> and
+    /// <c>NUM_STREAMS = OpenVinoStreams(INFERENCE_NUM_THREADS)</c>.
     /// </summary>
     internal static EngineChoice OpenVinoCpu(UpscaleModelInfo info, int threads, int physicalCores, bool pinned)
     {
         var tile = UpscaleTiling.Plan(UpscaleTiling.TileSize, UpscaleTiling.TileSize, multiple: 4, square: true)[0];
-        var streams = Math.Max(1, Math.Min(threads, Math.Min(physicalCores, OnnxPageUpscaler.MaxWorkers(tile, info, openVino: true))));
+        var inferenceThreads = Math.Max(1, Math.Min(threads, Math.Min(physicalCores, OnnxPageUpscaler.MaxWorkers(tile, info, openVino: true))));
+        var streams = OpenVinoStreams(inferenceThreads);
         return new EngineChoice(UpscaleEngineKind.OpenVinoCpu, "CPU", UpscaleTiling.TileSize, SquareContext: true, InFlight: 0,
-            Streams: streams, Pinned: pinned);
+            Streams: streams, Pinned: pinned, InferenceThreads: inferenceThreads);
     }
 
     /// <summary>The OpenVINO CPU candidates in the order the <c>openvino</c> setting tries them: pinned (whole machine only), unpinned.</summary>
@@ -224,6 +259,14 @@ public sealed class UpscaleEngines
         }
 
         var byKey = candidates.ToDictionary(CandidateKey);
+        var missingCandidate = calibration.RetryAfter is null && candidates.Any(c =>
+            !calibration.TilesPerSecond.ContainsKey(CandidateKey(c))
+            && Applies(view.Probes.GetValueOrDefault(ProbeKey(info.Id, c)), model, now) is not { Ok: false });
+        if (missingCandidate && schedule)
+        {
+            _calibration?.Request(info.Id);
+        }
+
         var scores = calibration.TilesPerSecond
             .Where(s => s.Key == OrtKey
                 || (byKey.TryGetValue(s.Key, out var c)

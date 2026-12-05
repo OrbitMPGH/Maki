@@ -1,5 +1,5 @@
 import type { CSSProperties, HTMLAttributes } from 'react'
-import { fallbackCoverOnError, smallCoverUrl } from '../../lib/coverSrcSet'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 
 export type ThumbSize = 'sm' | 'md' | 'lg'
@@ -36,7 +36,6 @@ export function Thumb({ src, alt = '', size = 'md', width, thumbHash, className,
           loading="lazy"
           decoding="async"
           style={thumbHashStyle(thumbHash)}
-          onError={fallbackCoverOnError}
         />
       )}
       {children}

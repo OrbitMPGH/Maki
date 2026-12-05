@@ -1,5 +1,5 @@
-import { memo, type ReactNode } from 'react'
-import { coverSrcSet, fallbackCoverOnError, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
+import { memo, useRef, useState, type ReactNode } from 'react'
+import { coverSrcSet, RAIL_CARD_SIZES, smallCoverUrl } from '../../lib/coverSrcSet'
 import { Link } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Modal, SimpleGrid, Text } from '@mantine/core'
 import { IconClock, IconDeviceTv, IconDots, IconEyeOff, IconPlus } from '../../lib/icons'
@@ -104,6 +104,51 @@ export function AnimeResumeExpandModal({
  */
 function AnimeResumeCardMenu({ item }: { item: HomeAnimeResumeItem }) {
   const { t } = useLingui()
+  const [open, setOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const closedByPress = useRef(false)
+  const { seriesTitle } = item
+
+  const close = () => {
+    setOpen(false)
+    setTimeout(() => {
+      const active = document.activeElement
+      if (!active || active === document.body) buttonRef.current?.focus()
+    })
+  }
+
+  return (
+    <>
+      <ActionIcon
+        ref={buttonRef}
+        className="reading-card-menu"
+        variant="filled"
+        radius="xl"
+        size={28}
+        aria-label={t`More options for ${seriesTitle}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-expanded={open || undefined}
+        onPointerDown={() => {
+          closedByPress.current = open
+        }}
+        onClick={() => {
+          if (closedByPress.current) {
+            closedByPress.current = false
+            return
+          }
+          setOpen(true)
+        }}
+      >
+        <IconDots size={16} />
+      </ActionIcon>
+      {open && <AnimeResumeCardMenuDropdown item={item} onClose={close} />}
+    </>
+  )
+}
+
+function AnimeResumeCardMenuDropdown({ item, onClose }: { item: HomeAnimeResumeItem; onClose: () => void }) {
+  const { t } = useLingui()
   const dismiss = useDismissFromAnimeRail()
   const { mangaBakaId, seriesTitle, coveredTo } = item
 
@@ -148,17 +193,13 @@ function AnimeResumeCardMenu({ item }: { item: HomeAnimeResumeItem }) {
   }
 
   return (
-    <Menu withinPortal position="bottom-end" shadow="md">
+    <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-end" shadow="md">
       <Menu.Target>
-        <ActionIcon
+        <span
           className="reading-card-menu"
-          variant="filled"
-          radius="xl"
-          size={28}
-          aria-label={t`More options for ${seriesTitle}`}
-        >
-          <IconDots size={16} />
-        </ActionIcon>
+          style={{ width: 28, height: 28, visibility: 'hidden', pointerEvents: 'none' }}
+          aria-hidden
+        />
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item leftSection={<IconClock size={16} />} onClick={() => void remove(true)}>
@@ -222,7 +263,6 @@ function AnimeResumePoster({ item, children }: { item: HomeAnimeResumeItem; chil
           alt=""
           loading="lazy"
           decoding="async"
-          onError={fallbackCoverOnError}
         />
       ) : (
         <div className="cover-placeholder" aria-hidden>{item.seriesTitle}</div>

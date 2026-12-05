@@ -58,7 +58,7 @@ export function ArchiveSeriesDialog({
   const sizeBytes = preview?.freeableBytes ?? 0
   const otherReaders = preview?.otherActiveReaders ?? 0
   const size = formatBytes(sizeBytes)
-  const { format } = useRatingFormat()
+  const { format } = useRatingFormat(opened)
   const soFar = leavingRating?.soFar != null ? format(leavingRating.soFar) : null
 
   return (

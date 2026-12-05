@@ -192,6 +192,74 @@ public class JpegXlTests
         Assert.Equal(ImageFormat.Webp, ImageCodec.DetectFormat(webp.Bytes));
     }
 
+    [JpegXlThreadsFact]
+    public void Runner_pool_reuses_runners_and_releases_them_on_native_heap_trim()
+    {
+        JpegXl.ReleaseRunners();
+        Assert.Equal(0, JpegXl.PooledRunnerCount);
+
+        var rgb = Busy(800, 600);
+        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
+        Assert.Equal(1, JpegXl.PooledRunnerCount);
+
+        // A second encode with the same thread count reuses the pooled runner rather than growing the pool.
+        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
+        Assert.Equal(1, JpegXl.PooledRunnerCount);
+
+        Maki.Core.Io.NativeHeap.Trim();
+        Assert.Equal(0, JpegXl.PooledRunnerCount);
+    }
+
+    [JpegXlThreadsFact]
+    public void Large_decodes_use_a_parallel_runner_and_match_single_threaded_pixels()
+    {
+        // 1600 x 1400 = 2.24 MP (> 2 MP threshold).
+        const int w = 1600, h = 1400;
+        var jxl = JpegXl.Encode(Busy(w, h), w, h, 3, 1.5f, 3, threads: 4);
+
+        byte[] singlePixels;
+        using (JpegXl.WithoutThreadsLibraryOnThisThread())
+        {
+            var beforeSingle = JpegXl.DecodeRunnersAttachedOnThisThread;
+            singlePixels = JpegXl.Decode(jxl, 4_000_000).Pixels;
+            Assert.Equal(beforeSingle, JpegXl.DecodeRunnersAttachedOnThisThread);
+        }
+
+        var before = JpegXl.DecodeRunnersAttachedOnThisThread;
+        var (parallelPixels, pw, ph, pb) = JpegXl.Decode(jxl, 4_000_000);
+        Assert.Equal((w, h, 3), (pw, ph, pb));
+        Assert.True(singlePixels.AsSpan().SequenceEqual(parallelPixels));
+        if (JpegXl.DecodeThreads > 1)
+        {
+            Assert.Equal(before + 1, JpegXl.DecodeRunnersAttachedOnThisThread);
+        }
+
+        var (nativePtr, nativeLen, nw, nh, nb) = JpegXl.DecodeNative(jxl, 4_000_000);
+        try
+        {
+            Assert.Equal((w, h, 3), (nw, nh, nb));
+            var nativeBytes = new byte[nativeLen];
+            System.Runtime.InteropServices.Marshal.Copy(nativePtr, nativeBytes, 0, nativeBytes.Length);
+            Assert.True(singlePixels.AsSpan().SequenceEqual(nativeBytes));
+            if (JpegXl.DecodeThreads > 1)
+            {
+                Assert.Equal(before + 2, JpegXl.DecodeRunnersAttachedOnThisThread);
+            }
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(nativePtr);
+        }
+
+        // Small image (<= 2 MP) stays single-threaded.
+        var small = JpegXl.Encode(Gradient(300, 200), 300, 200, 3, 1.5f, 3);
+        var beforeSmall = JpegXl.DecodeRunnersAttachedOnThisThread;
+        _ = JpegXl.Decode(small, 1_000_000);
+        Assert.Equal(beforeSmall, JpegXl.DecodeRunnersAttachedOnThisThread);
+
+        JpegXl.ReleaseRunners();
+    }
+
     [Fact]
     public void Without_libjxl_a_colour_page_stays_webp_rather_than_failing()
     {

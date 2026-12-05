@@ -1,9 +1,14 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../lib/retryableLazy'
+import { LazyBoundary } from '../components/LazyOverlay'
+import { SectionErrorBoundary } from '../components/SectionErrorBoundary'
 import { hasPageState, usePageState } from '../lib/pageState'
 import { paramsToSpec, specToParams, VIEW_PARAM, viewFromParams } from '../lib/libraryUrl'
-import { onPageScroll } from '../lib/pageScroll'
+import { onPageScroll, pageScrollTop, scrollPageTo } from '../lib/pageScroll'
+import { afterPaint } from '../lib/afterPaint'
+import { onRovingKeyDown } from '../lib/rovingFocus'
 import { shownRating } from '../lib/rating'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { useStableActions } from '../lib/useStableActions'
@@ -109,6 +114,7 @@ import {
   useTags,
   invalidateActivityVisibility,
 } from '../api/hooks'
+import { useLibraryBundle } from '../api/bundles'
 import { useRatingFormat } from '../api/ratings'
 import { offersPermanentDelete } from '../api/recycleBin'
 import { affectedKeys } from '../api/recommendationFeedback'
@@ -123,6 +129,7 @@ import { msg, plural, t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { LibraryFilterSpec, RestoreSeriesResponse, SavedFilterDto, SeriesDto } from '../api/types'
 import { PosterSkeletons } from '../components/PosterSkeletons'
+import { TableSkeleton } from '../components/ui/TableSkeleton'
 import { TYPE_LABELS, TYPE_OPTIONS } from '../components/CatalogueFilters'
 import { CoverCard, type OfflineAvailability } from '../components/ui/CoverCard'
 import { ModalFooter, ModalHeading } from '../components/ui/ModalShell'
@@ -130,12 +137,12 @@ import { SeriesRow } from '../components/ui/SeriesRow'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DrillChoices } from '../components/ui/DrillPanel'
 import {
-  LibraryFilterPanel,
   useActiveFilterChips,
+  type FilterOption,
   type LibraryFilterOptions,
   type LibraryFilterSetters,
   type LibraryFilterValues,
-} from '../components/library/LibraryFilterPanel'
+} from '../components/library/libraryFilterChips'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Panel } from '../components/ui/Panel'
 import { FigureStrip } from '../components/ui/FigureStrip'
@@ -146,19 +153,41 @@ import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { LuckyButton } from '../components/LuckyButton'
 import { isUnfinished } from '../lib/lucky'
 import { WINDOW_MIN_ITEMS } from '../components/ui/useWindowedRows'
-import { TagManagerModal } from '../components/TagManagerModal'
-import { RemoveSeriesDialog } from '../components/series/RemoveSeriesDialog'
-import { ArchiveSeriesDialog } from '../components/series/ArchiveSeriesDialog'
-import { RestoreSeriesDialog } from '../components/series/RestoreSeriesDialog'
-import { RemoveArchivedFilesDialog } from '../components/series/RemoveArchivedFilesDialog'
 import { ArchivedSeriesCard, type ArchivedCardAction } from '../components/series/ArchivedSeriesCard'
 import { ArchivedList } from '../components/library/ArchivedList'
-import {
-  LibraryTableBody,
-  LibraryTableFrame,
-  LibraryTableHeader,
-  LibraryTableRow,
-} from '../components/library/LibraryTable'
+
+const LazyLibraryFilterPanel = retryableLazy(() =>
+  import('../components/library/LibraryFilterPanel').then((m) => ({ default: m.LibraryFilterPanel })),
+)
+const LazyTagManagerModal = retryableLazy(() =>
+  import('../components/TagManagerModal').then((m) => ({ default: m.TagManagerModal })),
+)
+const LazyRemoveSeriesDialog = retryableLazy(() =>
+  import('../components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })),
+)
+const LazyArchiveSeriesDialog = retryableLazy(() =>
+  import('../components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })),
+)
+const LazyRestoreSeriesDialog = retryableLazy(() =>
+  import('../components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })),
+)
+const LazyRemoveArchivedFilesDialog = retryableLazy(() =>
+  import('../components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })),
+)
+const loadLibraryTable = () => import('../components/library/LibraryTable')
+const LazyLibraryTableFrame = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableFrame })),
+)
+const LazyLibraryTableHeader = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableHeader })),
+)
+const LazyLibraryTableBody = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableBody })),
+)
+const LazyLibraryTableRow = retryableLazy(() =>
+  loadLibraryTable().then((m) => ({ default: m.LibraryTableRow })),
+)
+const EMPTY_FACET_OPTIONS: FilterOption[] = []
 import {
   GROUP_BY_LABELS,
   GROUP_BY_VALUES,
@@ -270,11 +299,26 @@ function statusRank(status: string): number {
 }
 
 /**
- * Orders two series by `sort` in `dir`. A series with no value for a nullable key (never read,
- * unrated, no files) sorts after every series that has one, whichever way the list is facing.
+ * Orders a list of series in place by `sort` in `dir`. Pre-extracts timestamps once per series
+ * (O(N)) rather than parsing dates on every O(N log N) comparator call. Nullable keys always sort
+ * after series that carry a value.
  */
-function compareSeries(sort: string, dir: SortDir): (a: SeriesDto, b: SeriesDto) => number {
+function sortSeriesList(list: SeriesDto[], sort: string, dir: SortDir): void {
   const sign = dir === 'asc' ? 1 : -1
+  const sortByTime = (pick: (s: SeriesDto) => string | null | undefined, nonNull = false) => {
+    const times = new Map<number, number | null>()
+    for (const s of list) times.set(s.id, toTime(pick(s)))
+    if (nonNull) {
+      list.sort((a, b) => ((times.get(a.id) ?? 0) - (times.get(b.id) ?? 0)) * sign)
+      return
+    }
+    list.sort((a, b) => {
+      const x = times.get(a.id) ?? null
+      const y = times.get(b.id) ?? null
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
+      return (x - y) * sign
+    })
+  }
   const nullable = (pick: (s: SeriesDto) => number | null) => (a: SeriesDto, b: SeriesDto) => {
     const x = pick(a)
     const y = pick(b)
@@ -289,33 +333,46 @@ function compareSeries(sort: string, dir: SortDir): (a: SeriesDto, b: SeriesDto)
   }
   switch (sort) {
     case 'title':
-      return (a, b) => titleSortKey(a).localeCompare(titleSortKey(b)) * sign
+      list.sort((a, b) => titleSortKey(a).localeCompare(titleSortKey(b)) * sign)
+      return
     case 'incomplete':
-      return (a, b) => (missingCount(a) - missingCount(b)) * sign
+      list.sort((a, b) => (missingCount(a) - missingCount(b)) * sign)
+      return
     case 'status':
-      return (a, b) => (statusRank(a.status) - statusRank(b.status)) * sign
+      list.sort((a, b) => (statusRank(a.status) - statusRank(b.status)) * sign)
+      return
     case 'read':
-      return nullable((s) => toTime(s.lastReadAt))
+      sortByTime((s) => s.lastReadAt)
+      return
     case 'rating':
-      return nullable(shownRating)
+      list.sort(nullable(shownRating))
+      return
     case 'downloaded':
-      return nullable((s) => toTime(s.lastDownloadedAt))
+      sortByTime((s) => s.lastDownloadedAt)
+      return
     case 'year':
-      return nullable((s) => s.year)
+      list.sort(nullable((s) => s.year))
+      return
     case 'score':
-      return nullable((s) => s.communityRating ?? null)
+      list.sort(nullable((s) => s.communityRating ?? null))
+      return
     case 'unread':
-      return (a, b) => (unreadCount(a) - unreadCount(b)) * sign
+      list.sort((a, b) => (unreadCount(a) - unreadCount(b)) * sign)
+      return
     case 'released':
-      return nullable((s) => toTime(s.latestChapterAt))
+      sortByTime((s) => s.latestChapterAt)
+      return
     case 'chapters':
-      return (a, b) => (chapterCount(a, 'total') - chapterCount(b, 'total')) * sign
+      list.sort((a, b) => (chapterCount(a, 'total') - chapterCount(b, 'total')) * sign)
+      return
     case 'author':
-      return nullableText(authorOf)
+      list.sort(nullableText(authorOf))
+      return
     case 'archived':
-      return nullable((s) => toTime(s.archivedAt))
+      sortByTime((s) => s.archivedAt)
+      return
     default:
-      return (a, b) => (new Date(a.added).getTime() - new Date(b.added).getTime()) * sign
+      sortByTime((s) => s.added, true)
   }
 }
 
@@ -583,7 +640,33 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   )
   // The table has no room for the archived view's restore and delete actions, so it shows the list.
   const shownView: ViewMode = archivedScope && viewMode === 'table' ? 'list' : viewMode
+  const contentRef = useRef<HTMLDivElement>(null)
+  const viewAnchorRef = useRef<{ seriesId: number; offset: number } | null>(null)
+  const captureViewAnchor = () => {
+    if (pageScrollTop() <= 8) {
+      viewAnchorRef.current = null
+      return
+    }
+    const container = contentRef.current
+    if (!container) return
+    const anchorLine = Math.max(0, indexRef.current?.getBoundingClientRect().bottom ?? 0) + 8
+    const items = container.querySelectorAll<HTMLElement>('[data-series-id]')
+    for (const el of items) {
+      const rect = el.getBoundingClientRect()
+      if (rect.bottom > anchorLine) {
+        const seriesId = Number(el.dataset.seriesId)
+        if (!Number.isNaN(seriesId)) {
+          // Clamp negative offsets so a tall poster partially scrolled past lands cleanly below the sticky bar.
+          viewAnchorRef.current = { seriesId, offset: Math.max(0, rect.top - anchorLine) }
+        }
+        return
+      }
+    }
+    viewAnchorRef.current = null
+  }
   const chooseView = (mode: ViewMode) => {
+    const nextShown: ViewMode = archivedScope && mode === 'table' ? 'list' : mode
+    if (nextShown !== shownView) captureViewAnchor()
     setViewMode(mode)
     writeStored(LS_VIEW, mode)
   }
@@ -594,7 +677,15 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     writeLibraryColumns(next)
   }
   const [density, setDensity] = useState<Density>(() => readStored(LS_DENSITY, ['compact', 'default', 'comfortable'], 'default'))
-  const { data: allSeries, isLoading, error, refetch: refetchSeries, isRefetching: isRefetchingSeries } = useSeries()
+  const libraryBundlePending = useLibraryBundle(true)
+  const {
+    data: allSeries,
+    isLoading: seriesLoading,
+    error,
+    refetch: refetchSeries,
+    isRefetching: isRefetchingSeries,
+  } = useSeries(!libraryBundlePending)
+  const isLoading = seriesLoading || libraryBundlePending
   // useSeries answers with every series; each view keeps only its own half.
   const series = useMemo(
     () => allSeries?.filter((s) => (s.archivedAt != null) === archivedScope),
@@ -606,9 +697,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   )
   const { me, can } = useAuth()
   const { data: rootFolders } = useRootFolders()
-  const { data: tags } = useTags()
-  const { data: savedFilters } = useSavedFilters()
-  const sourceLabel = useSourceLabel()
+  const { data: tags } = useTags(!libraryBundlePending)
+  const { data: savedFilters } = useSavedFilters(!libraryBundlePending)
+  const sourceLabel = useSourceLabel(!libraryBundlePending)
   const saveFilter = useSaveFilter()
   const deleteSavedFilter = useDeleteSavedFilter()
   const restoreSavedFilter = useRestoreSavedFilter()
@@ -618,16 +709,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const bulkNotifications = useBulkSetSeriesNotificationMode()
   const bulkReadingStatus = useBulkSetReadingStatus()
   const bulkUpgradeProfile = useBulkSetUpgradeProfile()
-  const { data: upgradeProfiles } = useUpgradeProfiles()
+  const { data: upgradeProfiles } = useUpgradeProfiles(!libraryBundlePending)
   const autoMatch = useAutoMatchSources()
   const readTracking = useReadTracking()
-  const stats = useLibraryStats()
+  const stats = useLibraryStats(!libraryBundlePending)
   const bulkArchive = useBulkArchiveSeries()
   const restoreSeries = useRestoreSeries()
   const removeArchivedFiles = useRemoveArchivedFiles()
   const deleteSeries = useDeleteSeries()
   const rateSeries = useRateSeries()
-  const { format: formatRating } = useRatingFormat()
+  const { format: formatRating } = useRatingFormat(!libraryBundlePending)
   const canArchive = can('ArchiveSeries')
   const canDelete = can('DeleteSeries')
   const queryClient = useQueryClient()
@@ -762,10 +853,13 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const [deleteOne, setDeleteOne] = useState<{ series: SeriesDto; binRefused: boolean } | null>(null)
   const [deleteOneFiles, setDeleteOneFiles] = useState(false)
 
+  const hasQuery = debouncedQuery.trim().length > 0
   const titlesOf = useMemo(
     () =>
-      titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])]),
-    [series],
+      hasQuery
+        ? titleIndex(series ?? [], (s) => [s.title, s.displayTitle, s.originalTitle, ...(s.altTitleNames ?? [])])
+        : null,
+    [series, hasQuery],
   )
 
   // Home rails built from a saved filter run this same chain on the server
@@ -872,9 +966,9 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         return pct >= readRange[0] && pct <= readRange[1]
       })
     }
-    list.sort(compareSeries(sort, sortDir))
+    sortSeriesList(list, sort, sortDir)
     // After the other filters, so a typo fallback only kicks in when nothing in the filtered view matches.
-    list = fuzzyFilter(list, debouncedQuery, titlesOf)
+    if (titlesOf) list = fuzzyFilter(list, debouncedQuery, titlesOf)
     if (isOffline) {
       // A stable partition, so the chosen sort still orders each half.
       list = [...list.filter((s) => availableOffline.has(s.id)), ...list.filter((s) => !availableOffline.has(s.id))]
@@ -933,10 +1027,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     setExcludeTagFilter(dropStale)
   }, [tags, tagOptions, setTagFilter, setExcludeTagFilter])
 
-  const creditOptions = useMemo(() => facetOptions(series, creditsOf), [series])
+  const creditOptions = useMemo(
+    () => (filtersOpen || creditFilter.length > 0 ? facetOptions(series, creditsOf) : EMPTY_FACET_OPTIONS),
+    [series, filtersOpen, creditFilter.length],
+  )
   const publisherOptions = useMemo(
-    () => facetOptions(series, (s) => (s.publisher ? [s.publisher] : undefined)),
-    [series],
+    () =>
+      filtersOpen || publisherFilter.length > 0
+        ? facetOptions(series, (s) => (s.publisher ? [s.publisher] : undefined))
+        : EMPTY_FACET_OPTIONS,
+    [series, filtersOpen, publisherFilter.length],
   )
   const rootFolderOptions = useMemo(
     () => (rootFolders ?? []).map((f) => ({ value: String(f.id), label: f.path })),
@@ -948,16 +1048,29 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   )
   const showRootFolderFilter = rootFolderOptions.length > 1 || rootFolderFilter.length > 0
 
-  const genreOptions = useMemo(() => facetOptions(series, (s) => s.genres), [series])
-  const metaTagOptions = useMemo(() => facetOptions(series, (s) => s.metadataTags), [series])
+  const genreOptions = useMemo(
+    () =>
+      filtersOpen || genreFilter.length > 0 || excludeGenreFilter.length > 0
+        ? facetOptions(series, (s) => s.genres)
+        : EMPTY_FACET_OPTIONS,
+    [series, filtersOpen, genreFilter.length, excludeGenreFilter.length],
+  )
+  const metaTagOptions = useMemo(
+    () => (filtersOpen || metaTagFilter.length > 0 ? facetOptions(series, (s) => s.metadataTags) : EMPTY_FACET_OPTIONS),
+    [series, filtersOpen, metaTagFilter.length],
+  )
 
   const sourceOptions = useMemo(
-    () => facetOptions(series, (s) => s.sources, sourceLabel),
-    [series, sourceLabel],
+    () =>
+      filtersOpen || sourceFilter.length > 0 ? facetOptions(series, (s) => s.sources, sourceLabel) : EMPTY_FACET_OPTIONS,
+    [series, sourceLabel, filtersOpen, sourceFilter.length],
   )
   const fileSourceOptions = useMemo(
-    () => facetOptions(series, (s) => s.fileSources, sourceLabel),
-    [series, sourceLabel],
+    () =>
+      filtersOpen || fileSourceFilter.length > 0
+        ? facetOptions(series, (s) => s.fileSources, sourceLabel)
+        : EMPTY_FACET_OPTIONS,
+    [series, sourceLabel, filtersOpen, fileSourceFilter.length],
   )
   // Gated by the signed-in user's own ceiling: picking a rating they can't see would just come
   // back empty, and the option shouldn't be offered in the first place.
@@ -1327,11 +1440,68 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     })
   }, [])
 
-  const exitSelectMode = () => {
+  const selectBtnRef = useRef<HTMLButtonElement>(null)
+  const restoreSelectFocusRef = useRef(false)
+  const exitSelectMode = useCallback((restoreFocus = false) => {
     selectAnchor.current = null
+    if (restoreFocus) restoreSelectFocusRef.current = true
     setSelectMode(false)
     setSelected(new Set())
-  }
+  }, [])
+
+  useEffect(() => {
+    if (selectMode || !restoreSelectFocusRef.current) return
+    restoreSelectFocusRef.current = false
+    const active = document.activeElement
+    if (!active || active === document.body) {
+      selectBtnRef.current?.focus({ preventScroll: true })
+    }
+  }, [selectMode])
+
+  const anyOverlayOpen =
+    filtersOpen ||
+    tagManagerOpen ||
+    saveFilterOpen ||
+    renameTarget != null ||
+    tagModalOpen ||
+    autoMatchModalOpen ||
+    renameModalOpen ||
+    readStateModalOpen ||
+    settingModal != null ||
+    deleteModalOpen ||
+    archiveModalOpen ||
+    restoreAsk != null ||
+    removeFilesAsk != null ||
+    deleteOne != null ||
+    monitorModalOpen ||
+    profileModalOpen ||
+    readingStatusModalOpen ||
+    notifyModalOpen ||
+    moveModalOpen ||
+    columnsOpen
+
+  // Pressing Escape leaves Select mode when no modal, drawer, menu, popover, or text control owns it.
+  useEffect(() => {
+    if (!selectMode || anyOverlayOpen || busy !== null) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.matches('input, textarea, select, [contenteditable="true"]') ||
+          target.closest('[role="dialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown'))
+      ) {
+        return
+      }
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], .mantine-Popover-dropdown')) {
+        return
+      }
+      const inSelectionBar = Boolean(target?.closest('.library-selection-bar'))
+      exitSelectMode(inSelectionBar)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectMode, anyOverlayOpen, busy, exitSelectMode])
 
   const removeSavedFilter = (f: SavedFilterDto) => {
     deleteSavedFilter.mutate(f.id, {
@@ -1913,10 +2083,17 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   useEffect(() => {
     const panel = indexRef.current
     const strip = panel?.querySelector<HTMLElement>('.library-index-metrics')
-    if (!panel || !strip) return
-    const apply = () => panel.style.setProperty('--library-strip-h', `${strip.offsetHeight}px`)
-    apply()
-    const observer = new ResizeObserver(apply)
+    if (!panel || !strip || typeof ResizeObserver === 'undefined') return
+    let last = -1
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (!entry) return
+      const h = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
+      if (h !== last) {
+        last = h
+        panel.style.setProperty('--library-strip-h', `${h}px`)
+      }
+    })
     observer.observe(strip)
     return () => observer.disconnect()
   }, [showChrome])
@@ -1929,21 +2106,141 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     const check = () => {
       frame = 0
       const pinnedAt = parseFloat(getComputedStyle(panel).top) || 0
-      if (panel.getBoundingClientRect().top <= pinnedAt + 0.5) panel.dataset.stuck = ''
-      else delete panel.dataset.stuck
+      const stuck = panel.getBoundingClientRect().top <= pinnedAt + 0.5
+      if (stuck && !Object.prototype.hasOwnProperty.call(panel.dataset, 'stuck')) panel.dataset.stuck = ''
+      else if (!stuck && Object.prototype.hasOwnProperty.call(panel.dataset, 'stuck')) delete panel.dataset.stuck
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check)
     }
-    check()
+    const cancelInitial = afterPaint(check)
     const stop = onPageScroll(schedule)
     window.addEventListener('resize', schedule)
     return () => {
+      cancelInitial()
       cancelAnimationFrame(frame)
       stop()
       window.removeEventListener('resize', schedule)
     }
   }, [showChrome])
+
+  // Restore scroll to the series that was at the top of the viewport before a Grid / List / Table switch.
+  // Retries while a lazy Table chunk, progressive expansion, or a windowed slice mounts the target.
+  useLayoutEffect(() => {
+    const anchor = viewAnchorRef.current
+    if (!anchor) return
+    const container = contentRef.current
+    if (!container) {
+      viewAnchorRef.current = null
+      return
+    }
+
+    let cancelled = false
+    let estimates = 0
+    let raf = 0
+    let renderedAttempts = 0
+    const MAX_RENDERED_ATTEMPTS = 45
+    const startedAt = performance.now()
+    const MAX_WAIT_MS = 5000
+
+    const stop = () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
+      window.removeEventListener('wheel', stop)
+      window.removeEventListener('touchstart', stop)
+      window.removeEventListener('pointerdown', stop)
+      window.removeEventListener('keydown', onScrollKey)
+    }
+    const onScrollKey = (e: KeyboardEvent) => {
+      if (
+        e.key === 'PageDown' ||
+        e.key === 'PageUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'Home' ||
+        e.key === 'End' ||
+        e.key === ' '
+      ) {
+        stop()
+      }
+    }
+    window.addEventListener('wheel', stop, { passive: true })
+    window.addEventListener('touchstart', stop, { passive: true })
+    window.addEventListener('pointerdown', stop, { passive: true })
+    window.addEventListener('keydown', onScrollKey)
+
+    const tryRestore = () => {
+      if (cancelled || viewAnchorRef.current !== anchor) return
+      const anchorLine = Math.max(0, indexRef.current?.getBoundingClientRect().bottom ?? 0) + 8
+      const target = container.querySelector<HTMLElement>(`[data-series-id="${anchor.seriesId}"]`)
+      if (target) {
+        const delta = target.getBoundingClientRect().top - (anchorLine + anchor.offset)
+        if (Math.abs(delta) > 1) scrollPageTo(Math.max(0, pageScrollTop() + delta))
+        viewAnchorRef.current = null
+        stop()
+        return
+      }
+
+      const firstEl = container.querySelector<HTMLElement>('[data-series-id]')
+      // In windowed mode (>= 600 items), jump near the series's estimated row so the window mounts it.
+      if (windowOn && estimates < 2 && firstEl) {
+        const itemBox = firstEl.closest<HTMLElement>('.library-card, .archived-card') ?? firstEl
+        const parent = itemBox.parentElement
+        if (parent) {
+          const style = getComputedStyle(parent)
+          const perRow =
+            style.display === 'grid'
+              ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
+              : 1
+          const gap = parseFloat(style.rowGap) || 0
+          const stride = itemBox.offsetHeight + gap
+          if (stride > 0) {
+            let estimatedTop: number | null = null
+            if (groups == null) {
+              const idx = visibleRef.current.findIndex((s) => s.id === anchor.seriesId)
+              if (idx >= 0) {
+                const containerTop = container.getBoundingClientRect().top + pageScrollTop()
+                estimatedTop = containerTop + Math.floor(idx / perRow) * stride - (anchorLine + anchor.offset)
+              }
+            } else {
+              const groupEls = container.querySelectorAll<HTMLElement>('.library-group')
+              let groupIndex = 0
+              for (const g of groups) {
+                const idx = g.items.findIndex((s) => s.id === anchor.seriesId)
+                if (idx >= 0) {
+                  const headerEl = groupEls[groupIndex]
+                  if (headerEl) {
+                    const headerBottom = headerEl.getBoundingClientRect().bottom + pageScrollTop()
+                    estimatedTop = headerBottom + Math.floor(idx / perRow) * stride - (anchorLine + anchor.offset)
+                  }
+                  break
+                }
+                groupIndex++
+              }
+            }
+            if (estimatedTop != null) {
+              estimates++
+              scrollPageTo(Math.max(0, estimatedTop))
+            }
+          }
+        }
+      }
+
+      // Only count down retries after at least one real item has rendered (not while TableSkeleton is up).
+      if (firstEl) renderedAttempts++
+      if (renderedAttempts < MAX_RENDERED_ATTEMPTS && performance.now() - startedAt < MAX_WAIT_MS) {
+        raf = requestAnimationFrame(tryRestore)
+      } else {
+        viewAnchorRef.current = null
+        stop()
+      }
+    }
+
+    tryRestore()
+    return stop
+    // Runs on view mode change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownView])
 
   const reverseSort = () => {
     const next: SortDir = sortDir === 'asc' ? 'desc' : 'asc'
@@ -1975,30 +2272,44 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   // Absent while nothing is archived, so the library looks exactly as it did before archiving existed.
   const showScopeSwitch = (archivedScope || archivedCount > 0) && !selectMode
   const scopeSwitch = (phone: boolean) => (
-    <SegmentedControl
+    <div
+      role="radiogroup"
       aria-label={t`Library view`}
-      visibleFrom={phone ? undefined : 'sm'}
-      hiddenFrom={phone ? 'sm' : undefined}
-      fullWidth={phone}
-      mb={phone ? 'md' : undefined}
-      value={scope}
-      onChange={(v) => navigate(v === 'archived' ? '/library/archived' : '/library')}
-      data={[
-        { value: 'library', label: t`Library` },
-        {
-          value: 'archived',
-          label: <Plural value={archivedCount} one="Archived (#)" other="Archived (#)" context="series" />,
-        },
-      ]}
-    />
+      data-phone={phone || undefined}
+      className={`library-scope-switch ${phone ? 'mantine-hidden-from-sm' : 'mantine-visible-from-sm'}`}
+      onKeyDown={onRovingKeyDown}
+    >
+      <button
+        type="button"
+        role="radio"
+        aria-checked={scope === 'library'}
+        tabIndex={scope === 'library' ? 0 : -1}
+        className="library-scope-option"
+        data-active={scope === 'library' || undefined}
+        onClick={() => navigate('/library')}
+      >
+        {t`Library`}
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={scope === 'archived'}
+        tabIndex={scope === 'archived' ? 0 : -1}
+        className="library-scope-option"
+        data-active={scope === 'archived' || undefined}
+        onClick={() => navigate('/library/archived')}
+      >
+        <Plural value={archivedCount} one="Archived (#)" other="Archived (#)" context="series" />
+      </button>
+    </div>
   )
 
   const renderItems = (items: SeriesDto[], innerRef: (el: HTMLDivElement | null) => void, last: boolean) => {
     if (shownView === 'table') {
       return (
-        <LibraryTableBody innerRef={innerRef}>
+        <LazyLibraryTableBody innerRef={innerRef}>
           {items.map((s) => (
-            <LibraryTableRow
+            <LazyLibraryTableRow
               key={s.id}
               series={s}
               columns={tableColumns}
@@ -2012,7 +2323,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               sourceLabel={sourceLabel}
             />
           ))}
-        </LibraryTableBody>
+        </LazyLibraryTableBody>
       )
     }
     if (shownView === 'list') {
@@ -2049,7 +2360,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
     }
     return (
       <SimpleGrid ref={innerRef} cols={LIBRARY_POSTER_COLS_BY_DENSITY[density]} spacing="md">
-        {items.map((s) =>
+        {items.map((s, idx) =>
           archivedScope ? (
             <ArchivedSeriesCard
               key={s.id}
@@ -2077,6 +2388,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
               onToggle={toggle}
               offline={offlineOf(s.id)}
               menu
+              eager={idx < 8}
             />
           ),
         )}
@@ -2131,6 +2443,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
             <>
               {showScopeSwitch && scopeSwitch(false)}
               <Button
+                ref={selectBtnRef}
                 variant="default"
                 className="library-select-button"
                 aria-label={t`Select`}
@@ -2175,18 +2488,18 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
           {selectMode ? (
             <Group className="library-selection-bar" justify="space-between" wrap="wrap" gap="xs">
-              <Group gap="xs">
+              <Group gap="xs" wrap="nowrap">
                 {/* On a phone Done is this icon beside the count; the text button is desktop only. */}
                 <ActionIcon
                   hiddenFrom="sm"
                   variant="default"
                   disabled={busy !== null}
-                  onClick={exitSelectMode}
+                  onClick={() => exitSelectMode(true)}
                   aria-label={t`Done`}
                 >
                   <IconX size={16} />
                 </ActionIcon>
-                <Text size="sm" c="var(--ink-3)" className="tnum">
+                <Text size="sm" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
                   <Plural value={selectedCount} one="# selected" other="# selected" />
                 </Text>
                 <Button
@@ -2205,7 +2518,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                     <Trans>Select all</Trans>
                   )}
                 </Button>
-                <Text size="xs" c="var(--ink-3)" className="tnum">
+                <Text size="xs" c="var(--ink-3)" className="tnum" style={{ whiteSpace: 'nowrap' }}>
                   {filtersActive ? (
                     plural(totalCount, {
                       one: `${visibleCount} of # series match`,
@@ -2216,7 +2529,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   )}
                 </Text>
               </Group>
-              <Group gap="xs">
+              <Group className="library-selection-actions" gap={6} wrap="wrap">
                 {primaryActions.map((a) => (
                   <Button
                     key={a.key}
@@ -2311,7 +2624,7 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
                   variant="default"
                   leftSection={<IconX size={16} />}
                   disabled={busy !== null}
-                  onClick={exitSelectMode}
+                  onClick={() => exitSelectMode(true)}
                 >
                   <Trans>Done</Trans>
                 </Button>
@@ -2479,9 +2792,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Panel>
       )}
 
-      {showChrome && !selectMode && ((savedFilters ?? []).length > 0 || filtersActive || offlineSeries.size > 0) && (
+      {showChrome && ((savedFilters ?? []).length > 0 || filtersActive || offlineSeries.size > 0) && (
         <Group
           className="library-saved-filters"
+          data-select-muted={selectMode || undefined}
+          inert={selectMode}
           gap="xs"
           wrap="wrap"
         >
@@ -2589,28 +2904,39 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
         </Group>
       )}
 
-      <LibraryFilterPanel
-        opened={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        values={filterValues}
-        set={filterSetters}
-        options={filterOptions}
-        hasCommunityRatings={hasCommunityRatings}
-        readTracking={readTracking}
-        showRootFolder={showRootFolderFilter}
-        shownCount={shownCount}
-        activeCount={activeFilterCount}
-        onReset={() => applySpec(DEFAULT_SPEC, null)}
-        onManageTags={() => {
-          setFiltersOpen(false)
-          setTagManagerOpen(true)
-        }}
-      />
+      {filtersOpen && (
+        <LazyBoundary onError={() => setFiltersOpen(false)}>
+          <Suspense fallback={null}>
+            <LazyLibraryFilterPanel
+              opened
+              onClose={() => setFiltersOpen(false)}
+              values={filterValues}
+              set={filterSetters}
+              options={filterOptions}
+              hasCommunityRatings={hasCommunityRatings}
+              readTracking={readTracking}
+              showRootFolder={showRootFolderFilter}
+              shownCount={shownCount}
+              activeCount={activeFilterCount}
+              onReset={() => applySpec(DEFAULT_SPEC, null)}
+              onManageTags={() => {
+                setFiltersOpen(false)
+                setTagManagerOpen(true)
+              }}
+            />
+          </Suspense>
+        </LazyBoundary>
+      )}
 
-      <TagManagerModal opened={tagManagerOpen} onClose={() => setTagManagerOpen(false)} />
+      {tagManagerOpen && (
+        <Suspense fallback={null}>
+          <LazyTagManagerModal opened onClose={() => setTagManagerOpen(false)} />
+        </Suspense>
+      )}
 
+      {saveFilterOpen && (
       <Modal
-        opened={saveFilterOpen}
+        opened
         onClose={() => setSaveFilterOpen(false)}
         title={
           <ModalHeading
@@ -2664,8 +2990,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
+      )}
 
-      <Modal opened={renameTarget != null} onClose={() => setRenameTarget(null)} title={<ModalHeading title={t`Rename saved filter`} />}>
+      {renameTarget != null && (
+      <Modal opened onClose={() => setRenameTarget(null)} title={<ModalHeading title={t`Rename saved filter`} />}>
         <Stack
           component="form"
           gap="md"
@@ -2702,9 +3030,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
+      )}
 
+      {tagModalOpen && (
       <Modal
-        opened={tagModalOpen}
+        opened
         onClose={() => setTagModalOpen(false)}
         title={
           <ModalHeading
@@ -2766,9 +3096,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
+      )}
 
+      {autoMatchModalOpen && (
       <Modal
-        opened={autoMatchModalOpen}
+        opened
         onClose={() => setAutoMatchModalOpen(false)}
         title={
           <ModalHeading
@@ -2807,9 +3139,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {renameModalOpen && (
       <Modal
-        opened={renameModalOpen}
+        opened
         onClose={() => setRenameModalOpen(false)}
         title={
           <ModalHeading
@@ -2841,9 +3175,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {readStateModalOpen && (
       <Modal
-        opened={readStateModalOpen}
+        opened
         onClose={() => setReadStateModalOpen(false)}
         title={
           <ModalHeading
@@ -2872,9 +3208,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {settingModal != null && (
       <Modal
-        opened={settingModal != null}
+        opened
         onClose={() => setSettingModal(null)}
         title={
           settingModal ? (
@@ -2924,88 +3262,110 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
-      <RemoveSeriesDialog
-        opened={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
-        title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
-        deleteFiles={deleteFiles}
-        onDeleteFilesChange={setDeleteFiles}
-        onConfirm={() => {
-          setDeleteModalOpen(false)
-          void runBulk(removeKey, (id) =>
-            api(`/series/${id}?deleteFiles=${deleteFiles}`, { method: 'DELETE' }),
-          ).then(exitSelectMode)
-        }}
-      >
-        <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
-      </RemoveSeriesDialog>
+      {deleteModalOpen && (
+        <Suspense fallback={null}>
+          <LazyRemoveSeriesDialog
+            opened
+            onClose={() => setDeleteModalOpen(false)}
+            title={plural(selectedCount, { one: 'Remove # series?', other: 'Remove # series?' })}
+            deleteFiles={deleteFiles}
+            onDeleteFilesChange={setDeleteFiles}
+            onConfirm={() => {
+              setDeleteModalOpen(false)
+              void runBulk(removeKey, (id) =>
+                api(`/series/${id}?deleteFiles=${deleteFiles}`, { method: 'DELETE' }),
+              ).then(() => exitSelectMode())
+            }}
+          >
+            <Trans>The selected series will be removed from Maki and stop being monitored.</Trans>
+          </LazyRemoveSeriesDialog>
+        </Suspense>
+      )}
 
-      <ArchiveSeriesDialog
-        opened={archiveModalOpen}
-        onClose={() => {
-          setArchiveModalOpen(false)
-          setArchiveBinRefused([])
-        }}
-        title={plural(archiveCount, { one: '# series', other: '# series' })}
-        removeFiles={archiveRemoveFiles}
-        onRemoveFilesChange={setArchiveRemoveFiles}
-        canRemoveFiles={canDelete}
-        loading={bulkArchive.isPending}
-        onConfirm={() => archiveSelected()}
-        onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
-      />
+      {archiveModalOpen && (
+        <Suspense fallback={null}>
+          <LazyArchiveSeriesDialog
+            opened
+            onClose={() => {
+              setArchiveModalOpen(false)
+              setArchiveBinRefused([])
+            }}
+            title={plural(archiveCount, { one: '# series', other: '# series' })}
+            removeFiles={archiveRemoveFiles}
+            onRemoveFilesChange={setArchiveRemoveFiles}
+            canRemoveFiles={canDelete}
+            loading={bulkArchive.isPending}
+            onConfirm={() => archiveSelected()}
+            onConfirmPermanent={archiveBinRefused.length > 0 ? () => archiveSelected(true) : undefined}
+          />
+        </Suspense>
+      )}
 
-      <RestoreSeriesDialog
-        opened={restoreAsk != null}
-        onClose={() => setRestoreAsk(null)}
-        seriesId={restoreAsk?.series?.id ?? null}
-        removedCount={restoreAsk?.removed ?? 0}
-        canDownload={can('DownloadChapters')}
-        loading={restoreSeries.isPending}
-        onRestore={(redownload) => {
-          const target = restoreAsk?.series
-          if (target) restoreOne(target.id, redownload)
-          else runRestoreBulk(redownload)
-        }}
-      />
+      {restoreAsk != null && (
+        <Suspense fallback={null}>
+          <LazyRestoreSeriesDialog
+            opened
+            onClose={() => setRestoreAsk(null)}
+            seriesId={restoreAsk?.series?.id ?? null}
+            removedCount={restoreAsk?.removed ?? 0}
+            canDownload={can('DownloadChapters')}
+            loading={restoreSeries.isPending}
+            onRestore={(redownload) => {
+              const target = restoreAsk?.series
+              if (target) restoreOne(target.id, redownload)
+              else runRestoreBulk(redownload)
+            }}
+          />
+        </Suspense>
+      )}
 
-      <RemoveArchivedFilesDialog
-        opened={removeFilesAsk != null}
-        onClose={() => setRemoveFilesAsk(null)}
-        title={
-          removeFilesAsk?.series
-            ? t`Remove the files of ${removeFilesTitle}?`
-            : plural(selectedCount, { one: 'Remove the files of # series?', other: 'Remove the files of # series?' })
-        }
-        loading={removeArchivedFiles.isPending}
-        onConfirm={() => {
-          const target = removeFilesAsk?.series
-          if (target) removeFilesOne(target, false)
-          else removeFilesSelected()
-        }}
-        onConfirmPermanent={
-          removeFilesAsk?.series && removeFilesAsk.binRefused
-            ? () => removeFilesAsk.series && removeFilesOne(removeFilesAsk.series, true)
-            : undefined
-        }
-      />
+      {removeFilesAsk != null && (
+        <Suspense fallback={null}>
+          <LazyRemoveArchivedFilesDialog
+            opened
+            onClose={() => setRemoveFilesAsk(null)}
+            title={
+              removeFilesAsk?.series
+                ? t`Remove the files of ${removeFilesTitle}?`
+                : plural(selectedCount, { one: 'Remove the files of # series?', other: 'Remove the files of # series?' })
+            }
+            loading={removeArchivedFiles.isPending}
+            onConfirm={() => {
+              const target = removeFilesAsk?.series
+              if (target) removeFilesOne(target, false)
+              else removeFilesSelected()
+            }}
+            onConfirmPermanent={
+              removeFilesAsk?.series && removeFilesAsk.binRefused
+                ? () => removeFilesAsk.series && removeFilesOne(removeFilesAsk.series, true)
+                : undefined
+            }
+          />
+        </Suspense>
+      )}
 
-      <RemoveSeriesDialog
-        opened={deleteOne != null}
-        onClose={() => setDeleteOne(null)}
-        title={<Trans>Remove series?</Trans>}
-        deleteFiles={deleteOneFiles}
-        onDeleteFilesChange={setDeleteOneFiles}
-        loading={deleteSeries.isPending}
-        onConfirm={() => deleteOneNow(false)}
-        onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
-      >
-        <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
-      </RemoveSeriesDialog>
+      {deleteOne != null && (
+        <Suspense fallback={null}>
+          <LazyRemoveSeriesDialog
+            opened
+            onClose={() => setDeleteOne(null)}
+            title={<Trans>Remove series?</Trans>}
+            deleteFiles={deleteOneFiles}
+            onDeleteFilesChange={setDeleteOneFiles}
+            loading={deleteSeries.isPending}
+            onConfirm={() => deleteOneNow(false)}
+            onConfirmPermanent={deleteOne?.binRefused ? () => deleteOneNow(true) : undefined}
+          >
+            <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+          </LazyRemoveSeriesDialog>
+        </Suspense>
+      )}
 
+      {monitorModalOpen && (
       <Modal
-        opened={monitorModalOpen}
+        opened
         onClose={() => setMonitorModalOpen(false)}
         title={
           <ModalHeading
@@ -3050,9 +3410,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {profileModalOpen && (
       <Modal
-        opened={profileModalOpen}
+        opened
         onClose={() => setProfileModalOpen(false)}
         title={
           <ModalHeading
@@ -3118,9 +3480,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {readingStatusModalOpen && (
       <Modal
-        opened={readingStatusModalOpen}
+        opened
         onClose={() => setReadingStatusModalOpen(false)}
         title={
           <ModalHeading
@@ -3173,9 +3537,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {notifyModalOpen && (
       <Modal
-        opened={notifyModalOpen}
+        opened
         onClose={() => setNotifyModalOpen(false)}
         title={
           <ModalHeading
@@ -3230,9 +3596,11 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </Button>
         </ModalFooter>
       </Modal>
+      )}
 
+      {moveModalOpen && (
       <Modal
-        opened={moveModalOpen}
+        opened
         onClose={() => setMoveModalOpen(false)}
         title={
           <ModalHeading
@@ -3289,14 +3657,18 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           </ModalFooter>
         </Stack>
       </Modal>
-
-      {isLoading && (
-        <PosterSkeletons
-          density={density}
-          viewMode={shownView === 'grid' ? 'grid' : 'list'}
-          colsByDensity={LIBRARY_POSTER_COLS_BY_DENSITY}
-        />
       )}
+
+      {isLoading &&
+        (shownView === 'table' ? (
+          <TableSkeleton columns={tableColumns.length + 1 + (selectMode ? 1 : 0)} rows={10} />
+        ) : (
+          <PosterSkeletons
+            density={density}
+            viewMode={shownView === 'grid' ? 'grid' : 'list'}
+            colsByDensity={LIBRARY_POSTER_COLS_BY_DENSITY}
+          />
+        ))}
       {error && (
         <EmptyState
           title={t`Failed to load library`}
@@ -3344,26 +3716,34 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
           be worth it (see useWindowedRows for the threshold and what it costs), each group through
           its own window. Bulk selection is unaffected: "select filtered" works off `visible`,
           never off what is mounted. */}
-      {visible.length > 0 && shownView === 'table' && (
-        <LibraryTableFrame columns={tableColumns} selectMode={selectMode}>
-          <LibraryTableHeader
-            columns={tableColumns}
-            selectMode={selectMode}
-            sort={sort}
-            sortDir={sortDir}
-            sorts={scopeSorts}
-            onSort={sortByColumn}
-          />
-          {itemsBody}
-        </LibraryTableFrame>
-      )}
-      {visible.length > 0 && shownView !== 'table' && itemsBody}
+      <div ref={contentRef}>
+        {visible.length > 0 && shownView === 'table' && (
+          <SectionErrorBoundary>
+            <Suspense fallback={<TableSkeleton columns={tableColumns.length + 1 + (selectMode ? 1 : 0)} rows={10} />}>
+              <LazyLibraryTableFrame columns={tableColumns} selectMode={selectMode}>
+                <LazyLibraryTableHeader
+                  columns={tableColumns}
+                  selectMode={selectMode}
+                  sort={sort}
+                  sortDir={sortDir}
+                  sorts={scopeSorts}
+                  onSort={sortByColumn}
+                />
+                {itemsBody}
+              </LazyLibraryTableFrame>
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
+        {visible.length > 0 && shownView !== 'table' && itemsBody}
+      </div>
+      {columnsOpen && (
       <LibraryColumnsModal
-        opened={columnsOpen}
+        opened
         onClose={() => setColumnsOpen(false)}
         columns={tableColumns}
         onChange={changeColumns}
       />
+      )}
     </SurfaceFrame>
   )
 }

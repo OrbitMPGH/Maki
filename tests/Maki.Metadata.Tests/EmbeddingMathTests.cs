@@ -277,6 +277,43 @@ public class EmbeddingMathTests
         Assert.Equal(row, unpacked);
     }
 
+    [Fact]
+    public void PackQuantized_LutMatchesExactFormulaForAllSbyteValuesIncludingOddLength()
+    {
+        var row = new sbyte[257];
+        for (var i = 0; i < 256; i++)
+        {
+            row[i] = (sbyte)(i - 128);
+        }
+
+        row[256] = 127;
+        var packed = new byte[EmbeddingMath.PackedStride(row.Length)];
+        var step = EmbeddingMath.PackQuantized(row, packed);
+        var unpacked = new sbyte[row.Length];
+        EmbeddingMath.UnpackQuantized(packed, unpacked);
+
+        for (var i = 0; i < row.Length; i++)
+        {
+            var expected = (sbyte)Math.Clamp((int)MathF.Round(row[i] / step), -EmbeddingMath.PackedLevels, EmbeddingMath.PackedLevels);
+            Assert.Equal(expected, unpacked[i]);
+        }
+    }
+
+    [Theory]
+    [InlineData(256, 127)]
+    [InlineData(256, 129)]
+    [InlineData(256, 257)]
+    [InlineData(257, 128)]
+    [InlineData(8, 7)]
+    [InlineData(8, 9)]
+    public void PackQuantized_ThrowsWhenDestinationLengthDoesNotMatchPackedStride(int dimensions, int destLength)
+    {
+        var row = new sbyte[dimensions];
+        var dest = new byte[destLength];
+
+        Assert.Throws<ArgumentException>(() => EmbeddingMath.PackQuantized(row, dest));
+    }
+
     /// <summary>
     /// The whole justification for packing: the per-element error averages out of a dot product
     /// this wide. Measured over 200 random unit pairs rather than asserted on one, because a single
@@ -331,5 +368,136 @@ public class EmbeddingMathTests
 
         Assert.True(errors.Average() < 0.008f * widen, $"mean absolute cosine error {errors.Average()}");
         Assert.True(errors.Max() < 0.02f * widen, $"worst absolute cosine error {errors.Max()}");
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(16)]
+    [InlineData(256)]
+    [InlineData(768)]
+    [InlineData(773)]
+    [InlineData(1100)]
+    public void DotFloatSbyte_MatchesCosineOverDequantizedVector(int dimensions)
+    {
+        var rng = new Random(1234 + dimensions);
+        var query = new float[dimensions];
+        var raw = new float[dimensions];
+        for (var i = 0; i < dimensions; i++)
+        {
+            query[i] = (float)((rng.NextDouble() * 2) - 1);
+            raw[i] = (float)((rng.NextDouble() * 2) - 1);
+        }
+
+        EmbeddingMath.NormalizeInPlace(query);
+        EmbeddingMath.NormalizeInPlace(raw);
+
+        var packed = new sbyte[dimensions];
+        var scale = EmbeddingMath.Quantize(raw, packed);
+        var restored = EmbeddingMath.FromQuantizedBlob(
+            System.Runtime.InteropServices.MemoryMarshal.AsBytes(packed.AsSpan()).ToArray(), scale)!;
+
+        var expected = EmbeddingMath.Cosine(query, restored);
+        var actual = EmbeddingMath.DotFloatSbyte(query, packed, scale);
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void DotFloatSbyte_MismatchedOrEmpty_ReturnsZero()
+    {
+        Assert.Equal(0f, EmbeddingMath.DotFloatSbyte([1f, 0f], [127], 1f));
+        Assert.Equal(0f, EmbeddingMath.DotFloatSbyte([], [], 1f));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(128)]
+    [InlineData(256)]
+    [InlineData(768)]
+    public void SimdIntegerDots_MatchScalarReferenceAcrossLengths(int dimensions)
+    {
+        var rng = new Random(9001 + dimensions);
+        var row = new sbyte[dimensions];
+        var queries = new sbyte[4][];
+        for (var q = 0; q < 4; q++)
+        {
+            queries[q] = new sbyte[dimensions];
+        }
+
+        for (var i = 0; i < dimensions; i++)
+        {
+            row[i] = i == 0 ? sbyte.MinValue : i == 1 ? sbyte.MaxValue : (sbyte)rng.Next(-128, 128);
+            for (var q = 0; q < 4; q++)
+            {
+                queries[q][i] = i == 0 ? sbyte.MinValue : i == 1 ? sbyte.MaxValue : (sbyte)rng.Next(-128, 128);
+            }
+        }
+
+        var rowWide = new short[dimensions];
+        EmbeddingMath.WidenSbytesToShorts(row, rowWide);
+        var qWide = new short[4][];
+        var expected = new int[4];
+        for (var q = 0; q < 4; q++)
+        {
+            qWide[q] = new short[dimensions];
+            EmbeddingMath.WidenSbytesToShorts(queries[q], qWide[q]);
+            var sum = 0;
+            for (var i = 0; i < dimensions; i++)
+            {
+                Assert.Equal(row[i], rowWide[i]);
+                Assert.Equal(queries[q][i], qWide[q][i]);
+                sum += row[i] * queries[q][i];
+            }
+
+            expected[q] = sum;
+            Assert.Equal(expected[q], EmbeddingMath.IntegerDot(queries[q], row));
+            Assert.Equal(expected[q], EmbeddingMath.IntegerDotShort(qWide[q], rowWide));
+            Assert.Equal(expected[q], EmbeddingMath.IntegerDotShortSbyte(qWide[q], row));
+        }
+
+        EmbeddingMath.IntegerDotShort4(
+            rowWide, qWide[0], qWide[1], qWide[2], qWide[3],
+            out var d0, out var d1, out var d2, out var d3);
+        Assert.Equal(expected[0], d0);
+        Assert.Equal(expected[1], d1);
+        Assert.Equal(expected[2], d2);
+        Assert.Equal(expected[3], d3);
+
+        if (System.Runtime.Intrinsics.X86.Sse2.IsSupported)
+        {
+            for (var q = 0; q < 4; q++)
+            {
+                Assert.Equal(expected[q], EmbeddingMath.IntegerDotShortSse2(qWide[q], rowWide));
+            }
+
+            EmbeddingMath.IntegerDotShort4Sse2(
+                rowWide, qWide[0], qWide[1], qWide[2], qWide[3],
+                out var sd0, out var sd1, out var sd2, out var sd3);
+            Assert.Equal(expected[0], sd0);
+            Assert.Equal(expected[1], sd1);
+            Assert.Equal(expected[2], sd2);
+            Assert.Equal(expected[3], sd3);
+        }
+
+        if (System.Runtime.Intrinsics.X86.Sse41.IsSupported)
+        {
+            var sseWide = new short[dimensions];
+            EmbeddingMath.WidenSbytesToShortsSse41(row, sseWide);
+            Assert.Equal(rowWide, sseWide);
+            for (var q = 0; q < 4; q++)
+            {
+                Assert.Equal(expected[q], EmbeddingMath.IntegerDotSse41(queries[q], row));
+                Assert.Equal(expected[q], EmbeddingMath.IntegerDotShortSbyteSse41(qWide[q], row));
+            }
+        }
     }
 }

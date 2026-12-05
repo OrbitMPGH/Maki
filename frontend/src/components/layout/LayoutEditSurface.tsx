@@ -1,5 +1,6 @@
 import {
   Fragment,
+  startTransition,
   useEffect,
   useId,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useReduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { t as now } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -38,6 +40,7 @@ import {
   type CustomRailPlacement,
 } from '../../api/customRails'
 import { useLabel } from '../../i18n-context'
+import { pendingScrollRestore } from '../../lib/navHistory'
 import { onPageScroll, pageScrollTop, pageScroller, pageViewportHeight, scrollPageTo } from '../../lib/pageScroll'
 import { SectionErrorBoundary } from '../SectionErrorBoundary'
 import { CustomRailEditor, type CustomRailDraft } from '../rails/CustomRailEditor'
@@ -234,12 +237,21 @@ export function LayoutEditSurface({
 
   const framesRef = useRef<HTMLDivElement>(null)
   const slotRef = useRef<HTMLDivElement>(null)
+  const addBtnRef = useRef<HTMLButtonElement>(null)
   const view = useRef<View>(FULL)
   const anim = useRef<{ finish: () => void; cancel: () => void } | null>(null)
+  const flipAnims = useRef<Animation[]>([])
   const dragRef = useRef<Drag | null>(null)
   const dragEndedAt = useRef(0)
   const clearAfterCommit = useRef(false)
-  const flip = useRef<{ before: Map<string, number>; keep: string; focus: boolean } | null>(null)
+  const flip = useRef<{
+    before: Map<string, number>
+    keep: string
+    focus: boolean
+    highlight: boolean
+    reveal: boolean
+    addBefore: number | null
+  } | null>(null)
   /** Set once Done or Cancel starts growing the sections back, so nothing else starts meanwhile. */
   const leaving = useRef(false)
   /** Cancel puts the saved order back first, then grows back from it. */
@@ -264,6 +276,18 @@ export function LayoutEditSurface({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+
+  // Render the first two visible sections on the initial paint and stream below-the-fold sections
+  // in on the following frame so Home and Discover paint with a minimal initial DOM tree. Mount all
+  // immediately when restoring scroll on back navigation so restored offsets do not clamp short.
+  const [mountAll, setMountAll] = useState(() => editActive || pendingScrollRestore() != null)
+  useEffect(() => {
+    if (mountAll) return
+    const id = requestAnimationFrame(() => {
+      startTransition(() => setMountAll(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [mountAll])
 
   const railOf = (key: string) => (isRailKey(key) ? rails.find((r) => r.id === railIdOf(key)) : undefined)
   const labelOf = (key: string): string => {
@@ -485,7 +509,7 @@ export function LayoutEditSurface({
 
     c.dataset.animating = 'true'
     const timing: KeyframeAnimationOptions = {
-      duration: SHRINK_MS,
+      duration: pacedMs(SHRINK_MS / 1000),
       easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
       fill: to.e === 0 ? 'forwards' : 'none',
     }
@@ -649,6 +673,7 @@ export function LayoutEditSurface({
       shrinkTo(EDIT, undefined, barSpace.current - (pageScrollTop() - scrolled))
     } else if (!editActive && wasEditing.current) {
       anim.current?.cancel()
+      cancelFlipAnims()
       release()
       teardownDrag()
       setMoving(null)
@@ -685,6 +710,7 @@ export function LayoutEditSurface({
       }
       return () => {
         anim.current?.cancel()
+        cancelFlipAnims()
         release()
         teardownDrag()
       }
@@ -732,19 +758,50 @@ export function LayoutEditSurface({
   })
   useEffect(() => () => observer.current?.disconnect(), [])
 
-  // --- Moving by keyboard and the settings panel: the moved section holds its place on screen and
-  // its neighbours slide past it.
+  // --- Moving by keyboard, hiding/showing, and settings changes that resize a frame:
+  // capture every frame's current screen top before commit and glide them to their new slots.
+
+  const cancelFlipAnims = () => {
+    for (const a of flipAnims.current) a.cancel()
+    flipAnims.current = []
+  }
+
+  const captureFlip = (
+    keep: string,
+    { focus = false, highlight = false, reveal = false }: { focus?: boolean; highlight?: boolean; reveal?: boolean } = {},
+  ) => {
+    const els = frameEls()
+    flip.current = {
+      before: new Map(els.map((el) => [el.dataset.layoutKey ?? '', el.getBoundingClientRect().top])),
+      keep,
+      focus,
+      highlight,
+      reveal,
+      addBefore: addBtnRef.current?.getBoundingClientRect().top ?? null,
+    }
+  }
+
+  const toggleSection = (key: string, enabled: boolean) => {
+    captureFlip(key, { reveal: enabled })
+    draft.update(key, { enabled })
+  }
+
+  const updateSection = (key: string, patch: Partial<PageSection>) => {
+    if ('enabled' in patch || 'hero' in patch || 'panels' in patch || 'options' in patch) {
+      captureFlip(key, { reveal: patch.enabled === true })
+    }
+    draft.update(key, patch)
+  }
 
   const move = (from: number, to: number, animate = true) => {
     if (to < 0 || to >= sections.length || from === to) return
     if (animate) {
       const els = frameEls()
-      flip.current = {
-        before: new Map(els.map((el) => [el.dataset.layoutKey ?? '', el.getBoundingClientRect().top])),
-        keep: sections[from].key,
+      captureFlip(sections[from].key, {
         // Moving a focused element in the DOM blurs it; the grip gets focus back after the move.
         focus: els[from]?.contains(document.activeElement) ?? false,
-      }
+        highlight: true,
+      })
     }
     draft.move(from, to)
     const label = labelOf(sections[from].key)
@@ -777,25 +834,56 @@ export function LayoutEditSurface({
     const f = flip.current
     if (!f) return
     flip.current = null
+    cancelFlipAnims()
     const keep = frameEls().find((el) => el.dataset.layoutKey === f.keep)
     if (f.focus && keep && !keep.contains(document.activeElement))
       keep.querySelector<HTMLElement>('.layout-frame-grip')?.focus({ preventScroll: true })
     const was = f.before.get(f.keep)
-    if (keep && was != null) scrollPageTo(pageScrollTop() + keep.getBoundingClientRect().top - was)
+    if (keep && was != null) {
+      const scrollDelta = keep.getBoundingClientRect().top - was
+      if (Math.abs(scrollDelta) > 0.5) scrollPageTo(pageScrollTop() + scrollDelta)
+    }
     if (reduceMotion) return
+    const duration = pacedMs(0.28)
+    const nextAnims: Animation[] = []
     for (const el of frameEls()) {
       const before = f.before.get(el.dataset.layoutKey ?? '')
       if (before == null) continue
       const d = before - el.getBoundingClientRect().top
       if (Math.abs(d) > 1)
-        el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
-          duration: 280,
-          easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-        })
+        nextAnims.push(
+          el.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
+            duration,
+            easing: EASE_CSS,
+          }),
+        )
     }
-    if (keep) {
+    const addBtn = addBtnRef.current
+    if (addBtn && f.addBefore != null) {
+      const d = f.addBefore - addBtn.getBoundingClientRect().top
+      if (Math.abs(d) > 1)
+        nextAnims.push(
+          addBtn.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], {
+            duration,
+            easing: EASE_CSS,
+          }),
+        )
+    }
+    if (f.reveal && keep) {
+      const body = partsOf(keep).body
+      if (body) {
+        nextAnims.push(
+          body.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: pacedMs(DUR.medium),
+            easing: EASE_CSS,
+          }),
+        )
+      }
+    }
+    flipAnims.current = nextAnims
+    if (f.highlight && keep) {
       keep.classList.add('is-moved')
-      window.setTimeout(() => keep.classList.remove('is-moved'), 320)
+      window.setTimeout(() => keep.classList.remove('is-moved'), pacedMs(0.32))
     }
     // Runs after the draft reorders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -934,7 +1022,7 @@ export function LayoutEditSurface({
       applyShifts(d)
     }
     const dest = d.s[d.k]
-    const duration = reduceMotion ? 0 : clamp(140 + Math.abs(d.top - dest) * 0.25, 160, 300)
+    const duration = reduceMotion ? 0 : pacedMs(clamp(140 + Math.abs(d.top - dest) * 0.25, 160, 300) / 1000)
     const el = d.me.el
     el.style.setProperty('--drop', `${duration}ms`)
     el.classList.add('is-dropping')
@@ -1129,7 +1217,7 @@ export function LayoutEditSurface({
       panelHint={panelHint}
       optionHint={optionHint}
       sheet={asSheet}
-      onChange={(patch) => draft.update(section.key, patch)}
+      onChange={(patch) => updateSection(section.key, patch)}
       onMove={(to) => move(index, to)}
       onEditRail={() => {
         setSelected(null)
@@ -1194,46 +1282,54 @@ export function LayoutEditSurface({
 
       <div className="layout-frames" ref={framesRef} data-editing={editActive || undefined}>
         <div className="layout-drop-slot" ref={slotRef} hidden aria-hidden />
-        {sections.map((section, index) => {
-          const blocked = unavailable?.(section.key)
-          const rail = railOf(section.key)
-          const open = selected?.key === section.key
-          return (
-            <Fragment key={section.key}>
-              {editActive && index > 0 && <RailInserter onAdd={() => setAdding({ at: index })} />}
-              <LayoutFrame
-                editing={editActive}
-                section={section}
-                index={index}
-                total={sections.length}
-                label={labelOf(section.key)}
-                icon={iconOf(section.key)}
-                summary={summaryOf(section.key)}
-                rail={rail}
-                railLimit={railLimit}
-                preview={preview}
-                keepHeadings={registry[section.key]?.keepHeadings ?? false}
-                isNew={rail != null && created.has(rail.id)}
-                unavailable={blocked ? renderLabel(blocked) : null}
-                anchor={open && !sheet ? selected : null}
-                settings={open && !sheet && selectedSection ? settingsFor(selectedSection, selectedIndex, false) : null}
-                onOpen={(x, y, w, h) => {
-                  if (Date.now() - dragEndedAt.current < 350) return
-                  setSelected({ key: section.key, x, y, w, h })
-                }}
-                onClose={() => setSelected(null)}
-                onToggle={() => draft.update(section.key, { enabled: !section.enabled })}
-                onStep={(delta) => move(index, index + delta)}
-                onPress={(event) => press(section.key, event)}
-              >
-                {render(section.key)}
-              </LayoutFrame>
-            </Fragment>
-          )
-        })}
+        {(() => {
+          let shownEnabled = 0
+          return sections.map((section, index) => {
+            if (!editActive && section.enabled) {
+              shownEnabled++
+              if (!mountAll && shownEnabled > 2) return null
+            }
+            const blocked = unavailable?.(section.key)
+            const rail = railOf(section.key)
+            const open = selected?.key === section.key
+            return (
+              <Fragment key={section.key}>
+                {editActive && index > 0 && <RailInserter onAdd={() => setAdding({ at: index })} />}
+                <LayoutFrame
+                  editing={editActive}
+                  section={section}
+                  index={index}
+                  total={sections.length}
+                  label={labelOf(section.key)}
+                  icon={iconOf(section.key)}
+                  summary={summaryOf(section.key)}
+                  rail={rail}
+                  railLimit={railLimit}
+                  preview={preview}
+                  keepHeadings={registry[section.key]?.keepHeadings ?? false}
+                  isNew={rail != null && created.has(rail.id)}
+                  unavailable={blocked ? renderLabel(blocked) : null}
+                  anchor={open && !sheet ? selected : null}
+                  settings={open && !sheet && selectedSection ? settingsFor(selectedSection, selectedIndex, false) : null}
+                  onOpen={(x, y, w, h) => {
+                    if (Date.now() - dragEndedAt.current < 350) return
+                    setSelected({ key: section.key, x, y, w, h })
+                  }}
+                  onClose={() => setSelected(null)}
+                  onToggle={() => toggleSection(section.key, !section.enabled)}
+                  onStep={(delta) => move(index, index + delta)}
+                  onPress={(event) => press(section.key, event)}
+                >
+                  {render(section.key)}
+                </LayoutFrame>
+              </Fragment>
+            )
+          })
+        })()}
       </div>
       {editActive && (
         <button
+          ref={addBtnRef}
           type="button"
           className="layout-edit-add"
           onClick={() => setAdding({ at: null })}

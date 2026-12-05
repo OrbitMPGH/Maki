@@ -152,6 +152,58 @@ public class MangaDexSourceTests
         Assert.Equal(3, volumes[13m]);
     }
 
+    [Fact]
+    public async Task GetChapterVolumes_skips_every_language_when_english_has_the_needed_numbers()
+    {
+        var factory = new FakeHttpClientFactory(new()
+        {
+            ["translatedLanguage[]=en"] = Feed(("1", "1", "en"), ("10", "2", "en"), ("20", "4", "en")),
+            ["feed"] = Feed(("1", "1", "en"), ("5", "1", "es"))
+        });
+
+        var volumes = await new MangaDexSource(factory).GetChapterVolumesAsync("a1c7c817", [1m, 20m]);
+
+        Assert.Equal(1, volumes[1m]);
+        Assert.Equal(4, volumes[20m]);
+        var feed = Assert.Single(factory.Requests);
+        Assert.Contains("translatedLanguage[]=en", feed);
+    }
+
+    [Fact]
+    public async Task GetChapterVolumes_walks_every_language_for_a_needed_number_english_lacks()
+    {
+        var factory = new FakeHttpClientFactory(new()
+        {
+            ["translatedLanguage[]=en"] = Feed(("1", "1", "en"), ("10", "2", "en")),
+            ["feed"] = Feed(("1", "1", "en"), ("5", "1", "es"), ("10", "2", "en"))
+        });
+
+        var volumes = await new MangaDexSource(factory).GetChapterVolumesAsync("a1c7c817", [1m, 5m]);
+
+        Assert.Equal(1, volumes[5m]);
+        Assert.Equal(2, factory.Requests.Count);
+        Assert.DoesNotContain("translatedLanguage", factory.Requests[1]);
+    }
+
+    [Fact]
+    public async Task GetChapterVolumes_answers_the_needed_numbers_as_the_full_walk_does()
+    {
+        var english = Feed(("1", "1", "en"), ("10", "2", "en"), ("20", "4", "en"));
+        var every = Feed(("1", "1", "en"), ("10", "2", "en"), ("20", "4", "en"), ("5", "1", "es"), ("30", "5", "es"));
+        var needed = new decimal[] { 1m, 10m, 20m };
+
+        var full = await new MangaDexSource(new FakeHttpClientFactory(new()
+        {
+            ["translatedLanguage[]=en"] = english, ["feed"] = every
+        })).GetChapterVolumesAsync("a1c7c817");
+        var narrowed = await new MangaDexSource(new FakeHttpClientFactory(new()
+        {
+            ["translatedLanguage[]=en"] = english, ["feed"] = every
+        })).GetChapterVolumesAsync("a1c7c817", needed);
+
+        Assert.All(needed, n => Assert.Equal(full[n], narrowed[n]));
+    }
+
     private static string Feed(params (string Chapter, string Volume, string Language)[] rows)
     {
         var data = string.Join(",", rows.Select((r, i) =>

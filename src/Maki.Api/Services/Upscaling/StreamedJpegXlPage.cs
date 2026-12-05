@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Maki.Core.Images;
+using Maki.Core.Io;
 using Maki.Core.Images.Upscaling;
 
 namespace Maki.Api.Services.Upscaling;
@@ -52,6 +53,8 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     private readonly int[] _lent;
     private readonly UpscaleColourRows _colour;
     private readonly SemaphoreSlim _encoderSlot;
+    private readonly SemaphoreSlim? _heavyEncodeGate;
+    private readonly HeavyEncodeTracker? _heavyTracker;
     private readonly Func<int> _threads;
     private readonly Func<int, CancellationToken, Task<IDisposable>> _holdGate;
     private readonly int _gateWeight;
@@ -65,15 +68,23 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     private int _coloured;
     private int _requested;
     private bool _queued;
+    private bool _blockedOnExternal;
+    private bool _deferred;
+    private bool _useHeavyGate;
+    private bool _tilesDone;
     private Exception? _failure;
     private IDisposable? _gate;
+    private IDisposable? _heavyLease;
+    private IDisposable? _trackerLease;
     private bool _holdsSlot;
+    private bool _encodeEnded;
     private Task<UpscaledImage>? _encoded;
     private bool _disposed;
     private int _encodeThreads;
 
     public StreamedJpegXlPage(UpscaleSource source, int scale, SemaphoreSlim encoderSlot, Func<int> threads,
-        Func<int, CancellationToken, Task<IDisposable>> holdGate)
+        Func<int, CancellationToken, Task<IDisposable>> holdGate, SemaphoreSlim? heavyEncodeGate = null,
+        HeavyEncodeTracker? heavyTracker = null)
     {
         _scale = scale;
         _width = source.Width * scale;
@@ -85,6 +96,8 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         _lent = new int[chunks];
         _colour = source.CreateColourRows(scale);
         _encoderSlot = encoderSlot;
+        _heavyEncodeGate = heavyEncodeGate;
+        _heavyTracker = heavyTracker;
         _threads = threads;
         _holdGate = holdGate;
         _gateWeight = ImageWorkGate.Weigh(_width, _height);
@@ -94,6 +107,22 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     public int Width => _width;
 
     public int Height => _height;
+
+    /// <summary>
+    /// Compact pages (at most two 2048-row DC strips) can defer libjxl until CPU tiles finish so libjxl's
+    /// ~170-200 MB encoder never overlaps CPU inference activations while keeping chunk count bounded.
+    /// </summary>
+    internal bool CanDeferOnCpu => _chunks.Length <= 2;
+
+    /// <summary>Lifts chunk ahead backpressure while CPU tiles finish before a deferred encode starts.</summary>
+    internal void DeferEncode()
+    {
+        lock (_lock)
+        {
+            _deferred = true;
+            Monitor.PulseAll(_lock);
+        }
+    }
 
     /// <summary>Most chunks allocated at once. Tests only.</summary>
     internal int MostChunksHeld { get; private set; }
@@ -106,17 +135,70 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
 
     /// <summary>
     /// The tiles started on an engine: the encode may begin, on <paramref name="encodeThreads"/> libjxl threads. Only
-    /// the first call counts.
+    /// the first call counts. Any transferred <paramref name="heavyLease"/> (or <paramref name="markTilesDone"/>) marks
+    /// tiles done and activates heavy-encode tracking until libjxl exits (or blocks on the slot or <see cref="ImageWorkGate"/>).
     /// </summary>
-    public void EngineChosen(int encodeThreads)
+    public void EngineChosen(int encodeThreads, bool useHeavyGate = false, IDisposable? heavyLease = null, bool markTilesDone = false)
     {
+        var disposeUnused = false;
         lock (_lock)
         {
-            if (_encodeThreads == 0)
+            if (_encodeThreads == 0 && !_encodeEnded && !_disposed)
             {
                 _encodeThreads = Math.Max(1, encodeThreads);
+                _useHeavyGate = useHeavyGate && _heavyEncodeGate is not null;
+                if (heavyLease is not null || markTilesDone)
+                {
+                    _tilesDone = true;
+                    if (_useHeavyGate)
+                    {
+                        _heavyLease = heavyLease;
+                        _trackerLease ??= _heavyTracker?.Enter();
+                    }
+                    else
+                    {
+                        disposeUnused = heavyLease is not null;
+                    }
+                }
+
                 Monitor.PulseAll(_lock);
             }
+            else
+            {
+                disposeUnused = heavyLease is not null;
+            }
+        }
+
+        if (disposeUnused)
+        {
+            heavyLease?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Transfers the heavy-encode gate lease from CPU tiles once a non-deferred (tall) page's tiles finish.
+    /// Immediately disposes the lease when the encoder is blocked on an external lock or has already ended.
+    /// </summary>
+    internal void TransferHeavyGate(IDisposable? lease)
+    {
+        var disposeUnused = false;
+        lock (_lock)
+        {
+            _tilesDone = true;
+            if (!_useHeavyGate || _blockedOnExternal || _encodeEnded || _disposed || _heavyLease is not null)
+            {
+                disposeUnused = lease is not null;
+            }
+            else
+            {
+                _heavyLease = lease;
+                _trackerLease ??= _heavyTracker?.Enter();
+            }
+        }
+
+        if (disposeUnused)
+        {
+            lease?.Dispose();
         }
     }
 
@@ -132,9 +214,30 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
     }
 
-    /// <summary>Waits for <see cref="EngineChosen"/>; throws when the page failed first.</summary>
+    /// <summary>
+    /// Waits for <see cref="EngineChosen"/>; on a deferred compact CPU page, colours strip 0 in place while the
+    /// remaining bottom tiles finish (no libjxl memory allocated yet) before waiting for tiles to complete.
+    /// </summary>
     private int WaitForEngine()
     {
+        var preColour = false;
+        lock (_lock)
+        {
+            while (_encodeThreads == 0 && !_deferred)
+            {
+                ThrowIfFailed();
+                Monitor.Wait(_lock);
+            }
+
+            ThrowIfFailed();
+            preColour = _deferred && _encodeThreads == 0;
+        }
+
+        if (preColour)
+        {
+            ColourTo(Math.Min(StripRows + Border, _height), preColour: true);
+        }
+
         lock (_lock)
         {
             while (_encodeThreads == 0)
@@ -147,28 +250,38 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
     }
 
-    public void StartEncode() => _encoded = Task.Factory.StartNew(() =>
+    public void StartEncode(Func<Func<UpscaledImage>, Task<UpscaledImage>>? start = null)
     {
-        try
+        UpscaledImage Encode()
         {
-            return ImageCodec.EncodeUpscaledJpegXl(this, _width, _height, WaitForEngine());
-        }
-        catch (Exception ex)
-        {
-            // Stops the tiles too: nothing would free the chunks they go on writing.
-            Fail(ex);
-            throw;
-        }
-        finally
-        {
-            ReleaseGate();
-            if (_holdsSlot)
+            try
             {
-                _encoderSlot.Release();
-                _holdsSlot = false;
+                return ImageCodec.EncodeUpscaledJpegXl(this, _width, _height, WaitForEngine());
+            }
+            catch (Exception ex)
+            {
+                // Stops the tiles too: nothing would free the chunks they go on writing.
+                Fail(ex);
+                throw;
+            }
+            finally
+            {
+                ReleaseGate();
+                ReleaseHeavyLease(markEnded: true);
+                if (_holdsSlot)
+                {
+                    _encoderSlot.Release();
+                    _holdsSlot = false;
+                }
+
+                NativeHeap.PurgeAllocator();
             }
         }
-    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        _encoded = start is not null
+            ? start(Encode)
+            : Task.Factory.StartNew(Encode, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
 
     /// <summary>Stops the encode and the tiles: the tiles failed or were cancelled, libjxl failed, or the worker is shutting down.</summary>
     public void Fail(Exception ex)
@@ -269,43 +382,106 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
 
         try
         {
-            if (!_holdsSlot)
-            {
-                if (!_encoderSlot.Wait(0))
-                {
-                    Queued();
-                    _encoderSlot.Wait(_stop.Token);
-                }
-
-                _holdsSlot = true;
-            }
-
-            var gate = _holdGate(_gateWeight, _stop.Token);
-            if (!gate.IsCompleted)
-            {
-                Queued();
-            }
-
-            _gate = gate.GetAwaiter().GetResult();
+            AcquireSlotGateAndHeavy();
         }
         finally
         {
-            lock (_lock)
-            {
-                _queued = false;
-            }
+            EndExternalWait();
         }
 
         return rows;
     }
 
-    /// <summary>The encoder waits for its turn, so the tiles need not wait for it.</summary>
-    private void Queued()
+    /// <summary>
+    /// Acquires the encoder slot, <see cref="ImageWorkGate"/>, and (once tiles have finished on a CPU page)
+    /// <see cref="_heavyEncodeGate"/> without ever holding <see cref="ImageWorkGate"/> while waiting on the heavy
+    /// gate or holding the heavy gate while waiting on the slot or <see cref="ImageWorkGate"/>.
+    /// </summary>
+    private void AcquireSlotGateAndHeavy()
+    {
+        if (!_holdsSlot)
+        {
+            if (!_encoderSlot.Wait(0))
+            {
+                BeginExternalWait();
+                ReleaseHeavyLease(markEnded: false);
+                _encoderSlot.Wait(_stop.Token);
+            }
+
+            _holdsSlot = true;
+        }
+
+        EndExternalWait();
+        while (true)
+        {
+            if (NeedsHeavyLease())
+            {
+                if (!_heavyEncodeGate!.Wait(0))
+                {
+                    BeginExternalWait();
+                    _heavyEncodeGate.Wait(_stop.Token);
+                    EndExternalWait();
+                }
+
+                SetHeavyLease(new SemaphoreLease(_heavyEncodeGate));
+            }
+
+            var gate = _holdGate(_gateWeight, _stop.Token);
+            if (gate.IsCompleted)
+            {
+                _gate = gate.GetAwaiter().GetResult();
+                if (!NeedsHeavyLease())
+                {
+                    return;
+                }
+
+                if (_heavyEncodeGate!.Wait(0))
+                {
+                    SetHeavyLease(new SemaphoreLease(_heavyEncodeGate));
+                    return;
+                }
+
+                ReleaseGate();
+                continue;
+            }
+
+            BeginExternalWait();
+            ReleaseHeavyLease(markEnded: false);
+            _gate = gate.GetAwaiter().GetResult();
+            EndExternalWait();
+
+            if (!NeedsHeavyLease())
+            {
+                return;
+            }
+
+            if (_heavyEncodeGate!.Wait(0))
+            {
+                SetHeavyLease(new SemaphoreLease(_heavyEncodeGate));
+                return;
+            }
+
+            ReleaseGate();
+        }
+    }
+
+    /// <summary>The encoder waits for an external lock, so tiles do not wait on it and do not transfer a lease onto it.</summary>
+    private void BeginExternalWait()
     {
         lock (_lock)
         {
             _queued = true;
+            _blockedOnExternal = true;
             Monitor.PulseAll(_lock);
+        }
+    }
+
+    private void EndExternalWait()
+    {
+        lock (_lock)
+        {
+            _queued = false;
+            _blockedOnExternal = false;
         }
     }
 
@@ -333,6 +509,8 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     /// <summary>Frees every chunk. Only once the tiles have stopped and the encode has ended.</summary>
     public void Dispose()
     {
+        IDisposable? heavy;
+        IDisposable? tracker;
         lock (_lock)
         {
             if (_disposed)
@@ -341,6 +519,10 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
             }
 
             _disposed = true;
+            heavy = _heavyLease;
+            _heavyLease = null;
+            tracker = _trackerLease;
+            _trackerLease = null;
             for (var chunk = 0; chunk < _chunks.Length; chunk++)
             {
                 FreeChunk(chunk);
@@ -354,6 +536,8 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
             _copies.Clear();
         }
 
+        heavy?.Dispose();
+        tracker?.Dispose();
         _colour.Dispose();
         _stop.Dispose();
         GC.SuppressFinalize(this);
@@ -372,7 +556,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     }
 
     /// <summary>Waits for the rows the colour pass needs, then colours every row above <paramref name="end"/>.</summary>
-    private void ColourTo(int end)
+    private void ColourTo(int end, bool preColour = false)
     {
         var needed = _colour.RowsNeededFor(end);
         lock (_lock)
@@ -386,8 +570,14 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
 
         // Stitched rows up to needed are complete and nothing writes them again; tiles still running write only below.
-        _colour.AddGuide(needed, _ownRow);
-        _colour.Colour(_coloured, end, _ownRow, _threads());
+        var threads = _threads();
+        if (preColour)
+        {
+            threads = Math.Clamp(threads / 2, 1, 8);
+        }
+
+        _colour.AddGuide(needed, _ownRow, threads);
+        _colour.Colour(_coloured, end, _ownRow, threads);
         for (var y = _coloured; y < end; y++)
         {
             var owner = y / StripRows;
@@ -402,6 +592,10 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         }
 
         _coloured = end;
+        if (_coloured >= _height)
+        {
+            _colour.Dispose();
+        }
     }
 
     private unsafe Span<byte> RowIn(int chunk, int y) =>
@@ -418,7 +612,7 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
         lock (_lock)
         {
             // The encoder's own chunks are never past the bound, so only tiles wait here.
-            while (chunk > _requested + Ahead && !_queued && _failure is null && _chunks[chunk] == IntPtr.Zero)
+            while (chunk > _requested + Ahead && !_queued && !_deferred && _failure is null && _chunks[chunk] == IntPtr.Zero)
             {
                 Monitor.Wait(_lock);
             }
@@ -481,6 +675,70 @@ internal sealed class StreamedJpegXlPage : OnnxPageUpscaler.IStitchTarget, IJpeg
     {
         _gate?.Dispose();
         _gate = null;
+    }
+
+    private bool NeedsHeavyLease()
+    {
+        lock (_lock)
+        {
+            return _useHeavyGate && _tilesDone && _heavyLease is null;
+        }
+    }
+
+    private void SetHeavyLease(IDisposable lease)
+    {
+        var disposeUnused = false;
+        lock (_lock)
+        {
+            if (_encodeEnded || _disposed || _heavyLease is not null)
+            {
+                disposeUnused = true;
+            }
+            else
+            {
+                _heavyLease = lease;
+                _trackerLease ??= _heavyTracker?.Enter();
+            }
+        }
+
+        if (disposeUnused)
+        {
+            lease.Dispose();
+        }
+    }
+
+    private void ReleaseHeavyLease(bool markEnded)
+    {
+        IDisposable? heavy;
+        IDisposable? tracker;
+        lock (_lock)
+        {
+            if (markEnded)
+            {
+                _encodeEnded = true;
+            }
+
+            heavy = _heavyLease;
+            _heavyLease = null;
+            tracker = _trackerLease;
+            _trackerLease = null;
+        }
+
+        heavy?.Dispose();
+        tracker?.Dispose();
+    }
+
+    private sealed class SemaphoreLease(SemaphoreSlim gate) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                gate.Release();
+            }
+        }
     }
 
     private void ThrowIfFailed()

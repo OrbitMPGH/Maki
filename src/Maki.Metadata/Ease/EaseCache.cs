@@ -30,11 +30,14 @@ public record EaseOptions(string DatabasePath, string? StagingDirectory = null);
 /// </summary>
 public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
 {
+    private sealed record Loaded(EaseTable Table, int Generation);
+
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private volatile EaseTable? _table;
+    private readonly object _publish = new();
+    private EaseTable? _table;
     private readonly IdleStamp _idle = new();
     private readonly LoadFailureMemo _failed = new();
-    private readonly SharedBuild<EaseTable> _loads = new();
+    private readonly SharedBuild<Loaded> _loads = new();
     private volatile TaskCompletionSource? _published;
     private int _generation;
 
@@ -46,7 +49,7 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     public string DatabasePath => options.DatabasePath;
 
     /// <summary>Whether the table is currently in memory, for the memory diagnostics.</summary>
-    public bool IsLoaded => _table is not null;
+    public bool IsLoaded => Volatile.Read(ref _table) is not null;
 
     /// <summary>How long since anything last read it. Meaningless while unloaded.</summary>
     public TimeSpan IdleFor => _idle.Idle;
@@ -63,10 +66,14 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// <summary>Drops the loaded table so the next request reloads it. Cheap; safe any time.</summary>
     public void Invalidate()
     {
-        _table = null;
-        _failed.Clear();
-        SnapshotFile.TryDelete(SnapshotPath);
-        Interlocked.Increment(ref _generation);
+        lock (_publish)
+        {
+            Volatile.Write(ref _table, null);
+            Interlocked.Increment(ref _generation);
+            _failed.Clear();
+            SnapshotFile.TryDelete(SnapshotPath);
+        }
+
         logger.LogDebug("Readers-also-finished table invalidated");
     }
 
@@ -80,8 +87,13 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         try
         {
             await _loads.DrainAsync();
-            _table = null;
-            SnapshotFile.TryDelete(SnapshotPath);
+            lock (_publish)
+            {
+                Volatile.Write(ref _table, null);
+                Interlocked.Increment(ref _generation);
+                SnapshotFile.TryDelete(SnapshotPath);
+            }
+
             SqliteConnection.ClearAllPools();
 
             foreach (var sidecar in new[] { options.DatabasePath + "-wal", options.DatabasePath + "-shm" })
@@ -94,7 +106,6 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
 
             File.Move(stagedPath, options.DatabasePath, overwrite: true);
             _failed.Clear();
-            Interlocked.Increment(ref _generation);
             logger.LogInformation("Swapped in a new readers-also-finished table at {Path}", options.DatabasePath);
         }
         finally
@@ -111,12 +122,12 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
         var idle = _idle.Idle;
-        if (_table is null || idle < idleFor)
+        if (Volatile.Read(ref _table) is null || idle < idleFor)
         {
             return false;
         }
 
-        _table = null;
+        Interlocked.Exchange(ref _table, null);
         logger.LogInformation(
             "Unloaded the readers-also-finished table after {Minutes:F0} idle minute(s); it reloads on next use",
             idle.TotalMinutes);
@@ -129,64 +140,85 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
     /// </summary>
     public async Task<EaseTable?> GetAsync(CancellationToken ct = default)
     {
-        if (_table is { } cached)
+        if (Volatile.Read(ref _table) is { } cached)
         {
             _idle.Touch();
             return cached;
         }
 
-        Task<EaseTable?> load;
-        await _lock.WaitAsync(ct);
-        try
+        while (true)
         {
-            if (_table is { } raced)
+            var callerGen = Volatile.Read(ref _generation);
+            Task<Loaded?> load;
+            await _lock.WaitAsync(ct);
+            try
             {
-                _idle.Touch();
-                return raced;
-            }
-
-            if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
-            {
-                return null;
-            }
-
-            load = _loads.Join(() =>
-            {
-                var observed = _failed.Observe(options.DatabasePath);
-                try
+                if (Volatile.Read(ref _table) is { } raced)
                 {
-                    var loaded = Load();
-                    _table = loaded;
-                    _published?.TrySetResult();
                     _idle.Touch();
-                    if (loaded is null)
+                    return raced;
+                }
+
+                if (!File.Exists(options.DatabasePath) || _failed.ShouldSkip(options.DatabasePath))
+                {
+                    return null;
+                }
+
+                load = _loads.Join(() =>
+                {
+                    var observed = _failed.Observe(options.DatabasePath);
+                    int generation;
+                    lock (_publish)
+                    {
+                        generation = Volatile.Read(ref _generation);
+                    }
+
+                    try
+                    {
+                        var loaded = Load(generation);
+                        lock (_publish)
+                        {
+                            if (generation == Volatile.Read(ref _generation))
+                            {
+                                Volatile.Write(ref _table, loaded);
+                            }
+                        }
+
+                        _published?.TrySetResult();
+                        _idle.Touch();
+                        if (loaded is null)
+                        {
+                            _failed.Record(observed);
+                        }
+                        else
+                        {
+                            _failed.Clear();
+                        }
+
+                        return loaded is null ? null : new Loaded(loaded, generation);
+                    }
+                    catch (Exception ex)
                     {
                         _failed.Record(observed);
+                        logger.LogWarning(ex, "Loading the readers-also-finished table failed");
+                        throw;
                     }
-                    else
-                    {
-                        _failed.Clear();
-                    }
+                });
+            }
+            finally
+            {
+                _lock.Release();
+            }
 
-                    return loaded;
-                }
-                catch (Exception ex)
-                {
-                    _failed.Record(observed);
-                    logger.LogWarning(ex, "Loading the readers-also-finished table failed");
-                    throw;
-                }
-            });
+            var result = await load.WaitAsync(ct);
+            if (result is null || result.Generation >= callerGen)
+            {
+                return result?.Table;
+            }
         }
-        finally
-        {
-            _lock.Release();
-        }
-
-        return await load.WaitAsync(ct);
     }
 
-    private EaseTable? Load()
+    private EaseTable? Load(int generation)
     {
         var started = DateTime.UtcNow;
         var file = new FileInfo(options.DatabasePath);
@@ -206,6 +238,22 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             logger.LogInformation(ex, "Ignoring an unreadable readers-also-finished snapshot; reloading");
         }
 
+        if (SnapshotFile.IsMappingEnabled)
+        {
+            try
+            {
+                var (handled, streamed) = LoadStreamedSnapshot(started, key, generation);
+                if (handled)
+                {
+                    return streamed;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                logger.LogInformation(ex, "Could not stream the readers-also-finished snapshot; falling back to an in-memory build");
+            }
+        }
+
         var loaded = LoadFromDatabase(started);
         if (loaded is not null)
         {
@@ -215,11 +263,23 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
             {
                 try
                 {
-                    SnapshotFile.Save(SnapshotPath, SnapshotMagic, key, loaded.WriteTo);
+                    using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+                    loaded.WriteTo(temp.Writer);
+                    temp.Finish();
                     await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    if (SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, EaseTable.ReadFrom) is { IsMapped: true } mapped)
+                    lock (_publish)
                     {
-                        Interlocked.CompareExchange(ref _table, mapped, loaded);
+                        if (generation != Volatile.Read(ref _generation))
+                        {
+                            return;
+                        }
+
+                        temp.Commit(SnapshotPath);
+                        if (ReferenceEquals(Volatile.Read(ref _table), loaded)
+                            && SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, EaseTable.ReadFrom) is { IsMapped: true } mapped)
+                        {
+                            Interlocked.CompareExchange(ref _table, mapped, loaded);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -230,6 +290,86 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         }
 
         return loaded;
+    }
+
+    private (bool Handled, EaseTable? Table) LoadStreamedSnapshot(DateTime started, string key, int generation)
+    {
+        try
+        {
+            using var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            var fileLength = new FileInfo(options.DatabasePath).Length;
+            var (generatedAt, expectedWeights, expectedItems) = ReadMeta(conn);
+            using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
+            var streamed = EaseTable.TryWriteStreamedSnapshotFromSqlite(
+                temp.Writer, conn, generatedAt, expectedWeights, expectedItems, fileLength);
+            if (streamed == EaseTable.StreamSnapshotResult.Empty)
+            {
+                return (true, null);
+            }
+
+            if (streamed == EaseTable.StreamSnapshotResult.Unsorted)
+            {
+                return (false, null);
+            }
+
+            temp.Finish();
+            EaseTable? loaded = null;
+            bool readFromTemp;
+            lock (_publish)
+            {
+                if (generation != _generation)
+                {
+                    readFromTemp = true;
+                }
+                else
+                {
+                    try
+                    {
+                        temp.Commit(SnapshotPath);
+                        loaded = SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, EaseTable.ReadFrom);
+                        readFromTemp = false;
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogInformation(ex, "Could not commit the readers-also-finished snapshot; reading the completed temp copy");
+                        readFromTemp = true;
+                    }
+                }
+            }
+
+            if (readFromTemp)
+            {
+                temp.Detach();
+                try
+                {
+                    loaded = SnapshotFile.Load(temp.TempPath, SnapshotMagic, key, EaseTable.ReadFrom);
+                }
+                finally
+                {
+                    SnapshotFile.TryDelete(temp.TempPath);
+                }
+            }
+
+            if (loaded is null)
+            {
+                return (false, null);
+            }
+
+            logger.LogInformation(
+                "Loaded readers-also-finished table: {Seeds} seeds, {Weights} weights in {Elapsed:F0}ms",
+                loaded.Count, loaded.WeightCount, (DateTime.UtcNow - started).TotalMilliseconds);
+            return (true, loaded);
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogWarning(ex, "Could not read the readers-also-finished table at {Path}", options.DatabasePath);
+            return (true, null);
+        }
+        finally
+        {
+            PageCache.DropAfterScan(options.DatabasePath);
+        }
     }
 
     private EaseTable? LoadFromDatabase(DateTime started)
@@ -280,6 +420,46 @@ public sealed class EaseCache(EaseOptions options, ILogger<EaseCache> logger)
         cmd.CommandText = "SELECT COUNT(*) FROM weight";
         cmd.CommandTimeout = 120;
         return (int)Math.Min(int.MaxValue, Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture));
+    }
+
+    private static (DateTime? GeneratedAt, int WeightCount, int ItemCount) ReadMeta(SqliteConnection conn)
+    {
+        DateTime? generatedAt = null;
+        var weightCount = 0;
+        var itemCount = 0;
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM meta WHERE key IN ('generatedAt', 'weightCount', 'itemCount')";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var k = reader.GetString(0);
+                var v = reader.GetString(1);
+                if (k == "generatedAt"
+                    && DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                {
+                    generatedAt = parsed.ToUniversalTime();
+                }
+                else if (k == "weightCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var weights)
+                         && weights > 0)
+                {
+                    weightCount = weights;
+                }
+                else if (k == "itemCount"
+                         && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var items)
+                         && items > 0)
+                {
+                    itemCount = items;
+                }
+            }
+        }
+        catch (SqliteException)
+        {
+        }
+
+        return (generatedAt, weightCount, itemCount);
     }
 
     private static DateTime? ReadGeneratedAt(SqliteConnection conn)

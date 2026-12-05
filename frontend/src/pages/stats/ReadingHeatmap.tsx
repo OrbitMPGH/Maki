@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Box, Group, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core'
-import { Trans, Plural, useLingui } from '@lingui/react/macro'
+import '../../styles/stats.css'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Box, Group, Text, Title, VisuallyHidden } from '@mantine/core'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { HeatmapDay } from '../../api/hooks'
 import { Panel } from '../../components/ui/Panel'
@@ -10,26 +11,8 @@ import { isoDate } from './StatsRange'
 const WEEKS = 53
 const DAYS_IN_WEEK = 7
 
-/**
- * Five buckets, thresholded on chapters. Fixed cut points rather than quantiles of the user's own
- * history: a relative scale makes a quiet week look identical to a busy one, which is the one thing
- * a contribution grid exists to distinguish.
- */
-export function heatLevel(chapters: number, seconds: number): number {
-  if (chapters === 0 && seconds === 0) return 0
-  if (chapters >= 20) return 4
-  if (chapters >= 8) return 3
-  if (chapters >= 3) return 2
-  return 1
-}
-
-export const HEAT_SHADES = [
-  'var(--surface-2, rgba(128,128,128,0.14))',
-  'color-mix(in srgb, var(--brand) 25%, transparent)',
-  'color-mix(in srgb, var(--brand) 45%, transparent)',
-  'color-mix(in srgb, var(--brand) 70%, transparent)',
-  'var(--brand)',
-]
+import { HEAT_SHADES, heatLevel } from '../../lib/readingMetrics'
+export { HEAT_SHADES, heatLevel }
 
 // Level 0 sits on the card's own ground in several backgrounds, so the fill alone is about 1.05:1.
 // The ring follows the ink colour, which every ground and the light themes redefine.
@@ -96,10 +79,53 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
 
   // Narrower than a year, the grid opens on its newest weeks, where today is.
   const scrollRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollLeft = el.scrollWidth
   }, [columns])
+
+  // Single-tab-stop roving focus: default to today (last active cell) and move with arrow keys.
+  const [focusedDate, setFocusedDate] = useState<string>(todayKey)
+  const activeDate = focusedDate <= todayKey ? focusedDate : todayKey
+
+  const onCellKeyDown = (weekIdx: number, dayIdx: number, e: KeyboardEvent<HTMLElement>) => {
+    let nextW = weekIdx
+    let nextD = dayIdx
+    if (e.key === 'ArrowRight') nextW += 1
+    else if (e.key === 'ArrowLeft') nextW -= 1
+    else if (e.key === 'ArrowDown') nextD += 1
+    else if (e.key === 'ArrowUp') nextD -= 1
+    else if (e.key === 'Home') {
+      nextW = 0
+      nextD = 0
+    } else if (e.key === 'End') {
+      nextW = columns.length - 1
+      nextD = DAYS_IN_WEEK - 1
+    } else {
+      return
+    }
+    e.preventDefault()
+    if (nextD < 0) {
+      nextW -= 1
+      nextD = DAYS_IN_WEEK - 1
+    } else if (nextD >= DAYS_IN_WEEK) {
+      nextW += 1
+      nextD = 0
+    }
+    nextW = Math.max(0, Math.min(columns.length - 1, nextW))
+    nextD = Math.max(0, Math.min(DAYS_IN_WEEK - 1, nextD))
+    let candidate = columns[nextW]?.[nextD]
+    // Clamp past-today cells in the final week back to today.
+    while (candidate && candidate.date > todayKey && nextD > 0) {
+      nextD -= 1
+      candidate = columns[nextW]?.[nextD]
+    }
+    if (!candidate || candidate.date > todayKey) return
+    setFocusedDate(candidate.date)
+    const target = gridRef.current?.querySelector<HTMLElement>(`[data-date="${candidate.date}"]`)
+    target?.focus()
+  }
 
   return (
     <Panel p="md">
@@ -110,22 +136,22 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
         {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
         {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
       </VisuallyHidden>
-      <Box ref={scrollRef} style={{ overflowX: 'auto' }} role="region" aria-label={t`Reading days`} tabIndex={0}>
-        <Box style={{ minWidth: WEEKS * 14 }}>
-          <Box style={{ display: 'flex', gap: 3, marginBottom: 4, paddingLeft: 0 }}>
+      <Box ref={scrollRef} className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
+        <div className="stats-heatmap-inner">
+          <div className="stats-heatmap-months">
             {columns.map((_, i) => {
               const label = monthLabels.find((m) => m.index === i)
               return (
-                <Box key={i} style={{ width: 11, fontSize: 'var(--type-micro)', whiteSpace: 'nowrap', color: 'var(--ink-3)' }}>
+                <span key={i} className="stats-heatmap-month">
                   {label?.label ?? ''}
-                </Box>
+                </span>
               )
             })}
-          </Box>
-          <Box style={{ display: 'flex', gap: 3 }}>
+          </div>
+          <div ref={gridRef} className="stats-heatmap-grid">
             {columns.map((column, i) => (
-              <Box key={i} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                {column.map((cell) => {
+              <div key={i} className="stats-heatmap-col">
+                {column.map((cell, dayIdx) => {
                   // Appending a local time-of-day avoids the bare "yyyy-MM-dd" being read as UTC
                   // midnight, which would shift the printed date back a day west of UTC.
                   const cellDate = formatDate(`${cell.date}T00:00:00`)
@@ -135,57 +161,38 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                   // The last column runs to Sunday; days that have not happened are not missed days.
                   if (cell.date > todayKey) {
                     return (
-                      <Box
+                      <span
                         key={cell.date}
-                        style={{
-                          width: 11,
-                          height: 11,
-                          borderRadius: 'var(--radius-2xs)',
-                          background: HEAT_SHADES[0],
-                          opacity: 0.4,
-                        }}
+                        className="stats-heatmap-cell stats-heatmap-cell-future"
+                        style={{ background: HEAT_SHADES[0] }}
                       />
                     )
                   }
+                  const tip = nothingRead
+                    ? t`${cellDate}: nothing read`
+                    : plural(chapters, {
+                        one: `${cellDate}: # chapter`,
+                        other: `${cellDate}: # chapters`,
+                      })
                   return (
-                    <Tooltip
+                    <span
                       key={cell.date}
-                      label={
-                        nothingRead ? (
-                          <Trans>{cellDate}: nothing read</Trans>
-                        ) : (
-                          <Trans>
-                            {cellDate}: <Plural value={chapters} one="# chapter" other="# chapters" />
-                          </Trans>
-                        )
-                      }
-                      withArrow
-                    >
-                      <Box
-                        role="img"
-                        aria-label={
-                          nothingRead
-                            ? t`${cellDate}: nothing read`
-                            : plural(chapters, {
-                                one: `${cellDate}: # chapter`,
-                                other: `${cellDate}: # chapters`,
-                              })
-                        }
-                        style={{
-                          width: 11,
-                          height: 11,
-                          borderRadius: 'var(--radius-2xs)',
-                          background: HEAT_SHADES[level],
-                          boxShadow: level === 0 ? EMPTY_RING : undefined,
-                        }}
-                      />
-                    </Tooltip>
+                      className="stats-heatmap-cell"
+                      data-date={cell.date}
+                      tabIndex={cell.date === activeDate ? 0 : -1}
+                      aria-label={tip}
+                      data-tip={tip}
+                      data-empty={level === 0 || undefined}
+                      onFocus={() => setFocusedDate(cell.date)}
+                      onKeyDown={(e) => onCellKeyDown(i, dayIdx, e)}
+                      style={{ background: HEAT_SHADES[level] }}
+                    />
                   )
                 })}
-              </Box>
+              </div>
             ))}
-          </Box>
-        </Box>
+          </div>
+        </div>
       </Box>
       <Group justify="flex-end" gap={4} mt="xs">
         <Text size="xs" c="var(--ink-3)">

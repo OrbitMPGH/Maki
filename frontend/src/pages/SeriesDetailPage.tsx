@@ -1,6 +1,9 @@
 import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
-import { Fragment, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { retryableLazy } from '../lib/retryableLazy'
+import { reduceMotion } from '../lib/a11yPrefs'
+import { DUR, pacedMs } from '../lib/motion'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
@@ -28,10 +31,9 @@ import {
   Table,
   Tabs,
   Text,
-  
-  Tooltip,
   VisuallyHidden,
 } from '@mantine/core'
+import { HoverTooltip } from '../components/series/HoverTooltip'
 import {
   IconArrowLeft,
   IconBook,
@@ -120,10 +122,10 @@ import {
   useSetChapterRead,
   useSetChaptersState,
   warmReaderCredits,
+  type ChapterProgressDto,
   type ChapterReadState,
 } from '../api/reader'
-import { useSeriesNoteCounts } from '../api/notes'
-import NotesPanel from '../components/notes/NotesPanel'
+import { noteCountsKey, useSeriesNoteCounts } from '../api/notes'
 import { useApplyAnimeResume, useDismissAnimeResume, useSeriesAnimeResume } from '../api/animeResume'
 import { useCreateSeriesRequest } from '../api/requests'
 import { altTitleLabel, otherTitles, readableTitles } from '../api/titles'
@@ -141,24 +143,21 @@ import {
   useVolumeSearch,
 } from '../api/upgrades'
 import type { UpgradeScanResultDto } from '../api/upgrades'
-import { ApiError, isOfflineUnavailable } from '../api/client'
+import { useSeriesChapterSummary, useSeriesPageBundle } from '../api/bundles'
+import { api, ApiError, isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { useLabel } from '../i18n-context'
 import { useDocumentTitle } from '../lib/documentTitle'
 import { usePageLabel } from '../lib/navHistory'
 import { AnimeCoverageBar } from '../components/AnimeCoverageBar'
 import { TYPE_LABELS } from '../components/CatalogueFilters'
-import { LinkChaptersModal } from '../components/LinkChaptersModal'
 import { EditChaptersModal } from '../components/EditChaptersModal'
-import { RelinkFilesModal } from '../components/RelinkFilesModal'
 import { ScoreFigure } from '../components/discover/ScoreFigure'
 import { ScoredSiteChips } from '../components/ScoredSiteChips'
 import { RelatedSeriesSection } from '../components/RelatedSeriesSection'
 import { TagBuckets } from '../components/TagBuckets'
 import { SimilarSeriesSection } from '../components/SimilarSeriesSection'
-import { ReleaseSearchModal } from '../components/ReleaseSearchModal'
 import { TorrentProposalCard } from '../components/upgrades/TorrentProposalCard'
-import { RenameSeriesModal } from '../components/RenameSeriesModal'
 import { RequestForm } from '../components/RequestForm'
 import { AnimeResumeCallout } from '../components/series/AnimeResumeCallout'
 import { ChapterViewMenu } from '../components/series/ChapterViewMenu'
@@ -167,11 +166,11 @@ import {
   ChapterRowSkeletons,
   ChapterSpanRow,
   ChapterVolumeRow,
-  ChunkedRows,
   type ChapterRowActions,
   type ChapterSpanRowActions,
   type ChapterVolumeRowActions,
 } from '../components/series/ChapterTableRows'
+import { useChapterTableWindow } from '../components/series/useChapterTableWindow'
 import {
   CHAPTER_SORTS,
   chapterLabel,
@@ -201,30 +200,20 @@ import { CompleteHint } from '../components/series/CompleteHint'
 import { RateHint } from '../components/series/RateHint'
 import { RatingCheckpointPrompt } from '../components/series/RatingCheckpointPrompt'
 import { ratesProvisionally } from '../lib/rating'
-import { RemoveArchivedFilesDialog } from '../components/series/RemoveArchivedFilesDialog'
-import { ArchiveSeriesDialog } from '../components/series/ArchiveSeriesDialog'
-import { RemoveSeriesDialog } from '../components/series/RemoveSeriesDialog'
-import { UndoConversionModal } from '../components/series/UndoConversionModal'
 import { useSeriesConversion } from '../api/pageConversion'
-import { RestoreSeriesDialog } from '../components/series/RestoreSeriesDialog'
 import { SeriesActionsMenu } from '../components/series/SeriesActionsMenu'
 import { SeriesPausedButton, SeriesPauseMenuItem } from '../components/series/SeriesQueuePause'
-import { EditMetadataModal, MetadataLock } from '../components/series/EditMetadataModal'
-import { MetadataHistoryModal } from '../components/series/MetadataHistoryModal'
-import { ImportMatchFinder } from '../components/import/ImportMatchFinder'
+import { MetadataLock } from '../components/series/MetadataLock'
 import { useLinkSeriesMetadata } from '../api/seriesMetadata'
-import { UpgradeNowResultModal } from '../components/series/UpgradeNowResultModal'
 import { SeriesHero, SeriesHeroSkeleton } from '../components/series/SeriesHero'
 import { SeriesReviews } from '../components/series/SeriesReviews'
 import { useChangeReadingStatus } from '../components/series/ReadingStatus'
 import { ReadingFootLine, SeriesReadingPanel } from '../components/series/SeriesReadingPanel'
 import { useSeriesReadingStats } from '../api/seriesReadingStats'
-import { SeriesFilesSection } from '../components/SeriesFilesSection'
 import { SeriesTagsEditor } from '../components/SeriesTagsEditor'
 import { SeriesScrobbleSection } from '../components/SeriesScrobbleSection'
 import { SourceMappingsSection } from '../components/SourceMappingsSection'
 import { ReleaseOutlookSummary } from '../components/releases/ReleaseOutlookSummary'
-import { SourceCompareModal } from '../components/SourceCompareModal'
 import type { PickChapter } from '../components/SourceCompareModal'
 import { formatDate, formatDateTime, formatDecimal, formatReadingTime } from '../format'
 import {
@@ -262,8 +251,57 @@ import { useSeriesNotificationOptions } from '../components/ui/seriesNotificatio
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { offersPermanentDelete, useRecycleBinDays } from '../api/recycleBin'
 import { PermanentDeleteFallback } from '../components/PermanentDeleteFallback'
-import { SeriesScanlationGroupsModal } from '../components/ScanlationGroupsModal'
 import { pwaSupported } from '../lib/pwa/serviceWorker'
+
+const LazyNotesPanel = retryableLazy(() => import('../components/notes/NotesPanel'))
+const LazyLinkChaptersModal = retryableLazy(() =>
+  import('../components/LinkChaptersModal').then((m) => ({ default: m.LinkChaptersModal })),
+)
+const LazyRelinkFilesModal = retryableLazy(() =>
+  import('../components/RelinkFilesModal').then((m) => ({ default: m.RelinkFilesModal })),
+)
+const LazyReleaseSearchModal = retryableLazy(() =>
+  import('../components/ReleaseSearchModal').then((m) => ({ default: m.ReleaseSearchModal })),
+)
+const LazyRenameSeriesModal = retryableLazy(() =>
+  import('../components/RenameSeriesModal').then((m) => ({ default: m.RenameSeriesModal })),
+)
+const LazyRemoveArchivedFilesDialog = retryableLazy(() =>
+  import('../components/series/RemoveArchivedFilesDialog').then((m) => ({ default: m.RemoveArchivedFilesDialog })),
+)
+const LazyArchiveSeriesDialog = retryableLazy(() =>
+  import('../components/series/ArchiveSeriesDialog').then((m) => ({ default: m.ArchiveSeriesDialog })),
+)
+const LazyRemoveSeriesDialog = retryableLazy(() =>
+  import('../components/series/RemoveSeriesDialog').then((m) => ({ default: m.RemoveSeriesDialog })),
+)
+const LazyUndoConversionModal = retryableLazy(() =>
+  import('../components/series/UndoConversionModal').then((m) => ({ default: m.UndoConversionModal })),
+)
+const LazyRestoreSeriesDialog = retryableLazy(() =>
+  import('../components/series/RestoreSeriesDialog').then((m) => ({ default: m.RestoreSeriesDialog })),
+)
+const LazyEditMetadataModal = retryableLazy(() =>
+  import('../components/series/EditMetadataModal').then((m) => ({ default: m.EditMetadataModal })),
+)
+const LazyMetadataHistoryModal = retryableLazy(() =>
+  import('../components/series/MetadataHistoryModal').then((m) => ({ default: m.MetadataHistoryModal })),
+)
+const LazyImportMatchFinder = retryableLazy(() =>
+  import('../components/import/ImportMatchFinder').then((m) => ({ default: m.ImportMatchFinder })),
+)
+const LazyUpgradeNowResultModal = retryableLazy(() =>
+  import('../components/series/UpgradeNowResultModal').then((m) => ({ default: m.UpgradeNowResultModal })),
+)
+const LazySeriesFilesSection = retryableLazy(() =>
+  import('../components/SeriesFilesSection').then((m) => ({ default: m.SeriesFilesSection })),
+)
+const LazySourceCompareModal = retryableLazy(() =>
+  import('../components/SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })),
+)
+const LazySeriesScanlationGroupsModal = retryableLazy(() =>
+  import('../components/ScanlationGroupsModal').then((m) => ({ default: m.SeriesScanlationGroupsModal })),
+)
 import {
   removeChaptersOffline,
   removeSeriesOffline,
@@ -421,12 +459,13 @@ function useChapterPageSizeOptions() {
 const LARGE_WANTED_DOWNLOAD_THRESHOLD = 50
 
 type RenderedRow =
-    | { kind: 'chapter'; chapter: ChapterDto }
-    | { kind: 'span'; span: AnimeSpan; rows: ChapterDto[] }
-    | { kind: 'volume'; group: VolumeGroup; collapsed: boolean }
+    | { kind: 'chapter'; key: string; chapter: ChapterDto }
+    | { kind: 'span'; key: string; span: AnimeSpan; rows: ChapterDto[] }
+    | { kind: 'volume'; key: string; group: VolumeGroup; collapsed: boolean }
 
 const NO_ROWS: RenderedRow[] = []
 const NO_VOLUME_KEYS: string[] = []
+const NO_CHAPTER_IDS: number[] = []
 
 type ReadTimeEstimate = {
   seconds: number
@@ -524,12 +563,27 @@ function SeriesDetailBody() {
     setSearchParams(next, { replace: true })
   }
   const isMobile = useMediaQuery('(max-width: 47.99em)')
-  const { data: series, isLoading, error: seriesError } = useSeriesDetail(seriesId)
+  const pageBundlePending = useSeriesPageBundle(seriesId)
+  const bundleReady = !pageBundlePending
+  // Mount below-the-fold sections (100+ tag chips, scrobble, related/similar rails) on the frame
+  // after first paint so the series hero and synopsis paint in one minimal commit.
+  const [belowFoldReady, setBelowFoldReady] = useState(false)
+  useEffect(() => {
+    setBelowFoldReady(false)
+    const id = requestAnimationFrame(() => {
+      startTransition(() => setBelowFoldReady(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [seriesId])
+  const chaptersTabOpen = tab === 'chapters'
+  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId, chaptersTabOpen)
+  const { data: chapterSummary } = useSeriesChapterSummary(seriesId, bundleReady && !chapters)
+  const { data: series, isLoading: seriesQueryLoading, error: seriesError } = useSeriesDetail(seriesId, bundleReady)
+  const isLoading = (seriesQueryLoading || pageBundlePending) && !series
   // So that a series reached from another one (Similar, Related) offers a back link that names it
   // rather than the generic "Series".
   usePageLabel(series?.title)
   useDocumentTitle(series?.displayTitle)
-  const { data: chapters, isError: chaptersFailed } = useChapters(seriesId)
 
   /**
    * Series.Tags is a flat list of names: the weight, description and spoiler flag live only on
@@ -538,7 +592,7 @@ function SeriesDetailBody() {
    * Falls back to the flat names when the series has no MangaBaka id or the local dump is absent.
    */
   const { data: providerDetail } = useRecommendationDetail(
-      series?.mangaBakaId != null ? String(series.mangaBakaId) : null,
+      bundleReady && series?.mangaBakaId != null ? String(series.mangaBakaId) : null,
   )
   const providerTags = providerDetail?.tags ?? []
   const glossary = useGlossaryOptions()
@@ -599,20 +653,20 @@ function SeriesDetailBody() {
     wasLinking.current = linking
   }, [series?.importLinkPending, seriesId, queryClient])
   const readTracking = useReadTracking()
-  const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking)
-  const { data: progressRows } = useSeriesReadProgress(seriesId)
-  const { data: continueAt } = useContinueReading(seriesId)
+  const { data: readingStats } = useSeriesReadingStats(seriesId, readTracking && bundleReady)
+  const { data: progressRows } = useSeriesReadProgress(seriesId, chaptersTabOpen)
+  const { data: continueAt } = useContinueReading(seriesId, bundleReady)
   // Read opens this chapter, so its credit page search starts while the page is looked at.
   useEffect(() => {
     if (continueAt?.chapterId != null) warmReaderCredits(continueAt.chapterId)
   }, [continueAt?.chapterId])
-  const { data: filesSummary } = useSeriesFilesSummary(seriesId)
+  const { data: filesSummary } = useSeriesFilesSummary(seriesId, bundleReady)
   const setRead = useSetChapterRead(seriesId)
   // Only worth asking once there is an anime to have finished, and only meaningful with read
   // tracking on: the callout's own "Read ch. N" action needs somewhere to record progress.
   const { data: animeResume } = useSeriesAnimeResume(
       seriesId,
-      readTracking && Boolean(series?.animeStart || series?.animeEnd),
+      bundleReady && readTracking && Boolean(series?.animeStart || series?.animeEnd),
   )
   const applyAnimeResume = useApplyAnimeResume(seriesId)
   const dismissAnimeResumeMutation = useDismissAnimeResume(seriesId)
@@ -624,7 +678,7 @@ function SeriesDetailBody() {
       (c: ChapterDto) => readStateOf(readProgress.get(c.id)),
       [readProgress],
   )
-  const { data: noteCountRows } = useSeriesNoteCounts(seriesId)
+  const { data: noteCountRows } = useSeriesNoteCounts(seriesId, chaptersTabOpen)
   const noteCounts = useMemo(
       () => new Map((noteCountRows ?? []).map((n) => [n.chapterId, n])),
       [noteCountRows],
@@ -636,7 +690,7 @@ function SeriesDetailBody() {
       () => [...offlineRecords.values()].filter((r) => r.seriesId === seriesId).length,
       [offlineRecords, seriesId],
   )
-  const { data: queue } = useSeriesQueue(seriesId)
+  const { data: queue } = useSeriesQueue(seriesId, bundleReady)
   const queueByChapterId = useMemo(
       () => new Map((queue?.items ?? []).filter((q) => q.seriesId === seriesId).map((q) => [q.chapterId, q])),
       [queue, seriesId],
@@ -686,6 +740,7 @@ function SeriesDetailBody() {
   const [moveTarget, setMoveTarget] = useState<string | null>(null)
   const [moveFiles, setMoveFiles] = useState(true)
   const search = useSearchChapter()
+  const [downloadingChapterIds, setDownloadingChapterIds] = useState<Set<number>>(() => new Set())
   const toggleWanted = useToggleChapterWanted()
   const searchMissing = useSearchMissing()
   const downloadChapters = useDownloadChapters()
@@ -701,7 +756,7 @@ function SeriesDetailBody() {
   const setFileTrusted = useSetFileTrusted()
   const upgradeChapterNow = useUpgradeChapterNow()
   const runUpgradeScan = useRunUpgradeScan()
-  const { data: scanStatus } = useSeriesUpgradeScanStatus(seriesId)
+  const { data: scanStatus } = useSeriesUpgradeScanStatus(seriesId, bundleReady)
   const scanning = scanStatus?.state === 'queued' || scanStatus?.state === 'running'
   const scanWasRunning = useRef(false)
 
@@ -886,6 +941,26 @@ function SeriesDetailBody() {
   }
   const [chapterPage, setChapterPage] = useState(1)
   const [selectMode, setSelectMode] = useState(false)
+  const [selectionMounted, setSelectionMounted] = useState(false)
+  const [selectionOpen, setSelectionOpen] = useState(false)
+  useEffect(() => {
+    if (selectMode) {
+      setSelectionMounted(true)
+      if (reduceMotion()) {
+        setSelectionOpen(true)
+        return
+      }
+      const raf = requestAnimationFrame(() => setSelectionOpen(true))
+      return () => cancelAnimationFrame(raf)
+    }
+    setSelectionOpen(false)
+    if (reduceMotion()) {
+      setSelectionMounted(false)
+      return
+    }
+    const timer = window.setTimeout(() => setSelectionMounted(false), pacedMs(DUR.slide) + 40)
+    return () => window.clearTimeout(timer)
+  }, [selectMode])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   // Only notes the viewer can see; other people's private notes are not announced.
   const selectedNoteCount = useMemo(() => {
@@ -926,7 +1001,7 @@ function SeriesDetailBody() {
 
   // Without DownloadChapters the two buttons that queue downloads become one that asks an admin to.
   const { can, me, singleUser } = useAuth()
-  const { data: conversionHistory } = useSeriesConversion(seriesId, can('Admin'))
+  const { data: conversionHistory } = useSeriesConversion(seriesId, bundleReady && can('Admin'))
   const [undoConversionOpen, setUndoConversionOpen] = useState(false)
   const canDownload = can('DownloadChapters')
   const canEditMetadata = can('EditMetadata')
@@ -942,7 +1017,7 @@ function SeriesDetailBody() {
   // Already in cache: the sources section below this page fetches the same query. Two enabled
   // mappings is the floor for "find better copy" having anything to show.
   const canManageSources = can('ManageSources')
-  const { data: sourceMappings } = useSourceMappings(seriesId, canManageSources)
+  const { data: sourceMappings } = useSourceMappings(seriesId, bundleReady && canManageSources)
   const enabledMappings = (sourceMappings ?? []).filter((m) => m.enabled).length
   const [groupsOpen, setGroupsOpen] = useState(false)
   const hasGroupSource = (sourceMappings ?? []).some(
@@ -1021,16 +1096,24 @@ function SeriesDetailBody() {
           ? 'all'
           : chapterFilterPreference
 
+  const deferredChapterSearch = useDeferredValue(chapterSearch)
+  const chapterFilterNeedsRead = chapterFilter === 'unread' || chapterFilter === 'skipped'
+  const readActiveFilter = chapterFilterNeedsRead ? filters[chapterFilter] : null
+
   /**
    * The rows the table is currently showing. Shift-ranges and "Select all" both work over this
    * rather than the full chapter list: with a filter active, a range drawn between two visible
    * rows would otherwise sweep in every hidden chapter numbered between them.
+   *
+   * Decoupled from `readProgress` whenever the active filter does not inspect read state, so
+   * toggling Read on one chapter does not re-sort and re-group 600 rows under the default filter.
    */
   const visibleChapters = useMemo(() => {
-    const query = chapterSearch.trim().toLocaleLowerCase()
+    const query = deferredChapterSearch.trim().toLocaleLowerCase()
     const numberQuery = query.match(/^(?:ch(?:apter)?\.?\s*)?(\d+(?:\.\d+)?)$/)?.[1]
+    const activeFilter = readActiveFilter ?? chapterFilters[chapterFilter] ?? chapterFilters.all
     return sortChapters(chapters ?? [], chapterSort)
-        .filter(filters[chapterFilter] ?? filters.all)
+        .filter(activeFilter)
         .filter((chapter) => {
           if (!query) return true
           const number = chapter.number === null ? '' : String(chapter.number)
@@ -1040,7 +1123,7 @@ function SeriesDetailBody() {
               chapter.title?.toLocaleLowerCase().includes(query)
           )
         })
-  }, [chapters, chapterSort, filters, chapterFilter, chapterSearch, i18n.locale])
+  }, [chapters, chapterSort, readActiveFilter, chapterFilter, deferredChapterSearch, i18n.locale])
 
   // "Main" is everything that isn't a decimal-numbered special, so one-shots land there rather
   // than in neither bucket, where the dropdown could never reach them.
@@ -1085,10 +1168,18 @@ function SeriesDetailBody() {
   // the user open the Chapters tab to find out.
   const unlinkedFilesOnDisk = filesSummary?.unlinkedOnDisk ?? 0
   const missingWanted = useMemo(
-      () => (chapters ?? []).filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt && !queueByChapterId.has(c.id)).length,
-      [chapters, queueByChapterId],
+      () =>
+        chapters !== undefined
+          ? chapters.filter((c) => c.wanted && !c.hasFile && !c.fileRemovedAt && !queueByChapterId.has(c.id)).length
+          : (chapterSummary?.missingWanted ?? 0),
+      [chapters, queueByChapterId, chapterSummary?.missingWanted],
   )
-  const allWantedOnDisk = chapters !== undefined && missingWanted === 0
+  const allWantedOnDisk =
+      chapters !== undefined
+        ? missingWanted === 0
+        : chapterSummary != null
+          ? chapterSummary.missingWanted === 0
+          : false
 
   // What "Delete files" will actually touch: a volume file backs several chapters, and the server
   // removes it from all of them, so the dialog has to say so before anyone confirms.
@@ -1110,9 +1201,10 @@ function SeriesDetailBody() {
 
   /** Highest chapter number the library knows about, null when nothing is numbered yet. */
   const lastChapterNumber = useMemo(() => {
-    const numbered = (chapters ?? []).map((c) => c.number).filter((n): n is number => n !== null)
+    if (chapters === undefined) return chapterSummary?.lastChapterNumber ?? null
+    const numbered = chapters.map((c) => c.number).filter((n): n is number => n !== null)
     return numbered.length === 0 ? null : Math.max(...numbered)
-  }, [chapters])
+  }, [chapters, chapterSummary?.lastChapterNumber])
 
   // A season is a run of chapter numbers, so it only means something while the table is in number
   // order. Sorted by release date the markers stay as plain badges and nothing folds.
@@ -1218,16 +1310,52 @@ function SeriesDetailBody() {
    * lines only appeared if the page was loaded straight into Chapters.
    */
   const [chapterTable, setChapterTable] = useState<HTMLDivElement | null>(null)
-  // The volume headings stick under the toolbar, which sticks too and changes height as it wraps.
+  const [chapterTbody, setChapterTbody] = useState<HTMLTableSectionElement | null>(null)
+  const chapterPaperRef = useRef<HTMLDivElement | null>(null)
+  // The volume headings stick under the toolbar, which sticks too and changes height as it wraps
+  // or opens the selection bar. Written straight to the CSS variable on the panel rather than
+  // React state so ResizeObserver ticks during the selection bar transition never re-render the page.
   const [chapterHead, setChapterHead] = useState<HTMLDivElement | null>(null)
-  const [chapterHeadHeight, setChapterHeadHeight] = useState(0)
   useEffect(() => {
     if (!chapterHead) return
-    // Not offsetHeight: a fractional toolbar would round down and leave a slit above the headings.
-    const observer = new ResizeObserver(() => setChapterHeadHeight(chapterHead.getBoundingClientRect().height))
+    let lastHeight = -1
+    let settleTimer = 0
+    const writePaper = (value: string) => {
+      chapterPaperRef.current?.style.setProperty('--chapter-sticky-top', value)
+      if (chapterTable) {
+        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
+          row.style.removeProperty('--chapter-sticky-top')
+        }
+      }
+    }
+    const sync = (immediatePaper = false) => {
+      // Not offsetHeight: a fractional toolbar would round down and leave a slit above the headings.
+      const height = chapterHead.getBoundingClientRect().height
+      if (Math.abs(height - lastHeight) < 0.25) return
+      lastHeight = height
+      const value = `calc(var(--app-shell-header-offset, 0px) + ${height}px)`
+      if (immediatePaper) {
+        writePaper(value)
+        return
+      }
+      // During the selection bar transition, only update the few mounted volume heading rows so
+      // mutating an inherited custom property on <Paper> does not recalculate every table cell per frame.
+      if (chapterTable) {
+        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
+          row.style.setProperty('--chapter-sticky-top', value)
+        }
+      }
+      window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(() => writePaper(value), 120)
+    }
+    sync(true)
+    const observer = new ResizeObserver(() => sync(false))
     observer.observe(chapterHead)
-    return () => observer.disconnect()
-  }, [chapterHead])
+    return () => {
+      window.clearTimeout(settleTimer)
+      observer.disconnect()
+    }
+  }, [chapterHead, chapterTable])
   // Only the layout is state, so a window resize re-renders the page when it crosses a threshold
   // rather than on every pixel. The width itself goes to the column specs' drag limits.
   const [chapterLayoutByWidth, setChapterLayoutByWidth] = useState<ChapterLayout>('full')
@@ -1296,6 +1424,101 @@ function SeriesDetailBody() {
     writeStored(CHAPTER_GROUPING_STORAGE_KEY, next)
   }
 
+  // Preserve each VolumeGroup's object identity when its chapters didn't change, so toggling
+  // Wanted on one chapter or collapsing one volume never re-renders the other 30+ volume headings.
+  const prevVolumeGroupsRef = useRef(new Map<string, VolumeGroup>())
+  const volumeGroups = useMemo(() => {
+    if (!groupingActive) return [] as VolumeGroup[]
+    const prev = prevVolumeGroupsRef.current
+    const nextCache = new Map<string, VolumeGroup>()
+    const groups = groupByVolume(visibleChapters, chapterSortDescending).map((group) => {
+      const cached = prev.get(group.key)
+      if (
+        cached &&
+        cached.volume === group.volume &&
+        cached.chapters.length === group.chapters.length &&
+        cached.chapters.every((c, i) => c === group.chapters[i])
+      ) {
+        nextCache.set(group.key, cached)
+        return cached
+      }
+      nextCache.set(group.key, group)
+      return group
+    })
+    prevVolumeGroupsRef.current = nextCache
+    return groups
+  }, [visibleChapters, groupingActive, chapterSortDescending])
+
+  // Per-volume progress and queue slices with referential reuse: marking Chapter 1 read only
+  // changes Volume 1's map reference, leaving all other memoized ChapterVolumeRow headers untouched.
+  const prevVolumeProgressRef = useRef(new Map<string, ReadonlyMap<number, ChapterProgressDto>>())
+  const volumeProgressMaps = useMemo(() => {
+    const prev = prevVolumeProgressRef.current
+    const nextCache = new Map<string, ReadonlyMap<number, ChapterProgressDto>>()
+    for (const group of volumeGroups) {
+      const cached = prev.get(group.key)
+      let same = Boolean(cached)
+      if (same && cached) {
+        let count = 0
+        for (const c of group.chapters) {
+          const cur = readProgress.get(c.id)
+          if (cur !== undefined) count++
+          if (cached.get(c.id) !== cur) {
+            same = false
+            break
+          }
+        }
+        if (same && cached.size !== count) same = false
+      }
+      if (same && cached) {
+        nextCache.set(group.key, cached)
+      } else {
+        const slice = new Map<number, ChapterProgressDto>()
+        for (const c of group.chapters) {
+          const cur = readProgress.get(c.id)
+          if (cur !== undefined) slice.set(c.id, cur)
+        }
+        nextCache.set(group.key, slice)
+      }
+    }
+    prevVolumeProgressRef.current = nextCache
+    return nextCache
+  }, [volumeGroups, readProgress])
+
+  const prevVolumeQueueRef = useRef(new Map<string, ReadonlyMap<number, VolumeQueueState>>())
+  const volumeQueueMaps = useMemo(() => {
+    const prev = prevVolumeQueueRef.current
+    const nextCache = new Map<string, ReadonlyMap<number, VolumeQueueState>>()
+    for (const group of volumeGroups) {
+      const cached = prev.get(group.key)
+      let same = Boolean(cached)
+      if (same && cached) {
+        let count = 0
+        for (const c of group.chapters) {
+          const cur = volumeQueueStates.get(c.id)
+          if (cur !== undefined) count++
+          if (cached.get(c.id) !== cur) {
+            same = false
+            break
+          }
+        }
+        if (same && cached.size !== count) same = false
+      }
+      if (same && cached) {
+        nextCache.set(group.key, cached)
+      } else {
+        const slice = new Map<number, VolumeQueueState>()
+        for (const c of group.chapters) {
+          const cur = volumeQueueStates.get(c.id)
+          if (cur !== undefined) slice.set(c.id, cur)
+        }
+        nextCache.set(group.key, slice)
+      }
+    }
+    prevVolumeQueueRef.current = nextCache
+    return nextCache
+  }, [volumeGroups, volumeQueueStates])
+
   /**
    * The table's rows, with folded spans collapsed to one summary row each.
    *
@@ -1304,6 +1527,22 @@ function SeriesDetailBody() {
    * under the active filter contributes nothing at all: no lane cell, no summary row.
    */
   const renderedRows = useMemo(() => {
+    if (groupingActive) {
+      const rows: RenderedRow[] = []
+      const volumeKeys: string[] = []
+      for (const group of volumeGroups) {
+        const collapsed = collapsedVolumes.has(group.key)
+        volumeKeys.push(group.key)
+        rows.push({ kind: 'volume', key: `volume:${group.key}`, group, collapsed })
+        if (!collapsed) {
+          for (const chapter of group.chapters) {
+            rows.push({ kind: 'chapter', key: `chapter:${chapter.id}`, chapter })
+          }
+        }
+      }
+      return { rows, volumeKeys }
+    }
+
     const visibleSpans = animeSpans
         .map((span) => ({
           span,
@@ -1329,27 +1568,15 @@ function SeriesDetailBody() {
         const owner = foldedNow.find((s) => s.rows.some((r) => r.id === c.id))
         if (owner && !emitted.has(owner.span.key)) {
           emitted.add(owner.span.key)
-          out.push({ kind: 'span', span: owner.span, rows: owner.rows })
+          out.push({ kind: 'span', key: `span:${owner.span.key}`, span: owner.span, rows: owner.rows })
         }
         continue
       }
-      out.push({ kind: 'chapter', chapter: c })
+      out.push({ kind: 'chapter', key: `chapter:${c.id}`, chapter: c })
     }
 
-    if (groupingActive) {
-      const rows: RenderedRow[] = []
-      const volumeKeys: string[] = []
-      for (const group of groupByVolume(visibleChapters, chapterSortDescending)) {
-        const collapsed = collapsedVolumes.has(group.key)
-        volumeKeys.push(group.key)
-        rows.push({ kind: 'volume', group, collapsed })
-        if (!collapsed) for (const chapter of group.chapters) rows.push({ kind: 'chapter', chapter })
-      }
-      return { rows, visibleSpans, volumeKeys }
-    }
-
-    return { rows: out, visibleSpans, volumeKeys: NO_VOLUME_KEYS }
-  }, [visibleChapters, animeSpans, foldedSpans, groupingActive, collapsedVolumes, chapterSortDescending])
+    return { rows: out, volumeKeys: NO_VOLUME_KEYS }
+  }, [visibleChapters, animeSpans, foldedSpans, groupingActive, volumeGroups, collapsedVolumes])
 
   /**
    * Highest chapter number the reader has finished, for the marker on the coverage bar. The DTO's
@@ -1357,13 +1584,14 @@ function SeriesDetailBody() {
    * chapter number and drifts from one as soon as the library has gaps.
    */
   const highestReadChapter = useMemo(() => {
+    if (chapters === undefined) return chapterSummary?.highestReadChapter ?? null
     let max: number | null = null
-    for (const c of chapters ?? []) {
+    for (const c of chapters) {
       if (c.number === null || !readStateFor(c).read) continue
       if (max === null || c.number > max) max = c.number
     }
     return max
-  }, [chapters, readStateFor])
+  }, [chapters, readStateFor, chapterSummary?.highestReadChapter])
 
   const chapterPageSize =
       chapterPageSizePreference === 'all'
@@ -1420,13 +1648,14 @@ function SeriesDetailBody() {
   }, [chapterPages, chapterPageCount, t, i18n.locale])
   const currentChapterPage = Math.min(chapterPage, chapterPageCount)
   const pagedRows = chapterPages[currentChapterPage - 1] ?? NO_ROWS
-  /**
-   * What the table body actually renders. Deferred, and empty while another tab is open, so that
-   * opening Chapters commits the tab with a skeleton at once and builds the rows in a background
-   * render that yields to the browser. A long page used to freeze the click for seconds. A sort or
-   * search on a long page gets the same treatment: the old rows stay until the new ones are ready.
-   */
-  const shownRows = useDeferredValue(tab === 'chapters' ? pagedRows : NO_ROWS, NO_ROWS)
+  const shownRows = tab === 'chapters' ? pagedRows : NO_ROWS
+  const tableWindow = useChapterTableWindow(
+      shownRows,
+      chapterTbody,
+      groupingActive,
+      chapterRowsAsList,
+      `${chapterLayout}|${serializeHiddenColumns(hiddenChapterColumns)}`,
+  )
 
   // Every volume heading sticks at the same spot for the whole table, so the later one covers the
   // earlier ones. A heading whose counts wrapped is taller and would show under its successor, so
@@ -1474,8 +1703,8 @@ function SeriesDetailBody() {
       chapterTable.removeEventListener('focusin', revealFocus)
       cancelAnimationFrame(frame)
     }
-  }, [chapterTable, groupingActive, shownRows])
-  const chapterRowsLoading = chapters === undefined || (shownRows.length === 0 && pagedRows.length > 0)
+  }, [chapterTable, groupingActive, shownRows, tableWindow.start, tableWindow.end, tableWindow.pinnedVolumeIndex])
+  const chapterRowsLoading = chapters === undefined
 
   useEffect(() => {
     setChapterPage(1)
@@ -1515,11 +1744,23 @@ function SeriesDetailBody() {
    * ResizeObserver catches row-height changes and the scroll listener catches the table's own
    * horizontal scroll, which does move the Chapter column under the line.
    */
+  // Reset reserved marker width only when the series' anime markers change, so scrolling markers
+  // out of a windowed slice never collapses the reserved column padding.
+  useEffect(() => {
+    setMarkerSlot(0)
+  }, [animeSpans])
+
   useLayoutEffect(() => {
     const wrap = chapterTable
     if (!wrap) return
+    if (animeSpans.length === 0) {
+      setSpanLines((current) => (current.length === 0 ? current : []))
+      return
+    }
 
+    let frame = 0
     const measure = () => {
+      frame = 0
       // A column drag moves the lines itself and re-measures once it lets go.
       if (document.body.classList.contains('column-resizing')) return
       const wrapRect = wrap.getBoundingClientRect()
@@ -1527,26 +1768,19 @@ function SeriesDetailBody() {
       // zero and every span would fail the length test below, silently wiping the lines.
       if (wrapRect.height === 0) return
 
-      // Widest marker group in the table, which is what every Chapter cell has to reserve. Measured
-      // rather than assumed because the labels are free text out of MangaBaka — "S1" and
-      // "Film + OVA" are wildly different widths. The groups are absolutely positioned out of the
-      // label flow, so their own width doesn't depend on the padding this feeds them into.
-      // Continuation pages can have no badges at all, but still need a lane for the line.
-      let slot = 24
+      // Widest marker group in the mounted rows, kept monotonic while scrolling a windowed table.
+      let slot = Math.max(24, markerSlot)
       for (const group of wrap.querySelectorAll<HTMLElement>('.chapter-span-markers')) {
         slot = Math.max(slot, group.offsetWidth)
       }
-      // Reserving the slot widens the Chapter column, which moves the badges the lines are drawn
-      // off. `markerSlot` is therefore a dependency of this effect, not just an output of it: the
-      // pass that changes it re-runs and re-measures against the settled layout. Without that the
-      // lines keep their pre-reflow x and sit over the chapter labels.
-      setMarkerSlot((current) => (current === slot ? current : slot))
+      setMarkerSlot((current) => (current >= slot ? current : slot))
 
       const next: typeof spanLines = []
       // Grouped by volume, a season's line stops at each volume heading and picks up again under it,
       // so the rows are split into runs at the headings and every run gets its own piece of line.
       const runs: HTMLElement[][] = [[]]
       for (const row of wrap.querySelectorAll<HTMLElement>('tbody tr')) {
+        if (row.classList.contains('chapter-virtual-spacer')) continue
         if (row.classList.contains('chapter-volume-row')) {
           if (runs[runs.length - 1].length > 0) runs.push([])
           continue
@@ -1581,15 +1815,19 @@ function SeriesDetailBody() {
               : cells[cells.length - 1].getBoundingClientRect().bottom - wrapRect.top
           if (bottom - top < 4) continue
 
-          // Centred on the marker's *slot*, not on the badge inside it. Every slot is the width of
-          // the series' widest label and centres its badge, so this is one shared x for every season
-          // — a badge's own centre would drift with its label's width. Taking it off the slot rather
-          // than assuming the badge is centred in it also keeps the anchor right on the rare chapter
-          // that carries two markers (one season ending where the next begins).
+          // Centred on the marker's *slot*, not on the badge inside it. Continuation runs with no
+          // badge derive the same x directly from the cell's trailing edge (inset-inline-end: 8px).
           const anchor = startEl ?? endEl
-          const holder = anchor?.closest('.chapter-span-markers') ?? cells[0].querySelector('.chapter-span-markers')
-          if (!holder) continue
-          const holderRect = holder.getBoundingClientRect()
+          const holder = anchor?.closest('.chapter-span-markers')
+          const left = holder
+              ? (() => {
+                  const holderRect = holder.getBoundingClientRect()
+                  return holderRect.left - wrapRect.left + holderRect.width / 2
+                })()
+              : (() => {
+                  const cellRect = cells[0].getBoundingClientRect()
+                  return cellRect.right - wrapRect.left - 8 - slot / 2
+                })()
 
           next.push({
             key: `${span.key}:${run}`,
@@ -1597,7 +1835,7 @@ function SeriesDetailBody() {
             label: span.label,
             top,
             height: bottom - top,
-            left: holderRect.left - wrapRect.left + holderRect.width / 2,
+            left,
             openStart: !topEl,
             openEnded: !bottomEl,
           })
@@ -1618,13 +1856,12 @@ function SeriesDetailBody() {
       )
     }
 
-    measure()
-    // A second pass after the browser has settled the reflow the first one triggered. Fonts and
-    // the Chapter column's width both land late, and neither resizes the wrapper, so nothing else
-    // here would notice them.
-    const frame = requestAnimationFrame(measure)
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(measure)
+    }
+    schedule()
 
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(schedule)
     observer.observe(wrap)
     // The table too, not just the wrapper: a column growing to fit its content is a layout change
     // the lines depend on, and it leaves the wrapper's own box untouched.
@@ -1632,13 +1869,13 @@ function SeriesDetailBody() {
     if (table) observer.observe(table)
 
     const viewport = wrap.querySelector<HTMLElement>('[data-scrollarea-viewport], .mantine-ScrollArea-viewport')
-    viewport?.addEventListener('scroll', measure, { passive: true })
+    viewport?.addEventListener('scroll', schedule, { passive: true })
     return () => {
-      cancelAnimationFrame(frame)
+      if (frame !== 0) cancelAnimationFrame(frame)
       observer.disconnect()
-      viewport?.removeEventListener('scroll', measure)
+      viewport?.removeEventListener('scroll', schedule)
     }
-  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
+  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, tableWindow.start, tableWindow.end, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
 
   // On a desktop the search sits in the Chapters heading beside Select. On a phone only the toolbar
   // stays pinned and the search scrolls away with the page, or the two together cover a third of
@@ -1707,10 +1944,28 @@ function SeriesDetailBody() {
     toggleWanted: (chapterId, wanted) => toggleWanted.mutate({ chapterId, wanted }),
     setRead: (chapterId, read) => setRead.mutate({ chapterId, read }),
     link: (chapterId) => setLinkChapterIds([chapterId]),
-    download: (chapterId, chapterLbl) =>
-      search.mutate(chapterId, {
-        onSuccess: () => notify.ok(staticT`Queued ${chapterLbl}`),
-      }),
+    download: (chapterId, chapterLbl) => {
+      if (downloadingChapterIds.has(chapterId)) return
+      setDownloadingChapterIds((prev) => {
+        const next = new Set(prev)
+        next.add(chapterId)
+        return next
+      })
+      // `mutateAsync` resolves per call so overlapping single-chapter downloads each fire their
+      // own toast and clear their own spinner (TanStack Query only runs `mutate` callbacks for the latest).
+      void search
+        .mutateAsync(chapterId)
+        .then(() => notify.ok(staticT`Queued ${chapterLbl}`))
+        .catch(() => {})
+        .finally(() => {
+          setDownloadingChapterIds((prev) => {
+            if (!prev.has(chapterId)) return prev
+            const next = new Set(prev)
+            next.delete(chapterId)
+            return next
+          })
+        })
+    },
     pickChapter: setPickChapter,
     upgradeNow: (chapterId) =>
       upgradeChapterNow.mutate(chapterId, {
@@ -1767,16 +2022,19 @@ function SeriesDetailBody() {
 
   const nextChapter = useMemo(
       () => {
-        if (!chapters) return null
-
-        const next = chapters.find((c) => c.id === continueAt?.chapterId) ?? null
-        if (!next) return null
-
-        return chapterLabel(next)
+        if (chapters) {
+          const next = chapters.find((c) => c.id === continueAt?.chapterId) ?? null
+          return next ? chapterLabel(next) : null
+        }
+        const summaryNext = chapterSummary?.nextChapter
+        if (summaryNext && summaryNext.id === continueAt?.chapterId) {
+          return chapterLabel(summaryNext as ChapterDto)
+        }
+        return null
       },
       // `continueAt` resolves after `chapters` on a cold load, so without it in the deps the button
       // renders without its chapter number until something else changes the chapter list's identity.
-      [chapters, continueAt?.chapterId, i18n.locale]
+      [chapters, chapterSummary?.nextChapter, continueAt?.chapterId, i18n.locale]
   )
 
   // Arrived by a dice roll: offer another. Local state so a tab switch, which drops router state,
@@ -1805,6 +2063,67 @@ function SeriesDetailBody() {
       }}
     />
   ) : null
+
+  const filterCounts = useMemo(() => {
+    if (!chapters) {
+      return {
+        wanted: 0,
+        missing: 0,
+        fileMissing: chapterSummary?.fileMissingCount ?? 0,
+        downloaded: 0,
+        unread: 0,
+        specials: 0,
+        main: 0,
+        read: 0,
+        cutoffUnmet: 0,
+        skipped: 0,
+        delisted: 0,
+        delistedWithFileIds: chapterSummary?.delistedWithFileIds ?? NO_CHAPTER_IDS,
+      }
+    }
+    let wanted = 0
+    let missing = 0
+    let fileMissing = 0
+    let downloaded = 0
+    let unread = 0
+    let specials = 0
+    let main = 0
+    let read = 0
+    let cutoffUnmet = 0
+    let skipped = 0
+    let delisted = 0
+    const delistedWithFileIds: number[] = []
+    for (const c of chapters) {
+      if (chapterFilters.wanted(c)) wanted++
+      if (chapterFilters.missing(c)) missing++
+      if (chapterFilters.fileMissing(c)) fileMissing++
+      if (chapterFilters.downloaded(c)) downloaded++
+      if (filters.unread(c)) unread++
+      if (chapterFilters.specials(c)) specials++
+      else main++
+      if (filters.read(c)) read++
+      if (chapterFilters.cutoffUnmet(c)) cutoffUnmet++
+      if (filters.skipped(c)) skipped++
+      if (chapterFilters.delisted(c)) {
+        delisted++
+        if (c.hasFile) delistedWithFileIds.push(c.id)
+      }
+    }
+    return {
+      wanted,
+      missing,
+      fileMissing,
+      downloaded,
+      unread,
+      specials,
+      main,
+      read,
+      cutoffUnmet,
+      skipped,
+      delisted,
+      delistedWithFileIds,
+    }
+  }, [chapters, filters, chapterSummary?.fileMissingCount, chapterSummary?.delistedWithFileIds])
 
   if (isLoading) {
     return (
@@ -1902,18 +2221,18 @@ function SeriesDetailBody() {
         )
       },
     })
-  const wantedFilterCount = chapters?.filter(chapterFilters.wanted).length ?? 0
-  const missingFilterCount = chapters?.filter(chapterFilters.missing).length ?? 0
-  const fileMissingFilterCount = chapters?.filter(chapterFilters.fileMissing).length ?? 0
-  const downloadedFilterCount = chapters?.filter(chapterFilters.downloaded).length ?? 0
-  const unreadFilterCount = chapters?.filter(filters.unread).length ?? 0
-  const specialsFilterCount = chapters?.filter(chapterFilters.specials).length ?? 0
-  const mainFilterCount = chapters?.filter(chapterFilters.main).length ?? 0
-  const readFilterCount = chapters?.filter(filters.read).length ?? 0
-  const cutoffUnmetFilterCount = chapters?.filter(chapterFilters.cutoffUnmet).length ?? 0
-  const skippedFilterCount = chapters?.filter(filters.skipped).length ?? 0
-  const delistedFilterCount = chapters?.filter(chapterFilters.delisted).length ?? 0
-  const delistedWithFileIds = (chapters ?? []).filter((c) => c.delistedAt && c.hasFile).map((c) => c.id)
+  const wantedFilterCount = filterCounts.wanted
+  const missingFilterCount = filterCounts.missing
+  const fileMissingFilterCount = filterCounts.fileMissing
+  const downloadedFilterCount = filterCounts.downloaded
+  const unreadFilterCount = filterCounts.unread
+  const specialsFilterCount = filterCounts.specials
+  const mainFilterCount = filterCounts.main
+  const readFilterCount = filterCounts.read
+  const cutoffUnmetFilterCount = filterCounts.cutoffUnmet
+  const skippedFilterCount = filterCounts.skipped
+  const delistedFilterCount = filterCounts.delisted
+  const delistedWithFileIds = filterCounts.delistedWithFileIds
   if (delistedWithFileIds.length > 0 && delistedWithFileIds.join() !== alertDelistedIds.join()) {
     setAlertDelistedIds(delistedWithFileIds)
   }
@@ -1980,9 +2299,9 @@ function SeriesDetailBody() {
         </button>
     )
     return chapterFilterTips[o.value] ? (
-        <Tooltip key={o.value} label={chapterFilterTips[o.value]} withArrow multiline maw={260}>
+        <HoverTooltip key={o.value} label={chapterFilterTips[o.value]} withArrow multiline maw={260}>
           {chip}
-        </Tooltip>
+        </HoverTooltip>
     ) : chip
   })
 
@@ -2434,6 +2753,24 @@ function SeriesDetailBody() {
       },
     )
 
+  const prefetchChaptersTab = () => {
+    void queryClient.prefetchQuery({
+      queryKey: ['chapters', seriesId],
+      queryFn: () => api<ChapterDto[]>(`/chapter?seriesId=${seriesId}`),
+      staleTime: 60_000,
+    })
+    void queryClient.prefetchQuery({
+      queryKey: ['reader-progress', seriesId],
+      queryFn: () => api(`/reader/series/${seriesId}/progress`),
+      staleTime: 60_000,
+    })
+    void queryClient.prefetchQuery({
+      queryKey: noteCountsKey(seriesId),
+      queryFn: () => api(`/series/${seriesId}/notes/counts`),
+      staleTime: 60_000,
+    })
+  }
+
   return (
     <SurfaceFrame width="full" pageStyle="editorial" className="series-page">
       <Tabs
@@ -2449,6 +2786,7 @@ function SeriesDetailBody() {
       >
         <SeriesHero
             series={series}
+            bundlePending={pageBundlePending}
             onRate={submitRating}
             onSetReadingStatus={(status) => changeReadingStatus(seriesId, status)}
             onFinalize={keepRating}
@@ -2477,7 +2815,7 @@ function SeriesDetailBody() {
                       )}
                     </Button>
                 )}
-                <SeriesPausedButton seriesId={seriesId} />
+                {bundleReady && <SeriesPausedButton seriesId={seriesId} />}
                 {canDownload ? (
                     <>
                       {/* Unticking chapters used to be the only way to download a series a bit at a time,
@@ -2488,7 +2826,7 @@ function SeriesDetailBody() {
                         <Button.Group>
                         {/* data-disabled rather than disabled: a disabled button gets no hover, so the
                             tooltip saying why an archived series cannot download would never show. */}
-                        <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                         <Button
                             variant="default"
                             size="md"
@@ -2509,9 +2847,9 @@ function SeriesDetailBody() {
                               <Trans>Download all wanted</Trans>
                           )}
                         </Button>
-                        </Tooltip>
+                        </HoverTooltip>
                         {archived ? (
-                        <Tooltip label={archivedReason} withArrow events={TOOLTIP_EVENTS}>
+                        <HoverTooltip label={archivedReason} withArrow events={TOOLTIP_EVENTS}>
                           <Button
                               variant="default"
                               size="md"
@@ -2523,7 +2861,7 @@ function SeriesDetailBody() {
                           >
                             <IconChevronDown size={16} />
                           </Button>
-                        </Tooltip>
+                        </HoverTooltip>
                         ) : (
                         <Menu position="bottom-end" withinPortal>
                           <Menu.Target>
@@ -2552,7 +2890,7 @@ function SeriesDetailBody() {
                         )}
                         </Button.Group>
                       )}
-                      <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                       <Button
                           variant="default"
                           size="md"
@@ -2566,10 +2904,10 @@ function SeriesDetailBody() {
                       >
                         <Trans>Search releases</Trans>
                       </Button>
-                      </Tooltip>
+                      </HoverTooltip>
                     </>
                 ) : (
-                    <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                    <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                     <Button
                         variant="default"
                         size="md"
@@ -2587,7 +2925,7 @@ function SeriesDetailBody() {
                     >
                       <Trans>Request chapters</Trans>
                     </Button>
-                    </Tooltip>
+                    </HoverTooltip>
                 )}
                 <SeriesActionsMenu
                     monitorMode={series.monitorNewItems}
@@ -2753,7 +3091,7 @@ function SeriesDetailBody() {
             tabs={
               <Tabs.List>
                 <Tabs.Tab value="details"><Trans>Details</Trans></Tabs.Tab>
-                <Tabs.Tab value="chapters">
+                <Tabs.Tab value="chapters" onPointerEnter={prefetchChaptersTab} onFocus={prefetchChaptersTab}>
                   <Trans>Chapters</Trans>
                   <span className="series-tab-count tnum">{series.knownChapterCount}</span>
                 </Tabs.Tab>
@@ -2932,7 +3270,7 @@ function SeriesDetailBody() {
                         </div>
                       </div>
                   )}
-                  {(providerTags.length > 0 || series.metadataTags.length > 0) && (
+                  {belowFoldReady && (providerTags.length > 0 || series.metadataTags.length > 0) && (
                       <div>
                         <Divider my="md" color="var(--hairline)" />
                         <PanelTitle>
@@ -3066,12 +3404,12 @@ function SeriesDetailBody() {
                       </Callout>
                     )}
                   </FigureStripReveal>
-                  {canManageSources && (
+                  {canManageSources && bundleReady && (
                     <>
                       {/* The inner div is inert rather than every control inside getting a disabled
                           prop: the section is shared, and the outer one stays hoverable so the reason
                           can show. */}
-                      <Tooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                      <HoverTooltip label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                         <div style={archived ? { cursor: 'not-allowed' } : undefined}>
                           <div inert={archived} style={archived ? { opacity: 0.55 } : undefined}>
                             <SourceMappingsSection
@@ -3083,10 +3421,11 @@ function SeriesDetailBody() {
                             />
                           </div>
                         </div>
-                      </Tooltip>
+                      </HoverTooltip>
                       <Divider my="md" color="var(--hairline)" />
                     </>
                   )}
+                  {bundleReady && (
                   <ReleaseOutlookSummary
                       seriesId={seriesId}
                       divided
@@ -3101,6 +3440,7 @@ function SeriesDetailBody() {
                               : undefined
                       }
                   />
+                  )}
                   <Text size="xs" c="var(--ink-3)">
                     {scanning ? (
                         <Group gap={6} component="span" wrap="nowrap">
@@ -3222,14 +3562,15 @@ function SeriesDetailBody() {
               </div>
             </div>
 
-            <SeriesScrobbleSection seriesId={seriesId} />
-            <RelatedSeriesSection seriesId={seriesId} />
-            <SimilarSeriesSection seriesId={seriesId} />
+            {bundleReady && belowFoldReady && <SeriesScrobbleSection seriesId={seriesId} />}
+            {bundleReady && belowFoldReady && <RelatedSeriesSection seriesId={seriesId} />}
+            {bundleReady && belowFoldReady && <SimilarSeriesSection seriesId={seriesId} />}
           </Stack>
         </Tabs.Panel>
 
+        {downloadAllConfirmOpen && (
         <Modal
-            opened={downloadAllConfirmOpen}
+            opened
             onClose={() => setDownloadAllConfirmOpen(false)}
             title={
               <ModalHeading
@@ -3265,9 +3606,11 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
+        )}
 
+        {nextCountOpen && (
         <Modal
-            opened={nextCountOpen}
+            opened
             onClose={() => setNextCountOpen(false)}
             title={<ModalHeading title={t`Download next chapters`} />}
         >
@@ -3299,58 +3642,76 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
+        )}
 
-        <ReleaseSearchModal
-            seriesId={seriesId}
-            titles={releaseSearchTitles}
-            opened={releaseModalOpen}
-            onClose={() => setReleaseModalOpen(false)}
-        />
-
-        <RenameSeriesModal
-            seriesId={seriesId}
-            opened={renameModalOpen}
-            onClose={() => setRenameModalOpen(false)}
-        />
-
-        <MetadataHistoryModal
-            seriesId={seriesId}
-            opened={metadataHistoryOpen}
-            onClose={() => setMetadataHistoryOpen(false)}
-        />
-
-        {canEditMetadata && (
-            <EditMetadataModal
-                series={series}
-                opened={editMetadataOpen}
-                onClose={() => setEditMetadataOpen(false)}
+        {releaseModalOpen && (
+          <Suspense fallback={null}>
+            <LazyReleaseSearchModal
+              seriesId={seriesId}
+              titles={releaseSearchTitles}
+              opened
+              onClose={() => setReleaseModalOpen(false)}
             />
+          </Suspense>
+        )}
+
+        {renameModalOpen && (
+          <Suspense fallback={null}>
+            <LazyRenameSeriesModal
+              seriesId={seriesId}
+              opened
+              onClose={() => setRenameModalOpen(false)}
+            />
+          </Suspense>
+        )}
+
+        {metadataHistoryOpen && (
+          <Suspense fallback={null}>
+            <LazyMetadataHistoryModal
+              seriesId={seriesId}
+              opened
+              onClose={() => setMetadataHistoryOpen(false)}
+            />
+          </Suspense>
+        )}
+
+        {canEditMetadata && editMetadataOpen && (
+          <Suspense fallback={null}>
+            <LazyEditMetadataModal
+              series={series}
+              opened
+              onClose={() => setEditMetadataOpen(false)}
+            />
+          </Suspense>
         )}
 
         {canEditMetadata && linkMetadataOpen && (
-            <ImportMatchFinder
-                name={series.title}
-                initialQuery={series.title}
-                allowPaste={can('ImportLibrary')}
-                picking={linkMetadata.isPending}
-                onPick={(match) => {
-                  const { title } = match
-                  linkMetadata.mutate(
-                      { seriesId, providerId: match.providerId },
-                      {
-                        onSuccess: () => {
-                          setLinkMetadataOpen(false)
-                          notify.ok(staticT`Linked to ${title}`)
-                        },
-                      },
-                  )
-                }}
-                onClose={() => setLinkMetadataOpen(false)}
+          <Suspense fallback={null}>
+            <LazyImportMatchFinder
+              name={series.title}
+              initialQuery={series.title}
+              allowPaste={can('ImportLibrary')}
+              picking={linkMetadata.isPending}
+              onPick={(match) => {
+                const { title } = match
+                linkMetadata.mutate(
+                  { seriesId, providerId: match.providerId },
+                  {
+                    onSuccess: () => {
+                      setLinkMetadataOpen(false)
+                      notify.ok(staticT`Linked to ${title}`)
+                    },
+                  },
+                )
+              }}
+              onClose={() => setLinkMetadataOpen(false)}
             />
+          </Suspense>
         )}
 
+        {moveModalOpen && (
         <Modal
-            opened={moveModalOpen}
+            opened
             onClose={() => setMoveModalOpen(false)}
             title={
               <ModalHeading
@@ -3414,6 +3775,7 @@ function SeriesDetailBody() {
             </ModalFooter>
           </Stack>
         </Modal>
+        )}
 
 
         <Tabs.Panel value="chapters">
@@ -3491,7 +3853,7 @@ function SeriesDetailBody() {
                             {chapterFilterChips}
                           </div>
                       )}
-                      <Tooltip
+                      <HoverTooltip
                           label={
                             chapterSortedByRelease
                                 ? chapterSortDescending ? t`Newest release first` : t`Oldest release first`
@@ -3515,7 +3877,7 @@ function SeriesDetailBody() {
                                   ? <IconSortDescendingNumbers size={16} />
                                   : <IconSortAscendingNumbers size={16} />}
                         </ActionIcon>
-                      </Tooltip>
+                      </HoverTooltip>
                       <ChapterViewMenu
                           sortKey={chapterSortedByRelease ? 'released' : 'number'}
                           onSortKey={chooseChapterSortKey}
@@ -3542,8 +3904,19 @@ function SeriesDetailBody() {
                       />
                     </Group>
                 )}
-                {selectMode && (
-                    <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
+                {selectionMounted && (
+                    <div
+                        className="series-detail-chapter-selection-wrap"
+                        data-open={selectionOpen || undefined}
+                        inert={!selectionOpen || undefined}
+                        onTransitionEnd={(e) => {
+                          if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && !selectMode) {
+                            setSelectionMounted(false)
+                          }
+                        }}
+                    >
+                      <div className="series-detail-chapter-selection-inner">
+                        <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
                       <Group justify="space-between" wrap="wrap" gap="xs">
                         <Group gap="xs">
                           <ActionIcon hiddenFrom="sm" variant="default" onClick={exitSelectMode} aria-label={t`Done`}>
@@ -3616,9 +3989,9 @@ function SeriesDetailBody() {
                               </Button>
                             )
                             return a.key === 'download' ? (
-                                <Tooltip key={a.key} label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
+                                <HoverTooltip key={a.key} label={archivedReason} withArrow disabled={!archived} events={TOOLTIP_EVENTS}>
                                   {button}
-                                </Tooltip>
+                                </HoverTooltip>
                             ) : (
                                 button
                             )
@@ -3701,6 +4074,8 @@ function SeriesDetailBody() {
                           </Button>
                         </Group>
                       </Group>
+                        </div>
+                      </div>
                     </div>
                 )}
               </Stack>
@@ -3872,7 +4247,11 @@ function SeriesDetailBody() {
               </Stack>
             </ConfirmDialog>
 
-            <RelinkFilesModal seriesId={seriesId} opened={relinkOpen} onClose={() => setRelinkOpen(false)} />
+            {relinkOpen && (
+              <Suspense fallback={null}>
+                <LazyRelinkFilesModal seriesId={seriesId} opened onClose={() => setRelinkOpen(false)} />
+              </Suspense>
+            )}
 
             <EditChaptersModal
                 chapters={editChapters}
@@ -3884,15 +4263,19 @@ function SeriesDetailBody() {
                 }}
             />
 
-            <LinkChaptersModal
-                seriesId={seriesId}
-                chapterIds={linkChapterIds ?? []}
-                opened={linkChapterIds !== null}
-                onClose={() => {
-                  setLinkChapterIds(null)
-                  if (selectMode) exitSelectMode()
-                }}
-            />
+            {linkChapterIds !== null && (
+              <Suspense fallback={null}>
+                <LazyLinkChaptersModal
+                  seriesId={seriesId}
+                  chapterIds={linkChapterIds}
+                  opened
+                  onClose={() => {
+                    setLinkChapterIds(null)
+                    if (selectMode) exitSelectMode()
+                  }}
+                />
+              </Suspense>
+            )}
 
             {(chapters === undefined && chaptersFailed) || chapters?.length === 0 ? (
                 <EmptyState
@@ -3907,6 +4290,7 @@ function SeriesDetailBody() {
             ) : (
                 <Stack gap="sm">
                   <Paper
+                      ref={chapterPaperRef}
                       className={[
                         'series-detail-chapter-table',
                         `chapter-rows-${chapterLayout}`,
@@ -3916,10 +4300,7 @@ function SeriesDetailBody() {
                       radius="lg"
                       // Clip rather than hidden: a hidden overflow makes the panel a scroll container,
                       // and the volume headings could then never stick to the page.
-                      style={{
-                        overflow: 'clip',
-                        '--chapter-sticky-top': `calc(var(--app-shell-header-offset, 0px) + ${chapterHeadHeight}px)`,
-                      } as React.CSSProperties}
+                      style={{ overflow: 'clip' } as React.CSSProperties}
                   >
                     <Box
                         pos="relative"
@@ -3978,85 +4359,123 @@ function SeriesDetailBody() {
                               <Table.Th w={CHAPTER_ACTIONS_COLUMN_WIDTH}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
                             </Table.Tr>
                           </Table.Thead>
-                          <Table.Tbody>
+                          <Table.Tbody ref={setChapterTbody}>
                             {chapterRowsLoading ? (
                                 <ChapterRowSkeletons count={pagedRows.length > 0 ? Math.min(pagedRows.length, 12) : 8} />
                             ) : (
-                                <ChunkedRows rows={shownRows}>
-                                  {(rows) => rows.map((row, index) => {
-                                  if (row.kind === 'volume') {
+                                (() => {
+                                  const renderRow = (row: RenderedRow, index: number, pinned = false) => {
+                                    if (row.kind === 'volume') {
+                                      return (
+                                          <ChapterVolumeRow
+                                              key={`volume:${row.group.key}`}
+                                              group={row.group}
+                                              collapsed={row.collapsed}
+                                              readProgress={volumeProgressMaps.get(row.group.key) ?? readProgress}
+                                              queueStates={volumeQueueMaps.get(row.group.key) ?? volumeQueueStates}
+                                              seasons={animeRanges}
+                                              readTracking={readTracking}
+                                              nameSpan={volumeNameSpan}
+                                              progressSpan={volumeProgressSpan}
+                                              columnCount={chapterColumnCount}
+                                              gapBefore={!pinned && index > 0}
+                                              canEditMetadata={canEditMetadata}
+                                              canDownload={canDownload}
+                                              downloadDisabled={archived}
+                                              wantedPending={setChaptersWanted.isPending}
+                                              downloadPending={downloadChapters.isPending}
+                                              actions={volumeRowActions}
+                                              rowIndex={index}
+                                              pinned={pinned}
+                                          />
+                                      )
+                                    }
+                                    if (row.kind === 'span') {
+                                      return (
+                                          <ChapterSpanRow
+                                              key={`span:${row.span.key}`}
+                                              span={row.span}
+                                              rows={row.rows}
+                                              readProgress={readProgress}
+                                              hasAnimeMarkers={hasAnimeMarkers}
+                                              readTracking={readTracking}
+                                              canEditMetadata={canEditMetadata}
+                                              wantedPending={setChaptersWanted.isPending}
+                                              actions={spanRowActions}
+                                              rowIndex={index}
+                                          />
+                                      )
+                                    }
+                                    const c = row.chapter
+                                    const markers = c.number === null ? undefined : animeMarkers.get(c.number)
                                     return (
-                                        <ChapterVolumeRow
-                                            key={`volume:${row.group.key}`}
-                                            group={row.group}
-                                            collapsed={row.collapsed}
-                                            readProgress={readProgress}
-                                            queueStates={volumeQueueStates}
-                                            seasons={animeRanges}
-                                            readTracking={readTracking}
-                                            nameSpan={volumeNameSpan}
-                                            progressSpan={volumeProgressSpan}
-                                            columnCount={chapterColumnCount}
-                                            gapBefore={index > 0}
+                                        <ChapterRow
+                                            key={c.id}
+                                            chapter={c}
+                                            progress={readProgress.get(c.id)}
+                                            noteCounts={noteCounts.get(c.id)}
+                                            queueItem={queueByChapterId.get(c.id)}
+                                            selectMode={selectMode}
+                                            selected={selectMode && selected.has(c.id)}
+                                            hasAnimeMarkers={hasAnimeMarkers}
+                                            markers={markers}
+                                            foldedSpans={markers ? foldedSpans : undefined}
+                                            spanForMarker={spanForMarker}
+                                            spanFoldable={!groupingActive}
                                             canEditMetadata={canEditMetadata}
                                             canDownload={canDownload}
-                                            downloadDisabled={archived}
-                                            wantedPending={setChaptersWanted.isPending}
-                                            downloadPending={downloadChapters.isPending}
-                                            actions={volumeRowActions}
+                                            canDelete={canDelete}
+                                            canFindBetterCopy={enabledMappings > 1}
+                                            sourceToolsDisabledReason={archivedReason}
+                                            canSaveOffline={canSaveOffline}
+                                            offline={offlineRecords.get(c.id)}
+                                            offlineSaving={offlineProgress.get(c.id)}
+                                            // Single-row wanted and read toggles are optimistic and serialized per chapter.
+                                            wantedPending={false}
+                                            readPending={false}
+                                            downloadPending={downloadingChapterIds.has(c.id)}
+                                            upgradePending={upgradeChapterNow.isPending}
+                                            upgradingThis={upgradeChapterNow.isPending && upgradeChapterNow.variables === c.id}
+                                            fileOrigin={fileOrigin}
+                                            renderLabel={renderLabel}
+                                            actions={chapterRowActions}
+                                            rowIndex={index}
                                         />
                                     )
                                   }
-                                  if (row.kind === 'span') {
-                                    return (
-                                        <ChapterSpanRow
-                                            key={`span:${row.span.key}`}
-                                            span={row.span}
-                                            rows={row.rows}
-                                            readProgress={readProgress}
-                                            hasAnimeMarkers={hasAnimeMarkers}
-                                            readTracking={readTracking}
-                                            canEditMetadata={canEditMetadata}
-                                            wantedPending={setChaptersWanted.isPending}
-                                            actions={spanRowActions}
-                                        />
-                                    )
-                                  }
-                                  const c = row.chapter
-                                  const markers = c.number === null ? undefined : animeMarkers.get(c.number)
+
+                                  const pinnedRow =
+                                      tableWindow.pinnedVolumeIndex !== null
+                                          ? shownRows[tableWindow.pinnedVolumeIndex]
+                                          : null
+                                  const visibleSlice = shownRows.slice(tableWindow.start, tableWindow.end)
                                   return (
-                                      <ChapterRow
-                                          key={c.id}
-                                          chapter={c}
-                                          progress={readProgress.get(c.id)}
-                                          noteCounts={noteCounts.get(c.id)}
-                                          queueItem={queueByChapterId.get(c.id)}
-                                          selectMode={selectMode}
-                                          selected={selectMode && selected.has(c.id)}
-                                          hasAnimeMarkers={hasAnimeMarkers}
-                                          markers={markers}
-                                          foldedSpans={markers ? foldedSpans : undefined}
-                                          spanForMarker={spanForMarker}
-                                          spanFoldable={!groupingActive}
-                                          canEditMetadata={canEditMetadata}
-                                          canDownload={canDownload}
-                                          canDelete={canDelete}
-                                          canFindBetterCopy={enabledMappings > 1}
-                                          sourceToolsDisabledReason={archivedReason}
-                                          canSaveOffline={canSaveOffline}
-                                          offline={offlineRecords.get(c.id)}
-                                          offlineSaving={offlineProgress.get(c.id)}
-                                          wantedPending={toggleWanted.isPending && toggleWanted.variables?.chapterId === c.id}
-                                          readPending={setRead.isPending && setRead.variables?.chapterId === c.id}
-                                          upgradePending={upgradeChapterNow.isPending}
-                                          upgradingThis={upgradeChapterNow.isPending && upgradeChapterNow.variables === c.id}
-                                          fileOrigin={fileOrigin}
-                                          renderLabel={renderLabel}
-                                          actions={chapterRowActions}
-                                      />
+                                      <>
+                                        {pinnedRow && renderRow(pinnedRow, tableWindow.pinnedVolumeIndex!, true)}
+                                        {tableWindow.padTop > 0 && (
+                                            <tr
+                                                key="virtual-pad-top"
+                                                className="chapter-virtual-spacer"
+                                                aria-hidden
+                                                style={{ height: tableWindow.padTop }}
+                                            >
+                                              <td colSpan={chapterColumnCount} />
+                                            </tr>
+                                        )}
+                                        {visibleSlice.map((row, offset) => renderRow(row, tableWindow.start + offset))}
+                                        {tableWindow.padBottom > 0 && (
+                                            <tr
+                                                key="virtual-pad-bottom"
+                                                className="chapter-virtual-spacer"
+                                                aria-hidden
+                                                style={{ height: tableWindow.padBottom }}
+                                            >
+                                              <td colSpan={chapterColumnCount} />
+                                            </tr>
+                                        )}
+                                      </>
                                   )
-                                })}
-                                </ChunkedRows>
+                                })()
                             )}
                           </Table.Tbody>
                         </Table>
@@ -4127,98 +4546,123 @@ function SeriesDetailBody() {
 
         <Tabs.Panel value="files">
           <div className="series-detail-files">
-            <SeriesFilesSection seriesId={seriesId} />
+            {tab === 'files' && (
+              <Suspense fallback={null}>
+                <LazySeriesFilesSection seriesId={seriesId} />
+              </Suspense>
+            )}
           </div>
         </Tabs.Panel>
         </div>
 
         {/* This action lives in the hero, so its dialog must not be deactivated with any tab panel. */}
-        <ArchiveSeriesDialog
-          opened={archiveModalOpen}
-          onClose={() => {
-            setArchiveModalOpen(false)
-            setBinRefused(null)
-          }}
-          title={seriesTitle}
-          seriesId={series.id}
-          removeFiles={archiveRemoveFiles}
-          onRemoveFilesChange={setArchiveRemoveFiles}
-          canRemoveFiles={canDelete}
-          loading={archiveSeries.isPending}
-          onConfirm={() => archiveCurrent()}
-          onConfirmPermanent={binRefused === 'archive' ? () => archiveCurrent(true) : undefined}
-          leavingRating={
-            ratesProvisionally(series)
-              ? {
-                  value: leavingRating,
-                  soFar: series.provisionalRating ?? null,
-                  onChange: setLeavingRating,
-                  breakdown: series.ratingBreakdown ?? null,
-                }
-              : undefined
-          }
-        />
-
-        <RemoveArchivedFilesDialog
-          opened={removeFilesModalOpen}
-          onClose={() => {
-            setRemoveFilesModalOpen(false)
-            setBinRefused(null)
-          }}
-          title={t`Remove the files of ${seriesTitle}?`}
-          loading={removeArchivedFiles.isPending}
-          onConfirm={() => removeArchivedSeriesFiles()}
-          onConfirmPermanent={binRefused === 'archiveFiles' ? () => removeArchivedSeriesFiles(true) : undefined}
-        />
-
-        <RestoreSeriesDialog
-          opened={restoreModalOpen}
-          onClose={() => setRestoreModalOpen(false)}
-          seriesId={series.id}
-          canDownload={canDownload}
-          loading={restoreSeries.isPending}
-          onRestore={restoreArchived}
-        />
-
-        <RemoveSeriesDialog
-          opened={deleteSeriesModalOpen}
-          onClose={() => {
-            setDeleteSeriesModalOpen(false)
-            setBinRefused(null)
-          }}
-          title={<Trans>Remove series?</Trans>}
-          deleteFiles={deleteSeriesFiles}
-          onDeleteFilesChange={setDeleteSeriesFiles}
-          loading={deleteSeries.isPending}
-          onConfirm={() => removeSeries()}
-          onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
-        >
-          <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
-        </RemoveSeriesDialog>
-
-        {hasGroupSource && (
-          <SeriesScanlationGroupsModal
-            seriesId={seriesId}
-            opened={groupsOpen}
-            onClose={() => setGroupsOpen(false)}
-            onSaved={() => {
-              notify.ok(staticT`Saved. Refreshing chapters to pick up the change.`)
-              refresh.mutate(seriesId)
-            }}
-          />
+        {archiveModalOpen && (
+          <Suspense fallback={null}>
+            <LazyArchiveSeriesDialog
+              opened
+              onClose={() => {
+                setArchiveModalOpen(false)
+                setBinRefused(null)
+              }}
+              title={seriesTitle}
+              seriesId={series.id}
+              removeFiles={archiveRemoveFiles}
+              onRemoveFilesChange={setArchiveRemoveFiles}
+              canRemoveFiles={canDelete}
+              loading={archiveSeries.isPending}
+              onConfirm={() => archiveCurrent()}
+              onConfirmPermanent={binRefused === 'archive' ? () => archiveCurrent(true) : undefined}
+              leavingRating={
+                ratesProvisionally(series)
+                  ? {
+                      value: leavingRating,
+                      soFar: series.provisionalRating ?? null,
+                      onChange: setLeavingRating,
+                      breakdown: series.ratingBreakdown ?? null,
+                    }
+                  : undefined
+              }
+            />
+          </Suspense>
         )}
 
-        {conversionHistory && (
-          <UndoConversionModal
-            opened={undoConversionOpen}
-            onClose={() => setUndoConversionOpen(false)}
-            seriesId={seriesId}
-            history={conversionHistory}
-          />
+        {removeFilesModalOpen && (
+          <Suspense fallback={null}>
+            <LazyRemoveArchivedFilesDialog
+              opened
+              onClose={() => {
+                setRemoveFilesModalOpen(false)
+                setBinRefused(null)
+              }}
+              title={t`Remove the files of ${seriesTitle}?`}
+              loading={removeArchivedFiles.isPending}
+              onConfirm={() => removeArchivedSeriesFiles()}
+              onConfirmPermanent={binRefused === 'archiveFiles' ? () => removeArchivedSeriesFiles(true) : undefined}
+            />
+          </Suspense>
         )}
 
+        {restoreModalOpen && (
+          <Suspense fallback={null}>
+            <LazyRestoreSeriesDialog
+              opened
+              onClose={() => setRestoreModalOpen(false)}
+              seriesId={series.id}
+              canDownload={canDownload}
+              loading={restoreSeries.isPending}
+              onRestore={restoreArchived}
+            />
+          </Suspense>
+        )}
+
+        {deleteSeriesModalOpen && (
+          <Suspense fallback={null}>
+            <LazyRemoveSeriesDialog
+              opened
+              onClose={() => {
+                setDeleteSeriesModalOpen(false)
+                setBinRefused(null)
+              }}
+              title={<Trans>Remove series?</Trans>}
+              deleteFiles={deleteSeriesFiles}
+              onDeleteFilesChange={setDeleteSeriesFiles}
+              loading={deleteSeries.isPending}
+              onConfirm={() => removeSeries()}
+              onConfirmPermanent={binRefused === 'series' ? () => removeSeries(true) : undefined}
+            >
+              <Trans>This removes "{seriesTitle}" and its chapters from Maki.</Trans>
+            </LazyRemoveSeriesDialog>
+          </Suspense>
+        )}
+
+        {hasGroupSource && groupsOpen && (
+          <Suspense fallback={null}>
+            <LazySeriesScanlationGroupsModal
+              seriesId={seriesId}
+              opened
+              onClose={() => setGroupsOpen(false)}
+              onSaved={() => {
+                notify.ok(staticT`Saved. Refreshing chapters to pick up the change.`)
+                refresh.mutate(seriesId)
+              }}
+            />
+          </Suspense>
+        )}
+
+        {conversionHistory && undoConversionOpen && (
+          <Suspense fallback={null}>
+            <LazyUndoConversionModal
+              opened
+              onClose={() => setUndoConversionOpen(false)}
+              seriesId={seriesId}
+              history={conversionHistory}
+            />
+          </Suspense>
+        )}
+
+        {requestModalOpen && (
         <Modal
-            opened={requestModalOpen}
+            opened
             onClose={() => setRequestModalOpen(false)}
             title={<ModalHeading title={t`Request chapters of ${seriesTitle}`} />}
         >
@@ -4251,37 +4695,46 @@ function SeriesDetailBody() {
               }
           />
         </Modal>
+        )}
 
         {/* Keyed on the chapter so each open starts a fresh comparison rather than reusing the
             previous chapter's panels. */}
         {pickChapter && (
-            <SourceCompareModal
-                key={pickChapter.id}
-                seriesId={seriesId}
-                mode="pick"
-                chapter={pickChapter}
-                opened
-                onClose={() => setPickChapter(null)}
+          <Suspense fallback={null}>
+            <LazySourceCompareModal
+              key={pickChapter.id}
+              seriesId={seriesId}
+              mode="pick"
+              chapter={pickChapter}
+              opened
+              onClose={() => setPickChapter(null)}
             />
+          </Suspense>
         )}
 
         {notesPanel && notesChapter && (
-            <NotesPanel
-                key={notesChapter.id}
-                opened={notesPanel.open}
-                onClose={() => setNotesPanel({ ...notesPanel, open: false })}
-                chapterId={notesChapter.id}
-                seriesId={seriesId}
-                chapterLabel={chapterLabel(notesChapter)}
-                spoilerGuard={!(notesChapterRead?.read || notesChapterRead?.watched)}
+          <Suspense fallback={null}>
+            <LazyNotesPanel
+              key={notesChapter.id}
+              opened={notesPanel.open}
+              onClose={() => setNotesPanel({ ...notesPanel, open: false })}
+              chapterId={notesChapter.id}
+              seriesId={seriesId}
+              chapterLabel={chapterLabel(notesChapter)}
+              spoilerGuard={!(notesChapterRead?.read || notesChapterRead?.watched)}
             />
+          </Suspense>
         )}
 
-        <UpgradeNowResultModal
-            opened={upgradeNowModalOpen}
-            result={upgradeNowResult}
-            onClose={() => setUpgradeNowModalOpen(false)}
-        />
+        {upgradeNowModalOpen && (
+          <Suspense fallback={null}>
+            <LazyUpgradeNowResultModal
+              opened
+              result={upgradeNowResult}
+              onClose={() => setUpgradeNowModalOpen(false)}
+            />
+          </Suspense>
+        )}
       </Tabs>
       {luckyPill}
     </SurfaceFrame>

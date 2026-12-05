@@ -105,10 +105,89 @@
     var tags = navigator.languages || [navigator.language]
     for (var i = 0; !code && i < tags.length; i++) code = match(tags[i])
     var href = files[code || 'en']
-    if (!href) return
-    var link = document.createElement('link')
-    link.rel = 'modulepreload'
-    link.href = href
-    document.head.appendChild(link)
+    if (href) {
+      var link = document.createElement('link')
+      link.rel = 'modulepreload'
+      link.href = href
+      document.head.appendChild(link)
+    }
+
+    var path = window.location.pathname || '/'
+    var effectivePath = path
+    var signedOut = false
+    try {
+      signedOut = localStorage.getItem('maki-signed-in') === '0'
+      if (path === '/') {
+        var savedStart = localStorage.getItem('maki-start-route')
+        if (savedStart === '/home' || savedStart === '/library' || savedStart === '/discover') {
+          effectivePath = savedStart
+        }
+      }
+    } catch {}
+    var seriesMatch = /^\/series\/(\d+)\/?$/.exec(effectivePath)
+    var readerMatch = /^\/read\/(\d+)\/?$/.exec(effectivePath)
+    var routeMeta = document.querySelector('meta[name="maki-routes"]')
+    if (routeMeta) {
+      var routes = JSON.parse(routeMeta.getAttribute('content') || '{}')
+      var routeHrefs =
+        effectivePath === '/discover' || effectivePath.indexOf('/discover/') === 0
+          ? routes.discover
+          : seriesMatch
+            ? routes.series
+            : readerMatch
+              ? routes.reader
+              : null
+      if (typeof routeHrefs === 'string') routeHrefs = [routeHrefs]
+      if (Array.isArray(routeHrefs)) {
+        for (var r = 0; r < routeHrefs.length; r++) {
+          var rlink = document.createElement('link')
+          rlink.rel = 'modulepreload'
+          rlink.href = routeHrefs[r]
+          document.head.appendChild(rlink)
+        }
+      }
+    }
+
+    // Start bootstrap and initial route bundle fetches beside the JS/CSS download so server data
+    // arrives before React finishes mounting instead of waiting in a serial post-hydration waterfall.
+    if (navigator.onLine !== false && typeof fetch === 'function') {
+      var lang = code || 'en'
+      var isAuthRoute = path === '/login' || path.indexOf('/login/') === 0 || path === '/setup' || path.indexOf('/setup/') === 0
+      var tz = ''
+      try {
+        tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+      } catch {}
+      var headers = { 'X-Maki-Language': lang }
+      var bootHeaders = tz ? { 'X-Maki-Language': lang, 'X-Maki-TimeZone': tz } : headers
+      var preload = {
+        init: fetch('/initialize.json', { cache: 'no-cache' }),
+        bootstrap: null,
+        home: null,
+        library: null,
+        discover: null,
+        series: null,
+      }
+      if (!isAuthRoute && !signedOut) {
+        preload.bootstrap = fetch('/api/v1/bootstrap', { credentials: 'same-origin', headers: bootHeaders })
+        if (effectivePath === '/' || effectivePath === '/home' || effectivePath === '/home/') {
+          preload.home = fetch('/api/v1/home/bundle', { credentials: 'same-origin', headers: headers })
+        } else if (
+          effectivePath === '/library' ||
+          effectivePath === '/library/' ||
+          effectivePath === '/library/archived' ||
+          effectivePath === '/library/archived/'
+        ) {
+          preload.library = fetch('/api/v1/library/bundle', { credentials: 'same-origin', headers: headers })
+        } else if (effectivePath === '/discover' || effectivePath === '/discover/') {
+          preload.discover = fetch('/api/v1/recommendations/discover/browse', { credentials: 'same-origin', headers: headers })
+        } else if (seriesMatch) {
+          preload.series = {
+            id: Number(seriesMatch[1]),
+            promise: fetch('/api/v1/series/' + seriesMatch[1] + '/page', { credentials: 'same-origin', headers: headers }),
+          }
+        }
+      }
+      window.__makiPreload = preload
+    }
   } catch {}
 })()

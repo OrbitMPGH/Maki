@@ -28,6 +28,24 @@ interface InitializeInfo {
 let initialize: Promise<InitializeInfo> | null = null
 let knownApiRoot: string | null = null
 
+export interface MakiPreloadBag {
+  init?: Promise<Response> | null
+  bootstrap?: Promise<Response> | null
+  home?: Promise<Response> | null
+  library?: Promise<Response> | null
+  discover?: Promise<Response> | null
+  series?: { id: number; promise: Promise<Response> } | null
+}
+
+export function takePreload<K extends keyof MakiPreloadBag>(key: K): MakiPreloadBag[K] | null {
+  if (typeof window === 'undefined') return null
+  const bag = (window as Window & { __makiPreload?: MakiPreloadBag }).__makiPreload
+  if (!bag || !bag[key]) return null
+  const value = bag[key]
+  bag[key] = null
+  return value
+}
+
 /** The API root once the bootstrap has loaded, for a URL that has to be built inside a render. */
 export function apiRootNow(): string | null {
   return knownApiRoot
@@ -42,8 +60,9 @@ export function getInitialize(): Promise<InitializeInfo> {
   if (initialize) return initialize
   // The promise is cached, not the value, so concurrent first callers share one fetch. A failure
   // is dropped so the next caller tries again instead of inheriting the rejection.
+  const preloaded = takePreload('init')
   const pending = (async () => {
-    const res = await fetch('/initialize.json', { cache: 'no-cache' })
+    const res = preloaded ? await preloaded : await fetch('/initialize.json', { cache: 'no-cache' })
     if (!res.ok) throw new Error(t`Failed to initialize`)
     const info = (await res.json()) as InitializeInfo
     knownApiRoot = info.apiRoot

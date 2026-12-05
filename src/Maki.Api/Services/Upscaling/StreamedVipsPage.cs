@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Maki.Core.Images;
+using Maki.Core.Io;
 using Maki.Core.Images.Upscaling;
 
 namespace Maki.Api.Services.Upscaling;
@@ -16,6 +17,14 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     internal const int StripRows = 1024;
     internal const int Ahead = 2;
 
+    /// <summary>
+    /// Output frame size above which WebP's buffered frame + VP8 working buffers are heavy enough to
+    /// serialize against CPU tile workers. Standard manga pages (2000x2800 grey/colour, ~18-45 MB)
+    /// stay below this threshold and keep full tile/encode overlap.
+    /// </summary>
+    internal const long HeavyWebpBytes = 24L << 20;
+    internal const long HeavyWebpPixels = 10_000_000;
+
     private readonly object _lock = new();
     private readonly object _prepareLock = new();
     private readonly int _width;
@@ -31,6 +40,8 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     private readonly long[] _remainingPixels;
     private readonly UpscaleColourRows? _colour;
     private readonly SemaphoreSlim _encoderSlot;
+    private readonly SemaphoreSlim? _heavyEncodeGate;
+    private readonly HeavyEncodeTracker? _heavyTracker;
     private readonly Func<int> _threads;
     private readonly Func<int, CancellationToken, Task<IDisposable>> _holdGate;
     private readonly int _gateWeight;
@@ -43,9 +54,15 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     private int _readyRows;
     private int _requested;
     private bool _queued;
+    private bool _blockedOnExternal;
+    private bool _useHeavyGate;
+    private bool _tilesDone;
     private Exception? _failure;
     private IDisposable? _gate;
+    private IDisposable? _heavyLease;
+    private IDisposable? _trackerLease;
     private bool _holdsSlot;
+    private bool _encodeEnded;
     private Task<UpscaledImage>? _encoded;
     private bool _disposed;
 
@@ -56,7 +73,9 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         bool luma,
         SemaphoreSlim encoderSlot,
         Func<int> threads,
-        Func<int, CancellationToken, Task<IDisposable>> holdGate)
+        Func<int, CancellationToken, Task<IDisposable>> holdGate,
+        SemaphoreSlim? heavyEncodeGate = null,
+        HeavyEncodeTracker? heavyTracker = null)
     {
         _scale = scale;
         _width = source.Width * scale;
@@ -78,6 +97,8 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
 
         _colour = luma ? null : source.CreateColourRows(scale);
         _encoderSlot = encoderSlot;
+        _heavyEncodeGate = heavyEncodeGate;
+        _heavyTracker = heavyTracker;
         _threads = threads;
         _holdGate = holdGate;
         _gateWeight = ImageWorkGate.Weigh(_width, _height);
@@ -87,6 +108,51 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     public int Width => _width;
     public int Height => _height;
 
+    /// <summary>True when a WebP page of this size buffers enough in libvips/libwebp to serialize against CPU tiles.</summary>
+    internal static bool IsHeavyWebp(int width, int height, int outputBands) =>
+        Math.Max(width, height) <= ImageCodec.MaxWebpEdge &&
+        ((long)width * height * outputBands >= HeavyWebpBytes || (long)width * height >= HeavyWebpPixels);
+
+    /// <summary>True when this page's WebP encode is large enough to hold the heavy-encode gate.</summary>
+    internal bool RequiresHeavyGate => IsHeavyWebp(_width, _height, _outputBands);
+
+    /// <summary>Enables or disables heavy-encode gate coordination once the tile engine is known.</summary>
+    internal void ConfigureHeavyGate(bool useHeavyGate)
+    {
+        lock (_lock)
+        {
+            _useHeavyGate = useHeavyGate && _heavyEncodeGate is not null;
+        }
+    }
+
+    /// <summary>
+    /// Marks tiles finished and transfers any heavy-encode gate lease held by CPU tiles once tiles finish,
+    /// keeping the next page's heavy CPU workers from overlapping <c>libwebp</c>'s encode peak (and capping
+    /// light overlap workers). Disposes the lease immediately if the encoder is blocked or has already ended.
+    /// </summary>
+    internal void TransferHeavyGate(IDisposable? lease)
+    {
+        var disposeUnused = false;
+        lock (_lock)
+        {
+            _tilesDone = true;
+            if (!_useHeavyGate || _blockedOnExternal || _encodeEnded || _disposed || _heavyLease is not null)
+            {
+                disposeUnused = lease is not null;
+            }
+            else
+            {
+                _heavyLease = lease;
+                _trackerLease ??= _heavyTracker?.Enter();
+            }
+        }
+
+        if (disposeUnused)
+        {
+            lease?.Dispose();
+        }
+    }
+
     /// <summary>Most chunks allocated at once. Tests only.</summary>
     internal int MostChunksHeld { get; private set; }
 
@@ -95,27 +161,37 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
 
     public Task<UpscaledImage> Encoded => _encoded ?? throw new InvalidOperationException("The encode has not started.");
 
-    public void StartEncode() => _encoded = Task.Factory.StartNew(() =>
+    public void StartEncode(Func<Func<UpscaledImage>, Task<UpscaledImage>>? start = null)
     {
-        try
+        UpscaledImage Encode()
         {
-            return ImageCodec.EncodeUpscaledStream(this, _width, _height, _outputBands);
-        }
-        catch (Exception ex)
-        {
-            Fail(ex);
-            throw;
-        }
-        finally
-        {
-            ReleaseGate();
-            if (_holdsSlot)
+            try
             {
-                _encoderSlot.Release();
-                _holdsSlot = false;
+                return ImageCodec.EncodeUpscaledStream(this, _width, _height, _outputBands);
+            }
+            catch (Exception ex)
+            {
+                Fail(ex);
+                throw;
+            }
+            finally
+            {
+                ReleaseGate();
+                ReleaseHeavyLease(markEnded: true);
+                if (_holdsSlot)
+                {
+                    _encoderSlot.Release();
+                    _holdsSlot = false;
+                }
+
+                NativeHeap.PurgeAllocator();
             }
         }
-    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        _encoded = start is not null
+            ? start(Encode)
+            : Task.Factory.StartNew(Encode, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
 
     public void Fail(Exception ex)
     {
@@ -294,7 +370,7 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
                 }
             }
 
-            // Release the gate before waiting for tiles: Real-ESRGAN's tile halving takes the non-reentrant gate.
+            // Release the gate while waiting for tiles so other image work is not blocked behind inference.
             ReleaseGate();
 
             var needed = _colour is not null ? _colour.RowsNeededFor(target) : target;
@@ -310,51 +386,144 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
 
             if (_colour is not null)
             {
-                _colour.AddGuide(needed, _ownRow);
-                _colour.Colour(_readyRows, target, _ownRow, _threads());
+                var threads = _threads();
+                _colour.AddGuide(needed, _ownRow, threads);
+                _colour.Colour(_readyRows, target, _ownRow, threads);
+                if (target >= _height)
+                {
+                    _colour.Dispose();
+                }
             }
 
             StripReady?.Invoke(targetChunk);
 
             try
             {
-                if (!_holdsSlot)
-                {
-                    if (!_encoderSlot.Wait(0))
-                    {
-                        Queued();
-                        _encoderSlot.Wait(_stop.Token);
-                    }
-
-                    _holdsSlot = true;
-                }
-
-                var gate = _holdGate(_gateWeight, _stop.Token);
-                if (!gate.IsCompleted)
-                {
-                    Queued();
-                }
-
-                _gate = gate.GetAwaiter().GetResult();
+                AcquireSlotGateAndHeavy();
             }
             finally
             {
-                lock (_lock)
-                {
-                    _queued = false;
-                }
+                EndExternalWait();
             }
 
             Volatile.Write(ref _readyRows, target);
         }
     }
 
-    private void Queued()
+    private void AcquireSlotGateAndHeavy()
+    {
+        if (!_holdsSlot)
+        {
+            if (!_encoderSlot.Wait(0))
+            {
+                BeginExternalWait();
+                ReleaseHeavyLease(markEnded: false);
+                _encoderSlot.Wait(_stop.Token);
+            }
+
+            _holdsSlot = true;
+        }
+
+        EndExternalWait();
+        while (true)
+        {
+            if (NeedsHeavyLease())
+            {
+                if (!_heavyEncodeGate!.Wait(0))
+                {
+                    BeginExternalWait();
+                    _heavyEncodeGate.Wait(_stop.Token);
+                    EndExternalWait();
+                }
+
+                SetHeavyLease(new SemaphoreLease(_heavyEncodeGate));
+            }
+
+            var gate = _holdGate(_gateWeight, _stop.Token);
+            if (gate.IsCompleted)
+            {
+                _gate = gate.GetAwaiter().GetResult();
+                if (!NeedsHeavyLease())
+                {
+                    return;
+                }
+
+                if (_heavyEncodeGate!.Wait(0))
+                {
+                    SetHeavyLease(new SemaphoreLease(_heavyEncodeGate));
+                    return;
+                }
+
+                ReleaseGate();
+                continue;
+            }
+
+            BeginExternalWait();
+            ReleaseHeavyLease(markEnded: false);
+            _gate = gate.GetAwaiter().GetResult();
+            EndExternalWait();
+
+            if (!NeedsHeavyLease())
+            {
+                return;
+            }
+
+            if (_heavyEncodeGate!.Wait(0))
+            {
+                SetHeavyLease(new SemaphoreLease(_heavyEncodeGate));
+                return;
+            }
+
+            ReleaseGate();
+        }
+    }
+
+    private void BeginExternalWait()
     {
         lock (_lock)
         {
             _queued = true;
+            _blockedOnExternal = true;
             Monitor.PulseAll(_lock);
+        }
+    }
+
+    private void EndExternalWait()
+    {
+        lock (_lock)
+        {
+            _queued = false;
+            _blockedOnExternal = false;
+        }
+    }
+
+    private bool NeedsHeavyLease()
+    {
+        lock (_lock)
+        {
+            return _useHeavyGate && _tilesDone && _heavyLease is null;
+        }
+    }
+
+    private void SetHeavyLease(IDisposable lease)
+    {
+        var disposeUnused = false;
+        lock (_lock)
+        {
+            if (_encodeEnded || _disposed || _heavyLease is not null)
+            {
+                disposeUnused = true;
+            }
+            else
+            {
+                _heavyLease = lease;
+                _trackerLease ??= _heavyTracker?.Enter();
+            }
+        }
+
+        if (disposeUnused)
+        {
+            lease.Dispose();
         }
     }
 
@@ -412,6 +581,46 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
         _gate = null;
     }
 
+    private bool ReleaseHeavyLease(bool markEnded)
+    {
+        IDisposable? heavy;
+        IDisposable? tracker;
+        lock (_lock)
+        {
+            if (markEnded)
+            {
+                _encodeEnded = true;
+            }
+
+            heavy = _heavyLease;
+            _heavyLease = null;
+            tracker = _trackerLease;
+            _trackerLease = null;
+        }
+
+        tracker?.Dispose();
+        if (heavy is not null)
+        {
+            heavy.Dispose();
+            return true;
+        }
+
+        return false;
+    }
+
+    private sealed class SemaphoreLease(SemaphoreSlim gate) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                gate.Release();
+            }
+        }
+    }
+
     private void ThrowIfFailed()
     {
         if (_failure is not null)
@@ -423,6 +632,8 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
     /// <summary>Frees every chunk and colour guide. Only once the tiles have stopped and the encode has ended.</summary>
     public void Dispose()
     {
+        IDisposable? heavy;
+        IDisposable? tracker;
         lock (_lock)
         {
             if (_disposed)
@@ -431,12 +642,18 @@ internal sealed unsafe class StreamedVipsPage : OnnxPageUpscaler.IStitchTarget, 
             }
 
             _disposed = true;
+            heavy = _heavyLease;
+            _heavyLease = null;
+            tracker = _trackerLease;
+            _trackerLease = null;
             for (var chunk = 0; chunk < _chunks.Length; chunk++)
             {
                 FreeChunk(chunk);
             }
         }
 
+        heavy?.Dispose();
+        tracker?.Dispose();
         _colour?.Dispose();
         _stop.Dispose();
         GC.SuppressFinalize(this);

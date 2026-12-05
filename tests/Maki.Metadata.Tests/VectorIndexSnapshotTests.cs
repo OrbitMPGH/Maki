@@ -404,6 +404,147 @@ public class VectorIndexSnapshotTests : IDisposable
         Assert.Equal(PayloadAfterKey(cleanBytes), PayloadAfterKey(dirtyBytes));
     }
 
+    [Fact]
+    public async Task Authors_and_franchises_are_mapped_in_snapshot_and_missing_franchise_table_falls_back()
+    {
+        Seed();
+        var withoutFranchises = Cache();
+        var builtNoF = (await withoutFranchises.GetAsync())!;
+        await withoutFranchises.SnapshotSavedForTest;
+        var reloadedNoF = (await Cache().GetAsync())!;
+
+        Assert.True(builtNoF.AuthorsMapped);
+        Assert.True(reloadedNoF.AuthorsMapped);
+        Assert.False(builtNoF.FranchisesMapped);
+        Assert.False(reloadedNoF.FranchisesMapped);
+
+        // Add maki_franchise to the dump and rebuild: franchises are now snapshotted and mapped.
+        using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE maki_franchise (id INTEGER PRIMARY KEY, component INTEGER NOT NULL);
+                INSERT INTO maki_franchise VALUES (1, 100), (2, 100), (4, 200), (999, 300);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        File.SetLastWriteTimeUtc(DumpPath, DateTime.UtcNow.AddMinutes(3));
+        var withFranchises = Cache();
+        var built = (await withFranchises.GetAsync())!;
+        await withFranchises.SnapshotSavedForTest;
+        var reloaded = (await Cache().GetAsync())!;
+
+        Assert.True(built.AuthorsMapped);
+        Assert.True(built.FranchisesMapped);
+        Assert.True(reloaded.AuthorsMapped);
+        Assert.True(reloaded.FranchisesMapped);
+        Assert.True(reloaded.TryGetRow(1, out var row1));
+        Assert.True(reloaded.TryGetRow(2, out var row2));
+        Assert.True(reloaded.TryGetRow(3, out var row3));
+        Assert.True(reloaded.TryGetRow(4, out var row4));
+        Assert.Equal(100, reloaded.FranchiseAt(row1));
+        Assert.Equal(100, reloaded.FranchiseAt(row2));
+        Assert.Equal(-1, reloaded.FranchiseAt(row3));
+        Assert.Equal(200, reloaded.FranchiseAt(row4));
+        Assert.Equal(built.FranchiseAt(row1), reloaded.FranchiseAt(row1));
+        Assert.Equal(100, reloaded.SharedFranchises()[row1]);
+    }
+
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(1, 1)]
+    [InlineData(1, 0)]
+    public void Corrupt_name_map_order_is_rejected(int first, int second)
+    {
+        var path = Path.Combine(_dir, $"corrupt-namemap-{first}-{second}.bin");
+        SnapshotFile.Save(path, 0x3150414D4E4B4D50, "k", writer =>
+        {
+            Maki.Metadata.Catalogue.TextBlob.WriteFromStrings(writer, ["Alpha", "Beta"]);
+            SnapshotFile.WriteArray<int>(writer, [first, second]);
+        });
+
+        var loaded = SnapshotFile.Load(path, 0x3150414D4E4B4D50, "k", NameMap.ReadFrom);
+        Assert.Null(loaded);
+    }
+
+    [Fact]
+    public async Task Tag_vocabulary_and_subtrees_round_trip_in_snapshot_and_invalidate_on_vocab_update()
+    {
+        Seed();
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"),
+            [2] = new("Time Travel", 20, false, "Themes", "Themes > Time Loop > Time Travel"),
+        });
+
+        var first = Cache();
+        var built = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+
+        var reloadLogger = new RecordingLogger();
+        var reloaded = (await Cache(reloadLogger).GetAsync())!;
+        Assert.Contains(reloadLogger.Messages, m => m.Contains("from its snapshot"));
+        Assert.True(reloaded.TryGetTagIds("Time Loop", out var ids));
+        Assert.Equal([1], ids);
+        Assert.Equal(built.TagVocabulary.Count, reloaded.TagVocabulary.Count);
+
+        // Re-upserting the exact same vocab leaves content_version unchanged and reuses the snapshot.
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"),
+            [2] = new("Time Travel", 20, false, "Themes", "Themes > Time Loop > Time Travel"),
+        });
+        var noopLogger = new RecordingLogger();
+        _ = (await Cache(noopLogger).GetAsync())!;
+        Assert.Contains(noopLogger.Messages, m => m.Contains("from its snapshot"));
+
+        // Updating tag_vocab bumps content_version so a later load rebuilds instead of serving stale vocab.
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [3] = new("Cooking", 5, false, "Activities", "Activities > Cooking"),
+        });
+        var rebuildLogger = new RecordingLogger();
+        var rebuilt = (await Cache(rebuildLogger).GetAsync())!;
+        Assert.Contains(rebuildLogger.Messages, m => m.StartsWith("Built the search vector index"));
+        Assert.True(rebuilt.TryGetTagIds("Cooking", out var cookingIds));
+        Assert.Equal([3], cookingIds);
+    }
+
+    [Fact]
+    public async Task Malformed_tag_vocabulary_counts_in_snapshot_are_rejected_without_allocating()
+    {
+        Seed();
+        Store().UpsertVocab(new Dictionary<int, TagInfo>
+        {
+            [1] = new("Time Loop", 10, false, "Themes", "Themes > Time Loop"),
+        });
+
+        var first = Cache();
+        _ = (await first.GetAsync())!;
+        await first.SnapshotSavedForTest;
+
+        var original = File.ReadAllBytes(first.SnapshotPath);
+        // Locate the tag_vocab entry count right before "Time Loop" and overwrite it with an
+        // impossible count (100_000_000) while keeping the trailer intact.
+        var nameBytes = System.Text.Encoding.UTF8.GetBytes("Time Loop");
+        var namePos = original.AsSpan().IndexOf(nameBytes);
+        Assert.True(namePos > 5);
+        // Preceding bytes: [int32 mapCount][byte nameLen]["Time Loop"]
+        var countPos = namePos - 1 - sizeof(int);
+        BitConverter.GetBytes(100_000_000).CopyTo(original, countPos);
+
+        // Re-sign is unnecessary: TryRead checks length bounds before allocating and fails cleanly.
+        var corruptPath = Path.Combine(_dir, "corrupt-vocab.vecindex");
+        File.WriteAllBytes(corruptPath, original);
+        using var ms = new MemoryStream(original);
+        using var reader = new BinaryReader(ms);
+        _ = reader.ReadUInt64();
+        var key = reader.ReadString();
+        Assert.Null(VectorIndexSnapshot.TryRead(corruptPath, key));
+    }
+
     private sealed class RecordingLogger : ILogger<VectorIndexCache>
     {
         public ConcurrentQueue<string> Messages { get; } = new();

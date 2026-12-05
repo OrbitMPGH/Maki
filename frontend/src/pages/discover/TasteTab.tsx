@@ -1,3 +1,4 @@
+import '../../styles/taste.css'
 import { errorText } from '../../api/errorText'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -12,7 +13,7 @@ import {
   useTasteInsights,
   useTasteProfile,
 } from '../../api/hooks'
-import { DiscoverDetailModal } from '../../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { sectionSource } from '../../api/shortlist'
 import { SectionHeader } from '../../components/ui/SectionHeader'
 import { Panel } from '../../components/ui/Panel'

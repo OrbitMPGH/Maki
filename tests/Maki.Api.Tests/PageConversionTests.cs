@@ -78,7 +78,7 @@ public sealed partial class PageConversionTests : IDisposable
         Action<string, string>? moveOver = null,
         Func<string, string, PageConversionSettings, CancellationToken, Task<ArchiveConversionResult>>? converter = null,
         Func<string, long?>? freeSpace = null, bool? copiesSource = null, ReaderArchiveCache? archives = null,
-        List<string>? dropped = null) =>
+        List<string>? dropped = null, List<IReadOnlyList<ProbedPage>?>? carried = null) =>
         new(db, archives ?? _world.Archives,
             new KavitaScanService(new KavitaClient(new StubHttpClientFactory("{}")), _world.Settings, _world.Db.ScopeFactory(),
                 NullLogger<KavitaScanService>.Instance),
@@ -86,7 +86,13 @@ public sealed partial class PageConversionTests : IDisposable
         {
             Hardlink = hardlink ?? FileLinker.TryHardlink,
             MoveOver = moveOver ?? UpgradeTrash.ReplaceFile,
-            Converter = converter ?? ArchivePageConverter.ConvertAsync,
+            Converter = converter is null
+                ? (source, target, settings, probed, ct) =>
+                {
+                    carried?.Add(probed);
+                    return ArchivePageConverter.ConvertAsync(source, target, settings, probed, ct);
+                }
+                : (source, target, settings, _, ct) => converter(source, target, settings, ct),
             FreeSpace = freeSpace ?? DiskSpace.AvailableFor,
             CopiesSource = copiesSource ?? OperatingSystem.IsWindows(),
             DropCache = path => dropped?.Add(Path.GetFullPath(path))
@@ -417,6 +423,51 @@ public sealed partial class PageConversionTests : IDisposable
             BusyRetry = TimeSpan.Zero,
             FailedRetry = TimeSpan.Zero
         };
+    }
+
+    [Fact]
+    public async Task The_pages_the_probe_converted_go_into_the_converted_archive()
+    {
+        var (_, fileId, path) = JpegChapter(1);
+        var carried = new List<IReadOnlyList<ProbedPage>?>();
+        using var db = _world.Db.NewContext();
+
+        var result = await Service(db, carried: carried).ConvertAsync(fileId, Webp, CancellationToken.None);
+
+        Assert.Equal(FileConversionStatus.Converted, result.Status);
+        var probed = Assert.Single(Assert.Single(carried)!);
+        Assert.Equal("002.jpg", probed.Name);
+        using var zip = ZipFile.OpenRead(path);
+        await using var stream = zip.GetEntry("002.webp")!.Open();
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy);
+        Assert.Equal(probed.Page.Bytes, copy.ToArray());
+    }
+
+    [Fact]
+    public async Task The_queue_rests_only_after_a_file_it_encoded()
+    {
+        EnableConversion();
+        foreach (var number in new[] { 1m, 2m, 3m })
+        {
+            _world.Chapter(number, f =>
+            {
+                f.ImageFormat = "webp";
+                f.ConversionQueuedAtUtc = DateTime.UtcNow;
+            }, onDisk: true, pages: 2);
+        }
+
+        var worker = QueueWorker();
+        worker.DelayBetweenFiles = TimeSpan.FromSeconds(30);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(3, await worker.RunQueueAsync(timeout.Token));
+
+        Assert.True(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Converted, 10)));
+        Assert.True(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Unchanged, Outcome: ArchiveConversionOutcome.NotSmaller)));
+        Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Unchanged)));
+        Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Hardlinked)));
+        Assert.False(PageConversionWorker.Encoded(new FileConversion(FileConversionStatus.Busy)));
     }
 
     [Fact]

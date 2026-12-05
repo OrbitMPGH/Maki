@@ -19,6 +19,7 @@ public class IdleUnloadJobTests
         { "artifact", ArtifactIdleUnloadJob.Resolve },
         { "embedder", EmbedderIdleUnloadJob.Resolve },
         { "vector", ArtifactIdleUnloadJob.ResolveVector },
+        { "core", ArtifactIdleUnloadJob.ResolveCore },
         { "browser", BrowserIdleShutdownJob.Resolve },
         { "ef-query-cache", Maki.Data.EfQueryCache.ResolveMinutes },
     };
@@ -120,6 +121,7 @@ public class IdleUnloadJobTests
         Assert.Equal(0, EmbedderIdleUnloadJob.Resolve("0"));
         Assert.Equal(0, BrowserIdleShutdownJob.Resolve("0"));
         Assert.Equal(0, ArtifactIdleUnloadJob.ResolveVector("0"));
+        Assert.Equal(0, ArtifactIdleUnloadJob.ResolveCore("0"));
     }
 
     /// <summary>One minute, matching the job's one-minute tick, so a browser goes one to two minutes after its last call.</summary>
@@ -128,5 +130,24 @@ public class IdleUnloadJobTests
     {
         Assert.Equal(1, BrowserIdleShutdownJob.Resolve(null));
         Assert.Equal(3, BrowserIdleShutdownJob.Resolve("3"));
+    }
+
+    [Fact]
+    public async Task BrowserIdleShutdown_AcceptsLauncherAndCompletesCleanlyWhenIdle()
+    {
+        await using var launcher = new HeadlessBrowserLauncher();
+        var previous = Environment.GetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable);
+        Environment.SetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable, "1");
+        try
+        {
+            await new BrowserIdleShutdownJob(
+                [], NullLogger<BrowserIdleShutdownJob>.Instance, launcher).Execute(null!);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(BrowserIdleShutdownJob.IdleMinutesVariable, previous);
+        }
+
+        Assert.Equal(0, launcher.Running);
     }
 }

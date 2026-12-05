@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react'
 import {
   Box,
   Button,
+  Collapse,
   Group,
   Popover,
   ScrollArea,
@@ -317,11 +318,13 @@ function FailureLine({
           </Button>
         )}
       </span>
-      {open && (
-        <p className="scrobble-result-detail">
-          {error}
-          {backOff && <> {backOff}</>}
-        </p>
+      {error && (
+        <Collapse expanded={open} keepMounted={false} className="scrobble-result-detail-collapse">
+          <p className="scrobble-result-detail">
+            {error}
+            {backOff && <> {backOff}</>}
+          </p>
+        </Collapse>
       )}
     </li>
   )

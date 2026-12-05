@@ -20,6 +20,26 @@ const TAG_BUCKETS: { key: string; label: MessageDescriptor; token: string }[] = 
 
 const KNOWN_WEIGHTS = new Set(TAG_BUCKETS.map((b) => b.key))
 
+/** Defers mounting Mantine's Floating UI Tooltip until hovered/focused, avoiding 100+ instances per series. */
+function LazyTagTip({ tip, children }: { tip: string; children: ReactElement }) {
+  const [engaged, setEngaged] = useState(false)
+  if (!engaged) {
+    return (
+      <span
+        onPointerEnter={() => setEngaged(true)}
+        onFocus={() => setEngaged(true)}
+      >
+        {children}
+      </span>
+    )
+  }
+  return (
+    <Tooltip label={tip} withArrow multiline maw={320} openDelay={200} zIndex={1001} defaultOpened>
+      {children}
+    </Tooltip>
+  )
+}
+
 /**
  * A series' tags, grouped by how much they define it.
  *
@@ -56,9 +76,9 @@ export function TagBuckets({ tags }: { tags: MangaBakaTag[] }) {
 
         const withTip = (key: string, tip: string | null, chip: ReactElement) =>
           tip ? (
-            <Tooltip key={key} label={tip} withArrow multiline maw={320} openDelay={200} zIndex={1001}>
+            <LazyTagTip key={key} tip={tip}>
               {chip}
-            </Tooltip>
+            </LazyTagTip>
           ) : (
             <span key={key}>{chip}</span>
           )

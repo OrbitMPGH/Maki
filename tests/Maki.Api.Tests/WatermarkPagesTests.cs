@@ -497,4 +497,348 @@ public class WatermarkPagesTests : IDisposable
         pages.Forget([file]);
         Assert.Equal("", pages.Suffix(file, FileSize));
     }
+
+    [Fact]
+    public async Task Tall_webtoon_strips_learn_find_and_clean_stamps_across_band_boundaries()
+    {
+        const int stripH = 2400;
+        int[][] pageStampYs =
+        [
+            [24, 795, 1015, 1607, 1815],
+            [24, 807, 1020, 1600, 1820],
+        ];
+        var root = Path.Combine(Path.GetTempPath(), "maki-watermarks-tall-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var db = _db.NewContext();
+            var folder = new RootFolder { Path = root };
+            db.RootFolders.Add(folder);
+            db.SaveChanges();
+            var series = new Series { Title = "Tall", SortTitle = "tall", FolderName = "Tall", RootFolderId = folder.Id };
+            db.Series.Add(series);
+            db.SaveChanges();
+
+            var rng = new Random(19);
+            var files = new List<(int FileId, long Size, byte[] FirstPage, byte[] FirstClean)>();
+            for (var c = 1; c <= 2; c++)
+            {
+                var path = Path.Combine(root, "Tall", $"c{c}.cbz");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                byte[]? firstMarked = null, firstClean = null;
+                using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+                {
+                    for (var p = 0; p < 4; p++)
+                    {
+                        var rgb = new byte[PageW * stripH * 3];
+                        for (var b = 0; b < 6; b++)
+                        {
+                            var y0 = b * 400;
+                            var ground = (c * 24 + p * 6 + b) % 7;
+                            var (r, g, bl) = ((byte)rng.Next(40, 220), (byte)rng.Next(40, 220), (byte)rng.Next(40, 220));
+                            for (var y = y0; y < y0 + 400; y++)
+                            {
+                                var row = y * PageW * 3;
+                                if (ground is 0 or 1 or 2) Array.Fill(rgb, (byte)255, row, PageW * 3);
+                                else if (ground == 3) Array.Clear(rgb, row, PageW * 3);
+                                else
+                                {
+                                    for (var x = 0; x < PageW; x++)
+                                    {
+                                        rgb[row + x * 3] = r;
+                                        rgb[row + x * 3 + 1] = g;
+                                        rgb[row + x * 3 + 2] = bl;
+                                    }
+                                }
+                            }
+                        }
+
+                        var clean = (byte[])rgb.Clone();
+                        foreach (var sy in pageStampYs[p % pageStampYs.Length])
+                        {
+                            for (var y = 0; y < 30; y++)
+                            {
+                                for (var x = 0; x < 168; x++)
+                                {
+                                    var (letter, lx) = (x / 24, x % 24);
+                                    var bar = lx < 18 && (lx < 5 || lx >= 13 || (letter % 2 == 0 ? y < 6 || (y >= 12 && y < 18) : y >= 24));
+                                    if (!bar) continue;
+                                    var (cr, cg, cb) = x < 84 ? (235, 90, 110) : (250, 250, 250);
+                                    var i = ((sy + y) * PageW + StampX + x) * 3;
+                                    rgb[i] = (byte)MathF.Round(0.55f * rgb[i] + 0.45f * cr);
+                                    rgb[i + 1] = (byte)MathF.Round(0.55f * rgb[i + 1] + 0.45f * cg);
+                                    rgb[i + 2] = (byte)MathF.Round(0.55f * rgb[i + 2] + 0.45f * cb);
+                                }
+                            }
+                        }
+
+                        var raster = new Raster(PageW, stripH, 3);
+                        rgb.CopyTo(raster.Pixels, 0);
+                        var webp = raster.EncodeWebp(85);
+                        if (p == 0)
+                        {
+                            firstMarked = webp;
+                            firstClean = clean;
+                        }
+
+                        using var entry = zip.CreateEntry($"{p + 1:000}.webp").Open();
+                        entry.Write(webp);
+                    }
+                }
+
+                var size = new FileInfo(path).Length;
+                var file = new ChapterFile { SeriesId = series.Id, RelativePath = $"Tall/c{c}.cbz", Size = size, SourceName = "test", DateAdded = DateTime.UtcNow.AddMinutes(c) };
+                db.ChapterFiles.Add(file);
+                db.SaveChanges();
+                db.Chapters.Add(new Chapter { SeriesId = series.Id, Number = c, Language = "en", ChapterFileId = file.Id });
+                db.SaveChanges();
+                files.Add((file.Id, size, firstMarked!, firstClean!));
+            }
+
+            var worker = Worker(new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance));
+            await worker.SetEnabledAsync(true, default);
+            await worker.ScanSeriesAsync(series.Id, default);
+
+            using var checkDb = _db.NewContext();
+            Assert.Single(checkDb.WatermarkStamps.Where(s => s.SeriesId == series.Id).ToList());
+            var scans = checkDb.WatermarkScans.Where(r => r.SeriesId == series.Id).ToDictionary(r => r.ChapterFileId);
+            foreach (var f in files)
+            {
+                var hits = scans[f.FileId].Hits.Split(';', StringSplitOptions.RemoveEmptyEntries);
+                Assert.Equal(4 * pageStampYs[0].Length, hits.Length);
+            }
+
+            var wmPages = await PagesAsync(enabled: true);
+            var cleaned = await wmPages.CleanAsync(files[0].FileId, files[0].Size, 0, files[0].FirstPage, default);
+            Assert.NotNull(cleaned);
+            Assert.Equal("image/webp", cleaned.Value.ContentType);
+            using var decodedClean = Raster.DecodeNative(cleaned.Value.Bytes);
+            using var decodedMarked = Raster.DecodeNative(files[0].FirstPage);
+            double beforeErr = 0, afterErr = 0;
+            var nPx = 0;
+            foreach (var sy in pageStampYs[0])
+            {
+                for (var y = sy; y < sy + 30; y++)
+                {
+                    for (var x = StampX; x < StampX + 168; x++)
+                    {
+                        var i = (y * PageW + x) * 3;
+                        for (var c = 0; c < 3; c++)
+                        {
+                            beforeErr += Math.Abs(decodedMarked.Span[i + c] - files[0].FirstClean[i + c]);
+                            afterErr += Math.Abs(decodedClean.Span[i + c] - files[0].FirstClean[i + c]);
+                            nPx++;
+                        }
+                    }
+                }
+            }
+
+            Assert.True(afterErr < beforeErr / 4, $"error {beforeErr / nPx:F1} -> {afterErr / nPx:F1}");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void DecodeBands_propagates_callback_exceptions_and_skips_corrupt_images()
+    {
+        var valid = new Raster(400, 120, new Rgba(255, 255, 255), 3).EncodePng(compression: 1);
+        Assert.Throws<InvalidOperationException>(() =>
+            WatermarkScanWorker.DecodeBands(valid, 400, 120, WatermarkLearner.BandHeight, WatermarkLearner.BandOverlap,
+                (_, _, _, _, _) => throw new InvalidOperationException("learner bug"), default));
+
+        Assert.False(WatermarkScanWorker.DecodeBands([1, 2, 3, 4], 400, 120, WatermarkLearner.BandHeight, WatermarkLearner.BandOverlap,
+            (_, _, _, _, _) => { }, default));
+    }
+
+    [Fact]
+    public async Task CleanToNativeAsync_returns_cleaned_upright_srgb_raster_without_webp_round_trip()
+    {
+        var (file, _) = Seed("0:S:300:40");
+        var pages = await PagesAsync(enabled: true);
+        var template = Template();
+        var clean = new Raster(Width, Height, new Rgba(90, 140, 200), 3);
+        var marked = clean.Clone();
+        for (var r = 0; r < template.Height; r++)
+        {
+            for (var c = 0; c < template.Width; c++)
+            {
+                if (!template.Support[r * template.Width + c])
+                {
+                    continue;
+                }
+
+                var i = ((40 + r) * Width + 300 + c) * 3;
+                marked.Pixels[i] = (byte)(0.6 * marked.Pixels[i] + 0.4 * 200);
+                marked.Pixels[i + 1] = (byte)(0.6 * marked.Pixels[i + 1] + 0.4 * 40);
+                marked.Pixels[i + 2] = (byte)(0.6 * marked.Pixels[i + 2] + 0.4 * 60);
+            }
+        }
+
+        var png = marked.EncodePng();
+        using var native = await pages.CleanToNativeAsync(file, FileSize, 0, png, default);
+        Assert.NotNull(native);
+        Assert.Equal((Width, Height, 3), (native!.Width, native.Height, native.Bands));
+        var centre = ((40 + 10) * Width + 300 + 30) * 3;
+        Assert.InRange(native.Span[centre], 80, 100);
+        Assert.InRange(native.Span[centre + 1], 130, 150);
+        Assert.InRange(native.Span[centre + 2], 190, 210);
+
+        // Unmarked page, disabled switch, and alpha page all return null.
+        Assert.Null(await pages.CleanToNativeAsync(file, FileSize, 1, png, default));
+        var rgba = new Raster(Width, Height, new Rgba(90, 140, 200, 128), 4).EncodePng();
+        Assert.Null(await pages.CleanToNativeAsync(file, FileSize, 0, rgba, default));
+        pages.SetEnabled(false);
+        Assert.Null(await pages.CleanToNativeAsync(file, FileSize, 0, png, default));
+
+        // An EXIF-rotated page (orientation 6 = 90 deg CW) is cleaned in stored coordinates then returned upright.
+        pages.SetEnabled(true);
+        using var raw = NetVips.Image.NewFromMemory(marked.Pixels, Width, Height, 3, NetVips.Enums.BandFormat.Uchar);
+        using var srgb = raw.Copy(interpretation: NetVips.Enums.Interpretation.Srgb);
+        using var tagged = srgb.Mutate(m => m.Set(NetVips.GValue.GIntType, "orientation", 6));
+        var rotatedJpeg = tagged.JpegsaveBuffer(q: 95);
+        using var upright = await pages.CleanToNativeAsync(file, FileSize, 0, rotatedJpeg, default);
+        Assert.NotNull(upright);
+        Assert.Equal((Height, Width, 3), (upright!.Width, upright.Height, upright.Bands));
+        // Stored (x=330, y=50) rotated 90 deg CW maps to upright (ux = Height - 1 - 50, uy = 330).
+        var uOff = (330 * upright.Width + (Height - 1 - 50)) * 3;
+        Assert.InRange(upright.Span[uOff], 80, 100);
+        Assert.InRange(upright.Span[uOff + 1], 130, 150);
+        Assert.InRange(upright.Span[uOff + 2], 190, 210);
+    }
+
+    [Fact]
+    public async Task UpscaleWorker_passes_cleaned_native_raster_directly_without_webp_reencode()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "maki-wm-upscale-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var template = Template();
+            var clean = new Raster(Width, Height, new Rgba(90, 140, 200), 3);
+            var marked = clean.Clone();
+            for (var r = 0; r < template.Height; r++)
+            {
+                for (var c = 0; c < template.Width; c++)
+                {
+                    if (!template.Support[r * template.Width + c])
+                    {
+                        continue;
+                    }
+
+                    var i = ((40 + r) * Width + 300 + c) * 3;
+                    marked.Pixels[i] = (byte)(0.6 * marked.Pixels[i] + 0.4 * 200);
+                    marked.Pixels[i + 1] = (byte)(0.6 * marked.Pixels[i + 1] + 0.4 * 40);
+                    marked.Pixels[i + 2] = (byte)(0.6 * marked.Pixels[i + 2] + 0.4 * 60);
+                }
+            }
+
+            var png = marked.EncodePng();
+            var cbz = Path.Combine(dir, "c1.cbz");
+            using (var zip = System.IO.Compression.ZipFile.Open(cbz, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using var entry = zip.CreateEntry("001.png").Open();
+                entry.Write(png);
+            }
+
+            var cbzSize = new FileInfo(cbz).Length;
+            var seriesId = _db.SeedSeries();
+            int fileId;
+            using (var db = _db.NewContext())
+            {
+                var cf = new ChapterFile { SeriesId = seriesId, RelativePath = "c1.cbz", Size = cbzSize, SourceName = "test", DateAdded = DateTime.UtcNow };
+                db.ChapterFiles.Add(cf);
+                var stamp = new WatermarkStamp { SeriesId = seriesId, PageWidth = Width, Template = template.Serialize(), Version = WatermarkScanWorker.Version };
+                db.WatermarkStamps.Add(stamp);
+                db.SaveChanges();
+                fileId = cf.Id;
+                db.WatermarkScans.Add(new WatermarkScan
+                {
+                    ChapterFileId = fileId,
+                    SeriesId = seriesId,
+                    FileSize = cbzSize,
+                    Version = WatermarkScanWorker.Version,
+                    Hits = $"0:{stamp.Id}:300:40",
+                    ScannedAtUtc = DateTime.UtcNow,
+                });
+                db.SaveChanges();
+            }
+
+            var pages = await PagesAsync(enabled: true);
+            var marks = pages.Current(fileId, cbzSize);
+            Assert.NotNull(marks);
+
+            var paths = new Maki.Api.Configuration.AppPaths(dir);
+            var settings = new FakeAppSettings()
+                .Set(Maki.Core.Configuration.SettingKeys.UpscalingEnabled, "true")
+                .Set(Maki.Core.Configuration.SettingKeys.UpscalingModels, "span-s");
+            var catalog = new Maki.Api.Services.Upscaling.UpscaleModelCatalog();
+            var store = Maki.Api.Tests.Upscaling.UpscaleTestKit.StoreWithSpanS(paths, settings, catalog);
+            var cache = new Maki.Api.Services.Upscaling.UpscaleCache(paths, settings, NullLogger<Maki.Api.Services.Upscaling.UpscaleCache>.Instance);
+            var queue = new Maki.Api.Services.Upscaling.UpscaleQueue();
+            var broadcaster = new Maki.Api.Tests.Upscaling.RecordingBroadcaster();
+
+            byte[]? seenBytes = null;
+            (int W, int H, int Bands, byte R, byte G, byte B)? seenNative = null;
+            var fakeUpscaler = new CapturingUpscaler((bytes, run) =>
+            {
+                seenBytes = bytes;
+                var nr = run.Decoded?.NativeSource;
+                if (nr is not null)
+                {
+                    var centre = ((40 + 10) * nr.Width + 300 + 30) * 3;
+                    seenNative = (nr.Width, nr.Height, nr.Bands, nr.Span[centre], nr.Span[centre + 1], nr.Span[centre + 2]);
+                }
+            });
+
+            var slice = new ReaderService.PageSlice(7, fileId, cbz, cbzSize, ["001.png"], 0, 1, 99);
+            var key = new Maki.Api.Services.Upscaling.UpscaleWorkKey(fileId, slice.ArchiveVersion, 0, "span-s", marks!.Suffix);
+            queue.Replace(1, 7, "span-s", [new Maki.Api.Services.Upscaling.UpscaleRequestItem(key, new Maki.Api.Services.Upscaling.UpscaleTarget(7, 0), slice)]);
+
+            var worker = new Maki.Api.Services.Upscaling.UpscaleWorker(
+                queue, cache, fakeUpscaler, store,
+                new ReaderArchiveCache(NullLogger<ReaderArchiveCache>.Instance),
+                paths, settings, broadcaster,
+                NullLogger<Maki.Api.Services.Upscaling.UpscaleWorker>.Instance,
+                watermarks: pages);
+
+            Assert.True(await worker.RunOnceAsync(default));
+            await worker.Finishing;
+
+            Assert.NotNull(seenBytes);
+            Assert.Equal(png, seenBytes);
+            Assert.NotNull(seenNative);
+            Assert.Equal((Width, Height, 3), (seenNative!.Value.W, seenNative.Value.H, seenNative.Value.Bands));
+            Assert.InRange(seenNative.Value.R, (byte)80, (byte)100);
+            Assert.InRange(seenNative.Value.G, (byte)130, (byte)150);
+            Assert.InRange(seenNative.Value.B, (byte)190, (byte)210);
+            Assert.NotNull(cache.TryGet(key));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
+
+    private sealed class CapturingUpscaler(Action<byte[], Maki.Core.Images.Upscaling.UpscaleRun> onStart)
+        : Maki.Core.Images.Upscaling.IPageUpscaler
+    {
+        public Task<Maki.Core.Images.Upscaling.UpscaleResult> UpscaleAsync(byte[] page, string modelId, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task<Maki.Core.Images.Upscaling.PendingUpscale> StartAsync(
+            byte[] page, string modelId, Maki.Core.Images.Upscaling.UpscaleRun run, CancellationToken ct)
+        {
+            onStart(page, run);
+            return Task.FromResult(Maki.Core.Images.Upscaling.PendingUpscale.Done(
+                Maki.Core.Images.Upscaling.UpscaleResult.Ready(
+                    new Maki.Core.Images.Upscaling.UpscaledImage([1, 2, 3], "webp", Width * 2, Height * 2, 3))));
+        }
+
+        public Task<Maki.Core.Images.Upscaling.DecodedPage?> DecodeAsync(byte[] page, CancellationToken ct) =>
+            Task.FromResult<Maki.Core.Images.Upscaling.DecodedPage?>(null);
+
+        public void ReleaseModel(Maki.Api.Services.Upscaling.UpscaleModelId id) { }
+    }
 }

@@ -1082,7 +1082,7 @@ msgstr ""
 msgid "{addedCount, plural, one {Added # title.} other {Added # titles.}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{addedWithin, plural, one {# day} other {# days}}"
 msgstr "{addedWithin, plural, one {# gün} other {# gün}}"
@@ -1253,11 +1253,6 @@ msgstr "{busiestChapters, plural, one {bir ayda # bölüm.} other {bir ayda # b�
 #, fuzzy
 msgid "{busiestShareLabel} of your time"
 msgstr "zamanının {busiestShareLabel} kadarı"
-
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, one {# bölüm} other {# bölüm}}"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
@@ -1565,7 +1560,7 @@ msgstr "{count, plural, one {# kaydedildi} other {# kaydedildi}}"
 msgid "{count, plural, one {# seen} other {# seen}}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{count, plural, one {# selected} other {# selected}}"
 msgstr "{count, plural, one {# seçildi} other {# seçildi}}"
@@ -2100,7 +2095,7 @@ msgstr "{free} boş"
 msgid "{from} becomes {to}"
 msgstr ""
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
 msgid "{from} to {to}"
@@ -2261,12 +2256,12 @@ msgstr "{importedCount, plural, one {# dosyayı içe aktar} other {# dosyayı i�
 msgid "{importShown, plural, one {Import it} other {Import all #}}"
 msgstr "{importShown, plural, one {Bunu içe aktar} other {Tümü # içe aktarılsın}}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{included}, not {excluded}"
 msgstr "{included}, {excluded} değil"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{inCount} in, {outCount} out"
 msgstr "İçeride {inCount}, dışarıda {outCount}"
@@ -2889,7 +2884,7 @@ msgstr "{name}: okumalarınızın {read}, animenin {anime}"
 msgid "{name}: {reason}"
 msgstr "{name}: {reason}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "{name}: {value}"
 msgstr "{name}: {value}"
@@ -3808,17 +3803,17 @@ msgstr "{support} / {pushedDown} aşağı itildi, rafınızda {positiveSupport} 
 msgid "{tagged, plural, one {Tagged # series} other {Tagged # series}}"
 msgstr "{tagged, plural, one {# seri etiketlendi} other {# seri etiketlendi}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# chapter} other {# chapters}}"
 msgstr "{target, plural, one {# bölüm} other {# bölüm}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# minute} other {# minutes}}"
 msgstr "{target, plural, one {# dakika} other {# dakika}}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "{target, plural, one {# series finished} other {# series finished}}"
 msgstr "{target, plural, one {# seri bitirildi} other {# seri bitirildi}}"
@@ -6041,6 +6036,7 @@ msgstr "Ayarlar'da bilgilerinizi ekleyin."
 msgid "added"
 msgstr "eklendi"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -6074,7 +6070,7 @@ msgstr "Sizin eklediğiniz"
 msgid "Added manually"
 msgstr "Elle eklendi"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Added within"
 msgstr "Şu süre içinde eklenen"
@@ -6280,6 +6276,10 @@ msgstr "Bu arşivi paylaşan tüm bölümlerin bir adayı olmalıdır. Siz uygul
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "İndirilen tüm bölümler okundu"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -6798,7 +6798,7 @@ msgstr "herhangi"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/CatalogueRules.tsx
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/settings/RuleConditions.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -7213,6 +7213,7 @@ msgstr "Kavita'nın okumasını şuna ata:"
 msgid "Author"
 msgstr "Yazar"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Author or artist"
@@ -7678,7 +7679,7 @@ msgstr "Kaynaklardan indirmeden önce, yeni bir seri dizinleyicilerinizden bir c
 msgid "Before exposing Maki to the internet"
 msgstr "Maki'yi internete açmadan önce"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Behind (missing chapters)"
 msgstr "Geride (eksik bölümler)"
@@ -8705,6 +8706,7 @@ msgstr "bölüm"
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/import/ManualImport.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/RequestForm.tsx
 #: src/pages/reader/ReaderSettings.tsx
@@ -9571,7 +9573,7 @@ msgstr "Karşılaştırma ayırıcısı"
 msgid "Comparisons against the wider catalogue need the embedding index."
 msgstr "Daha geniş katalogla karşılaştırmalar gömme dizinini gerektirir."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Complete"
@@ -9800,6 +9802,7 @@ msgstr "İçerik"
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/ContentRatingChip.tsx
 #: src/components/discover/DiscoverGlance.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -10200,6 +10203,10 @@ msgstr "Bu yükseltme geri alınamadı"
 #, fuzzy
 msgid "Could not undo: {reason}"
 msgstr "Geri alınamadı: {reason}"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Could not update {seriesTitle}: {reason}"
+msgstr ""
 
 #: src/components/discover/RecommendationFeedbackMenu.tsx
 #: src/pages/discover/ShortlistTab.tsx
@@ -11693,6 +11700,7 @@ msgstr "{installedDate} tarihinde indirildi."
 msgid "Downloaded chapters no longer listed"
 msgstr "İndirilmiş bölümler artık listelenmiyor"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Downloaded from"
@@ -11895,6 +11903,10 @@ msgstr "bırakma klasörü, izleme klasörü, otomatik içe aktarma, gelen, kara
 #, fuzzy
 msgid "Dropped"
 msgstr "Bırakıldı"
+
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Dropped {seriesTitle}."
+msgstr ""
 
 #: src/pages/rewind/slides.tsx
 #, fuzzy
@@ -13735,7 +13747,7 @@ msgstr "Fransızca"
 msgid "From"
 msgstr "Başlangıç"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "From {from}"
 msgstr "{from} tarihinden"
@@ -13898,6 +13910,7 @@ msgstr "İstatistikler'de tür ve etiket sayıları"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/discover/DiscoverCatalogueWays.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -14329,7 +14342,7 @@ msgstr "Animesi var"
 msgid "Has an anime adaptation"
 msgstr "Anime uyarlaması var"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Has anime"
 msgstr "Anime var"
@@ -15319,6 +15332,7 @@ msgid "Including root folders added later."
 msgstr "Daha sonra eklenen kök klasörler dahil."
 
 #: src/components/discover/DiscoverLibraryRail.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -18162,7 +18176,7 @@ msgstr "İzleyicinin buldukları"
 msgid "Monitor for new chapters"
 msgstr "Yeni bölümleri izle"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/stats/sections/LibrarySection.tsx
@@ -18554,7 +18568,7 @@ msgstr "Birden fazla hesap etkin olduğu için çok kullanıcılı mod açık. G
 msgid "Mute notifications"
 msgstr "Bildirimleri sessize al"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/components/ui/seriesNotifications.ts
 #, fuzzy
@@ -18582,6 +18596,7 @@ msgid "My phone"
 msgstr "Telefonum"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #, fuzzy
@@ -19134,7 +19149,7 @@ msgstr "{windowLabel} içinde etkinlik yok."
 msgid "No activity yet."
 msgstr "Henüz etkinlik yok."
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No anime"
 msgstr "Anime yok"
@@ -19311,6 +19326,10 @@ msgstr "Henüz demografik veri yok"
 #, fuzzy
 msgid "No difference we could see."
 msgstr "Fark edebildiğimiz bir fark yok."
+
+#: src/components/ActivityButton.tsx
+msgid "No downloads in progress"
+msgstr ""
 
 #: src/pages/discover/FeedbackLab.tsx
 #, fuzzy
@@ -19578,7 +19597,7 @@ msgstr "Numara yok"
 msgid "no number in the name, links if the series has exactly one chapter"
 msgstr "adında numara yok, serinin tam olarak bir bölümü varsa bağlanır"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "No numbering clash"
 msgstr "Numaralandırma çakışması yok"
@@ -20011,7 +20030,7 @@ msgstr "Normal"
 msgid "not {excluded}"
 msgstr "{excluded} değil"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not {excluded}"
 msgstr "{excluded} değil"
@@ -20207,7 +20226,7 @@ msgstr "Kitaplığınızda değil"
 msgid "Not in your library yet"
 msgstr "Henüz kitaplığınızda değil"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not incognito"
 msgstr "Gizli değil"
@@ -20268,7 +20287,7 @@ msgstr "Henüz ölçülmedi, {name}"
 msgid "Not monitored"
 msgstr "İzlenmiyor"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Not muted"
 msgstr "Sessize alınmamış"
@@ -20520,11 +20539,6 @@ msgstr "Bu kaynaktan henüz bir şey indirilmedi veya örneklenmedi."
 #, fuzzy
 msgid "Nothing downloaded yet."
 msgstr "Henüz bir şey indirilmedi."
-
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "Şu anda indirilen bir şey yok"
 
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
@@ -20959,7 +20973,7 @@ msgstr "Sayı"
 msgid "Number 1"
 msgstr "1 numara"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Numbering clash"
 msgstr "Numaralandırma çakışması"
@@ -21829,6 +21843,7 @@ msgstr "Genel bakış"
 msgid "Own more than you read"
 msgstr "Okuduğundan daha fazlasına sahipsin"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Own settings"
@@ -22876,6 +22891,7 @@ msgstr "Psikolojik"
 msgid "Published"
 msgstr "Yayın"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -22942,6 +22958,10 @@ msgstr "ona yakın başlıkları aşağı iter"
 msgid "Pushes down titles close to this one"
 msgstr "Bu başlığa yakın başlıkları aşağı iter"
 
+#: src/components/home/ReadingCardMenu.tsx
+msgid "Put {seriesTitle} on hold."
+msgstr ""
+
 #: src/components/settings/ReadingStatusSection.tsx
 #, fuzzy
 msgid "Put a series on hold when I stop reading it"
@@ -22990,6 +23010,7 @@ msgstr "Kalite biçimleri"
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/SeriesActionsMenu.tsx
 #: src/pages/LibraryPage.tsx
@@ -23242,6 +23263,7 @@ msgstr "En yüksek puanlı"
 msgid "Rating"
 msgstr "Derecelendirme"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgctxt "MangaBaka score filter"
@@ -23321,6 +23343,7 @@ msgid "read"
 msgstr "okundu"
 
 #: src/components/discover/PreviewChapterButton.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/LibraryTable.tsx
 #: src/components/series/ChapterTableRows.tsx
@@ -23573,6 +23596,7 @@ msgid "Reader profiles"
 msgstr "Okuyucu profilleri"
 
 #: src/pages/reader/ReaderSettings.tsx
+#: src/pages/reader/ReaderToolbar.tsx
 #, fuzzy
 msgid "Reader settings"
 msgstr "Okuyucu ayarları"
@@ -25732,6 +25756,7 @@ msgstr "Latin alfabesiyle başlık"
 #: src/api/autoTagRules.ts
 #: src/components/import/MihonReview.tsx
 #: src/components/ImportListsSection.tsx
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/library/libraryGroups.ts
 #: src/pages/HealthPage.tsx
@@ -26219,6 +26244,7 @@ msgstr "Kurtarma kodlarınızı kaydedin"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx
@@ -27473,7 +27499,7 @@ msgstr "{user} tarafından ayarlandı"
 msgid "Set by another user"
 msgstr "Başka bir kullanıcı tarafından ayarlandı"
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand"
 msgstr "Elle ayarlandı"
@@ -27483,7 +27509,7 @@ msgstr "Elle ayarlandı"
 msgid "Set by hand."
 msgstr "Elle ayarlandı."
 
-#: src/components/series/EditMetadataModal.tsx
+#: src/components/series/MetadataLock.tsx
 #, fuzzy
 msgid "Set by hand. Metadata refreshes leave it alone."
 msgstr "Elle ayarlandı. Meta veri yenilemeleri buna dokunmaz."
@@ -28634,6 +28660,7 @@ msgstr "Kaynak temizlik yapılmadan kaldırıldı"
 msgid "Source search, chapter sync, downloads"
 msgstr "Kaynak araması, bölüm eşitleme, indirmeler"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Source state"
@@ -28645,6 +28672,7 @@ msgid "Source: {synopsisSource}"
 msgstr "Kaynak: {synopsisSource}"
 
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #: src/components/SourceMappingsSection.tsx
@@ -29405,6 +29433,7 @@ msgstr "Eklenecek etiket"
 #: src/components/CatalogueRules.tsx
 #: src/components/discover/DiscoverTags.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/pages/LibraryPage.tsx
 #: src/pages/SeriesDetailPage.tsx
@@ -30903,7 +30932,7 @@ msgstr "Bu bağlantıda yaratıcı adı eksik."
 msgid "this month"
 msgstr "bu ay"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #: src/pages/stats/StatsRange.ts
 #, fuzzy
 msgid "This month"
@@ -31117,7 +31146,7 @@ msgstr "Bu yükseltme zaten geri alındı"
 
 #: src/components/home/ReadingWeeks.tsx
 #: src/components/releases/UpcomingView.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This week"
 msgstr "Bu hafta"
@@ -31127,7 +31156,7 @@ msgstr "Bu hafta"
 msgid "This week: {currentTime}"
 msgstr "Bu hafta: {currentTime}"
 
-#: src/pages/stats/sections/ProgressSection.tsx
+#: src/lib/readingMetrics.ts
 #, fuzzy
 msgid "This year"
 msgstr "Bu yıl"
@@ -31404,10 +31433,10 @@ msgstr "Bitiş"
 msgid "toast, notification timing, how long, stay, dismiss, timeout"
 msgstr "bildirim, bildirim süresi, ne kadar, kalsın, kapat, zaman aşımı"
 
+#: src/lib/readingMetrics.ts
 #: src/pages/discover/FeedbackLab.tsx
 #: src/pages/HealthPage.tsx
 #: src/pages/NotificationsPage.tsx
-#: src/pages/stats/sections/ProgressSection.tsx
 #, fuzzy
 msgid "Today"
 msgstr "Bugün"
@@ -32114,7 +32143,7 @@ msgstr "Kilit açıldı. Sağlayıcının değeri bir sonraki meta veri yenileme
 msgid "Unmatched"
 msgstr "Eşleşmedi"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Unmonitored"
 msgstr "İzlenmiyor"
@@ -32232,6 +32261,7 @@ msgstr "Belirtilmemiş"
 msgid "Unsupported file type"
 msgstr "Desteklenmeyen dosya türü"
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #, fuzzy
 msgid "Untagged only"
@@ -32293,7 +32323,7 @@ msgstr "Aynı anda en fazla {MAX_ENABLED_CATEGORIES} açık. Bunları değiştir
 msgid "Up to {max}"
 msgstr "En fazla {max}"
 
-#: src/components/library/LibraryFilterPanel.tsx
+#: src/components/library/libraryFilterChips.ts
 #, fuzzy
 msgid "Up to {to}"
 msgstr "En fazla {to}"
@@ -33837,6 +33867,7 @@ msgstr "Dosyalarınızdan farklı bir dilde yazılmış"
 
 #: src/components/CatalogueFilterBar.tsx
 #: src/components/library/libraryColumns.ts
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/series/EditMetadataModal.tsx
 #: src/components/series/MetadataHistoryModal.tsx
@@ -34282,6 +34313,7 @@ msgstr "Kaynaklarınız yalnızca {highest}. bölüme kadar ulaşıyor, ama Mang
 msgid "Your sources only reach chapter {highest}, but the total you set is {listed}. Roughly {missing, plural, one {# chapter} other {# chapters}} can't be downloaded from the sources linked here. Link another source to close the gap."
 msgstr "Kaynaklarınız yalnızca {highest}. bölüme kadar ulaşıyor, ama ayarladığınız toplam {listed}. Buraya bağlı kaynaklardan yaklaşık {missing, plural, one {# bölüm} other {# bölüm}} indirilemiyor. Boşluğu kapatmak için başka bir kaynak bağlayın."
 
+#: src/components/library/libraryFilterChips.ts
 #: src/components/library/LibraryFilterPanel.tsx
 #: src/components/SeriesTagsEditor.tsx
 #, fuzzy

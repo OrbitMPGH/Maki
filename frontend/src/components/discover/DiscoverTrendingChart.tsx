@@ -9,7 +9,7 @@ import { ScoreInline } from '../ui/ScoreInline'
 import { MetaList } from '../ui/MetaList'
 import type { OpenItem } from '../ui/DiscoverRail'
 import { ShortlistButton } from './ShortlistButton'
-import { fallbackCoverOnError, heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
+import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 import { StatusMark } from './StatusMark'
 
@@ -54,7 +54,6 @@ export function DiscoverTrendingChart({
               loading="lazy"
               decoding="async"
               style={thumbHashStyle(first.thumbHash)}
-              onError={fallbackCoverOnError}
             />
           ) : (
             <span className="discover-chart-blank" />

@@ -440,6 +440,9 @@ try
     // Reads the GC, the process and the kernel's cgroup accounting for GET system/memory. Holds
     // no state of its own; a singleton only because everything it inspects is one.
     builder.Services.AddSingleton<MemoryDiagnostics>();
+    builder.Services.AddSingleton<AppIdleActivity>();
+    builder.Services.AddSingleton<BackgroundWorkProbe>();
+    builder.Services.AddHostedService<StartupIdleTrimService>();
     builder.Services.AddSingleton<ProcessCpuSampler>();
     builder.Services.AddScoped<HealthRunningWork>();
     builder.Services.AddSingleton<Maki.Api.Jobs.ArtifactBuildGate>();
@@ -1388,8 +1391,11 @@ try
         .AddJsonProtocol(o => Maki.Api.Json.MakiJson.ApplyConverters(o.PayloadSerializerOptions));
     builder.Services.AddExceptionHandler<UnhandledExceptionHandler>();
     builder.Services.AddHttpContextAccessor();
-    builder.Services.AddEndpointsApiExplorer();
-    builder.Services.AddSwaggerGen();
+    if (builder.Environment.IsDevelopment())
+    {
+        builder.Services.AddEndpointsApiExplorer();
+        builder.Services.AddSwaggerGen();
+    }
     builder.Services.AddQuartz(q =>
     {
         // Well above the default ten. The artifact builds serialise on ArtifactBuildGate rather
@@ -1836,7 +1842,9 @@ try
     // through untouched. MVC writes JSON in flushes of about 4 KB, and Brotli at Fastest (quality 1)
     // compresses each flushed block on its own, which left large lists at about half their size.
     // Optimal (quality 4) keeps the window across flushes: /series went 242 to 113 KB for about the
-    // same CPU. Gzip keeps its window across flushes at any level, so it stays at Fastest.
+    // same CPU. Gzip keeps its window across flushes at any level; it is at Optimal for its size,
+    // since browsers only send br over HTTPS and a LAN install on plain HTTP gets gzip. Fastest
+    // takes about half the CPU for 17 to 27 percent more bytes on list payloads.
     builder.Services.AddResponseCompression(o =>
     {
         o.EnableForHttps = true;
@@ -1857,14 +1865,15 @@ try
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<MakiDbContext>();
-        var pending = db.Database.GetPendingMigrations().ToList();
-        BackupInfo? preMigrationBackup = null;
 
         // A fresh install has nothing to protect yet, and the backup would query tables that no
         // migration has created, logging an error on every first boot.
         var applied = db.Database.GetAppliedMigrations().ToList();
+        var allMigrations = db.Database.GetMigrations().ToList();
+        var pending = allMigrations.Except(applied, StringComparer.OrdinalIgnoreCase).ToList();
+        BackupInfo? preMigrationBackup = null;
         var freshDatabase = applied.Count == 0;
-        var newerThanBuild = applied.Except(db.Database.GetMigrations()).ToList();
+        var newerThanBuild = applied.Except(allMigrations, StringComparer.OrdinalIgnoreCase).ToList();
         if (newerThanBuild.Count > 0)
         {
             startupLog.LogError(
@@ -1879,7 +1888,8 @@ try
                 .CreateAsync("auto", CancellationToken.None).GetAwaiter().GetResult();
         }
         // One process per config: with nothing else attached, a lock row older than this process can
-        // only be a dead run's.
+        // only be a dead run's. Run even when no migrations are pending, because EF commits migration
+        // history before releasing __EFMigrationsLock and a kill in that window leaves a stale lock.
         using var self = System.Diagnostics.Process.GetCurrentProcess();
         var migrationLock = SqliteStartup.AloneAtStart(paths)
             ? MigrationLock.ClearAbandoned(db.Database, new DateTimeOffset(self.StartTime))
@@ -1892,11 +1902,17 @@ try
         {
             startupLog.LogInformation("Left the migration lock in place: it was taken after this process started, so another start may hold it");
         }
-        try { db.Database.Migrate(); }
-        catch (Exception ex)
+        // Only invoke Migrate() when migrations are pending or the DB is fresh. On a normal start
+        // where every migration is already applied, Migrate() is a schema no-op that still builds
+        // EF Core's full design-time model and snapshot (~10+ MB of Gen2 and hundreds of ms at boot).
+        if (pending.Count > 0 || freshDatabase)
         {
-            MigrationErrorMarker.Write(scope.ServiceProvider.GetRequiredService<AppPaths>().ConfigDir, ex);
-            throw;
+            try { db.Database.Migrate(); }
+            catch (Exception ex)
+            {
+                MigrationErrorMarker.Write(scope.ServiceProvider.GetRequiredService<AppPaths>().ConfigDir, ex);
+                throw;
+            }
         }
         scope.ServiceProvider.GetRequiredService<HealthOperationService>().RecoverAsync(CancellationToken.None).GetAwaiter().GetResult();
         db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
@@ -1949,10 +1965,12 @@ try
             .RunOnceAsync(CancellationToken.None).GetAwaiter().GetResult();
 
         // Entries saved under a MangaBaka id that a dump installed while Maki was down merged away.
+        // Skipped while neither the dump nor the shortlist changed since the last clean pass.
         try
         {
             scope.ServiceProvider.GetRequiredService<ShortlistMergeService>()
-                .RekeyAsync(CancellationToken.None).GetAwaiter().GetResult();
+                .RekeyIfChangedAsync(scope.ServiceProvider.GetRequiredService<IAppSettings>(), CancellationToken.None)
+                .GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -2000,6 +2018,13 @@ try
             NameParsingProfile.Current = parsingProfile;
         }
     }
+
+    // EF Core caches the mutable design-time model alongside the finalized runtime model the first
+    // time any context builds its model. Evict it now so only the slim runtime model stays pinned,
+    // and purge dirty native allocator pages before serving while keeping the warm SQLite handle.
+    EfQueryCache.Shared.EvictDesignTimeModels();
+    Maki.Core.Io.NativeHeap.Trim();
+    var idleActivity = app.Services.GetRequiredService<AppIdleActivity>();
 
     var authOptions = app.Services.GetRequiredService<AuthRuntimeOptions>();
 
@@ -2160,6 +2185,16 @@ try
     };
     app.UseDefaultFiles();
     app.UseStaticFiles(spaFiles);
+    app.Use(next => context =>
+    {
+        var mode = AppIdleActivity.ClassifyPath(context.Request.Path);
+        return mode switch
+        {
+            RequestTrackingMode.Bypass => next(context),
+            RequestTrackingMode.InFlightOnly => TrackInFlightAsync(context, next, idleActivity),
+            _ => TrackActivityAsync(context, next, idleActivity),
+        };
+    });
     // After the static files on purpose: they answer from the Vite build's precompressed siblings and
     // never reach it, so runtime compression is left to API responses.
     app.UseResponseCompression();
@@ -2236,6 +2271,32 @@ catch (Exception ex) when (ex is not HostAbortedException)
 finally
 {
     Log.CloseAndFlush();
+}
+
+static async Task TrackInFlightAsync(HttpContext context, RequestDelegate next, AppIdleActivity activity)
+{
+    activity.BeginInFlight();
+    try
+    {
+        await next(context);
+    }
+    finally
+    {
+        activity.EndInFlight();
+    }
+}
+
+static async Task TrackActivityAsync(HttpContext context, RequestDelegate next, AppIdleActivity activity)
+{
+    activity.BeginRequest();
+    try
+    {
+        await next(context);
+    }
+    finally
+    {
+        activity.EndRequest();
+    }
 }
 
 public partial class Program;

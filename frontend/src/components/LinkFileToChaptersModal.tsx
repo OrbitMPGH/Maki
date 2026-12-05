@@ -139,7 +139,7 @@ export function LinkFileToChaptersModal({
 }) {
   const { t, i18n } = useLingui()
   const opened = file !== null
-  const { data: chapters, isLoading, isError, refetch } = useChapters(seriesId)
+  const { data: chapters, isLoading, isError, refetch } = useChapters(seriesId, opened)
   const link = useLinkChapters()
   const unlink = useUnlinkChapters()
   const [selected, setSelected] = useState<Set<number>>(new Set())

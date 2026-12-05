@@ -4,7 +4,6 @@ import {
   Box,
   Burger,
   Group,
-  ScrollArea,
   Stack,
   Text,
   Tooltip,
@@ -20,10 +19,10 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import {
   useHealth,
   useMetadataSettings,
-  usePrefetchSeriesOnHover,
   useSetupStatus,
   useUiSettings,
 } from './api/hooks'
+import { usePrefetchRoutesDataOnHover } from './api/bundles'
 import { usePendingRequestCount } from './api/requests'
 import { useLiveEvents } from './api/signalr'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
@@ -50,6 +49,7 @@ import { EmptyState } from './components/ui/EmptyState'
 import { DelayedLoader } from './components/ui/DelayedLoader'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { useLanguageSync } from './i18n-context'
+import { ensureCatalogGroup } from './i18n'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { useLingui as useLinguiReact } from '@lingui/react'
@@ -60,6 +60,10 @@ import { SoFarSyncAskDialog } from './components/SoFarSyncAskDialog'
 import { KeptPages } from './components/layout/KeptPages'
 import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
+import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
+import { pageScroller } from './lib/pageScroll'
+import { reduceMotion } from './lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { useShortcut } from './lib/shortcuts'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
@@ -67,23 +71,68 @@ import { useShortcut } from './lib/shortcuts'
 // Discover are the two largest pages in the app, and none of which someone landing on Home needs.
 // Each chunk loads when a link to it is hovered, focused or touched; the series page and the reader,
 // opened from covers all over the app and often by script, also load once the app is idle.
-const SeriesDetailPage = lazyRoute(() => import('./pages/SeriesDetailPage'), '/series/')
-const AddSeriesPage = lazyRoute(() => import('./pages/AddSeriesPage'), '/add')
-const CreatorPage = lazyRoute(() => import('./pages/CreatorPage'), '/creator/')
+const SeriesDetailPage = lazyRoute(
+  () =>
+    Promise.all([
+      import('./pages/SeriesDetailPage'),
+      ensureCatalogGroup('glossary').catch(() => {}),
+      ensureCatalogGroup('ops').catch(() => {}),
+    ]).then(([m]) => m),
+  '/series/',
+  { idle: true },
+)
+const AddSeriesPage = lazyRoute(
+  () => Promise.all([import('./pages/AddSeriesPage'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => m),
+  '/add',
+)
+const CreatorPage = lazyRoute(
+  () => Promise.all([import('./pages/CreatorPage'), ensureCatalogGroup('glossary').catch(() => {})]).then(([m]) => m),
+  '/creator/',
+)
 const ActivityPage = lazyRoute(() => import('./pages/ActivityPage'), '/activity')
 const RequestsPage = lazyRoute(() => import('./pages/RequestsPage'), '/requests')
-const DiscoverPage = lazyRoute(() => import('./pages/DiscoverPage'), '/discover')
-const ImportPage = lazyRoute(() => import('./pages/ImportPage'), '/import')
-const ScrobblePage = lazyRoute(() => import('./pages/ScrobblePage'), '/scrobble')
-const StatsPage = lazyRoute(() => import('./pages/StatsPage'), '/stats')
+const DiscoverPage = lazyRoute(
+  () =>
+    Promise.all([
+      import('./pages/DiscoverPage'),
+      ensureCatalogGroup('discover'),
+      ensureCatalogGroup('glossary'),
+    ]).then(([m]) => m),
+  '/discover',
+  { idle: true },
+)
+const ImportPage = lazyRoute(
+  () => Promise.all([import('./pages/ImportPage'), ensureCatalogGroup('ops')]).then(([m]) => m),
+  '/import',
+)
+const ScrobblePage = lazyRoute(
+  () => Promise.all([import('./pages/ScrobblePage'), ensureCatalogGroup('ops')]).then(([m]) => m),
+  '/scrobble',
+)
+const StatsPage = lazyRoute(
+  () => Promise.all([import('./pages/StatsPage'), ensureCatalogGroup('stats')]).then(([m]) => m),
+  '/stats',
+)
 const NotificationsPage = lazyRoute(() => import('./pages/NotificationsPage'), '/notifications')
-const SettingsPage = lazyRoute(() => import('./pages/SettingsPage'), '/settings')
-const HealthPage = lazyRoute(() => import('./pages/HealthPage'), '/health')
-const PageConversionWizardPage = lazyRoute(() => import('./pages/PageConversionWizardPage'), '/settings/page-conversion')
-const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/')
+const SettingsPage = lazyRoute(
+  () => Promise.all([import('./pages/SettingsPage'), ensureCatalogGroup('settings')]).then(([m]) => m),
+  '/settings',
+)
+const HealthPage = lazyRoute(
+  () => Promise.all([import('./pages/HealthPage'), ensureCatalogGroup('health')]).then(([m]) => m),
+  '/health',
+)
+const PageConversionWizardPage = lazyRoute(
+  () =>
+    Promise.all([import('./pages/PageConversionWizardPage'), ensureCatalogGroup('settings')]).then(([m]) => m),
+  '/settings/page-conversion',
+)
+const ReaderPage = lazyRoute(() => import('./pages/reader/ReaderPage'), '/read/', { idle: true })
 
 const CommandPaletteModal = retryableLazy(() => loadCommandPalette().then((m) => ({ default: m.CommandPaletteModal })))
-const SetupWizard = retryableLazy(() => import('./components/SetupWizard'))
+const SetupWizard = retryableLazy(() =>
+  Promise.all([import('./components/SetupWizard'), ensureCatalogGroup('settings').catch(() => {})]).then(([m]) => m),
+)
 
 const NAV_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -289,19 +338,34 @@ function usePageTitleAway(active: boolean, pathname: string) {
   const [away, setAway] = useState(false)
   useEffect(() => {
     if (!active) return
-    const check = () => {
+    setAway(false)
+    let observer: IntersectionObserver | null = null
+    const attach = () => {
       // The first one drawn: a kept page (KeptPages) holds its hidden heading ahead of this page's.
       const heading = [...document.querySelectorAll('main h1')].find((h) => h.getClientRects().length > 0)
-      setAway(!heading || heading.getBoundingClientRect().bottom < 64)
+      if (!heading) {
+        setAway(true)
+        return
+      }
+      if (typeof IntersectionObserver === 'undefined') {
+        setAway(heading.getBoundingClientRect().bottom < 64)
+        return
+      }
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1]
+          if (entry) setAway(!entry.isIntersecting)
+        },
+        { root: pageScroller(), rootMargin: '-64px 0px 0px 0px', threshold: 0 },
+      )
+      observer.observe(heading)
     }
     // A lazy route renders its heading a moment after the path changes; checking at once would
     // flash the name in before the heading exists.
-    setAway(false)
-    const settle = window.setTimeout(check, 400)
-    document.addEventListener('scroll', check, { capture: true, passive: true })
+    const settle = window.setTimeout(attach, 400)
     return () => {
       window.clearTimeout(settle)
-      document.removeEventListener('scroll', check, { capture: true })
+      observer?.disconnect()
     }
   }, [active, pathname])
   return away
@@ -312,7 +376,7 @@ function AppShellRoutes() {
   const navigate = useNavigate()
   const heroPage = /^\/series\/\d+(?:\/|$)/.test(location.pathname)
   const [fullWidthSeriesPage] = useFullWidthSeriesPage()
-  usePrefetchSeriesOnHover()
+  usePrefetchRoutesDataOnHover()
   useEffect(() => preloadRoutes(), [])
   useEffect(() => preloadRoutesOnIntent(), [])
   const [pinned, { open: openPinned, close: closePinned }] = useDisclosure()
@@ -447,6 +511,7 @@ function AppShellRoutes() {
   if (isAdmin && setup?.completed === false && !wizardWanted) setWizardWanted(true)
   const pageName = usePageName()
   const titleAway = usePageTitleAway(phone, location.pathname)
+  const showScrolledTitle = Boolean(phone && pageName && titleAway)
 
   useEffect(() => {
     // Send anyone sitting on a page that has just become unavailable back through "/", which
@@ -501,6 +566,8 @@ function AppShellRoutes() {
       // Collapsed means the phone layout at every width: a breakpoint no screen reaches keeps
       // Mantine in its mobile mode, where the navbar is an overlay and the page keeps its width.
       navbar={{ width: 232, breakpoint: navCollapsed ? 100000 : 'sm', collapsed: { mobile: !opened } }}
+      transitionDuration={reduceMotion() ? 0 : pacedMs(DUR.medium)}
+      transitionTimingFunction={EASE_CSS}
       padding="lg"
       className={navCollapsed ? 'nav-collapsed' : undefined}
       data-nav-moving={navMoving || undefined}
@@ -545,8 +612,21 @@ function AppShellRoutes() {
             </span>
             {/* A phone has no sidebar to show where you are, so the bar names the page instead of
                 repeating the logo the drawer already carries. */}
-            {phone && pageName && titleAway ? (
-              <span className="app-header-title">{pageName}</span>
+            {phone ? (
+              <span className="app-header-brand-slot" data-scrolled={showScrolledTitle || undefined}>
+                <span
+                  className="brand-mark app-header-brand"
+                  role="img"
+                  aria-label={t`Manga manager`}
+                  title={t`Manga manager`}
+                  aria-hidden={showScrolledTitle || undefined}
+                >
+                  <IconBrandMark />
+                </span>
+                <span className="app-header-title" aria-hidden={!showScrolledTitle || undefined}>
+                  {pageName ?? ''}
+                </span>
+              </span>
             ) : (
               <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
                 <IconBrandMark />
@@ -587,10 +667,14 @@ function AppShellRoutes() {
       {/* The mobile navbar is a drawer over the page, and Mantine ships no scrim for it: without
           one there is nowhere to tap to dismiss it except the burger. `hiddenFrom` rather than a
           media query so it can never appear over the desktop layout, where the navbar is a
-          column and nothing is covered. */}
-      {pinned && (
-        <Box className="nav-scrim" hiddenFrom={navCollapsed ? undefined : 'sm'} onClick={close} />
-      )}
+          column and nothing is covered. Kept mounted so opacity fades in sync with the drawer. */}
+      <Box
+        className="nav-scrim"
+        hiddenFrom={navCollapsed ? undefined : 'sm'}
+        data-open={pinned || undefined}
+        aria-hidden
+        onClick={close}
+      />
 
       <AppShell.Navbar
         ref={navbarRef}
@@ -630,12 +714,10 @@ function AppShellRoutes() {
         )}
         <AppShell.Section
           grow
-          component={ScrollArea}
-          type="never"
+          ref={navViewportRef}
           mt={{ base: 8, sm: 14 }}
           className="nav-scroll"
-          viewportRef={navViewportRef}
-          onScrollPositionChange={updateNavMore}
+          onScroll={updateNavMore}
           data-fade-end={navMore || undefined}
         >
           <NavLinks
@@ -786,16 +868,8 @@ function StartPageRedirect({
     return <DelayedLoader />
   }
 
-  // Home is the last resort only while it exists; with it off, the library is.
-  const homeEnabled = ui?.homeLayout.enabled ?? true
-  const target =
-    ui?.startPage === 'discover' && discoverAvailable
-      ? '/discover'
-      : ui?.startPage === 'library'
-        ? '/library'
-        : homeEnabled
-          ? '/home'
-          : '/library'
+  const target = resolveStartPageTarget(ui, discoverAvailable)
+  rememberStartPageTarget(target)
 
   return <Navigate to={target} replace />
 }

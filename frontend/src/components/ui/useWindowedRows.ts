@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { onScrollRestored, pendingScrollRestore } from '../../lib/navHistory'
 import { onPageScroll, pageScrollTop, pageViewportHeight } from '../../lib/pageScroll'
 
 /**
@@ -84,6 +85,7 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
   const [focusedRow, setFocusedRow] = useState<number | null>(null)
   const sliceStart = useRef(0)
   const perRow = useRef(1)
+  const measuredFor = useRef('')
 
   /**
    * Re-reads the layout facts. Deliberately does not look at the wrapper's own height: that
@@ -92,48 +94,55 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
    */
   const measure = useCallback(() => {
     const grid = container
-    const first = grid?.firstElementChild
-    if (!grid || !(first instanceof HTMLElement)) return
+    if (!grid || !(grid.firstElementChild instanceof HTMLElement)) return
 
     const style = getComputedStyle(grid)
-    const next: Metrics = {
-      perRow:
-        style.display === 'grid'
-          ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
-          : 1,
-      rowHeight: first.offsetHeight,
-      gap: parseFloat(style.rowGap) || 0,
-    }
-    setMetrics((prev) =>
-      prev.perRow === next.perRow && prev.rowHeight === next.rowHeight && prev.gap === next.gap
+    const nextPerRow =
+      style.display === 'grid'
+        ? Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length)
+        : 1
+    const gap = parseFloat(style.rowGap) || 0
+    // Row height is read once per width and column count. Re-reading it as the slice moves makes it
+    // depend on the range (engine cards vary per row, unlaid-out ones report their placeholder),
+    // which fed back through the layout effect until React aborted with error #185.
+    const layoutKey = `${grid.clientWidth}|${nextPerRow}`
+    setMetrics((prev) => {
+      const rowHeight =
+        prev.rowHeight > 0 && measuredFor.current === layoutKey ? prev.rowHeight : laidOutHeight(grid)
+      measuredFor.current = layoutKey
+      return prev.perRow === nextPerRow && prev.rowHeight === rowHeight && prev.gap === gap
         ? prev
-        : next,
-    )
+        : { perRow: nextPerRow, rowHeight, gap }
+    })
   }, [container])
 
   /** Picks the row range covering the viewport plus overscan. */
-  const recompute = useCallback(() => {
-    const stride = metrics.rowHeight + metrics.gap
-    if (!wrapper || stride <= 0) return
+  const recompute = useCallback(
+    (overrideScrollTop?: number) => {
+      const stride = metrics.rowHeight + metrics.gap
+      if (!wrapper || stride <= 0) return
 
-    const lastIndex = Math.max(0, Math.ceil(count / metrics.perRow) - 1)
-    // The wrapper's top edge is where row 0 starts and does not move when the padding inside it
-    // changes, unlike the inner grid's, which is why the ref goes on the wrapper.
-    const scrollTop = pageScrollTop()
-    const top = wrapper.getBoundingClientRect().top + scrollTop
-    const first = Math.min(
-      Math.max(0, Math.floor((scrollTop - top) / stride) - OVERSCAN_ROWS),
-      lastIndex,
-    )
-    const last = Math.min(
-      Math.max(
-        first,
-        Math.ceil((scrollTop + pageViewportHeight() - top) / stride) + OVERSCAN_ROWS,
-      ),
-      lastIndex,
-    )
-    setRows((prev) => (prev[0] === first && prev[1] === last ? prev : [first, last]))
-  }, [count, metrics, wrapper])
+      const lastIndex = Math.max(0, Math.ceil(count / metrics.perRow) - 1)
+      // The wrapper's top edge is where row 0 starts and does not move when the padding inside it
+      // changes, unlike the inner grid's, which is why the ref goes on the wrapper.
+      const currentScrollTop = pageScrollTop()
+      const scrollTop = overrideScrollTop ?? pendingScrollRestore() ?? currentScrollTop
+      const top = wrapper.getBoundingClientRect().top + currentScrollTop
+      const first = Math.min(
+        Math.max(0, Math.floor((scrollTop - top) / stride) - OVERSCAN_ROWS),
+        lastIndex,
+      )
+      const last = Math.min(
+        Math.max(
+          first,
+          Math.ceil((scrollTop + pageViewportHeight() - top) / stride) + OVERSCAN_ROWS,
+        ),
+        lastIndex,
+      )
+      setRows((prev) => (prev[0] === first && prev[1] === last ? prev : [first, last]))
+    },
+    [count, metrics, wrapper],
+  )
 
   useLayoutEffect(() => {
     if (!enabled || !wrapper || !container) return
@@ -142,8 +151,15 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
     recompute()
 
     // Coalesce to one recompute per frame: a scroll fires far more often than it can paint.
+    // While a View Transition is capturing (`data-page-settling`), rAF is paused by the browser,
+    // so recompute synchronously to keep the slice aligned with ScrollMemory's restored offset.
     let frame = 0
     const onScroll = () => {
+      if (document.documentElement.dataset.pageSettling !== undefined) {
+        if (!container.contains(document.activeElement)) setFocusedRow(null)
+        recompute()
+        return
+      }
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
@@ -151,6 +167,9 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
         recompute()
       })
     }
+    const unlistenRestore = onScrollRestored((restoredTop) => {
+      recompute(restoredTop)
+    })
     const onFocusIn = (event: FocusEvent) => {
       // Keyboard focus only: a clicked card would otherwise keep every row up to the viewport mounted.
       if (!(event.target instanceof Element) || !focusVisible(event.target)) return
@@ -180,6 +199,7 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
       if (frame) cancelAnimationFrame(frame)
       observer.disconnect()
       unlisten()
+      unlistenRestore()
       window.removeEventListener('resize', onResize)
       container.removeEventListener('focusin', onFocusIn)
       container.removeEventListener('focusout', onFocusOut)
@@ -195,6 +215,16 @@ export function useWindowedRows(count: number, enabled: boolean): WindowedRows {
   })
 
   return { ...refs, ...result }
+}
+
+/** Height of the first child the browser has laid out, skipping content-visibility placeholders. */
+function laidOutHeight(grid: HTMLElement): number {
+  for (const child of grid.children) {
+    if (!(child instanceof HTMLElement)) continue
+    if (child.checkVisibility && !child.checkVisibility({ contentVisibilityAuto: true })) continue
+    return child.offsetHeight
+  }
+  return (grid.firstElementChild as HTMLElement).offsetHeight
 }
 
 function focusVisible(element: Element): boolean {

@@ -868,7 +868,8 @@ public sealed partial class UpscaleGpu : IDisposable
             if (!_workers.TryGetValue(key, out var worker))
             {
                 var launch = _launch?.Invoke(key)
-                    ?? new GpuWorkerLaunch(UpscaleOptions.OpenVinoEngine, _openVino.Folder, _runtime.ResolveAndUse);
+                    ?? new GpuWorkerLaunch(UpscaleOptions.OpenVinoEngine, _openVino.Folder, _runtime.ResolveAndUse,
+                        CacheRoot: _openVino.CacheRoot, OpenVinoIdentity: _openVino.Identity);
                 _workers[key] = worker = new GpuWorker(key, launch, _logger, DeviceUnlocked(key));
                 WorkerCreated?.Invoke(worker);
             }

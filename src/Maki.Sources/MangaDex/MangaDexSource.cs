@@ -171,10 +171,24 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
     /// edition can split volumes differently (an omnibus numbers them lower), and that is the
     /// check that catches it.
     /// </summary>
+    public Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(
+        string sourceSeriesId, CancellationToken ct = default) =>
+        GetChapterVolumesAsync(sourceSeriesId, null, ct);
+
+    /// <inheritdoc cref="GetChapterVolumesAsync(string, CancellationToken)"/>
+    /// <remarks>
+    /// When English already maps every number in <paramref name="needed"/>, the feed of all languages is not
+    /// walked: it only fills numbers English leaves out, so it cannot change the answer for those.
+    /// </remarks>
     public async Task<IReadOnlyDictionary<decimal, int>> GetChapterVolumesAsync(
-        string sourceSeriesId, CancellationToken ct = default)
+        string sourceSeriesId, IReadOnlyCollection<decimal>? needed, CancellationToken ct = default)
     {
         var english = await WalkVolumesAsync(sourceSeriesId, "&translatedLanguage[]=en", ct);
+        if (english.Count > 0 && needed is not null && needed.All(english.ContainsKey))
+        {
+            return english;
+        }
+
         var every = await WalkVolumesAsync(sourceSeriesId, string.Empty, ct);
         if (english.Count == 0)
         {

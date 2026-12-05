@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from 'react'
+import { createElement, lazy, type ComponentProps, type ComponentType } from 'react'
 
 interface RouteChunk {
   prefix: string
@@ -16,13 +16,35 @@ let warming = 0
  * lands without one. So a route's chunk is fetched when a pointer, focus or touch reaches a link to
  * `prefix`, and the `idle` ones (pages opened from everywhere, often by script) once the app settles.
  */
-export function lazyRoute<C extends ComponentType>(
+export function lazyRoute<C extends ComponentType<any>>(
   load: () => Promise<{ default: C }>,
   prefix: string,
   { idle = false }: { idle?: boolean } = {},
-) {
-  routes.push({ prefix, load, idle, warmed: false })
-  return lazy(realLoad(load))
+): C {
+  let resolved: C | null = null
+  let pending: Promise<{ default: C }> | null = null
+  const loadOnce = () => {
+    if (!pending) {
+      pending = load().then(
+        (mod) => {
+          resolved = mod.default
+          return mod
+        },
+        (err) => {
+          pending = null
+          throw err
+        },
+      )
+    }
+    return pending
+  }
+  const Lazy = lazy(realLoad(loadOnce))
+  routes.push({ prefix, load: loadOnce, idle, warmed: false })
+  const RouteWrapper = ((props: ComponentProps<C>) =>
+    resolved
+      ? createElement(resolved as ComponentType<ComponentProps<C>>, props)
+      : createElement(Lazy as ComponentType<ComponentProps<C>>, props)) as unknown as C
+  return RouteWrapper
 }
 
 let skippedChunkErrors = 0
@@ -120,6 +142,15 @@ export function preloadRoute(pathname: string) {
   if (skipSpeculativeFetch()) return
   const route = routeFor(pathname)
   if (route) void warmRoute(route)
+}
+
+/**
+ * Resolves the chunk for the initial pathname before React mounts, so direct-entry lazy routes
+ * render synchronously without entering Suspense or triggering React's fallback reveal throttle.
+ */
+export function preloadRouteAsync(pathname: string): Promise<unknown> {
+  const route = routeFor(pathname)
+  return route ? warmRoute(route) : Promise.resolve()
 }
 
 /**

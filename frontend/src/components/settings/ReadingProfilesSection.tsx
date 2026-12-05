@@ -646,7 +646,7 @@ function ProfileEditor({
           </>
         }
         description={t`In Continuous, screen turns try to keep panels and their dialogue together.`}
-        checked={prefs.adaptiveScroll ?? false}
+        checked={prefs.adaptiveScroll ?? true}
         onChange={(e) => set({ adaptiveScroll: e.currentTarget.checked })}
       />
       <Switch

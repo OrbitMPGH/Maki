@@ -1,3 +1,4 @@
+import '../styles/stats.css'
 import { useMemo, useState, type ComponentType } from 'react'
 import { Button, Select } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -6,6 +7,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import '@mantine/charts/styles.css'
 import { IconPlayerPlay } from '../lib/icons'
 import { useActivityStats, useActivityYears } from '../api/hooks'
+import { useStatsInsights } from '../api/stats'
 import { useUsers } from '../api/auth'
 import { useAuth } from '../auth/AuthProvider'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -106,11 +108,23 @@ export default function StatsPage() {
           rewindStats.totals.seriesAdded > 0 ||
           rewindStats.totals.seriesRemoved > 0)
 
+  // Subscribe to the active window's queries (deduplicated with Reading/Rhythm/Taste sections) so
+  // switching ranges dims stale data smoothly instead of looking frozen until the new payload lands.
+  const activityQuery = useActivityStats(range.from, range.to, viewUserId)
+  const insightsQuery = useStatsInsights(
+    range.from,
+    range.to,
+    viewUserId,
+    !!activityQuery.data?.readTrackingAvailable,
+  )
+  const rangeStale = activityQuery.isPlaceholderData || insightsQuery.isPlaceholderData
+
   const sectionProps: StatsSectionProps = { userId: viewUserId, range, previous, preset, windowLabel }
   const scopes: Partial<Record<StatsSectionKey, string>> = {
     habits: t`All time`,
     library: t`Whole library`,
   }
+  const windowedSections = new Set<StatsSectionKey>(['reading', 'rhythm', 'taste'])
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
@@ -169,6 +183,7 @@ export default function StatsPage() {
             onMonthChange={setMonth}
             yearOptions={yearOptions}
             size="xs"
+            pending={rangeStale}
           />
         }
       />
@@ -183,6 +198,7 @@ export default function StatsPage() {
               icon={s.icon}
               title={renderLabel(s.label)}
               scope={scopes[s.key]}
+              stale={rangeStale && windowedSections.has(s.key)}
             >
               <Section {...sectionProps} />
             </StatsSection>

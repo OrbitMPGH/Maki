@@ -22,7 +22,7 @@ import { CatalogueFilterBar, useCatalogueFilterSlots } from '../CatalogueFilterB
 import { CATALOGUE_PAGE, useWholeRows } from '../../lib/wholeRows'
 import { FilterMatchCount, normalizeTerms } from '../CatalogueRules'
 import type { CatalogueSeed } from '../CatalogueBrowser'
-import { fallbackCoverOnError, smallCoverUrl } from '../../lib/coverSrcSet'
+import { smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
 
 interface Way {
@@ -207,7 +207,12 @@ export function DiscoverCatalogueWays({
               <Trans>No matches</Trans>
             </Text>
           ) : (
-            <SimpleGrid cols={cols} spacing="md" className="discover-cat-grid" style={{ opacity: results.isFetching ? 0.6 : 1 }}>
+            <SimpleGrid
+              cols={cols}
+              spacing="md"
+              className="discover-cat-grid filter-results"
+              data-stale={results.isPlaceholderData || undefined}
+            >
               {shown.map((item) => (
                 <RecommendationCard
                   key={item.providerId}
@@ -247,7 +252,6 @@ function WayDoor({ way, load, active, onClick }: { way: Way; load: boolean; acti
               loading="lazy"
               decoding="async"
               style={thumbHashStyle(item.thumbHash)}
-              onError={fallbackCoverOnError}
             />
           ) : null
         })}

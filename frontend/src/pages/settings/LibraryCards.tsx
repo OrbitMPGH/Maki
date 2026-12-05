@@ -477,6 +477,7 @@ export function CreditScanSection() {
           credit pages. Never delays a download or import, and pauses while anyone reads.
         </Trans>
       }
+      savedAt={save.isSuccess ? save.submittedAt : 0}
     >
       <Switch
         label={t`Find credit pages in the background`}
@@ -521,7 +522,11 @@ export function WatermarkSection() {
   const moving = working != null && !working.holding
 
   return (
-    <SettingsSection id="watermarks" title={<Trans>Watermarks</Trans>}>
+    <SettingsSection
+      id="watermarks"
+      title={<Trans>Watermarks</Trans>}
+      savedAt={save.isSuccess ? save.submittedAt : 0}
+    >
       <Switch
         label={t`Remove aggregator watermarks`}
         description={t`Learns the logo a site stamps on a series' pages and takes it out as pages are served and before they are upscaled. Files on disk stay as they are.`}

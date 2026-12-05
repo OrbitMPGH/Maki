@@ -27,6 +27,7 @@ import {
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { FilterMenuButton } from '../components/ListControls'
+import { useTabFade } from '../lib/useTabSwitch'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -190,6 +191,7 @@ export default function ImportPage() {
   const mihonMode = mihonAvailable && searchParams.get('mode') === MIHON_MODE
   const manualMode = searchParams.get('mode') === MANUAL_MODE
   const tab = mihonMode ? MIHON_MODE : manualMode ? MANUAL_MODE : 'folders'
+  const tabFade = useTabFade(tab)
 
   return (
     <SurfaceFrame className="import-surface" pageStyle="operational">
@@ -223,13 +225,15 @@ export default function ImportPage() {
           )}
         </Tabs.List>
       </Tabs>
-      {mihonMode ? (
-        <MihonImport />
-      ) : manualMode ? (
-        <ManualImport key={searchParams.get('path') ?? ''} initialPath={searchParams.get('path')} />
-      ) : (
-        <FolderImport />
-      )}
+      <div className="tab-panel-stage" {...tabFade}>
+        {mihonMode ? (
+          <MihonImport />
+        ) : manualMode ? (
+          <ManualImport key={searchParams.get('path') ?? ''} initialPath={searchParams.get('path')} />
+        ) : (
+          <FolderImport />
+        )}
+      </div>
     </SurfaceFrame>
   )
 }
@@ -890,26 +894,42 @@ function FolderImport() {
                           {match?.coverUrl && (
                             <Thumb src={match.coverUrl} width={32} />
                           )}
-                          {rowProgress ? (
+                          {rowProgress ? (() => {
+                            const hasCount = rowProgress.total != null && rowProgress.total > 0
+                            const indeterminate = !rowProgress.done && rowProgress.stage !== 'Queued' && !hasCount
+                            const progressValue = rowProgress.done
+                              ? 100
+                              : hasCount
+                                ? (100 * (rowProgress.current ?? 0)) / rowProgress.total!
+                                : indeterminate
+                                  ? 100
+                                  : 0
+                            return (
                             <Stack gap={4} style={{ flex: 1 }}>
-                              <Progress
-                                value={
-                                  rowProgress.total
-                                    ? (100 * (rowProgress.current ?? 0)) / rowProgress.total
-                                    : rowProgress.stage === 'Queued'
-                                      ? 0
-                                      : 100
-                                }
-                                animated={!rowProgress.done && rowProgress.stage !== 'Queued'}
-                                color={
-                                  rowProgress.done
-                                    ? rowProgress.success
-                                      ? 'var(--ok)'
-                                      : 'var(--danger)'
-                                    : undefined
-                                }
-                                aria-label={t`Import progress`}
-                              />
+                              {indeterminate ? (
+                                <Progress.Root
+                                  size="sm"
+                                  radius="xl"
+                                  data-indeterminate=""
+                                  role="progressbar"
+                                  aria-label={t`Import progress`}
+                                >
+                                  <Progress.Section value={0} color="var(--info)" withAria={false} />
+                                </Progress.Root>
+                              ) : (
+                                <Progress
+                                  value={progressValue}
+                                  animated={!rowProgress.done && hasCount}
+                                  color={
+                                    rowProgress.done
+                                      ? rowProgress.success
+                                        ? 'var(--ok)'
+                                        : 'var(--danger)'
+                                      : undefined
+                                  }
+                                  aria-label={t`Import progress`}
+                                />
+                              )}
                               <Text
                                 size="xs"
                                 c={rowProgress.done && !rowProgress.success ? 'var(--danger)' : 'var(--ink-3)'}
@@ -925,7 +945,8 @@ function FolderImport() {
                                 {rowProgress.error ? ` - ${rowProgress.error}` : ''}
                               </Text>
                             </Stack>
-                          ) : matches.length === 0 && !local ? (
+                            )
+                          })() : matches.length === 0 && !local ? (
                             <Stack gap={6} style={{ flex: 1 }}>
                               <Text size="sm" c="var(--danger)">
                                 <Trans>No metadata match found.</Trans>

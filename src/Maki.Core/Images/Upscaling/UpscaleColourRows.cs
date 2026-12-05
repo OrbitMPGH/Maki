@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace Maki.Core.Images.Upscaling;
@@ -97,32 +98,91 @@ public sealed unsafe class UpscaleColourRows : IDisposable
     /// Takes the model's luma at source size from the output rows above <paramref name="stitched"/>, which must
     /// all be stitched and none of them coloured yet. Rows already taken are skipped.
     /// </summary>
-    public void AddGuide(int stitched, OutputRow rows)
+    public void AddGuide(int stitched, OutputRow rows, int threads = 1)
     {
         var guidePtr = Volatile.Read(ref _guide);
         ObjectDisposedException.ThrowIf(guidePtr == IntPtr.Zero, this);
         var end = Math.Min(_sourceHeight, stitched / _scale);
-        var area = _scale * _scale;
-        var gBase = (byte*)guidePtr;
-        for (; _guideRows < end; _guideRows++)
+        var start = _guideRows;
+        if (end <= start)
         {
-            var y = _guideRows;
-            for (var x = 0; x < _sourceWidth; x++)
+            return;
+        }
+
+        var scale = _scale;
+        var sourceWidth = _sourceWidth;
+        var area = scale * scale;
+        var halfArea = area / 2;
+
+        void ComputeRow(int y)
+        {
+            var gRow = (byte*)guidePtr + (long)y * sourceWidth;
+            if (scale == 2)
+            {
+                var r0 = rows(y * 2);
+                var r1 = rows(y * 2 + 1);
+                var needBytes = checked(sourceWidth * 6);
+                if (r0.Length < needBytes || r1.Length < needBytes)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(rows));
+                }
+
+                fixed (byte* p0 = r0)
+                fixed (byte* p1 = r1)
+                {
+                    var s0 = p0;
+                    var s1 = p1;
+                    for (var x = 0; x < sourceWidth; x++, s0 += 6, s1 += 6)
+                    {
+                        var sum = UpscalePixels.LumaFast(s0[0], s0[1], s0[2])
+                            + UpscalePixels.LumaFast(s0[3], s0[4], s0[5])
+                            + UpscalePixels.LumaFast(s1[0], s1[1], s1[2])
+                            + UpscalePixels.LumaFast(s1[3], s1[4], s1[5]);
+                        gRow[x] = (byte)((sum + 2) >> 2);
+                    }
+                }
+
+                return;
+            }
+
+            for (var x = 0; x < sourceWidth; x++)
             {
                 var sum = 0;
-                for (var dy = 0; dy < _scale; dy++)
+                for (var dy = 0; dy < scale; dy++)
                 {
-                    var row = rows(y * _scale + dy);
-                    var o = x * _scale * 3;
-                    for (var dx = 0; dx < _scale; dx++, o += 3)
+                    var row = rows(y * scale + dy);
+                    var o = x * scale * 3;
+                    for (var dx = 0; dx < scale; dx++, o += 3)
                     {
                         sum += UpscalePixels.Luma(row[o], row[o + 1], row[o + 2]);
                     }
                 }
 
-                gBase[y * _sourceWidth + x] = (byte)((sum + area / 2) / area);
+                gRow[x] = (byte)((sum + halfArea) / area);
             }
         }
+
+        if (threads > 1 && end - start >= 32)
+        {
+            var options = new ParallelOptions { MaxDegreeOfParallelism = threads };
+            try
+            {
+                Parallel.For(start, end, options, ComputeRow);
+            }
+            catch (AggregateException ex) when (ex.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Throw(ex.InnerException);
+            }
+        }
+        else
+        {
+            for (var y = start; y < end; y++)
+            {
+                ComputeRow(y);
+            }
+        }
+
+        _guideRows = end;
     }
 
     /// <summary>

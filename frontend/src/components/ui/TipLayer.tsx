@@ -63,7 +63,8 @@ export function TipLayer() {
       cancelLeave()
       if (target.current && target.current !== el) describe(target.current, false)
       target.current = el
-      describe(el, true)
+      // Avoid duplicating an identical aria-label as an aria-describedby description.
+      if (el.getAttribute('aria-label') !== text) describe(el, true)
       const r = el.getBoundingClientRect()
       const below = r.top < FLIP_THRESHOLD
       setPos(null)
@@ -142,7 +143,8 @@ export function TipLayer() {
   useLayoutEffect(() => {
     if (!tip || !bubble.current) return
     const w = bubble.current.offsetWidth
-    const left = Math.min(Math.max(tip.anchorX - w / 2, EDGE), window.innerWidth - w - EDGE)
+    const viewportW = document.documentElement.clientWidth || window.innerWidth
+    const left = Math.min(Math.max(tip.anchorX - w / 2, EDGE), viewportW - w - EDGE)
     setPos({ left, arrow: tip.anchorX - left })
   }, [tip])
 

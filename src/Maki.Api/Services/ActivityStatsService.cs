@@ -6,6 +6,7 @@ using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Maki.Api.Services;
 
@@ -20,9 +21,15 @@ namespace Maki.Api.Services;
 /// </summary>
 public class ActivityStatsService(
     MakiDbContext db, IAppSettings appSettings, IUserSettingsStore userSettings,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser, IMemoryCache? cache = null)
 {
     internal const int TimelineDayBucketMaxDays = 62;
+
+    /// <summary>
+    /// How long one window's answer is reused. The key carries every input that can move it (see
+    /// <see cref="FreshnessAsync"/>), so this only bounds how long an idle entry holds memory.
+    /// </summary>
+    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// Events for one reader: their own, plus the library-wide ones that belong to nobody.
@@ -64,7 +71,16 @@ public class ActivityStatsService(
         var zone = await ResolveZoneAsync(userId, utcOffsetMinutes, ct);
         if (!currentUser.AllRootFolders)
         {
-            var all = await EventsFor(userId).ToListAsync(ct);
+            // Only what the visibility check and the year need: no titles, and a payload only where
+            // HideUnseenFoldersAsync reads one, a removal's snapshot of its root folder.
+            var all = await EventsFor(userId)
+                .Select(e => new StatsEvent
+                {
+                    Id = e.Id, Type = e.Type, UserId = e.UserId, SeriesId = e.SeriesId, SeriesKey = e.SeriesKey,
+                    Timestamp = e.Timestamp,
+                    PayloadJson = e.Type == StatsEventType.SeriesRemoved ? e.PayloadJson : null,
+                })
+                .ToListAsync(ct);
             var ids = all.Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).Distinct().ToList();
             var visibleIds = (await db.Series.AsNoTracking().Where(s => ids.Contains(s.Id)).Select(s => s.Id)
                 .ToListAsync(ct)).ToHashSet();
@@ -135,6 +151,141 @@ public class ActivityStatsService(
         int userId, DateOnly from, DateOnly to, int utcOffsetMinutes, CancellationToken ct)
     {
         var zone = await ResolveZoneAsync(userId, utcOffsetMinutes, ct);
+        if (cache is null)
+        {
+            return await ComputeAsync(userId, from, to, zone, ct);
+        }
+
+        // The caller's own access is in the key: the series join and the removed-series check answer
+        // differently for a caller limited to some root folders.
+        var access = ReadingBehaviourService.AccessKey(currentUser.AllRootFolders, currentUser.RootFolderIds);
+        var freshness = await FreshnessAsync(userId, ct);
+        var key = string.Create(CultureInfo.InvariantCulture,
+            $"{access}:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{zone.Id}:{zone.BaseUtcOffset.Ticks}:{StatsEventService.VisibilityVersion}:{freshness}");
+        // One small slot per caller and reader, so the memory held is a few windows per pair no
+        // matter how many windows or versions are asked for.
+        var slot = cache.GetOrCreate(
+            string.Create(CultureInfo.InvariantCulture, $"activity:{currentUser.UserId}:{userId}"),
+            entry =>
+            {
+                entry.SlidingExpiration = CacheFor;
+                return new RecentAnswers<ActivityStatsDto>(WindowsPerReader);
+            })!;
+        if (slot.TryGet(key) is { } hit)
+        {
+            return hit;
+        }
+
+        var dto = await ComputeAsync(userId, from, to, zone, ct);
+        slot.Put(key, dto);
+        return dto;
+    }
+
+    /// <summary>The Overview and Rewind each ask for one window at a time, plus a comparison.</summary>
+    private const int WindowsPerReader = 4;
+
+    /// <summary>The last few answers, newest first; anything older is dropped.</summary>
+    private sealed class RecentAnswers<T>(int capacity) where T : class
+    {
+        private readonly LinkedList<(string Key, T Value, DateTime At)> _items = [];
+
+        public T? TryGet(string key)
+        {
+            lock (_items)
+            {
+                for (var node = _items.First; node is not null; node = node.Next)
+                {
+                    if (node.Value.Key == key && DateTime.UtcNow - node.Value.At < CacheFor)
+                    {
+                        _items.Remove(node);
+                        _items.AddFirst(node);
+                        return node.Value.Value;
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        public void Put(string key, T value)
+        {
+            lock (_items)
+            {
+                for (var node = _items.First; node is not null; node = node.Next)
+                {
+                    if (node.Value.Key == key)
+                    {
+                        _items.Remove(node);
+                        break;
+                    }
+                }
+
+                _items.AddFirst((key, value, DateTime.UtcNow));
+                while (_items.Count > capacity)
+                {
+                    _items.RemoveLast();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves whenever anything the answer reads changes: the reader's and the library's events and
+    /// the reader's progress (count and newest, so a delete moves it too), their reading statuses and
+    /// tracker marks, which series are fully incognito, which folder each series is in (for a caller
+    /// limited to some folders), and whether Kavita is set up. The zone and
+    /// <see cref="StatsEventService.VisibilityVersion"/> are in the key beside it.
+    /// </summary>
+    private async Task<string> FreshnessAsync(int userId, CancellationToken ct)
+    {
+        var kavita = !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaUrl, ct)) &&
+                     !string.IsNullOrWhiteSpace(await appSettings.GetAsync(SettingKeys.KavitaApiKey, ct));
+        var hidden = await db.Series.IgnoreQueryFilters()
+            .Where(x => x.Incognito == IncognitoMode.Full)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Ids = g.Sum(x => (long)x.Id) })
+            .FirstOrDefaultAsync(ct);
+        // Newest and count together, so a deleted row moves the key as well as an added one.
+        var events = await db.StatsEvents.IgnoreQueryFilters()
+            .Where(e => e.UserId == null || e.UserId == userId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Newest = g.Max(e => e.Id) })
+            .FirstOrDefaultAsync(ct);
+        var progress = await db.ChapterProgress.IgnoreQueryFilters()
+            .Where(p => p.UserId == userId)
+            .GroupBy(_ => 1)
+            // Page sums too: a page split moves stored page indices without touching UpdatedAt.
+            .Select(g => new
+            {
+                Count = g.Count(), Newest = g.Max(p => p.UpdatedAt),
+                Pages = g.Sum(p => (long)p.PageIndex + p.PageCount),
+            })
+            .FirstOrDefaultAsync(ct);
+        // Which folder each series sits in decides what a caller limited to some folders sees, and a
+        // move between folders changes nothing else the key reads.
+        var folders = currentUser.AllRootFolders
+            ? null
+            : await db.Series.IgnoreQueryFilters()
+                .GroupBy(_ => 1)
+                .Select(g => (long?)g.Sum(x => (long)x.Id * x.RootFolderId))
+                .FirstOrDefaultAsync(ct);
+        var states = await db.UserSeriesStates.IgnoreQueryFilters()
+            .Where(s => s.UserId == userId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Changed = g.Max(s => s.StatusChangedAt) })
+            .FirstOrDefaultAsync(ct);
+        var marks = await db.ReadingStates.IgnoreQueryFilters()
+            .Where(r => r.UserId == userId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Last = g.Max(r => r.LastProgressAt), Chapter = g.Max(r => r.MaxChapter) })
+            .FirstOrDefaultAsync(ct);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{kavita}:{hidden?.Count}:{hidden?.Ids}:{events?.Count}:{events?.Newest}:{progress?.Count}:{progress?.Newest.Ticks}:{progress?.Pages}:{folders}:{states?.Count}:{states?.Changed?.Ticks}:{marks?.Count}:{marks?.Last.Ticks}:{marks?.Chapter}");
+    }
+
+    private async Task<ActivityStatsDto> ComputeAsync(
+        int userId, DateOnly from, DateOnly to, TimeZoneInfo zone, CancellationToken ct)
+    {
 
         // [from, to] are inclusive local dates; convert the window edges to UTC.
         var utcStart = StatsInsightsService.ToUtc(from.ToDateTime(TimeOnly.MinValue), zone);
@@ -313,16 +464,28 @@ public class ActivityStatsService(
 
         // ---- dropped (the reader's own status; a read moves the series back to Reading and off this list) ----
         // The Series join keeps its filters on: a series in a root folder the caller can't see stays out.
-        var droppedStates = await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
+        // Two queries: IgnoreQueryFilters reaches every table in a query, and the series read must
+        // keep its filter so a series in a folder the caller cannot see stays out.
+        var dropRows = await db.UserSeriesStates.AsNoTracking().IgnoreQueryFilters()
             .Where(s => s.UserId == userId && s.Status == ReadingStatus.Dropped &&
                         s.StatusChangedAt >= utcStart && s.StatusChangedAt < utcEnd)
-            .Join(db.Series.AsNoTracking().Where(x => x.Incognito != IncognitoMode.Full),
-                s => s.SeriesId, x => x.Id,
-                (s, x) => new
-                {
-                    s.SeriesId, x.Title, DroppedAt = s.StatusChangedAt!.Value, x.CoverPath, x.LastMetadataRefresh,
-                })
+            .Select(s => new { s.SeriesId, DroppedAt = s.StatusChangedAt!.Value })
             .ToListAsync(ct);
+        var dropSeriesIds = dropRows.Select(d => d.SeriesId).Distinct().ToList();
+        var dropSeries = dropSeriesIds.Count == 0
+            ? []
+            : await db.Series.AsNoTracking()
+                .Where(x => dropSeriesIds.Contains(x.Id) && x.Incognito != IncognitoMode.Full)
+                .Select(x => new { x.Id, x.Title, x.CoverPath, x.LastMetadataRefresh })
+                .ToDictionaryAsync(x => x.Id, ct);
+        var droppedStates = dropRows
+            .Where(d => dropSeries.ContainsKey(d.SeriesId))
+            .Select(d =>
+            {
+                var x = dropSeries[d.SeriesId];
+                return new { d.SeriesId, x.Title, d.DroppedAt, x.CoverPath, x.LastMetadataRefresh };
+            })
+            .ToList();
         var droppedIds = droppedStates.Select(d => d.SeriesId).ToList();
         var droppedMarks = droppedIds.Count == 0
             ? []

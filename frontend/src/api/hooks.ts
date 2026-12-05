@@ -58,6 +58,7 @@ import type {
   QueueHistoryDto,
   QueueHistoryGroupsDto,
   QueueHistoryStatusFilter,
+  QueueItemDto,
   QueueSummaryDto,
   TorrentImportPlanDto,
   RootFolder,
@@ -111,8 +112,8 @@ export interface LibraryStats {
  * Shared by the Library page and the Home dashboard so the two can't quote different numbers:
  * a server-side copy would be a second implementation free to drift.
  */
-export function useLibraryStats(): LibraryStats {
-  const { data: series } = useSeries()
+export function useLibraryStats(enabled = true): LibraryStats {
+  const { data: series } = useSeries(enabled)
   return useMemo(() => {
     const list = activeSeries(series ?? [])
     let downloaded = 0
@@ -161,12 +162,20 @@ function pendingPollInterval(id: number, pending: boolean): number | false {
 const seriesDetailQuery = (id: number) => ({
   queryKey: ['series', id],
   queryFn: () => api<SeriesDto>(`/series/${id}`),
-  meta: { inlineNotFound: true },
+  meta: { inlineNotFound: true, transitionCritical: true },
 })
 
-export function useSeriesDetail(id: number) {
+export function useSeriesDetail(id: number, enabled = true) {
+  const queryClient = useQueryClient()
   return useQuery({
     ...seriesDetailQuery(id),
+    enabled: enabled && Number.isFinite(id) && id > 0,
+    // Seed hero instantly from the cached library list when navigating from Library while the full
+    // series detail loads in the background.
+    placeholderData: () => {
+      const list = queryClient.getQueryData<SeriesDto[]>(['series'])
+      return list?.find((s) => s.id === id)
+    },
     // Background source matching ends with a `sourceMatchFinished` push. A dropped hub connection
     // would otherwise leave the Sources card spinning with nothing to end it, so poll while, and
     // only while, there is something to wait for.
@@ -581,13 +590,14 @@ export interface FormatPace {
 }
 
 /** Needs no catalogue, so this one answers even on an install with no MangaBaka database. */
-export function useReadingBehaviour(refreshNonce = 0) {
+export function useReadingBehaviour(refreshNonce = 0, enabled = true) {
   return useQuery({
     queryKey: ['reading-behaviour', refreshNonce],
     queryFn: () =>
       api<ReadingBehaviour>(
         `/recommendations/reading-behaviour${refreshNonce > 0 ? '?refresh=true' : ''}`,
       ),
+    enabled,
     staleTime: 30 * 60 * 1000,
     retry: false,
   })
@@ -1240,7 +1250,9 @@ export function useHomeReading(limit = HOME_RAIL_LIMIT, enabled = true) {
     queryFn: () => api<HomeReadingResponse>(`/home/reading?limit=${limit}`),
     enabled,
     staleTime: 30_000,
-    refetchOnMount: 'always',
+    // Refetch on return from the reader without duplicating a bundle fetch that just landed.
+    refetchOnMount: (query) => Date.now() - query.state.dataUpdatedAt > 2000,
+    meta: { transitionCritical: true },
   })
 }
 
@@ -2205,10 +2217,11 @@ export function useSeriesFiles(seriesId: number, enabled = true) {
  * Keyed under ['series-files', seriesId] so every invalidation of the listing refreshes it too.
  * Opening a series reads this instead of the listing, which walks the folder on disk.
  */
-export function useSeriesFilesSummary(seriesId: number) {
+export function useSeriesFilesSummary(seriesId: number, enabled = true) {
   return useQuery({
     queryKey: ['series-files', seriesId, 'summary'],
     queryFn: () => api<SeriesFilesSummaryDto>(`/series/${seriesId}/files/summary`),
+    enabled: enabled && Number.isFinite(seriesId) && seriesId > 0,
     meta: { inlineNotFound: true },
   })
 }
@@ -2440,6 +2453,16 @@ export function useSearchChapter() {
   })
 }
 
+interface WantedChapterFlight {
+  token: symbol
+  /** Original server state before the first overlapping click on this chapter. */
+  baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt' | 'fileAutoRemoved'> }[]
+  chain: Promise<unknown>
+}
+const wantedInFlight = new Map<number, WantedChapterFlight>()
+let wantedPendingCount = 0
+let wantedBatchHadError = false
+
 /**
  * Both wanted mutations invalidate `['series']` as well as `['chapters']`: the flag is the series'
  * chapter-total denominator, and the detail page reads that total from the series DTO rather than
@@ -2448,11 +2471,101 @@ export function useSearchChapter() {
 export function useToggleChapterWanted() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ chapterId, wanted }: { chapterId: number; wanted: boolean }) =>
-      api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+    mutationFn: ({ chapterId, wanted }: { chapterId: number; wanted: boolean }) => {
+      const flight = wantedInFlight.get(chapterId)
+      const prevChain = flight?.chain ?? Promise.resolve()
+      const next = prevChain
+        .catch(() => {})
+        .then(() => api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }))
+      if (flight) flight.chain = next
+      return next
+    },
+    onMutate: async ({ chapterId, wanted }) => {
+      const token = Symbol('wanted')
+      wantedPendingCount++
+      await queryClient.cancelQueries({ queryKey: ['chapters'] })
+      const existingFlight = wantedInFlight.get(chapterId)
+      const baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt' | 'fileAutoRemoved'> }[] =
+        existingFlight ? existingFlight.baseSnapshots : []
+      for (const [queryKey, data] of queryClient.getQueriesData<unknown>({ queryKey: ['chapters'] })) {
+        if (!Array.isArray(data)) continue
+        const list = data as ChapterDto[]
+        const existing = list.find((c) => c.id === chapterId)
+        if (!existing) continue
+        if (!existingFlight) {
+          baseSnapshots.push({
+            queryKey,
+            prev: {
+              wanted: existing.wanted,
+              fileRemovedAt: existing.fileRemovedAt,
+              fileAutoRemoved: existing.fileAutoRemoved,
+            },
+          })
+        }
+        const clearRemoved = wanted && !existing.wanted && !existing.hasFile
+        queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
+          old?.map((c) =>
+            c.id === chapterId
+              ? {
+                  ...c,
+                  wanted,
+                  fileRemovedAt: clearRemoved ? null : c.fileRemovedAt,
+                  fileAutoRemoved: clearRemoved ? false : c.fileAutoRemoved,
+                }
+              : c,
+          ),
+        )
+      }
+      wantedInFlight.set(chapterId, {
+        token,
+        baseSnapshots,
+        chain: existingFlight?.chain ?? Promise.resolve(),
+      })
+      return { token, chapterId, baseSnapshots }
+    },
+    onError: (_err, _vars, ctx) => {
+      wantedBatchHadError = true
+      if (!ctx || wantedInFlight.get(ctx.chapterId)?.token !== ctx.token) return
+      for (const { queryKey, prev } of ctx.baseSnapshots) {
+        queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
+          old?.map((c) =>
+            c.id === ctx.chapterId
+              ? {
+                  ...c,
+                  wanted: prev.wanted,
+                  fileRemovedAt: prev.fileRemovedAt,
+                  fileAutoRemoved: prev.fileAutoRemoved,
+                }
+              : c,
+          ),
+        )
+      }
+    },
+    onSettled: (_data, _err, vars, ctx) => {
+      if (ctx && wantedInFlight.get(vars.chapterId)?.token === ctx.token) {
+        wantedInFlight.delete(vars.chapterId)
+      }
+      wantedPendingCount = Math.max(0, wantedPendingCount - 1)
+      if (wantedPendingCount === 0) {
+        const hadError = wantedBatchHadError
+        wantedBatchHadError = false
+        if (hadError) {
+          void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+        } else {
+          // The optimistic write matches ChapterController.SetWanted exactly, so mark chapter lists
+          // stale without refetching 600+ rows while the user is clicking through the table.
+          void queryClient.invalidateQueries({
+            queryKey: ['chapters'],
+            predicate: (q) => q.queryKey.length === 2,
+            refetchType: 'none',
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['chapters'],
+            predicate: (q) => q.queryKey.length > 2,
+          })
+        }
+        void queryClient.invalidateQueries({ queryKey: ['series'] })
+      }
     },
   })
 }
@@ -2838,13 +2951,95 @@ export function useSettleImport() {
   })
 }
 
+const pendingQueueRemovals = new Set<number>()
+let activeQueueRemovals = 0
+
+/** True while a DELETE /queue/{id} mutation is in flight, so SignalR progress pushes don't re-add it. */
+export function isQueueRemovalPending(id: number): boolean {
+  return pendingQueueRemovals.has(id)
+}
+
 /** `blockRelease` only matters for a torrent row: it keeps the volume search from grabbing that release again. */
 export function useRemoveQueueItem() {
   const queryClient = useQueryClient()
+  const isQueueList = (q: { queryKey: readonly unknown[] }) =>
+    typeof q.queryKey[1] === 'number' || q.queryKey[1] === 'series'
   return useMutation({
+    mutationKey: ['queue', 'remove'],
     mutationFn: ({ id, blockRelease = true }: { id: number; blockRelease?: boolean }) =>
       api<void>(`/queue/${id}?blockRelease=${blockRelease}`, { method: 'DELETE' }),
-    onSuccess: () => {
+    onMutate: async ({ id }) => {
+      activeQueueRemovals++
+      pendingQueueRemovals.add(id)
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['queue'] }),
+        queryClient.cancelQueries({ queryKey: ['queue-summary'] }),
+      ])
+      const queueSnapshots = queryClient.getQueriesData<QueueHistoryDto>({
+        queryKey: ['queue'],
+        predicate: isQueueList,
+      })
+      let removedItem: QueueItemDto | undefined
+      const removedFrom: Array<{ key: readonly unknown[]; index: number; item: QueueItemDto }> = []
+      for (const [key, data] of queueSnapshots) {
+        if (!data || !Array.isArray(data.items)) continue
+        const index = data.items.findIndex((q) => q.id === id)
+        if (index === -1) continue
+        const item = data.items[index]
+        removedItem ??= item
+        removedFrom.push({ key, index, item })
+        queryClient.setQueryData<QueueHistoryDto>(key, {
+          ...data,
+          items: [...data.items.slice(0, index), ...data.items.slice(index + 1)],
+          total: Math.max(0, data.total - 1),
+        })
+      }
+      let summaryField: 'active' | 'awaitingImport' | 'failed' | 'waiting' | null = null
+      if (removedItem) {
+        if (removedItem.status === 'AwaitingImport') summaryField = 'awaitingImport'
+        else if (removedItem.status === 'Failed') summaryField = 'failed'
+        else if (removedItem.status === 'Waiting') summaryField = 'waiting'
+        else if (removedItem.status !== 'Completed' && removedItem.status !== 'Cancelled') summaryField = 'active'
+      }
+      if (summaryField) {
+        queryClient.setQueryData<QueueSummaryDto>(['queue-summary'], (curr) => {
+          if (!curr) return curr
+          if (summaryField === 'waiting') {
+            return curr.waiting != null ? { ...curr, waiting: Math.max(0, curr.waiting - 1) } : curr
+          }
+          return { ...curr, [summaryField]: Math.max(0, curr[summaryField] - 1) }
+        })
+      }
+      return { removedFrom, summaryField }
+    },
+    onError: (_err, { id }, context) => {
+      pendingQueueRemovals.delete(id)
+      if (!context) return
+      // Targeted rollback: restore only this item without clobbering concurrent SignalR updates to other rows.
+      for (const { key, index, item } of context.removedFrom) {
+        queryClient.setQueryData<QueueHistoryDto>(key, (curr) => {
+          if (!curr || !Array.isArray(curr.items)) return curr
+          if (curr.items.some((q) => q.id === item.id)) return curr
+          const next = [...curr.items]
+          next.splice(Math.min(index, next.length), 0, item)
+          return { ...curr, items: next, total: curr.total + 1 }
+        })
+      }
+      const field = context.summaryField
+      if (field) {
+        queryClient.setQueryData<QueueSummaryDto>(['queue-summary'], (curr) => {
+          if (!curr) return curr
+          if (field === 'waiting') {
+            return curr.waiting != null ? { ...curr, waiting: curr.waiting + 1 } : curr
+          }
+          return { ...curr, [field]: curr[field] + 1 }
+        })
+      }
+    },
+    onSettled: (_data, _err, { id }) => {
+      pendingQueueRemovals.delete(id)
+      activeQueueRemovals = Math.max(0, activeQueueRemovals - 1)
+      if (activeQueueRemovals > 0) return
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })
@@ -3213,6 +3408,13 @@ export interface SetReadingStatusResult {
  * flag. On hold and Dropped also leave Home's continue-reading rail, which is dropped from the cache
  * here so the card goes at once.
  */
+const readingStatusVersions = new Map<number, number>()
+
+/** Monotonic counter per series incremented whenever a reading-status change starts. */
+export function readingStatusVersion(seriesId: number): number {
+  return readingStatusVersions.get(seriesId) ?? 0
+}
+
 export function useSetReadingStatus() {
   const queryClient = useQueryClient()
   const series = optimisticSeries<{ seriesId: number; status: ReadingStatus }, SeriesDto>(queryClient, ({ status }) => ({
@@ -3225,16 +3427,39 @@ export function useSetReadingStatus() {
         method: 'PUT',
         body: JSON.stringify({ status }),
       }),
+    meta: { silent: true },
     onMutate: async (vars) => {
+      readingStatusVersions.set(vars.seriesId, (readingStatusVersions.get(vars.seriesId) ?? 0) + 1)
+      let removedHomeReading: { key: readonly unknown[]; item: HomeReadingItem; index: number }[] | null = null
       if (vars.status === 'OnHold' || vars.status === 'Dropped') {
         await queryClient.cancelQueries({ queryKey: ['home', 'reading'] })
-        queryClient.setQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] }, (data) =>
-          data && { continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId) },
-        )
+        removedHomeReading = []
+        for (const [key, data] of queryClient.getQueriesData<HomeReadingResponse>({ queryKey: ['home', 'reading'] })) {
+          if (!data) continue
+          const index = data.continueReading.findIndex((i) => i.seriesId === vars.seriesId)
+          if (index < 0) continue
+          removedHomeReading.push({ key, item: data.continueReading[index], index })
+          queryClient.setQueryData<HomeReadingResponse>(key, {
+            continueReading: data.continueReading.filter((i) => i.seriesId !== vars.seriesId),
+          })
+        }
       }
-      return series.onMutate(vars)
+      const seriesCtx = await series.onMutate(vars)
+      return { seriesCtx, removedHomeReading }
     },
-    onError: series.onError,
+    onError: (err, vars, ctx) => {
+      if (ctx?.removedHomeReading) {
+        for (const { key, item, index } of ctx.removedHomeReading) {
+          queryClient.setQueryData<HomeReadingResponse>(key, (cur) => {
+            if (!cur || cur.continueReading.some((i) => i.seriesId === item.seriesId)) return cur
+            const next = [...cur.continueReading]
+            next.splice(Math.min(index, next.length), 0, item)
+            return { continueReading: next }
+          })
+        }
+      }
+      series.onError(err, vars, ctx?.seriesCtx)
+    },
     onSettled: (data, err, vars) => {
       series.onSettled(data, err, vars)
       void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
@@ -3256,7 +3481,10 @@ export function useBulkSetReadingStatus() {
         method: 'POST',
         body: JSON.stringify({ seriesIds, status }),
       }),
-    onSuccess: () => {
+    onSuccess: (_data, { seriesIds }) => {
+      for (const id of seriesIds) {
+        readingStatusVersions.set(id, (readingStatusVersions.get(id) ?? 0) + 1)
+      }
       void queryClient.invalidateQueries({ queryKey: ['series'] })
       void queryClient.invalidateQueries({ queryKey: ['home', 'reading'] })
     },
@@ -3525,11 +3753,12 @@ export function useRateSeries() {
   }
 }
 
-export function useTags() {
+export function useTags(enabled = true) {
   return useQuery({
     queryKey: ['tags'],
     queryFn: () => api<TagDto[]>('/tags'),
     staleTime: 60 * 1000,
+    enabled,
   })
 }
 
@@ -3602,10 +3831,12 @@ export function useBulkTag() {
   })
 }
 
-export function useSavedFilters() {
+export function useSavedFilters(enabled = true) {
   return useQuery({
     queryKey: ['library-filters'],
     queryFn: () => api<SavedFilterDto[]>('/library/filters'),
+    staleTime: 60 * 1000,
+    enabled,
   })
 }
 
@@ -3949,11 +4180,12 @@ export type SourceKind = 'official' | 'scanlator' | 'aggregator'
 export type SourceContent = 'manga' | 'manhwa' | 'manhua' | 'webtoon' | 'doujinshi'
 export type SourceRating = 'general' | 'mature' | 'adult'
 
-export function useSources() {
+export function useSources(enabled = true) {
   return useQuery({
     queryKey: ['sources'],
     queryFn: () => api<SourceInfo[]>('/search/sources'),
     staleTime: Infinity,
+    enabled,
   })
 }
 

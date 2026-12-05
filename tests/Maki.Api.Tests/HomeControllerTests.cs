@@ -626,9 +626,9 @@ public class HomeControllerTests : IDisposable
             var result = await controller.Continue(seriesId, CancellationToken.None);
 
             var ok = Assert.IsType<OkObjectResult>(result);
-            var data = (dynamic)ok.Value!;
-            Assert.Equal(ch2, data.chapterId);
-            Assert.Equal(0, data.page);
+            var data = Assert.IsType<ContinuePointDto>(ok.Value);
+            Assert.Equal(ch2, data.ChapterId);
+            Assert.Equal(0, data.Page);
         }
     }
 

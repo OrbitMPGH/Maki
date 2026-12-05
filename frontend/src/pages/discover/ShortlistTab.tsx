@@ -1,3 +1,4 @@
+import '../../styles/shortlist.css'
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { heroCoverUrl, recommendationCoverProps } from '../../lib/coverSrcSet'
@@ -48,7 +49,7 @@ import {
 import { useAuth } from '../../auth/AuthProvider'
 import { GENRE_LABELS, TYPE_LABELS } from '../../components/CatalogueFilters'
 import { SortControl, type SortOption } from '../../components/ListControls'
-import { DiscoverDetailModal } from '../../components/discover/DiscoverDetailModal'
+import { LazyDiscoverDetailModal as DiscoverDetailModal } from '../../components/discover/LazyDiscoverDetailModal'
 import { PreviewChapterButton } from '../../components/discover/PreviewChapterButton'
 import { SeriesPreviewReader } from '../../components/discover/SeriesPreviewReader'
 import { useRemoveWithUndo } from '../../components/discover/shortlistActions'
@@ -220,11 +221,17 @@ function ShortlistRow({
   return (
     <Panel className="shortlist-row" p="md" data-changed={isChanged(entry) || undefined}>
       {item ? (
-        <button type="button" className="shortlist-cover" aria-label={t`View ${title}`} onClick={() => onOpen(item)}>
+        <button
+          type="button"
+          className="shortlist-cover"
+          data-series-cover={ownedId ?? undefined}
+          aria-label={t`View ${title}`}
+          onClick={() => onOpen(item)}
+        >
           {coverNode}
         </button>
       ) : (
-        <div className="shortlist-cover" data-gone="true">
+        <div className="shortlist-cover" data-gone="true" data-series-cover={ownedId ?? undefined}>
           {coverNode}
         </div>
       )}

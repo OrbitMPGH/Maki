@@ -1,11 +1,12 @@
 import { Button, Group, Text } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   OTHER_SOURCE,
+  executeRemoveFromShortlist,
+  executeRestoreShortlistEntry,
+  executeSaveToShortlist,
   useIsShortlisted,
-  useRemoveFromShortlist,
-  useRestoreShortlistEntry,
-  useSaveToShortlist,
   type ShortlistSource,
 } from '../../api/shortlist'
 import { notifications } from '../../lib/toast'
@@ -13,13 +14,11 @@ import { notifications } from '../../lib/toast'
 /** Removes an entry and offers Undo, which posts the entry the server returned back to `restore`. */
 export function useRemoveWithUndo() {
   const { t } = useLingui()
-  const remove = useRemoveFromShortlist()
-  const restore = useRestoreShortlistEntry()
+  const client = useQueryClient()
   return (id: number, title: string) => {
-    // mutateAsync rather than call-level callbacks: the row that started this unmounts as soon as
-    // the optimistic removal lands, and callbacks of an unmounted observer never run.
-    remove
-      .mutateAsync({ id })
+    // Executed imperatively on the MutationCache rather than per-card MutationObservers: cards
+    // mount by the hundred on Discover, and an unmounted row's observer callbacks would never run.
+    executeRemoveFromShortlist(client, { id })
       .then((removed) => {
         if (!removed) return
         const toast = notifications.show({
@@ -33,7 +32,7 @@ export function useRemoveWithUndo() {
                 variant="subtle"
                 onClick={() => {
                   notifications.hide(toast)
-                  restore.mutate(removed)
+                  void executeRestoreShortlistEntry(client, removed).catch(() => {})
                 }}
               >
                 {t`Undo`}
@@ -52,7 +51,7 @@ export function useRemoveWithUndo() {
  */
 export function useShortlistToggle(providerId: string, title: string, source: ShortlistSource = OTHER_SOURCE) {
   const saved = useIsShortlisted(providerId)
-  const save = useSaveToShortlist()
+  const client = useQueryClient()
   const removeWithUndo = useRemoveWithUndo()
   const id = Number(providerId)
   const usable = Number.isSafeInteger(id) && id > 0
@@ -62,7 +61,7 @@ export function useShortlistToggle(providerId: string, title: string, source: Sh
     toggle: () => {
       if (!usable) return
       if (saved) removeWithUndo(id, title)
-      else save.mutate({ id, source })
+      else void executeSaveToShortlist(client, { id, source }).catch(() => {})
     },
   }
 }

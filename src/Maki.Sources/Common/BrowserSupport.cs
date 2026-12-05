@@ -362,32 +362,43 @@ internal static class BrowserSupport
             Path = "/",
         }).ToArray();
 
-    /// <summary>Closes a page or context that may already be gone; a dead process throws on close.</summary>
+    /// <summary>
+    /// Closes a browser context with a bounded timeout, returning whether disposal was confirmed.
+    /// Callers sharing a browser process can retire the browser slot when this returns false so a
+    /// wedged context is not left resident in the shared process.
+    /// </summary>
+    public static Task<bool> TryCloseAsync(IBrowserContext? context) =>
+        TryCloseAsync(context is null ? null : () => context.CloseAsync().WaitAsync(ContextCloseLimit));
+
+    /// <summary>Closes a context that may already be gone; bounded so a dead process never hangs.</summary>
     public static Task CloseQuietlyAsync(IBrowserContext? context) =>
-        CloseQuietlyAsync(context is null ? null : () => context.CloseAsync());
+        TryCloseAsync(context);
 
     /// <summary>
     /// Bounded, because Chromium can acknowledge a close and never report the target gone, and the
     /// protocol timeout would then hold the source's browser gate for minutes.
     /// </summary>
     public static Task CloseQuietlyAsync(IPage? page) =>
-        CloseQuietlyAsync(page is null ? null : () => page.CloseAsync().WaitAsync(PageCloseLimit));
+        TryCloseAsync(page is null ? null : () => page.CloseAsync().WaitAsync(PageCloseLimit));
 
+    private static readonly TimeSpan ContextCloseLimit = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PageCloseLimit = TimeSpan.FromSeconds(10);
 
-    private static async Task CloseQuietlyAsync(Func<Task>? close)
+    private static async Task<bool> TryCloseAsync(Func<Task>? close)
     {
         if (close is null)
         {
-            return;
+            return true;
         }
 
         try
         {
             await close();
+            return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            return false;
         }
     }
 }

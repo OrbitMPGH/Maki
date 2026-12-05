@@ -141,6 +141,35 @@ public sealed class UpscaleWorkerTests : IDisposable
 
         Assert.True(upscaler.HoldsAsked > 0);
         Assert.Equal(0, upscaler.Releases);
+        Assert.Equal(1, upscaler.TileBufferReleases);
+    }
+
+    [Fact]
+    public async Task A_deferred_working_memory_release_rearms_until_the_model_is_idle()
+    {
+        var upscaler = new ReleasingUpscaler { DeferFirstRelease = true };
+        var worker = NewWorker(upscaler);
+        worker.WorkingMemoryReleaseAfter = TimeSpan.FromMilliseconds(200);
+        _queue.Replace(1, 7, "span-s", [Item(0)]);
+
+        await worker.StartAsync(default);
+        try
+        {
+            await WaitForSentAsync(2);
+            var deadline = DateTime.UtcNow + Wait;
+            while (upscaler.Releases < 2 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Equal(2, upscaler.Releases);
+            await Task.Delay(500);
+            Assert.Equal(2, upscaler.Releases);
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+        }
     }
 
     [Fact]
@@ -634,6 +663,121 @@ public sealed class UpscaleWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task On_the_cpu_the_next_page_is_prefetched_as_raw_bytes_without_decoding()
+    {
+        var upscaler = new EngineUpscaler { Gpu = false };
+        var worker = NewWorker(upscaler);
+        var used = new List<UpscaleWorkKey>();
+        worker.PrefetchUsed = used.Add;
+        _queue.Replace(1, 7, "span-s", [Item(0), Item(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        Assert.Null(worker.PrefetchedKey);
+        Assert.Equal(Item(1).Key, worker.PrefetchedRawKey);
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Equal([Item(1).Key], used);
+        Assert.Equal(0, upscaler.DecodeCalls);
+        Assert.Null(upscaler.Runs[1].Decoded);
+        Assert.Null(worker.PrefetchedRawKey);
+        Assert.Equal(2, _broadcaster.Sent.Count(s => s.State == "ready"));
+    }
+
+    [Fact]
+    public async Task On_the_cpu_oversized_raw_pages_are_not_held_in_prefetch()
+    {
+        var cbz = Path.Combine(_configDir, "library", "oversized-raw.cbz");
+        Directory.CreateDirectory(Path.GetDirectoryName(cbz)!);
+        var oversized = new byte[UpscaleWorker.PrefetchMaxRawBytes + 1024];
+        using (var zip = System.IO.Compression.ZipFile.Open(cbz, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using (var e0 = zip.CreateEntry("001.png").Open())
+            {
+                e0.Write(new Maki.Core.Images.Raster(16, 16, new Maki.Core.Images.Rgba(10, 20, 30), bands: 3).EncodePng());
+            }
+
+            using (var e1 = zip.CreateEntry("002.bin", System.IO.Compression.CompressionLevel.NoCompression).Open())
+            {
+                e1.Write(oversized);
+            }
+        }
+
+        var slice = new ReaderService.PageSlice(7, 4, cbz, new FileInfo(cbz).Length, ["001.png", "002.bin"], 0, 2, 100);
+        UpscaleRequestItem Big(int page) => new(new UpscaleWorkKey(4, slice.ArchiveVersion, page, "span-s"), new UpscaleTarget(7, page), slice);
+        var upscaler = new EngineUpscaler { Gpu = false };
+        var worker = NewWorker(upscaler);
+        var used = new List<UpscaleWorkKey>();
+        worker.PrefetchUsed = used.Add;
+        _queue.Replace(1, 7, "span-s", [Big(0), Big(1)]);
+
+        Assert.True(await RunJobAsync(worker));
+        await worker.PrefetchWork.WaitAsync(Wait);
+        Assert.True(await RunJobAsync(worker));
+
+        Assert.Empty(used);
+        Assert.Equal(0, upscaler.DecodeCalls);
+        Assert.Equal(2, _broadcaster.Sent.Count(s => s.State == "ready"));
+    }
+
+    [Fact]
+    public async Task Bounded_raw_prefetch_aborts_non_seekable_oversized_stream_without_inflating_past_cap()
+    {
+        using var stream = new CountingNonSeekableStream(UpscaleWorker.PrefetchMaxRawBytes * 4);
+        var result = await UpscaleWorker.ReadBoundedStreamAsync(stream, UpscaleWorker.PrefetchMaxRawBytes, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.True(stream.BytesRead <= UpscaleWorker.PrefetchMaxRawBytes + 16384,
+            $"Expected early abort near cap, read {stream.BytesRead} bytes.");
+    }
+
+    [Fact]
+    public async Task On_the_cpu_uncached_pdf_pages_are_not_rendered_during_raw_prefetch()
+    {
+        var pdf = Path.Combine(_configDir, "library", "book.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
+        File.WriteAllBytes(pdf, [0x25, 0x50, 0x44, 0x46]); // invalid PDF header; a render attempt would fail or write cache
+
+        var slice = new ReaderService.PageSlice(7, 5, pdf, 4, ["0", "1"], 0, 2, 101);
+        var item0 = Item(0);
+        var item1 = new UpscaleRequestItem(new UpscaleWorkKey(5, slice.ArchiveVersion, 1, "span-s"), new UpscaleTarget(7, 1), slice);
+        var upscaler = new EngineUpscaler { Gpu = false };
+        var worker = NewWorker(upscaler);
+        _queue.Replace(1, 7, "span-s", [item0, item1]);
+
+        Assert.True(await RunJobAsync(worker));
+        await worker.PrefetchWork.WaitAsync(Wait);
+
+        // No disk cache file should have been created for the uncached PDF during prefetch.
+        var pdfCacheDir = Path.Combine(_paths.ReaderCacheDir, slice.ChapterFileId.ToString());
+        Assert.False(Directory.Exists(pdfCacheDir));
+    }
+
+    private sealed class CountingNonSeekableStream(long totalBytes) : Stream
+    {
+        private long _position;
+        public long BytesRead => _position;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _position; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var remaining = totalBytes - _position;
+            if (remaining <= 0) return 0;
+            var toRead = (int)Math.Min(count, remaining);
+            Array.Clear(buffer, offset, toRead);
+            _position += toRead;
+            return toRead;
+        }
+    }
+
+    [Fact]
     public async Task A_next_page_over_six_megapixels_is_not_decoded_ahead_even_behind_a_small_one()
     {
         var cbz = Path.Combine(_configDir, "library", "tall.cbz");
@@ -991,11 +1135,17 @@ public sealed class UpscaleWorkerTests : IDisposable
         private readonly Lock _gate = new();
         private readonly List<int> _atCall = [];
         private int _releases;
+        private int _tileBufferReleases;
         private int _holdsAsked;
 
         public int Releases => Volatile.Read(ref _releases);
 
+        public int TileBufferReleases => Volatile.Read(ref _tileBufferReleases);
+
         public bool Holds { get; init; } = true;
+
+        /// <summary>Simulates an out-of-queue benchmark holding the model on the first idle sweep.</summary>
+        public bool DeferFirstRelease { get; init; }
 
         public int HoldsAsked => Volatile.Read(ref _holdsAsked);
 
@@ -1032,7 +1182,13 @@ public sealed class UpscaleWorkerTests : IDisposable
 
         public bool ReleaseWorkingMemory()
         {
-            Interlocked.Increment(ref _releases);
+            var count = Interlocked.Increment(ref _releases);
+            return !(DeferFirstRelease && count == 1);
+        }
+
+        public bool ReleaseTileBuffers()
+        {
+            Interlocked.Increment(ref _tileBufferReleases);
             return true;
         }
     }

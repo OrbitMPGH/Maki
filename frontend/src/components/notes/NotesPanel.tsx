@@ -1,9 +1,11 @@
+import '../../styles/notes.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Drawer, Group, SegmentedControl, Skeleton, Stack, Text } from '@mantine/core'
 import { IconCloudOff } from '../../lib/icons'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { errorText } from '../../api/errorText'
 import { notePage } from '../../api/notes'
+import { reduceMotion } from '../../lib/a11yPrefs'
 import NoteComposer, { type ComposerValues } from './NoteComposer'
 import NoteThread from './NoteThread'
 import { usePhoneSheet } from './phone'
@@ -51,9 +53,16 @@ export default function NotesPanel({
   const { t } = useLingui()
   const phone = usePhoneSheet()
   const modeless = inReader && !phone
+  // When lazy-mounted already open, defer opening by one frame so Mantine's Drawer plays its enter transition.
+  const [readyToOpen, setReadyToOpen] = useState(() => !opened || reduceMotion())
+  useEffect(() => {
+    if (readyToOpen) return
+    const frame = requestAnimationFrame(() => setReadyToOpen(true))
+    return () => cancelAnimationFrame(frame)
+  }, [readyToOpen])
   return (
     <Drawer
-      opened={opened}
+      opened={opened && readyToOpen}
       onClose={onClose}
       position={phone ? 'bottom' : 'right'}
       size={phone ? '80dvh' : 'md'}

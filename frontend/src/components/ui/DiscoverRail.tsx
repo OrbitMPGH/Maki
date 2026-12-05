@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from 'react'
+import { memo, startTransition, useEffect, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   IconAffiliate,
@@ -19,7 +19,7 @@ import { Rail } from './Rail'
 import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
-import { fallbackCoverOnError, recommendationCoverProps, smallCoverUrl, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
+import { recommendationCoverProps, smallCoverUrl, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
@@ -214,7 +214,7 @@ export const RecommendationCard = memo(function RecommendationCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster">
+      <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
         {(() => {
           const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
           return coverProps ? (
@@ -553,7 +553,7 @@ export const EngineCard = memo(function EngineCard({
         onClick={() => openWith(onOpen, item, savedFrom)}
       />
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
-      <div className="cover-poster">
+      <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
         {(() => {
           const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
           return coverProps ? (
@@ -611,7 +611,7 @@ export const EngineCard = memo(function EngineCard({
           {seed ? (
             <span className="engine-why-seed-row" title={text}>
               {seedCoverUrl && (
-                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} />
+                <img className="engine-why-seed" src={smallCoverUrl(seedCoverUrl)} alt="" loading="lazy" decoding="async" />
               )}
               <span className="engine-why-seed-body">
                 <span className="engine-why-kind">
@@ -651,6 +651,21 @@ export const EngineCard = memo(function EngineCard({
  * does the reader-cohort rail, whose items hydrate from the dump and carry none of the per-item
  * grounds this card is built to show.
  */
+/** Cards rendered synchronously on first paint; fills wide viewports while deferring offscreen tail cards. */
+const INITIAL_RAIL_CARDS = 10
+
+function useProgressiveItems<T>(items: T[]): T[] {
+  const [expanded, setExpanded] = useState(items.length <= INITIAL_RAIL_CARDS)
+  useEffect(() => {
+    if (expanded || items.length <= INITIAL_RAIL_CARDS) return
+    const id = requestAnimationFrame(() => {
+      startTransition(() => setExpanded(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [expanded, items.length])
+  return expanded || items.length <= INITIAL_RAIL_CARDS ? items : items.slice(0, INITIAL_RAIL_CARDS)
+}
+
 export function EngineRailRow({
   items,
   seriesIdFor,
@@ -666,17 +681,18 @@ export function EngineRailRow({
   const shared = sharedWhy(items)
   const sharedCover = shared ? seedCover(items[0]) : null
   const SharedGlyph = shared?.Glyph
+  const visibleItems = useProgressiveItems(items)
   return (
     <>
       {shared && SharedGlyph && (
         <p className="engine-rail-reason">
-          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" onError={fallbackCoverOnError} />}
+          {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
           <SharedGlyph size={14} />
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>
       )}
       <Rail engine>
-        {items.map((item) => (
+        {visibleItems.map((item) => (
           <div key={item.providerId} className="discover-rail-item">
             <EngineCard
               item={item}
@@ -713,9 +729,10 @@ export function DiscoverRailRow({
    */
   showReason?: boolean
 }) {
+  const visibleItems = useProgressiveItems(items)
   return (
     <Rail>
-      {items.map((item) => (
+      {visibleItems.map((item) => (
         <div key={item.providerId} className="discover-rail-item">
           <RecommendationCard
             item={item}

@@ -1,7 +1,9 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using SQLitePCL;
 
 namespace Maki.Metadata.Catalogue;
 
@@ -60,7 +62,7 @@ public sealed class FuzzyTermIndex
         _lengthStart = lengthStart;
     }
 
-    private readonly record struct Term(int Start, int Length, int Doc);
+    internal readonly record struct Term(int Start, int Length, int Doc);
 
     internal void WriteTo(BinaryWriter writer)
     {
@@ -79,9 +81,41 @@ public sealed class FuzzyTermIndex
         var charMask = SnapshotFile.ReadArray<uint>(reader);
         var lengthStart = SnapshotFile.ReadArray<int>(reader);
         var count = offsets.Length - 1;
-        return count >= 0 && docFrequency.Length == count && charMask.Length == count && offsets[^1] == terms.Length
-            ? new FuzzyTermIndex(terms, offsets, docFrequency, charMask, lengthStart)
-            : null;
+        if (count < 0 || docFrequency.Length != count || charMask.Length != count
+            || lengthStart.Length != CatalogueText.MaxComparableLength + 2)
+        {
+            return null;
+        }
+
+        var offsetsSpan = offsets.AsSpan();
+        if (offsetsSpan[0] != 0 || offsetsSpan[^1] != terms.Length)
+        {
+            return null;
+        }
+
+        for (var i = 1; i < offsetsSpan.Length; i++)
+        {
+            if (offsetsSpan[i] < offsetsSpan[i - 1])
+            {
+                return null;
+            }
+        }
+
+        var lengthStartSpan = lengthStart.AsSpan();
+        if (lengthStartSpan[0] != 0 || lengthStartSpan[^1] != count)
+        {
+            return null;
+        }
+
+        for (var i = 1; i < lengthStartSpan.Length; i++)
+        {
+            if (lengthStartSpan[i] < lengthStartSpan[i - 1])
+            {
+                return null;
+            }
+        }
+
+        return new FuzzyTermIndex(terms, offsets, docFrequency, charMask, lengthStart);
     }
 
     public int TermCount => _offsets.Length - 1;
@@ -103,17 +137,202 @@ public sealed class FuzzyTermIndex
     /// </summary>
     public static FuzzyTermIndex Build(SqliteConnection conn, string searchTableName, ILogger logger, CancellationToken ct = default)
     {
-        var started = DateTime.UtcNow;
+        using var scanned = ScanAndSort(conn, searchTableName, logger, ct);
+        return BuildFromScanned(scanned, logger);
+    }
 
-        // Term bytes go straight into one buffer as they are read, and the sort moves 12-byte
-        // records over it. Holding each term as a string until the sort was ~684k objects and a
-        // tuple list, ~40 MB at the build's peak for an index that keeps 13.
-        var text = new byte[1024 * 1024];
-        var length = 0;
-        var terms = new List<Term>();
+    internal static FuzzyTermIndex BuildFromScanned(ScannedTerms? scanned, ILogger logger)
+    {
+        if (scanned is null)
+        {
+            return Empty;
+        }
 
+        var finalizeStarted = DateTime.UtcNow;
+        var termSpan = scanned.Terms.AsSpan();
+        var textSpan = scanned.Text.AsSpan();
+        var length = scanned.Text.Count;
+
+        var offsets = new int[termSpan.Length + 1];
+        var docs = new int[termSpan.Length];
+        var packed = new byte[length];
+        var masks = new uint[termSpan.Length];
+        var cursor = 0;
+        for (var i = 0; i < termSpan.Length; i++)
+        {
+            var term = termSpan[i];
+            offsets[i] = cursor;
+            docs[i] = term.Doc;
+            textSpan.Slice(term.Start, term.Length).CopyTo(packed.AsSpan(cursor));
+            masks[i] = CatalogueText.LetterMask(packed.AsSpan(cursor, term.Length));
+            cursor += term.Length;
+        }
+
+        offsets[termSpan.Length] = cursor;
+        var lengthStart = BuildLengthStarts(termSpan);
+
+        logger.LogInformation(
+            "Built the fuzzy term index: {Terms} terms ({Kb:F0} KB) in {Elapsed:F1}s",
+            termSpan.Length, length / 1024.0, (scanned.ScanElapsed + (DateTime.UtcNow - finalizeStarted)).TotalSeconds);
+
+        return new FuzzyTermIndex(packed, offsets, docs, masks, lengthStart);
+    }
+
+    /// <summary>
+    /// Streams the fuzzy term dictionary directly into a snapshot writer using native scratch buffers
+    /// and 64 KB SOH write chunks, avoiding managed LOH allocations during a cold build.
+    /// </summary>
+    internal static void StreamBuildTo(
+        SqliteConnection conn, string searchTableName, BinaryWriter writer, ILogger logger, CancellationToken ct = default)
+    {
+        using var scanned = ScanAndSort(conn, searchTableName, logger, ct);
+        WriteScannedTo(scanned, writer, logger);
+    }
+
+    internal static void WriteScannedTo(ScannedTerms? scanned, BinaryWriter writer, ILogger logger)
+    {
+        if (scanned is null)
+        {
+            Empty.WriteTo(writer);
+            return;
+        }
+
+        var writeStarted = DateTime.UtcNow;
+        var termSpan = scanned.Terms.AsSpan();
+        var textSpan = scanned.Text.AsSpan();
+        var count = termSpan.Length;
+        var totalBytes = scanned.Text.Count;
+        var stream = writer.BaseStream;
+
+        // 1. _terms (packed ASCII bytes)
+        SnapshotFile.WriteArrayHeader(writer, totalBytes);
+        var byteBuf = new byte[64 * 1024];
+        var bytePos = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var t = termSpan[i];
+            if (bytePos + t.Length > byteBuf.Length)
+            {
+                stream.Write(byteBuf, 0, bytePos);
+                bytePos = 0;
+            }
+
+            textSpan.Slice(t.Start, t.Length).CopyTo(byteBuf.AsSpan(bytePos, t.Length));
+            bytePos += t.Length;
+        }
+
+        if (bytePos > 0)
+        {
+            stream.Write(byteBuf, 0, bytePos);
+        }
+
+        // 2. _offsets (count + 1 ints)
+        SnapshotFile.WriteArrayHeader(writer, count + 1);
+        var intBuf = new int[16 * 1024];
+        var intPos = 0;
+        var cursor = 0;
+        for (var i = 0; i < count; i++)
+        {
+            intBuf[intPos++] = cursor;
+            cursor += termSpan[i].Length;
+            if (intPos == intBuf.Length)
+            {
+                stream.Write(MemoryMarshal.AsBytes(intBuf.AsSpan(0, intPos)));
+                intPos = 0;
+            }
+        }
+
+        intBuf[intPos++] = cursor;
+        stream.Write(MemoryMarshal.AsBytes(intBuf.AsSpan(0, intPos)));
+
+        // 3. _docFrequency (count ints)
+        SnapshotFile.WriteArrayHeader(writer, count);
+        intPos = 0;
+        for (var i = 0; i < count; i++)
+        {
+            intBuf[intPos++] = termSpan[i].Doc;
+            if (intPos == intBuf.Length)
+            {
+                stream.Write(MemoryMarshal.AsBytes(intBuf.AsSpan(0, intPos)));
+                intPos = 0;
+            }
+        }
+
+        if (intPos > 0)
+        {
+            stream.Write(MemoryMarshal.AsBytes(intBuf.AsSpan(0, intPos)));
+        }
+
+        // 4. _charMask (count uints)
+        SnapshotFile.WriteArrayHeader(writer, count);
+        var uintBuf = new uint[16 * 1024];
+        var uintPos = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var t = termSpan[i];
+            uintBuf[uintPos++] = CatalogueText.LetterMask(textSpan.Slice(t.Start, t.Length));
+            if (uintPos == uintBuf.Length)
+            {
+                stream.Write(MemoryMarshal.AsBytes(uintBuf.AsSpan(0, uintPos)));
+                uintPos = 0;
+            }
+        }
+
+        if (uintPos > 0)
+        {
+            stream.Write(MemoryMarshal.AsBytes(uintBuf.AsSpan(0, uintPos)));
+        }
+
+        // 5. _lengthStart (small fixed array)
+        SnapshotFile.WriteArray(writer, BuildLengthStarts(termSpan).AsSpan());
+
+        logger.LogInformation(
+            "Built the fuzzy term index: {Terms} terms ({Kb:F0} KB) in {Elapsed:F1}s",
+            count, totalBytes / 1024.0, (scanned.ScanElapsed + (DateTime.UtcNow - writeStarted)).TotalSeconds);
+    }
+
+    internal sealed class ScannedTerms(NativeList<byte> text, NativeList<Term> terms, TimeSpan scanElapsed) : IDisposable
+    {
+        public NativeList<byte> Text { get; } = text;
+        public NativeList<Term> Terms { get; } = terms;
+        public TimeSpan ScanElapsed { get; } = scanElapsed;
+
+        public void Dispose()
+        {
+            Terms.Dispose();
+            Text.Dispose();
+        }
+    }
+
+    internal static ScannedTerms? ScanAndSortFromPath(
+        string databasePath, string searchTableName, ILogger logger, CancellationToken ct)
+    {
         try
         {
+            using var conn = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            return ScanAndSort(conn, searchTableName, logger, ct);
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogWarning(ex, "No usable title vocabulary in the dump; typo tolerance is off");
+            return null;
+        }
+    }
+
+    private static unsafe ScannedTerms? ScanAndSort(
+        SqliteConnection conn, string searchTableName, ILogger logger, CancellationToken ct)
+    {
+        var scanStarted = DateTime.UtcNow;
+        // Term bytes go straight into a native buffer as they are read, and the sort moves 12-byte
+        // records over it, keeping transient vocabulary arrays off the managed LOH.
+        NativeList<byte>? text = null;
+        NativeList<Term>? terms = null;
+        try
+        {
+            text = new NativeList<byte>(1024 * 1024);
+            terms = new NativeList<Term>(65_536);
+
             using (var pragma = conn.CreateCommand())
             {
                 pragma.CommandText = "PRAGMA temp_store = MEMORY";
@@ -127,75 +346,91 @@ public sealed class FuzzyTermIndex
                 create.ExecuteNonQuery();
             }
 
-            using var read = conn.CreateCommand();
-            read.CommandText = "SELECT term, doc FROM temp.maki_vocab";
-            read.CommandTimeout = 600;
-            using var reader = read.ExecuteReader();
-            while (reader.Read())
+            var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
+            raw.sqlite3_busy_timeout(handle, 600_000);
+            var prepRc = raw.sqlite3_prepare_v2(handle, "SELECT term, doc FROM temp.maki_vocab", out var stmt);
+            if (prepRc != raw.SQLITE_OK)
             {
-                ct.ThrowIfCancellationRequested();
-                var term = reader.IsDBNull(0) ? null : reader.GetString(0);
-                if (term is null ||
-                    term.Length < MinTermLength ||
-                    term.Length > CatalogueText.MaxComparableLength ||
-                    !CatalogueText.IsExpandable(term))
-                {
-                    continue;
-                }
-
-                if (length + term.Length > text.Length)
-                {
-                    Array.Resize(ref text, text.Length * 2);
-                }
-
-                // IsExpandable admits ASCII letters and digits only, so one char is one byte.
-                var written = Encoding.ASCII.GetBytes(term, text.AsSpan(length));
-                terms.Add(new Term(length, written, reader.IsDBNull(1) ? 0 : reader.GetInt32(1)));
-                length += written;
+                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
             }
+
+            try
+            {
+                int stepRc;
+                while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (raw.sqlite3_column_type(stmt, 0) == raw.SQLITE_NULL)
+                    {
+                        continue;
+                    }
+
+                    var rawText = raw.sqlite3_column_text(stmt, 0);
+                    var len = raw.sqlite3_column_bytes(stmt, 0);
+                    if (len < MinTermLength || len > CatalogueText.MaxComparableLength)
+                    {
+                        continue;
+                    }
+
+                    ref readonly var first = ref rawText.GetPinnableReference();
+                    var utf8 = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
+                    if (!CatalogueText.IsExpandable(utf8))
+                    {
+                        continue;
+                    }
+
+                    // IsExpandable admits ASCII letters and digits only, so the UTF-8 bytes are ASCII bytes.
+                    var start = text.Count;
+                    text.AddRange(utf8);
+                    var doc = raw.sqlite3_column_type(stmt, 1) == raw.SQLITE_NULL
+                        ? 0
+                        : raw.sqlite3_column_int(stmt, 1);
+                    terms.Add(new Term(start, len, doc));
+                }
+
+                if (stepRc != raw.SQLITE_DONE)
+                {
+                    throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
+                }
+            }
+            finally
+            {
+                stmt.Dispose();
+            }
+
+            if (terms.Count == 0)
+            {
+                terms.Dispose();
+                text.Dispose();
+                return null;
+            }
+
+            // (length, ordinal); on ASCII a byte comparison is the ordinal one.
+            terms.AsSpan().Sort(new TermOrder(text.Pointer));
+            return new ScannedTerms(text, terms, DateTime.UtcNow - scanStarted);
         }
         catch (SqliteException ex)
         {
+            terms?.Dispose();
+            text?.Dispose();
             logger.LogWarning(ex, "No usable title vocabulary in the dump; typo tolerance is off");
-            return Empty;
+            return null;
         }
-
-        if (terms.Count == 0)
+        catch
         {
-            return Empty;
+            terms?.Dispose();
+            text?.Dispose();
+            throw;
         }
+    }
 
-        // (length, ordinal); on ASCII a byte comparison is the ordinal one.
-        CollectionsMarshal.AsSpan(terms).Sort((a, b) =>
-        {
-            var byLength = a.Length.CompareTo(b.Length);
-            return byLength != 0
-                ? byLength
-                : text.AsSpan(a.Start, a.Length).SequenceCompareTo(text.AsSpan(b.Start, b.Length));
-        });
-
-        var offsets = new int[terms.Count + 1];
-        var docs = new int[terms.Count];
-        var packed = new byte[length];
-        var masks = new uint[terms.Count];
-        var cursor = 0;
-        for (var i = 0; i < terms.Count; i++)
-        {
-            var term = terms[i];
-            offsets[i] = cursor;
-            docs[i] = term.Doc;
-            text.AsSpan(term.Start, term.Length).CopyTo(packed.AsSpan(cursor));
-            masks[i] = CatalogueText.LetterMask(packed.AsSpan(cursor, term.Length));
-            cursor += term.Length;
-        }
-
-        offsets[terms.Count] = cursor;
-
+    private static int[] BuildLengthStarts(ReadOnlySpan<Term> terms)
+    {
         var lengthStart = new int[CatalogueText.MaxComparableLength + 2];
         var index = 0;
         for (var size = 0; size <= CatalogueText.MaxComparableLength + 1; size++)
         {
-            while (index < terms.Count && terms[index].Length < size)
+            while (index < terms.Length && terms[index].Length < size)
             {
                 index++;
             }
@@ -203,11 +438,19 @@ public sealed class FuzzyTermIndex
             lengthStart[size] = index;
         }
 
-        logger.LogInformation(
-            "Built the fuzzy term index: {Terms} terms ({Kb:F0} KB) in {Elapsed:F1}s",
-            terms.Count, length / 1024.0, (DateTime.UtcNow - started).TotalSeconds);
+        return lengthStart;
+    }
 
-        return new FuzzyTermIndex(packed, offsets, docs, masks, lengthStart);
+    private readonly unsafe struct TermOrder(byte* text) : IComparer<Term>
+    {
+        public int Compare(Term a, Term b)
+        {
+            var byLength = a.Length.CompareTo(b.Length);
+            return byLength != 0
+                ? byLength
+                : new ReadOnlySpan<byte>(text + a.Start, a.Length)
+                    .SequenceCompareTo(new ReadOnlySpan<byte>(text + b.Start, b.Length));
+        }
     }
 
     /// <summary>The number of indexed titles carrying this term, or 0 when it is not in the dictionary.</summary>

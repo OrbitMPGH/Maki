@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using NetVips;
 using VipsImage = NetVips.Image;
 
@@ -114,17 +115,258 @@ public sealed class Raster
     public static (Raster? Columns, int X, int Width, int Height) DecodeColumns(byte[] bytes, int left, int right)
     {
         using var loaded = ImageCodec.Open(bytes);
-        using var srgb = ToSrgb(loaded);
-        using var shaped = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
-        var x0 = Math.Clamp(left, 0, shaped.Width);
-        var x1 = Math.Clamp(right, x0, shaped.Width);
+        int fullWidth = loaded.Width, fullHeight = loaded.Height;
+        var x0 = Math.Clamp(left, 0, fullWidth);
+        var x1 = Math.Clamp(right, x0, fullWidth);
         if (x1 == x0)
         {
-            return (null, x0, shaped.Width, shaped.Height);
+            return (null, x0, fullWidth, fullHeight);
         }
 
-        using var cut = shaped.Crop(x0, 0, x1 - x0, shaped.Height);
-        return (new Raster(cut.Width, cut.Height, 3, cut.WriteToMemory<byte>()), x0, shaped.Width, shaped.Height);
+        using var cut = loaded.Crop(x0, 0, x1 - x0, fullHeight);
+        using var srgb = ToSrgb(cut);
+        if (srgb.HasAlpha())
+        {
+            using var rgb = srgb.ExtractBand(0, n: 3);
+            return (new Raster(rgb.Width, rgb.Height, 3, rgb.WriteToMemory<byte>()), x0, fullWidth, fullHeight);
+        }
+
+        return (new Raster(srgb.Width, srgb.Height, 3, srgb.WriteToMemory<byte>()), x0, fullWidth, fullHeight);
+    }
+
+    /// <summary>
+    /// As <see cref="Decode(byte[], int)"/> with 3 bands, keeping the decoded pixels in native memory
+    /// rather than a managed large-object array. Caller must dispose the returned <see cref="NativeRaster"/>.
+    /// </summary>
+    public static NativeRaster DecodeNative(byte[] bytes) => DecodeNative(bytes, out _);
+
+    /// <summary>
+    /// As <see cref="DecodeNative(byte[])"/>, also reporting the stored EXIF orientation tag (1 when absent)
+    /// so callers that edit in stored pixel coordinates can rotate the result to upright afterwards.
+    /// </summary>
+    public static NativeRaster DecodeNative(byte[] bytes, out int orientation)
+    {
+        using var loaded = ImageCodec.Open(bytes);
+        orientation = loaded.Contains("orientation") && loaded.Get("orientation") is int o and >= 2 and <= 8 ? o : 1;
+        using var srgb = ToSrgb(loaded);
+        if (srgb.HasAlpha())
+        {
+            using var rgb = srgb.ExtractBand(0, n: 3);
+            var ptr = rgb.WriteToMemory(out var size);
+            return NativeRaster.FromVipsMemory(ptr, size, rgb.Width, rgb.Height, 3);
+        }
+
+        var srgbPtr = srgb.WriteToMemory(out var srgbSize);
+        return NativeRaster.FromVipsMemory(srgbPtr, srgbSize, srgb.Width, srgb.Height, 3);
+    }
+
+    /// <summary>
+    /// Returns an upright copy of a native raster for EXIF <paramref name="orientation"/> (2..8),
+    /// or <paramref name="raster"/> itself when already upright. Caller remains responsible for disposing
+    /// <paramref name="raster"/> if a new instance is returned.
+    /// </summary>
+    public static NativeRaster ApplyOrientation(NativeRaster raster, int orientation)
+    {
+        if (orientation is < 2 or > 8)
+        {
+            return raster;
+        }
+
+        using var raw = VipsImage.NewFromMemory(
+            raster.Pointer, (ulong)raster.ByteLength, raster.Width, raster.Height, raster.Bands, Enums.BandFormat.Uchar);
+        using var typed = raw.Copy(interpretation: raster.Bands == 1 ? Enums.Interpretation.Bw : Enums.Interpretation.Srgb);
+        using var tagged = typed.Mutate(m => m.Set(GValue.GIntType, "orientation", orientation));
+        using var upright = tagged.Autorot();
+        return NativeRaster.FromVips(upright);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="bytes"/> starts with a non-JXL format Maki serves (JPEG, PNG, GIF, WebP, or AVIF).
+    /// Excludes JPEG XL, HEIC, and BMP via signature sniffing without opening libvips.
+    /// </summary>
+    public static bool IsSupportedRasterFormat(ReadOnlySpan<byte> bytes) =>
+        Download.ImageValidator.SniffMediaType(bytes) is not null;
+
+    /// <summary>
+    /// Width, height and band count from the header for non-JXL images in a served format
+    /// (JPEG, PNG, GIF, WebP, or AVIF), or null for JPEG XL, HEIC, BMP, or unreadable bytes.
+    /// </summary>
+    public static (int Width, int Height, int Bands)? TryNonJxlShape(ReadOnlySpan<byte> bytes) =>
+        IsSupportedRasterFormat(bytes) ? ImageCodec.TryShape(bytes) : null;
+
+    /// <summary>
+    /// As <see cref="DecodeColumns(byte[], int, int)"/>, keeping the column strip in native memory
+    /// rather than a managed large-object array. Caller must dispose the returned <see cref="NativeRaster"/>.
+    /// </summary>
+    public static (NativeRaster? Columns, int X, int Width, int Height) DecodeColumnsNative(byte[] bytes, int left, int right)
+    {
+        using var loaded = ImageCodec.Open(bytes);
+        int fullWidth = loaded.Width, fullHeight = loaded.Height;
+        var x0 = Math.Clamp(left, 0, fullWidth);
+        var x1 = Math.Clamp(right, x0, fullWidth);
+        if (x1 == x0)
+        {
+            return (null, x0, fullWidth, fullHeight);
+        }
+
+        using var cut = loaded.Crop(x0, 0, x1 - x0, fullHeight);
+        using var srgb = ToSrgb(cut);
+        if (srgb.HasAlpha())
+        {
+            using var rgb = srgb.ExtractBand(0, n: 3);
+            var ptr = rgb.WriteToMemory(out var size);
+            return (NativeRaster.FromVipsMemory(ptr, size, rgb.Width, rgb.Height, 3), x0, fullWidth, fullHeight);
+        }
+
+        var srgbPtr = srgb.WriteToMemory(out var srgbSize);
+        return (NativeRaster.FromVipsMemory(srgbPtr, srgbSize, srgb.Width, srgb.Height, 3), x0, fullWidth, fullHeight);
+    }
+
+    /// <summary>Callback receiving one decoded 3-band RGB horizontal band of a page.</summary>
+    public delegate void BandAction(ReadOnlySpan<byte> rgb, int width, int height, int bandTop, int bandHeight);
+
+    /// <summary>
+    /// Streams a 3-band 8-bit sRGB image in overlapping horizontal bands of up to <paramref name="bandHeight"/>
+    /// rows (with <paramref name="overlap"/> shared rows between adjacent bands) in native memory, decoding
+    /// each source scanline once sequentially. Returns false without decoding pixels when the image is smaller
+    /// than <paramref name="minWidth"/> x <paramref name="minHeight"/>. When <paramref name="acquireGate"/> is
+    /// given, it is held only during libvips decode work and released before <paramref name="onBand"/> runs.
+    /// </summary>
+    public static unsafe bool DecodeBandsNative(
+        byte[] bytes, int bandHeight, int overlap, BandAction onBand, out int width, out int height,
+        int minWidth = 1, int minHeight = 1, Func<IDisposable>? acquireGate = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(bandHeight, overlap);
+        ArgumentOutOfRangeException.ThrowIfNegative(overlap);
+
+        using var loaded = ImageCodec.Open(bytes);
+        width = loaded.Width;
+        height = loaded.Height;
+        if (width < minWidth || height < minHeight)
+        {
+            return false;
+        }
+
+        using var srgb = ToSrgb(loaded);
+        using var shaped = srgb.HasAlpha() ? srgb.ExtractBand(0, n: 3) : srgb.Copy();
+        width = shaped.Width;
+        height = shaped.Height;
+        if (width < minWidth || height < minHeight)
+        {
+            return false;
+        }
+
+        if (height <= bandHeight)
+        {
+            NativeRaster single;
+            using (acquireGate?.Invoke())
+            {
+                var ptr = shaped.WriteToMemory(out var size);
+                single = NativeRaster.FromVipsMemory(ptr, size, width, height, 3);
+            }
+
+            using (single)
+            {
+                onBand(single.Span, width, height, 0, height);
+            }
+
+            return true;
+        }
+
+        var stride = checked((long)width * 3);
+        var bandBytes = checked(stride * bandHeight);
+        if (bandBytes > int.MaxValue)
+        {
+            throw new InvalidOperationException("Band buffer exceeds span limit.");
+        }
+
+        var step = bandHeight - overlap;
+        var bandBuf = (byte*)NativeMemory.Alloc((nuint)bandBytes);
+        try
+        {
+            var firstRows = Math.Min(bandHeight, height);
+            using (acquireGate?.Invoke())
+            {
+                CopyStrip(shaped, 0, firstRows, width, bandBuf);
+            }
+
+            onBand(new ReadOnlySpan<byte>(bandBuf, (int)(firstRows * stride)), width, height, 0, firstRows);
+
+            var bandTop = 0;
+            var bandRows = firstRows;
+            while (bandTop + bandRows < height)
+            {
+                var fetchTop = bandTop + bandRows;
+                var fetchRows = Math.Min(step, height - fetchTop);
+                var nextTop = bandTop + step;
+                var keepRows = fetchTop - nextTop;
+                if (keepRows > 0)
+                {
+                    var keepBytes = (int)(keepRows * stride);
+                    new ReadOnlySpan<byte>(bandBuf + (long)(bandRows - keepRows) * stride, keepBytes)
+                        .CopyTo(new Span<byte>(bandBuf, keepBytes));
+                }
+
+                using (acquireGate?.Invoke())
+                {
+                    CopyStrip(shaped, fetchTop, fetchRows, width, bandBuf + keepRows * stride);
+                }
+
+                bandTop = nextTop;
+                bandRows = keepRows + fetchRows;
+                onBand(new ReadOnlySpan<byte>(bandBuf, (int)(bandRows * stride)), width, height, bandTop, bandRows);
+            }
+        }
+        finally
+        {
+            NativeMemory.Free(bandBuf);
+        }
+
+        return true;
+
+        static void CopyStrip(VipsImage image, int top, int rows, int w, byte* dst)
+        {
+            using var strip = image.Crop(0, top, w, rows);
+            var ptr = strip.WriteToMemory(out var size);
+            try
+            {
+                var expected = (ulong)w * (ulong)rows * 3UL;
+                if (ptr == IntPtr.Zero || size != expected)
+                {
+                    throw new InvalidOperationException("Decoded band size mismatch.");
+                }
+
+                Buffer.MemoryCopy((void*)ptr, dst, (long)expected, (long)expected);
+            }
+            finally
+            {
+                if (ptr != IntPtr.Zero)
+                {
+                    global::NetVips.NetVips.Free(ptr);
+                }
+            }
+        }
+    }
+
+    /// <summary>Encodes a 3-band native RGB raster as JPEG (4:2:0, metadata stripped) without a managed pixel copy.</summary>
+    public static byte[] EncodeJpeg(NativeRaster raster, int quality)
+    {
+        if (raster.Bands != 3) throw new ArgumentOutOfRangeException(nameof(raster), raster.Bands, "3 bands");
+        using var raw = VipsImage.NewFromMemory(raster.Pointer, (ulong)raster.ByteLength, raster.Width, raster.Height, 3, Enums.BandFormat.Uchar);
+        using var image = raw.Copy(interpretation: Enums.Interpretation.Srgb);
+        return image.JpegsaveBuffer(q: quality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
+    }
+
+    /// <summary>
+    /// Encodes a 3-band native RGB raster as WebP (metadata stripped) without a managed pixel copy.
+    /// Defaults to <paramref name="effort"/> 2 for live ephemeral cleaned page serving.
+    /// </summary>
+    public static byte[] EncodeWebp(NativeRaster raster, int quality, int effort = 2)
+    {
+        if (raster.Bands != 3) throw new ArgumentOutOfRangeException(nameof(raster), raster.Bands, "3 bands");
+        using var raw = VipsImage.NewFromMemory(raster.Pointer, (ulong)raster.ByteLength, raster.Width, raster.Height, 3, Enums.BandFormat.Uchar);
+        using var image = raw.Copy(interpretation: Enums.Interpretation.Srgb);
+        return image.WebpsaveBuffer(q: quality, effort: effort, smartSubsample: false, keep: Enums.ForeignKeep.None);
     }
 
     /// <summary>JPEG ignores alpha, the way Maki's pages always have: the colour values are kept as they are.</summary>

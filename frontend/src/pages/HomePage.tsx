@@ -14,6 +14,7 @@ import {
   IconCompass,
 } from '../lib/icons'
 import { useHomeFromAnime } from '../api/animeResume'
+import { useHomeBundle } from '../api/bundles'
 import { isOfflineUnavailable } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import {
@@ -40,8 +41,8 @@ import {
 import { useCustomRails } from '../api/customRails'
 import { AddRailButton, CustomRailSection } from '../components/rails/CustomRailSection'
 import type { CatalogueSeed } from '../components/CatalogueBrowser'
-import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
 import { useLayoutDraft } from '../components/layout/useLayoutDraft'
+import { LayoutEditLoading, LayoutEditSurface } from '../components/layout/LayoutEditSurface'
 import { useLayoutEditMode } from '../components/layout/useLayoutEditMode'
 import { reconcileLayout, sectionVisible } from '../components/layout/pageLayout'
 import { HOME_LAYOUT_CONFIG, HOME_SECTION_DEFS } from '../components/home/homeSectionDefs'
@@ -138,22 +139,28 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
 
   const needsReading = on('continue')
   const needsDiscover = discoverAvailable && hasLibrary
+  const homeBundlePending = useHomeBundle(Boolean(ui) && hasLibrary)
 
   const {
     data: reading,
-    isLoading: readingLoading,
+    isLoading: readingQueryLoading,
     isError: readingFailed,
     refetch: refetchReading,
-  } = useHomeReading(undefined, needsReading)
-  const { data: recent, isLoading: recentLoading } = useHomeRecentlyAdded(undefined, on('recent'))
-  const { data: fromAnime, isLoading: fromAnimeLoading } = useHomeFromAnime(on('fromanime'))
-  const { data: rails, isLoading: railsLoading } = useDiscover(0, needsDiscover && on('popular'), 'popular')
+  } = useHomeReading(undefined, needsReading && !homeBundlePending)
+  const readingLoading = readingQueryLoading || (needsReading && homeBundlePending)
+  const { data: recent, isLoading: recentQueryLoading } = useHomeRecentlyAdded(undefined, on('recent') && !homeBundlePending)
+  const recentLoading = recentQueryLoading || (on('recent') && homeBundlePending)
+  const { data: fromAnime, isLoading: fromAnimeQueryLoading } = useHomeFromAnime(on('fromanime') && !homeBundlePending)
+  const fromAnimeLoading = fromAnimeQueryLoading || (on('fromanime') && homeBundlePending)
+  const { data: rails, isLoading: railsQueryLoading } = useDiscover(0, needsDiscover && on('popular') && !homeBundlePending, 'popular')
+  const railsLoading = railsQueryLoading || (needsDiscover && on('popular') && homeBundlePending)
   // An empty request object is deliberate: it hits the same server-side cache slot as Discover's
   // default Recommended tab, so this rail can never thrash that shared pool with different seeds.
-  const recommendations = useRecommendations({}, needsDiscover && on('recommended'))
+  const recommendations = useRecommendations({}, needsDiscover && on('recommended') && !homeBundlePending)
   // Fetched in the layout editor too, which says why the glance would be hidden.
   const { data: progress, isLoading: progressLoading } = useProgressSummary(undefined, glanceOn || editing)
-  const { data: heatmap, isLoading: heatmapLoading } = useReadingHeatmap(undefined, glanceOn && Boolean(progress?.enabled), 42)
+  const { data: heatmap, isLoading: heatmapQueryLoading } = useReadingHeatmap(undefined, glanceOn && Boolean(progress?.enabled) && !homeBundlePending, 42)
+  const heatmapLoading = heatmapQueryLoading || (glanceOn && Boolean(progress?.enabled) && homeBundlePending)
 
   const seriesIdFor = useSeriesIdLookup()
   const [detailItem, setDetailItem] = useState<RecommendationItem | null>(null)
@@ -276,7 +283,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
   // yields null and takes up no space, exactly as when it is switched off.
   const sections: Record<HomeSectionKey, React.ReactNode> = {
     continue: readingLoading ? (
-      heroOn('continue') ? <ContinueHeroSkeleton queue={queueOf('continue')} /> : <RailSkeleton />
+      heroOn('continue') ? <ContinueHeroSkeleton queue={queueOf('continue')} /> : <RailSkeleton title titleWidth={165} />
     ) : readingFailed ? (
       <ReadingErrorPrompt onRetry={() => void refetchReading()} />
     ) : continueReading.length > 0 ? (
@@ -300,7 +307,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     recent: recentLoading ? (
-      <RailSkeleton />
+      <RailSkeleton title titleWidth={155} />
     ) : (
       recent && recent.length > 0 && (
         <>
@@ -311,7 +318,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     fromanime: fromAnimeLoading ? (
-      <RailSkeleton />
+      <RailSkeleton title titleWidth={210} />
     ) : (
       fromAnime && fromAnime.items.length > 0 && (
         <>
@@ -327,18 +334,20 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
             chevron
           />
           <AnimeResumeRail items={fromAnime.items} onOpen={openFromAnime} />
-          <AnimeResumeExpandModal
-            opened={fromAnimeExpanded}
-            onClose={() => setFromAnimeExpanded(false)}
-            onOpen={openFromAnime}
-          />
+          {fromAnimeExpanded && (
+            <AnimeResumeExpandModal
+              opened
+              onClose={() => setFromAnimeExpanded(false)}
+              onOpen={openFromAnime}
+            />
+          )}
         </>
       )
     ),
 
     following: (
       <FollowingRail
-        enabled={needsDiscover && on('following')}
+        enabled={needsDiscover && on('following') && !homeBundlePending}
         limit={RAIL_SIZE}
         seriesIdFor={seriesIdFor}
         onOpen={openDetail}
@@ -346,8 +355,8 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       />
     ),
 
-    recommended: recommendations.isLoading ? (
-      <RailSkeleton />
+    recommended: recommendations.isLoading || (needsDiscover && on('recommended') && homeBundlePending) ? (
+      <RailSkeleton engine title titleWidth={150} />
     ) : (
       youMightLike.length > 0 && (
         <>
@@ -363,7 +372,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
     ),
 
     popular: railsLoading ? (
-      <RailSkeleton />
+      <RailSkeleton title titleWidth={170} />
     ) : (
       popular.length > 0 && (
         <>
@@ -404,8 +413,9 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
 
   const covers = (items: { coverUrl?: string | null; thumbUrl?: string | null }[] | undefined) =>
     (items ?? []).map((i) => i.thumbUrl ?? i.coverUrl ?? null)
-  // The sections are drawn in the same frames in and out of edit mode, so entering it never
-  // rebuilds them; edit mode only adds the frames' own chrome and shrinks the sections.
+  // Keep the sections in the same LayoutEditSurface frames in and out of edit mode (matching
+  // DiscoverPage), so entering and exiting edit mode shrinks/grows in place with zero remount or
+  // rail scroll loss.
   const surface = (
     <LayoutEditSurface
       page="home"
@@ -457,13 +467,12 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
       ? homeRails?.find((r) => r.id === railIdOf(key))?.spec.source === 'library'
       : LIBRARY_SECTIONS.includes(key)
 
-  const rendered = visible.map((s) => ({ key: s.key, node: renderSection(s.key), library: inLibraryZone(s.key) }))
-  // One bad rail payload takes down its own section, not the page.
-  const plain = (r: (typeof rendered)[number]) => <SectionErrorBoundary key={r.key}>{r.node}</SectionErrorBoundary>
-  const catalogue = rendered.filter((r) => !r.library)
-
-  const body =
-    separation === 'tagged' ? (
+  const separatedBody = (() => {
+    if (separation === 'none') return null
+    const rendered = visible.map((s) => ({ key: s.key, node: renderSection(s.key), library: inLibraryZone(s.key) }))
+    const plain = (r: (typeof rendered)[number]) => <SectionErrorBoundary key={r.key}>{r.node}</SectionErrorBoundary>
+    const catalogue = rendered.filter((r) => !r.library)
+    return separation === 'tagged' ? (
       rendered.map((r) =>
         r.library ? (
           plain(r)
@@ -473,7 +482,7 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           </SectionTagContext.Provider>
         ),
       )
-    ) : separation === 'break' || separation === 'well' ? (
+    ) : (
       <>
         {rendered.filter((r) => r.library).map(plain)}
         {catalogue.some((r) => r.node) && (
@@ -482,9 +491,8 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           </DiscoverZone>
         )}
       </>
-    ) : (
-      rendered.map(plain)
     )
+  })()
 
   return (
     <SurfaceFrame
@@ -501,10 +509,10 @@ export default function HomePage({ separation = 'none' }: { separation?: HomeSep
           actionLabel={t`Edit layout`}
           onAction={enterEditing}
         />
-      ) : separation === 'none' || editing ? (
-        surface
+      ) : !editing && separatedBody ? (
+        separatedBody
       ) : (
-        body
+        surface
       )}
 
       {!editing && (

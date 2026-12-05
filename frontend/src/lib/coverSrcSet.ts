@@ -1,4 +1,4 @@
-import type { CSSProperties, SyntheticEvent } from 'react'
+import type { CSSProperties } from 'react'
 import { thumbHashStyle } from './thumbhash'
 
 const COVER_URL = /^(\/api\/v1\/mediacover\/\d+\/)cover\.jpg(\?.*)?$/
@@ -51,18 +51,6 @@ export function thumbHiDpiOf(
   return null
 }
 
-/** Falls back to the un-suffixed imgproxy URL once if `.webp` ever fails to load. */
-export function fallbackCoverOnError(e: SyntheticEvent<HTMLImageElement>): void {
-  const img = e.currentTarget
-  const src = img.currentSrc || img.src
-  if (img.dataset.webpFallback === src) return
-  if (src.startsWith('https://cdn.mangabaka.dev/imgproxy/plain/') && src.endsWith('.webp')) {
-    img.dataset.webpFallback = src
-    img.removeAttribute('srcset')
-    img.src = src.slice(0, -5)
-  }
-}
-
 export interface CoverSourceItem {
   coverUrl?: string | null
   thumbUrl?: string | null
@@ -70,30 +58,36 @@ export interface CoverSourceItem {
   thumbHash?: string | null
 }
 
+type RecommendationCoverProps = {
+  src: string
+  srcSet?: string
+  style?: CSSProperties
+}
+
+const coverPropsCache = new WeakMap<CoverSourceItem, RecommendationCoverProps | null>()
+
 /**
- * Responsive cover props (`src`, `srcSet`, `onError`, and the ThumbHash placeholder as `style`) for
+ * Responsive cover props (`src`, `srcSet`, and the ThumbHash placeholder as `style`) for
  * Discover/recommendation cards. Uses MangaBaka's 1x preset (`x250@1.webp`) on 1x screens and 2x
  * (`x250@2.webp`) on HiDPI screens.
  */
 export function recommendationCoverProps(
   item: CoverSourceItem,
   _sizes?: string,
-): {
-  src: string
-  srcSet?: string
-  style?: CSSProperties
-  onError: (e: SyntheticEvent<HTMLImageElement>) => void
-} | null {
+): RecommendationCoverProps | null {
+  const cached = coverPropsCache.get(item)
+  if (cached !== undefined) return cached
   const lo = preferWebpCover(item.thumbUrl)
   const hi = preferWebpCover(thumbHiDpiOf(item.thumbUrl, item.thumbUrlHiDpi))
   const fallback = preferWebpCover(item.coverUrl)
   const src = lo ?? hi ?? fallback
-  if (!src) return null
-  const style = thumbHashStyle(item.thumbHash)
-  if (lo && hi && lo !== hi) {
-    return { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style, onError: fallbackCoverOnError }
-  }
-  return { src, style, onError: fallbackCoverOnError }
+  const result = !src
+    ? null
+    : lo && hi && lo !== hi
+      ? { src: lo, srcSet: `${lo} 1x, ${hi} 2x`, style: thumbHashStyle(item.thumbHash) }
+      : { src, style: thumbHashStyle(item.thumbHash) }
+  coverPropsCache.set(item, result)
+  return result
 }
 
 /** Full-resolution poster for hero/detail views (334w WebP or raw cover), falling back cleanly. */
