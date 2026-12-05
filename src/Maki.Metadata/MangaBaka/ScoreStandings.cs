@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Maki.Core;
 using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
 using SQLitePCL;
@@ -50,14 +51,29 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     public const int Bins = 10;
 
     private sealed record Snapshot(
-        IReadOnlyDictionary<string, double[]> Groups,
+        IReadOnlyDictionary<string, float[]> Groups,
         IReadOnlyDictionary<string, int[]> Histograms,
         long StampTicks,
         long StampLength);
 
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly IdleStamp _idle = new();
     private volatile Snapshot? _snapshot;
     private int _prefetching;
+
+    public bool IsLoaded => _snapshot is not null;
+
+    /// <summary>Drops the cached score standings once nothing has read them for <paramref name="idleFor"/>.</summary>
+    public bool ReleaseIfIdle(TimeSpan idleFor)
+    {
+        if (_snapshot is null || _idle.Idle < idleFor)
+        {
+            return false;
+        }
+
+        _snapshot = null;
+        return true;
+    }
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
@@ -83,13 +99,14 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
             return null;
         }
 
+        _idle.Touch();
         var group = type is not null && snapshot.Groups.ContainsKey(type) ? type : AllGroup;
         if (!snapshot.Groups.TryGetValue(group, out var sorted) || sorted.Length == 0)
         {
             return null;
         }
 
-        var below = LowerBound(sorted, score);
+        var below = LowerBound(sorted, (float)score);
         return new ScoreStanding(group, sorted.Length, 100.0 * below / sorted.Length, snapshot.Histograms[group]);
     }
 
@@ -147,6 +164,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
             return null;
         }
 
+        _idle.Touch();
         var shares = new double[101];
         for (var point = 0; point <= 100; point++)
         {
@@ -188,6 +206,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                 OnBuildLockAcquiredForTest?.Invoke();
                 var built = await Task.Run(() => Build(info, ct), ct);
                 _snapshot = built;
+                _idle.Touch();
                 return built;
             }
             finally
@@ -209,7 +228,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
 
     private Snapshot Build(FileInfo info, CancellationToken ct)
     {
-        var byType = new Dictionary<string, List<(long Rank, int Order, double Rating)>>(StringComparer.Ordinal);
+        var byType = new Dictionary<string, List<(long Rank, int Order, float Rating)>>(StringComparer.Ordinal);
         using (var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False"))
         {
             conn.Open();
@@ -249,7 +268,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                         byType[type] = rows = [];
                     }
 
-                    rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, raw.sqlite3_column_double(stmt, 1)));
+                    rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, (float)raw.sqlite3_column_double(stmt, 1)));
                 }
 
                 if (stepRc != raw.SQLITE_DONE)
@@ -268,14 +287,14 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
             }
         }
 
-        var groups = new Dictionary<string, double[]>(StringComparer.Ordinal);
-        var all = new List<double>();
+        var groups = new Dictionary<string, float[]>(StringComparer.Ordinal);
+        var all = new List<float>();
         foreach (var (type, rows) in byType)
         {
             var keep = (int)Math.Ceiling(rows.Count * PopularShare);
             var span = CollectionsMarshal.AsSpan(rows);
             span.Sort(default(RankOrder));
-            var popular = new double[keep];
+            var popular = new float[keep];
             for (var i = 0; i < keep; i++)
             {
                 popular[i] = span[i].Rating;
@@ -297,10 +316,10 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return new Snapshot(groups, histograms, info.LastWriteTimeUtc.Ticks, info.Length);
     }
 
-    private readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)>
+    private readonly struct RankOrder : IComparer<(long Rank, int Order, float Rating)>
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int Compare((long Rank, int Order, double Rating) a, (long Rank, int Order, double Rating) b)
+        public int Compare((long Rank, int Order, float Rating) a, (long Rank, int Order, float Rating) b)
         {
             var byRank = a.Rank.CompareTo(b.Rank);
             return byRank != 0 ? byRank : a.Order.CompareTo(b.Order);
@@ -326,23 +345,23 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         return Encoding.UTF8.GetString(utf8);
     }
 
-    private static int[] Histogram(double[] ratings)
+    private static int[] Histogram(float[] ratings)
     {
         var bins = new int[Bins];
         foreach (var rating in ratings)
         {
-            if (rating < 50)
+            if (rating < 50f)
             {
                 continue;
             }
 
-            bins[Math.Min(Bins - 1, (int)((rating - 50) / 5))]++;
+            bins[Math.Min(Bins - 1, (int)((rating - 50f) / 5f))]++;
         }
 
         return bins;
     }
 
-    private static int LowerBound(double[] sorted, double value)
+    private static int LowerBound(float[] sorted, float value)
     {
         int lo = 0, hi = sorted.Length;
         while (lo < hi)

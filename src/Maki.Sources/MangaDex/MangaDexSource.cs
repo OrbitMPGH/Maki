@@ -150,14 +150,58 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
             }
         }
 
-        _published[sourceSeriesId] = published.Count > 0 ? [.. published] : null;
+        SetPublished(sourceSeriesId, published.Count > 0 ? [.. published] : null);
         return chapters;
     }
 
-    private readonly ConcurrentDictionary<string, IReadOnlyList<decimal>?> _published = new();
+    internal const int MaxPublishedEntries = 512;
 
-    public IReadOnlyList<decimal>? PublisherNumbers(string sourceSeriesId) =>
-        _published.TryGetValue(sourceSeriesId, out var numbers) ? numbers : null;
+    private readonly Lock _publishedLock = new();
+    private readonly Dictionary<string, (IReadOnlyList<decimal>? Numbers, LinkedListNode<string> Node)> _published = new(StringComparer.Ordinal);
+    private readonly LinkedList<string> _publishedOrder = [];
+
+    internal int PublishedCount
+    {
+        get { lock (_publishedLock) return _published.Count; }
+    }
+
+    internal void SetPublished(string sourceSeriesId, IReadOnlyList<decimal>? numbers)
+    {
+        lock (_publishedLock)
+        {
+            if (_published.TryGetValue(sourceSeriesId, out var existing))
+            {
+                _publishedOrder.Remove(existing.Node);
+                _publishedOrder.AddFirst(existing.Node);
+                _published[sourceSeriesId] = (numbers, existing.Node);
+                return;
+            }
+
+            while (_published.Count >= MaxPublishedEntries && _publishedOrder.Last is { } oldest)
+            {
+                _publishedOrder.RemoveLast();
+                _published.Remove(oldest.Value);
+            }
+
+            var node = _publishedOrder.AddFirst(sourceSeriesId);
+            _published[sourceSeriesId] = (numbers, node);
+        }
+    }
+
+    public IReadOnlyList<decimal>? PublisherNumbers(string sourceSeriesId)
+    {
+        lock (_publishedLock)
+        {
+            if (!_published.TryGetValue(sourceSeriesId, out var entry))
+            {
+                return null;
+            }
+
+            _publishedOrder.Remove(entry.Node);
+            _publishedOrder.AddFirst(entry.Node);
+            return entry.Numbers;
+        }
+    }
 
     private static bool IsOfficial(MdChapter chapter) =>
         chapter.Relationships.Any(r => r.Type == "scanlation_group" && r.Attributes?.Official == true);

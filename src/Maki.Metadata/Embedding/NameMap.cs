@@ -79,6 +79,14 @@ internal sealed class NameMap : IReadOnlyDictionary<string, int>
                 return cmp != 0 ? cmp : a.CompareTo(b);
             });
         }
+        else if (namesById is PagedList<string> paged)
+        {
+            order.Sort((a, b) =>
+            {
+                var cmp = string.Compare(paged[a], paged[b], StringComparison.OrdinalIgnoreCase);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+        }
         else
         {
             order.Sort((a, b) =>

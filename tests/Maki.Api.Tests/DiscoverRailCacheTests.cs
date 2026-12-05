@@ -105,4 +105,92 @@ public class DiscoverRailCacheTests
         await refresh.WaitAsync(Timeout);
         Assert.Equal(warm * 3, store.Queries);
     }
+
+    private sealed class RichBrowseStore() : MangaBakaLocalStore(
+        new MangaBakaDumpOptions("", ""), NullLogger<MangaBakaLocalStore>.Instance)
+    {
+        public override Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
+
+        private static List<MangaBakaRecommendation> MakeItems(int limit, string prefix) =>
+            [.. Enumerable.Range(1, limit).Select(i => new MangaBakaRecommendation(
+                ProviderId: $"{i}",
+                Title: $"{prefix} {i}",
+                CoverUrl: $"https://cdn.mangabaka.dev/covers/{i}.jpg",
+                Year: 2024,
+                Description: $"Full synopsis for {prefix} {i}",
+                Status: SeriesStatus.Completed,
+                Rating: 85,
+                TotalChapters: 50,
+                MatchedGenres: ["Action"],
+                MatchedTags: [],
+                AuthorMatch: false,
+                RelationKind: null,
+                RelatedToTitle: null,
+                ThumbUrl: $"https://cdn.mangabaka.dev/imgproxy/plain/x250@1/{i}.jpg",
+                ThumbUrlHiDpi: $"https://cdn.mangabaka.dev/imgproxy/plain/x250@2/{i}.jpg"))];
+
+        public override Task<IReadOnlyList<MangaBakaRecommendation>> GetBrowseAsync(
+            BrowseFeed feed, int limit, string? genre = null, RecommendationFilters? filters = null,
+            CancellationToken ct = default, DateOnly? releasedSince = null) =>
+            Task.FromResult<IReadOnlyList<MangaBakaRecommendation>>(MakeItems(limit, feed.ToString()));
+
+        public override Task<IReadOnlyDictionary<string, IReadOnlyList<MangaBakaRecommendation>>> GetGenreBrowseBatchAsync(
+            IReadOnlyList<string> genres, int limit, RecommendationFilters? filters = null, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<MangaBakaRecommendation>>>(
+                genres.ToDictionary(g => g, g => (IReadOnlyList<MangaBakaRecommendation>)MakeItems(limit, g), StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Cached_rails_slim_wire_fields_while_preserving_lead_descriptions_under_suppression()
+    {
+        var discover = new DiscoverService(
+            new RichBrowseStore(), null!, null!, null!, NullLogger<DiscoverService>.Instance);
+
+        var feeds = await discover.GetFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
+        var genres = await discover.GetGenreFeedsAsync(refresh: false, ContentRating.Safe, depth: DiscoverService.RefillRailSize);
+
+        // Redundant CoverUrl and derivable ThumbUrlHiDpi are stripped on every cached item.
+        foreach (var item in feeds.SelectMany(r => r.Items).Concat(genres.SelectMany(r => r.Items)))
+        {
+            Assert.Null(item.CoverUrl);
+            Assert.Null(item.ThumbUrlHiDpi);
+            Assert.NotNull(item.ThumbUrl);
+        }
+
+        // Non-trending browse rails drop all descriptions on store; trending keeps lead + refill headroom.
+        var trending = feeds.Single(r => r.Key == "trending");
+        var trendingKeep = DiscoverService.TrendingLeadDescriptions + DiscoverService.DescriptionRefillHeadroom;
+        Assert.All(trending.Items.Take(trendingKeep), i => Assert.NotNull(i.Description));
+        Assert.All(trending.Items.Skip(trendingKeep), i => Assert.Null(i.Description));
+        foreach (var other in feeds.Where(r => r.Key != "trending"))
+        {
+            Assert.All(other.Items, i => Assert.Null(i.Description));
+        }
+
+        // First 8 genre rails keep lead + refill headroom; later genre rails drop all descriptions.
+        var genreKeep = DiscoverService.GenreLeadDescriptions + DiscoverService.DescriptionRefillHeadroom;
+        for (var idx = 0; idx < genres.Count; idx++)
+        {
+            if (idx < DiscoverService.GenreLeadRails)
+            {
+                Assert.All(genres[idx].Items.Take(genreKeep), i => Assert.NotNull(i.Description));
+                Assert.All(genres[idx].Items.Skip(genreKeep), i => Assert.Null(i.Description));
+            }
+            else
+            {
+                Assert.All(genres[idx].Items, i => Assert.Null(i.Description));
+            }
+        }
+
+        // Suppressing the first 40 items of trending still yields 40 visible items whose top 3 keep descriptions.
+        var suppressed = Enumerable.Range(1, 40).Select(i => (long)i).ToHashSet();
+        var filteredTrending = trending.Items
+            .Where(i => !suppressed.Contains(long.Parse(i.ProviderId)))
+            .Take(DiscoverService.RailSize)
+            .ToList();
+        Assert.Equal(DiscoverService.RailSize, filteredTrending.Count);
+        Assert.Equal("Full synopsis for Trending 41", filteredTrending[0].Description);
+        Assert.Equal("Full synopsis for Trending 42", filteredTrending[1].Description);
+        Assert.Equal("Full synopsis for Trending 43", filteredTrending[2].Description);
+    }
 }

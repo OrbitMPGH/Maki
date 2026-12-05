@@ -36,22 +36,42 @@ public static class ReviewSource
 }
 
 /// <summary>
-/// Successful review fetches per series id, held for <paramref name="ttl"/>. Failures are never
-/// stored, so reopening a card after an outage retries instead of staying stuck until expiry.
+/// Successful review fetches per series id, held for <paramref name="ttl"/> with an LRU cap.
+/// Failures are never stored, so reopening a card after an outage retries instead of staying stuck until expiry.
 /// </summary>
-internal sealed class ReviewCache<TKey>(TimeSpan ttl) where TKey : notnull
+internal sealed class ReviewCache<TKey>(
+    TimeSpan ttl,
+    int maxEntries = ReviewCache<TKey>.DefaultMaxEntries,
+    TimeProvider? time = null) where TKey : notnull
 {
+    internal const int DefaultMaxEntries = 128;
+
     private readonly Lock _lock = new();
-    private readonly Dictionary<TKey, (DateTime At, IReadOnlyList<MangaReview> Reviews)> _entries = new();
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly Dictionary<TKey, (DateTimeOffset At, IReadOnlyList<MangaReview> Reviews, LinkedListNode<TKey> Node)> _entries = new();
+    private readonly LinkedList<TKey> _order = [];
+
+    internal int Count
+    {
+        get { lock (_lock) return _entries.Count; }
+    }
 
     public bool TryGet(TKey key, out IReadOnlyList<MangaReview> reviews)
     {
         lock (_lock)
         {
-            if (_entries.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < ttl)
+            if (_entries.TryGetValue(key, out var hit))
             {
-                reviews = hit.Reviews;
-                return true;
+                if (_time.GetUtcNow() - hit.At < ttl)
+                {
+                    _order.Remove(hit.Node);
+                    _order.AddFirst(hit.Node);
+                    reviews = hit.Reviews;
+                    return true;
+                }
+
+                _order.Remove(hit.Node);
+                _entries.Remove(key);
             }
         }
 
@@ -63,14 +83,66 @@ internal sealed class ReviewCache<TKey>(TimeSpan ttl) where TKey : notnull
     {
         lock (_lock)
         {
-            var now = DateTime.UtcNow;
-            foreach (var expired in _entries.Where(e => now - e.Value.At >= ttl).Select(e => e.Key).ToList())
+            var now = _time.GetUtcNow();
+            DropExpiredLocked(now);
+
+            if (_entries.TryGetValue(key, out var existing))
             {
-                _entries.Remove(expired);
+                _order.Remove(existing.Node);
+                _order.AddFirst(existing.Node);
+                _entries[key] = (now, reviews, existing.Node);
+                return;
             }
 
-            _entries[key] = (now, reviews);
+            while (_entries.Count >= maxEntries && _order.Last is { } oldest)
+            {
+                _order.RemoveLast();
+                _entries.Remove(oldest.Value);
+            }
+
+            var node = _order.AddFirst(key);
+            _entries[key] = (now, reviews, node);
         }
+    }
+
+    public int DropExpired()
+    {
+        lock (_lock)
+        {
+            return DropExpiredLocked(_time.GetUtcNow());
+        }
+    }
+
+    private int DropExpiredLocked(DateTimeOffset now)
+    {
+        if (_entries.Count == 0)
+        {
+            return 0;
+        }
+
+        List<TKey>? expired = null;
+        foreach (var (key, value) in _entries)
+        {
+            if (now - value.At >= ttl)
+            {
+                (expired ??= []).Add(key);
+            }
+        }
+
+        if (expired is null)
+        {
+            return 0;
+        }
+
+        foreach (var key in expired)
+        {
+            if (_entries.Remove(key, out var entry))
+            {
+                _order.Remove(entry.Node);
+            }
+        }
+
+        return expired.Count;
     }
 }
 

@@ -203,6 +203,14 @@ public sealed class VectorIndexCache(
     /// and a reader holds its own reference.
     /// </para>
     /// </summary>
+    /// <summary>Drops a loaded index that no longer matches the dump on disk, without touching a current one.</summary>
+    public bool ReleaseIfStale()
+    {
+        var loaded = _loaded;
+        return loaded is not null && !MatchesDump(loaded)
+            && ReferenceEquals(Interlocked.CompareExchange(ref _loaded, null, loaded), loaded);
+    }
+
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
         var idle = _idle.Idle;
@@ -687,7 +695,6 @@ public sealed class VectorIndexCache(
 
     private sealed class BaseScanResult(
         NativeBuffer? nativeIds,
-        NativeBuffer? nativeData,
         long[]? managedIds,
         byte[]? managedData,
         PagedBuffer<float> scales,
@@ -710,13 +717,12 @@ public sealed class VectorIndexCache(
         Dictionary<string, byte> typeIds,
         Dictionary<string, byte> statusIds,
         Dictionary<string, int> genreIds,
-        string[] authorsById,
+        Catalogue.PagedList<string> authorsById,
         Dictionary<string, byte> contentRatingIds,
         int rows,
         int mismatched) : IDisposable
     {
         public NativeBuffer? NativeIds { get; } = nativeIds;
-        public NativeBuffer? NativeData { get; } = nativeData;
         public long[]? ManagedIds { get; } = managedIds;
         public byte[]? ManagedData { get; } = managedData;
         public PagedBuffer<float> Scales { get; } = scales;
@@ -739,7 +745,7 @@ public sealed class VectorIndexCache(
         public Dictionary<string, byte> TypeIds { get; } = typeIds;
         public Dictionary<string, byte> StatusIds { get; } = statusIds;
         public Dictionary<string, int> GenreIds { get; } = genreIds;
-        public string[] AuthorsById { get; } = authorsById;
+        public Catalogue.PagedList<string> AuthorsById { get; } = authorsById;
         public Dictionary<string, byte> ContentRatingIds { get; } = contentRatingIds;
         public int Rows { get; } = rows;
         public int Mismatched { get; } = mismatched;
@@ -747,7 +753,6 @@ public sealed class VectorIndexCache(
         /// <summary>Releases everything except <see cref="NativeIds"/>, which layer projection still needs.</summary>
         public void ReleaseColumnsExceptIds()
         {
-            NativeData?.Dispose();
             Scales.Clear();
             Years.Clear();
             Ratings.Clear();
@@ -775,18 +780,17 @@ public sealed class VectorIndexCache(
     }
 
     private BaseScanResult ScanBaseColumns(
-        SqliteConnection conn, int total, int dimensions, int stride, bool useNative, CancellationToken ct)
+        SqliteConnection conn, int total, int dimensions, int stride, Stream? vectorStream, CancellationToken ct)
     {
+        var streamed = vectorStream is not null;
         NativeBuffer? nativeIds = null;
-        NativeBuffer? nativeData = null;
         long[]? managedIds = null;
         byte[]? managedData = null;
         try
         {
-            if (useNative)
+            if (streamed)
             {
                 nativeIds = NativeBuffer.Alloc((long)total * sizeof(long));
-                nativeData = NativeBuffer.Alloc((long)total * stride);
             }
             else
             {
@@ -824,8 +828,8 @@ public sealed class VectorIndexCache(
             var genreLookup = genreIds.GetAlternateLookup<ReadOnlySpan<char>>();
             var contentRatingIds = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
             var contentRatingLookup = contentRatingIds.GetAlternateLookup<ReadOnlySpan<char>>();
-            var authorIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var authorLookup = authorIds.GetAlternateLookup<ReadOnlySpan<char>>();
+            var authorIds = new Catalogue.ShardedStringMap<int>(ignoreCase: true);
+            var authorsById = new Catalogue.PagedList<string>();
 
             var dumpTable = MangaBakaDumpService.BrowseSource(conn, "dump");
             var startDateColumn = HasDumpColumn(conn, dumpTable, "published_start_date")
@@ -835,6 +839,8 @@ public sealed class VectorIndexCache(
             var charScratch = new char[256];
             var plainSlicesScratch = new List<(int Start, int Length)>(8);
             var escapedNamesScratch = new List<string>(8);
+            var writeBuf = streamed ? new byte[Math.Max(65_536, stride)] : null;
+            var writePos = 0;
             var rows = 0;
             var mismatched = 0;
 
@@ -858,8 +864,8 @@ public sealed class VectorIndexCache(
 
             using (stmt)
             {
-                var idSpan = useNative ? nativeIds!.AsSpan<long>(total) : managedIds.AsSpan();
-                var dataSpan = useNative ? nativeData!.AsSpan<byte>((long)total * stride) : managedData.AsSpan();
+                var idSpan = streamed ? nativeIds!.AsSpan<long>(total) : managedIds.AsSpan();
+                var dataSpan = streamed ? Span<byte>.Empty : managedData.AsSpan();
                 var tick = 0;
                 while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
@@ -882,8 +888,25 @@ public sealed class VectorIndexCache(
                     }
 
                     idSpan[rows] = raw.sqlite3_column_int64(stmt, 0);
-                    var step = EmbeddingMath.PackQuantized(
-                        MemoryMarshal.Cast<byte, sbyte>(blob), dataSpan.Slice(rows * stride, stride));
+                    float step;
+                    if (streamed)
+                    {
+                        if (writePos + stride > writeBuf!.Length)
+                        {
+                            vectorStream!.Write(writeBuf, 0, writePos);
+                            writePos = 0;
+                        }
+
+                        step = EmbeddingMath.PackQuantized(
+                            MemoryMarshal.Cast<byte, sbyte>(blob), writeBuf.AsSpan(writePos, stride));
+                        writePos += stride;
+                    }
+                    else
+                    {
+                        step = EmbeddingMath.PackQuantized(
+                            MemoryMarshal.Cast<byte, sbyte>(blob), dataSpan.Slice(rows * stride, stride));
+                    }
+
                     scales.Add((float)raw.sqlite3_column_double(stmt, 1) * step);
                     years.Add(raw.sqlite3_column_type(stmt, 3) == raw.SQLITE_NULL ? VectorIndex.Unknown : raw.sqlite3_column_int(stmt, 3));
                     ratings.Add((float)raw.sqlite3_column_double(stmt, 4));
@@ -902,9 +925,9 @@ public sealed class VectorIndexCache(
                     }
 
                     tagOffsets.Add(tagBytes.Count);
-                    ParseNamesUtf8(ColumnUtf8(stmt, 10), authorIds, authorLookup, authorValues, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
+                    ParseAuthorNamesUtf8(ColumnUtf8(stmt, 10), authorIds, authorsById, authorValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
                     authorOffsets.Add(authorValues.Count);
-                    ParseNamesUtf8(ColumnUtf8(stmt, 13), authorIds, authorLookup, artistValues, ref charScratch, plainSlicesScratch, escapedNamesScratch, ignoreSentinels: true);
+                    ParseAuthorNamesUtf8(ColumnUtf8(stmt, 13), authorIds, authorsById, artistValues, ref charScratch, plainSlicesScratch, escapedNamesScratch);
                     artistOffsets.Add(artistValues.Count);
                     popularity.Add(raw.sqlite3_column_type(stmt, 11) == raw.SQLITE_NULL ? VectorIndex.Unknown : raw.sqlite3_column_int(stmt, 11));
                     contentRatingIdx.Add(InternUtf8(contentRatingIds, contentRatingLookup, ColumnUtf8(stmt, 12), ref charScratch));
@@ -916,22 +939,23 @@ public sealed class VectorIndexCache(
                 {
                     SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
+
+                if (streamed && writePos > 0)
+                {
+                    vectorStream!.Write(writeBuf!, 0, writePos);
+                }
             }
 
-            if (!useNative && rows < total)
+            if (!streamed && rows < total)
             {
                 Array.Resize(ref managedIds, rows);
                 Array.Resize(ref managedData, rows * stride);
             }
 
-            var authorsById = new string[authorIds.Count];
-            foreach (var (name, id) in authorIds)
-            {
-                authorsById[id] = name;
-            }
+            authorIds.Clear();
 
             return new BaseScanResult(
-                nativeIds, nativeData, managedIds, managedData,
+                nativeIds, managedIds, managedData,
                 scales, years, ratings, chapters, typeIdx, statusIdx,
                 genreValues, genreOffsets, authorValues, authorOffsets, artistValues, artistOffsets,
                 popularity, tagBytes, tagOffsets, contentRatingIdx, startDays,
@@ -939,22 +963,38 @@ public sealed class VectorIndexCache(
         }
         catch
         {
-            nativeData?.Dispose();
             nativeIds?.Dispose();
             throw;
         }
     }
 
     /// <summary>
-    /// Streams a cold build directly to the snapshot file section by section, freeing each layer's
-    /// buffers before reading the next, then maps the finished file. Avoids holding text vectors,
-    /// tags, authors, taste vectors, and feel vectors on the managed heap at once.
+    /// Streams a cold build directly to the snapshot file section by section, streaming packed 4-bit
+    /// vectors straight to disk during the base scan and freeing each layer's buffers before reading
+    /// the next, then maps the finished file.
     /// </summary>
     private (bool Handled, VectorIndex? Index) BuildStreamed(
         SqliteConnection conn, int total, int dimensions, int stride, string key, long generation,
         DateTime started, CancellationToken ct)
     {
-        using var scanned = ScanBaseColumns(conn, total, dimensions, stride, useNative: true, ct);
+        using var temp = SnapshotFile.BeginSave(SnapshotPath, VectorIndexSnapshot.SnapshotMagic, key);
+        var writer = temp.Writer;
+        var stream = writer.BaseStream;
+
+        // Reserve space for the row count, ids array, and data header so packed 4-bit vectors stream
+        // straight to disk during the SQLite scan instead of holding a 16-48 MiB nativeData buffer.
+        var rowsPos = stream.Position;
+        writer.Write(total);
+        writer.Write(dimensions);
+        var idsHeaderPos = stream.Position;
+        SnapshotFile.WriteArrayHeader(writer, total);
+        var idsPayloadPos = stream.Position;
+        var dataHeaderPos = idsPayloadPos + ((long)total * sizeof(long));
+        stream.Position = dataHeaderPos;
+        SnapshotFile.WriteArrayHeader(writer, checked(total * stride));
+        var dataPayloadPos = stream.Position;
+
+        using var scanned = ScanBaseColumns(conn, total, dimensions, stride, stream, ct);
         // Drop scanned embeddings.db pages before reading the layer databases and writing the snapshot.
         PageCache.DropAfterScan(options.VectorDbPath);
         var rows = scanned.Rows;
@@ -968,12 +1008,38 @@ public sealed class VectorIndexCache(
             return (true, null);
         }
 
-        using var temp = SnapshotFile.BeginSave(SnapshotPath, VectorIndexSnapshot.SnapshotMagic, key);
-        var writer = temp.Writer;
-        writer.Write(rows);
-        writer.Write(dimensions);
-        SnapshotFile.WriteArray(writer, scanned.NativeIds!.AsSpan<long>(rows));
-        SnapshotFile.WriteArray(writer, scanned.NativeData!.AsSpan<byte>((long)rows * stride));
+        var dataBytes = (long)rows * stride;
+        if (rows == total)
+        {
+            var afterDataPos = stream.Position;
+            stream.Position = idsPayloadPos;
+            stream.Write(MemoryMarshal.AsBytes(scanned.NativeIds!.AsSpan<long>(rows)));
+            stream.Position = afterDataPos;
+        }
+        else
+        {
+            // Fewer eligible rows than the pre-scan count: rewrite headers and compact the streamed
+            // vector payload left in place (newDataPayloadPos <= dataPayloadPos is guaranteed).
+            stream.Position = rowsPos;
+            writer.Write(rows);
+            writer.Flush();
+
+            stream.Position = idsHeaderPos;
+            SnapshotFile.WriteArray(writer, scanned.NativeIds!.AsSpan<long>(rows));
+            SnapshotFile.WriteArrayHeader(writer, checked((int)dataBytes));
+            var newDataPayloadPos = stream.Position;
+            if (newDataPayloadPos < dataPayloadPos)
+            {
+                ShiftStreamLeft(stream, dataPayloadPos, newDataPayloadPos, dataBytes);
+            }
+            else
+            {
+                stream.Position = newDataPayloadPos + dataBytes;
+            }
+
+            stream.SetLength(stream.Position);
+        }
+
         scanned.Scales.WriteTo(writer);
         scanned.Years.WriteTo(writer);
         scanned.Ratings.WriteTo(writer);
@@ -1005,7 +1071,7 @@ public sealed class VectorIndexCache(
         scanned.StatusIds.Clear();
         scanned.GenreIds.Clear();
         scanned.ContentRatingIds.Clear();
-        Array.Clear(scanned.AuthorsById);
+        scanned.AuthorsById.Clear();
 
         var idSpan = scanned.NativeIds!.AsSpan<long>(rows);
         StreamLayerToSnapshot(writer, idSpan, tasteOptions?.DatabasePath, "behavioural");
@@ -1077,7 +1143,7 @@ public sealed class VectorIndexCache(
     private (VectorIndex? Index, VectorIndexParts? Fresh, string Key) BuildInMemory(
         SqliteConnection conn, int total, int dimensions, int stride, string key, DateTime started, CancellationToken ct)
     {
-        using var scanned = ScanBaseColumns(conn, total, dimensions, stride, useNative: false, ct);
+        using var scanned = ScanBaseColumns(conn, total, dimensions, stride, vectorStream: null, ct);
         PageCache.DropAfterScan(options.VectorDbPath);
         var rows = scanned.Rows;
         var mismatched = scanned.Mismatched;
@@ -2002,6 +2068,111 @@ public sealed class VectorIndexCache(
             {
                 id = vocab.Count;
                 vocab[name] = id;
+            }
+
+            result.Add(id);
+        }
+    }
+
+    private static void ShiftStreamLeft(Stream stream, long srcOffset, long dstOffset, long length)
+    {
+        var buffer = new byte[65_536];
+        var remaining = length;
+        while (remaining > 0)
+        {
+            var chunk = (int)Math.Min(buffer.Length, remaining);
+            stream.Position = srcOffset;
+            stream.ReadExactly(buffer, 0, chunk);
+            stream.Position = dstOffset;
+            stream.Write(buffer, 0, chunk);
+            srcOffset += chunk;
+            dstOffset += chunk;
+            remaining -= chunk;
+        }
+    }
+
+    private static void ParseAuthorNamesUtf8(
+        ReadOnlySpan<byte> utf8,
+        Catalogue.ShardedStringMap<int> vocab,
+        Catalogue.PagedList<string> byId,
+        PagedBuffer<int> result,
+        ref char[] charScratch,
+        List<(int Start, int Length)> plainSlices,
+        List<string> escapedNames)
+    {
+        if (utf8.Length <= 2)
+        {
+            return;
+        }
+
+        var span = TrimJsonWhiteSpaceUtf8(utf8);
+        if (span.Length < 2 || span[0] != (byte)'[' || span[^1] != (byte)']')
+        {
+            return;
+        }
+
+        if (span.IndexOf((byte)'\\') < 0)
+        {
+            plainSlices.Clear();
+            if (!TryParsePlainStringArrayUtf8(span, plainSlices, ignoreSentinels: true))
+            {
+                return;
+            }
+
+            foreach (var (start, length) in plainSlices)
+            {
+                var slice = span.Slice(start, length);
+                ReadOnlySpan<char> nameSpan;
+                if (slice.IsEmpty)
+                {
+                    nameSpan = [];
+                }
+                else
+                {
+                    var maxChars = Encoding.UTF8.GetMaxCharCount(slice.Length);
+                    if (maxChars > charScratch.Length)
+                    {
+                        charScratch = new char[Math.Max(maxChars, charScratch.Length * 2)];
+                    }
+
+                    var charLen = Encoding.UTF8.GetChars(slice, charScratch);
+                    nameSpan = charScratch.AsSpan(0, charLen);
+                }
+
+                if (!CreditNames.IsPerson(nameSpan))
+                {
+                    continue;
+                }
+
+                var shard = vocab.GetOrCreateShard(nameSpan);
+                var lookup = shard.GetAlternateLookup<ReadOnlySpan<char>>();
+                if (!lookup.TryGetValue(nameSpan, out var id))
+                {
+                    id = byId.Count;
+                    var str = nameSpan.IsEmpty ? string.Empty : new string(nameSpan);
+                    byId.Add(str);
+                    shard[str] = id;
+                }
+
+                result.Add(id);
+            }
+
+            return;
+        }
+
+        escapedNames.Clear();
+        if (!TryParseEscapedStringArrayUtf8(span, ref charScratch, escapedNames, ignoreSentinels: true))
+        {
+            return;
+        }
+
+        foreach (var name in escapedNames)
+        {
+            if (!vocab.TryGetValue(name, out var id))
+            {
+                id = byId.Count;
+                byId.Add(name);
+                vocab.Set(name, id);
             }
 
             result.Add(id);

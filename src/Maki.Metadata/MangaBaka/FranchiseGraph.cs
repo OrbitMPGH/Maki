@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Maki.Metadata.Catalogue;
 using Microsoft.Data.Sqlite;
 
 namespace Maki.Metadata.MangaBaka;
@@ -113,7 +114,29 @@ public static class FranchiseGraph
     /// <summary>Replaces <see cref="TableName"/> with <paramref name="componentOf"/>.</summary>
     public static void Write(SqliteConnection conn, SqliteTransaction tx, IReadOnlyDictionary<long, int> componentOf)
     {
-        using var cmd = conn.CreateCommand();
+        using var cmd = PrepareWriteCommand(conn, tx, out var id, out var component);
+        foreach (var (member, of) in componentOf)
+        {
+            id.Value = member;
+            component.Value = of;
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Streams <paramref name="builder"/>'s components straight into <see cref="TableName"/> without
+    /// materializing the full <see cref="Dictionary{TKey, TValue}"/> of series ids or roots on LOH.
+    /// </summary>
+    public static void Write(SqliteConnection conn, SqliteTransaction tx, Builder builder)
+    {
+        using var cmd = PrepareWriteCommand(conn, tx, out var id, out var component);
+        builder.WriteTo(cmd, id, component);
+    }
+
+    private static SqliteCommand PrepareWriteCommand(
+        SqliteConnection conn, SqliteTransaction tx, out SqliteParameter id, out SqliteParameter component)
+    {
+        var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = $"DROP TABLE IF EXISTS {TableName}";
         cmd.ExecuteNonQuery();
@@ -121,14 +144,9 @@ public static class FranchiseGraph
         cmd.ExecuteNonQuery();
 
         cmd.CommandText = $"INSERT INTO {TableName} (id, component) VALUES ($id, $component)";
-        var id = cmd.Parameters.Add("$id", SqliteType.Integer);
-        var component = cmd.Parameters.Add("$component", SqliteType.Integer);
-        foreach (var (member, of) in componentOf)
-        {
-            id.Value = member;
-            component.Value = of;
-            cmd.ExecuteNonQuery();
-        }
+        id = cmd.Parameters.Add("$id", SqliteType.Integer);
+        component = cmd.Parameters.Add("$component", SqliteType.Integer);
+        return cmd;
     }
 
     /// <summary>Accumulates edges from one or more reads of <see cref="EdgeQuery"/>.</summary>
@@ -163,20 +181,59 @@ public static class FranchiseGraph
         /// </summary>
         public Dictionary<long, int> Components()
         {
-            var componentOf = new Dictionary<long, int>(_union.Count);
-            var idByRoot = new Dictionary<long, int>();
-            foreach (var member in _union.Members)
+            var count = _union.Count;
+            var componentOf = new Dictionary<long, int>(count);
+            if (count == 0)
             {
-                var root = _union.Find(member);
-                if (!idByRoot.TryGetValue(root, out var component))
+                return componentOf;
+            }
+
+            using var rootMapBuf = NativeBuffer.Alloc((long)count * sizeof(int));
+            var componentByRoot = rootMapBuf.AsSpan<int>(count);
+            componentByRoot.Fill(-1);
+            var nextComponent = 0;
+
+            for (var i = 0; i < count; i++)
+            {
+                var root = _union.FindIndex(i);
+                var component = componentByRoot[root];
+                if (component < 0)
                 {
-                    idByRoot[root] = component = idByRoot.Count;
+                    componentByRoot[root] = component = nextComponent++;
                 }
 
-                componentOf[member] = component;
+                componentOf[_union.KeyAt(i)] = component;
             }
 
             return componentOf;
+        }
+
+        internal void WriteTo(SqliteCommand cmd, SqliteParameter id, SqliteParameter component)
+        {
+            var count = _union.Count;
+            if (count == 0)
+            {
+                return;
+            }
+
+            using var rootMapBuf = NativeBuffer.Alloc((long)count * sizeof(int));
+            var componentByRoot = rootMapBuf.AsSpan<int>(count);
+            componentByRoot.Fill(-1);
+            var nextComponent = 0;
+
+            for (var i = 0; i < count; i++)
+            {
+                var root = _union.FindIndex(i);
+                var comp = componentByRoot[root];
+                if (comp < 0)
+                {
+                    componentByRoot[root] = comp = nextComponent++;
+                }
+
+                id.Value = _union.KeyAt(i);
+                component.Value = comp;
+                cmd.ExecuteNonQuery();
+            }
         }
     }
 
@@ -230,17 +287,56 @@ public static class FranchiseGraph
 
     private static void AddTyped(string json, long from, UnionFind union)
     {
-        foreach (var target in TypedTargets(json, SameWork.Contains))
+        try
         {
-            union.Union(from, target);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
+            foreach (var edge in doc.RootElement.EnumerateArray())
+            {
+                if (edge.ValueKind == JsonValueKind.Object
+                    && edge.TryGetProperty("relation_type", out var type)
+                    && type.ValueKind == JsonValueKind.String
+                    && type.GetString() is { } kind
+                    && SameWork.Contains(kind)
+                    && edge.TryGetProperty("to_series_id", out var to)
+                    && to.ValueKind == JsonValueKind.Number
+                    && to.TryGetInt64(out var target))
+                {
+                    union.Union(from, target);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // One malformed blob is a dump defect, not a reason to lose the graph.
         }
     }
 
     private static void AddBare(string json, long from, UnionFind union)
     {
-        foreach (var target in BareTargets(json))
+        try
         {
-            union.Union(from, target);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+
+            foreach (var target in doc.RootElement.EnumerateArray())
+            {
+                if (target.TryGetInt64(out var id))
+                {
+                    union.Union(from, id);
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Same reason.
         }
     }
 
@@ -305,25 +401,55 @@ public static class FranchiseGraph
         return targets;
     }
 
-    /// <summary>Dictionary-backed union-find over sparse MangaBaka ids, with path halving.</summary>
+    /// <summary>
+    /// Sharded union-find over sparse MangaBaka ids backed by SOH chunks (<see cref="ShardedLongMap{TValue}"/>
+    /// + <see cref="PagedList{T}"/>), avoiding LOH dictionaries during dump builds.
+    /// </summary>
     private sealed class UnionFind
     {
-        private readonly Dictionary<long, long> _parent = [];
+        private readonly ShardedLongMap<int> _indexByKey = new(initialShardCapacity: 64);
+        private readonly PagedList<long> _keys = new();
+        private readonly PagedList<int> _parent = new();
 
-        public int Count => _parent.Count;
+        public int Count => _keys.Count;
 
-        public IEnumerable<long> Members => _parent.Keys;
+        public long KeyAt(int index) => _keys[index];
 
-        public long Find(long x)
+        private int GetOrAdd(long key)
+        {
+            ref var slot = ref _indexByKey.GetValueRefOrAddDefault(key, out var exists);
+            if (!exists)
+            {
+                slot = _keys.Count;
+                _keys.Add(key);
+                _parent.Add(slot);
+            }
+
+            return slot;
+        }
+
+        public int FindIndex(int x)
         {
             var root = x;
-            while (_parent.TryGetValue(root, out var next) && next != root)
+            while (true)
             {
+                var next = _parent[root];
+                if (next == root)
+                {
+                    break;
+                }
+
                 root = next;
             }
 
-            while (_parent.TryGetValue(x, out var next) && next != x)
+            while (true)
             {
+                var next = _parent[x];
+                if (next == root)
+                {
+                    break;
+                }
+
                 _parent[x] = root;
                 x = next;
             }
@@ -333,10 +459,10 @@ public static class FranchiseGraph
 
         public void Union(long a, long b)
         {
-            _parent.TryAdd(a, a);
-            _parent.TryAdd(b, b);
-            var ra = Find(a);
-            var rb = Find(b);
+            var ia = GetOrAdd(a);
+            var ib = GetOrAdd(b);
+            var ra = FindIndex(ia);
+            var rb = FindIndex(ib);
             if (ra == rb)
             {
                 return;
@@ -344,7 +470,7 @@ public static class FranchiseGraph
 
             // Smaller id wins, so a component's representative does not depend on insertion order
             // and two builds over the same dump produce the same components.
-            if (ra < rb)
+            if (_keys[ra] < _keys[rb])
             {
                 _parent[rb] = ra;
             }

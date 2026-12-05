@@ -229,20 +229,22 @@ public class ImageCacheRebuildService(
 
         // IgnoreQueryFilters for the same reason as above: this is instance maintenance, and the
         // set of series it covers must not depend on whose scope the job happens to run under.
-        var all = await db.Series.IgnoreQueryFilters().Include(s => s.RootFolder).ToListAsync(ct);
+        // Project minimal columns untracked so the full Series table is never held in the EF change
+        // tracker across a multi-minute rebuild loop.
+        var all = await db.Series.AsNoTracking().IgnoreQueryFilters()
+            .Select(s => new { s.Id, s.Title, s.MangaBakaId, s.LockedFields })
+            .ToListAsync(ct);
         var targets = force ? all : all.Where(s => !IsUsableCover(covers.CoverPathFor(s.Id))).ToList();
         status.SetTotal(targets.Count);
 
-        var cancelled = false;
-        foreach (var series in targets)
+        foreach (var target in targets)
         {
             if (ct.IsCancellationRequested)
             {
-                cancelled = true;
                 break;
             }
 
-            if (series.MangaBakaId is null)
+            if (target.MangaBakaId is null)
             {
                 // Nowhere to fetch from. Not a failure: a manually added series with no provider
                 // match never had a poster to rebuild.
@@ -250,7 +252,7 @@ public class ImageCacheRebuildService(
                 continue;
             }
 
-            if (series.IsLocked(SeriesMetadataField.Cover))
+            if ((target.LockedFields & SeriesMetadataField.Cover) == SeriesMetadataField.Cover)
             {
                 // A user uploaded this poster. The provider's would replace it, and there is no copy
                 // of the upload to restore from, so a broken one waits for a new upload or a reset.
@@ -260,35 +262,39 @@ public class ImageCacheRebuildService(
 
             try
             {
-                var ok = await metadataRefresh.RefreshCoverAsync(series, ct);
-                await db.SaveChangesAsync(ct);
-                status.ReportCover(downloaded: ok, failed: !ok, skipped: false);
-            }
-            catch (DbUpdateConcurrencyException ex)
-            {
-                // The series was deleted mid-pass; drop it so the next save does not trip on it again.
-                foreach (var entry in ex.Entries)
+                var series = await db.Series.IgnoreQueryFilters()
+                    .Include(s => s.RootFolder)
+                    .FirstOrDefaultAsync(s => s.Id == target.Id, ct);
+                if (series is null || series.MangaBakaId is null || series.IsLocked(SeriesMetadataField.Cover))
                 {
-                    entry.State = EntityState.Detached;
+                    status.ReportCover(downloaded: false, failed: false, skipped: true);
+                    continue;
                 }
 
+                var ok = await metadataRefresh.RefreshCoverAsync(series, ct);
+                // Persist a completed download even if cancellation landed right after it finished.
+                await db.SaveChangesAsync(ok ? CancellationToken.None : ct);
+                status.ReportCover(downloaded: ok, failed: !ok, skipped: false);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // The series was deleted mid-pass; the tracker clears in finally so the next series proceeds cleanly.
                 status.ReportCover(downloaded: false, failed: false, skipped: true);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                cancelled = true;
                 break;
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Cover rebuild failed for {Title}", series.Title);
+                logger.LogWarning(ex, "Cover rebuild failed for {Title}", target.Title);
                 status.ReportCover(downloaded: false, failed: true, skipped: false);
             }
+            finally
+            {
+                db.ChangeTracker.Clear();
+            }
         }
-
-        // Whatever did land is worth keeping, so a cancelled pass saves too — on its own token,
-        // since ct is the one that just fired.
-        await db.SaveChangesAsync(cancelled ? CancellationToken.None : ct);
     }
 
     /// <summary>

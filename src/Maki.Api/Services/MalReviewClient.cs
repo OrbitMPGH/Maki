@@ -24,6 +24,8 @@ public partial class MalReviewClient(IHttpClientFactory httpClientFactory, ILogg
 
     private readonly ReviewCache<int> _cache = new(TimeSpan.FromHours(12));
 
+    internal int DropExpired() => _cache.DropExpired();
+
     public async Task<IReadOnlyList<MangaReview>?> GetReviewsAsync(int malId, CancellationToken ct = default)
     {
         if (_cache.TryGet(malId, out var cached))

@@ -142,6 +142,31 @@ public class SourceCatalogTests
         Assert.Equal(1, fetches);
         Assert.All(waiters, w => Assert.Single(w.Result));
     }
+
+    [Fact]
+    public async Task DropAllExpired_drops_expired_catalogs_and_keeps_fresh_ones()
+    {
+        var time = new FakeTimeProvider();
+        var shortLived = new SourceCatalog(TimeSpan.FromMinutes(5), time);
+        var longLived = new SourceCatalog(TimeSpan.FromMinutes(30), time);
+        var shortFetches = 0;
+        var longFetches = 0;
+
+        await shortLived.LoadAsync(_ => { shortFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("One") }); });
+        await longLived.LoadAsync(_ => { longFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("Two") }); });
+
+        time.Advance(TimeSpan.FromMinutes(10));
+
+        var dropped = SourceCatalog.DropAllExpired();
+        Assert.True(dropped >= 1);
+        Assert.Equal(0, shortLived.CachedCount);
+        Assert.Equal(1, longLived.CachedCount);
+
+        await longLived.LoadAsync(_ => { longFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("Two") }); });
+        await shortLived.LoadAsync(_ => { shortFetches++; return Task.FromResult(new List<SourceSeriesResult> { Entry("One") }); });
+        Assert.Equal(1, longFetches);
+        Assert.Equal(2, shortFetches);
+    }
 }
 
 file static class ListExtensions

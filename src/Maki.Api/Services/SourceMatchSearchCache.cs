@@ -9,26 +9,62 @@ namespace Maki.Api.Services;
 /// </summary>
 public sealed class SourceMatchSearchCache(TimeProvider clock)
 {
+    internal const int MaxEntries = 32;
+
     private static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
 
     private readonly ConcurrentDictionary<int, Entry> _entries = new();
+
+    internal int Count => _entries.Count;
 
     internal sealed record Entry(
         SourceMatchService.MatchTarget Target,
         IReadOnlyList<SourceMatchService.SourceOutcome> Outcomes,
         DateTimeOffset StoredAt);
 
+    public int DropExpired()
+    {
+        var now = clock.GetUtcNow();
+        var removed = 0;
+        foreach (var (id, stale) in _entries)
+        {
+            if (now - stale.StoredAt > Lifetime
+                && _entries.TryRemove(new KeyValuePair<int, Entry>(id, stale)))
+            {
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
     internal void Store(int mangaBakaId, SourceMatchService.MatchTarget target,
         IEnumerable<SourceMatchService.SourceOutcome> outcomes)
     {
-        var now = clock.GetUtcNow();
-        foreach (var (id, stale) in _entries.Where(pair => now - pair.Value.StoredAt > Lifetime).ToList())
+        DropExpired();
+
+        if (!_entries.ContainsKey(mangaBakaId))
         {
-            _entries.TryRemove(new KeyValuePair<int, Entry>(id, stale));
+            while (_entries.Count >= MaxEntries)
+            {
+                KeyValuePair<int, Entry>? oldest = null;
+                foreach (var pair in _entries)
+                {
+                    if (oldest is null || pair.Value.StoredAt < oldest.Value.Value.StoredAt)
+                    {
+                        oldest = pair;
+                    }
+                }
+
+                if (oldest is null || !_entries.TryRemove(oldest.Value))
+                {
+                    break;
+                }
+            }
         }
 
         // A source that threw is left out so the add searches it again rather than trusting a blip.
-        _entries[mangaBakaId] = new Entry(target, [.. outcomes.Where(o => !o.Failed)], now);
+        _entries[mangaBakaId] = new Entry(target, [.. outcomes.Where(o => !o.Failed)], clock.GetUtcNow());
     }
 
     /// <summary>

@@ -166,7 +166,7 @@ public class RecommendationController(
 
             var isHidden = await hidden.PredicateAsync(rails.SelectMany(r => r.Items), ct);
             return Ok(SlimRails(LocalizeRails(FilterRails(rails, suppressed, isHidden)),
-                keepDescriptionsFor: r => r.Key == "trending" ? 3 : 0));
+                keepDescriptionsFor: r => r.Key == "trending" ? DiscoverService.TrendingLeadDescriptions : 0));
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -238,7 +238,8 @@ public class RecommendationController(
             var capped = limit > 0
                 ? localized.Select(r => r with { Items = r.Items.Take(limit).ToList() }).ToList()
                 : localized;
-            return Ok(capped.Select((r, idx) => SlimRail(r, keepDescriptions: idx < 8 ? 6 : 0)).ToList());
+            return Ok(capped.Select((r, idx) => SlimRail(
+                r, keepDescriptions: idx < DiscoverService.GenreLeadRails ? DiscoverService.GenreLeadDescriptions : 0)).ToList());
         }
         catch (LocalCatalogueUnavailableException ex)
         {
@@ -738,10 +739,28 @@ public class RecommendationController(
     private IReadOnlyList<DiscoverRail> LocalizeRails(IReadOnlyList<DiscoverRail> rails) =>
         rails.Select(LocalizeRail).ToList();
 
-    private static DiscoverRail SlimRail(DiscoverRail rail, int keepDescriptions = 0) => rail with
+    private static DiscoverRail SlimRail(DiscoverRail rail, int keepDescriptions = 0)
     {
-        Items = rail.Items.Select((item, i) => item.SlimForWire(keepDescription: i < keepDescriptions)).ToList()
-    };
+        var items = rail.Items;
+        List<MangaBakaRecommendation>? copy = null;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var slim = item.SlimForWire(keepDescription: i < keepDescriptions);
+            if (!ReferenceEquals(slim, item) && copy is null)
+            {
+                copy = new List<MangaBakaRecommendation>(items.Count);
+                for (var j = 0; j < i; j++)
+                {
+                    copy.Add(items[j]);
+                }
+            }
+
+            copy?.Add(slim);
+        }
+
+        return copy is null ? rail : rail with { Items = copy };
+    }
 
     private static IReadOnlyList<DiscoverRail> SlimRails(
         IReadOnlyList<DiscoverRail> rails, Func<DiscoverRail, int>? keepDescriptionsFor = null) =>

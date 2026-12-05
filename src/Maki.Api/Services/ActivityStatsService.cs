@@ -74,12 +74,13 @@ public class ActivityStatsService(
             // Only what the visibility check and the year need: no titles, and a payload only where
             // HideUnseenFoldersAsync reads one, a removal's snapshot of its root folder.
             var all = await EventsFor(userId)
-                .Select(e => new StatsEvent
-                {
-                    Id = e.Id, Type = e.Type, UserId = e.UserId, SeriesId = e.SeriesId, SeriesKey = e.SeriesKey,
-                    Timestamp = e.Timestamp,
-                    PayloadJson = e.Type == StatsEventType.SeriesRemoved ? e.PayloadJson : null,
-                })
+                .Select(e => new YearEventRow(
+                    e.Type,
+                    e.UserId,
+                    e.SeriesId,
+                    e.UserId == null && e.SeriesId == null ? e.SeriesKey : null,
+                    e.Timestamp,
+                    e.Type == StatsEventType.SeriesRemoved ? e.PayloadJson : null))
                 .ToListAsync(ct);
             var ids = all.Where(e => e.SeriesId != null).Select(e => e.SeriesId!.Value).Distinct().ToList();
             var visibleIds = (await db.Series.AsNoTracking().Where(s => ids.Contains(s.Id)).Select(s => s.Id)
@@ -291,8 +292,25 @@ public class ActivityStatsService(
         var utcStart = StatsInsightsService.ToUtc(from.ToDateTime(TimeOnly.MinValue), zone);
         var utcEnd = StatsInsightsService.ToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), zone);
 
+        var includeLiveReadPayloads = !currentUser.AllRootFolders;
         var events = await EventsFor(userId)
             .Where(e => e.Timestamp >= utcStart && e.Timestamp < utcEnd)
+            .Select(e => new StatsEventRow(
+                e.Type,
+                e.UserId,
+                e.SeriesId,
+                e.SeriesKey,
+                e.KavitaSeriesId,
+                e.SeriesTitle,
+                e.Value,
+                e.Timestamp,
+                e.Type == StatsEventType.SeriesRemoved
+                    || e.Type == StatsEventType.SeriesAdded
+                    || e.Type == StatsEventType.SeriesFinished
+                    || ((e.Type == StatsEventType.ChaptersRead || e.Type == StatsEventType.VolumesRead)
+                        && (e.SeriesId == null || includeLiveReadPayloads))
+                    ? e.PayloadJson
+                    : null))
             .ToListAsync(ct);
 
         DateTime Local(DateTime utc) =>
@@ -321,7 +339,7 @@ public class ActivityStatsService(
         // delete cannot sever, so a series removed and added back aggregates as one entry instead
         // of an orphaned half and a live half. The rest are fallbacks for rows written before the
         // key existed and never repaired.
-        static string GroupKey(StatsEvent e) =>
+        static string GroupKey(StatsEventRow e) =>
             e.SeriesKey
             ?? (e.SeriesId is int sid ? $"s{sid}"
                 : e.KavitaSeriesId is int kid ? $"k{kid}"
@@ -331,7 +349,7 @@ public class ActivityStatsService(
         // series wins, so a group spanning a delete and a re-add gets the current row's cover and
         // link rather than the orphaned half's nothing. Falls back to the newest event's title for
         // a series that is still gone.
-        T Identify<T>(IEnumerable<StatsEvent> group, Func<int?, string, string?, T> build)
+        T Identify<T>(IEnumerable<StatsEventRow> group, Func<int?, string, string?, T> build)
         {
             var ordered = group.OrderBy(e => e.Timestamp).ToList();
             var live = ordered.LastOrDefault(e => e.SeriesId is int id && seriesMeta.ContainsKey(id))
@@ -602,6 +620,34 @@ public class ActivityStatsService(
         }
     }
 
+    private interface IFolderFilterableEvent
+    {
+        StatsEventType Type { get; }
+        int? UserId { get; }
+        int? SeriesId { get; }
+        string? SeriesKey { get; }
+        string? PayloadJson { get; }
+    }
+
+    private sealed record YearEventRow(
+        StatsEventType Type,
+        int? UserId,
+        int? SeriesId,
+        string? SeriesKey,
+        DateTime Timestamp,
+        string? PayloadJson) : IFolderFilterableEvent;
+
+    private sealed record StatsEventRow(
+        StatsEventType Type,
+        int? UserId,
+        int? SeriesId,
+        string? SeriesKey,
+        int? KavitaSeriesId,
+        string SeriesTitle,
+        int Value,
+        DateTime Timestamp,
+        string? PayloadJson) : IFolderFilterableEvent;
+
     /// <summary>
     /// Library events carry no user, so the query would otherwise hand every one of them to a caller
     /// restricted to some root folders. A live series is kept only when the caller can see it; a
@@ -609,8 +655,9 @@ public class ActivityStatsService(
     /// durable series key. A legacy snapshot with no folder recorded stays visible, as in
     /// <see cref="StatsInsightsService"/>.
     /// </summary>
-    private async Task<List<StatsEvent>> HideUnseenFoldersAsync(
-        List<StatsEvent> events, HashSet<int> visibleSeriesIds, CancellationToken ct)
+    private async Task<List<T>> HideUnseenFoldersAsync<T>(
+        List<T> events, HashSet<int> visibleSeriesIds, CancellationToken ct)
+        where T : IFolderFilterableEvent
     {
         if (currentUser.AllRootFolders)
         {

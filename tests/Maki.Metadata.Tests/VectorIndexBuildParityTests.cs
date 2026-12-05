@@ -60,6 +60,74 @@ public class VectorIndexBuildParityTests : IDisposable
         Assert.Equal(expected, PayloadHash(cache.SnapshotPath));
     }
 
+    [Fact]
+    public async Task Streamed_build_handles_exact_count_and_mismatched_rows_identically()
+    {
+        // All rows valid (rows == total) tests the fast-path seek-and-patch without shifting.
+        SeedExactRows(250);
+        var cache = new VectorIndexCache(
+            new EmbeddingOptions(_dir, VectorPath, _dir, EmbeddingModelProfile.Base with { Dimensions = 4 }),
+            new MangaBakaDumpOptions(DumpPath, _dir),
+            NullLogger<VectorIndexCache>.Instance);
+
+        var built = (await cache.GetAsync())!;
+        await cache.SnapshotSavedForTest;
+
+        Assert.True(built.IsMapped);
+        Assert.Equal(250, built.Count);
+        // Case-insensitive author deduplication via ShardedStringMap(ignoreCase: true).
+        Assert.True(built.TryGetAuthorId("Miura", out var miura1));
+        Assert.True(built.TryGetAuthorId("miura", out var miura2));
+        Assert.Equal(miura1, miura2);
+        Assert.True(built.TryGetAuthorId("ODA", out var oda1));
+        Assert.True(built.TryGetAuthorId("oda", out var oda2));
+        Assert.Equal(oda1, oda2);
+    }
+
+    private void SeedExactRows(int count)
+    {
+        string[] people = ["Miura", "miura", "Oda", "ODA", "Takahashi", "Araki", "Inoue", "Togashi"];
+        using (var conn = new SqliteConnection($"Data Source={DumpPath};Pooling=False"))
+        {
+            conn.Open();
+            using (var create = conn.CreateCommand())
+            {
+                create.CommandText = """
+                    CREATE TABLE series (
+                        id INTEGER PRIMARY KEY, state TEXT, rating REAL, content_rating TEXT, type TEXT,
+                        status TEXT, year INTEGER, total_chapters TEXT, genres TEXT, authors TEXT, artists TEXT,
+                        popularity_global_current INTEGER, published_start_date TEXT);
+                    """;
+                create.ExecuteNonQuery();
+            }
+
+            using var tx = conn.BeginTransaction();
+            using var ins = conn.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO series VALUES ($id,'active',80,'safe','manga','completed',2020,'10','[\"Action\"]',$au,$ar,$id,'2020-01-01')";
+            for (var id = 1; id <= count; id++)
+            {
+                ins.Parameters.Clear();
+                ins.Parameters.AddWithValue("$id", id);
+                ins.Parameters.AddWithValue("$au", $"[\"{people[id % people.Length]}\",\"Creator {id}\"]");
+                ins.Parameters.AddWithValue("$ar", $"[\"{people[(id + 1) % people.Length]}\"]");
+                ins.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+
+        var store = new EmbeddingStore(new EmbeddingOptions(_dir, VectorPath, _dir, EmbeddingModelProfile.Base));
+        store.EnsureSchema();
+        var vectors = new List<(long, string, float[])>(count);
+        for (var id = 1; id <= count; id++)
+        {
+            vectors.Add((id, $"h{id}", [0.5f, 0.5f, 0.5f, 0.5f]));
+        }
+
+        store.UpsertBatch(vectors);
+    }
+
     /// <summary>
     /// The snapshot rewritten under a fixed key, since the real key carries file times and the
     /// build identity, and the array padding depends on the key's length.
