@@ -16,9 +16,11 @@ namespace Maki.Api.Services;
 /// (<see cref="CbzLinkService"/>), after the linker has placed what it could.
 /// <para>
 /// A chapter file gets a row under its parsed number. A volume file gets one row per chapter its
-/// page names mark, or, without markers and only while no source lists any chapter of the series,
-/// one <see cref="Chapter.IsVolumeEntry"/> per volume it spans. A row is never built for a number or
-/// volume the series already has: the linker declined that file for a reason. One-shots (no number
+/// page names mark, or, without markers, one <see cref="Chapter.IsVolumeEntry"/> per volume it spans,
+/// but only for a volume past every volume the series' chapters carry while a source lists any of
+/// them (<see cref="VolumeEntriesAbove"/>): an earlier volume holds chapters a source lists without
+/// saying so. A row is never built for a number or volume the series already has: the linker
+/// declined that file for a reason. One-shots (no number
 /// in the name) and chapter 0 are left to the linker as before.
 /// </para>
 /// <para>
@@ -51,8 +53,8 @@ public class ChapterFromFilesService(
 
         var sourceListed = await db.ChapterSourceLinks.AnyAsync(l => l.Chapter!.SeriesId == series.Id, ct);
         var skipSpecials = await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
-        var built = Plan(series, chapters, unlinked, volumeEntries: !sourceListed, markers ?? VolumeChapterScanner.ScanCbz,
-            skipSpecials);
+        var built = Plan(series, chapters, unlinked, VolumeEntriesAbove(chapters, sourceListed),
+            markers ?? VolumeChapterScanner.ScanCbz, skipSpecials);
         foreach (var chapter in built)
         {
             db.Chapters.Add(chapter);
@@ -68,9 +70,19 @@ public class ChapterFromFilesService(
         return built.Select(c => c.ChapterFileId).Distinct().Count();
     }
 
-    /// <param name="volumeEntries">Whether a volume file with no chapter markers may become a volume entry.</param>
+    /// <summary>
+    /// The volume above which a markerless volume file may become a volume entry: none (0) while no
+    /// source lists a chapter, the highest volume a numbered chapter carries once one does, and null
+    /// (never) when a source lists chapters but none of them has a volume.
+    /// </summary>
+    internal static int? VolumeEntriesAbove(IEnumerable<Chapter> chapters, bool sourceListed) =>
+        !sourceListed ? 0 : chapters.Where(c => c.Number is not null).Max(c => c.Volume);
+
+    /// <param name="volumeEntriesAbove">
+    /// Volumes above this may become volume entries when their file has no chapter markers; null for none.
+    /// </param>
     internal static List<Chapter> Plan(
-        Series series, IReadOnlyList<Chapter> chapters, IEnumerable<FileOnDisk> unlinked, bool volumeEntries,
+        Series series, IReadOnlyList<Chapter> chapters, IEnumerable<FileOnDisk> unlinked, int? volumeEntriesAbove,
         Func<string, IReadOnlyList<decimal>> markers, bool skipSpecials)
     {
         var seriesLanguages = ChapterFileLanguage.SeriesLanguages(chapters);
@@ -136,14 +148,14 @@ public class ChapterFromFilesService(
                 });
             }
 
-            if (!parsed.IsVolume || numbers.Count > 0 || !volumeEntries)
+            if (!parsed.IsVolume || numbers.Count > 0 || volumeEntriesAbove is not { } above)
             {
                 continue;
             }
 
             for (var v = parsed.Volume!.Value; v <= (parsed.VolumeEnd ?? parsed.Volume.Value); v++)
             {
-                if (Has(volumeEntryLanguages, v, language))
+                if (v <= above || Has(volumeEntryLanguages, v, language))
                 {
                     continue;
                 }

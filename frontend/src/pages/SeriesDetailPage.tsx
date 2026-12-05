@@ -46,6 +46,7 @@ import {
   IconEyeCheck,
   IconHistory,
   IconLink,
+  IconPencil,
   IconHourglass,
   IconLinkOff,
   IconListCheck,
@@ -150,6 +151,7 @@ import { useDocumentTitle } from '../lib/documentTitle'
 import { usePageLabel } from '../lib/navHistory'
 import { AnimeCoverageBar } from '../components/AnimeCoverageBar'
 import { TYPE_LABELS } from '../components/CatalogueFilters'
+import { EditChaptersModal } from '../components/EditChaptersModal'
 import { ScoreFigure } from '../components/discover/ScoreFigure'
 import { ScoredSiteChips } from '../components/ScoredSiteChips'
 import { RelatedSeriesSection } from '../components/RelatedSeriesSection'
@@ -972,6 +974,12 @@ function SeriesDetailBody() {
   // Chapter ids the link dialog is working on; null keeps it closed. Set from the selection
   // bar or from a single missing row's link button.
   const [linkChapterIds, setLinkChapterIds] = useState<number[] | null>(null)
+  const [editChapterIds, setEditChapterIds] = useState<number[] | null>(null)
+  const editChapters = useMemo(() => {
+    if (!editChapterIds) return []
+    const ids = new Set(editChapterIds)
+    return (chapters ?? []).filter((c) => ids.has(c.id))
+  }, [chapters, editChapterIds])
   const [relinkOpen, setRelinkOpen] = useState(false)
   const [deleteChaptersModalOpen, setDeleteChaptersModalOpen] = useState(false)
   // Chapter ids the "Delete files" dialog is working on; null keeps it closed. Set from the
@@ -2669,6 +2677,12 @@ function SeriesDetailBody() {
     canEditMetadata
       ? [
           {
+            key: 'edit',
+            label: selected.size === 1 ? <Trans>Edit chapter</Trans> : <Trans>Renumber</Trans>,
+            icon: <IconPencil size={16} />,
+            run: () => setEditChapterIds([...selected]),
+          },
+          {
             key: 'link',
             label: <Trans>Link to file</Trans>,
             icon: <IconLink size={16} />,
@@ -4238,6 +4252,16 @@ function SeriesDetailBody() {
                 <LazyRelinkFilesModal seriesId={seriesId} opened onClose={() => setRelinkOpen(false)} />
               </Suspense>
             )}
+
+            <EditChaptersModal
+                chapters={editChapters}
+                seriesChapters={chapters ?? []}
+                opened={editChapterIds !== null}
+                onClose={() => {
+                  setEditChapterIds(null)
+                  if (selectMode) exitSelectMode()
+                }}
+            />
 
             {linkChapterIds !== null && (
               <Suspense fallback={null}>

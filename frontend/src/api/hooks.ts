@@ -2673,6 +2673,47 @@ export function useLinkChapters() {
   })
 }
 
+function useChapterEdit<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+      void queryClient.invalidateQueries({ queryKey: ['series-files'] })
+      void queryClient.invalidateQueries({ queryKey: ['series'] })
+    },
+  })
+}
+
+/** A chapter no source lists, optionally linked to a file in the series folder. */
+export function useAddChapter() {
+  return useChapterEdit(
+    (body: {
+      seriesId: number
+      number: number | null
+      volume: number | null
+      title: string | null
+      relativePath: string | null
+    }) => api<{ id: number }>('/chapter', { method: 'POST', body: JSON.stringify(body) }),
+  )
+}
+
+/** Sets one chapter's number, volume and title; sync leaves them alone from then on. */
+export function useEditChapter() {
+  return useChapterEdit(
+    ({ id, ...body }: { id: number; number: number | null; volume: number | null; title: string | null }) =>
+      api<{ edited: number }>(`/chapter/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  )
+}
+
+/** Shifts several chapters' numbers and optionally sets (or clears) their volume. */
+export function useRenumberChapters() {
+  return useChapterEdit(
+    (body: { chapterIds: number[]; shift: number | null; setVolume: boolean; volume: number | null }) =>
+      api<{ edited: number }>('/chapter/renumber', { method: 'PUT', body: JSON.stringify(body) }),
+  )
+}
+
 export function useUnlinkChapters() {
   const queryClient = useQueryClient()
   return useMutation({

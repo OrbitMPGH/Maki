@@ -142,6 +142,11 @@ msgstr "{0, plural, other {#件の変更}}"
 msgid "{0, plural, one {# chapter at your usual {paceMinutes} min a chapter.} other {# chapters at your usual {paceMinutes} min a chapter.}}"
 msgstr "{0, plural, other {いつものペース（1章あたり{paceMinutes}分）で#章}}"
 
+#. placeholder {0}: unnumbered.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {# chapter has no number to move.} other {# chapters have no number to move.}}"
+msgstr ""
+
 #. placeholder {0}: counts.moves
 #: src/components/RelinkFilesModal.tsx
 #, fuzzy
@@ -166,7 +171,9 @@ msgstr "{0, plural, other {#章を再リンクしました}}"
 msgid "{0, plural, one {# chapter removed} other {# chapters removed}}"
 msgstr "{0, plural, other {#章を削除済み}}"
 
+#. placeholder {0}: held.length
 #. placeholder {0}: selected.size
+#: src/components/EditChaptersModal.tsx
 #: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "{0, plural, one {# chapter selected} other {# chapters selected}}"
@@ -924,6 +931,11 @@ msgstr "{0, plural, other {これにより#件のファイルがごみ箱に移�
 #, fuzzy
 msgid "{0, plural, one {Unlinked # chapter} other {Unlinked # chapters}}"
 msgstr "{0, plural, other {#章のリンクを解除しました}}"
+
+#. placeholder {0}: changed.length
+#: src/components/EditChaptersModal.tsx
+msgid "{0, plural, one {Updated # chapter} other {Updated # chapters}}"
+msgstr ""
 
 #. placeholder {0}: f.mappedChapters.length
 #: src/components/SeriesFilesSection.tsx
@@ -2079,6 +2091,10 @@ msgstr "シリーズフォルダー{total}件中{found}件があります。残�
 msgid "{free} free"
 msgstr "空き: {free}"
 
+#: src/components/EditChaptersModal.tsx
+msgid "{from} becomes {to}"
+msgstr ""
+
 #: src/components/library/libraryFilterChips.ts
 #: src/components/pageconversion/PlanEstimate.tsx
 #, fuzzy
@@ -2599,6 +2615,18 @@ msgstr "{MAX_KEYS_PER_ACTION, plural, other {最大#個のキー}}"
 #, fuzzy
 msgid "{medianWidth}px"
 msgstr "{medianWidth}px"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter, and this one can't be merged into it."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "{mergeLabel} is already a chapter. Saving merges the two."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "{merges, plural, one {# of these is already a chapter. Saving merges them.} other {# of these are already chapters. Saving merges them.}}"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -3231,6 +3259,10 @@ msgstr "{reasonCount, plural, other {{reason}、読んだ#シリーズに似て�
 #, fuzzy
 msgid "{reasonText} - {measurement}"
 msgstr "{reasonText} - {measurement}"
+
+#: src/components/EditChaptersModal.tsx
+msgid "{refused, plural, one {# of these would land on a chapter it can't be merged into.} other {# of these would land on chapters they can't be merged into.}}"
+msgstr ""
 
 #: src/pages/ActivityPage.tsx
 #, fuzzy
@@ -4677,6 +4709,15 @@ msgstr "シリーズを読んでいる全員が読み終えた章は、ソース
 msgid "A chapter is taken from the first group on this list that uploaded it. With none of them, the group that translated most of the series is taken."
 msgstr "章は、このリストで最初にアップロードしたグループから取得します。どのグループもアップロードしていない場合は、シリーズを最も多く翻訳したグループから取得します。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "A chapter with no number or title needs a volume."
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "A chapter with no number or volume needs a title."
+msgstr ""
+
 #. Glossary: what the manga term "Tsundere" (Japanese) means, shown when hovering it. Keep romanized Japanese, Korean and Chinese words as they are.
 #: src/lib/glossary/terms.ts
 msgid "A character who acts cold or prickly toward someone they like, and only slowly shows their soft side."
@@ -5764,6 +5805,10 @@ msgstr "シリーズを追加"
 msgid "Add a series and Maki starts tracking its chapters."
 msgstr "シリーズを追加すると、Makiがその章の追跡を開始します。"
 
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Add and link"
+msgstr ""
+
 #: src/components/pageconversion/RuleEditor.tsx
 #: src/components/settings/UpgradeProfilesSection.tsx
 #, fuzzy
@@ -5888,6 +5933,10 @@ msgstr "追加"
 #, fuzzy
 msgid "Added"
 msgstr "追加済み"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Added {label} and linked it to {fileName}"
+msgstr ""
 
 #: src/components/discover/DiscoverLibraryRail.tsx
 #, fuzzy
@@ -7938,6 +7987,7 @@ msgid "Can't sign in with the saved details."
 msgstr "保存された情報ではサインインできません。"
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/ImportMatchFinder.tsx
 #: src/components/import/MihonImport.tsx
 #: src/components/layout/LayoutEditSurface.tsx
@@ -8357,6 +8407,8 @@ msgstr "変更すると、ほかのデバイスはサインアウトされます
 msgid "Channel"
 msgstr "チャンネル"
 
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/series/CoverPicker.tsx
 #: src/pages/SeriesDetailPage.tsx
 #, fuzzy
@@ -10096,6 +10148,10 @@ msgstr "このレールを読み込めませんでした"
 #, fuzzy
 msgid "Couldn't load this section"
 msgstr "このセクションを読み込めませんでした"
+
+#: src/components/LinkFileToChaptersModal.tsx
+msgid "Couldn't load this series' chapters"
+msgstr ""
 
 #: src/components/discover/DiscoverDetailModal.tsx
 #, fuzzy
@@ -11861,6 +11917,11 @@ msgstr "JSONで編集"
 #, fuzzy
 msgid "Edit categories"
 msgstr "カテゴリーを編集"
+
+#: src/components/EditChaptersModal.tsx
+#: src/pages/SeriesDetailPage.tsx
+msgid "Edit chapter"
+msgstr ""
 
 #: src/components/NotificationsSection.tsx
 #, fuzzy
@@ -16200,6 +16261,10 @@ msgstr "すべてのデバイスに送信する場合は空欄にします。"
 msgid "Leave empty to use this profile only on series you pin it to."
 msgstr "空欄にすると、このプロファイルは固定したシリーズにだけ使います。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Leave it empty to clear the volume."
+msgstr ""
+
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
 msgid "Leave out credit and recruitment pages that repeat at the start or end of chapters."
@@ -18645,6 +18710,7 @@ msgid "New category"
 msgstr "新しいカテゴリー"
 
 #: src/components/home/ContinueHero.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "New chapter"
 msgstr "新しい章"
@@ -23909,6 +23975,10 @@ msgstr "おすすめを更新"
 msgid "Refresh started, downloading in the background if a new snapshot is available"
 msgstr "更新を開始しました。新しいスナップショットがあればバックグラウンドでダウンロードします"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Refreshes keep what you set here, and sources stay linked."
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Refreshing"
@@ -24637,6 +24707,14 @@ msgstr "フォルダー名を変更中"
 msgid "Renaming series"
 msgstr "シリーズの名前を変更中"
 
+#: src/pages/SeriesDetailPage.tsx
+msgid "Renumber"
+msgstr ""
+
+#: src/components/EditChaptersModal.tsx
+msgid "Renumber chapters"
+msgstr ""
+
 #: src/pages/HealthPage.tsx
 #, fuzzy
 msgid "Reopen"
@@ -25237,6 +25315,7 @@ msgstr "再試行"
 #: src/components/import/RecentImports.tsx
 #: src/components/ImportListsSection.tsx
 #: src/components/ImportReviewModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/QueueActions.tsx
 #: src/components/rails/CustomRailSection.tsx
@@ -25821,6 +25900,7 @@ msgid "Samples a few pages from every linked source."
 msgstr "リンクされたすべてのソースから、数ページを取得して確認します。"
 
 #: src/components/DiscoverPresets.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/notes/NoteThread.tsx
 #: src/components/NotificationsSection.tsx
 #: src/components/rails/CustomRailEditor.tsx
@@ -26005,6 +26085,10 @@ msgstr "復旧コードを保存"
 #, fuzzy
 msgid "Saved"
 msgstr "保存済み"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Saved {label}"
+msgstr ""
 
 #: src/pages/discover/ShortlistTab.tsx
 #, fuzzy
@@ -27291,6 +27375,10 @@ msgstr "監視を設定"
 msgid "Set one up in <0>Settings - Quality profiles</0>."
 msgstr "<0>設定→品質プロファイル</0>で設定してください。"
 
+#: src/components/EditChaptersModal.tsx
+msgid "Set the volume"
+msgstr ""
+
 #: src/components/settings/SecuritySection.tsx
 #, fuzzy
 msgid "Set to <0>0</0> to disable lockout."
@@ -27347,6 +27435,10 @@ msgstr "このサイトをソースとして設定"
 #, fuzzy
 msgid "Set up trackers"
 msgstr "トラッカーを設定"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Set volume"
+msgstr ""
 
 #: src/pages/PageConversionWizardPage.tsx
 #, fuzzy
@@ -28636,6 +28728,10 @@ msgstr "ここから始める"
 #, fuzzy
 msgid "Start now"
 msgstr "今すぐ開始"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Start numbering at"
+msgstr ""
 
 #: src/components/discover/RabbitHoleTrail.tsx
 #: src/pages/LoginPage.tsx
@@ -30739,11 +30835,6 @@ msgstr "このリポジトリには定義が1つもありません。"
 msgid "This series has no chapter files to compare."
 msgstr "このシリーズには、比較できる章のファイルがありません。"
 
-#: src/components/LinkFileToChaptersModal.tsx
-#, fuzzy
-msgid "This series has no chapters yet. Add a source mapping first so Maki knows what to link."
-msgstr "このシリーズにはまだ章がありません。Makiがリンク先を判別できるよう、先にソースの対応付けを追加してください。"
-
 #: src/api/queue.ts
 #, fuzzy
 msgid "This series has no enabled sources"
@@ -31044,8 +31135,10 @@ msgstr "ティンテッドブラック"
 
 #: src/api/customRails.ts
 #: src/components/CatalogueBrowser.tsx
+#: src/components/EditChaptersModal.tsx
 #: src/components/import/mihonRows.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #: src/components/ReleaseSearchModal.tsx
 #: src/components/series/ChapterViewMenu.tsx
 #: src/components/series/EditMetadataModal.tsx
@@ -31539,6 +31632,10 @@ msgstr "オンにすると、このサーバーで最も速い拡大処理の方
 #, fuzzy
 msgid "Two chapters want one name"
 msgstr "2つの章が1つの名前を必要としています"
+
+#: src/components/EditChaptersModal.tsx
+msgid "Two of these chapters would end up as the same chapter."
+msgstr ""
 
 #: src/components/settings/ReadingProfilesSection.tsx
 #, fuzzy
@@ -32739,6 +32836,7 @@ msgid "Vol. {volume} Ch. {chapterNumber}"
 msgstr "{volume}巻 {chapterNumber}章"
 
 #: src/format.ts
+#: src/lib/chapterEdit.ts
 #, fuzzy
 msgid "Vol. {volumeNumber}"
 msgstr "{volumeNumber}巻"
@@ -32759,6 +32857,8 @@ msgid "Vol.<0/>"
 msgstr "<0/>巻"
 
 #: src/api/upgrades.ts
+#: src/components/EditChaptersModal.tsx
+#: src/components/LinkFileToChaptersModal.tsx
 #, fuzzy
 msgid "Volume"
 msgstr "巻"

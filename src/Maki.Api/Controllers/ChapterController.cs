@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Maki.Api.Auth;
 using Maki.Api.Dtos;
@@ -27,6 +28,14 @@ public record DownloadChaptersRequest(int[] ChapterIds);
 public record DownloadChapterFromRequest(int SourceMappingId);
 
 public record RedownloadRequest(int SeriesId, string SourceName);
+
+/// <summary>A chapter no source lists. No number and no volume is a one-shot, which needs a title.</summary>
+public record AddChapterRequest(int SeriesId, decimal? Number, int? Volume, string? Title, string? RelativePath);
+
+public record EditChapterRequest(decimal? Number, int? Volume, string? Title);
+
+/// <summary>Moves every chapter's number by <c>Shift</c>, and sets their volume when <c>SetVolume</c> (null clears it).</summary>
+public record RenumberChaptersRequest(int[] ChapterIds, decimal? Shift, bool SetVolume, int? Volume);
 
 [ApiController]
 [Route("api/v1/chapter")]
@@ -65,6 +74,7 @@ public class ChapterController(
                 FileRemovedAt = c.ChapterFileId == null ? c.FileRemovedAt : null,
                 FileAutoRemoved = c.ChapterFileId == null && c.FileRemovedAt != null && c.FileAutoRemoved,
                 c.DelistedAt,
+                c.EditedAt,
                 FilePath = c.ChapterFile != null ? c.ChapterFile.RelativePath : null,
                 // Where the file came from: a registered source's name, the literal "import" for a
                 // file the user brought in from disk, or "torrent:{indexer}" for a grabbed release.
@@ -121,6 +131,7 @@ public class ChapterController(
             c.FileRemovedAt,
             c.FileAutoRemoved,
             c.DelistedAt,
+            c.EditedAt,
             c.File != null && missingFiles.Contains(c.File.Id),
             deleteDue.TryGetValue(c.Id, out var dueAt) ? dueAt : null,
             c.FilePath,
@@ -147,6 +158,7 @@ public class ChapterController(
         DateTime? FileRemovedAt,
         bool FileAutoRemoved,
         DateTime? DelistedAt,
+        DateTime? EditedAt,
         bool FileMissing,
         DateTime? FileDeleteDueAt,
         string? FilePath,
@@ -315,10 +327,33 @@ public class ChapterController(
         // Held so a rescan cannot insert the same file's row between the lookup below and the save.
         using var seriesLock = await SeriesLocks.SeriesAsync(seriesId, ct);
 
+        var (file, failure) = await LinkableFileAsync(seriesId, request.RelativePath, ct);
+        if (file is null)
+        {
+            return failure!;
+        }
+
+        foreach (var chapter in chapters)
+        {
+            chapter.ChapterFileId = file.Id;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Ok(new { fileId = file.Id, linked = chapters.Count });
+    }
+
+    /// <summary>
+    /// The <see cref="ChapterFile"/> for a file in the series' folder, created when the file was never
+    /// registered (an "unrecognized" file from <c>GET /series/{id}/files</c>). The caller holds the
+    /// series lock, so a rescan cannot insert the same file's row between the lookup and the save.
+    /// </summary>
+    private async Task<(ChapterFile? File, IActionResult? Failure)> LinkableFileAsync(
+        int seriesId, string requestedPath, CancellationToken ct)
+    {
         var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
         if (series?.RootFolder is null)
         {
-            return this.Fail(localizer, "error.chapter.noRootFolder");
+            return (null, this.Fail(localizer, "error.chapter.noRootFolder"));
         }
 
         // This is the one place a request-supplied path becomes a stored ChapterFile.RelativePath,
@@ -328,10 +363,10 @@ public class ChapterController(
         // DeleteSeries holder could then delete it. Resolve is the containment check; reject rather
         // than sanitize, so nothing escaping ever reaches the database. ResolveNoLinks also refuses a
         // symlink or junction inside the series folder, which would lead out lexically unseen.
-        var absPath = LibraryPaths.ResolveNoLinks(series.RootFolder.Path, request.RelativePath);
+        var absPath = LibraryPaths.ResolveNoLinks(series.RootFolder.Path, requestedPath);
         if (absPath is null)
         {
-            return this.Fail(localizer, "error.chapter.pathOutsideRoot");
+            return (null, this.Fail(localizer, "error.chapter.pathOutsideRoot"));
         }
 
         // "./X/a.cbz" and "../Root/X/a.cbz" resolve inside the root but store a "." or ".." top
@@ -341,7 +376,7 @@ public class ChapterController(
             relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
             LibraryPaths.TopFolder(relativePath) is "" or "." or "..")
         {
-            return this.Fail(localizer, "error.chapter.pathOutsideRoot");
+            return (null, this.Fail(localizer, "error.chapter.pathOutsideRoot"));
         }
 
         // Same exclusion SeriesFolders.ForAsync uses: a folder another series already owns never
@@ -358,13 +393,13 @@ public class ChapterController(
                 .ToHashSet(LibraryPaths.FolderComparer);
             if (otherFolders.Contains(topFolder))
             {
-                return this.Fail(localizer, "error.chapter.pathInOtherSeries");
+                return (null, this.Fail(localizer, "error.chapter.pathInOtherSeries"));
             }
         }
 
         if (!System.IO.File.Exists(absPath))
         {
-            return this.Fail(localizer, "error.chapter.fileNotFound");
+            return (null, this.Fail(localizer, "error.chapter.fileNotFound"));
         }
 
         var file = await db.ChapterFiles
@@ -384,13 +419,7 @@ public class ChapterController(
             await db.SaveChangesAsync(ct);
         }
 
-        foreach (var chapter in chapters)
-        {
-            chapter.ChapterFileId = file.Id;
-        }
-
-        await db.SaveChangesAsync(ct);
-        return Ok(new { fileId = file.Id, linked = chapters.Count });
+        return (file, null);
     }
 
     /// <summary>Clears the file link on the given chapters, leaving them missing/unlinked.</summary>
@@ -420,6 +449,283 @@ public class ChapterController(
         }
 
         return Ok(new { unlinked = chapters.Count });
+    }
+
+    /// <summary>
+    /// Adds a chapter by hand, for a file no source lists or whose name carries no number. Optionally
+    /// links a file in the series folder to it. Sync matches it by number and language like any other
+    /// row, so a source that lists it later adds its link to this row.
+    /// </summary>
+    [Authorize(Policy = Policies.EditMetadata)]
+    [HttpPost]
+    public async Task<IActionResult> Add(
+        [FromBody] AddChapterRequest request, [FromServices] IAppSettings settings, CancellationToken ct)
+    {
+        var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim();
+        if (ChapterEditFailure(request.Number, request.Volume, title) is { } invalid)
+        {
+            return this.Fail(localizer, invalid);
+        }
+
+        var series = await db.Series.FirstOrDefaultAsync(s => s.Id == request.SeriesId, ct);
+        if (series is null)
+        {
+            return NotFound();
+        }
+
+        Chapter chapter;
+        using (await SeriesLocks.SeriesAsync(series.Id, ct))
+        {
+            var chapters = await db.Chapters.Where(c => c.SeriesId == series.Id).ToListAsync(ct);
+            var language = ChapterFileLanguage.SeriesLanguages(chapters).Order(StringComparer.Ordinal).FirstOrDefault()
+                           ?? Maki.Core.Naming.FileNameBuilder.DefaultLanguage;
+            chapter = new Chapter
+            {
+                SeriesId = series.Id,
+                Number = request.Number,
+                NumberRaw = NumberRawOf(request.Number),
+                Volume = request.Volume,
+                Title = title,
+                IsOneShot = IsOneShotFor(request.Number, request.Volume, title),
+                Language = language
+            };
+            if (chapters.FirstOrDefault(c => SameIdentity(c, chapter)) is { } taken)
+            {
+                return this.Conflict(localizer, "error.chapter.numberTaken", new { label = ChapterLabel.For(taken) });
+            }
+
+            ChapterFile? file = null;
+            if (!string.IsNullOrWhiteSpace(request.RelativePath))
+            {
+                (file, var failure) = await LinkableFileAsync(series.Id, request.RelativePath, ct);
+                if (file is null)
+                {
+                    return failure!;
+                }
+            }
+
+            var skipSpecials = await settings.GetAsync(SettingKeys.MonitoringUnmonitorSpecials, ct) == "true";
+            chapter.Wanted = !Chapter.IsVolumeEntry(chapter) &&
+                             Chapter.WantedUnder(series.MonitorNewItems, chapter.Number, skipSpecials);
+            chapter.ChapterFileId = file?.Id;
+            db.Chapters.Add(chapter);
+            await db.SaveChangesAsync(ct);
+        }
+
+        return Ok(new { id = chapter.Id });
+    }
+
+    /// <summary>
+    /// Sets one chapter's number, volume and title by hand. Sync leaves them alone from then on and
+    /// keeps matching the sources that listed it under its old number through their links.
+    /// </summary>
+    [Authorize(Policy = Policies.EditMetadata)]
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Edit(
+        int id, [FromBody] EditChapterRequest request, [FromServices] ChapterSyncService sync,
+        [FromServices] CbzLinkService links, CancellationToken ct)
+    {
+        var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim();
+        if (ChapterEditFailure(request.Number, request.Volume, title) is { } invalid)
+        {
+            return this.Fail(localizer, invalid);
+        }
+
+        var seriesId = await db.Chapters.Where(c => c.Id == id).Select(c => (int?)c.SeriesId).FirstOrDefaultAsync(ct);
+        if (seriesId is null)
+        {
+            return NotFound();
+        }
+
+        return await RenumberAsync(seriesId.Value, [id], _ => (request.Number, request.Volume, title), sync, links, ct);
+    }
+
+    /// <summary>
+    /// Shifts several chapters' numbers at once and optionally sets their volume: a source that starts
+    /// again at chapter 1 each volume is put right by selecting a volume's chapters and adding the count
+    /// before it.
+    /// </summary>
+    [Authorize(Policy = Policies.EditMetadata)]
+    [HttpPut("renumber")]
+    public async Task<IActionResult> Renumber(
+        [FromBody] RenumberChaptersRequest request, [FromServices] ChapterSyncService sync,
+        [FromServices] CbzLinkService links, CancellationToken ct)
+    {
+        if (request.ChapterIds.Length == 0)
+        {
+            return this.Fail(localizer, "error.chapter.noChaptersSelected");
+        }
+
+        if (request.Shift is null or 0 && !request.SetVolume)
+        {
+            return this.Fail(localizer, "error.chapter.nothingToChange");
+        }
+
+        if (request.SetVolume && request.Volume is < 0)
+        {
+            return this.Fail(localizer, "error.chapter.volumeInvalid");
+        }
+
+        var seriesIds = await db.Chapters.Where(c => request.ChapterIds.Contains(c.Id))
+            .Select(c => c.SeriesId).Distinct().ToListAsync(ct);
+        if (seriesIds.Count > 1)
+        {
+            return this.Fail(localizer, "error.chapter.differentSeries");
+        }
+
+        if (seriesIds.Count == 0)
+        {
+            return NotFound();
+        }
+
+        return await RenumberAsync(seriesIds[0], request.ChapterIds, c => (
+                c.Number is { } n && request.Shift is { } shift ? n + shift : c.Number,
+                request.SetVolume ? request.Volume : c.Volume,
+                c.Title),
+            sync, links, ct);
+    }
+
+    private async Task<IActionResult> RenumberAsync(
+        int seriesId, IReadOnlyCollection<int> ids, Func<Chapter, (decimal? Number, int? Volume, string? Title)> target,
+        ChapterSyncService sync, CbzLinkService links, CancellationToken ct)
+    {
+        var changedCount = 0;
+        using (await SeriesLocks.SeriesAsync(seriesId, ct))
+        {
+            var chapters = await db.Chapters.Where(c => c.SeriesId == seriesId)
+                .Include(c => c.SourceLinks)
+                .ToListAsync(ct);
+            var wanted = ids.ToHashSet();
+            var selected = chapters.Where(c => wanted.Contains(c.Id)).ToList();
+            if (selected.Count != wanted.Count)
+            {
+                return NotFound();
+            }
+
+            // Only rows whose number, volume or title actually change become the user's: a shift that
+            // passes over an unnumbered row leaves it to sync as before.
+            var edited = new List<Chapter>();
+            var now = DateTime.UtcNow;
+            foreach (var chapter in selected)
+            {
+                var (number, volume, title) = target(chapter);
+                if (number is < 0)
+                {
+                    return this.Fail(localizer, "error.chapter.numberInvalid");
+                }
+
+                if (number is null && volume is null && title is null)
+                {
+                    return this.Fail(localizer, "error.chapter.oneShotNeedsTitle");
+                }
+
+                if (number == chapter.Number && volume == chapter.Volume && title == chapter.Title)
+                {
+                    continue;
+                }
+
+                // An unchanged number keeps the source's own label (and any locked marker in it).
+                chapter.NumberRaw = number == chapter.Number ? chapter.NumberRaw : NumberRawOf(number);
+                chapter.Number = number;
+                chapter.Volume = volume;
+                chapter.Title = title;
+                chapter.IsOneShot = IsOneShotFor(number, volume, title);
+                chapter.EditedAt = now;
+                edited.Add(chapter);
+            }
+
+            foreach (var chapter in edited)
+            {
+                // Rows this edit cannot merge with: two the user numbered (this edit or an earlier one),
+                // one file each, a listing of the same source each (two chapters of that source), or an
+                // unnumbered one-shot or volume entry, which only numbered rows merge into.
+                var clash = chapters.FirstOrDefault(other =>
+                    !ReferenceEquals(other, chapter) && SameIdentity(other, chapter) &&
+                    (other.EditedAt is not null || chapter.Number is null ||
+                     (other.ChapterFileId is not null && chapter.ChapterFileId is not null &&
+                      other.ChapterFileId != chapter.ChapterFileId) ||
+                     other.SourceLinks.Any(l => chapter.SourceLinks.Any(m => m.SourceMappingId == l.SourceMappingId))));
+                if (clash is not null)
+                {
+                    return this.Conflict(localizer, "error.chapter.numberTaken", new { label = ChapterLabel.For(chapter) });
+                }
+            }
+
+            if (edited.Count == 0)
+            {
+                return Ok(new { edited = 0 });
+            }
+
+            // The edit and the merge it causes land together or not at all, and the write lock keeps a
+            // download from being queued for a row the merge then deletes.
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await db.SaveChangesAsync(ct);
+            if (await sync.HealDuplicatesUnderLockAsync(seriesId, [.. edited.Select(c => c.Id)], ct) is { } unmerged)
+            {
+                await transaction.RollbackAsync(ct);
+                return this.Conflict(localizer, "error.chapter.cannotMerge", new { label = unmerged });
+            }
+
+            await transaction.CommitAsync(ct);
+            changedCount = edited.Count;
+        }
+
+        // Files named for the new numbers or volumes can be linked now.
+        var series = await db.Series.Include(s => s.RootFolder).FirstOrDefaultAsync(s => s.Id == seriesId, ct);
+        if (series?.RootFolder is not null)
+        {
+            try
+            {
+                await links.RescanSeriesAsync(series, ct);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Rescan after renumbering chapters of '{Title}' failed", series.Title);
+            }
+        }
+
+        return Ok(new { edited = changedCount });
+    }
+
+    /// <summary>The catalogue key of what is wrong with a hand-entered chapter, or null.</summary>
+    private static string? ChapterEditFailure(decimal? number, int? volume, string? title) =>
+        number is < 0 ? "error.chapter.numberInvalid"
+        : volume is < 0 ? "error.chapter.volumeInvalid"
+        : number is null && volume is null && title is null ? "error.chapter.oneShotNeedsTitle"
+        : null;
+
+    /// <summary>
+    /// A chapter with no number is a one-shot unless it is a bare volume (no title), which makes it a
+    /// volume entry (<see cref="Chapter.IsVolumeEntry"/>). A titled extra inside a volume stays a one-shot.
+    /// </summary>
+    private static bool IsOneShotFor(decimal? number, int? volume, string? title) =>
+        number is null && (volume is null || title is not null);
+
+    private static string? NumberRawOf(decimal? number) =>
+        number?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Whether two rows would be one chapter to sync: number and language with volume as a wildcard,
+    /// a one-shot's title, or a volume entry's volume.
+    /// </summary>
+    private static bool SameIdentity(Chapter a, Chapter b)
+    {
+        if (!SourceLanguages.Same(a.Language, b.Language))
+        {
+            return false;
+        }
+
+        if (a.Number is not null || b.Number is not null)
+        {
+            return a.Number == b.Number && (a.Volume is null || b.Volume is null || a.Volume == b.Volume);
+        }
+
+        if (Chapter.IsVolumeEntry(a) || Chapter.IsVolumeEntry(b))
+        {
+            return Chapter.IsVolumeEntry(a) && Chapter.IsVolumeEntry(b) && a.Volume == b.Volume;
+        }
+
+        return string.Equals(a.Title, b.Title, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

@@ -565,11 +565,13 @@ public class CbzLinkService(
     /// Fills Chapter.Volume from a volume-capable source (MangaDex, whose feed still
     /// lists delisted chapters of licensed titles with their volume assignment) for
     /// chapter rows that have none — scrape sources don't carry volume info. Returns
-    /// true when at least one chapter gained a volume. Existing volumes are kept.
+    /// true when at least one chapter gained a volume. Existing volumes are kept. An archived series
+    /// talks to no source, so a rescan of one (series page, or after a chapter edit) relinks files only.
     /// </summary>
     private async Task<bool> TryBackfillChapterVolumesAsync(Series series, List<Chapter> chapters, CancellationToken ct)
     {
-        if (!chapters.Any(c => c.Volume == null && c.Number != null))
+        if (series.ArchivedAt is not null ||
+            !chapters.Any(c => c.Volume == null && c.Number != null && c.EditedAt == null))
         {
             return false;
         }
@@ -591,7 +593,7 @@ public class CbzLinkService(
                 var needed = chapters.Where(c => c.Volume == null && c.Number != null).Select(c => c.Number!.Value).ToHashSet();
                 var volumeByNumber = await volumeSource.GetChapterVolumesAsync(mapping.SourceSeriesId, needed, ct);
                 var filled = 0;
-                foreach (var chapter in chapters.Where(c => c.Volume == null && c.Number != null))
+                foreach (var chapter in chapters.Where(c => c.Volume == null && c.Number != null && c.EditedAt == null))
                 {
                     if (volumeByNumber.TryGetValue(chapter.Number!.Value, out var volume))
                     {
@@ -1083,11 +1085,11 @@ public class CbzLinkService(
     /// and the volume column can see it for a series no source maps to volumes. A chapter that
     /// already has one keeps it: the provider's assignment outranks a scene release's. A
     /// multi-volume compilation is skipped, since it says nothing about which of its volumes any
-    /// one chapter belongs to.
+    /// one chapter belongs to, and so is a chapter whose volume the user set (or cleared) by hand.
     /// </summary>
     private static void AdoptParsedVolume(Chapter chapter, ParsedReleaseFile parsed)
     {
-        if (parsed.VolumeEnd is null && parsed.Volume is int volume)
+        if (parsed.VolumeEnd is null && parsed.Volume is int volume && chapter.EditedAt is null)
         {
             chapter.Volume ??= volume;
         }

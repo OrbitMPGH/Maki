@@ -247,7 +247,7 @@ public class CbzLinkRescanTests : IDisposable
         };
         var markers = new Dictionary<string, IReadOnlyList<decimal>> { [files[6].Path] = [7m, 8m, 1m] };
 
-        var built = ChapterFromFilesService.Plan(series, chapters, files, volumeEntries: true,
+        var built = ChapterFromFilesService.Plan(series, chapters, files, volumeEntriesAbove: 0,
             path => markers.GetValueOrDefault(path) ?? [], skipSpecials: false);
 
         Assert.Equal(

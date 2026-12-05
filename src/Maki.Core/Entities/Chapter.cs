@@ -65,6 +65,13 @@ public class Chapter
     /// </summary>
     public DateTime? DelistedAt { get; set; }
 
+    /// <summary>
+    /// When the user last set this chapter's number, volume or title by hand, else null. Sync never
+    /// rewrites those three on such a row, and a source whose link recorded the chapter under another
+    /// number keeps finding it through that link (<c>ChapterSyncService</c>, <c>ChapterSourceResolver</c>).
+    /// </summary>
+    public DateTime? EditedAt { get; set; }
+
     /// <summary>The per-source listings that currently support this chapter.</summary>
     [JsonIgnore]
     public List<ChapterSourceLink> SourceLinks { get; set; } = [];
@@ -81,7 +88,7 @@ public class Chapter
 
     /// <summary>
     /// A whole volume standing in for its chapters: a volume file on disk with no chapter markers in
-    /// its pages, in a series no source lists chapters for (<c>ChapterFromFilesService</c>). No number
+    /// its pages, for a volume no source lists chapters of (<c>ChapterFromFilesService</c>). No number
     /// and not a one-shot, so source sync never matches it; the chapters a source lists later take its
     /// file and its reads over.
     /// </summary>
