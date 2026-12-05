@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn } from 'storybook/test'
+import { expect, fn, waitFor } from 'storybook/test'
 import PageScrubber from './PageScrubber'
 
 const meta = {
@@ -44,5 +44,34 @@ export const NoBookmarks: Story = {
   play: async ({ canvas }) => {
     const slider = await canvas.findByRole('slider', { name: 'Page' })
     await expect(slider.querySelectorAll('.reader-scrub-segment[data-bookmarked]')).toHaveLength(0)
+  },
+}
+
+export const HoverPreviewGlides: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const slider = await canvas.findByRole('slider', { name: 'Page' })
+    const track = canvasElement.querySelector<HTMLElement>('.reader-scrub-track')!
+    const box = track.getBoundingClientRect()
+    slider.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType: 'mouse',
+        clientX: box.left + box.width * 0.4,
+        clientY: box.top + box.height / 2,
+      }),
+    )
+    const preview = await canvas.findByText(/\/ 18/)
+    await expect(preview).toBeVisible()
+    const pos = canvasElement.querySelector<HTMLElement>('.reader-scrub-preview-pos')!
+    const firstX = pos.style.getPropertyValue('--reader-scrub-x')
+    slider.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType: 'mouse',
+        clientX: box.left + box.width * 0.7,
+        clientY: box.top + box.height / 2,
+      }),
+    )
+    await waitFor(() => expect(pos.style.getPropertyValue('--reader-scrub-x')).not.toBe(firstX))
   },
 }

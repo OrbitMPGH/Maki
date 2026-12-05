@@ -53,7 +53,7 @@ If you can't tell which one a request is, ask the owner before you start.
 
    **Every time you report back on frontend changes, give the owner a way to see them right away**, with one of:
    - screenshots of the new or changed screens, or
-   - a running instance built from the worktree, with its URL. Use the alt ports (backend `8991`, frontend `5174`); the owner's own instance is on `8990`. The backend port comes from `Port` in the config dir's `config.json`.
+   - a running instance built from the worktree, with its URL. Use the normal ports (backend `8990`, frontend `5173`). The backend port comes from `Port` in the config dir's `config.json`.
 
    **A worktree instance gets its own config dir but reads the main checkout's dump.** Copy the config without the dump (`robocopy .simulated .claude\worktrees\<name>\.simulated /E /XF mangabaka.db* mangabaka.catalogue`) and start the backend with `MAKI_SHARED_DUMP_DIR=<main checkout>\.simulated`, which saves 3.7 GB per worktree. Such an instance never downloads, refreshes, or backfills the dump. Leave the variable unset on a branch that changes what the dump install writes (its tables, `BrowseColumns`, indexes): that branch needs its own copy.
 

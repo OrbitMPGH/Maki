@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { WheelTurn, wheelPixels } from './wheelTurn'
 
 // Movement under this is still a tap.
@@ -13,6 +15,10 @@ const FLING_MIN_PX = 24
 // Steeper than this (vertical over horizontal) is not a page swipe.
 const SWIPE_SLOPE = 0.7
 const VELOCITY_WINDOW_MS = 100
+// Rubber-band ceiling when dragging past a chapter boundary that cannot turn further.
+const BOUNDARY_MAX_PX = 44
+const BOUNDARY_DECAY_PX = 110
+const SWIPE_COMMIT_FALLBACK_MS = 700
 // A pinch that ends this close to fit snaps back to it.
 const ZOOM_SNAP = 1.05
 const WHEEL_ZOOM_STEP = 25
@@ -27,6 +33,10 @@ export interface PagedGestureOptions {
   zoom: number
   zoomMax: number
   rtl: boolean
+  /** False on the first page of the first chapter so a backward drag shows rubber-band resistance. */
+  canTurnBack?: boolean
+  /** False when forward navigation cannot advance further. */
+  canTurnForward?: boolean
   onZoom: (zoom: number) => void
   onTurn: (forward: boolean) => void
 }
@@ -43,6 +53,9 @@ interface Drag {
   kind: 'pending' | 'pan' | 'swipe' | 'idle'
   x0: number
   y0: number
+  swipeOriginX: number
+  offset: number
+  content: HTMLElement | null
   left0: number
   top0: number
   samples: Sample[]
@@ -70,8 +83,8 @@ function velocity(samples: Sample[]): { x: number; y: number } {
  * - two fingers pinch the reader's own zoom around their midpoint (the browser's page zoom is off
  *   here, so the toolbar keeps its size); Ctrl+wheel and trackpad pinches do the same;
  * - one finger, or the mouse, pans a page that overflows, and always pans while zoomed;
- * - one finger swiped sideways past a threshold turns the page once it lifts (the page does not
- *   follow the finger);
+ * - one finger swiped sideways drags the page with tactile follow-through (rubber-banding at a
+ *   boundary) and turns on release past threshold, or snaps smoothly back if cancelled;
  * - the wheel scrolls the page and turns it from the edge, at most once per gesture;
  * - anything that moved past a tap swallows the click that follows, so it never also hits a tap zone.
  * While a pinch runs the zoom is drawn straight onto the page; it reaches React state once, at the end.
@@ -94,6 +107,8 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
     let swallowClick = false
     let momentum = 0
     let wheelZoomTimer = 0
+    let swipeAnim: Animation | null = null
+    let swipeCommitTimer = 0
     const wheel = new WheelTurn()
 
     const local = (x: number, y: number) => {
@@ -108,10 +123,53 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
       if (momentum) cancelAnimationFrame(momentum)
       momentum = 0
     }
+    const getContent = () => scroller.querySelector<HTMLElement>(':scope > .reader-paged')
+    const clearSwipeVisual = (target?: HTMLElement | null) => {
+      window.clearTimeout(swipeCommitTimer)
+      swipeCommitTimer = 0
+      if (swipeAnim) {
+        swipeAnim.cancel()
+        swipeAnim = null
+      }
+      const el = target ?? getContent()
+      if (el) {
+        el.style.translate = ''
+        el.style.opacity = ''
+      }
+      delete scroller.dataset.swiping
+      delete scroller.dataset.swipeDir
+    }
+    const snapBack = (el: HTMLElement, fromX: number, fromOpacity: number) => {
+      el.style.translate = ''
+      el.style.opacity = ''
+      if (reduceMotion() || typeof el.animate !== 'function') {
+        delete scroller.dataset.swiping
+        return
+      }
+      const anim = el.animate(
+        [
+          { translate: `${fromX}px 0`, opacity: fromOpacity },
+          { translate: '0px 0', opacity: 1 },
+        ],
+        { duration: pacedMs(DUR.slide), easing: EASE_CSS },
+      )
+      swipeAnim = anim
+      const finish = () => {
+        if (swipeAnim === anim) {
+          swipeAnim = null
+          delete scroller.dataset.swiping
+        }
+      }
+      anim.addEventListener('finish', finish, { once: true })
+      anim.addEventListener('cancel', finish, { once: true })
+    }
 
     const startLive = (): LiveZoom | null => {
-      const content = scroller.querySelector<HTMLElement>(':scope > .reader-paged')
+      const content = getContent()
       if (!content) return null
+      clearSwipeVisual(content)
+      // Cancel any in-flight discrete zoom animation so continuous pinch is immediately 1:1.
+      for (const anim of content.getAnimations?.() ?? []) anim.cancel()
       const from = latest.current.zoom
       return { content, from, zoom: from, anchor: null, at: { x: 0, y: 0 } }
     }
@@ -152,6 +210,7 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
         return
       }
       stopMomentum()
+      clearSwipeVisual()
       swallowClick = false
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
       if (pointers.size === 1) {
@@ -161,6 +220,9 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
           kind: 'pending',
           x0: event.clientX,
           y0: event.clientY,
+          swipeOriginX: event.clientX,
+          offset: 0,
+          content: null,
           left0: scroller.scrollLeft,
           top0: scroller.scrollTop,
           samples: [{ x: event.clientX, y: event.clientY, t: event.timeStamp }],
@@ -204,6 +266,8 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
         else if (Math.abs(dx) > Math.abs(dy)) drag.kind = room.x ? 'pan' : 'swipe'
         else drag.kind = room.y ? 'pan' : 'idle'
         if (drag.kind === 'pan') {
+          const content = getContent()
+          for (const anim of content?.getAnimations?.() ?? []) anim.cancel()
           drag.x0 = event.clientX
           drag.y0 = event.clientY
           drag.left0 = scroller.scrollLeft
@@ -216,12 +280,37 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
             }
             scroller.dataset.panning = 'true'
           }
+        } else if (drag.kind === 'swipe') {
+          drag.swipeOriginX = drag.x0 + Math.sign(dx) * SLOP_PX
+          drag.offset = 0
+          drag.content = getContent()
+          if (!reduceMotion() && drag.content) {
+            for (const anim of drag.content.getAnimations?.() ?? []) anim.cancel()
+            scroller.dataset.swiping = 'true'
+          }
         }
         return
       }
       if (drag.kind === 'pan') {
         scroller.scrollLeft = drag.left0 - dx
         scroller.scrollTop = drag.top0 - dy
+      } else if (drag.kind === 'swipe' && drag.content && !reduceMotion()) {
+        const rawX = event.clientX - drag.swipeOriginX
+        const forward = latest.current.rtl ? rawX > 0 : rawX < 0
+        const allowed = forward ? latest.current.canTurnForward !== false : latest.current.canTurnBack !== false
+        let offset: number
+        if (allowed) {
+          const free = Math.max(200, scroller.clientWidth * 0.45)
+          const abs = Math.abs(rawX)
+          offset = Math.sign(rawX) * (abs <= free ? abs : free + (abs - free) * 0.35)
+          const progress = Math.min(1, Math.abs(offset) / free)
+          drag.content.style.opacity = String(1 - progress * 0.18)
+        } else {
+          offset = Math.sign(rawX) * (BOUNDARY_MAX_PX * (1 - Math.exp(-Math.abs(rawX) / BOUNDARY_DECAY_PX)))
+          drag.content.style.opacity = ''
+        }
+        drag.offset = offset
+        drag.content.style.translate = `${offset}px 0`
       }
     }
 
@@ -256,17 +345,59 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
       if (!ended || ended.id !== event.pointerId) return
       drag = null
       delete scroller.dataset.panning
-      if (event.type !== 'pointerup') return
       if (ended.kind === 'swipe') {
         const dx = event.clientX - ended.x0
         const dy = event.clientY - ended.y0
+        const forward = latest.current.rtl ? dx > 0 : dx < 0
+        const allowed = forward ? latest.current.canTurnForward !== false : latest.current.canTurnBack !== false
         const far = Math.abs(dx) >= Math.min(SWIPE_MAX_PX, Math.max(SWIPE_MIN_PX, scroller.clientWidth * SWIPE_SHARE))
         const speed = velocity(ended.samples).x
         const flung = Math.abs(speed) >= FLING_PX_MS && Math.abs(dx) >= FLING_MIN_PX && Math.sign(speed) === Math.sign(dx)
-        if ((far || flung) && Math.abs(dy) <= Math.abs(dx) * SWIPE_SLOPE) {
-          latest.current.onTurn(latest.current.rtl ? dx > 0 : dx < 0)
+        const committed = event.type === 'pointerup' && (far || flung) && Math.abs(dy) <= Math.abs(dx) * SWIPE_SLOPE
+        const content = ended.content
+        const fromOpacity = content?.style.opacity ? Number(content.style.opacity) : 1
+        if (committed) {
+          latest.current.onTurn(forward)
+          if (allowed && content && !reduceMotion() && Math.abs(ended.offset) > 0.5) {
+            const dir = forward ? (latest.current.rtl ? 1 : -1) : latest.current.rtl ? -1 : 1
+            scroller.dataset.swipeDir = String(dir)
+            const driftTo = ended.offset + dir * 32
+            if (typeof content.animate === 'function') {
+              const anim = content.animate(
+                [
+                  { translate: `${ended.offset}px 0`, opacity: fromOpacity },
+                  { translate: `${driftTo}px 0`, opacity: 0.55 },
+                ],
+                { duration: pacedMs(DUR.fast), easing: EASE_CSS, fill: 'forwards' },
+              )
+              swipeAnim = anim
+            }
+            window.clearTimeout(swipeCommitTimer)
+            swipeCommitTimer = window.setTimeout(() => {
+              swipeCommitTimer = 0
+              if (!scroller.dataset.swipeDir) return
+              delete scroller.dataset.swipeDir
+              if (swipeAnim) {
+                swipeAnim.cancel()
+                swipeAnim = null
+              }
+              if (content.isConnected) snapBack(content, driftTo, 0.55)
+              else delete scroller.dataset.swiping
+            }, SWIPE_COMMIT_FALLBACK_MS)
+          } else if (!allowed && content && !reduceMotion() && Math.abs(ended.offset) > 0.5) {
+            snapBack(content, ended.offset, fromOpacity)
+          } else {
+            clearSwipeVisual(content)
+          }
+        } else if (content && !reduceMotion() && Math.abs(ended.offset) > 0.5) {
+          snapBack(content, ended.offset, fromOpacity)
+        } else {
+          clearSwipeVisual(content)
         }
-      } else if (ended.kind === 'pan' && ended.type !== 'mouse') {
+        return
+      }
+      if (event.type !== 'pointerup') return
+      if (ended.kind === 'pan' && ended.type !== 'mouse') {
         glide(velocity(ended.samples))
       }
     }
@@ -332,6 +463,7 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
     scroller.addEventListener('touchmove', onTouchMove, { passive: false })
     return () => {
       stopMomentum()
+      clearSwipeVisual()
       window.clearTimeout(wheelZoomTimer)
       delete scroller.dataset.gestures
       delete scroller.dataset.panning

@@ -1,10 +1,93 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useElementSize } from '@mantine/hooks'
 import { useLingui } from '@lingui/react/macro'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, pacedMs } from '../../lib/motion'
+import { useLinger } from './useLinger'
 
 /** Below this many pixels per page the segments touch instead of being split by gaps. */
 const MIN_SEGMENT_WITH_GAP = 6
 const PREVIEW_HALF_WIDTH = 64
+const MAX_CACHED_THUMBS = 256
+
+const decodedThumbs = new Set<string>()
+function markThumbDecoded(src: string) {
+  if (decodedThumbs.has(src)) return
+  if (decodedThumbs.size >= MAX_CACHED_THUMBS) {
+    const oldest = decodedThumbs.values().next().value
+    if (oldest !== undefined) decodedThumbs.delete(oldest)
+  }
+  decodedThumbs.add(src)
+}
+
+/**
+ * Cross-fades newly decoded thumbnails over a calm dark surface (or the previous decoded frame
+ * while scrubbing fast) so uncached pages never flash a harsh black box or dip through the backdrop.
+ */
+function ScrubThumb({ src }: { src: string | undefined }) {
+  const [settled, setSettled] = useState<string | null>(() => (src && decodedThumbs.has(src) ? src : null))
+  const [readySrc, setReadySrc] = useState<string | null>(() => (src && decodedThumbs.has(src) ? src : null))
+  const activeSrc = useRef(src)
+  activeSrc.current = src
+
+  const settleIfInstant = Boolean(src && decodedThumbs.has(src))
+  useEffect(() => {
+    if (settleIfInstant && src) setSettled(src)
+  }, [settleIfInstant, src])
+
+  const markDecoded = useCallback((url: string, img: HTMLImageElement) => {
+    const finish = () => {
+      markThumbDecoded(url)
+      if (activeSrc.current !== url) return
+      setReadySrc(url)
+      if (reduceMotion()) setSettled(url)
+    }
+    if (img.decode) void img.decode().catch(() => {}).then(finish)
+    else finish()
+  }, [])
+
+  const setRef = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (src && img?.complete && img.naturalWidth > 0) markDecoded(src, img)
+    },
+    [src, markDecoded],
+  )
+
+  const currentReady = Boolean(src && (readySrc === src || decodedThumbs.has(src)))
+  // Clean up the previous image once the cross-fade finishes, even if transitionend is skipped.
+  useEffect(() => {
+    if (!src || !currentReady || settled === src) return
+    const ms = reduceMotion() ? 0 : pacedMs(DUR.fast) + 40
+    const timer = window.setTimeout(() => setSettled(src), ms)
+    return () => window.clearTimeout(timer)
+  }, [src, currentReady, settled])
+
+  return (
+    <div className="reader-scrub-preview-frame">
+      {settled && settled !== src && (
+        <img className="reader-scrub-preview-prev" src={settled} alt="" decoding="async" draggable={false} />
+      )}
+      {src && (
+        <img
+          key={src}
+          ref={setRef}
+          className="reader-scrub-preview-img"
+          data-loaded={currentReady || undefined}
+          src={src}
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={(event) => markDecoded(src, event.currentTarget)}
+          onTransitionEnd={(event) => {
+            if (event.propertyName === 'opacity' && currentReady && activeSrc.current === src) {
+              setSettled(src)
+            }
+          }}
+        />
+      )}
+    </div>
+  )
+}
 
 export interface PageScrubberProps {
   /** Segments shown: the pages from `first` on that the reader shows. */
@@ -50,8 +133,11 @@ export default function PageScrubber({
   const { t } = useLingui()
   const { ref, width } = useElementSize()
   const track = useRef<HTMLDivElement>(null)
+  const previewPos = useRef<HTMLDivElement | null>(null)
+  const previewX = useRef(0)
   const [hover, setHover] = useState<number | null>(null)
   const [drag, setDrag] = useState<number | null>(null)
+  const [lastPage, setLastPage] = useState<number | null>(null)
   // Segments count from the first page shown; the chapter's own index is `first` plus the segment.
   const page = pageIndex - first
   const shownTo = shownToIndex - first
@@ -62,6 +148,20 @@ export default function PageScrubber({
     const slot = Math.min(count - 1, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * count)))
     return rtl ? count - 1 - slot : slot
   }
+  const updatePreviewX = (clientX: number) => {
+    const rect = track.current?.getBoundingClientRect()
+    if (!rect || rect.width === 0) return
+    const raw = Math.min(rect.width, Math.max(0, clientX - rect.left))
+    const min = PREVIEW_HALF_WIDTH + 8 - rect.left
+    const max = window.innerWidth - PREVIEW_HALF_WIDTH - 8 - rect.left
+    const x = min <= max ? Math.min(max, Math.max(min, raw)) : raw
+    previewX.current = x
+    previewPos.current?.style.setProperty('--reader-scrub-x', `${x}px`)
+  }
+  const setPreviewPos = useCallback((el: HTMLDivElement | null) => {
+    previewPos.current = el
+    if (el) el.style.setProperty('--reader-scrub-x', `${previewX.current}px`)
+  }, [])
   const seek = (target: number) => onSeek(first + Math.min(count - 1, Math.max(0, target)))
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -82,8 +182,8 @@ export default function PageScrubber({
   const from = drag ?? page
   const to = drag ?? shownTo
   const shown = hover ?? drag
-  const rect = shown !== null ? track.current?.getBoundingClientRect() : undefined
-  const previewX = rect && shown !== null ? rect.left + (((rtl ? count - 1 - shown : shown) + 0.5) / count) * rect.width : 0
+  const previewMounted = useLinger(shown !== null, reduceMotion() ? 0 : pacedMs(DUR.fast))
+  const previewPage = shown ?? lastPage
 
   return (
     <div
@@ -102,12 +202,19 @@ export default function PageScrubber({
       onPointerDown={(event) => {
         if (event.button !== 0 || count === 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
-        setDrag(pageAt(event.clientX))
+        const at = pageAt(event.clientX)
+        setDrag(at)
+        setLastPage(at)
+        updatePreviewX(event.clientX)
       }}
       onPointerMove={(event) => {
         const at = pageAt(event.clientX)
         if (drag !== null) setDrag(at)
-        if (drag !== null || event.pointerType === 'mouse') setHover(at)
+        if (drag !== null || event.pointerType === 'mouse') {
+          setHover(at)
+          setLastPage(at)
+          updatePreviewX(event.clientX)
+        }
       }}
       onPointerUp={(event) => {
         if (drag !== null) seek(pageAt(event.clientX))
@@ -137,19 +244,14 @@ export default function PageScrubber({
           />
         ))}
       </div>
-      {shown !== null && rect && (
-        <div
-          className="reader-scrub-preview"
-          style={{
-            left: Math.min(Math.max(previewX, PREVIEW_HALF_WIDTH + 8), window.innerWidth - PREVIEW_HALF_WIDTH - 8),
-            top: rect.top,
-          }}
-          aria-hidden
-        >
-          {thumbs[first + shown] && <img src={thumbs[first + shown]} alt="" decoding="async" draggable={false} />}
-          <span>
-            {shown + 1} / {count}
-          </span>
+      {previewMounted && previewPage !== null && (
+        <div ref={setPreviewPos} className="reader-scrub-preview-pos" aria-hidden>
+          <div className="reader-scrub-preview" data-leaving={shown === null || undefined}>
+            {thumbs[first + previewPage] && <ScrubThumb src={thumbs[first + previewPage]} />}
+            <span>
+              {previewPage + 1} / {count}
+            </span>
+          </div>
         </div>
       )}
     </div>

@@ -27,6 +27,7 @@ import {
 } from '../lib/icons'
 import { notifications } from '../lib/toast'
 import { FilterMenuButton } from '../components/ListControls'
+import { useTabFade } from '../lib/useTabSwitch'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -190,6 +191,7 @@ export default function ImportPage() {
   const mihonMode = mihonAvailable && searchParams.get('mode') === MIHON_MODE
   const manualMode = searchParams.get('mode') === MANUAL_MODE
   const tab = mihonMode ? MIHON_MODE : manualMode ? MANUAL_MODE : 'folders'
+  const tabFade = useTabFade(tab)
 
   return (
     <SurfaceFrame className="import-surface" pageStyle="operational">
@@ -223,13 +225,15 @@ export default function ImportPage() {
           )}
         </Tabs.List>
       </Tabs>
-      {mihonMode ? (
-        <MihonImport />
-      ) : manualMode ? (
-        <ManualImport key={searchParams.get('path') ?? ''} initialPath={searchParams.get('path')} />
-      ) : (
-        <FolderImport />
-      )}
+      <div className="tab-panel-stage" {...tabFade}>
+        {mihonMode ? (
+          <MihonImport />
+        ) : manualMode ? (
+          <ManualImport key={searchParams.get('path') ?? ''} initialPath={searchParams.get('path')} />
+        ) : (
+          <FolderImport />
+        )}
+      </div>
     </SurfaceFrame>
   )
 }

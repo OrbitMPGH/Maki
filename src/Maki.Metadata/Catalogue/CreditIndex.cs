@@ -1,10 +1,12 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Maki.Metadata.MangaBaka;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using SQLitePCL;
 
 namespace Maki.Metadata.Catalogue;
 
@@ -344,60 +346,115 @@ public sealed class CreditIndex
             // ~657k credits are ~120k distinct trimmed spellings written over and over. Keying by
             // trimmed spelling lets one map both cache RomanizationKey/IsPerson and count how often
             // each spelling of a merged name appears, so the display name is the most common one.
-            var seenSpelling = new ShardedStringMap<RawCredit>(600);
-            var parsedScratch = new List<string>(16);
+            var seenSpelling = new ShardedStringMap<int>(600);
+            var rawCredits = new PagedList<RawCredit>();
+            var charScratch = new char[1024];
+            var parsedSpans = new List<(int Start, int Length)>(16);
+            var fallbackScratch = new List<string>(16);
             var rows = 0;
 
-            using var scan = conn.CreateCommand();
+            using (var pragma = conn.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA temp_store = MEMORY";
+                pragma.ExecuteNonQuery();
+            }
+
+            var source = MangaBakaDumpService.BrowseSource(conn);
             // This build needs every eligible row's credit JSON. A title-index walk turns that
             // into random reads across the multi-GB dump; scan the table in storage order instead.
             // Sort the projected rows afterward to retain title order, which breaks ties between
             // equally common display spellings and assigns name ids used by autocomplete.
-            scan.CommandText = $"""
+            var sql = $"""
                 SELECT id, authors, artists, publishers, popularity_global_current
-                FROM {MangaBakaDumpService.BrowseSource(conn)} NOT INDEXED
+                FROM {source} NOT INDEXED
                 WHERE state = 'active' AND type != 'novel'
                 ORDER BY title COLLATE NOCASE
                 """;
-            scan.CommandTimeout = 600;
-            using var reader = scan.ExecuteReader();
-            while (reader.Read())
+            var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
+            raw.sqlite3_busy_timeout(handle, 600_000);
+            var prepRc = raw.sqlite3_prepare_v2(handle, sql, out var stmt);
+            if (prepRc != raw.SQLITE_OK)
             {
-                ct.ThrowIfCancellationRequested();
-                rows++;
+                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
+            }
 
-                var seriesId = reader.GetInt64(0);
-                var popularity = reader.IsDBNull(4) ? UnknownPopularity : reader.GetInt32(4);
-
-                ParseColumnInto(reader, 1, publishers: false, parsedScratch);
-                Collect(parsedScratch, CreditRole.Author);
-                ParseColumnInto(reader, 2, publishers: false, parsedScratch);
-                Collect(parsedScratch, CreditRole.Artist);
-                ParseColumnInto(reader, 3, publishers: true, parsedScratch);
-                Collect(parsedScratch, CreditRole.Publisher);
-
-                void Collect(List<string> parsed, CreditRole role)
+            try
+            {
+                int stepRc;
+                while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
-                    foreach (var raw in parsed)
+                    ct.ThrowIfCancellationRequested();
+                    rows++;
+
+                    var seriesId = raw.sqlite3_column_int64(stmt, 0);
+                    var popularity = raw.sqlite3_column_type(stmt, 4) == raw.SQLITE_NULL
+                        ? UnknownPopularity
+                        : raw.sqlite3_column_int(stmt, 4);
+
+                    CollectColumn(stmt, 1, publishers: false, CreditRole.Author);
+                    CollectColumn(stmt, 2, publishers: false, CreditRole.Artist);
+                    CollectColumn(stmt, 3, publishers: true, CreditRole.Publisher);
+
+                    void CollectColumn(sqlite3_stmt s, int col, bool publishers, CreditRole role)
                     {
-                        var spelling = raw.Trim();
-                        ref var credit = ref seenSpelling.GetValueRefOrAddDefault(spelling, out var existed);
-                        if (!existed)
+                        var utf8 = ColumnUtf8(s, col);
+                        if (utf8.IsEmpty)
                         {
-                            credit = new RawCredit(
-                                MangaBaka.CreditNames.IsPerson(spelling), CatalogueText.RomanizationKey(spelling));
+                            return;
                         }
+
+                        var scratchLen = 0;
+                        parsedSpans.Clear();
+                        if (TryParseUtf8Spans(utf8, publishers, ref charScratch, ref scratchLen, parsedSpans))
+                        {
+                            for (var i = 0; i < parsedSpans.Count; i++)
+                            {
+                                var (start, len) = parsedSpans[i];
+                                CollectSpan(charScratch.AsSpan(start, len), role);
+                            }
+
+                            return;
+                        }
+
+                        // Malformed JSON or invalid UTF-8 fallback: decode with U+FFFD replacement
+                        // and re-parse, matching the previous string fallback.
+                        ParseCreditsInto(Encoding.UTF8.GetString(utf8), publishers, fallbackScratch);
+                        for (var i = 0; i < fallbackScratch.Count; i++)
+                        {
+                            CollectSpan(fallbackScratch[i].AsSpan().Trim(), role);
+                        }
+                    }
+
+                    void CollectSpan(ReadOnlySpan<char> spellingSpan, CreditRole role)
+                    {
+                        if (spellingSpan.IsEmpty)
+                        {
+                            return;
+                        }
+
+                        if (!seenSpelling.TryGetValue(spellingSpan, out var creditIdx))
+                        {
+                            var spelling = new string(spellingSpan);
+                            creditIdx = rawCredits.Count;
+                            rawCredits.Add(new RawCredit(
+                                spelling,
+                                MangaBaka.CreditNames.IsPerson(spelling),
+                                CatalogueText.RomanizationKey(spelling)));
+                            seenSpelling.Set(spelling, creditIdx);
+                        }
+
+                        ref var credit = ref rawCredits.RefAt(creditIdx);
 
                         // A publisher is never a person, so the placeholder list only applies to the
                         // writer and artist columns.
                         if (role != CreditRole.Publisher && !credit.IsPerson)
                         {
-                            continue;
+                            return;
                         }
 
                         if (credit.Key.Length == 0)
                         {
-                            continue;
+                            return;
                         }
 
                         // The name is registered on the first credit that is kept, never on one
@@ -408,7 +465,7 @@ public sealed class CreditIndex
                             {
                                 id = names.Count;
                                 byKey.Set(credit.Key, id);
-                                names.Add(spelling);
+                                names.Add(credit.Spelling);
                                 keys.Add(credit.Key);
                                 roles.Add(CreditRole.None);
                                 bestSpelling.Add(0);
@@ -423,13 +480,22 @@ public sealed class CreditIndex
                         if (seen > best)
                         {
                             best = seen;
-                            names[nameId] = spelling;
+                            names[nameId] = credit.Spelling;
                         }
 
                         roles.AsSpan()[nameId] |= role;
                         entries.Add(new Entry(nameId, checked((int)seriesId), popularity, role));
                     }
                 }
+
+                if (stepRc != raw.SQLITE_DONE)
+                {
+                    throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
+                }
+            }
+            finally
+            {
+                stmt.Dispose();
             }
 
             return new DumpScanResult(names, keys, roles, entries, rows);
@@ -444,6 +510,26 @@ public sealed class CreditIndex
         {
             bestSpelling?.Dispose();
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ReadOnlySpan<byte> ColumnUtf8(sqlite3_stmt stmt, int col)
+    {
+        if (raw.sqlite3_column_type(stmt, col) == raw.SQLITE_NULL)
+        {
+            return default;
+        }
+
+        // sqlite3_column_text converts UTF-16 SQLite databases to UTF-8 automatically.
+        var text = raw.sqlite3_column_text(stmt, col);
+        var len = raw.sqlite3_column_bytes(stmt, col);
+        if (len <= 0)
+        {
+            return default;
+        }
+
+        ref readonly var first = ref text.GetPinnableReference();
+        return MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
     }
 
     private static (int Merged, long MaxSeriesId) DeduplicateEntries(Span<Entry> packed)
@@ -826,34 +912,183 @@ public sealed class CreditIndex
     }
 
     /// <summary>What one distinct trimmed credit spelling resolves to; see the build loop.</summary>
-    private struct RawCredit(bool isPerson, string key)
+    private struct RawCredit(string spelling, bool isPerson, string key)
     {
+        public string Spelling { get; } = spelling;
         public bool IsPerson { get; } = isPerson;
         public string Key { get; } = key;
         public int NameId = -1;
         public int Count;
     }
 
-    /// <summary>
-    /// One credit column, parsed from SQLite's own UTF-8 bytes into a reusable list rather than
-    /// decoded to a string and encoded back. Bytes that do not parse take the string route instead,
-    /// which is the only way the two could differ: invalid UTF-8 there becomes replacement characters,
-    /// and the names around them still count.
-    /// </summary>
-    private static void ParseColumnInto(
-        SqliteDataReader reader, int ordinal, bool publishers, List<string> output)
+    internal static List<string> ParseSpansForTest(ReadOnlySpan<byte> utf8, bool publishers)
+    {
+        var scratch = new char[64];
+        var scratchLen = 0;
+        var spans = new List<(int Start, int Length)>();
+        var result = new List<string>();
+        if (TryParseUtf8Spans(utf8, publishers, ref scratch, ref scratchLen, spans))
+        {
+            for (var i = 0; i < spans.Count; i++)
+            {
+                var (start, len) = spans[i];
+                result.Add(new string(scratch.AsSpan(start, len)));
+            }
+
+            return result;
+        }
+
+        ParseCreditsInto(Encoding.UTF8.GetString(utf8), publishers, result);
+        for (var i = 0; i < result.Count; i++)
+        {
+            result[i] = result[i].Trim();
+        }
+
+        return result;
+    }
+
+    private static bool TryParseUtf8Spans(
+        ReadOnlySpan<byte> utf8,
+        bool publishers,
+        ref char[] scratch,
+        ref int scratchLen,
+        List<(int Start, int Length)> output)
     {
         output.Clear();
-        if (reader.IsDBNull(ordinal))
+        try
+        {
+            var reader = new Utf8JsonReader(utf8);
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
+            {
+                return true;
+            }
+
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                int start = -1, len = 0;
+                if (reader.TokenType == JsonTokenType.String)
+                {
+                    AppendJsonString(ref reader, ref scratch, ref scratchLen, out start, out len);
+                }
+                else if (reader.TokenType == JsonTokenType.StartObject && publishers)
+                {
+                    ReadLastNamePropertySpan(ref reader, ref scratch, ref scratchLen, out start, out len);
+                }
+                else if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+                {
+                    reader.Skip();
+                }
+
+                if (start >= 0)
+                {
+                    TrimBounds(scratch, ref start, ref len);
+                    if (len > 0)
+                    {
+                        output.Add((start, len));
+                    }
+                }
+            }
+
+            // Trailing content after the array is invalid JSON, which the document version refused.
+            reader.Read();
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            output.Clear();
+            return false;
+        }
+    }
+
+    private static void ReadLastNamePropertySpan(
+        ref Utf8JsonReader reader,
+        ref char[] scratch,
+        ref int scratchLen,
+        out int nameStart,
+        out int nameLen)
+    {
+        nameStart = -1;
+        nameLen = 0;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            var isName = reader.ValueTextEquals("name"u8);
+            reader.Read();
+            if (isName)
+            {
+                if (reader.TokenType == JsonTokenType.String)
+                {
+                    AppendJsonString(ref reader, ref scratch, ref scratchLen, out nameStart, out nameLen);
+                }
+                else
+                {
+                    nameStart = -1;
+                    nameLen = 0;
+                }
+            }
+
+            if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            {
+                reader.Skip();
+            }
+        }
+    }
+
+    private static void AppendJsonString(
+        ref Utf8JsonReader reader,
+        ref char[] scratch,
+        ref int scratchLen,
+        out int start,
+        out int len)
+    {
+        start = scratchLen;
+        if (!reader.ValueIsEscaped && !reader.HasValueSequence)
+        {
+            var rawBytes = reader.ValueSpan;
+            var maxChars = Encoding.UTF8.GetMaxCharCount(rawBytes.Length);
+            EnsureScratch(ref scratch, scratchLen + maxChars);
+            len = Encoding.UTF8.GetChars(rawBytes, scratch.AsSpan(scratchLen));
+            scratchLen += len;
+            return;
+        }
+
+        var decoded = reader.GetString();
+        if (string.IsNullOrEmpty(decoded))
+        {
+            len = 0;
+            return;
+        }
+
+        EnsureScratch(ref scratch, scratchLen + decoded.Length);
+        decoded.CopyTo(scratch.AsSpan(scratchLen));
+        len = decoded.Length;
+        scratchLen += len;
+    }
+
+    private static void EnsureScratch(ref char[] scratch, int needed)
+    {
+        if (needed <= scratch.Length)
         {
             return;
         }
 
-        var bytes = reader.GetFieldValue<byte[]>(ordinal);
-        if (!TryParseUtf8(bytes, publishers, output))
+        var next = Math.Max(needed, scratch.Length * 2);
+        Array.Resize(ref scratch, next);
+    }
+
+    private static void TrimBounds(char[] scratch, ref int start, ref int len)
+    {
+        var end = start + len;
+        while (start < end && char.IsWhiteSpace(scratch[start]))
         {
-            ParseCreditsInto(Encoding.UTF8.GetString(bytes), publishers, output);
+            start++;
         }
+
+        while (end > start && char.IsWhiteSpace(scratch[end - 1]))
+        {
+            end--;
+        }
+
+        len = end - start;
     }
 
     /// <summary><c>authors</c> and <c>artists</c> are plain JSON string arrays.</summary>

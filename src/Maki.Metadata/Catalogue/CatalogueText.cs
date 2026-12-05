@@ -38,6 +38,13 @@ public static partial class CatalogueText
             return string.Empty;
         }
 
+        // Pure ASCII needs no FormD decomposition and has no combining marks or surrogate pairs.
+        var span = text.AsSpan();
+        if (Ascii.IsValid(span))
+        {
+            return NormalizeAscii(span);
+        }
+
         // Runes, not chars: a CJK extension ideograph is a surrogate pair, and testing the halves
         // individually reports "not a letter" and would shred the token into spaces.
         var builder = new StringBuilder(text.Length);
@@ -68,6 +75,53 @@ public static partial class CatalogueText
         }
 
         return builder.ToString();
+    }
+
+    private static string NormalizeAscii(ReadOnlySpan<char> span)
+    {
+        char[]? rented = span.Length > 256 ? System.Buffers.ArrayPool<char>.Shared.Rent(span.Length) : null;
+        Span<char> buffer = rented ?? stackalloc char[256];
+        try
+        {
+            var len = 0;
+            var pendingSpace = false;
+            foreach (var c in span)
+            {
+                if ((uint)(c - 'a') <= ('z' - 'a') || (uint)(c - '0') <= ('9' - '0'))
+                {
+                    if (pendingSpace && len > 0)
+                    {
+                        buffer[len++] = ' ';
+                    }
+
+                    pendingSpace = false;
+                    buffer[len++] = c;
+                }
+                else if ((uint)(c - 'A') <= ('Z' - 'A'))
+                {
+                    if (pendingSpace && len > 0)
+                    {
+                        buffer[len++] = ' ';
+                    }
+
+                    pendingSpace = false;
+                    buffer[len++] = (char)(c + 32);
+                }
+                else
+                {
+                    pendingSpace = true;
+                }
+            }
+
+            return len == 0 ? string.Empty : new string(buffer[..len]);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                System.Buffers.ArrayPool<char>.Shared.Return(rented);
+            }
+        }
     }
 
     /// <summary>
@@ -193,9 +247,28 @@ public static partial class CatalogueText
     /// </summary>
     internal static bool LooksJapaneseRomanized(string key)
     {
-        foreach (var token in key.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        var span = key.AsSpan();
+        var regex = RomajiToken();
+        var i = 0;
+        while (i < span.Length)
         {
-            if (!RomajiToken().IsMatch(token))
+            while (i < span.Length && span[i] == ' ')
+            {
+                i++;
+            }
+
+            if (i >= span.Length)
+            {
+                break;
+            }
+
+            var start = i;
+            while (i < span.Length && span[i] != ' ')
+            {
+                i++;
+            }
+
+            if (!regex.IsMatch(span.Slice(start, i - start)))
             {
                 return false;
             }
@@ -232,6 +305,24 @@ public static partial class CatalogueText
         foreach (var c in token)
         {
             if (c is not ((>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9')))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static bool IsExpandable(ReadOnlySpan<byte> utf8)
+    {
+        if (utf8.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var b in utf8)
+        {
+            if (b is not ((>= (byte)'a' and <= (byte)'z') or (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9')))
             {
                 return false;
             }
