@@ -18,7 +18,7 @@ const VELOCITY_WINDOW_MS = 100
 // Rubber-band ceiling when dragging past a chapter boundary that cannot turn further.
 const BOUNDARY_MAX_PX = 44
 const BOUNDARY_DECAY_PX = 110
-const SWIPE_COMMIT_FALLBACK_MS = 600
+const SWIPE_COMMIT_FALLBACK_MS = 700
 // A pinch that ends this close to fit snaps back to it.
 const ZOOM_SNAP = 1.05
 const WHEEL_ZOOM_STEP = 25
@@ -281,7 +281,7 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
             scroller.dataset.panning = 'true'
           }
         } else if (drag.kind === 'swipe') {
-          drag.swipeOriginX = event.clientX
+          drag.swipeOriginX = drag.x0 + Math.sign(dx) * SLOP_PX
           drag.offset = 0
           drag.content = getContent()
           if (!reduceMotion() && drag.content) {
@@ -359,10 +359,10 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
         if (committed) {
           latest.current.onTurn(forward)
           if (allowed && content && !reduceMotion() && Math.abs(ended.offset) > 0.5) {
-            const dir = Math.sign(ended.offset) || (forward ? (latest.current.rtl ? 1 : -1) : latest.current.rtl ? -1 : 1)
+            const dir = forward ? (latest.current.rtl ? 1 : -1) : latest.current.rtl ? -1 : 1
             scroller.dataset.swipeDir = String(dir)
+            const driftTo = ended.offset + dir * 32
             if (typeof content.animate === 'function') {
-              const driftTo = ended.offset + dir * 32
               const anim = content.animate(
                 [
                   { translate: `${ended.offset}px 0`, opacity: fromOpacity },
@@ -381,7 +381,7 @@ export function usePagedGestures(surface: HTMLElement | null, options: PagedGest
                 swipeAnim.cancel()
                 swipeAnim = null
               }
-              if (content.isConnected) snapBack(content, ended.offset, fromOpacity)
+              if (content.isConnected) snapBack(content, driftTo, 0.55)
               else delete scroller.dataset.swiping
             }, SWIPE_COMMIT_FALLBACK_MS)
           } else if (!allowed && content && !reduceMotion() && Math.abs(ended.offset) > 0.5) {

@@ -514,7 +514,7 @@ body.reader-open {
   object-fit: contain;
 }
 .reader-scrub-preview-prev {
-  opacity: 0.45;
+  opacity: 1;
 }
 .reader-scrub-preview-img {
   opacity: 0;

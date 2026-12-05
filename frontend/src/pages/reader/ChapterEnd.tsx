@@ -193,19 +193,27 @@ export default function ChapterEnd({
   const forwardKey = rtl ? '←' : '→'
   // Focus lands on the heading, not a button: Space activates a button on key-up, so a button focused
   // by the very page turn that opened this screen would take that key-up as a click.
+  const root = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    if (!leaving) heading.current?.focus()
+    if (!leaving) {
+      heading.current?.focus()
+      return
+    }
+    const active = document.activeElement
+    if (active instanceof HTMLElement && root.current?.contains(active)) active.blur()
   }, [leaving])
 
   const tint = useCoverColour(manifest.seriesCoverUrl)
 
   return (
     <div
+      ref={root}
       className="reader-end"
       data-tint={tint ? '' : undefined}
       data-leaving={leaving || undefined}
       aria-hidden={leaving || undefined}
+      inert={leaving || undefined}
       style={tint ? ({ '--reader-end-tint': tint } as CSSProperties) : undefined}
     >
       <div className="reader-end-body">

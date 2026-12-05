@@ -713,6 +713,7 @@ export default function ReaderPage() {
     setResumedAt({ chapterId: manifest.chapterId, page: saved, offset })
     setStartedFor(fromStart ? manifest.chapterId : null)
     setZoom(1)
+    zoomAnimate.current = false
     setAtEnd(false)
     // A completion still in the queue rides along on this visit's own writes, as if finished here.
     setFinishedFor(queued.finished ? manifest.chapterId : null)
@@ -915,16 +916,24 @@ export default function ReaderPage() {
   )
 
   const zoomIn = useCallback(() => {
-    zoomAnimate.current = true
-    setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP))
+    setZoom((z) => {
+      const next = Math.min(ZOOM_MAX, z + ZOOM_STEP)
+      if (next !== z) zoomAnimate.current = true
+      return next
+    })
   }, [])
   const zoomOut = useCallback(() => {
-    zoomAnimate.current = true
-    setZoom((z) => Math.max(1, z - ZOOM_STEP))
+    setZoom((z) => {
+      const next = Math.max(1, z - ZOOM_STEP)
+      if (next !== z) zoomAnimate.current = true
+      return next
+    })
   }, [])
   const zoomReset = useCallback(() => {
-    zoomAnimate.current = true
-    setZoom(1)
+    setZoom((z) => {
+      if (z !== 1) zoomAnimate.current = true
+      return 1
+    })
   }, [])
 
   // The end screen's own read of what comes next, so the forward key follows a chapter that landed after open.
@@ -1202,7 +1211,10 @@ export default function ReaderPage() {
   }, [mode])
 
   // Switching layout starts unzoomed.
-  useEffect(() => setZoom(1), [mode])
+  useEffect(() => {
+    zoomAnimate.current = false
+    setZoom(1)
+  }, [mode])
 
   useAutoScroll(
     surface,
@@ -1402,7 +1414,10 @@ export default function ReaderPage() {
     rtl: prefs.direction === 'rtl',
     canTurnBack: spreadIndex > 0 || (splitting && half === 1) || manifest?.previousChapterId != null,
     canTurnForward: true,
-    onZoom: setZoom,
+    onZoom: (next) => {
+      zoomAnimate.current = false
+      setZoom(next)
+    },
     onTurn: (forward) => (forward ? next() : previous()),
   })
   useStripZoom(surface, {
@@ -1502,8 +1517,11 @@ export default function ReaderPage() {
       pendingTap.current = null
       if (Math.hypot(clientX - first.x, clientY - first.y) <= DOUBLE_TAP_SLOP) {
         zoomFocus.current = { x: clientX, y: clientY }
-        zoomAnimate.current = true
-        setZoom((z) => (z === 1 ? DOUBLE_TAP_ZOOM : 1))
+        setZoom((z) => {
+          const next = z === 1 ? DOUBLE_TAP_ZOOM : 1
+          if (next !== z) zoomAnimate.current = true
+          return next
+        })
         return
       }
       tapRef.current(first.x, first.y, first.bounds)
@@ -1853,7 +1871,12 @@ export default function ReaderPage() {
       )}
 
       {notesLoaded && (
-        <LazyBoundary onError={closeNotes}>
+        <LazyBoundary
+          onError={() => {
+            setNotesLoaded(false)
+            closeNotes()
+          }}
+        >
           <Suspense fallback={null}>
             {phoneSheet ? (
               <LazyNotesPanel

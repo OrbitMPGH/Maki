@@ -1,5 +1,5 @@
 import '../../styles/notes.css'
-import type { ComponentProps, ReactNode } from 'react'
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { CloseButton, Popover } from '@mantine/core'
 import { useLingui } from '@lingui/react/macro'
 import { reduceMotion } from '../../lib/a11yPrefs'
@@ -39,15 +39,30 @@ export function NotesDropdown({
   headerExtra?: ReactNode
   zIndex?: number
 }) {
+  const section = useRef<HTMLElement>(null)
   const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.fast))
+  useEffect(() => {
+    if (!opened) return
+    const opener = document.activeElement as HTMLElement | null
+    const container = section.current
+    return () => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && container?.contains(active)) {
+        if (opener?.isConnected) opener.focus()
+        else active.blur()
+      }
+    }
+  }, [opened])
   if (!mounted) return null
   return (
     <section
+      ref={section}
       className="notes-dropdown notes-dropdown-fixed notes-surface"
       data-leaving={!opened || undefined}
       role={opened ? 'dialog' : undefined}
       aria-label={opened ? title : undefined}
       aria-hidden={!opened || undefined}
+      inert={!opened || undefined}
       style={{ zIndex }}
     >
       <Head title={title} extra={headerExtra} onClose={onClose} />

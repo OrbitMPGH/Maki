@@ -17,23 +17,18 @@ interface Shortcut {
 
 const GROUPS = SHORTCUT_GROUPS.filter((group) => group !== 'app')
 
-/**
- * Every key the reader answers to, on one sheet. Opened with `?` or the keyboard button; the page
- * handles the keys, including Escape, so this only draws and takes the backdrop click.
- */
-export default function ShortcutSheet({
-  opened = true,
+function ShortcutSheetContent({
+  opened,
   rtl,
   onClose,
 }: {
-  opened?: boolean
+  opened: boolean
   rtl: boolean
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
   const bindings = useShortcutBindings()
   const formatCombo = useFormatCombo()
-  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.medium))
   // The trap moves focus into the sheet and keeps Tab inside it; this hands focus back to whatever
   // opened it, which is otherwise lost to the body.
   useEffect(() => {
@@ -61,13 +56,12 @@ export default function ShortcutSheet({
     [bindings, formatCombo, rtl, i18n, i18n.locale, t],
   )
 
-  if (!mounted) return null
-
   return (
     <div
       className="reader-shortcuts"
       data-leaving={!opened || undefined}
       aria-hidden={!opened || undefined}
+      inert={!opened || undefined}
       onClick={opened ? onClose : undefined}
     >
       <FocusTrap active={opened}>
@@ -119,4 +113,22 @@ export default function ShortcutSheet({
       </FocusTrap>
     </div>
   )
+}
+
+/**
+ * Every key the reader answers to, on one sheet. Opened with `?` or the keyboard button; the page
+ * handles the keys, including Escape, so this only draws and takes the backdrop click.
+ */
+export default function ShortcutSheet({
+  opened = true,
+  rtl,
+  onClose,
+}: {
+  opened?: boolean
+  rtl: boolean
+  onClose: () => void
+}) {
+  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.medium))
+  if (!mounted) return null
+  return <ShortcutSheetContent opened={opened} rtl={rtl} onClose={onClose} />
 }
