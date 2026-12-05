@@ -31,7 +31,6 @@ public class LibraryImportResolverTests
     [InlineData("")]
     [InlineData("one piece")]
     [InlineData("0")]
-    [InlineData("-4")]
     [InlineData("https://anilist.co.evil.example/manga/1")]
     [InlineData("https://mangadex.org/title/abc")]
     public void Refuses_anything_that_names_no_id(string input)

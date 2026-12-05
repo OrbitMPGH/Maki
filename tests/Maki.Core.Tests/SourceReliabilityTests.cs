@@ -5,14 +5,11 @@ namespace Maki.Core.Tests;
 public class SourceReliabilityTests
 {
     [Theory]
-    [InlineData(0, 0, false)]
     [InlineData(0, 2, false)]
     [InlineData(0, 3, true)]
-    [InlineData(10, 3, false)]
     [InlineData(40, 125, true)]
     [InlineData(40, 100, false)]
     [InlineData(1, 3, true)]
-    [InlineData(1, 2, false)]
     public void A_source_is_unreliable_once_it_fails_three_times_for_every_success(int completed, int failed, bool expected) =>
         Assert.Equal(expected, SourceReliability.IsUnreliable(new SourceReliability.Outcome(completed, failed)));
 

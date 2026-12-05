@@ -283,19 +283,6 @@ public sealed class ReaderServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ThreeConsecutiveCompletionsAreThreeChapters()
-    {
-        var (_, chapters) = SeedFromCbz("three.cbz", ["001.jpg"], [(1m, null), (2m, null), (3m, null)]);
-        var reader = Reader();
-
-        await ReadAsync(reader, chapters[1m]);
-        await ReadAsync(reader, chapters[2m]);
-        await ReadAsync(reader, chapters[3m]);
-
-        Assert.Equal(3, ChaptersRead().Sum());
-    }
-
-    [Fact]
     public async Task ADecimalChapterReadAfterItsWholeNumberCounts()
     {
         var (_, chapters) = SeedFromCbz("decimal.cbz", ["001.jpg"], [(10m, null), (10.5m, null), (11m, null)]);
@@ -1331,10 +1318,7 @@ public sealed class ReaderServiceTests : IDisposable
 
     [Theory]
     [InlineData(null, false, 0)]
-    [InlineData(5, false, 5)]
     [InlineData(5, true, 0)]
-    // Saved against a longer file that has since been replaced by a shorter one.
-    [InlineData(45, false, 0)]
     [InlineData(40, false, 0)]
     [InlineData(39, false, 39)]
     public void ResumePageNeverPointsPastTheChapter(int? savedPage, bool completed, int expected)

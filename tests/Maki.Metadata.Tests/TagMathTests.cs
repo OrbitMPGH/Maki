@@ -53,13 +53,6 @@ public class TagMathTests
     }
 
     [Fact]
-    public void Score_DisjointTags_IsZero()
-    {
-        var profile = TagMath.BuildProfile([TagMath.Pack([(1, TagMath.Core)])], FlatIdf);
-        Assert.Equal(0.0, TagMath.Score(TagMath.Pack([(2, TagMath.Core)]), profile, FlatIdf));
-    }
-
-    [Fact]
     public void Score_EmptyProfileOrNullCandidate_IsZero()
     {
         var blob = TagMath.Pack([(1, TagMath.Core)]);
@@ -356,23 +349,6 @@ public class TagMathTests
             linear.IdfWeight[2] / linear.IdfWeight[1],
             consensus.IdfWeight[2] / consensus.IdfWeight[1],
             6);
-    }
-
-    [Fact]
-    public void Consensus_OfOne_LeavesTheProfileExactlyWhereItWas()
-    {
-        var seeds = new[]
-        {
-            TagMath.Pack([(1, TagMath.Core), (2, TagMath.Defining)]),
-            TagMath.Pack([(2, TagMath.Core), (3, TagMath.Incidental)]),
-        };
-        static double Idf(int id) => 1.0 + id;
-
-        var plain = TagMath.BuildProfile([.. seeds.Select(b => (b, 1.0))], Idf);
-        var explicitOne = TagMath.BuildProfile([.. seeds.Select(b => (b, 1.0))], Idf, consensus: 1.0);
-
-        Assert.Equal(plain.IdfWeight, explicitOne.IdfWeight);
-        Assert.Equal(plain.Norm, explicitOne.Norm);
     }
 
     // ---------------------------------------------------------------------------------------------

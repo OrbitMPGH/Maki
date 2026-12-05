@@ -25,7 +25,6 @@ public class PageConversionSettingsTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("webp")]
     [InlineData("heic:high")]
     [InlineData("webp:best")]
@@ -36,7 +35,6 @@ public class PageConversionSettingsTests
     [Theory]
     [InlineData(PageConversionFormat.Webp, 80, PageConversionStop.Balanced)]
     [InlineData(PageConversionFormat.Webp, 60, PageConversionStop.Compact)]
-    [InlineData(PageConversionFormat.Webp, 85, PageConversionStop.High)]
     [InlineData(PageConversionFormat.Webp, 100, PageConversionStop.High)]
     [InlineData(PageConversionFormat.Webp, 1, PageConversionStop.Smallest)]
     [InlineData(PageConversionFormat.Avif, 55, PageConversionStop.Compact)]

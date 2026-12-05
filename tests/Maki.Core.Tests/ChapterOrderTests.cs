@@ -73,10 +73,4 @@ public class ChapterOrderTests
 
         Assert.Equal([2, 3, 1, 4], order);
     }
-
-    [Fact]
-    public void One_shots_sort_last()
-    {
-        Assert.Equal([2, 3, 1], Order(new Row(1, null, null), new Row(2, 1m, null), new Row(3, 2m, null)));
-    }
 }

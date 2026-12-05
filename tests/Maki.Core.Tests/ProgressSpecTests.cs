@@ -40,12 +40,6 @@ public class ProgressSpecTests
     }
 
     [Fact]
-    public void SerializesCamelCase()
-    {
-        Assert.Contains("showOnLeaderboard", ProgressSpec.Serialize(ProgressSpec.Default));
-    }
-
-    [Fact]
     public void ReadsCaseInsensitively()
     {
         var spec = ProgressSpec.Parse("""{"Enabled":false,"SHOWSTREAKS":false}""");

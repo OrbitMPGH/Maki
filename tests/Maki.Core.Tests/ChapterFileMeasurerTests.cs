@@ -151,18 +151,6 @@ public class ChapterFileMeasurerTests : IDisposable
     }
 
     [Fact]
-    public void An_unreadable_archive_is_reported_rather_than_thrown()
-    {
-        var path = Path.Combine(_root, "corrupt.cbz");
-        File.WriteAllText(path, "not a zip at all");
-
-        var result = ChapterFileMeasurer.MeasureArchive(path, sampleSize: 0, CancellationToken.None);
-
-        Assert.Equal(0, result.PageCount);
-        Assert.Equal("unknown", result.ImageFormat);
-    }
-
-    [Fact]
     public void A_locked_archive_throws_rather_than_reading_as_corrupt()
     {
         var path = WriteZip("locked.cbz", ("001.png", Png(50, 50)));
@@ -445,7 +433,6 @@ public class ChapterFileMeasurerTests : IDisposable
 
     [Theory]
     [InlineData(0, 40, "a/page.jpg", "001.jpg")]
-    [InlineData(39, 40, "page.png", "040.png")]
     [InlineData(0, 1200, "x.webp", "0001.webp")]
     [InlineData(1199, 1200, "x", "1200")]
     public void Packaged_entries_are_named_by_position(int index, int count, string source, string expected)

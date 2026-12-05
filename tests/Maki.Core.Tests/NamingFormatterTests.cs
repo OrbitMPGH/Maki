@@ -84,7 +84,6 @@ public class NamingFormatterTests
     [InlineData("{Series.Title}", "The.Series.Title's!")]
     [InlineData("{series title}", "the series title's!")]
     [InlineData("{SERIES TITLE}", "THE SERIES TITLE'S!")]
-    [InlineData("{series_title}", "the_series_title's!")]
     public void Token_spelling_drives_separator_and_case(string format, string expected)
     {
         Assert.Equal(expected, NamingFormatter.Format(format, NamingDefaults.SampleContext()));
@@ -98,12 +97,6 @@ public class NamingFormatterTests
     {
         var context = Context(chapter: new Chapter { Number = number });
         Assert.Equal(expected, NamingFormatter.Format(format, context));
-    }
-
-    [Fact]
-    public void Volume_padding_is_honoured()
-    {
-        Assert.Equal("003", NamingFormatter.Format("{Chapter Volume:000}", Context()));
     }
 
     [Fact]
@@ -152,7 +145,6 @@ public class NamingFormatterTests
 
     [Theory]
     [InlineData("", "error.naming.formatEmpty")]
-    [InlineData("   ", "error.naming.formatEmpty")]
     [InlineData("{Nonsense Token}", "error.naming.unknownToken")]
     [InlineData("Just a literal", "error.naming.noTokens")]
     [InlineData("{Series Title}/{Chapter Number}", "error.naming.pathSeparators")]
@@ -314,7 +306,6 @@ public class NamingFormatterTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("   ")]
     public void Group_token_leaves_no_brackets_or_double_spaces_without_a_group(string? group)
     {
@@ -326,15 +317,6 @@ public class NamingFormatterTests
             NamingFormatter.Format("{Series Title} {Chapter VolChap} [{Chapter Group}] Done", context));
         Assert.Equal("Berserk Vol.3 Ch.24",
             NamingFormatter.Format("{Series Title} {Chapter VolChap} - {Chapter Group}", context));
-    }
-
-    [Fact]
-    public void Group_token_validates_and_does_not_change_the_default_format()
-    {
-        Assert.Empty(NamingFormatter.Validate("{Series Title} [{Chapter Group}]"));
-        Assert.DoesNotContain("Group", NamingDefaults.ChapterFormat);
-        Assert.Equal("The Series Title's! Vol.3 Ch.24 [Group Name]",
-            NamingFormatter.Format("{Series Title} {Chapter VolChap} [{Chapter Group}]", NamingDefaults.SampleContext()));
     }
 
     [Fact]

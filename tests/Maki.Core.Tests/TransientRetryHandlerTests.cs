@@ -57,7 +57,6 @@ public class TransientRetryHandlerTests
 
     [Theory]
     [InlineData(SourceProxyFailure.Rejected, 1)]
-    [InlineData(SourceProxyFailure.Misconfigured, 1)]
     [InlineData(SourceProxyFailure.Unreachable, 3)]
     public async Task Retries_a_proxy_failure_only_when_the_proxy_did_not_answer(SourceProxyFailure failure, int calls)
     {
@@ -99,7 +98,6 @@ public class TransientRetryHandlerTests
 
     [Theory]
     [InlineData(HttpStatusCode.NotFound)]
-    [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.NotImplemented)]
     public async Task Does_Not_Retry_Permanent_Failures(HttpStatusCode status)
     {

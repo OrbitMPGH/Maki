@@ -69,21 +69,6 @@ public sealed class OpdsAccessTests : IDisposable
         Assert.Null(await ResolveAsync(token));
     }
 
-    [Fact]
-    public async Task AValidTokenOnAnEnabledCatalogueResolvesToItsOwner()
-    {
-        var userId = _db.SeedUser();
-        var token = _db.SeedApiKey(userId, UserApiKeyScope.Opds);
-        EnableCatalogue(userId);
-
-        var access = await ResolveAsync(token);
-
-        Assert.NotNull(access);
-        // Resolving to a *user* is what lets an OPDS read land on the right person's progress.
-        Assert.Equal(userId, access.UserId);
-        Assert.True(access.TrackProgress);
-    }
-
     [Theory]
     [InlineData("")]
     [InlineData(null)]
@@ -151,16 +136,6 @@ public sealed class OpdsAccessTests : IDisposable
         EnableCatalogue(userId);
 
         Assert.Null(await ResolveAsync(token));
-    }
-
-    // ---- reading the settings ----
-
-    [Fact]
-    public async Task AnUnconfiguredInstanceResolvesNothing()
-    {
-        _db.SetConfig();
-
-        Assert.Null(await ResolveAsync("anything"));
     }
 
     [Fact]

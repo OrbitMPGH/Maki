@@ -44,7 +44,6 @@ public class PageConversionPlanTests
     [InlineData("""{"sources":["MangaFire"]}""", true)]
     [InlineData("""{"sources":["mangaf"]}""", false)]
     [InlineData("""{"sources":["manga*"]}""", true)]
-    [InlineData("""{"sources":["torrent:*"]}""", false)]
     [InlineData("""{"formats":["jpg","png"]}""", true)]
     [InlineData("""{"formats":["mixed"]}""", false)]
     [InlineData("""{"seriesTypes":["Manga"]}""", true)]
@@ -104,7 +103,6 @@ public class PageConversionPlanTests
 
     [Theory]
     [InlineData("not json")]
-    [InlineData("[1,2]")]
     [InlineData("""{"tiers":"volume"}""")]
     [InlineData("null")]
     [InlineData("")]

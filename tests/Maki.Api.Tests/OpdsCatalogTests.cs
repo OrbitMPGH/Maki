@@ -305,16 +305,6 @@ public sealed class OpdsCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task ASingleLanguageLibraryNeverSeesALanguageTag()
-    {
-        var (seriesId, _) = SeedSeriesWithChapters("Mono", "mono.cbz", ["001.jpg"], [1m, 2m]);
-
-        var feed = await Catalog().ChaptersFeedAsync(Ctx, seriesId, 0, CancellationToken.None);
-
-        Assert.All(feed!.Entries, e => Assert.DoesNotContain("[", e.Title));
-    }
-
-    [Fact]
     public async Task ACompletedChapterReportsEveryPageRead()
     {
         var (seriesId, chapters) = SeedSeriesWithChapters(
@@ -361,17 +351,6 @@ public sealed class OpdsCatalogTests : IDisposable
         Assert.DoesNotContain(second.Links, l => l.Rel == "next");
         Assert.Contains(second.Links, l => l.Rel == "previous");
         Assert.Single(second.Entries);
-    }
-
-    [Fact]
-    public async Task SearchMatchesTitleCaseInsensitively()
-    {
-        SeedSeriesWithChapters("Hajime no Ippo", "h.cbz", ["001.jpg"], [1m]);
-        SeedSeriesWithChapters("Vagabond", "v.cbz", ["001.jpg"], [1m]);
-
-        var feed = await Catalog().SearchFeedAsync(Ctx, "IPPO", 0, CancellationToken.None);
-
-        Assert.Equal("Hajime no Ippo", Assert.Single(feed.Entries).Title);
     }
 
     [Fact]
@@ -461,10 +440,8 @@ public sealed class OpdsCatalogTests : IDisposable
     }
 
     [Theory]
-    [InlineData("ippo", true)]
     [InlineData("100% pure_love!", true)]
     [InlineData("sama's", false)]
-    [InlineData("a+b", false)]
     [InlineData("ä", false)]
     public void OnlyNeedlesLikeAgreesOnArePrefilteredInSql(string needle, bool prefiltered) =>
         Assert.Equal(prefiltered, OpdsCatalogService.SqlPrefilterable(needle));

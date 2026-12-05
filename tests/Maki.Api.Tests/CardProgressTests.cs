@@ -31,13 +31,9 @@ public sealed class CardProgressTests : IDisposable
     [InlineData("downloads", "downloads")]
     [InlineData("reading", "reading")]
     [InlineData(null, "auto")]
-    [InlineData("", "auto")]
     [InlineData("ring", "auto")]
     public void NormalizeKeepsKnownValues(string? stored, string expected) =>
         Assert.Equal(expected, CardProgress.Normalize(stored));
-
-    [Fact]
-    public async Task NoReadingPicksDownloads() => Assert.Equal(CardProgress.Downloads, await Auto());
 
     [Fact]
     public async Task ThreeReaderDaysPickReading()

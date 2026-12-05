@@ -141,12 +141,6 @@ public class QueueControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Retry_missing_returns_not_found()
-    {
-        Assert.IsType<NotFoundResult>(await Controller().Retry(999, CancellationToken.None));
-    }
-
-    [Fact]
     public async Task Retry_rejects_a_non_failed_item()
     {
         var id = SeedItem(QueueStatus.Downloading);

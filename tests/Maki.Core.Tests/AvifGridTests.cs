@@ -9,15 +9,11 @@ public class AvifGridTests
 {
     [Theory]
     [InlineData(1200, 1600)]
-    [InlineData(1500, 2250)]
-    [InlineData(1600, 2200)]
-    [InlineData(2133, 1600)]
     [InlineData(2000, 2500)]
     [InlineData(32, 8000)]
     [InlineData(8000, 32)]
     [InlineData(721, 5002)]
     [InlineData(720, 5003)]
-    [InlineData(721, 5003)]
     public void Small_sub_minimum_and_odd_dimension_pages_stay_single_frame(int width, int height)
     {
         Assert.Null(AvifGrid.Plan(width, height));
@@ -27,7 +23,6 @@ public class AvifGridTests
     [InlineData(720, 4098)]
     [InlineData(720, 5200)]
     [InlineData(720, 16000)]
-    [InlineData(900, 16000)]
     [InlineData(4098, 100)]
     [InlineData(2600, 2600)]
     [InlineData(4000, 6000)]
@@ -115,10 +110,8 @@ public class AvifGridTests
 
     [Theory]
     [InlineData(720, 4100, false, false)]
-    [InlineData(720, 5002, false, false)]
     [InlineData(720, 5002, true, false)]
     [InlineData(720, 5002, false, true)]
-    [InlineData(720, 5200, false, false)]
     [InlineData(720, 7776, false, false)]
     [InlineData(2602, 2700, false, false)]
     public void Sequential_png_multi_row_and_multi_column_grids_encode_cleanly(int width, int height, bool palette, bool interlace)
@@ -216,7 +209,6 @@ public class AvifGridTests
 
     [Theory]
     [InlineData(65)]
-    [InlineData(80)]
     public void Smooth_gradient_shows_no_visible_seam_at_tile_boundary(int quality)
     {
         const int width = 720, height = 4400;

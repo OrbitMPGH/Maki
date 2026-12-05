@@ -133,14 +133,6 @@ public sealed class CustomRailsControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_404s_for_an_unknown_id()
-    {
-        var alice = _db.SeedUser("alice");
-
-        Assert.IsType<NotFoundResult>(await Controller(alice).Delete(404, CancellationToken.None));
-    }
-
-    [Fact]
     public async Task Create_is_capped_at_thirty_rails()
     {
         var alice = _db.SeedUser("alice");

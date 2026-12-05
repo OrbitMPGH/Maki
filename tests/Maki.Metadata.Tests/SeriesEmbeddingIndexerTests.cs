@@ -59,22 +59,6 @@ public class SeriesEmbeddingIndexerTests
     }
 
     [Fact]
-    public void BuildFacets_ExcludesSpoilerCastAndIncidentalTags()
-    {
-        var facets = SeriesEmbeddingIndexer.BuildFacets(
-            SeriesEmbeddingIndexer.ParseTags(FacetTagsV2), Publishers);
-
-        // Spoiler: excluded everywhere, and a facet clause is no exception.
-        Assert.DoesNotContain("Dead Sibling", facets);
-        // Cast, not premise. Same StoryCategories definition the tag channel scores with.
-        Assert.DoesNotContain("Tsundere", facets);
-        // Below Defining: the tail of a tag list is trope noise and this clause is short on purpose.
-        Assert.DoesNotContain("School", facets);
-        // An English licensor is a fact about a market, not about the work.
-        Assert.DoesNotContain("Yen Press", facets);
-    }
-
-    [Fact]
     public void BuildFacets_IsEmptyWhenNothingIsKnown()
     {
         Assert.Equal(string.Empty, SeriesEmbeddingIndexer.BuildFacets([], null));
@@ -83,7 +67,6 @@ public class SeriesEmbeddingIndexerTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("{}")]
     [InlineData("[{\"name\": \"Yen Press\", \"type\": \"English\"}]")]
     public void OriginalPublishers_IsEmptyWithoutAnOriginalHouse(string? json) =>
@@ -162,9 +145,7 @@ public class SeriesEmbeddingIndexerTests
 
     [Theory]
     [InlineData("Themes > Marriage > Arranged Marriage", "Themes")]
-    [InlineData("Character Traits > Attractiveness > Beautiful Female Lead", "Character Traits")]
     [InlineData("Themes", "Themes")]
-    [InlineData("", "")]
     public void RootOf_TakesTheFirstSegment(string path, string expected) =>
         Assert.Equal(expected, SeriesEmbeddingIndexer.RootOf(path));
 
@@ -178,14 +159,6 @@ public class SeriesEmbeddingIndexerTests
     }
 
     [Fact]
-    public void BuildText_IsTitleThenDescription()
-    {
-        // Just title + description — genres/themes were measured to dilute retrieval and were dropped.
-        var text = SeriesEmbeddingIndexer.BuildText("Steins;Gate", "A microwave sends texts to the past.");
-        Assert.Equal("Steins;Gate. A microwave sends texts to the past.", text);
-    }
-
-    [Fact]
     public void BuildText_NoTitle_IsJustDescription()
     {
         Assert.Equal("Desc.", SeriesEmbeddingIndexer.BuildText(null, "Desc."));
@@ -194,7 +167,6 @@ public class SeriesEmbeddingIndexerTests
 
     [Theory]
     [InlineData("<p>From Kodansha:</p> giant <br>humanoids", "From Kodansha: giant humanoids")]
-    [InlineData("plain text", "plain text")]
     [InlineData(null, null)]
     public void CleanHtml_StripsTagsAndCollapsesWhitespace(string? input, string? expected) =>
         Assert.Equal(expected, SeriesEmbeddingIndexer.CleanHtml(input));

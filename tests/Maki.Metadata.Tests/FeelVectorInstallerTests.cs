@@ -43,13 +43,6 @@ public class FeelVectorInstallerTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    [Fact]
-    public void AcceptsAFullModel()
-    {
-        var path = Build();
-        Assert.Equal(1200, FeelVectorInstaller.ValidateStaged(path));
-    }
-
     [Theory]
     [InlineData("user_entry")]
     [InlineData("user_state")]

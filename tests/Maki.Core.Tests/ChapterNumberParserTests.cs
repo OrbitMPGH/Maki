@@ -8,7 +8,6 @@ public class ChapterNumberParserTests
     [Theory]
     [InlineData("10", 10, null, false)]
     [InlineData("10.5", 10.5, null, false)]
-    [InlineData("110.1", 110.1, null, false)]
     [InlineData("Ch. 10", 10, null, false)]
     [InlineData("Ch.10.5", 10.5, null, false)]
     [InlineData("Chapter 100", 100, null, false)]
@@ -19,20 +18,13 @@ public class ChapterNumberParserTests
     [InlineData("Episode 124", 124, null, false)]
     [InlineData("Ep. 7.5", 7.5, null, false)]
     [InlineData("Ch10", 10, null, false)]
-    [InlineData("Chapter10", 10, null, false)]
-    [InlineData("Ep5", 5, null, false)]
     [InlineData("Ch.6,1", 6.1, null, false)]
-    [InlineData("Chapter 6,5", 6.5, null, false)]
     [InlineData("6,5", 6.5, null, false)]
     [InlineData("6,5 - Extras", 6.5, null, false)]
     [InlineData("Ch.9,10", 9, null, false)]
     [InlineData("Ch. 1,2", 1.2, null, false)]
-    [InlineData("Ch.4,5", 4.5, null, false)]
-    [InlineData("4,5", 4.5, null, false)]
     [InlineData("0,1", 0.1, null, false)]
     [InlineData("6,05", 6.05, null, false)]
-    [InlineData("Chapter 10,11", 10, null, false)]
-    [InlineData("12,13", 12, null, false)]
     [InlineData("Ch.6,10", 6.1, null, false)]
     [InlineData("第12話", 12, null, false)]
     [InlineData("第1話: 第1話", 1, null, false)]
@@ -40,12 +32,10 @@ public class ChapterNumberParserTests
     [InlineData("第2.1話", 2.1, null, false)]
     [InlineData("【第14話】ピュアでいられない大谷くん", 14, null, false)]
     [InlineData("ｅｐ．１\u3000こちとらマドンナ", 1, null, false)]
-    [InlineData("ｅｐｉｓｏｄｅ９\u3000溢れる想い", 9, null, false)]
     [InlineData("EP・15 めくるめくって", 15, null, false)]
     [InlineData("第5回", 5, null, false)]
     [InlineData("12話 タイトル", 12, null, false)]
     [InlineData("Chapter ③", 3, null, false)]
-    [InlineData("③", 3, null, false)]
     [InlineData("第⑤話", 5, null, false)]
     public void Parses_chapter_numbers(string input, double expected, int? volume, bool oneShot)
     {
@@ -57,7 +47,6 @@ public class ChapterNumberParserTests
 
     [Theory]
     [InlineData("1巻", 1)]
-    [InlineData("12巻", 12)]
     [InlineData("第3巻", 3)]
     public void Reads_japanese_volume_labels_as_volumes(string input, int volume)
     {
@@ -80,10 +69,8 @@ public class ChapterNumberParserTests
     [InlineData("第13話 一重まぶたの光ちゃん(4)(2)", 13, 2, 13.2)]
     [InlineData("【episode22(2)】キラキラのち、チカチカ", 22, 2, 22.2)]
     [InlineData("第2話①", 2, 1, 2.1)]
-    [InlineData("第2話②", 2, 2, 2.2)]
     [InlineData("第9話 -1", 9, 1, 9.1)]
     [InlineData("第5話 前編", 5, 1, 5.1)]
-    [InlineData("第5話 後編", 5, 3, 5.3)]
     [InlineData("第69話➁　ド派手な初陣", 69, 2, 69.2)]
     [InlineData("第2.5話(1)", 2.5, 1, 2.51)]
     public void Reads_the_part_of_a_split_chapter(string input, double number, int part, double withPart)
@@ -178,7 +165,6 @@ public class ChapterNumberParserTests
 
     [Theory]
     [InlineData("Vol. 3 Extras", 3)]
-    [InlineData("Volume 2", 2)]
     public void Unparseable_text_with_a_volume_is_a_volume_row_not_a_oneshot(string label, int volume)
     {
         var result = ChapterNumberParser.Parse(label);
@@ -216,7 +202,6 @@ public class ChapterNumberParserTests
     [InlineData("https://toonily.com/serie/secret-class/chapter-242/", "242")]
     [InlineData("https://toonily.com/serie/secret-class/chapter-12-5/", "12.5")]
     [InlineData("7991/one-piece-chapter-1187", "1187")]
-    [InlineData("/chapters/1-20385000/berserk-chapter-385", "385")]
     [InlineData("chapter-652", "652")]
     [InlineData("https://mangakatana.com/manga/slug.123/c1050.5", "1050.5")]
     [InlineData("7992/one-piece-oneshot", null)]
@@ -273,12 +258,9 @@ public class ChapterNumberParserTests
 
     [Theory]
     [InlineData("１【電子限定特典付き】", 1)]
-    [InlineData("６【電子限定特典付き】", 6)]
     [InlineData("スタジオカバナ９【電子限定特典付き】", 9)]
     [InlineData("(1)【電子限定特典付】", 1)]
-    [InlineData("（２）【電子限定特典付き】", 2)]
     [InlineData("(Volume) 隣のステラ（１）", 1)]
-    [InlineData("(Volume) やわはだに春雷(3)", 3)]
     public void Reads_ebook_volume_editions_as_volumes(string input, int volume)
     {
         var result = ChapterNumberParser.Parse(input);

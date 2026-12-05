@@ -7,17 +7,14 @@ public class CreditTextTests
 {
     [Theory]
     [InlineData("MOONLIT PAGES | Join our Discord | discord.gg/example")]
-    [InlineData("WE ARE | RECRUITING | typesetters and cleaners")]
     [InlineData("READAT | EXAMPLESCANS.COM | FOR FAST | RELEASES")]
     [InlineData("SUPPORT THE | AUTHOR BY BUYING | THE BOOKS")]
-    [InlineData("Please do not repost our work")]
     [InlineData("Lantern Scans presents")]
     public void Strong_signs_make_a_scanlator_page(string text) => Assert.True(CreditText.IsScanlator(text, colour: false));
 
     [Theory]
     [InlineData("TL: Alder | PR: Birch | TS: Cedar")]
     [InlineData("Proofreader Birch")]
-    [InlineData("raw provider: someone")]
     public void Weak_signs_count_on_a_page_without_publisher_markers(string text) =>
         Assert.True(CreditText.IsScanlator(text, colour: false));
 

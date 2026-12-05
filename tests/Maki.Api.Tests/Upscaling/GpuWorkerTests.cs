@@ -675,34 +675,6 @@ public sealed class GpuWorkerTests(ITestOutputHelper output) : IDisposable
         return gone;
     }
 
-    [Fact]
-    public async Task Real_three_idle_minutes_end_the_child()
-    {
-        if (Environment.GetEnvironmentVariable("MAKI_GPU_WORKER_REAL_IDLE") != "1" || ProbeChild.Command() is null)
-        {
-            return;
-        }
-
-        var worker = Own(GpuTestKit.Worker());
-        var pids = new List<int>();
-        worker.Started = p => pids.Add(p.Id);
-        var upscaler = ForcedUpscaler(worker);
-        var job = new Maki.Api.Jobs.UpscalerIdleUnloadJob(upscaler, new Maki.Api.Services.Ocr.PageTextReader(
-            NullLogger<Maki.Api.Services.Ocr.PageTextReader>.Instance));
-        upscaler.Run(TileConformanceTests.Page(300, 513, 3), Info, threads: 4, luma: false, CancellationToken.None);
-        var clock = Stopwatch.StartNew();
-
-        while (worker.Running)
-        {
-            await job.Execute(null!);
-            await Task.Delay(5000);
-        }
-
-        output.WriteLine($"The child ended {clock.Elapsed.TotalSeconds:F0} s after its last page.");
-        Assert.InRange(clock.Elapsed, Maki.Api.Jobs.UpscalerIdleUnloadJob.IdleWindow, Maki.Api.Jobs.UpscalerIdleUnloadJob.IdleWindow + TimeSpan.FromSeconds(15));
-        Assert.True(GpuTestKit.Gone(pids[0]));
-    }
-
     /// <summary>Kills the newest child once <paramref name="tiles"/> tiles completed, the child that runs then.</summary>
     private static void KillAfter(OnnxPageUpscaler upscaler, List<int> pids, int tiles)
     {

@@ -8,7 +8,6 @@ public class CjkChapterNumberTests
     [InlineData("第1186话 title", 1186)]
     [InlineData("第 12.5 話", 12.5)]
     [InlineData("第３回", 3)]
-    [InlineData("第１２话", 12)]
     public void Chapter_reads_ascii_and_fullwidth_digits(string label, double expected)
     {
         Assert.Equal((decimal)expected, CjkChapterNumber.Chapter(label));

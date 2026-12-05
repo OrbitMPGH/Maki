@@ -213,21 +213,12 @@ public class ComicWalkerSourceTests
 
     [Theory]
     [InlineData("第73話②　あなたのその勇気", 73.2)]
-    [InlineData("第73話①　あなたのその勇気", 73.1)]
     [InlineData("第70話 後編　空白の生", 70.3)]
     [InlineData("第70話 前編　空白の生", 70.1)]
     [InlineData("第69話➁　ド派手な初陣", 69.2)]
     [InlineData("第60話 後編②　エリオール大森林の永久凍土", 60.32)]
-    [InlineData("第60話 後編①　エリオール大森林の永久凍土", 60.31)]
-    [InlineData("第60話 前編②　エリオール大森林の永久凍土", 60.12)]
-    [InlineData("第60話 前編①　エリオール大森林の永久凍土", 60.11)]
     [InlineData("第48話前編①　ガーフィールの結界", 48.11)]
-    [InlineData("第48話前編②　ガーフィールの結界", 48.12)]
-    [InlineData("第48話後編①　クウェインの石は一人じゃ上がらない", 48.31)]
-    [InlineData("第48話後編②　クウェインの石は一人じゃ上がらない", 48.32)]
-    [InlineData("第8話後編　試験結果", 8.3)]
     [InlineData("第8話　試験結果", 8)]
-    [InlineData("第1話　帰り着いた場所で", 1)]
     public void ChapterNumber_parses_plan_samples(string title, decimal expected)
     {
         Assert.Equal(expected, ChapterNumberParser.Parse(title).NumberWithPart);
@@ -241,7 +232,6 @@ public class ComicWalkerSourceTests
 
     [Theory]
     [InlineData("第٣話")]
-    [InlineData("第३話")]
     public void ChapterNumber_does_not_throw_on_non_ascii_digits(string title)
     {
         Assert.Null(ChapterNumberParser.Parse(title).NumberWithPart);

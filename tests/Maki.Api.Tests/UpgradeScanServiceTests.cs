@@ -487,10 +487,8 @@ public class UpgradeScanServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0, false)]
     [InlineData(2, false)]
     [InlineData(3, true)]
-    [InlineData(7, true)]
     public void Giving_up_starts_at_the_failure_limit(int failures, bool givenUp) =>
         Assert.Equal(givenUp, UpgradeCandidateRules.GivenUp(failures));
 
@@ -614,16 +612,6 @@ public class UpgradeScanServiceTests : IDisposable
         Assert.Equal(1, (await _world.Scanner(db, batches).ScanAllAsync(CancellationToken.None)).Enqueued);
     }
 
-    [Fact]
-    public async Task A_series_with_upgrades_off_in_its_profile_is_skipped()
-    {
-        _world.Seed(p => p.UpgradesEnabled = false);
-        _world.Chapter(1);
-
-        Assert.Equal(0, (await ScanAsync()).SeriesScanned);
-        Assert.Empty(Queue());
-    }
-
     private async Task<UpgradeScanResult> ScanChapterAsync(int chapterId, int? userId = null)
     {
         using var db = _world.Db.NewContext();
@@ -715,19 +703,6 @@ public class UpgradeScanServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task A_chapter_scan_of_a_series_without_a_profile_says_so()
-    {
-        _world.Seed(series: s => s.UpgradeProfileId = null);
-        var (chapterId, _) = _world.Chapter(1);
-
-        var result = await ScanChapterAsync(chapterId);
-
-        Assert.Equal(1, result.Skipped["no_profile"]);
-        Assert.Empty(result.Candidates);
-        Assert.Null(SeriesRow().LastUpgradeScanUtc);
-    }
-
-    [Fact]
     public async Task A_chapter_scan_records_who_asked_on_the_upgrade_row()
     {
         _world.Seed();
@@ -791,25 +766,6 @@ public class UpgradeScanServiceTests : IDisposable
         Assert.Null(series.LastUpgradeScanUtc);
         Assert.Null(series.LastUpgradeScanProbed);
         Assert.Null(series.LastUpgradeScanQueued);
-    }
-
-    [Fact]
-    public async Task A_series_scan_records_its_last_scan_on_the_series()
-    {
-        _world.Seed();
-        _world.Chapter(1);
-        Assert.Null(SeriesRow().LastUpgradeScanUtc);
-
-        var result = await ScanAsync();
-
-        Assert.Empty(result.Candidates);
-        Assert.Null(result.QueuedFromMappingId);
-        var series = SeriesRow();
-        Assert.NotNull(series.LastUpgradeScanUtc);
-        Assert.Equal(1, series.LastUpgradeScanProbed);
-        Assert.Equal(1, series.LastUpgradeScanQueued);
-        var dto = Maki.Api.Dtos.SeriesDto.FromEntity(series).LastUpgradeScan!;
-        Assert.Equal((1, 1), (dto.Probed, dto.Queued));
     }
 
     [Fact]

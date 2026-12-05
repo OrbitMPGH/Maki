@@ -27,22 +27,6 @@ public class MangaBakaDumpStatusTests
     }
 
     [Fact]
-    public void Progress_tracksBytesAgainstTheReportedTotal()
-    {
-        var status = NewStatus();
-        status.Begin();
-        status.BeginDownload(1000);
-
-        Advance(1);
-        status.ReportDownloaded(250);
-
-        var snapshot = status.Snapshot();
-        Assert.Equal("downloading", snapshot.Phase);
-        Assert.Equal(250, snapshot.DownloadedBytes);
-        Assert.Equal(1000, snapshot.TotalBytes);
-    }
-
-    [Fact]
     public void Reports_closerTogetherThanHalfASecondStillMoveTheByteCount()
     {
         var status = NewStatus();

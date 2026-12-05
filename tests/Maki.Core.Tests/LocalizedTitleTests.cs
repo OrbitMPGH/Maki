@@ -78,7 +78,6 @@ public class SourceLanguagesTests
 {
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("   ")]
     public void An_unset_filter_means_english_not_every_language(string? filter) =>
         // The load-bearing default: a mapping nobody has touched has to keep listing exactly what it

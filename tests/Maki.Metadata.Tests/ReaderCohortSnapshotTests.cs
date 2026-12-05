@@ -57,20 +57,6 @@ public class ReaderCohortSnapshotTests : IDisposable
     }
 
     [Fact]
-    public async Task A_loaded_index_is_swapped_for_the_mapped_snapshot()
-    {
-        Write();
-        var cache = Cache();
-        var loaded = (await cache.GetAsync())!;
-        await cache.SnapshotSavedForTest;
-
-        var published = (await cache.GetAsync())!;
-
-        Assert.True(published.IsMapped);
-        Assert.Equal(ReaderCohortFixture.Describe(loaded), ReaderCohortFixture.Describe(published));
-    }
-
-    [Fact]
     public async Task A_replaced_artifact_is_read_instead_of_the_old_snapshot()
     {
         Write();

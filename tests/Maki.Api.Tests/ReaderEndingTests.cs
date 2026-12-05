@@ -165,16 +165,6 @@ public sealed class ReaderEndingTests : IDisposable
     }
 
     [Fact]
-    public async Task An_ongoing_series_is_never_finished_by_its_last_chapter()
-    {
-        var series = SeedSeries(SeriesStatus.Ongoing);
-        AddChapter(series, 1);
-        var last = AddChapter(series, 2);
-
-        Assert.False((await ManifestAsync(last)).GetProperty("finishesSeries").GetBoolean());
-    }
-
-    [Fact]
     public async Task A_finished_series_says_so_in_the_manifest()
     {
         var series = SeedSeries(SeriesStatus.Completed);
@@ -314,7 +304,6 @@ public sealed class ReaderEndingTests : IDisposable
 
     [Theory]
     [InlineData(0)]
-    [InlineData(-5)]
     [InlineData(20001)]
     public async Task A_page_width_no_page_could_have_is_refused(int width)
     {

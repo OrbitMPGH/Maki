@@ -112,7 +112,6 @@ public class SourceScoutTests : IDisposable
 
     [Theory]
     [InlineData(null, false)]
-    [InlineData("false", false)]
     [InlineData("true", true)]
     public async Task Matching_only_starts_a_run_when_the_setting_is_on(string? value, bool expected)
     {

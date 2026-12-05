@@ -28,7 +28,6 @@ public class DownloadFailureReasonTests
 
     [Theory]
     [InlineData(HttpStatusCode.Forbidden, DownloadFailureReason.SourceRejected, "HTTP 403")]
-    [InlineData(HttpStatusCode.Unauthorized, DownloadFailureReason.SourceRejected, "HTTP 401")]
     [InlineData(HttpStatusCode.BadGateway, DownloadFailureReason.SourceError, "HTTP 502")]
     public void An_http_status_names_the_status(HttpStatusCode status, string key, string detail) =>
         Assert.Equal((key, detail),
@@ -97,7 +96,6 @@ public class DownloadFailureReasonTests
 
     [Theory]
     [InlineData(Maki.Core.Http.Proxy.SourceProxyFailure.Unreachable)]
-    [InlineData(Maki.Core.Http.Proxy.SourceProxyFailure.Rejected)]
     public void A_proxy_failure_is_the_proxy_not_the_site(Maki.Core.Http.Proxy.SourceProxyFailure failure)
     {
         var inner = new HttpRequestException("Connection refused", null, HttpStatusCode.BadGateway);

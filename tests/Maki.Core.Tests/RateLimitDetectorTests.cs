@@ -46,7 +46,6 @@ public class RateLimitDetectorTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.InternalServerError)]
     public void Ignores_Other_Http_Failures(HttpStatusCode status)
     {

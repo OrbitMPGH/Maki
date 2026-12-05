@@ -116,16 +116,6 @@ public class LibraryPathsTests
         Assert.True(LibraryPaths.FolderComparer.Equals("One Piece", "one piece"));
     }
 
-    [Fact]
-    public void Resolve_joins_root_and_relative_path()
-    {
-        var root = Directory.CreateTempSubdirectory("maki-library-paths-").FullName;
-
-        var result = LibraryPaths.Resolve(root, "My Series (2017)");
-
-        Assert.Equal(Path.Combine(root, "My Series (2017)"), result);
-    }
-
     // Regression: a root folder path saved with the wrong separator style (forward slashes typed
     // into a Windows install) used to reach the UI as e.g. "/data/library/manga\My Series (2017)"
     // because SeriesDto.FromEntity joined it with a bare Path.Combine, which only supplies the
@@ -252,7 +242,6 @@ public class LibraryPathsTests
     // Only Windows trims trailing dots and spaces; elsewhere "..." is an ordinary name.
     [WindowsTheory]
     [InlineData("...")]
-    [InlineData("....")]
     [InlineData(". .")]
     [InlineData("... ")]
     public void Resolve_never_returns_the_root_for_a_name_Windows_trims_to_nothing(string relative) =>

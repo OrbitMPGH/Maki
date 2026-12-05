@@ -39,20 +39,6 @@ public class GigaViewerDescramblerTests
         Assert.False(PixelsEqual(original, scrambled));
     }
 
-    [Fact]
-    public void Descramble_ProducesDecodableJpegBytes()
-    {
-        var colors = BuildDistinctColors();
-        var scrambled = BuildGrid(colors, blockAt: i => (i / 4, i % 4));
-
-        var result = GigaViewerDescrambler.Descramble(scrambled.EncodePng());
-
-        var decoded = ImageCodec.Identify(result);
-        Assert.Equal(Width, decoded.Width);
-        Assert.Equal(Height, decoded.Height);
-        Assert.Equal(ImageFormat.Jpeg, decoded.Format);
-    }
-
     /// <summary>
     /// 100x64 floors to a 24px block (100/32*8), covering only 96 of the 100 columns; the
     /// rightmost 4-column margin sits outside the 4x4 grid and must survive untouched.

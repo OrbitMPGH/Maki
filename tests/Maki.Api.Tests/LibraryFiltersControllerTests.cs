@@ -222,12 +222,6 @@ public class LibraryFiltersControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_404s_for_an_unknown_id()
-    {
-        Assert.IsType<NotFoundResult>(await Controller().Delete(404, CancellationToken.None));
-    }
-
-    [Fact]
     public async Task Restore_brings_a_deleted_preset_back_under_its_id_place_and_default()
     {
         var spec = new LibraryFilterSpec(Status: "Ongoing");

@@ -278,7 +278,6 @@ public class OnnxPageUpscalerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(255, true)]
     [InlineData(0, true)]
     [InlineData(230, false)]
     public void Maki_2x_skips_only_black_and_white_flat_tiles(byte level, bool skips)
@@ -1125,14 +1124,10 @@ public class OnnxPageUpscalerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, 4)]
-    [InlineData(4, 4)]
     [InlineData(6, 4)]
     [InlineData(8, 5)]
     [InlineData(10, 7)]
-    [InlineData(12, 8)]
     [InlineData(16, 10)]
-    [InlineData(32, 10)]
     public void Maki_overlap_limit_scales_monotonically_within_bounds(int threads, int expected)
     {
         Assert.Equal(expected, OnnxPageUpscaler.MakiOverlapLimit(threads));

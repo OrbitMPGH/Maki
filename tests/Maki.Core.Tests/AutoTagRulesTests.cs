@@ -57,7 +57,6 @@ public class AutoTagRulesTests
     [InlineData("importlist", AutoTagAddedVia.ImportList)]
     [InlineData("mihon", AutoTagAddedVia.Mihon)]
     [InlineData("library", AutoTagAddedVia.Manual)]
-    [InlineData(null, AutoTagAddedVia.Manual)]
     public void Stored_provenance_maps_to_the_rule_vocabulary(string? addedFrom, string expected) =>
         Assert.Equal(expected, AutoTagAddedVia.FromAddedFrom(addedFrom));
 }

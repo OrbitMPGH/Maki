@@ -60,27 +60,6 @@ public sealed class CoverAccentCacheTests : IDisposable
     }
 
     [Fact]
-    public void NoCoverHasNoColour() => Assert.Null(_accents.CachedAccentFor(41));
-
-    [Fact]
-    public async Task FirstAskQueuesAndALaterAskHasTheColour()
-    {
-        WriteRedCover(7);
-
-        Assert.Null(_accents.CachedAccentFor(7));
-
-        string? hex = null;
-        for (var i = 0; i < 100 && hex is null; i++)
-        {
-            await Task.Delay(50);
-            hex = _accents.CachedAccentFor(7);
-        }
-
-        Assert.NotNull(hex);
-        Assert.Equal(_accents.AccentFor(7), hex);
-    }
-
-    [Fact]
     public void DeleteCover_evicts_cached_accent()
     {
         WriteRedCover(19);

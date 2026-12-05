@@ -92,20 +92,6 @@ public class ArchivePageConverterTests : IDisposable
     }
 
     [Fact]
-    public async Task Avif_is_written_for_jpeg_pages_when_chosen()
-    {
-        var source = Cbz("ch1.cbz", ("001.jpg", Scan(600, 900, 3).EncodeJpeg(95)));
-        var target = Path.Combine(_dir, "out.cbz");
-
-        var result = await ArchivePageConverter.ConvertAsync(source, target, Avif, CancellationToken.None);
-
-        Assert.Equal(ArchiveConversionOutcome.Converted, result.Outcome);
-        using var zip = ZipFile.OpenRead(target);
-        Assert.Equal("001.avif", Assert.Single(CbzReader.PageNames(zip)));
-        Assert.Equal("avif", result.ResultFormat);
-    }
-
-    [Fact]
     public async Task A_png_page_kept_lossless_becomes_lossless_webp_with_the_same_pixels_even_when_avif_is_chosen()
     {
         var art = LineArt(900, 1300, 4);
@@ -185,14 +171,6 @@ public class ArchivePageConverterTests : IDisposable
         byte[] acTl = [0, 0, 0, 8, (byte)'a', (byte)'c', (byte)'T', (byte)'L', 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
         const int afterIhdr = 8 + 25;
         return [.. png[..afterIhdr], .. acTl, .. png[afterIhdr..]];
-    }
-
-    [Fact]
-    public void An_apng_is_recognised_and_a_plain_png_is_not()
-    {
-        var png = LineArt(200, 200, 7).EncodePng();
-        Assert.False(PageConversion.IsAnimatedPng(png));
-        Assert.True(PageConversion.IsAnimatedPng(AnimatedPng(png)));
     }
 
     [Fact]

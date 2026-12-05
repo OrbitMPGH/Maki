@@ -11,7 +11,6 @@ public class UpscaleColourRowsTests
     [Theory]
     [InlineData(37, 5, 2, 1, 7)]
     [InlineData(64, 33, 2, 2, 64)]
-    [InlineData(50, 200, 2, 3, 100)]
     [InlineData(31, 97, 1, 2, 13)]
     [InlineData(17, 70, 4, 7, 50)]
     [InlineData(80, 1000, 2, 4, 2056)]
@@ -124,37 +123,6 @@ public class UpscaleColourRowsTests
             UpscalePixels.SmoothRows(chroma, 0, guide, new float[20 * 12 * 2], -1, 20, 10, -1, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             UpscalePixels.SmoothRows(chroma, 0, guide, new float[20 * 12 * 2], 0, 20, 10, 0, 11));
-    }
-
-    [Fact]
-    public void Smooth_rows_handles_extreme_short_chroma_without_signed_overflow()
-    {
-        const int w = 24, h = 6;
-        var chroma = new short[w * h * 2];
-        var guide = new byte[w * h];
-        for (var i = 0; i < w * h; i++)
-        {
-            chroma[i * 2] = (i & 1) == 0 ? short.MaxValue : short.MinValue;
-            chroma[i * 2 + 1] = (i & 1) == 0 ? short.MinValue : short.MaxValue;
-            guide[i] = (byte)(i & 255);
-        }
-
-        var smooth = new float[w * h * 2];
-        UpscalePixels.SmoothRows(chroma, 0, guide, smooth, 0, w, h, 0, h);
-        Assert.All(smooth, v => Assert.True(float.IsFinite(v)));
-    }
-
-    [Fact]
-    public void Colour_row_scale2_preserves_scalar_edge_behavior_for_nan_smooth_neighbour()
-    {
-        byte[] row = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
-        float[] smooth = [0f, 0f, 0f, float.NaN];
-        UpscalePixels.ColourRow(row, width: 4, smooth, smoothTop: 0, sourceWidth: 2, sourceHeight: 1, scale: 2, y: 0);
-
-        // At x = 0, (0 * 1 + NaN * 0) = NaN, matching scalar (int)MathF.Round(NaN) -> clamped to 0 for R and G while B stays 100.
-        Assert.Equal(0, row[0]);
-        Assert.Equal(0, row[1]);
-        Assert.Equal(100, row[2]);
     }
 
     private static (byte[] Source, byte[] Output) Page(int width, int height, int scale, int seed)

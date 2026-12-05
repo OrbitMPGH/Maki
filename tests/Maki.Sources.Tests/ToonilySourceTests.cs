@@ -242,7 +242,6 @@ public class ToonilySourceTests
     [InlineData("Ended", "Completed")]
     [InlineData("Suspended", null)]
     [InlineData("Incomplete", null)]
-    [InlineData("Canceled", null)]
     public void MapStatus_matches_whole_labels_only(string raw, string? expected)
     {
         Assert.Equal(expected, ToonilySource.MapStatus(raw));

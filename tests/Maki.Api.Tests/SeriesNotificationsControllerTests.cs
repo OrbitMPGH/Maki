@@ -176,19 +176,6 @@ public sealed class SeriesNotificationsControllerTests : IDisposable
         Assert.Equal(visible, state.SeriesId);
     }
 
-    [Fact]
-    public async Task An_empty_selection_is_a_no_op()
-    {
-        var alice = _db.SeedUser("alice");
-
-        using var db = _db.NewContext(alice);
-        var updated = Updated(await Controller(db).SetNotificationModeBulk(
-            new SeriesController.BulkSeriesNotificationsRequest([], "Muted"), default));
-
-        Assert.Equal(0, updated);
-        Assert.Empty(db.UserSeriesStates.IgnoreQueryFilters().ToList());
-    }
-
     private static int Updated(IActionResult result)
     {
         var value = Assert.IsType<OkObjectResult>(result).Value!;

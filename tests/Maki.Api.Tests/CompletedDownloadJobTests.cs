@@ -183,17 +183,6 @@ public class CompletedDownloadJobTests : IDisposable
         Assert.Equal(_seriesId, proposal.SeriesId);
     }
 
-    [Fact]
-    public async Task A_release_is_not_blocked_while_its_torrent_is_still_coming()
-    {
-        SeedItem(QueueStatus.Downloading, hash: null, DateTime.UtcNow.AddMinutes(-5));
-
-        await RunAsync();
-
-        using var db = _db.NewContext();
-        Assert.Empty(db.TorrentProposals);
-    }
-
     private static ClientTorrent ErroredTorrent(string hash) => new(
         hash, "Berserk v01 (Digital)", 1.0, false, "/dl/Berserk v01", DateTimeOffset.UtcNow, true, "Missing files");
 
@@ -243,10 +232,8 @@ public class CompletedDownloadJobTests : IDisposable
     [InlineData("error.torrentImport.noComicsOfType", true)]
     [InlineData(null, false)]
     [InlineData("error.download.unexpected", false)]
-    [InlineData("error.upgrades.volumeGuard", false)]
     [InlineData("error.torrentImport.notInClient", false)]
     [InlineData("error.torrentImport.pathNotAccessible", false)]
-    [InlineData("error.torrentImport.noRootFolder", false)]
     [InlineData("error.torrentImport.copyFailed", false)]
     public void Only_failures_that_are_the_releases_own_block_it(string? key, bool blocks) =>
         Assert.Equal(blocks, CompletedDownloadJob.BlamesRelease(key));

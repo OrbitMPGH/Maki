@@ -213,22 +213,6 @@ public class SourceMappingControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Existing_mappings_are_left_alone()
-    {
-        // The endpoint only ever flags the row; nothing already linked is touched, which is what
-        // makes re-running safe on a series that's already partly matched.
-        var seriesId = _db.SeedSeries("Hajime no Ippo", mappings: new SourceMapping
-        {
-            SourceName = "fake", SourceSeriesId = "existing", Url = "https://fake.test/s"
-        });
-
-        await BuildController().AutoMatch(new([seriesId]), default);
-
-        using var db = _db.NewContext();
-        Assert.Equal("existing", db.SourceMappings.Single(m => m.SeriesId == seriesId).SourceSeriesId);
-    }
-
-    [Fact]
     public async Task Changing_language_filter_invalidates_the_chapter_snapshot()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake", 1));

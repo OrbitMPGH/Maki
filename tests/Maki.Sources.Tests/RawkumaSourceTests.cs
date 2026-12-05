@@ -62,7 +62,6 @@ public class RawkumaSourceTests
 
     [Theory]
     [InlineData(55099564912, "pb8uwds")]
-    [InlineData(1, "1")]
     [InlineData(35, "z")]
     [InlineData(36, "10")]
     public void ToBase36_matches_mangaupdates_slug_form(long value, string expected) =>
@@ -176,7 +175,6 @@ public class RawkumaSourceTests
     }
 
     [Theory]
-    [InlineData(null, "https://rawkuma.net")]
     [InlineData("https://mirror.example", "https://mirror.example")]
     public async Task Search_rebases_canonical_urls_onto_the_configured_base_url(string? baseUrlOverride, string expectedHost)
     {

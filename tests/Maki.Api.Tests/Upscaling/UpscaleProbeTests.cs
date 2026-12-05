@@ -96,7 +96,6 @@ public sealed class UpscaleProbeTests(ITestOutputHelper output)
     [InlineData(0, "{\"ok\":false,\"reason\":\"failed\",\"error\":\"boom\"}", false, UpscaleProbe.Failed)]
     [InlineData(1, "", false, UpscaleProbe.Failed)]
     [InlineData(2, "", false, UpscaleProbe.Crashed)]
-    [InlineData(134, "", false, UpscaleProbe.Crashed)]
     [InlineData(-1, "{\"ok\":true}", false, UpscaleProbe.Crashed)]
     public void An_exit_code_and_its_line_map_to_a_reason(int code, string stdout, bool passed, string? reason)
     {

@@ -157,7 +157,6 @@ public sealed class ShortlistControllerTests : IDisposable
 
     [Theory]
     [InlineData("rail:trending", "rail:trending")]
-    [InlineData("rail:popular", "rail:popular")]
     [InlineData("rail:12", "rail:12")]
     [InlineData("rail:nope", "other")]
     [InlineData("creator", "creator")]

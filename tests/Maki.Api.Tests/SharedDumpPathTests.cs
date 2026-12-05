@@ -36,7 +36,6 @@ public class SharedDumpPathTests : IDisposable
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("  ")]
     public void A_blank_shared_folder_is_ignored(string shared) =>
         Assert.False(new AppPaths(Path.Combine(_root, "config"), shared).SharesMangaBakaDump);

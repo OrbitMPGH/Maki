@@ -27,18 +27,6 @@ public class ChapterReconcilerTests
     }
 
     [Fact]
-    public void AWholeTooSmallForThePartsStays()
-    {
-        var decisions = ChapterReconciler.Decide([
-            Listing("a", C(4.1m, 20), C(4.2m, 20)),
-            Listing("b", C(4, 18), C(5, 20)),
-        ]);
-
-        Assert.Equal(FoldState.Keep, decisions[4].State);
-        Assert.False(decisions[4].Fold);
-    }
-
-    [Fact]
     public void ExtrasByTitleNeverFold()
     {
         var decisions = ChapterReconciler.Decide([

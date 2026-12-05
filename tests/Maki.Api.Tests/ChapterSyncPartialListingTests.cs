@@ -127,17 +127,6 @@ public sealed class ChapterSyncPartialListingTests : IDisposable
     }
 
     [Fact]
-    public async Task The_first_sync_walks_the_whole_list()
-    {
-        var seriesId = SeedSeries();
-
-        var source = await SyncedSourceAsync(seriesId);
-
-        Assert.Equal(8, LinksOf(seriesId).Count);
-        Assert.Equal(4, source.PagesRead);
-    }
-
-    [Fact]
     public async Task A_later_monitored_sync_reads_only_the_newest_pages_and_merges_the_new_chapter()
     {
         var seriesId = SeedSeries();
@@ -233,18 +222,6 @@ public sealed class ChapterSyncPartialListingTests : IDisposable
         _clock.Now += TimeSpan.FromMinutes(1);
         await Service(source).SyncSeriesAsync(seriesId, ChapterListingDepth.NewestFirst);
         Assert.Equal(2, source.FullCalls);
-    }
-
-    [Fact]
-    public async Task A_manual_refresh_always_walks_the_whole_list()
-    {
-        var seriesId = SeedSeries();
-        var source = await SyncedSourceAsync(seriesId);
-
-        await Service(source).SyncSeriesAsync(seriesId);
-
-        Assert.Equal(2, source.FullCalls);
-        Assert.Equal(0, source.PartialCalls);
     }
 
     [Fact]

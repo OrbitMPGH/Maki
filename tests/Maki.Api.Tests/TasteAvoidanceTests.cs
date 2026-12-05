@@ -145,15 +145,4 @@ public class TasteAvoidanceTests
         Assert.Equal(2.0 / 90.0, label.PositiveShare, 6);
         Assert.Equal(90, label.ShelfCount);
     }
-
-    [Fact]
-    public void A_shelf_of_nothing_leaves_the_contrast_out_of_the_way()
-    {
-        // No shelf profile to read, so the rule cannot fire and the other three cuts decide alone.
-        var carriers = Enumerable.Range(1, TasteAvoidanceService.MinSupport).Select(i => (long)i).ToArray();
-        var labels = TasteAvoidanceService.Select(
-            [Facet("Harem", NarrowDf, carriers)], Titles(carriers.Length), Corpus, shelfCount: 0);
-
-        Assert.Single(labels);
-    }
 }

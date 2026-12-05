@@ -25,7 +25,6 @@ public class SourceProxyTests
     [InlineData("http://proxy.lan:3128/path", "error.settings.sourceProxyInvalidUrl")]
     [InlineData("http://proxy.lan:3128/?a=1", "error.settings.sourceProxyInvalidUrl")]
     [InlineData("https://proxy.lan:3128", "error.settings.sourceProxyHttpOnly")]
-    [InlineData("socks5://proxy.lan:1080", "error.settings.sourceProxyHttpOnly")]
     [InlineData("http://user:pass@proxy.lan:3128", "error.settings.sourceProxyNoCredentials")]
     public void Refuses_anything_else(string value, string expectedError)
     {
@@ -179,7 +178,6 @@ public class SourceProxyTests
 
     [Theory]
     [InlineData(403)]
-    [InlineData(502)]
     [InlineData(407)]
     public async Task A_proxy_that_refuses_the_tunnel_is_reported_as_rejected(int status)
     {

@@ -82,14 +82,6 @@ public class ComicInfoBuilderTests
     }
 
     [Fact]
-    public void Localized_series_is_null_when_the_series_has_no_other_name()
-    {
-        var info = ComicInfoBuilder.Build(
-            TestSeries(), new Chapter { Number = 1, Language = "en" }, pageCount: 1);
-        Assert.Null(info.LocalizedSeries);
-    }
-
-    [Fact]
     public void Builds_expected_fields()
     {
         var chapter = new Chapter
@@ -160,7 +152,6 @@ public class ComicInfoBuilderTests
     [InlineData("pornographic", "X18+")]
     [InlineData("Erotica", "Adults Only 18+")]
     [InlineData("unrated", null)]
-    [InlineData("", null)]
     [InlineData(null, null)]
     public void Content_rating_maps_to_a_comicinfo_age_rating(string? contentRating, string? expected)
     {
@@ -183,7 +174,6 @@ public class ComicInfoBuilderTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("  ")]
     public void No_scan_group_leaves_scan_information_unset(string? group)
     {

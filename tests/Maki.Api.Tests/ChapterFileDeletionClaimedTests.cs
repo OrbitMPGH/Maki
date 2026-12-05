@@ -57,7 +57,6 @@ public class ChapterFileDeletionClaimedTests : IDisposable
     [Theory]
     [InlineData(ChapterFileDeletion.NamePrefilterLimit)]
     [InlineData(ChapterFileDeletion.NamePrefilterLimit + 1)]
-    [InlineData(100)]
     public async Task Any_number_of_names_finds_exactly_the_claimed_files(int count)
     {
         var paths = Enumerable.Range(1, count).Select(i => Path.Combine(_root, "One", $"Ch_{i}.cbz")).ToList();

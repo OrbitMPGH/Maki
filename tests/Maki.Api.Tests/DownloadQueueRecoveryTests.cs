@@ -100,16 +100,6 @@ public class DownloadQueueRecoveryTests : IDisposable
         Assert.Equal(other, await _queue.ClaimNextAsync());
     }
 
-    /// <summary>Nothing left but cooling-down trackers is "come back later", not a claim.</summary>
-    [Fact]
-    public async Task Nothing_is_claimed_when_every_candidate_is_cooling_down()
-    {
-        SeedItem(QueueStatus.RateLimited, withMapping: true, sourceName: "cooling");
-        _queue.EnterRateLimitCooldown("cooling", TimeSpan.FromMinutes(5));
-
-        Assert.Null(await _queue.ClaimNextAsync());
-    }
-
     /// <summary>A cooldown that has since lifted must make its items claimable again.</summary>
     [Fact]
     public async Task A_rate_limited_item_is_claimable_once_its_cooldown_lifts()

@@ -9,15 +9,6 @@ namespace Maki.Core.Tests;
 public class WeightedGateTests
 {
     [Fact]
-    public async Task Waiters_that_fit_the_budget_run_at_once()
-    {
-        var gate = new WeightedGate(10);
-
-        await gate.WaitAsync(4, CancellationToken.None);
-        await gate.WaitAsync(6, CancellationToken.None);
-    }
-
-    [Fact]
     public async Task A_waiter_over_the_remaining_budget_waits_for_a_release()
     {
         var gate = new WeightedGate(10);

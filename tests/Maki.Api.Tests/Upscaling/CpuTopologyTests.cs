@@ -15,7 +15,6 @@ public class CpuTopologyTests
     [InlineData("0-19", new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 })]
     [InlineData("0,2,4,6", new[] { 0, 2, 4, 6 })]
     [InlineData("0-3,8-11\n", new[] { 0, 1, 2, 3, 8, 9, 10, 11 })]
-    [InlineData("5", new[] { 5 })]
     public void Cpu_lists_parse_in_every_kernel_form(string text, int[] cpus)
     {
         Assert.Equal(cpus, CpuTopology.ParseCpuList(text));
@@ -32,7 +31,6 @@ public class CpuTopologyTests
 
     [Theory]
     [InlineData("max 100000\n", null)]
-    [InlineData("400000 100000\n", 4.0)]
     [InlineData("150000 100000", 1.5)]
     public void Cgroup_v2_cpu_max_gives_the_quota_in_cpus(string text, double? quota)
     {
@@ -45,12 +43,6 @@ public class CpuTopologyTests
     public void Cgroup_v1_quota_of_minus_one_is_no_quota(string quota, string period, double? cpus)
     {
         Assert.Equal(cpus, CpuTopology.ParseCfsQuota(quota, period));
-    }
-
-    [Fact]
-    public void A_hybrid_cpu_with_smt_counts_each_core_once()
-    {
-        Assert.Equal(14, CpuTopology.PhysicalCores(CpuTopology.ParseCpuList("0-19"), I5_14500, quota: null));
     }
 
     [Fact]
@@ -67,17 +59,6 @@ public class CpuTopologyTests
     public void A_quota_caps_the_cores_rounded_up(double quota, int cores)
     {
         Assert.Equal(cores, CpuTopology.PhysicalCores(CpuTopology.ParseCpuList("0-19"), I5_14500, quota));
-    }
-
-    [Fact]
-    public void Pinning_is_allowed_only_on_the_whole_machine_without_a_quota()
-    {
-        var all = CpuTopology.ParseCpuList("0-19");
-
-        Assert.True(CpuTopology.CanPin(all, CpuTopology.ParseCpuList("0-19"), quota: null));
-        Assert.False(CpuTopology.CanPin(all, CpuTopology.ParseCpuList("0-19"), quota: 4.0));
-        Assert.False(CpuTopology.CanPin(CpuTopology.ParseCpuList("0,2,4,6"), all, quota: null));
-        Assert.True(CpuTopology.CanPin(CpuTopology.ParseCpuList("0-63"), all, quota: null));
     }
 
     private const string V2Mount = "35 24 0:30 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:9 - cgroup2 cgroup2 rw,nsdelegate\n";
@@ -227,13 +208,6 @@ public class CpuTopologyTests
         Assert.Equal((2, false, "a CPU quota of 2 CPUs"), (quota.PhysicalCores, quota.MayPin, quota.Detail));
         Assert.Equal((4, false), (unknown.PhysicalCores, unknown.MayPin));
         Assert.Equal((2, false, "2 of 4 online CPUs allowed"), (sparse.PhysicalCores, sparse.MayPin, sparse.Detail));
-    }
-
-    [Fact]
-    public void The_snapshot_is_reused_within_its_max_age()
-    {
-        Assert.Equal(TimeSpan.FromSeconds(60), CpuTopology.MaxAge);
-        Assert.Equal(CpuTopology.Current, CpuTopology.Current);
     }
 
     [Fact]

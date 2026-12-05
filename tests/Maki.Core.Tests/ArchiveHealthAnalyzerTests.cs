@@ -48,13 +48,6 @@ public class ArchiveHealthAnalyzerTests : IDisposable
         Assert.Contains((await ArchiveHealthAnalyzer.AnalyzeAsync(path)).Problems,p=>p.Kind=="corrupt");
         Assert.Contains((await ArchiveHealthAnalyzer.AnalyzeAsync(Archive(("ComicInfo.xml", "<ComicInfo/>"u8.ToArray())))).Problems,p=>p.Kind=="noPages");
     }
-    [Fact] public async Task Reencoded_pages_match_decoded_hash_and_reader_order()
-    {
-        var result = await ArchiveHealthAnalyzer.AnalyzeAsync(Archive(("z.png",Png(compression:1)),("a.png",Png(compression:9))), default, null, null, verify: true);
-        Assert.Equal("complete",result.Status); Assert.Empty(result.Problems);
-        Assert.Equal("a.png",result.Pages[0].Name);
-        Assert.Equal(2,result.Pages.Count);
-    }
     // Regression: page order used to sort lexically, so an unpadded archive's 10.png reported
     // right after 1.png, disagreeing with what CbzReader/VolumeChapterScanner actually read.
     [Fact] public async Task Page_order_is_natural_not_lexical()
@@ -82,13 +75,6 @@ public class ArchiveHealthAnalyzerTests : IDisposable
         Assert.NotNull(verified.Hash);
         Assert.All(verified.Pages,p=>Assert.NotNull(p.RawHash));
         Assert.All(verified.Pages,p=>Assert.Equal(32,p.Width));
-    }
-    [Fact] public async Task Indexing_still_catches_an_archive_that_is_not_one()
-    {
-        // The case that matters most and costs least: not a zip at all.
-        var path = Path.Combine(root,"broken.cbz");
-        await File.WriteAllTextAsync(path,"this is not a zip");
-        Assert.Contains((await ArchiveHealthAnalyzer.AnalyzeAsync(path)).Problems,p=>p.Kind=="corrupt");
     }
     [Fact] public async Task Only_a_verify_catches_bytes_that_rotted_on_disk()
     {

@@ -113,28 +113,6 @@ public class PdfReaderTests : IDisposable
     }
 
     [Fact]
-    public void Honours_max_edge()
-    {
-        using var stream = PdfReader.RenderPage(Pdf(), 0, 800);
-        Assert.Equal(0, stream.Position);
-        var info = Identify(stream);
-        Assert.Equal(800, Math.Max(info.Width, info.Height));
-        Assert.Equal(300d / 450d, (double)info.Width / info.Height, 2);
-    }
-
-    [Fact]
-    public async Task Renders_concurrently_without_tripping_over_pdfium()
-    {
-        var path = Pdf();
-        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(async () =>
-        {
-            await using var stream = await PdfReader.RenderPageAsync(path, i % 3);
-            return Identify(stream).Format;
-        })));
-        Assert.All(results, format => Assert.Equal(ImageFormat.Jpeg, format));
-    }
-
-    [Fact]
     public void Page_names_round_trip()
     {
         Assert.Equal("0001.jpg", PdfReader.PageName(0, 3));

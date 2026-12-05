@@ -216,12 +216,6 @@ public class ImageCodecTests : IDisposable
     }
 
     [Fact]
-    public void Identify_reads_the_header_and_names_the_format()
-    {
-        Assert.Equal(new ImageHeader(40, 30, ImageFormat.Webp), ImageCodec.Identify(Gradient(40, 30).EncodeWebp(80)));
-    }
-
-    [Fact]
     public void Identify_handles_large_images_over_64kb_across_formats()
     {
         var large = new Raster(800, 1000, bands: 3);

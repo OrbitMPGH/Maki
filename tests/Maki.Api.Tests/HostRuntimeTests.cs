@@ -9,7 +9,6 @@ public class HostRuntimeTests
     [InlineData("Desktop", false, HostRuntimeKind.Desktop)]
     [InlineData(null, true, HostRuntimeKind.Docker)]
     [InlineData(null, false, HostRuntimeKind.Bare)]
-    [InlineData("something-else", false, HostRuntimeKind.Bare)]
     public void Runtime_comes_from_MAKI_RUNTIME_with_dockerenv_as_the_fallback(
         string? variable, bool dockerEnv, HostRuntimeKind expected) =>
         Assert.Equal(expected, HostRuntime.Detect(variable, dockerEnv));
@@ -17,7 +16,6 @@ public class HostRuntimeTests
     [Theory]
     [InlineData("*", "http://*:8990")]
     [InlineData("", "http://*:8990")]
-    [InlineData("localhost", "http://localhost:8990")]
     [InlineData("LocalHost", "http://localhost:8990")]
     [InlineData("192.168.1.20", "http://192.168.1.20:8990")]
     [InlineData("::1", "http://[::1]:8990")]

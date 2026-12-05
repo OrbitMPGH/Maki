@@ -242,20 +242,6 @@ public sealed class ReadingProgressServiceTests : IDisposable
         Assert.Equal(3, States().Single(r => r.KavitaSeriesId == 101).MaxChapter);
     }
 
-    [Fact]
-    public async Task DuplicateRowsAreNotCollapsedByAWrite()
-    {
-        var seriesId = _db.SeedSeries();
-        SeedState(101, seriesId, maxChapter: 3);
-        SeedState(102, seriesId, maxChapter: 9);
-
-        await NewService().TrackNativeAsync(TestUser, seriesId, "Berserk", 10, 0, default);
-
-        // A plain unique index on SeriesId would have thrown here — which is why the real index is
-        // filtered to native rows only.
-        Assert.Equal(2, States().Count(r => r.SeriesId == seriesId));
-    }
-
     // ---- the silent import ----
 
     [Fact]

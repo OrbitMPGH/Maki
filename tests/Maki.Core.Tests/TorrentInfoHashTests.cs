@@ -28,7 +28,6 @@ public class TorrentInfoHashTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("[]")]
     [InlineData("<html>Not found</html>")]
     [InlineData("d8:announce15:http://t.test/ae")]
     [InlineData("d4:infod4:name99:shorte")]

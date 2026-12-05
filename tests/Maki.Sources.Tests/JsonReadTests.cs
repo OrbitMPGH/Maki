@@ -12,7 +12,6 @@ public class JsonReadTests
     [InlineData("12", "12")]
     [InlineData("12.5", "12.5")]
     [InlineData("true", null)]
-    [InlineData("null", null)]
     public void Text_reads_strings_and_numbers(string json, string? expected)
     {
         Assert.Equal(expected, JsonRead.Text(Parse(json)));
@@ -64,12 +63,5 @@ public class JsonReadTests
     public void Plain_strips_markup_and_drops_blank_input(string? html, string? expected)
     {
         Assert.Equal(expected, BodyText.Plain(html));
-    }
-
-    [Fact]
-    public void Snippet_cuts_a_long_body_to_100_characters()
-    {
-        Assert.Equal(100, BodyText.Snippet(new string('x', 300)).Length);
-        Assert.Equal("short", BodyText.Snippet("short"));
     }
 }

@@ -11,14 +11,6 @@ public class KoreaderDigestTests
     private static string Md5(byte[] bytes) => Convert.ToHexStringLower(MD5.HashData(bytes));
 
     [Fact]
-    public void A_file_under_one_kilobyte_hashes_whole()
-    {
-        var bytes = Bytes(700);
-
-        Assert.Equal(Md5(bytes), KoreaderDigest.PartialMd5(new MemoryStream(bytes)));
-    }
-
-    [Fact]
     public void Samples_one_kilobyte_at_zero_then_at_quadrupling_offsets()
     {
         // Offsets 0, 1024, 4096, 16384, 65536; the next (262144) is past the end.

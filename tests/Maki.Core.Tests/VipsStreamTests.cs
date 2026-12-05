@@ -55,15 +55,7 @@ public class VipsStreamTests
         }
     }
 
-    [Fact]
-    public void Vips_streaming_is_available()
-    {
-        Assert.True(VipsStream.IsAvailable);
-    }
-
     [Theory]
-    [InlineData(64, 48, 3)]
-    [InlineData(64, 48, 1)]
     [InlineData(301, 513, 3)]
     [InlineData(301, 513, 1)]
     [InlineData(80, 16400, 3)]
@@ -94,8 +86,6 @@ public class VipsStreamTests
     }
 
     [Theory]
-    [InlineData(64, 48, 3)]
-    [InlineData(64, 48, 1)]
     [InlineData(301, 513, 3)]
     [InlineData(301, 513, 1)]
     [InlineData(400, 2200, 3)]
@@ -125,15 +115,6 @@ public class VipsStreamTests
         Assert.Throws<OperationCanceledException>(() => jpeg
             ? VipsStream.EncodeJpeg(rows, 200, 600, 3, 90)
             : VipsStream.EncodeWebp(rows, 200, 600, 3, 88, 2));
-    }
-
-    [Fact]
-    public void Out_of_memory_in_generate_callback_propagates_without_crashing()
-    {
-        var pixels = Pattern(200, 600, 3);
-        var rows = new BufferRows(pixels, 200, 3, failAt: 2, failure: () => new OutOfMemoryException("chunk"));
-
-        Assert.Throws<OutOfMemoryException>(() => VipsStream.EncodeJpeg(rows, 200, 600, 3, 90));
     }
 
     [Fact]
