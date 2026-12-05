@@ -38,6 +38,7 @@ import { Panel } from '../components/ui/Panel'
 import { relativeTime } from '../components/ui/time'
 import { formatTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { useTabFade } from '../lib/useTabSwitch'
 
 type NotificationDateGroup = {
   key: string
@@ -150,6 +151,8 @@ export default function NotificationsPage() {
     if (item.url) navigate(item.url)
   }
 
+  const tabFade = useTabFade(category ?? 'all')
+
   return (
     <SurfaceFrame pageStyle="operational" className="notifications-surface">
       <PageHeader
@@ -211,60 +214,62 @@ export default function NotificationsPage() {
         {!phone && unreadSwitch}
       </div>
 
-      {isLoading ? (
-        <FeedSkeleton />
-      ) : isError ? (
-        <EmptyState
-          title={t`Couldn't load your notifications`}
-          actionLabel={t`Retry`}
-          onAction={() => void refetch()}
-        />
-      ) : items.length === 0 ? (
-        <EmptyState
-          compact
-          framed
-          mood={olderMayMatch || unreadOnly || category ? 'asking' : 'pleased'}
-          title={
-            olderMayMatch
-              ? t`None in the latest notifications`
-              : unreadOnly || category
-                ? t`Nothing matches`
-                : t`No notifications yet`
-          }
-          description={olderMayMatch ? t`Older ones may match. Load more to look further back.` : undefined}
-        />
-      ) : (
-        <Panel className="notifications-feed" p={0}>
-          <Stack gap={0}>
-            {groups.map((group) => (
-              <section
-                className="notification-date-group"
-                key={group.key}
-                aria-labelledby={`notification-date-${group.key}`}
-              >
-                <Text
-                  className="notification-date-label"
-                  component="h2"
-                  id={`notification-date-${group.key}`}
+      <div className="tab-panel-stage" {...tabFade}>
+        {isLoading ? (
+          <FeedSkeleton />
+        ) : isError ? (
+          <EmptyState
+            title={t`Couldn't load your notifications`}
+            actionLabel={t`Retry`}
+            onAction={() => void refetch()}
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            compact
+            framed
+            mood={olderMayMatch || unreadOnly || category ? 'asking' : 'pleased'}
+            title={
+              olderMayMatch
+                ? t`None in the latest notifications`
+                : unreadOnly || category
+                  ? t`Nothing matches`
+                  : t`No notifications yet`
+            }
+            description={olderMayMatch ? t`Older ones may match. Load more to look further back.` : undefined}
+          />
+        ) : (
+          <Panel className="notifications-feed" p={0}>
+            <Stack gap={0}>
+              {groups.map((group) => (
+                <section
+                  className="notification-date-group"
+                  key={group.key}
+                  aria-labelledby={`notification-date-${group.key}`}
                 >
-                  {group.label}
-                </Text>
-                {group.items.map((item) => (
-                  <Row key={item.id} item={item} onOpen={open} onDismiss={() => dismiss.mutate(item.id)} />
-                ))}
-              </section>
-            ))}
-          </Stack>
-        </Panel>
-      )}
+                  <Text
+                    className="notification-date-label"
+                    component="h2"
+                    id={`notification-date-${group.key}`}
+                  >
+                    {group.label}
+                  </Text>
+                  {group.items.map((item) => (
+                    <Row key={item.id} item={item} onOpen={open} onDismiss={() => dismiss.mutate(item.id)} />
+                  ))}
+                </section>
+              ))}
+            </Stack>
+          </Panel>
+        )}
 
-      {hasNextPage && (
-        <Group justify="center" mt="md">
-          <Button variant="subtle" size="xs" loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-            <Trans>Load more</Trans>
-          </Button>
-        </Group>
-      )}
+        {hasNextPage && (
+          <Group justify="center" mt="md">
+            <Button variant="subtle" size="xs" loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+              <Trans>Load more</Trans>
+            </Button>
+          </Group>
+        )}
+      </div>
 
       <ConfirmDialog
         opened={clearing}

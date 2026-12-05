@@ -36,6 +36,7 @@ import { useCompleteSetup } from '../api/hooks'
 import { useReaderUsed } from '../api/reader'
 import { UnsavedSettingsContext } from '../components/settings/SaveButton'
 import { useLeaveGuard, type LeaveTarget } from '../lib/useLeaveGuard'
+import { useTabSwitched } from '../lib/useTabSwitch'
 import { SettingsIndex, SettingsJump } from '../components/settings/SettingsIndex'
 import { NotificationsSection } from '../components/NotificationsSection'
 import {
@@ -367,6 +368,8 @@ export default function SettingsPage() {
     window.setTimeout(show, 1000)
   }, [target, awaitingTarget, activeTab, setSearchParams, visible])
 
+  const tabSwitched = useTabSwitched(activeTab)
+
   return (
     <SurfaceFrame pageStyle="operational" className="settings-surface">
       <PageHeader
@@ -387,6 +390,8 @@ export default function SettingsPage() {
       <Tabs
         value={activeTab}
         variant="unstyled"
+        className="tab-stage"
+        data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         onChange={(value) => {
           if (value && value !== activeTab) switchTab(value)

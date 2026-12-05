@@ -62,6 +62,8 @@ import { CardProgressSync } from './components/CardProgressSync'
 import { useFullWidthSeriesPage } from './lib/seriesPageWidth'
 import { rememberStartPageTarget, resolveStartPageTarget } from './lib/startPage'
 import { pageScroller } from './lib/pageScroll'
+import { reduceMotion } from './lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from './lib/motion'
 import { useShortcut } from './lib/shortcuts'
 
 // Everything else is reached by a navigation, so it can arrive as its own chunk instead of riding
@@ -509,6 +511,7 @@ function AppShellRoutes() {
   if (isAdmin && setup?.completed === false && !wizardWanted) setWizardWanted(true)
   const pageName = usePageName()
   const titleAway = usePageTitleAway(phone, location.pathname)
+  const showScrolledTitle = Boolean(phone && pageName && titleAway)
 
   useEffect(() => {
     // Send anyone sitting on a page that has just become unavailable back through "/", which
@@ -563,6 +566,8 @@ function AppShellRoutes() {
       // Collapsed means the phone layout at every width: a breakpoint no screen reaches keeps
       // Mantine in its mobile mode, where the navbar is an overlay and the page keeps its width.
       navbar={{ width: 232, breakpoint: navCollapsed ? 100000 : 'sm', collapsed: { mobile: !opened } }}
+      transitionDuration={reduceMotion() ? 0 : pacedMs(DUR.medium)}
+      transitionTimingFunction={EASE_CSS}
       padding="lg"
       className={navCollapsed ? 'nav-collapsed' : undefined}
       data-nav-moving={navMoving || undefined}
@@ -607,8 +612,21 @@ function AppShellRoutes() {
             </span>
             {/* A phone has no sidebar to show where you are, so the bar names the page instead of
                 repeating the logo the drawer already carries. */}
-            {phone && pageName && titleAway ? (
-              <span className="app-header-title">{pageName}</span>
+            {phone ? (
+              <span className="app-header-brand-slot" data-scrolled={showScrolledTitle || undefined}>
+                <span
+                  className="brand-mark app-header-brand"
+                  role="img"
+                  aria-label={t`Manga manager`}
+                  title={t`Manga manager`}
+                  aria-hidden={showScrolledTitle || undefined}
+                >
+                  <IconBrandMark />
+                </span>
+                <span className="app-header-title" aria-hidden={!showScrolledTitle || undefined}>
+                  {pageName ?? ''}
+                </span>
+              </span>
             ) : (
               <span className="brand-mark" role="img" aria-label={t`Manga manager`} title={t`Manga manager`}>
                 <IconBrandMark />
@@ -649,10 +667,14 @@ function AppShellRoutes() {
       {/* The mobile navbar is a drawer over the page, and Mantine ships no scrim for it: without
           one there is nowhere to tap to dismiss it except the burger. `hiddenFrom` rather than a
           media query so it can never appear over the desktop layout, where the navbar is a
-          column and nothing is covered. */}
-      {pinned && (
-        <Box className="nav-scrim" hiddenFrom={navCollapsed ? undefined : 'sm'} onClick={close} />
-      )}
+          column and nothing is covered. Kept mounted so opacity fades in sync with the drawer. */}
+      <Box
+        className="nav-scrim"
+        hiddenFrom={navCollapsed ? undefined : 'sm'}
+        data-open={pinned || undefined}
+        aria-hidden
+        onClick={close}
+      />
 
       <AppShell.Navbar
         ref={navbarRef}

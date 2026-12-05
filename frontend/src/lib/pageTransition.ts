@@ -37,6 +37,10 @@ const disabled = () => !motionEnabled('pageTransitions') || prefersReducedMotion
 // The reader pages between chapters with its own motion, and a fade on top of it reads as lag.
 const isReader = (path: string) => path.startsWith('/read/')
 
+// Discover's tabs live under separate paths, so switching between them keeps the shared header and
+// tab bar still while only the tab body fades.
+const isDiscover = (path: string) => path === '/discover' || path.startsWith('/discover/')
+
 // Safari, and every iOS browser, which all run on WebKit. Its view transitions show the new page as
 // a still rather than live, so nothing that moves in the page during the cross-fade is seen: the
 // flying cover sat still and jumped once the fade ended (issue #150), and the drift came out as a
@@ -48,6 +52,8 @@ const seriesId = (path: string) => /^\/series\/(\d+)\/?$/.exec(path)?.[1] ?? nul
 
 let shownPath = appHistory.location.pathname
 let settle: (() => void) | null = null
+let navToken = 0
+let activeTransition: ViewTransition | null = null
 
 let lastClick: { target: Element; at: number } | null = null
 document.addEventListener(
@@ -426,12 +432,19 @@ function holdCover(cover: HTMLElement, at: DOMRect, opening: string | null, leav
 const listen = appHistory.listen
 appHistory.listen = (listener) =>
   listen((update) => {
+    const token = ++navToken
     const from = shownPath
     const to = update.location.pathname
     shownPath = to
     // Another tab may have flipped "Faster animations" since; the fade's length in theme.css keys off it.
     syncMotionPace()
-    if (from === to || (isReader(from) && isReader(to)) || disabled()) {
+    if (from === to || (isReader(from) && isReader(to)) || (isDiscover(from) && isDiscover(to)) || disabled()) {
+      try {
+        activeTransition?.skipTransition()
+      } catch {
+        // Already settled.
+      }
+      activeTransition = null
       listener(update)
       return
     }
@@ -459,6 +472,12 @@ appHistory.listen = (listener) =>
 
     let releaseTint = () => {}
     const transition = document.startViewTransition(() => {
+      // A newer navigation (including one that bypassed transitions) already committed; do not
+      // replay this older route over it.
+      if (token !== navToken) {
+        skipped = true
+        return
+      }
       releaseTint = holdTint()
       listener(update)
       settle?.()
@@ -475,12 +494,16 @@ appHistory.listen = (listener) =>
           done()
           settle = () => {
             settle = null
-            rise(true)
+            if (token === navToken) rise(true)
           }
         }, COMMIT_TIMEOUT_MS)
         settle = done
       })
       return committed.then(async () => {
+        if (token !== navToken) {
+          skipped = true
+          return
+        }
         settled = settleLayout()
         // Lets the commit's passive effects run first, ScrollMemory's restore among them, so the
         // new page is captured where it will sit.
@@ -489,19 +512,26 @@ appHistory.listen = (listener) =>
         let incoming: HTMLElement | null = null
         if (outgoing && opening) incoming = await posterReady(deadline)
         else if (outgoing && leaving) incoming = linkedCover(leaving)
-        if (fromRect && incoming && !skipped) flight = flyCover(fromRect, incoming)
+        if (fromRect && incoming && !skipped && token === navToken) flight = flyCover(fromRect, incoming)
         // The flight's image, and the new cover's tint so it can ease in with the cross-fade.
         await Promise.race([
           Promise.all([flight?.decoded, tintSettled()]),
           tick(Math.max(0, deadline - performance.now())),
         ])
-        if (skipped) flight?.cancel()
+        if (skipped || token !== navToken) flight?.cancel()
       })
     })
+    activeTransition = transition
     transition.ready.then(
       () => {
+        if (token !== navToken) {
+          flight?.cancel()
+          releaseTint()
+          return
+        }
         // The drift starts with the cross-fade so the two land together.
         const go = () => {
+          if (token !== navToken) return
           if (flight) flight.start()
           else if (!webkit) rise(false)
           releaseTint()
@@ -516,6 +546,7 @@ appHistory.listen = (listener) =>
       },
     )
     transition.finished.finally(() => {
+      if (activeTransition === transition) activeTransition = null
       releaseTint()
       // A couple of frames past the capture, so every rail has been laid out once and remembers it.
       requestAnimationFrame(() => requestAnimationFrame(() => unsettleLayout(settled)))

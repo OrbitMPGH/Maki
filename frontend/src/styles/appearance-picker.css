@@ -120,11 +120,11 @@
 .ground-tile-name {
   display: flex;
   align-items: center;
-  gap: 6px;
   min-width: 0;
   font-size: var(--type-meta);
   font-weight: var(--fw-semibold);
   color: var(--ink-2);
+  transition: color var(--dur-base) var(--ease);
 }
 .ground-tile[data-active] .ground-tile-name {
   color: var(--ink-hi);
@@ -134,11 +134,29 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 16px;
+  width: 0;
   height: 16px;
+  margin-inline-end: 0;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--brand);
   color: var(--brand-on);
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    width var(--dur-fast) var(--ease),
+    margin-inline-end var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-base) var(--ease);
+}
+.ground-tile-check > svg {
+  flex-shrink: 0;
+}
+.ground-tile[data-active] .ground-tile-check {
+  width: 16px;
+  margin-inline-end: 6px;
+  opacity: 1;
+  transform: scale(1);
 }
 .setup-swatch-dot {
   width: 16px;

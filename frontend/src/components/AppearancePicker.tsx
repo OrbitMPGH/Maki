@@ -69,11 +69,9 @@ export function AppearancePicker({
                     </span>
                   </span>
                   <span className="ground-tile-name">
-                    {active && (
-                      <span className="ground-tile-check" aria-hidden>
-                        <IconCheck size={10} />
-                      </span>
-                    )}
+                    <span className="ground-tile-check" aria-hidden>
+                      <IconCheck size={10} />
+                    </span>
                     {renderLabel(b.label)}
                   </span>
                   {hint && (
