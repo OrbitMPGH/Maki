@@ -44,7 +44,7 @@ public sealed class SourceProbeService(
                 return null;
             }
 
-            var measured = new List<(string Name, byte[] Bytes)>();
+            var downloaded = new List<ChapterFileMeasurer.PageFile>();
             long bytes = 0;
             foreach (var index in SampleIndexes(pages.Pages.Count, sampleCount))
             {
@@ -61,9 +61,9 @@ public sealed class SourceProbeService(
                         new ChapterPages([pages.Pages[index]]), sourceName,
                         Path.Combine(dir, index.ToString(System.Globalization.CultureInfo.InvariantCulture)), null, ct,
                         source as IPageClientSource);
-                    var data = await File.ReadAllBytesAsync(files[0], ct);
-                    measured.Add((Path.GetFileName(files[0]), data));
-                    bytes += data.Length;
+                    var file = files[0];
+                    bytes += new FileInfo(file).Length;
+                    downloaded.Add(new ChapterFileMeasurer.PageFile(Path.GetFileName(file), file));
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested && !RateLimitDetector.IsRateLimit(ex, out _))
                 {
@@ -72,15 +72,28 @@ public sealed class SourceProbeService(
                 }
             }
 
-            if (measured.Count == 0)
+            if (downloaded.Count == 0)
             {
                 return null;
             }
 
-            var measurement = ChapterFileMeasurer.Measure(measured);
-            var upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfPagesAsync(measured, measurement.MedianWidth, ct);
+            var measurement = ChapterFileMeasurer.MeasurePageFiles(downloaded, sampleSize: 0, ct);
+            double? upscaleFactor = null;
+            if (UpscaleDetector.Judges(measurement.MedianWidth))
+            {
+                try
+                {
+                    upscaleFactor = await ChapterFileMeasurer.UpscaleFactorOfPageFilesAsync(
+                        [.. downloaded.Select(p => p.Path)], measurement.MedianWidth, ct);
+                }
+                finally
+                {
+                    UpscaleDetector.ResetPools();
+                }
+            }
+
             return new ProbeResult(pages.Pages.Count, measurement.MedianWidth, measurement.MedianHeight,
-                measurement.ImageFormat, bytes, measured.Count, upscaleFactor);
+                measurement.ImageFormat, bytes, downloaded.Count, upscaleFactor);
         }
         catch (Exception ex) when (RateLimitDetector.IsRateLimit(ex, out var retryAfter))
         {

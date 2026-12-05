@@ -248,13 +248,19 @@ public class MangaDeniziSource(IHttpClientFactory httpClientFactory) : ISource
 
         return await ImageWorkGate.RunAsync(() =>
         {
-            var source = Raster.Decode(raw, bands: 3);
-            var descrambled = MangaDeniziDescrambler.Descramble(source, grid, seed);
+            NativeRaster descrambled;
+            using (var source = Raster.DecodeNative(raw))
+            {
+                descrambled = MangaDeniziDescrambler.Descramble(source, grid, seed);
+            }
 
-            // PageDownloader names the saved file from PageRequest.Url's own extension, and every
-            // MangaDenizi image URL ends in .webp - re-encoding to JPEG here would write JPEG bytes
-            // under a .webp name, which Maki would then serve back as image/webp.
-            return Task.FromResult(descrambled.EncodeWebp(90));
+            using (descrambled)
+            {
+                // PageDownloader names the saved file from PageRequest.Url's own extension, and every
+                // MangaDenizi image URL ends in .webp - re-encoding to JPEG here would write JPEG bytes
+                // under a .webp name, which Maki would then serve back as image/webp.
+                return Task.FromResult(Raster.EncodeWebp(descrambled, 90, effort: 4));
+            }
         }, 2 * ImageWorkGate.Weigh(raw), ct);
     }
 

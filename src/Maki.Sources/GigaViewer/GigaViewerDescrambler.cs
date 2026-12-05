@@ -1,3 +1,4 @@
+using System.Buffers;
 using Maki.Core.Images;
 
 namespace Maki.Sources.GigaViewer;
@@ -11,11 +12,13 @@ namespace Maki.Sources.GigaViewer;
 /// </summary>
 public static class GigaViewerDescrambler
 {
+    private const int StackRowLimit = 4096;
+
     /// <summary>Decodes, descrambles and re-encodes as JPEG. Untouched bytes back when the image
     /// is too small for a 4x4 grid (bw or bh floors to 0) rather than a pointless re-encode.</summary>
     public static byte[] Descramble(byte[] bytes)
     {
-        var source = Raster.Decode(bytes, bands: 3);
+        using var source = Raster.DecodeNative(bytes);
         var blockWidth = source.Width / 32 * 8;
         var blockHeight = source.Height / 32 * 8;
         if (blockWidth == 0 || blockHeight == 0)
@@ -24,7 +27,7 @@ public static class GigaViewerDescrambler
         }
 
         TransposeInPlace(source, blockWidth, blockHeight);
-        return source.EncodeJpeg(90);
+        return Raster.EncodeJpeg(source, 90);
     }
 
     /// <summary>The pixel transform alone, for unit testing without a lossy JPEG round trip.</summary>
@@ -42,34 +45,71 @@ public static class GigaViewerDescrambler
     }
 
     /// <summary>
-    /// Swaps each block (row, col) with (col, row) through one block-sized buffer. The diagonal
-    /// stays put. Drawing into a clone held a second full page of pixels for every descramble.
+    /// Swaps each off-diagonal block (row, col) with (col, row) in place, one row at a time.
+    /// Off-diagonal blocks occupy disjoint row ranges, so one block-row scratch buffer suffices.
     /// </summary>
+    private static void TransposeInPlace(NativeRaster image, int blockWidth, int blockHeight)
+    {
+        var rowBytes = blockWidth * image.Bands;
+        byte[]? rented = null;
+        var rowBuf = rowBytes <= StackRowLimit
+            ? stackalloc byte[rowBytes]
+            : (rented = ArrayPool<byte>.Shared.Rent(rowBytes)).AsSpan(0, rowBytes);
+        try
+        {
+            for (var row = 0; row < 4; row++)
+            {
+                for (var col = row + 1; col < 4; col++)
+                {
+                    for (var y = 0; y < blockHeight; y++)
+                    {
+                        var aRow = image.WritableRow(row * blockHeight + y).Slice(col * rowBytes, rowBytes);
+                        var bRow = image.WritableRow(col * blockHeight + y).Slice(row * rowBytes, rowBytes);
+                        aRow.CopyTo(rowBuf);
+                        bRow.CopyTo(aRow);
+                        rowBuf.CopyTo(bRow);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+    }
+
     private static void TransposeInPlace(Raster image, int blockWidth, int blockHeight)
     {
         var rowBytes = blockWidth * image.Bands;
-        var block = new byte[rowBytes * blockHeight];
-        for (var row = 0; row < 4; row++)
+        byte[]? rented = null;
+        var rowBuf = rowBytes <= StackRowLimit
+            ? stackalloc byte[rowBytes]
+            : (rented = ArrayPool<byte>.Shared.Rent(rowBytes)).AsSpan(0, rowBytes);
+        try
         {
-            for (var col = row + 1; col < 4; col++)
+            for (var row = 0; row < 4; row++)
             {
-                for (var y = 0; y < blockHeight; y++)
+                for (var col = row + 1; col < 4; col++)
                 {
-                    image.Row(row * blockHeight + y).Slice(col * rowBytes, rowBytes)
-                        .CopyTo(block.AsSpan(y * rowBytes, rowBytes));
+                    for (var y = 0; y < blockHeight; y++)
+                    {
+                        var aRow = image.Row(row * blockHeight + y).Slice(col * rowBytes, rowBytes);
+                        var bRow = image.Row(col * blockHeight + y).Slice(row * rowBytes, rowBytes);
+                        aRow.CopyTo(rowBuf);
+                        bRow.CopyTo(aRow);
+                        rowBuf.CopyTo(bRow);
+                    }
                 }
-
-                for (var y = 0; y < blockHeight; y++)
-                {
-                    image.Row(col * blockHeight + y).Slice(row * rowBytes, rowBytes)
-                        .CopyTo(image.Row(row * blockHeight + y).Slice(col * rowBytes, rowBytes));
-                }
-
-                for (var y = 0; y < blockHeight; y++)
-                {
-                    block.AsSpan(y * rowBytes, rowBytes)
-                        .CopyTo(image.Row(col * blockHeight + y).Slice(row * rowBytes, rowBytes));
-                }
+            }
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
             }
         }
     }

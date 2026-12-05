@@ -204,27 +204,10 @@ public static class ChapterFileMeasurer
         }
 
         var falloffs = new List<double>();
-        using var nativeBuffer = new NativePageBuffer();
         foreach (var index in UpscaleSample(pagePaths.Count))
         {
             ct.ThrowIfCancellationRequested();
-            int length;
-            using (var stream = new FileStream(pagePaths[index], FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1))
-            {
-                if (stream.Length is <= 0 or > UpscaleDetector.MaxPageBytes)
-                {
-                    continue;
-                }
-
-                length = (int)stream.Length;
-                nativeBuffer.EnsureCapacity(length);
-                if (stream.ReadAtLeast(nativeBuffer.WritableSpan(length), length, throwOnEndOfStream: false) != length)
-                {
-                    continue;
-                }
-            }
-
-            if (await UpscaleDetector.AnalyseAsync(nativeBuffer.AsMemory(length), ct) is { } falloff)
+            if (await UpscaleDetector.AnalyseFileAsync(pagePaths[index], ct) is { } falloff)
             {
                 falloffs.Add(falloff);
             }

@@ -12,17 +12,24 @@ namespace Maki.Core.Images;
 /// </summary>
 public sealed unsafe class NativeRaster : IDisposable
 {
-    private IntPtr _pointer;
-    private readonly bool _vipsMemory;
+    private enum Allocator : byte
+    {
+        Vips,
+        HGlobal,
+        Native
+    }
 
-    private NativeRaster(IntPtr pointer, long byteLength, int width, int height, int bands, bool vipsMemory)
+    private IntPtr _pointer;
+    private readonly Allocator _allocator;
+
+    private NativeRaster(IntPtr pointer, long byteLength, int width, int height, int bands, Allocator allocator)
     {
         _pointer = pointer;
         ByteLength = byteLength;
         Width = width;
         Height = height;
         Bands = bands;
-        _vipsMemory = vipsMemory;
+        _allocator = allocator;
     }
 
     public int Width { get; }
@@ -78,6 +85,92 @@ public sealed unsafe class NativeRaster : IDisposable
         return new ReadOnlySpan<byte>((byte*)Pointer + (long)y * Stride, Stride);
     }
 
+    /// <summary>Writable view of row <paramref name="y"/>.</summary>
+    public Span<byte> WritableRow(int y)
+    {
+        if ((uint)y >= (uint)Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(y));
+        }
+
+        return new Span<byte>((byte*)Pointer + (long)y * Stride, Stride);
+    }
+
+    /// <summary>Copies a <paramref name="width"/> x <paramref name="height"/> block of <paramref name="source"/> into this raster. Both must have the same band count.</summary>
+    public void CopyFrom(NativeRaster source, int sourceX, int sourceY, int width, int height, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.Bands != Bands)
+        {
+            throw new ArgumentException("Band counts differ", nameof(source));
+        }
+
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        if (sourceX < 0 || sourceY < 0 || x < 0 || y < 0 ||
+            sourceX + width > source.Width || sourceY + height > source.Height ||
+            x + width > Width || y + height > Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), "Copy region falls outside raster bounds.");
+        }
+
+        var srcStride = (long)source.Stride;
+        var dstStride = (long)Stride;
+        var srcPtr = (byte*)source.Pointer;
+        var dstPtr = (byte*)Pointer;
+
+        if (sourceX == 0 && x == 0 && width == Width && width == source.Width)
+        {
+            var totalBytes = (long)height * dstStride;
+            Buffer.MemoryCopy(srcPtr + (long)sourceY * srcStride, dstPtr + (long)y * dstStride, totalBytes, totalBytes);
+            return;
+        }
+
+        var rowBytes = (long)width * Bands;
+        var srcBase = srcPtr + (long)sourceY * srcStride + (long)sourceX * Bands;
+        var dstBase = dstPtr + (long)y * dstStride + (long)x * Bands;
+        for (var row = 0; row < height; row++)
+        {
+            Buffer.MemoryCopy(srcBase + (long)row * srcStride, dstBase + (long)row * dstStride, rowBytes, rowBytes);
+        }
+    }
+
+    /// <summary>Allocates an unowned native pixel buffer freed on <see cref="Dispose"/>.</summary>
+    public static NativeRaster Allocate(int width, int height, int bands, bool zeroInitialize = false, bool opaqueAlpha = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (bands is not (1 or 3 or 4))
+        {
+            throw new ArgumentOutOfRangeException(nameof(bands), bands, "1, 3 or 4 bands");
+        }
+
+        var byteLength = checked((long)width * height * bands);
+        var ptr = (byte*)(zeroInitialize
+            ? NativeMemory.AllocZeroed((nuint)byteLength)
+            : NativeMemory.Alloc((nuint)byteLength));
+        try
+        {
+            if (opaqueAlpha && bands == 4)
+            {
+                for (long i = 3; i < byteLength; i += 4)
+                {
+                    ptr[i] = 255;
+                }
+            }
+
+            return new NativeRaster((IntPtr)ptr, byteLength, width, height, bands, Allocator.Native);
+        }
+        catch
+        {
+            NativeMemory.Free(ptr);
+            throw;
+        }
+    }
+
     /// <summary>Zero-copy view of <paramref name="count"/> contiguous rows starting at <paramref name="top"/>.</summary>
     public ReadOnlySpan<byte> Rows(int top, int count)
     {
@@ -124,7 +217,7 @@ public sealed unsafe class NativeRaster : IDisposable
 
         try
         {
-            return new NativeRaster(pointer, expected, width, height, bands, vipsMemory: true);
+            return new NativeRaster(pointer, expected, width, height, bands, Allocator.Vips);
         }
         catch
         {
@@ -149,7 +242,7 @@ public sealed unsafe class NativeRaster : IDisposable
 
         try
         {
-            return new NativeRaster(pointer, expected, width, height, bands, vipsMemory: false);
+            return new NativeRaster(pointer, expected, width, height, bands, Allocator.HGlobal);
         }
         catch
         {
@@ -182,13 +275,17 @@ public sealed unsafe class NativeRaster : IDisposable
             return;
         }
 
-        if (_vipsMemory)
+        switch (_allocator)
         {
-            global::NetVips.NetVips.Free(ptr);
-        }
-        else
-        {
-            Marshal.FreeHGlobal(ptr);
+            case Allocator.Vips:
+                global::NetVips.NetVips.Free(ptr);
+                break;
+            case Allocator.HGlobal:
+                Marshal.FreeHGlobal(ptr);
+                break;
+            case Allocator.Native:
+                NativeMemory.Free((void*)ptr);
+                break;
         }
     }
 }
