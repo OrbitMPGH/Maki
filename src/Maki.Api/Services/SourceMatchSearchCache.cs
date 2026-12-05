@@ -13,9 +13,13 @@ public sealed class SourceMatchSearchCache(TimeProvider clock)
 
     private static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
 
-    private readonly ConcurrentDictionary<int, Entry> _entries = new();
+    private readonly Lock _gate = new();
+    private readonly Dictionary<int, Entry> _entries = new();
 
-    internal int Count => _entries.Count;
+    internal int Count
+    {
+        get { lock (_gate) return _entries.Count; }
+    }
 
     internal sealed record Entry(
         SourceMatchService.MatchTarget Target,
@@ -24,47 +28,73 @@ public sealed class SourceMatchSearchCache(TimeProvider clock)
 
     public int DropExpired()
     {
-        var now = clock.GetUtcNow();
-        var removed = 0;
-        foreach (var (id, stale) in _entries)
+        lock (_gate)
         {
-            if (now - stale.StoredAt > Lifetime
-                && _entries.TryRemove(new KeyValuePair<int, Entry>(id, stale)))
+            return DropExpiredLocked(clock.GetUtcNow());
+        }
+    }
+
+    private int DropExpiredLocked(DateTimeOffset now)
+    {
+        List<int>? stale = null;
+        foreach (var (id, entry) in _entries)
+        {
+            if (now - entry.StoredAt > Lifetime)
             {
-                removed++;
+                (stale ??= []).Add(id);
             }
         }
 
-        return removed;
+        if (stale is null)
+        {
+            return 0;
+        }
+
+        foreach (var id in stale)
+        {
+            _entries.Remove(id);
+        }
+
+        return stale.Count;
     }
 
     internal void Store(int mangaBakaId, SourceMatchService.MatchTarget target,
         IEnumerable<SourceMatchService.SourceOutcome> outcomes)
     {
-        DropExpired();
-
-        if (!_entries.ContainsKey(mangaBakaId))
+        var entry = new Entry(target, [.. outcomes.Where(o => !o.Failed)], clock.GetUtcNow());
+        lock (_gate)
         {
-            while (_entries.Count >= MaxEntries)
-            {
-                KeyValuePair<int, Entry>? oldest = null;
-                foreach (var pair in _entries)
-                {
-                    if (oldest is null || pair.Value.StoredAt < oldest.Value.Value.StoredAt)
-                    {
-                        oldest = pair;
-                    }
-                }
+            DropExpiredLocked(entry.StoredAt);
 
-                if (oldest is null || !_entries.TryRemove(oldest.Value))
+            if (!_entries.ContainsKey(mangaBakaId))
+            {
+                while (_entries.Count >= MaxEntries)
                 {
-                    break;
+                    var oldestKey = 0;
+                    var oldestTime = DateTimeOffset.MaxValue;
+                    var found = false;
+                    foreach (var (id, existing) in _entries)
+                    {
+                        if (!found || existing.StoredAt < oldestTime)
+                        {
+                            oldestKey = id;
+                            oldestTime = existing.StoredAt;
+                            found = true;
+                        }
+                    }
+
+                    if (!found)
+                    {
+                        break;
+                    }
+
+                    _entries.Remove(oldestKey);
                 }
             }
-        }
 
-        // A source that threw is left out so the add searches it again rather than trusting a blip.
-        _entries[mangaBakaId] = new Entry(target, [.. outcomes.Where(o => !o.Failed)], clock.GetUtcNow());
+            // A source that threw is left out so the add searches it again rather than trusting a blip.
+            _entries[mangaBakaId] = entry;
+        }
     }
 
     /// <summary>
@@ -74,9 +104,16 @@ public sealed class SourceMatchSearchCache(TimeProvider clock)
     internal IReadOnlyDictionary<string, SourceMatchService.SourceOutcome>? Take(
         int mangaBakaId, SourceMatchService.MatchTarget target)
     {
-        if (!_entries.TryRemove(mangaBakaId, out var entry) ||
-            clock.GetUtcNow() - entry.StoredAt > Lifetime ||
-            !entry.Target.SameAs(target))
+        Entry? entry;
+        lock (_gate)
+        {
+            if (!_entries.Remove(mangaBakaId, out entry))
+            {
+                return null;
+            }
+        }
+
+        if (clock.GetUtcNow() - entry.StoredAt > Lifetime || !entry.Target.SameAs(target))
         {
             return null;
         }

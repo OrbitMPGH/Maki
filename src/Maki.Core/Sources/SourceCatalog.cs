@@ -22,11 +22,13 @@ public sealed class SourceCatalog
     private static readonly Lock RegistryLock = new();
     private static readonly List<WeakReference<SourceCatalog>> Instances = [];
 
+    private sealed record Snapshot(List<SourceSeriesResult> Entries, long FetchedAtTicks);
+    private static readonly Snapshot EmptySnapshot = new([], DateTimeOffset.MinValue.UtcTicks);
+
     private readonly TimeSpan _ttl;
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private volatile List<SourceSeriesResult> _entries = [];
+    private volatile Snapshot _snapshot = EmptySnapshot;
     private readonly TimeProvider _time;
-    private long _fetchedAtTicks = DateTimeOffset.MinValue.UtcTicks;
 
     public SourceCatalog(TimeSpan ttl, TimeProvider? time = null)
     {
@@ -74,25 +76,23 @@ public sealed class SourceCatalog
     public async Task<List<SourceSeriesResult>> LoadAsync(
         Func<CancellationToken, Task<List<SourceSeriesResult>>> fetch, CancellationToken ct = default)
     {
-        var entries = _entries;
-        if (IsFresh(entries))
+        var snapshot = _snapshot;
+        if (IsFresh(snapshot))
         {
-            return entries;
+            return snapshot.Entries;
         }
 
         await _lock.WaitAsync(ct);
         try
         {
-            // Re-check: a caller that queued behind the lock has the fetch it waited for.
-            entries = _entries;
-            if (IsFresh(entries))
+            snapshot = _snapshot;
+            if (IsFresh(snapshot))
             {
-                return entries;
+                return snapshot.Entries;
             }
 
-            entries = await fetch(ct);
-            _entries = entries;
-            Interlocked.Exchange(ref _fetchedAtTicks, _time.GetUtcNow().UtcTicks);
+            var entries = await fetch(ct);
+            _snapshot = new Snapshot(entries, _time.GetUtcNow().UtcTicks);
             return entries;
         }
         finally
@@ -104,8 +104,8 @@ public sealed class SourceCatalog
     /// <summary>Releases cached entries if their TTL has passed, without blocking an active fetch.</summary>
     public bool DropIfExpired()
     {
-        var entries = _entries;
-        if (entries.Count == 0 || IsFresh(entries))
+        var snapshot = _snapshot;
+        if (snapshot.Entries.Count == 0 || IsFresh(snapshot))
         {
             return false;
         }
@@ -117,14 +117,13 @@ public sealed class SourceCatalog
 
         try
         {
-            entries = _entries;
-            if (entries.Count == 0 || IsFresh(entries))
+            snapshot = _snapshot;
+            if (snapshot.Entries.Count == 0 || IsFresh(snapshot))
             {
                 return false;
             }
 
-            _entries = [];
-            Interlocked.Exchange(ref _fetchedAtTicks, DateTimeOffset.MinValue.UtcTicks);
+            _snapshot = EmptySnapshot;
             return true;
         }
         finally
@@ -169,18 +168,17 @@ public sealed class SourceCatalog
         return dropped;
     }
 
-    internal int CachedCount => _entries.Count;
+    internal int CachedCount => _snapshot.Entries.Count;
 
-    private bool IsFresh(List<SourceSeriesResult> entries)
+    private bool IsFresh(Snapshot snapshot)
     {
-        var fetchedAt = Interlocked.Read(ref _fetchedAtTicks);
-        if (fetchedAt == DateTimeOffset.MinValue.UtcTicks)
+        if (snapshot.FetchedAtTicks == DateTimeOffset.MinValue.UtcTicks)
         {
             return false;
         }
 
-        var elapsed = _time.GetUtcNow().UtcTicks - fetchedAt;
-        return elapsed < (entries.Count > 0 ? _ttl : EmptyTtl).Ticks;
+        var elapsed = _time.GetUtcNow().UtcTicks - snapshot.FetchedAtTicks;
+        return elapsed < (snapshot.Entries.Count > 0 ? _ttl : EmptyTtl).Ticks;
     }
 
     internal static int ScoreOf(string query, string candidate) =>

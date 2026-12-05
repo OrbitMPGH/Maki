@@ -183,6 +183,14 @@ public sealed class VectorIndexCache(
     /// <summary>Whether anything read them within <paramref name="window"/>, loaded now or not.</summary>
     public bool UsedWithin(TimeSpan window) => _idle.UsedWithin(window);
 
+    /// <summary>Drops a loaded index that no longer matches the dump on disk, without touching a current one.</summary>
+    public bool ReleaseIfStale()
+    {
+        var loaded = _loaded;
+        return loaded is not null && !MatchesDump(loaded)
+            && ReferenceEquals(Interlocked.CompareExchange(ref _loaded, null, loaded), loaded);
+    }
+
     /// <summary>
     /// Drops the built index when nothing has read it for <paramref name="idleFor"/>, and reports
     /// whether it did.
@@ -203,14 +211,6 @@ public sealed class VectorIndexCache(
     /// and a reader holds its own reference.
     /// </para>
     /// </summary>
-    /// <summary>Drops a loaded index that no longer matches the dump on disk, without touching a current one.</summary>
-    public bool ReleaseIfStale()
-    {
-        var loaded = _loaded;
-        return loaded is not null && !MatchesDump(loaded)
-            && ReferenceEquals(Interlocked.CompareExchange(ref _loaded, null, loaded), loaded);
-    }
-
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
         var idle = _idle.Idle;

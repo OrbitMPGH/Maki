@@ -321,9 +321,7 @@ public class DiscoverService(
                         return null;
                     }
 
-                    var keepDescriptions = key == "trending"
-                        ? TrendingLeadDescriptions + DescriptionRefillHeadroom
-                        : 0;
+                    var keepDescriptions = key == "trending" ? items.Count : 0;
                     return new DiscoverRail(key, title, feed.ToString(), null, SlimForCache(items, keepDescriptions));
                 }
                 finally
@@ -489,9 +487,7 @@ public class DiscoverService(
             {
                 if (byGenre.TryGetValue(genre, out var items) && items.Count > 0)
                 {
-                    var keepDescriptions = rails.Count < GenreLeadRails
-                        ? GenreLeadDescriptions + DescriptionRefillHeadroom
-                        : 0;
+                    var keepDescriptions = rails.Count < GenreLeadRails ? items.Count : 0;
                     rails.Add(new DiscoverRail(
                         $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
                         BrowseFeed.GenreSpotlight.ToString(), genre, SlimForCache(items, keepDescriptions),

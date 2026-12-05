@@ -148,7 +148,7 @@ public record MangaBakaRecommendation(
             ThumbUrl.StartsWith(ImgProxyX1, StringComparison.Ordinal) &&
             ThumbUrlHiDpi.StartsWith(ImgProxyX2, StringComparison.Ordinal) &&
             ThumbUrl.AsSpan(ImgProxyX1.Length).SequenceEqual(ThumbUrlHiDpi.AsSpan(ImgProxyX2.Length));
-        var dropCover = ThumbUrl is not null;
+        var dropCover = ThumbUrl is not null && CoverUrl is not null;
         var dropDesc = !keepDescription && Description is not null;
         if (!dropHiDpi && !dropCover && !dropDesc)
         {

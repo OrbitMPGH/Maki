@@ -157,24 +157,21 @@ public class DiscoverRailCacheTests
             Assert.NotNull(item.ThumbUrl);
         }
 
-        // Non-trending browse rails drop all descriptions on store; trending keeps lead + refill headroom.
+        // Non-trending browse rails drop all descriptions on store; trending keeps every cached item's description
+        // so lead cards never lose synopses regardless of how many earlier titles are hidden or suppressed.
         var trending = feeds.Single(r => r.Key == "trending");
-        var trendingKeep = DiscoverService.TrendingLeadDescriptions + DiscoverService.DescriptionRefillHeadroom;
-        Assert.All(trending.Items.Take(trendingKeep), i => Assert.NotNull(i.Description));
-        Assert.All(trending.Items.Skip(trendingKeep), i => Assert.Null(i.Description));
+        Assert.All(trending.Items, i => Assert.NotNull(i.Description));
         foreach (var other in feeds.Where(r => r.Key != "trending"))
         {
             Assert.All(other.Items, i => Assert.Null(i.Description));
         }
 
-        // First 8 genre rails keep lead + refill headroom; later genre rails drop all descriptions.
-        var genreKeep = DiscoverService.GenreLeadDescriptions + DiscoverService.DescriptionRefillHeadroom;
+        // First 8 genre rails keep descriptions across the cached refill window; later genre rails drop them.
         for (var idx = 0; idx < genres.Count; idx++)
         {
             if (idx < DiscoverService.GenreLeadRails)
             {
-                Assert.All(genres[idx].Items.Take(genreKeep), i => Assert.NotNull(i.Description));
-                Assert.All(genres[idx].Items.Skip(genreKeep), i => Assert.Null(i.Description));
+                Assert.All(genres[idx].Items, i => Assert.NotNull(i.Description));
             }
             else
             {
@@ -182,15 +179,18 @@ public class DiscoverRailCacheTests
             }
         }
 
-        // Suppressing the first 40 items of trending still yields 40 visible items whose top 3 keep descriptions.
-        var suppressed = Enumerable.Range(1, 40).Select(i => (long)i).ToHashSet();
+        // Suppressing 50 items of trending still preserves synopses on the visible lead cards,
+        // and SlimForWire returns the same cached instance without cloning.
+        var suppressed = Enumerable.Range(1, 50).Select(i => (long)i).ToHashSet();
         var filteredTrending = trending.Items
             .Where(i => !suppressed.Contains(long.Parse(i.ProviderId)))
             .Take(DiscoverService.RailSize)
             .ToList();
-        Assert.Equal(DiscoverService.RailSize, filteredTrending.Count);
-        Assert.Equal("Full synopsis for Trending 41", filteredTrending[0].Description);
-        Assert.Equal("Full synopsis for Trending 42", filteredTrending[1].Description);
-        Assert.Equal("Full synopsis for Trending 43", filteredTrending[2].Description);
+        Assert.Equal(30, filteredTrending.Count);
+        Assert.Equal("Full synopsis for Trending 51", filteredTrending[0].Description);
+        Assert.Equal("Full synopsis for Trending 52", filteredTrending[1].Description);
+        Assert.Equal("Full synopsis for Trending 53", filteredTrending[2].Description);
+        Assert.Same(filteredTrending[0], filteredTrending[0].SlimForWire(keepDescription: true));
+        Assert.Same(feeds[1].Items[0], feeds[1].Items[0].SlimForWire(keepDescription: false));
     }
 }

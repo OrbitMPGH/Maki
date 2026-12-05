@@ -188,18 +188,23 @@ public class MangaDexSource(IHttpClientFactory httpClientFactory)
         }
     }
 
-    public IReadOnlyList<decimal>? PublisherNumbers(string sourceSeriesId)
+    public IReadOnlyList<decimal>? PublisherNumbers(string sourceSeriesId) =>
+        TryGetPublisherNumbers(sourceSeriesId, out var numbers) ? numbers : null;
+
+    public bool TryGetPublisherNumbers(string sourceSeriesId, out IReadOnlyList<decimal>? numbers)
     {
         lock (_publishedLock)
         {
             if (!_published.TryGetValue(sourceSeriesId, out var entry))
             {
-                return null;
+                numbers = null;
+                return false;
             }
 
             _publishedOrder.Remove(entry.Node);
             _publishedOrder.AddFirst(entry.Node);
-            return entry.Numbers;
+            numbers = entry.Numbers;
+            return true;
         }
     }
 

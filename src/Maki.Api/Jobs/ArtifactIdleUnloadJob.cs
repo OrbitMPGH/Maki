@@ -82,7 +82,6 @@ public class ArtifactIdleUnloadJob(
     SeriesReviewService? reviews = null,
     SourceMatchSearchCache? sourceMatchCache = null,
     ReaderRecapCache? readerRecap = null,
-    ScoreStandings? scoreStandings = null,
     Action? resetUpscalePools = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
@@ -168,7 +167,6 @@ public class ArtifactIdleUnloadJob(
 
             suwayomiIds?.ReleaseIfIdle(poolIdle);
             readerRecap?.ReleaseIfIdle(poolIdle);
-            scoreStandings?.ReleaseIfIdle(poolIdle);
         }
 
         if (vectorMinutes > 0)

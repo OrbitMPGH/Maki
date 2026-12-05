@@ -107,7 +107,14 @@ public sealed class SqliteKeeper
                     _connection.Open();
                     using var pragma = _connection.CreateCommand();
                     pragma.CommandText = "PRAGMA cache_size=1; PRAGMA shrink_memory;";
+                    pragma.CommandTimeout = 1;
                     pragma.ExecuteNonQuery();
+                }
+                catch (SqliteException ex) when ((ex.SqliteErrorCode & 0xFF) is 5 or 6)
+                {
+                    // Busy or locked: a writer holds the file. Keep trying on the next call.
+                    CloseLocked();
+                    return;
                 }
                 catch (SqliteException ex)
                 {
