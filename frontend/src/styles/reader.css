@@ -70,7 +70,7 @@ body.reader-open {
   color: #2b2b30;
 }
 .reader-root[data-ground='light'] .reader-end {
-  background: var(--reader-surface);
+  background-color: var(--reader-surface);
 }
 /* The Discover preview opens over the detail modal (z-index 1000), and keeps its top bar up, so
    the pages sit below it rather than under it. */
@@ -91,14 +91,33 @@ body.reader-open {
   border-radius: var(--mantine-radius-xs);
   background: rgba(255, 255, 255, 0.05);
   animation: reader-page-pulse var(--dur-loop) var(--ease-loop) infinite;
+  transition: opacity var(--dur-medium) var(--ease);
+}
+.reader-page-skeleton[data-leaving] {
+  position: absolute;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
 }
 @keyframes reader-page-pulse {
   50% {
     background: rgba(255, 255, 255, 0.09);
   }
 }
+@keyframes reader-page-reveal {
+  from {
+    opacity: 0.01;
+  }
+}
+.reader-page[data-reveal],
+.reader-region[data-reveal] {
+  position: relative;
+  z-index: 1;
+  animation: reader-page-reveal var(--dur-medium) var(--ease);
+}
 /* A colour pulse moves nothing, so it keeps its loop past the global rule's cut. */
-:root[data-reduce-motion] .reader-page-skeleton {
+:root[data-reduce-motion] .reader-page-skeleton:not([data-leaving]) {
   animation-duration: var(--dur-loop) !important;
   animation-iteration-count: infinite !important;
 }
@@ -141,8 +160,12 @@ body.reader-open {
 .reader-surface[data-gestures][data-panning] {
   cursor: grabbing;
 }
+.reader-surface[data-swiping] {
+  overflow-x: hidden;
+}
 
 .reader-paged {
+  position: relative;
   min-height: 100%;
   display: flex;
   /* `safe` on both axes: a page wider or taller than the viewport (1:1 on a phone, or zoomed in)
@@ -151,6 +174,7 @@ body.reader-open {
      and pins the page to the start edge, which is the half you read first. */
   align-items: safe center;
   justify-content: safe center;
+  transform-origin: left top;
 }
 /* Two pages of a spread butt together with no seam: a gap reads as a rendering fault. */
 .reader-paged[data-double='true'] .reader-page {
@@ -198,6 +222,10 @@ body.reader-open {
    real length until each page reports its own size (ContinuousView sets data-loaded). */
 .reader-continuous .reader-page:not([data-loaded]) {
   min-height: 60dvh;
+  opacity: 0.01;
+}
+.reader-continuous .reader-page[data-loaded] {
+  transition: opacity var(--dur-medium) var(--ease);
 }
 /* Once a page has loaded, the rest borrow its shape (ContinuousView sets --page-aspect and
    --page-width from the pages so far), so the strip is close to its real length before they load
@@ -338,9 +366,13 @@ body.reader-open {
 .reader-scrub-segment {
   flex: 1;
   min-width: 0;
-  height: 100%;
+  height: 6px;
   background: rgba(255, 255, 255, 0.24);
-  transition: background-color var(--dur-fast) var(--ease);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    height var(--dur-fast) var(--ease),
+    flex-grow var(--dur-fast) var(--ease),
+    border-radius var(--dur-fast) var(--ease);
 }
 .reader-scrub[data-gaps] .reader-scrub-segment {
   border-radius: 2px;
@@ -367,6 +399,10 @@ body.reader-open {
 /* Pages already passed are a dimmer pink, so the page on screen stands out as the full one. */
 .reader-scrub-segment[data-lit] {
   background: color-mix(in srgb, var(--mantine-primary-color-filled) 50%, transparent);
+}
+.reader-scrub-segment[data-hover]:not([data-current]) {
+  height: 9px;
+  border-radius: 2px;
 }
 .reader-scrub-segment[data-hover]:not([data-lit]) {
   background: rgba(255, 255, 255, 0.6);
@@ -417,11 +453,17 @@ body.reader-open {
 .reader-scrub-segment[data-bookmarked][data-noted]::after {
   bottom: calc(100% + 17px);
 }
-/* Page thumbnail above the segment under the pointer. */
-.reader-scrub-preview {
-  position: fixed;
+/* Page thumbnail above the segment under the pointer. Positioned relative to the scrubber track so
+   it glides continuously with the pointer and stays aligned even while the bottom bar slides. */
+.reader-scrub-preview-pos {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 2px);
   z-index: 1;
-  transform: translate(-50%, calc(-100% - 14px));
+  transform: translate3d(calc(var(--reader-scrub-x, 0px) - 50%), 0, 0);
+  pointer-events: none;
+}
+.reader-scrub-preview {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -434,14 +476,52 @@ body.reader-open {
   font-size: var(--type-meta);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+  transform-origin: bottom center;
+  animation: reader-scrub-preview-in var(--dur-fast) var(--ease);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
-.reader-scrub-preview img {
-  display: block;
+.reader-scrub-preview[data-leaving] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  animation: none;
+}
+@keyframes reader-scrub-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+:root[data-reduce-motion] .reader-scrub-preview[data-leaving] {
+  transform: none;
+}
+.reader-scrub-preview-frame {
+  position: relative;
   width: 120px;
   height: 172px;
-  object-fit: contain;
   border-radius: calc(var(--mantine-radius-md) - 2px);
-  background: #000;
+  background: var(--reader-surface-2);
+  overflow: hidden;
+}
+.reader-scrub-preview-prev,
+.reader-scrub-preview-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.reader-scrub-preview-prev {
+  opacity: 1;
+}
+.reader-scrub-preview-img {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.reader-scrub-preview-img[data-loaded] {
+  opacity: 1;
 }
 
 /* Continuous mode's progress rail (ProgressRail): a hairline down the right edge while reading,
@@ -897,13 +977,11 @@ body.reader-open {
   height: 56px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-base) var(--ease);
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
   background: var(--reader-surface);
   color: var(--reader-ink);
-}
-.reader-bar[data-visible='true'] {
-  opacity: 1;
-  pointer-events: auto;
 }
 /* The bars grow into the status bar and home indicator areas rather than sitting under them. */
 .reader-bar {
@@ -914,12 +992,23 @@ body.reader-open {
   height: calc(56px + var(--safe-top));
   padding-top: var(--safe-top);
   border-bottom: 1px solid var(--reader-border);
+  transform: translateY(-8px);
 }
 .reader-bar-bottom {
   bottom: 0;
   height: calc(56px + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--reader-border);
+  transform: translateY(8px);
+}
+.reader-bar[data-visible='true'] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+:root[data-reduce-motion] .reader-bar-top,
+:root[data-reduce-motion] .reader-bar-bottom {
+  transform: none;
 }
 .reader-bar .mantine-Text-root {
   color: var(--reader-ink);

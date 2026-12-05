@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, Group, SegmentedControl, Stack, Text, Textarea } from '@mantine/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { MAX_NOTE_LENGTH, type NoteVisibility } from '../../api/notes'
@@ -24,6 +24,7 @@ export default function NoteComposer({
   loginName = null,
   pending = false,
   disabled = false,
+  autoFocus = false,
   error = null,
   submitLabel,
   onSubmit,
@@ -46,15 +47,27 @@ export default function NoteComposer({
   pending?: boolean
   /** Offline, or anything else that makes saving impossible right now. */
   disabled?: boolean
+  /** Focus the textarea on mount (e.g. when opening Reply or Edit inline). */
+  autoFocus?: boolean
   error?: string | null
   submitLabel?: string
   onSubmit: (values: ComposerValues) => void | Promise<void>
   onCancel?: () => void
 }) {
   const { t } = useLingui()
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [body, setBody] = useState(initial?.body ?? '')
   const [pin, setPin] = useState(initial ? initial.pageIndex !== null : pinPage != null)
   const [visibility, setVisibility] = useState<NoteVisibility>(initial?.visibility ?? 'private')
+
+  useEffect(() => {
+    if (!autoFocus || disabled) return
+    const el = textareaRef.current
+    if (!el) return
+    el.focus()
+    const end = el.value.length
+    el.setSelectionRange(end, end)
+  }, [autoFocus, disabled])
 
   const trimmed = body.trim()
   const canSubmit = trimmed.length > 0 && body.length <= MAX_NOTE_LENGTH && !pending && !disabled
@@ -78,6 +91,7 @@ export default function NoteComposer({
   return (
     <Stack gap="xs" className="note-composer" data-dirty={body !== (initial?.body ?? '') || undefined}>
       <Textarea
+        ref={textareaRef}
         aria-label={variant === 'reply' ? t`Write a reply` : t`Write a note`}
         placeholder={variant === 'reply' ? t`Write a reply` : t`Write a note. Wrap spoilers in ||double bars||.`}
         value={body}

@@ -38,11 +38,15 @@ export const Links: Story = {
 
 export const Spoiler: Story = {
   args: { text: 'She wins. ||The scarf was hers all along.|| Wild.' },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     const spoiler = await canvas.findByRole('button', { name: 'Spoiler, press to reveal' })
+    const content = canvasElement.querySelector('.note-spoiler-content')
+    await expect(content).not.toBeNull()
     await userEvent.click(spoiler)
     await waitFor(() => expect(canvas.queryByRole('button', { name: 'Spoiler, press to reveal' })).toBeNull())
     await expect(await canvas.findByText('The scarf was hers all along.')).toBeVisible()
+    // Keeping the same content node lets CSS unblur it smoothly instead of snapping.
+    await expect(canvasElement.querySelector('.note-spoiler-content')).toBe(content)
   },
 }
 

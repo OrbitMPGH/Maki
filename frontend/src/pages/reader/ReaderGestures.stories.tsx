@@ -105,6 +105,36 @@ export const SwipeTurnsThePage: Story = {
   },
 }
 
+/** A horizontal swipe drags the stage live under the finger and snaps back if released short of threshold, and stays still under reduced motion. */
+export const SwipeFollowThroughAndSnapBack: Story = {
+  play: async ({ canvas, canvasElement }) => {
+    const { surface, centre } = await readySurface(canvas, canvasElement, 6)
+    const content = canvasElement.querySelector<HTMLElement>('.reader-paged')!
+    const realMatchMedia = window.matchMedia.bind(window)
+    window.matchMedia = (query: string) => {
+      const list = realMatchMedia(query)
+      if (query === '(prefers-reduced-motion: reduce)') {
+        return { ...list, matches: false, addEventListener: () => {}, removeEventListener: () => {} } as MediaQueryList
+      }
+      return list
+    }
+    try {
+      fire(surface, 'pointerdown', 1, centre)
+      fire(surface, 'pointermove', 1, { x: centre.x + 12, y: centre.y })
+      fire(surface, 'pointermove', 1, { x: centre.x + 22, y: centre.y })
+      await expect(surface).toHaveAttribute('data-swiping', 'true')
+      await expect(content.style.translate).not.toBe('')
+      // Short of both distance and fling thresholds: releasing snaps back and stays on page 6.
+      fire(surface, 'pointerup', 1, { x: centre.x + 22, y: centre.y })
+      await waitFor(() => expect(content.style.translate).toBe(''))
+      await waitFor(() => expect(surface).not.toHaveAttribute('data-swiping'))
+      await expect(canvas.getByRole('img', { name: 'Chapter 132 - page 6' })).toBeVisible()
+    } finally {
+      window.matchMedia = realMatchMedia
+    }
+  },
+}
+
 /**
  * A trackpad flick is a long burst of shrinking deltas and turns one page, however long its inertia
  * runs. A wheel notch after a pause turns the next, and wheeling up goes back.

@@ -32,14 +32,15 @@ function linkify(text: string, keyPrefix: string): ReactNode[] {
 function Spoiler({ children }: { children: ReactNode }) {
   const { t } = useLingui()
   const [revealed, setRevealed] = useState(false)
-  if (revealed) return <span className="note-spoiler" data-revealed>{children}</span>
+  const trigger = revealed
+    ? undefined
+    : {
+        'aria-label': t`Spoiler, press to reveal`,
+        ...pressable(() => setRevealed(true)),
+      }
   return (
-    <span
-      className="note-spoiler"
-      aria-label={t`Spoiler, press to reveal`}
-      {...pressable(() => setRevealed(true))}
-    >
-      <span className="note-spoiler-content" aria-hidden>
+    <span className="note-spoiler" data-revealed={revealed || undefined} {...trigger}>
+      <span className="note-spoiler-content" aria-hidden={!revealed || undefined}>
         {children}
       </span>
     </span>
