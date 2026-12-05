@@ -70,11 +70,11 @@ public static class ArchiveHealthAnalyzer
     public const long MaxEntryBytes = 128L * 1024 * 1024;
 
     /// <summary>
-    /// Decompressed entry bytes allowed in flight across the parallel fan-out. Entries above
-    /// <see cref="StreamingEntryThresholdBytes"/> stream in 64 KB chunks instead of entering the pool,
-    /// so ordinary pages up to 2 MB keep all eight workers inside a 16 MB ceiling.
+    /// Decompressed entry bytes allowed in flight across the parallel fan-out. Large non-container
+    /// pages above <see cref="StreamingEntryThresholdBytes"/> stream in 64 KB chunks instead of
+    /// entering the pool; WebP, AVIF, and GIF stay on the single-read pooled path.
     /// </summary>
-    public const long MaxInFlightBytes = 16L * 1024 * 1024;
+    public const long MaxInFlightBytes = 24L * 1024 * 1024;
     internal const int StreamingEntryThresholdBytes = 2 * 1024 * 1024;
     private const int StreamingChunkBytes = 64 * 1024;
     public const long MaxExpandedBytes = 4L * 1024 * 1024 * 1024;
@@ -108,8 +108,8 @@ public static class ArchiveHealthAnalyzer
         var token = deadline.Token;
         try
         {
-            // ZipArchive only performs synchronous reads; FileOptions.Asynchronous forces overlapped
-            // waits on Windows for every Read call, slowing sequential streaming by ~6-8x.
+            // ZipArchive only performs synchronous reads; omitting FileOptions.Asynchronous avoids
+            // Windows overlapped-wait overhead on each sequential read.
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
                 65536, FileOptions.SequentialScan);
             if (verify)
@@ -146,11 +146,8 @@ public static class ArchiveHealthAnalyzer
             string? stopped = null;
             long expanded = 0;
 
-            // Only entries <= StreamingEntryThresholdBytes enter NativeEntryPool and the parallel fan-out;
-            // larger entries stream in 64 KB chunks so huge webtoon PNGs never bloat the native pool or
-            // narrow the worker count for smaller pages in the same archive.
             var largestPooledEntry = archive.Entries
-                .Where(e => CbzReader.IsImage(e.FullName) && e.Length <= StreamingEntryThresholdBytes)
+                .Where(e => CbzReader.IsImage(e.FullName) && !ShouldStreamLargeEntry(e))
                 .Aggregate(0L, (max, e) => Math.Max(max, e.Length));
             var affordable = largestPooledEntry > 0
                 ? (int)Math.Min(budget, Math.Max(1, MaxInFlightBytes / largestPooledEntry))
@@ -160,12 +157,9 @@ public static class ArchiveHealthAnalyzer
             using var streamedHasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var streamScratch = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
 
-            // Decompression and the CRC check stay sequential (a ZipArchive is not thread-safe)
-            // while hashing and header parsing for <= 2 MiB pages fan out. Parallel.ForEachAsync holds the
-            // enumerator's lock across each MoveNext, so the archive is only ever touched by one thread
-            // and at most `affordable` decompressed entries exist at a time. Entries > 2 MiB stream in
-            // 64 KB chunks for CRC+SHA-256 and hand only a 64 KB header prefix to the worker pool; rare
-            // >64 KB headers (large EXIF/ICC, WebP/AVIF) fall back sequentially after the fan-out ends.
+            // ZipArchive is not thread-safe, so reads stay sequential inside this iterator while
+            // workers hash and parse headers in parallel; large non-container entries stream in 64 KB
+            // chunks and fall back sequentially only when their header exceeds 64 KB.
             IEnumerable<QueuedEntry> Entries()
             {
                 foreach (var entry in archive.Entries)
@@ -189,7 +183,7 @@ public static class ArchiveHealthAnalyzer
                         continue;
                     }
 
-                    if (entry.Length > StreamingEntryThresholdBytes)
+                    if (ShouldStreamLargeEntry(entry))
                     {
                         if (StreamLargeImageEntry(entry, streamScratch, streamedHasher, problems, headerFallbacks,
                                 token, out var queued))
@@ -492,7 +486,7 @@ public static class ArchiveHealthAnalyzer
             var rawHash = Convert.ToHexString(hashBytes);
             var prefix = prefixBuffer.AsSpan(0, prefixLength);
             var mediaType = Download.ImageValidator.SniffMediaType(prefix);
-            if (mediaType is "image/webp" or "image/avif")
+            if (mediaType is "image/webp" or "image/avif" or "image/gif")
             {
                 headerFallbacks.Add((entry, rawHash, false));
                 return false;
@@ -511,9 +505,22 @@ public static class ArchiveHealthAnalyzer
         }
     }
 
+    private static bool ShouldStreamLargeEntry(ZipArchiveEntry entry)
+    {
+        if (entry.Length <= StreamingEntryThresholdBytes)
+        {
+            return false;
+        }
+
+        var ext = Path.GetExtension(entry.FullName);
+        return !ext.Equals(".webp", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".avif", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static unsafe void IdentifyFallbackEntry(
         ZipArchiveEntry entry,
-        string rawHash,
+        string _,
         bool hasJxlSignature,
         ConcurrentBag<ArchiveProblem> problems,
         ConcurrentBag<string> incomplete,
@@ -525,27 +532,36 @@ public static class ArchiveHealthAnalyzer
         try
         {
             var span = new Span<byte>(full, expectedLength);
+            int filled;
+            bool overrun;
             using (var stream = entry.Open())
             {
-                var filled = stream.ReadAtLeast(span, expectedLength, throwOnEndOfStream: false);
-                if (filled != expectedLength)
-                {
-                    throw new InvalidDataException($"Short read during header fallback for {name}.");
-                }
+                filled = stream.ReadAtLeast(span, expectedLength, throwOnEndOfStream: false);
+                overrun = stream.ReadByte() != -1;
             }
 
-            var info = ImageCodec.Identify(span);
-            if ((long)info.Width * info.Height > MaxPixels)
-                incomplete.Add("health.finding.pixelLimit");
-            fingerprints.Add(new(name, rawHash, info.Width, info.Height));
-        }
-        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
-        {
-            if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
-                (!JpegXl.IsAvailable && hasJxlSignature))
-                incomplete.Add("health.finding.unsupportedDecoder");
-            else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
-            fingerprints.Add(new(name, rawHash, 0, 0));
+            if (filled != expectedLength || overrun)
+            {
+                problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = name })));
+                return;
+            }
+
+            var actualHash = Convert.ToHexString(SHA256.HashData(span));
+            try
+            {
+                var info = ImageCodec.Identify(span);
+                if ((long)info.Width * info.Height > MaxPixels)
+                    incomplete.Add("health.finding.pixelLimit");
+                fingerprints.Add(new(name, actualHash, info.Width, info.Height));
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
+                    (!JpegXl.IsAvailable && (hasJxlSignature || JpegXl.HasSignature(span))))
+                    incomplete.Add("health.finding.unsupportedDecoder");
+                else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
+                fingerprints.Add(new(name, actualHash, 0, 0));
+            }
         }
         finally
         {
@@ -590,7 +606,7 @@ public static class ArchiveHealthAnalyzer
 
     internal static uint UpdateCrc32(uint crc, ReadOnlySpan<byte> data)
     {
-        if (Pclmulqdq.IsSupported && Sse2.IsSupported && data.Length >= 64)
+        if (Pclmulqdq.IsSupported && data.Length >= 64)
         {
             return UpdateCrc32Pclmul(crc, data);
         }

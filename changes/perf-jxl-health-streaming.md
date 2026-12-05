@@ -2,4 +2,4 @@
 type: improvement
 section: System
 ---
-JPEG XL encoding now streams output directly instead of buffering full frames, and archive health verification streams large pages in small chunks with hardware CRC checks, cutting peak memory during upscaling, page conversion, and health scans while running faster.
+JPEG XL encoding now uses seek-based streaming output to lower peak memory, and archive health verification streams large pages in 64 KB chunks with hardware-accelerated CRC checks.

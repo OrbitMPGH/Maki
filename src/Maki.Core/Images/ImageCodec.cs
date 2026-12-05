@@ -106,22 +106,6 @@ public static class ImageCodec
             return new ImageHeader(width, height, ImageFormat.Jxl);
         }
 
-        if (bytes.Length > HeaderPrefixBytes)
-        {
-            var mediaType = Download.ImageValidator.SniffMediaType(bytes);
-            if (mediaType is not ("image/webp" or "image/avif"))
-            {
-                try
-                {
-                    using var prefix = VipsImage.NewFromBuffer(bytes[..HeaderPrefixBytes], access: Enums.Access.Sequential);
-                    return Header(prefix, bytes);
-                }
-                catch (VipsException)
-                {
-                }
-            }
-        }
-
         using var image = VipsImage.NewFromBuffer(bytes, access: Enums.Access.Sequential);
         return Header(image, bytes);
     }
