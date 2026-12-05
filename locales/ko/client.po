@@ -5886,6 +5886,7 @@ msgstr "설정에서 정보를 입력하세요."
 msgid "added"
 msgstr "추가됨"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx

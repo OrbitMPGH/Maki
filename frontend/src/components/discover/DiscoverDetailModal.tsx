@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ActionIcon,
   Box,
@@ -73,6 +73,8 @@ import { SeriesPreviewReader } from './SeriesPreviewReader'
 import { DiscoverTags } from './DiscoverTags'
 import { DiceIcon } from '../LuckyButton'
 import { prefersReducedMotion, useDiceTumble } from '../../lib/lucky'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '../../lib/motion'
 import { cleanSynopsis } from '../../lib/synopsis'
 import { useGlossaryOptions } from '../../lib/glossary/useGlossary'
 import { GlossaryText, GlossaryTip } from '../glossary/Glossary'
@@ -86,6 +88,13 @@ import { useModalHistory } from '../../lib/useModalHistory'
 
 /** The collapsed bar's height; also how far above the top edge the add card must go to bring it in. */
 const BAR_HEIGHT = 64
+
+/** On desktop `.discover-scroll` scrolls; on a phone it lets go and an outer modal container scrolls. */
+function scrollContainerFor(el: HTMLElement | null): HTMLElement | null {
+  let root: HTMLElement | null = el
+  while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement
+  return root ?? el
+}
 
 export function DiscoverDetailModal({
   item: openedItem,
@@ -148,10 +157,27 @@ export function DiscoverDetailModal({
 
   const trailRef = useRef(trail)
   trailRef.current = trail
+  const navDirRef = useRef<'forward' | 'back' | 'swap' | null>(null)
+  const posterRef = useRef<HTMLImageElement | null>(null)
+  const barPosterRef = useRef<HTMLImageElement | null>(null)
+  const heroRowRef = useRef<HTMLDivElement | null>(null)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+  const prevShownIdRef = useRef<string | null>(null)
+
   const actions: TrailActions = {
-    goTo: (index) => setTrail((t) => (t ? goTo(t, index) : t)),
-    hopTo: (next) => setTrail((t) => (t ? hop(t, next) : t)),
-    startOver: () => setTrail((t) => (t ? startOver(t) : t)),
+    goTo: (index) => {
+      const current = trailRef.current
+      if (current) navDirRef.current = index < current.at ? 'back' : index > current.at ? 'forward' : null
+      setTrail((t) => (t ? goTo(t, index) : t))
+    },
+    hopTo: (next) => {
+      navDirRef.current = 'forward'
+      setTrail((t) => (t ? hop(t, next) : t))
+    },
+    startOver: () => {
+      navDirRef.current = 'back'
+      setTrail((t) => (t ? startOver(t) : t))
+    },
     closeToOrigin: onClose,
   }
   const back = () => {
@@ -164,6 +190,7 @@ export function DiscoverDetailModal({
     // The picks on screen while the next stop loads are the previous stop's.
     if (rabbit.isPlaceholderData) return
     const answered = rabbit.data
+    navDirRef.current = 'forward'
     setPanel(null)
     setTrail((t) => {
       if (!t) return t
@@ -230,16 +257,16 @@ export function DiscoverDetailModal({
   const [actionCard, setActionCard] = useState<HTMLDivElement | null>(null)
   const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   const [barShown, setBarShown] = useState(false)
+  const suppressBarUntilRef = useRef(0)
   useEffect(() => {
     if (!scroller || !actionCard) return
-    // A desktop card scrolls this element; on a phone it lets go and the modal scrolls band and all,
-    // so the observer watches whichever ancestor is doing the scrolling.
-    let root: HTMLElement | null = scroller
-    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement
+    const root = scrollContainerFor(scroller)
     const observer = new IntersectionObserver(
       ([entry]) => {
         const top = entry.rootBounds?.top ?? 0
-        setBarShown(!entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1)
+        const shouldShow = !entry.isIntersecting && entry.boundingClientRect.bottom <= top + 1
+        if (shouldShow && performance.now() < suppressBarUntilRef.current) return
+        setBarShown(shouldShow)
       },
       { root, rootMargin: `-${BAR_HEIGHT}px 0px 0px 0px` },
     )
@@ -292,11 +319,50 @@ export function DiscoverDetailModal({
       window.clearTimeout(timer)
     }
   }, [actionCard])
-  // A reroll swaps the series in place, so it starts again from the band.
-  const shownId = item?.providerId
-  useEffect(() => {
-    scroller?.scrollTo({ top: 0 })
+  // A hop, trail jump or reroll swaps the series in place: ease back to the band and give the
+  // poster and body a subtle directional glide rather than a hard snap.
+  const shownId = item?.providerId ?? null
+  useLayoutEffect(() => {
+    const prev = prevShownIdRef.current
+    prevShownIdRef.current = shownId
+    if (!shownId) {
+      navDirRef.current = null
+      return
+    }
+    const swappedInPlace = prev !== null && prev !== shownId
+    const dir = navDirRef.current ?? (swappedInPlace ? 'swap' : null)
+    navDirRef.current = null
+    const scrollTarget = scrollContainerFor(scroller)
+    if (!swappedInPlace) {
+      suppressBarUntilRef.current = 0
+      scrollTarget?.scrollTo({ top: 0 })
+      setBarShown(false)
+      return
+    }
+    const smooth = !reduceMotion()
+    suppressBarUntilRef.current = smooth ? performance.now() + 500 : 0
+    scrollTarget?.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' })
     setBarShown(false)
+    if (reduceMotion() || !dir) return
+    const offset = dir === 'forward' ? 'translateX(14px)' : dir === 'back' ? 'translateX(-14px)' : 'translateY(8px)'
+    const duration = pacedMs(DUR.slide)
+    const animations: Animation[] = []
+    for (const el of [heroRowRef.current, bodyRef.current]) {
+      if (!el?.animate) continue
+      for (const a of el.getAnimations()) a.cancel()
+      animations.push(
+        el.animate(
+          [
+            { opacity: 0.2, transform: offset },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration, easing: EASE_CSS },
+        ),
+      )
+    }
+    return () => {
+      for (const a of animations) a.cancel()
+    }
   }, [shownId, scroller])
   useEffect(() => {
     if (open) return
@@ -307,6 +373,7 @@ export function DiscoverDetailModal({
   const reroll = () => {
     if (!onReroll || rerolling.current) return
     if (prefersReducedMotion()) {
+      navDirRef.current = 'swap'
       onReroll()
       return
     }
@@ -314,6 +381,7 @@ export function DiscoverDetailModal({
     void tumble(500)
     rerollTimer.current = window.setTimeout(() => {
       rerolling.current = false
+      navDirRef.current = 'swap'
       onReroll()
     }, 500)
   }
@@ -473,6 +541,7 @@ export function DiscoverDetailModal({
               {trail && trailing && <TrailBarBack trail={trail} onBack={back} />}
               {cover && (
                 <img
+                  ref={barPosterRef}
                   className="discover-bar-poster"
                   src={cover}
                   alt=""
@@ -541,10 +610,12 @@ export function DiscoverDetailModal({
               {/* Identity against the one thing there is to do with it, the way the series page
                   puts Progress beside its own title block. */}
               <div className="series-hero-content">
-                <Group align="flex-start" gap={26} wrap="nowrap" className="series-hero-row">
+                <Group ref={heroRowRef} align="flex-start" gap={26} wrap="nowrap" className="series-hero-row">
                   {cover ? (
                     <img
+                      ref={posterRef}
                       className="series-hero-poster"
+                      data-series-cover={inLibrarySeriesId ?? undefined}
                       src={cover}
                       alt=""
                       style={thumbHashStyle(item?.thumbHash)}
@@ -689,6 +760,8 @@ export function DiscoverDetailModal({
                         addedFrom={feedbackContext ? 'recommendation' : 'library'}
                         barSlot={barSlot}
                         onDeepChange={onCardDeep}
+                        posterRef={posterRef}
+                        barPosterRef={barPosterRef}
                       />
                       {/* Second only to the add: reading a chapter is how most people decide. Hidden
                           with CSS on a settings sub-page, since unmounting it drops the preview job. */}
@@ -727,8 +800,8 @@ export function DiscoverDetailModal({
                       </div>
                     </div>
                   </div>
-                  {inLibrarySeriesId == null && shortlisted && (
-                    <ShortlistNote key={`note-${item.providerId}`} providerId={item.providerId} />
+                  {inLibrarySeriesId == null && (
+                    <ShortlistNote key={`note-${item.providerId}`} providerId={item.providerId} visible={shortlisted} />
                   )}
                 </div>
               </div>
@@ -736,7 +809,7 @@ export function DiscoverDetailModal({
             </div>
           </Box>
 
-          <div className="discover-body">
+          <div className="discover-body" ref={bodyRef}>
           <div className="detail-split">
               <div className="detail-main">
                 <Panel>

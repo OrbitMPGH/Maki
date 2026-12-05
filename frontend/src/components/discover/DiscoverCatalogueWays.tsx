@@ -207,7 +207,12 @@ export function DiscoverCatalogueWays({
               <Trans>No matches</Trans>
             </Text>
           ) : (
-            <SimpleGrid cols={cols} spacing="md" className="discover-cat-grid" style={{ opacity: results.isFetching ? 0.6 : 1 }}>
+            <SimpleGrid
+              cols={cols}
+              spacing="md"
+              className="discover-cat-grid filter-results"
+              data-stale={results.isPlaceholderData || undefined}
+            >
               {shown.map((item) => (
                 <RecommendationCard
                   key={item.providerId}

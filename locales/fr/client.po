@@ -5996,6 +5996,7 @@ msgstr "Ajoutez vos identifiants dans Paramètres."
 msgid "added"
 msgstr "ajouté"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx

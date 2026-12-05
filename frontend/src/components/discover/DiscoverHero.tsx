@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Box, Button, Group, Text, Title } from '@mantine/core'
 import { IconArchive, IconArrowRight, IconPlus } from '../../lib/icons'
 import type { Icon } from '../../lib/icons'
@@ -10,6 +10,8 @@ import type { ShortlistSource } from '../../api/shortlist'
 import { HeroBackdrop } from '../series/HeroBackdrop'
 import { heroCoverUrl, recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 import { thumbHashStyle } from '../../lib/thumbhash'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { CINEMATIC, EASE_CSS, pacedMs } from '../../lib/motion'
 import { HeroChips } from '../series/HeroChips'
 import { ScoreInline } from '../ui/ScoreInline'
 import { TagChip } from '../ui/TagChip'
@@ -136,10 +138,57 @@ export function DiscoverHero({
   const tags = (item.matchedTags.length > 0 ? item.matchedTags : item.matchedGenres).slice(0, 4)
   const open = () => onOpen(item, lead.source)
 
+  // Smoothly stage poster, copy and side picks using CINEMATIC tokens when picks swap
+  // ("Show other picks" or genre sampler chips), never on initial mount.
+  const posterWrapRef = useRef<HTMLButtonElement | null>(null)
+  const copyColRef = useRef<HTMLDivElement | null>(null)
+  const sideStripRef = useRef<HTMLDivElement | null>(null)
+  const prevLeadIdRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const prev = prevLeadIdRef.current
+    prevLeadIdRef.current = item.providerId
+    if (prev === null || prev === item.providerId || reduceMotion()) return
+    const anims: Animation[] = []
+    const run = (el: HTMLElement | null, keyframes: Keyframe[], duration: number, delay = 0) => {
+      if (!el?.animate) return
+      for (const a of el.getAnimations()) a.cancel()
+      anims.push(el.animate(keyframes, { duration, delay, easing: EASE_CSS, fill: 'backwards' }))
+    }
+    run(
+      posterWrapRef.current,
+      [
+        { opacity: 0.2, transform: 'translateY(10px) scale(0.985)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      pacedMs(CINEMATIC.enter),
+    )
+    run(
+      copyColRef.current,
+      [
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      pacedMs(CINEMATIC.fade),
+      pacedMs(0.04),
+    )
+    run(
+      sideStripRef.current,
+      [
+        { opacity: 0.3, transform: 'translateY(6px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      pacedMs(CINEMATIC.enter),
+      pacedMs(0.06),
+    )
+    return () => {
+      for (const a of anims) a.cancel()
+    }
+  }, [item.providerId])
+
   return (
     <Box className="series-hero discover-hero" data-compact data-side={side.length > 0 || undefined}>
       <div className="discover-hero-backdrop">
-        <HeroBackdrop coverUrl={backdropCover} />
+        <HeroBackdrop coverUrl={backdropCover} cinematic />
       </div>
 
       <div className="series-hero-body">
@@ -148,6 +197,7 @@ export function DiscoverHero({
             <Group align="flex-start" gap={26} wrap="nowrap" className="discover-hero-feature-row">
               {cover && (
                 <button
+                  ref={posterWrapRef}
                   type="button"
                   className="discover-hero-poster"
                   data-series-cover={ownedSeriesId ?? undefined}
@@ -165,7 +215,7 @@ export function DiscoverHero({
                 </button>
               )}
 
-              <div className="hero-column hero-continue" style={{ flex: 1, minWidth: 0 }}>
+              <div ref={copyColRef} className="hero-column hero-continue" style={{ flex: 1, minWidth: 0 }}>
                 {reason && (
                   <div className="hero-kicker">
                     <reason.Glyph size={14} />
@@ -273,7 +323,7 @@ export function DiscoverHero({
           </div>
 
           {side.length > 0 && (
-            <div className="discover-hero-strip">
+            <div ref={sideStripRef} className="discover-hero-strip">
               {side.map((pick) => (
                 <SidePick key={pick.item.providerId} pick={pick} onOpen={onOpen} />
               ))}

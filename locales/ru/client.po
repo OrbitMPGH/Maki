@@ -5996,6 +5996,7 @@ msgstr "Добавьте свои данные в настройках."
 msgid "added"
 msgstr "добавлено"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx

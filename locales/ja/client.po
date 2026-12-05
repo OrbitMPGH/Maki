@@ -5886,6 +5886,7 @@ msgstr "設定で詳細を入力してください。"
 msgid "added"
 msgstr "追加"
 
+#: src/components/discover/DiscoverLibraryRail.tsx
 #: src/components/library/libraryColumns.ts
 #: src/pages/stats/ActivityFeed.tsx
 #: src/pages/stats/sections/LibrarySection.tsx

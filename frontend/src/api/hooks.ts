@@ -2452,6 +2452,16 @@ export function useSearchChapter() {
   })
 }
 
+interface WantedChapterFlight {
+  token: symbol
+  /** Original server state before the first overlapping click on this chapter. */
+  baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt' | 'fileAutoRemoved'> }[]
+  chain: Promise<unknown>
+}
+const wantedInFlight = new Map<number, WantedChapterFlight>()
+let wantedPendingCount = 0
+let wantedBatchHadError = false
+
 /**
  * Both wanted mutations invalidate `['series']` as well as `['chapters']`: the flag is the series'
  * chapter-total denominator, and the detail page reads that total from the series DTO rather than
@@ -2460,11 +2470,101 @@ export function useSearchChapter() {
 export function useToggleChapterWanted() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ chapterId, wanted }: { chapterId: number; wanted: boolean }) =>
-      api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['chapters'] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+    mutationFn: ({ chapterId, wanted }: { chapterId: number; wanted: boolean }) => {
+      const flight = wantedInFlight.get(chapterId)
+      const prevChain = flight?.chain ?? Promise.resolve()
+      const next = prevChain
+        .catch(() => {})
+        .then(() => api<void>(`/chapter/${chapterId}/wanted?wanted=${wanted}`, { method: 'PUT' }))
+      if (flight) flight.chain = next
+      return next
+    },
+    onMutate: async ({ chapterId, wanted }) => {
+      const token = Symbol('wanted')
+      wantedPendingCount++
+      await queryClient.cancelQueries({ queryKey: ['chapters'] })
+      const existingFlight = wantedInFlight.get(chapterId)
+      const baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt' | 'fileAutoRemoved'> }[] =
+        existingFlight ? existingFlight.baseSnapshots : []
+      for (const [queryKey, data] of queryClient.getQueriesData<unknown>({ queryKey: ['chapters'] })) {
+        if (!Array.isArray(data)) continue
+        const list = data as ChapterDto[]
+        const existing = list.find((c) => c.id === chapterId)
+        if (!existing) continue
+        if (!existingFlight) {
+          baseSnapshots.push({
+            queryKey,
+            prev: {
+              wanted: existing.wanted,
+              fileRemovedAt: existing.fileRemovedAt,
+              fileAutoRemoved: existing.fileAutoRemoved,
+            },
+          })
+        }
+        const clearRemoved = wanted && !existing.wanted && !existing.hasFile
+        queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
+          old?.map((c) =>
+            c.id === chapterId
+              ? {
+                  ...c,
+                  wanted,
+                  fileRemovedAt: clearRemoved ? null : c.fileRemovedAt,
+                  fileAutoRemoved: clearRemoved ? false : c.fileAutoRemoved,
+                }
+              : c,
+          ),
+        )
+      }
+      wantedInFlight.set(chapterId, {
+        token,
+        baseSnapshots,
+        chain: existingFlight?.chain ?? Promise.resolve(),
+      })
+      return { token, chapterId, baseSnapshots }
+    },
+    onError: (_err, _vars, ctx) => {
+      wantedBatchHadError = true
+      if (!ctx || wantedInFlight.get(ctx.chapterId)?.token !== ctx.token) return
+      for (const { queryKey, prev } of ctx.baseSnapshots) {
+        queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
+          old?.map((c) =>
+            c.id === ctx.chapterId
+              ? {
+                  ...c,
+                  wanted: prev.wanted,
+                  fileRemovedAt: prev.fileRemovedAt,
+                  fileAutoRemoved: prev.fileAutoRemoved,
+                }
+              : c,
+          ),
+        )
+      }
+    },
+    onSettled: (_data, _err, vars, ctx) => {
+      if (ctx && wantedInFlight.get(vars.chapterId)?.token === ctx.token) {
+        wantedInFlight.delete(vars.chapterId)
+      }
+      wantedPendingCount = Math.max(0, wantedPendingCount - 1)
+      if (wantedPendingCount === 0) {
+        const hadError = wantedBatchHadError
+        wantedBatchHadError = false
+        if (hadError) {
+          void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+        } else {
+          // The optimistic write matches ChapterController.SetWanted exactly, so mark chapter lists
+          // stale without refetching 600+ rows while the user is clicking through the table.
+          void queryClient.invalidateQueries({
+            queryKey: ['chapters'],
+            predicate: (q) => q.queryKey.length === 2,
+            refetchType: 'none',
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['chapters'],
+            predicate: (q) => q.queryKey.length > 2,
+          })
+        }
+        void queryClient.invalidateQueries({ queryKey: ['series'] })
+      }
     },
   })
 }

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { errorText } from '../../api/errorText'
 import { useNavigate } from 'react-router-dom'
 import { ActionIcon, Button, Group, Menu, Text } from '@mantine/core'
@@ -7,6 +7,7 @@ import { IconArrowRight, IconBan, IconDots, IconEyeOff, IconPlayerPause } from '
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useHideHomeReading, type HomeReadingItem } from '../../api/hooks'
 import { useChangeReadingStatus } from '../series/ReadingStatus'
+import { rememberCoverNear } from '../../lib/pageTransition'
 
 /**
  * The small menu on a reading-rail card or tile. A sibling of the card's link, never inside it:
@@ -74,16 +75,18 @@ export function ReadingCardMenu({
 
   if (!open) return trigger
 
-  return <ReadingCardMenuDropdown item={item} trigger={trigger} onClose={close} />
+  return <ReadingCardMenuDropdown item={item} trigger={trigger} anchorRef={buttonRef} onClose={close} />
 }
 
 function ReadingCardMenuDropdown({
   item,
   trigger,
+  anchorRef,
   onClose,
 }: {
   item: HomeReadingItem
   trigger: React.ReactNode
+  anchorRef: RefObject<HTMLButtonElement | null>
   onClose: () => void
 }) {
   const { t } = useLingui()
@@ -133,7 +136,13 @@ function ReadingCardMenuDropdown({
     <Menu opened onChange={(opened) => !opened && onClose()} withinPortal position="bottom-end" shadow="md">
       <Menu.Target>{trigger}</Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item leftSection={<IconArrowRight size={16} />} onClick={() => navigate(`/series/${seriesId}`)}>
+        <Menu.Item
+          leftSection={<IconArrowRight size={16} />}
+          onClick={() => {
+            rememberCoverNear(seriesId, anchorRef.current)
+            navigate(`/series/${seriesId}`)
+          }}
+        >
           <Trans>Open series</Trans>
         </Menu.Item>
         <Menu.Divider />

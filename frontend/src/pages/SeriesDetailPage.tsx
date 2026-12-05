@@ -2,6 +2,8 @@ import { SearchInput } from '../components/ui/SearchInput'
 import { errorText } from '../api/errorText'
 import { Fragment, Suspense, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { retryableLazy } from '../lib/retryableLazy'
+import { reduceMotion } from '../lib/a11yPrefs'
+import { DUR, pacedMs } from '../lib/motion'
 import type { CSSProperties, FormEvent, ReactNode, RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { msg, plural, t as staticT } from '@lingui/core/macro'
@@ -119,6 +121,7 @@ import {
   useSetChapterRead,
   useSetChaptersState,
   warmReaderCredits,
+  type ChapterProgressDto,
   type ChapterReadState,
 } from '../api/reader'
 import { noteCountsKey, useSeriesNoteCounts } from '../api/notes'
@@ -161,11 +164,11 @@ import {
   ChapterRowSkeletons,
   ChapterSpanRow,
   ChapterVolumeRow,
-  ChunkedRows,
   type ChapterRowActions,
   type ChapterSpanRowActions,
   type ChapterVolumeRowActions,
 } from '../components/series/ChapterTableRows'
+import { useChapterTableWindow } from '../components/series/useChapterTableWindow'
 import {
   CHAPTER_SORTS,
   chapterLabel,
@@ -454,9 +457,9 @@ function useChapterPageSizeOptions() {
 const LARGE_WANTED_DOWNLOAD_THRESHOLD = 50
 
 type RenderedRow =
-    | { kind: 'chapter'; chapter: ChapterDto }
-    | { kind: 'span'; span: AnimeSpan; rows: ChapterDto[] }
-    | { kind: 'volume'; group: VolumeGroup; collapsed: boolean }
+    | { kind: 'chapter'; key: string; chapter: ChapterDto }
+    | { kind: 'span'; key: string; span: AnimeSpan; rows: ChapterDto[] }
+    | { kind: 'volume'; key: string; group: VolumeGroup; collapsed: boolean }
 
 const NO_ROWS: RenderedRow[] = []
 const NO_VOLUME_KEYS: string[] = []
@@ -735,6 +738,7 @@ function SeriesDetailBody() {
   const [moveTarget, setMoveTarget] = useState<string | null>(null)
   const [moveFiles, setMoveFiles] = useState(true)
   const search = useSearchChapter()
+  const [downloadingChapterIds, setDownloadingChapterIds] = useState<Set<number>>(() => new Set())
   const toggleWanted = useToggleChapterWanted()
   const searchMissing = useSearchMissing()
   const downloadChapters = useDownloadChapters()
@@ -935,6 +939,26 @@ function SeriesDetailBody() {
   }
   const [chapterPage, setChapterPage] = useState(1)
   const [selectMode, setSelectMode] = useState(false)
+  const [selectionMounted, setSelectionMounted] = useState(false)
+  const [selectionOpen, setSelectionOpen] = useState(false)
+  useEffect(() => {
+    if (selectMode) {
+      setSelectionMounted(true)
+      if (reduceMotion()) {
+        setSelectionOpen(true)
+        return
+      }
+      const raf = requestAnimationFrame(() => setSelectionOpen(true))
+      return () => cancelAnimationFrame(raf)
+    }
+    setSelectionOpen(false)
+    if (reduceMotion()) {
+      setSelectionMounted(false)
+      return
+    }
+    const timer = window.setTimeout(() => setSelectionMounted(false), pacedMs(DUR.slide) + 40)
+    return () => window.clearTimeout(timer)
+  }, [selectMode])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   // Only notes the viewer can see; other people's private notes are not announced.
   const selectedNoteCount = useMemo(() => {
@@ -1064,16 +1088,24 @@ function SeriesDetailBody() {
           ? 'all'
           : chapterFilterPreference
 
+  const deferredChapterSearch = useDeferredValue(chapterSearch)
+  const chapterFilterNeedsRead = chapterFilter === 'unread' || chapterFilter === 'skipped'
+  const readActiveFilter = chapterFilterNeedsRead ? filters[chapterFilter] : null
+
   /**
    * The rows the table is currently showing. Shift-ranges and "Select all" both work over this
    * rather than the full chapter list: with a filter active, a range drawn between two visible
    * rows would otherwise sweep in every hidden chapter numbered between them.
+   *
+   * Decoupled from `readProgress` whenever the active filter does not inspect read state, so
+   * toggling Read on one chapter does not re-sort and re-group 600 rows under the default filter.
    */
   const visibleChapters = useMemo(() => {
-    const query = chapterSearch.trim().toLocaleLowerCase()
+    const query = deferredChapterSearch.trim().toLocaleLowerCase()
     const numberQuery = query.match(/^(?:ch(?:apter)?\.?\s*)?(\d+(?:\.\d+)?)$/)?.[1]
+    const activeFilter = readActiveFilter ?? chapterFilters[chapterFilter] ?? chapterFilters.all
     return sortChapters(chapters ?? [], chapterSort)
-        .filter(filters[chapterFilter] ?? filters.all)
+        .filter(activeFilter)
         .filter((chapter) => {
           if (!query) return true
           const number = chapter.number === null ? '' : String(chapter.number)
@@ -1083,7 +1115,7 @@ function SeriesDetailBody() {
               chapter.title?.toLocaleLowerCase().includes(query)
           )
         })
-  }, [chapters, chapterSort, filters, chapterFilter, chapterSearch, i18n.locale])
+  }, [chapters, chapterSort, readActiveFilter, chapterFilter, deferredChapterSearch, i18n.locale])
 
   // "Main" is everything that isn't a decimal-numbered special, so one-shots land there rather
   // than in neither bucket, where the dropdown could never reach them.
@@ -1270,16 +1302,52 @@ function SeriesDetailBody() {
    * lines only appeared if the page was loaded straight into Chapters.
    */
   const [chapterTable, setChapterTable] = useState<HTMLDivElement | null>(null)
-  // The volume headings stick under the toolbar, which sticks too and changes height as it wraps.
+  const [chapterTbody, setChapterTbody] = useState<HTMLTableSectionElement | null>(null)
+  const chapterPaperRef = useRef<HTMLDivElement | null>(null)
+  // The volume headings stick under the toolbar, which sticks too and changes height as it wraps
+  // or opens the selection bar. Written straight to the CSS variable on the panel rather than
+  // React state so ResizeObserver ticks during the selection bar transition never re-render the page.
   const [chapterHead, setChapterHead] = useState<HTMLDivElement | null>(null)
-  const [chapterHeadHeight, setChapterHeadHeight] = useState(0)
   useEffect(() => {
     if (!chapterHead) return
-    // Not offsetHeight: a fractional toolbar would round down and leave a slit above the headings.
-    const observer = new ResizeObserver(() => setChapterHeadHeight(chapterHead.getBoundingClientRect().height))
+    let lastHeight = -1
+    let settleTimer = 0
+    const writePaper = (value: string) => {
+      chapterPaperRef.current?.style.setProperty('--chapter-sticky-top', value)
+      if (chapterTable) {
+        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
+          row.style.removeProperty('--chapter-sticky-top')
+        }
+      }
+    }
+    const sync = (immediatePaper = false) => {
+      // Not offsetHeight: a fractional toolbar would round down and leave a slit above the headings.
+      const height = chapterHead.getBoundingClientRect().height
+      if (Math.abs(height - lastHeight) < 0.25) return
+      lastHeight = height
+      const value = `calc(var(--app-shell-header-offset, 0px) + ${height}px)`
+      if (immediatePaper) {
+        writePaper(value)
+        return
+      }
+      // During the selection bar transition, only update the few mounted volume heading rows so
+      // mutating an inherited custom property on <Paper> does not recalculate every table cell per frame.
+      if (chapterTable) {
+        for (const row of chapterTable.querySelectorAll<HTMLElement>('tr.chapter-volume-row')) {
+          row.style.setProperty('--chapter-sticky-top', value)
+        }
+      }
+      window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(() => writePaper(value), 120)
+    }
+    sync(true)
+    const observer = new ResizeObserver(() => sync(false))
     observer.observe(chapterHead)
-    return () => observer.disconnect()
-  }, [chapterHead])
+    return () => {
+      window.clearTimeout(settleTimer)
+      observer.disconnect()
+    }
+  }, [chapterHead, chapterTable])
   // Only the layout is state, so a window resize re-renders the page when it crosses a threshold
   // rather than on every pixel. The width itself goes to the column specs' drag limits.
   const [chapterLayoutByWidth, setChapterLayoutByWidth] = useState<ChapterLayout>('full')
@@ -1348,6 +1416,101 @@ function SeriesDetailBody() {
     writeStored(CHAPTER_GROUPING_STORAGE_KEY, next)
   }
 
+  // Preserve each VolumeGroup's object identity when its chapters didn't change, so toggling
+  // Wanted on one chapter or collapsing one volume never re-renders the other 30+ volume headings.
+  const prevVolumeGroupsRef = useRef(new Map<string, VolumeGroup>())
+  const volumeGroups = useMemo(() => {
+    if (!groupingActive) return [] as VolumeGroup[]
+    const prev = prevVolumeGroupsRef.current
+    const nextCache = new Map<string, VolumeGroup>()
+    const groups = groupByVolume(visibleChapters, chapterSortDescending).map((group) => {
+      const cached = prev.get(group.key)
+      if (
+        cached &&
+        cached.volume === group.volume &&
+        cached.chapters.length === group.chapters.length &&
+        cached.chapters.every((c, i) => c === group.chapters[i])
+      ) {
+        nextCache.set(group.key, cached)
+        return cached
+      }
+      nextCache.set(group.key, group)
+      return group
+    })
+    prevVolumeGroupsRef.current = nextCache
+    return groups
+  }, [visibleChapters, groupingActive, chapterSortDescending])
+
+  // Per-volume progress and queue slices with referential reuse: marking Chapter 1 read only
+  // changes Volume 1's map reference, leaving all other memoized ChapterVolumeRow headers untouched.
+  const prevVolumeProgressRef = useRef(new Map<string, ReadonlyMap<number, ChapterProgressDto>>())
+  const volumeProgressMaps = useMemo(() => {
+    const prev = prevVolumeProgressRef.current
+    const nextCache = new Map<string, ReadonlyMap<number, ChapterProgressDto>>()
+    for (const group of volumeGroups) {
+      const cached = prev.get(group.key)
+      let same = Boolean(cached)
+      if (same && cached) {
+        let count = 0
+        for (const c of group.chapters) {
+          const cur = readProgress.get(c.id)
+          if (cur !== undefined) count++
+          if (cached.get(c.id) !== cur) {
+            same = false
+            break
+          }
+        }
+        if (same && cached.size !== count) same = false
+      }
+      if (same && cached) {
+        nextCache.set(group.key, cached)
+      } else {
+        const slice = new Map<number, ChapterProgressDto>()
+        for (const c of group.chapters) {
+          const cur = readProgress.get(c.id)
+          if (cur !== undefined) slice.set(c.id, cur)
+        }
+        nextCache.set(group.key, slice)
+      }
+    }
+    prevVolumeProgressRef.current = nextCache
+    return nextCache
+  }, [volumeGroups, readProgress])
+
+  const prevVolumeQueueRef = useRef(new Map<string, ReadonlyMap<number, VolumeQueueState>>())
+  const volumeQueueMaps = useMemo(() => {
+    const prev = prevVolumeQueueRef.current
+    const nextCache = new Map<string, ReadonlyMap<number, VolumeQueueState>>()
+    for (const group of volumeGroups) {
+      const cached = prev.get(group.key)
+      let same = Boolean(cached)
+      if (same && cached) {
+        let count = 0
+        for (const c of group.chapters) {
+          const cur = volumeQueueStates.get(c.id)
+          if (cur !== undefined) count++
+          if (cached.get(c.id) !== cur) {
+            same = false
+            break
+          }
+        }
+        if (same && cached.size !== count) same = false
+      }
+      if (same && cached) {
+        nextCache.set(group.key, cached)
+      } else {
+        const slice = new Map<number, VolumeQueueState>()
+        for (const c of group.chapters) {
+          const cur = volumeQueueStates.get(c.id)
+          if (cur !== undefined) slice.set(c.id, cur)
+        }
+        nextCache.set(group.key, slice)
+      }
+    }
+    prevVolumeQueueRef.current = nextCache
+    return nextCache
+  }, [volumeGroups, volumeQueueStates])
+
   /**
    * The table's rows, with folded spans collapsed to one summary row each.
    *
@@ -1356,6 +1519,22 @@ function SeriesDetailBody() {
    * under the active filter contributes nothing at all: no lane cell, no summary row.
    */
   const renderedRows = useMemo(() => {
+    if (groupingActive) {
+      const rows: RenderedRow[] = []
+      const volumeKeys: string[] = []
+      for (const group of volumeGroups) {
+        const collapsed = collapsedVolumes.has(group.key)
+        volumeKeys.push(group.key)
+        rows.push({ kind: 'volume', key: `volume:${group.key}`, group, collapsed })
+        if (!collapsed) {
+          for (const chapter of group.chapters) {
+            rows.push({ kind: 'chapter', key: `chapter:${chapter.id}`, chapter })
+          }
+        }
+      }
+      return { rows, volumeKeys }
+    }
+
     const visibleSpans = animeSpans
         .map((span) => ({
           span,
@@ -1381,27 +1560,15 @@ function SeriesDetailBody() {
         const owner = foldedNow.find((s) => s.rows.some((r) => r.id === c.id))
         if (owner && !emitted.has(owner.span.key)) {
           emitted.add(owner.span.key)
-          out.push({ kind: 'span', span: owner.span, rows: owner.rows })
+          out.push({ kind: 'span', key: `span:${owner.span.key}`, span: owner.span, rows: owner.rows })
         }
         continue
       }
-      out.push({ kind: 'chapter', chapter: c })
+      out.push({ kind: 'chapter', key: `chapter:${c.id}`, chapter: c })
     }
 
-    if (groupingActive) {
-      const rows: RenderedRow[] = []
-      const volumeKeys: string[] = []
-      for (const group of groupByVolume(visibleChapters, chapterSortDescending)) {
-        const collapsed = collapsedVolumes.has(group.key)
-        volumeKeys.push(group.key)
-        rows.push({ kind: 'volume', group, collapsed })
-        if (!collapsed) for (const chapter of group.chapters) rows.push({ kind: 'chapter', chapter })
-      }
-      return { rows, visibleSpans, volumeKeys }
-    }
-
-    return { rows: out, visibleSpans, volumeKeys: NO_VOLUME_KEYS }
-  }, [visibleChapters, animeSpans, foldedSpans, groupingActive, collapsedVolumes, chapterSortDescending])
+    return { rows: out, volumeKeys: NO_VOLUME_KEYS }
+  }, [visibleChapters, animeSpans, foldedSpans, groupingActive, volumeGroups, collapsedVolumes])
 
   /**
    * Highest chapter number the reader has finished, for the marker on the coverage bar. The DTO's
@@ -1473,13 +1640,14 @@ function SeriesDetailBody() {
   }, [chapterPages, chapterPageCount, t, i18n.locale])
   const currentChapterPage = Math.min(chapterPage, chapterPageCount)
   const pagedRows = chapterPages[currentChapterPage - 1] ?? NO_ROWS
-  /**
-   * What the table body actually renders. Deferred, and empty while another tab is open, so that
-   * opening Chapters commits the tab with a skeleton at once and builds the rows in a background
-   * render that yields to the browser. A long page used to freeze the click for seconds. A sort or
-   * search on a long page gets the same treatment: the old rows stay until the new ones are ready.
-   */
-  const shownRows = useDeferredValue(tab === 'chapters' ? pagedRows : NO_ROWS, NO_ROWS)
+  const shownRows = tab === 'chapters' ? pagedRows : NO_ROWS
+  const tableWindow = useChapterTableWindow(
+      shownRows,
+      chapterTbody,
+      groupingActive,
+      chapterRowsAsList,
+      `${chapterLayout}|${serializeHiddenColumns(hiddenChapterColumns)}`,
+  )
 
   // Every volume heading sticks at the same spot for the whole table, so the later one covers the
   // earlier ones. A heading whose counts wrapped is taller and would show under its successor, so
@@ -1527,8 +1695,8 @@ function SeriesDetailBody() {
       chapterTable.removeEventListener('focusin', revealFocus)
       cancelAnimationFrame(frame)
     }
-  }, [chapterTable, groupingActive, shownRows])
-  const chapterRowsLoading = chapters === undefined || (shownRows.length === 0 && pagedRows.length > 0)
+  }, [chapterTable, groupingActive, shownRows, tableWindow.start, tableWindow.end, tableWindow.pinnedVolumeIndex])
+  const chapterRowsLoading = chapters === undefined
 
   useEffect(() => {
     setChapterPage(1)
@@ -1568,11 +1736,23 @@ function SeriesDetailBody() {
    * ResizeObserver catches row-height changes and the scroll listener catches the table's own
    * horizontal scroll, which does move the Chapter column under the line.
    */
+  // Reset reserved marker width only when the series' anime markers change, so scrolling markers
+  // out of a windowed slice never collapses the reserved column padding.
+  useEffect(() => {
+    setMarkerSlot(0)
+  }, [animeSpans])
+
   useLayoutEffect(() => {
     const wrap = chapterTable
     if (!wrap) return
+    if (animeSpans.length === 0) {
+      setSpanLines((current) => (current.length === 0 ? current : []))
+      return
+    }
 
+    let frame = 0
     const measure = () => {
+      frame = 0
       // A column drag moves the lines itself and re-measures once it lets go.
       if (document.body.classList.contains('column-resizing')) return
       const wrapRect = wrap.getBoundingClientRect()
@@ -1580,26 +1760,19 @@ function SeriesDetailBody() {
       // zero and every span would fail the length test below, silently wiping the lines.
       if (wrapRect.height === 0) return
 
-      // Widest marker group in the table, which is what every Chapter cell has to reserve. Measured
-      // rather than assumed because the labels are free text out of MangaBaka — "S1" and
-      // "Film + OVA" are wildly different widths. The groups are absolutely positioned out of the
-      // label flow, so their own width doesn't depend on the padding this feeds them into.
-      // Continuation pages can have no badges at all, but still need a lane for the line.
-      let slot = 24
+      // Widest marker group in the mounted rows, kept monotonic while scrolling a windowed table.
+      let slot = Math.max(24, markerSlot)
       for (const group of wrap.querySelectorAll<HTMLElement>('.chapter-span-markers')) {
         slot = Math.max(slot, group.offsetWidth)
       }
-      // Reserving the slot widens the Chapter column, which moves the badges the lines are drawn
-      // off. `markerSlot` is therefore a dependency of this effect, not just an output of it: the
-      // pass that changes it re-runs and re-measures against the settled layout. Without that the
-      // lines keep their pre-reflow x and sit over the chapter labels.
-      setMarkerSlot((current) => (current === slot ? current : slot))
+      setMarkerSlot((current) => (current >= slot ? current : slot))
 
       const next: typeof spanLines = []
       // Grouped by volume, a season's line stops at each volume heading and picks up again under it,
       // so the rows are split into runs at the headings and every run gets its own piece of line.
       const runs: HTMLElement[][] = [[]]
       for (const row of wrap.querySelectorAll<HTMLElement>('tbody tr')) {
+        if (row.classList.contains('chapter-virtual-spacer')) continue
         if (row.classList.contains('chapter-volume-row')) {
           if (runs[runs.length - 1].length > 0) runs.push([])
           continue
@@ -1634,15 +1807,19 @@ function SeriesDetailBody() {
               : cells[cells.length - 1].getBoundingClientRect().bottom - wrapRect.top
           if (bottom - top < 4) continue
 
-          // Centred on the marker's *slot*, not on the badge inside it. Every slot is the width of
-          // the series' widest label and centres its badge, so this is one shared x for every season
-          // — a badge's own centre would drift with its label's width. Taking it off the slot rather
-          // than assuming the badge is centred in it also keeps the anchor right on the rare chapter
-          // that carries two markers (one season ending where the next begins).
+          // Centred on the marker's *slot*, not on the badge inside it. Continuation runs with no
+          // badge derive the same x directly from the cell's trailing edge (inset-inline-end: 8px).
           const anchor = startEl ?? endEl
-          const holder = anchor?.closest('.chapter-span-markers') ?? cells[0].querySelector('.chapter-span-markers')
-          if (!holder) continue
-          const holderRect = holder.getBoundingClientRect()
+          const holder = anchor?.closest('.chapter-span-markers')
+          const left = holder
+              ? (() => {
+                  const holderRect = holder.getBoundingClientRect()
+                  return holderRect.left - wrapRect.left + holderRect.width / 2
+                })()
+              : (() => {
+                  const cellRect = cells[0].getBoundingClientRect()
+                  return cellRect.right - wrapRect.left - 8 - slot / 2
+                })()
 
           next.push({
             key: `${span.key}:${run}`,
@@ -1650,7 +1827,7 @@ function SeriesDetailBody() {
             label: span.label,
             top,
             height: bottom - top,
-            left: holderRect.left - wrapRect.left + holderRect.width / 2,
+            left,
             openStart: !topEl,
             openEnded: !bottomEl,
           })
@@ -1671,13 +1848,12 @@ function SeriesDetailBody() {
       )
     }
 
-    measure()
-    // A second pass after the browser has settled the reflow the first one triggered. Fonts and
-    // the Chapter column's width both land late, and neither resizes the wrapper, so nothing else
-    // here would notice them.
-    const frame = requestAnimationFrame(measure)
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(measure)
+    }
+    schedule()
 
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(schedule)
     observer.observe(wrap)
     // The table too, not just the wrapper: a column growing to fit its content is a layout change
     // the lines depend on, and it leaves the wrapper's own box untouched.
@@ -1685,13 +1861,13 @@ function SeriesDetailBody() {
     if (table) observer.observe(table)
 
     const viewport = wrap.querySelector<HTMLElement>('[data-scrollarea-viewport], .mantine-ScrollArea-viewport')
-    viewport?.addEventListener('scroll', measure, { passive: true })
+    viewport?.addEventListener('scroll', schedule, { passive: true })
     return () => {
-      cancelAnimationFrame(frame)
+      if (frame !== 0) cancelAnimationFrame(frame)
       observer.disconnect()
-      viewport?.removeEventListener('scroll', measure)
+      viewport?.removeEventListener('scroll', schedule)
     }
-  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
+  }, [chapterTable, animeSpans, foldedSpans, groupingActive, shownRows, tableWindow.start, tableWindow.end, markerSlot, chapterSortDescending, chapterColumnWidths, chapterLayout, hiddenChapterColumns])
 
   // On a desktop the search sits in the Chapters heading beside Select. On a phone only the toolbar
   // stays pinned and the search scrolls away with the page, or the two together cover a third of
@@ -1760,10 +1936,28 @@ function SeriesDetailBody() {
     toggleWanted: (chapterId, wanted) => toggleWanted.mutate({ chapterId, wanted }),
     setRead: (chapterId, read) => setRead.mutate({ chapterId, read }),
     link: (chapterId) => setLinkChapterIds([chapterId]),
-    download: (chapterId, chapterLbl) =>
-      search.mutate(chapterId, {
-        onSuccess: () => notify.ok(staticT`Queued ${chapterLbl}`),
-      }),
+    download: (chapterId, chapterLbl) => {
+      if (downloadingChapterIds.has(chapterId)) return
+      setDownloadingChapterIds((prev) => {
+        const next = new Set(prev)
+        next.add(chapterId)
+        return next
+      })
+      // `mutateAsync` resolves per call so overlapping single-chapter downloads each fire their
+      // own toast and clear their own spinner (TanStack Query only runs `mutate` callbacks for the latest).
+      void search
+        .mutateAsync(chapterId)
+        .then(() => notify.ok(staticT`Queued ${chapterLbl}`))
+        .catch(() => {})
+        .finally(() => {
+          setDownloadingChapterIds((prev) => {
+            if (!prev.has(chapterId)) return prev
+            const next = new Set(prev)
+            next.delete(chapterId)
+            return next
+          })
+        })
+    },
     pickChapter: setPickChapter,
     upgradeNow: (chapterId) =>
       upgradeChapterNow.mutate(chapterId, {
@@ -3696,8 +3890,19 @@ function SeriesDetailBody() {
                       />
                     </Group>
                 )}
-                {selectMode && (
-                    <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
+                {selectionMounted && (
+                    <div
+                        className="series-detail-chapter-selection-wrap"
+                        data-open={selectionOpen || undefined}
+                        inert={!selectionOpen || undefined}
+                        onTransitionEnd={(e) => {
+                          if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && !selectMode) {
+                            setSelectionMounted(false)
+                          }
+                        }}
+                    >
+                      <div className="series-detail-chapter-selection-inner">
+                        <div className="series-detail-chapter-selection" role="toolbar" aria-label={t`Selected chapters`}>
                       <Group justify="space-between" wrap="wrap" gap="xs">
                         <Group gap="xs">
                           <ActionIcon hiddenFrom="sm" variant="default" onClick={exitSelectMode} aria-label={t`Done`}>
@@ -3855,6 +4060,8 @@ function SeriesDetailBody() {
                           </Button>
                         </Group>
                       </Group>
+                        </div>
+                      </div>
                     </div>
                 )}
               </Stack>
@@ -4059,6 +4266,7 @@ function SeriesDetailBody() {
             ) : (
                 <Stack gap="sm">
                   <Paper
+                      ref={chapterPaperRef}
                       className={[
                         'series-detail-chapter-table',
                         `chapter-rows-${chapterLayout}`,
@@ -4068,10 +4276,7 @@ function SeriesDetailBody() {
                       radius="lg"
                       // Clip rather than hidden: a hidden overflow makes the panel a scroll container,
                       // and the volume headings could then never stick to the page.
-                      style={{
-                        overflow: 'clip',
-                        '--chapter-sticky-top': `calc(var(--app-shell-header-offset, 0px) + ${chapterHeadHeight}px)`,
-                      } as React.CSSProperties}
+                      style={{ overflow: 'clip' } as React.CSSProperties}
                   >
                     <Box
                         pos="relative"
@@ -4130,85 +4335,123 @@ function SeriesDetailBody() {
                               <Table.Th w={CHAPTER_ACTIONS_COLUMN_WIDTH}><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
                             </Table.Tr>
                           </Table.Thead>
-                          <Table.Tbody>
+                          <Table.Tbody ref={setChapterTbody}>
                             {chapterRowsLoading ? (
                                 <ChapterRowSkeletons count={pagedRows.length > 0 ? Math.min(pagedRows.length, 12) : 8} />
                             ) : (
-                                <ChunkedRows rows={shownRows}>
-                                  {(rows) => rows.map((row, index) => {
-                                  if (row.kind === 'volume') {
+                                (() => {
+                                  const renderRow = (row: RenderedRow, index: number, pinned = false) => {
+                                    if (row.kind === 'volume') {
+                                      return (
+                                          <ChapterVolumeRow
+                                              key={`volume:${row.group.key}`}
+                                              group={row.group}
+                                              collapsed={row.collapsed}
+                                              readProgress={volumeProgressMaps.get(row.group.key) ?? readProgress}
+                                              queueStates={volumeQueueMaps.get(row.group.key) ?? volumeQueueStates}
+                                              seasons={animeRanges}
+                                              readTracking={readTracking}
+                                              nameSpan={volumeNameSpan}
+                                              progressSpan={volumeProgressSpan}
+                                              columnCount={chapterColumnCount}
+                                              gapBefore={!pinned && index > 0}
+                                              canEditMetadata={canEditMetadata}
+                                              canDownload={canDownload}
+                                              downloadDisabled={archived}
+                                              wantedPending={setChaptersWanted.isPending}
+                                              downloadPending={downloadChapters.isPending}
+                                              actions={volumeRowActions}
+                                              rowIndex={index}
+                                              pinned={pinned}
+                                          />
+                                      )
+                                    }
+                                    if (row.kind === 'span') {
+                                      return (
+                                          <ChapterSpanRow
+                                              key={`span:${row.span.key}`}
+                                              span={row.span}
+                                              rows={row.rows}
+                                              readProgress={readProgress}
+                                              hasAnimeMarkers={hasAnimeMarkers}
+                                              readTracking={readTracking}
+                                              canEditMetadata={canEditMetadata}
+                                              wantedPending={setChaptersWanted.isPending}
+                                              actions={spanRowActions}
+                                              rowIndex={index}
+                                          />
+                                      )
+                                    }
+                                    const c = row.chapter
+                                    const markers = c.number === null ? undefined : animeMarkers.get(c.number)
                                     return (
-                                        <ChapterVolumeRow
-                                            key={`volume:${row.group.key}`}
-                                            group={row.group}
-                                            collapsed={row.collapsed}
-                                            readProgress={readProgress}
-                                            queueStates={volumeQueueStates}
-                                            seasons={animeRanges}
-                                            readTracking={readTracking}
-                                            nameSpan={volumeNameSpan}
-                                            progressSpan={volumeProgressSpan}
-                                            columnCount={chapterColumnCount}
-                                            gapBefore={index > 0}
+                                        <ChapterRow
+                                            key={c.id}
+                                            chapter={c}
+                                            progress={readProgress.get(c.id)}
+                                            noteCounts={noteCounts.get(c.id)}
+                                            queueItem={queueByChapterId.get(c.id)}
+                                            selectMode={selectMode}
+                                            selected={selectMode && selected.has(c.id)}
+                                            hasAnimeMarkers={hasAnimeMarkers}
+                                            markers={markers}
+                                            foldedSpans={markers ? foldedSpans : undefined}
+                                            spanForMarker={spanForMarker}
+                                            spanFoldable={!groupingActive}
                                             canEditMetadata={canEditMetadata}
                                             canDownload={canDownload}
-                                            downloadDisabled={archived}
-                                            wantedPending={setChaptersWanted.isPending}
-                                            downloadPending={downloadChapters.isPending}
-                                            actions={volumeRowActions}
+                                            canDelete={canDelete}
+                                            canFindBetterCopy={enabledMappings > 1}
+                                            sourceToolsDisabledReason={archivedReason}
+                                            canSaveOffline={canSaveOffline}
+                                            offline={offlineRecords.get(c.id)}
+                                            offlineSaving={offlineProgress.get(c.id)}
+                                            // Single-row wanted and read toggles are optimistic and serialized per chapter.
+                                            wantedPending={false}
+                                            readPending={false}
+                                            downloadPending={downloadingChapterIds.has(c.id)}
+                                            upgradePending={upgradeChapterNow.isPending}
+                                            upgradingThis={upgradeChapterNow.isPending && upgradeChapterNow.variables === c.id}
+                                            fileOrigin={fileOrigin}
+                                            renderLabel={renderLabel}
+                                            actions={chapterRowActions}
+                                            rowIndex={index}
                                         />
                                     )
                                   }
-                                  if (row.kind === 'span') {
-                                    return (
-                                        <ChapterSpanRow
-                                            key={`span:${row.span.key}`}
-                                            span={row.span}
-                                            rows={row.rows}
-                                            readProgress={readProgress}
-                                            hasAnimeMarkers={hasAnimeMarkers}
-                                            readTracking={readTracking}
-                                            canEditMetadata={canEditMetadata}
-                                            wantedPending={setChaptersWanted.isPending}
-                                            actions={spanRowActions}
-                                        />
-                                    )
-                                  }
-                                  const c = row.chapter
-                                  const markers = c.number === null ? undefined : animeMarkers.get(c.number)
+
+                                  const pinnedRow =
+                                      tableWindow.pinnedVolumeIndex !== null
+                                          ? shownRows[tableWindow.pinnedVolumeIndex]
+                                          : null
+                                  const visibleSlice = shownRows.slice(tableWindow.start, tableWindow.end)
                                   return (
-                                      <ChapterRow
-                                          key={c.id}
-                                          chapter={c}
-                                          progress={readProgress.get(c.id)}
-                                          noteCounts={noteCounts.get(c.id)}
-                                          queueItem={queueByChapterId.get(c.id)}
-                                          selectMode={selectMode}
-                                          selected={selectMode && selected.has(c.id)}
-                                          hasAnimeMarkers={hasAnimeMarkers}
-                                          markers={markers}
-                                          foldedSpans={markers ? foldedSpans : undefined}
-                                          spanForMarker={spanForMarker}
-                                          spanFoldable={!groupingActive}
-                                          canEditMetadata={canEditMetadata}
-                                          canDownload={canDownload}
-                                          canDelete={canDelete}
-                                          canFindBetterCopy={enabledMappings > 1}
-                                          sourceToolsDisabledReason={archivedReason}
-                                          canSaveOffline={canSaveOffline}
-                                          offline={offlineRecords.get(c.id)}
-                                          offlineSaving={offlineProgress.get(c.id)}
-                                          wantedPending={toggleWanted.isPending && toggleWanted.variables?.chapterId === c.id}
-                                          readPending={setRead.isPending && setRead.variables?.chapterId === c.id}
-                                          upgradePending={upgradeChapterNow.isPending}
-                                          upgradingThis={upgradeChapterNow.isPending && upgradeChapterNow.variables === c.id}
-                                          fileOrigin={fileOrigin}
-                                          renderLabel={renderLabel}
-                                          actions={chapterRowActions}
-                                      />
+                                      <>
+                                        {pinnedRow && renderRow(pinnedRow, tableWindow.pinnedVolumeIndex!, true)}
+                                        {tableWindow.padTop > 0 && (
+                                            <tr
+                                                key="virtual-pad-top"
+                                                className="chapter-virtual-spacer"
+                                                aria-hidden
+                                                style={{ height: tableWindow.padTop }}
+                                            >
+                                              <td colSpan={chapterColumnCount} />
+                                            </tr>
+                                        )}
+                                        {visibleSlice.map((row, offset) => renderRow(row, tableWindow.start + offset))}
+                                        {tableWindow.padBottom > 0 && (
+                                            <tr
+                                                key="virtual-pad-bottom"
+                                                className="chapter-virtual-spacer"
+                                                aria-hidden
+                                                style={{ height: tableWindow.padBottom }}
+                                            >
+                                              <td colSpan={chapterColumnCount} />
+                                            </tr>
+                                        )}
+                                      </>
                                   )
-                                })}
-                                </ChunkedRows>
+                                })()
                             )}
                           </Table.Tbody>
                         </Table>

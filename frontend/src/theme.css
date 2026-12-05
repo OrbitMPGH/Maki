@@ -395,7 +395,7 @@ span[lang]:is(:lang(ja), :lang(ko)):not(:lang(ja-Latn), :lang(ko-Latn)) {
 :where(.mantine-active) {
   transition: scale var(--dur-fast) var(--ease);
 }
-:is(.mantine-active, .rail-arrow, .reading-card-menu):active:not(:disabled, [data-disabled], [data-loading]) {
+:is(.mantine-active, .rail-arrow, .reading-card-menu, .filter-bar-button):active:not(:disabled, [data-disabled], [data-loading]) {
   scale: 0.97;
 }
 /* Mantine's disabled label (dark-3 / gray-5) sat at 2.7:1 and under 2:1 on its own fill, so a
@@ -2636,6 +2636,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--brand);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 .cover-bar-fill[data-complete] {
   background: var(--ok);
@@ -2648,6 +2651,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   inset: 0 auto 0 0;
   border-radius: var(--radius-pill);
   background: var(--brand);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 .cover-bar[data-reading] .cover-bar-fill {
   background: color-mix(in srgb, var(--brand) 42%, transparent);
@@ -2985,6 +2991,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: 100%;
   border-radius: inherit;
   background: var(--brand);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 .reading-weeks-bar > span[data-done] {
   background: var(--ok);
@@ -3417,6 +3426,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: 100%;
   border-radius: inherit;
   background: var(--tile-accent);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 .next-up-unread {
   margin-left: auto;
@@ -3472,6 +3484,9 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--brand);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 /* A rail card whose cover lends a colour (`--series-accent`, set inline by ReadingRail) fills its
    bar with it, matching the lead tiles above. The chapter chip stays on the theme accent: a row of
@@ -4559,6 +4574,41 @@ button.site-chip:hover {
   padding-inline: 8px;
   font-size: var(--type-meta);
 }
+.shortlist-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.shortlist-icon[data-pop] {
+  animation: shortlist-pop var(--dur-slide) var(--ease);
+}
+@keyframes shortlist-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.shortlist-note-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-slide) var(--ease),
+    opacity var(--dur-base) var(--ease);
+}
+.shortlist-note-collapse[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.shortlist-note-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
 .discover-card-footer .mantine-Button-section[data-position='left'] {
   margin-inline-end: 6px;
 }
@@ -5281,6 +5331,17 @@ button.site-chip:hover {
   background-size: 70%;
   mask-image: linear-gradient(to top, transparent 0%, black 25%);
 }
+.series-hero-art-entering {
+  animation: hero-backdrop-in var(--dur-slow) var(--ease) both;
+}
+@keyframes hero-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 /* 2. Corner falloff: keeps the light in one place instead of evenly dimming the whole band. */
 .series-hero-falloff {
   position: absolute;
@@ -5802,6 +5863,9 @@ button.site-chip:hover {
   height: 100%;
   border-radius: inherit;
   background: color-mix(in srgb, var(--ink-hi) 55%, transparent);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 .hero-bar-fill[data-read] {
   background: var(--brand);
@@ -6318,6 +6382,11 @@ button.site-chip:hover {
   font-size: var(--type-meta);
   font-weight: var(--fw-medium);
   white-space: nowrap;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
 }
 .filter-bar-button:hover {
   border-color: var(--border-strong);
@@ -6343,6 +6412,11 @@ button.site-chip:hover {
 .filter-bar-button-chevron {
   flex: none;
   opacity: 0.7;
+  transition: transform var(--dur-base) var(--ease);
+}
+.filter-bar-button[data-open] .filter-bar-button-chevron,
+.filter-bar-button[aria-expanded='true'] .filter-bar-button-chevron {
+  transform: rotate(180deg);
 }
 .filter-bar-button-value {
   max-width: 18rem;
@@ -6451,7 +6525,7 @@ button.site-chip:hover {
   color: var(--danger-fg);
 }
 .filter-results {
-  transition: opacity var(--dur-base);
+  transition: opacity var(--dur-base) var(--ease);
 }
 .filter-results[data-stale] {
   opacity: 0.6;
@@ -8246,6 +8320,12 @@ tr:is(:hover, :focus-within) [data-row-action]:not(:disabled, [data-disabled]),
 /* Left accent stripe + tinted row so read/in-progress chapters are scannable
    down the table without reading each Status badge. The stripe lives on the
    first cell because a border on <tr> doesn't render with border-collapse. */
+.chapter-table tbody tr:not(.chapter-volume-row) {
+  transition: background-color var(--dur-base) var(--ease);
+}
+.chapter-table tbody tr:not(.chapter-volume-row) > td:first-child {
+  transition: box-shadow var(--dur-base) var(--ease);
+}
 .chapter-row-read,
 .chapter-row-reading {
   --chapter-accent: var(--brand);
@@ -8514,6 +8594,17 @@ body.column-resizing * {
   padding: 0;
   border-bottom: 0;
 }
+.chapter-table tbody tr.chapter-virtual-spacer,
+.chapter-table tbody tr.chapter-virtual-spacer:hover {
+  background-color: transparent !important;
+  pointer-events: none;
+  transition: none;
+}
+.chapter-table tbody tr.chapter-virtual-spacer > td {
+  height: auto;
+  padding: 0 !important;
+  border-bottom: 0 !important;
+}
 .chapter-volume-name-row {
   display: flex;
   flex-wrap: wrap;
@@ -8539,6 +8630,12 @@ body.column-resizing * {
 .chapter-volume-toggle > svg {
   flex: none;
   color: var(--ink-3);
+}
+.chapter-volume-chevron {
+  transition: transform var(--dur-base) var(--ease);
+}
+.chapter-volume-toggle[aria-expanded='true'] .chapter-volume-chevron {
+  transform: rotate(90deg);
 }
 .chapter-volume-title {
   font-size: var(--type-subhead);
@@ -8807,6 +8904,16 @@ body.column-resizing * {
 }
 .chapter-rows-list .chapter-table tbody tr.chapter-volume-gap::before,
 .chapter-rows-list .chapter-table tbody tr.chapter-volume-gap > td {
+  display: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer {
+  display: block;
+  padding: 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer::before,
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer > td {
   display: none;
 }
 .chapter-rows-list .chapter-table .chapter-cell {
@@ -10282,7 +10389,7 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .reading-card:hover > .home-read-button:hover {
   transform: none;
 }
-:root[data-reduce-motion] :is(.mantine-active, .rail-arrow, .reading-card-menu):active:not(:disabled, [data-disabled], [data-loading]) {
+:root[data-reduce-motion] :is(.mantine-active, .rail-arrow, .reading-card-menu, .filter-bar-button):active:not(:disabled, [data-disabled], [data-loading]) {
   scale: none;
 }
 /* The chapter flash is information, not decoration: collapsing its animation to nothing would
@@ -12479,6 +12586,25 @@ button.import-plan-folder-head:hover {
   margin-block: -12px;
   background: var(--app-bg);
 }
+.series-detail-chapter-selection-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    grid-template-rows var(--dur-slide) var(--ease),
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-slide) var(--ease);
+}
+.series-detail-chapter-selection-wrap[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: none;
+}
+.series-detail-chapter-selection-inner {
+  overflow: hidden;
+  min-height: 0;
+}
 .series-detail-chapter-selection {
   padding: 8px 12px;
   border: 1px solid var(--border-strong);
@@ -12956,6 +13082,9 @@ button.import-plan-folder-head:hover {
   height: 100%;
   border-radius: inherit;
   background: var(--tile-accent);
+  transition:
+    width var(--dur-slow) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 .continue-hero-chapter-unread {
   display: none;

@@ -6,17 +6,93 @@
  *
  * Extracted so the series page and the Discover detail modal render the same band from one set of
  * elements. Two copies of a four-layer stack drift the first time one of the gradients is tuned.
+ *
+ * Swapping `coverUrl` cross-fades the incoming art over the outgoing layer once decoded rather than
+ * flash-swapping a single div's `backgroundImage`.
  */
+import { useEffect, useState } from 'react'
+import { reduceMotion } from '../../lib/a11yPrefs'
 import { smallCoverUrl } from '../../lib/coverSrcSet'
+import { CINEMATIC, DUR, pacedMs } from '../../lib/motion'
 
-export function HeroBackdrop({ coverUrl }: { coverUrl: string | null | undefined }) {
-  const backdrop = smallCoverUrl(coverUrl)
+interface BackdropLayerState {
+  shown: string | null
+  prev: string | null
+  entering: boolean
+}
+
+export function HeroBackdrop({
+  coverUrl,
+  cinematic = false,
+}: {
+  coverUrl: string | null | undefined
+  /** Uses the slower `CINEMATIC.backdrop` cross-fade (Discover hero pick swaps). */
+  cinematic?: boolean
+}) {
+  const backdrop = smallCoverUrl(coverUrl) ?? null
+  const [layer, setLayer] = useState<BackdropLayerState>(() => ({
+    shown: backdrop,
+    prev: null,
+    entering: false,
+  }))
+
+  useEffect(() => {
+    if (backdrop === layer.shown) return
+    if (!backdrop || reduceMotion()) {
+      setLayer({ shown: backdrop, prev: null, entering: false })
+      return
+    }
+    let cancelled = false
+    const commit = () => {
+      if (cancelled) return
+      setLayer((cur) =>
+        cur.shown === backdrop
+          ? cur
+          : { shown: backdrop, prev: cur.shown, entering: cur.shown !== null },
+      )
+    }
+    const img = new Image()
+    img.src = backdrop
+    if (img.complete) {
+      commit()
+    } else {
+      img.onload = commit
+      img.onerror = commit
+    }
+    return () => {
+      cancelled = true
+      img.onload = null
+      img.onerror = null
+    }
+  }, [backdrop, layer.shown])
+
+  const fadeMs = pacedMs(cinematic ? CINEMATIC.backdrop : DUR.slow)
+
+  useEffect(() => {
+    if (!layer.entering || !layer.prev) return
+    const timer = window.setTimeout(() => {
+      setLayer((cur) => (cur.entering ? { shown: cur.shown, prev: null, entering: false } : cur))
+    }, fadeMs + 60)
+    return () => window.clearTimeout(timer)
+  }, [layer.entering, layer.prev, layer.shown, fadeMs])
+
   return (
     <>
-      {backdrop && (
+      {layer.prev && (
         <div
           className="series-hero-art"
-          style={{ backgroundImage: `url(${backdrop})` }}
+          style={{ backgroundImage: `url(${layer.prev})` }}
+          aria-hidden
+        />
+      )}
+      {layer.shown && (
+        <div
+          key={layer.shown}
+          className={layer.entering ? 'series-hero-art series-hero-art-entering' : 'series-hero-art'}
+          style={{
+            backgroundImage: `url(${layer.shown})`,
+            animationDuration: layer.entering ? `${fadeMs}ms` : undefined,
+          }}
           aria-hidden
         />
       )}
