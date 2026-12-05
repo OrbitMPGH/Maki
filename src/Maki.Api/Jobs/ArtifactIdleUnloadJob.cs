@@ -1,5 +1,6 @@
 using Maki.Api.Services;
 using Maki.Core.Io;
+using Maki.Core.Quality;
 using Maki.Core.Sources;
 using Maki.Data;
 using Maki.Metadata.Catalogue;
@@ -9,6 +10,8 @@ using Maki.Metadata.Embedding;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.ReaderCohorts;
 using Maki.Metadata.RecoGraph;
+using Maki.Sources.Suwayomi;
+using Microsoft.Extensions.Caching.Memory;
 using Quartz;
 
 namespace Maki.Api.Jobs;
@@ -73,7 +76,13 @@ public class ArtifactIdleUnloadJob(
     Func<int>? resolveIdleMinutes = null,
     Func<int>? resolveCoreIdleMinutes = null,
     Func<bool>? isBackgroundBusy = null,
-    Func<long?>? readTrimmableBytes = null) : IJob
+    Func<long?>? readTrimmableBytes = null,
+    IMemoryCache? memoryCache = null,
+    SuwayomiMangaIdCache? suwayomiIds = null,
+    SeriesReviewService? reviews = null,
+    SourceMatchSearchCache? sourceMatchCache = null,
+    ReaderRecapCache? readerRecap = null,
+    Action? resetUpscalePools = null) : IJob
 {
     public static readonly JobKey Key = new("artifact-idle-unload");
 
@@ -113,6 +122,11 @@ public class ArtifactIdleUnloadJob(
         // passes fetched, kept past their five-minute life until the cache filled up.
         chapterLists.DropExpired();
         TorrentUpgradeService.DropExpiredVolumeMaps(DateTimeOffset.UtcNow);
+        SourceCatalog.DropAllExpired();
+        sourceMatchCache?.DropExpired();
+        reviews?.DropExpired();
+        // Compact(0) scans and evicts only already-expired IMemoryCache entries (zero live eviction).
+        (memoryCache as MemoryCache)?.Compact(0);
 
         // EF Core's compiled queries left unused past their window (EfQueryCache). The background
         // jobs query every 15 s, so this is swept on every tick rather than when the app is idle.
@@ -150,6 +164,9 @@ public class ArtifactIdleUnloadJob(
             {
                 logger.LogDebug("Dropped idle watermark templates");
             }
+
+            suwayomiIds?.ReleaseIfIdle(poolIdle);
+            readerRecap?.ReleaseIfIdle(poolIdle);
         }
 
         if (vectorMinutes > 0)
@@ -185,6 +202,12 @@ public class ArtifactIdleUnloadJob(
         // Re-check quietness and atomically claim Core cleanup right before collecting so an HTTP
         // request arriving mid-tick is never stalled behind a blocking compaction.
         var coreIdleCollect = coreCleanupCandidate && activity!.TryClaimIdleCleanup(coreIdleFor);
+        if (coreEnabled && !backgroundBusy && httpQuiet)
+        {
+            // Release UpscaleDetector's LOH tile/FFT pools once traffic and background workers are quiet.
+            (resetUpscalePools ?? UpscaleDetector.ResetPools)();
+        }
+
         if (artifactOrQueryCollect || coreIdleCollect)
         {
             // Dropping the references only frees managed heap; without this the process keeps every

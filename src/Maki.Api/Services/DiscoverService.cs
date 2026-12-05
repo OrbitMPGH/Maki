@@ -215,6 +215,11 @@ public class DiscoverService(
     /// </summary>
     public const int RefillRailSize = RailSize * 2;
 
+    internal const int TrendingLeadDescriptions = 3;
+    internal const int GenreLeadRails = 8;
+    internal const int GenreLeadDescriptions = 6;
+    internal const int DescriptionRefillHeadroom = RefillRailSize - RailSize;
+
     /// <summary>The same cap <c>SemanticSearcher</c> puts on its own results.</summary>
     private const int MaxSearchLimit = 200;
 
@@ -311,9 +316,13 @@ public class DiscoverService(
                 {
                     var items = await store.GetBrowseAsync(
                         feed, RefillRailSize, filters: filters, ct: ct);
-                    return items.Count > 0
-                        ? new DiscoverRail(key, title, feed.ToString(), null, items)
-                        : null;
+                    if (items.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    var keepDescriptions = key == "trending" ? items.Count : 0;
+                    return new DiscoverRail(key, title, feed.ToString(), null, SlimForCache(items, keepDescriptions));
                 }
                 finally
                 {
@@ -369,6 +378,18 @@ public class DiscoverService(
     }
 
     private static bool Fresh(CachedRails entry) => DateTime.UtcNow - entry.GeneratedAt < CacheFor;
+
+    private static IReadOnlyList<MangaBakaRecommendation> SlimForCache(
+        IReadOnlyList<MangaBakaRecommendation> items, int keepDescriptions)
+    {
+        var slim = new List<MangaBakaRecommendation>(items.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            slim.Add(items[i].SlimForWire(keepDescription: i < keepDescriptions));
+        }
+
+        return slim;
+    }
 
     private static IReadOnlyList<DiscoverRail> Slice(IReadOnlyList<DiscoverRail> rails, int depth) =>
         depth >= RefillRailSize
@@ -466,9 +487,10 @@ public class DiscoverService(
             {
                 if (byGenre.TryGetValue(genre, out var items) && items.Count > 0)
                 {
+                    var keepDescriptions = rails.Count < GenreLeadRails ? items.Count : 0;
                     rails.Add(new DiscoverRail(
                         $"genre-{genre.ToLowerInvariant().Replace(' ', '-')}", "discover.rail.popularInGenre",
-                        BrowseFeed.GenreSpotlight.ToString(), genre, items,
+                        BrowseFeed.GenreSpotlight.ToString(), genre, SlimForCache(items, keepDescriptions),
                         TitleArgs: new { genre }));
                 }
             }

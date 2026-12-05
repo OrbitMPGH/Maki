@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Maki.Core;
 using Maki.Core.Images;
 using Maki.Core.Reading;
 
@@ -15,6 +16,7 @@ public sealed class ReaderRecapCache(ReaderArchiveCache archives, ILogger<Reader
     private const int MaxEntries = 512;
 
     private readonly ConcurrentDictionary<string, Lazy<Task<RecapEnd?>>> _results = new();
+    private readonly IdleStamp _idle = new();
 
     /// <summary>
     /// The recap at the top of <paramref name="chapter"/>, matched against <paramref name="previous"/>.
@@ -23,6 +25,7 @@ public sealed class ReaderRecapCache(ReaderArchiveCache archives, ILogger<Reader
     public async Task<RecapEnd?> FindAsync(
         ReaderService.ChapterSlice chapter, ReaderService.ChapterSlice previous, CancellationToken ct)
     {
+        _idle.Touch();
         if (ComicFile.IsPdf(chapter.ArchivePath) || ComicFile.IsPdf(previous.ArchivePath))
         {
             return null;
@@ -88,5 +91,27 @@ public sealed class ReaderRecapCache(ReaderArchiveCache archives, ILogger<Reader
                 }, token);
             });
         return pages;
+    }
+
+    internal int Count => _results.Count;
+
+    /// <summary>Drops completed recap entries once the cache has sat idle for <paramref name="idleFor"/>.</summary>
+    public bool ReleaseIfIdle(TimeSpan idleFor)
+    {
+        if (_results.IsEmpty || _idle.Idle < idleFor)
+        {
+            return false;
+        }
+
+        var removed = false;
+        foreach (var pair in _results)
+        {
+            if ((!pair.Value.IsValueCreated || pair.Value.Value.IsCompleted) && _results.TryRemove(pair))
+            {
+                removed = true;
+            }
+        }
+
+        return removed;
     }
 }

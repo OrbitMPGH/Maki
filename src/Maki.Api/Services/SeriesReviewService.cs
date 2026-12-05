@@ -22,6 +22,8 @@ public class SeriesReviewService(MalReviewClient mal, AniListReviewClient aniLis
 {
     private static readonly Task<IReadOnlyList<MangaReview>?> None = Task.FromResult<IReadOnlyList<MangaReview>?>([]);
 
+    internal int DropExpired() => mal.DropExpired() + aniList.DropExpired() + kitsu.DropExpired();
+
     /// <summary>
     /// Fetches from every site the ids allow, in parallel. AniList is asked by MAL id when there is
     /// no AniList id, so a series known only to MAL still gets both.

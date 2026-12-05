@@ -196,9 +196,10 @@ public class ChapterSyncService(
 
                 var listedUpTo = mapping.ChapterLinks.Max(l => l.Chapter?.Number);
 
-                if (listing.Complete && source is IPublisherNumberingSource publisher)
+                if (listing.Complete && source is IPublisherNumberingSource publisher
+                    && publisher.TryGetPublisherNumbers(mapping.SourceSeriesId, out var publisherNumbers))
                 {
-                    mapping.PublisherNumbers = PublisherNumbering.Format(publisher.PublisherNumbers(mapping.SourceSeriesId));
+                    mapping.PublisherNumbers = PublisherNumbering.Format(publisherNumbers);
                 }
 
                 // Folded parts list as the chapter they make up. The cache keeps the listing as the site

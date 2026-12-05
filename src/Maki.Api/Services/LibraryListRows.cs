@@ -18,13 +18,102 @@ namespace Maki.Api.Services;
 /// </summary>
 internal static class LibraryListRows
 {
+    private const int OverviewMaxChars = 240;
+
+    private sealed record SeriesListRow(
+        int Id,
+        string Title,
+        string SortTitle,
+        string? OriginalTitle,
+        List<LocalizedTitle> AltTitles,
+        SeriesStatus Status,
+        string? Type,
+        string? Overview,
+        int? Year,
+        List<string> Genres,
+        List<string> Tags,
+        string? ContentRating,
+        NewChapterMonitorMode MonitorNewItems,
+        int RootFolderId,
+        string FolderName,
+        string? CoverPath,
+        DateTime? LastMetadataRefresh,
+        int? TotalChapters,
+        string? AuthorStory,
+        string? AuthorArt,
+        string? Publisher,
+        int? MangaBakaId,
+        string? NumberingClash,
+        DateTime Added,
+        bool HasAnime,
+        bool SourceMatchPending,
+        PendingImportLink PendingImportLink,
+        IncognitoMode Incognito,
+        int? UpgradeProfileId,
+        DateTime? ArchivedAt,
+        int? ArchivedByUserId,
+        ReadFileCleanup ReadFileCleanup,
+        PageConversionOverride PageConversion,
+        SeriesMetadataField LockedFields,
+        DateTime? LastUpgradeScanUtc,
+        int? LastUpgradeScanProbed,
+        int? LastUpgradeScanQueued,
+        int? LastUpgradeScanChecked,
+        string? LastUpgradeScanSkipsJson,
+        DateTime? NextCheckAt,
+        DateTime? LastCheckAt);
+
     /// <param name="ids">The series to build, or null for every series the caller can see.</param>
     public static async Task<List<SeriesDto>> BuildAsync(
         MakiDbContext db, SourceAvailability sourceAvailability, MangaBakaLocalStore mangaBakaStore,
         IAppSettings appSettings, string? titleLanguage, ILogger logger, int[]? ids, CancellationToken ct,
         CoverAccentCache? accents = null)
     {
-        var series = await ForSeries(db.Series.AsNoTracking(), ids, s => s.Id).OrderBy(s => s.SortTitle).ToListAsync(ct);
+        var series = await ForSeries(db.Series.AsNoTracking(), ids, s => s.Id)
+            .OrderBy(s => s.SortTitle)
+            .Select(s => new SeriesListRow(
+                s.Id,
+                s.Title,
+                s.SortTitle,
+                s.OriginalTitle,
+                s.AltTitles,
+                s.Status,
+                s.Type,
+                s.Overview == null ? null : s.Overview.Substring(0, OverviewMaxChars + 1),
+                s.Year,
+                s.Genres,
+                s.Tags,
+                s.ContentRating,
+                s.MonitorNewItems,
+                s.RootFolderId,
+                s.FolderName,
+                s.CoverPath,
+                s.LastMetadataRefresh,
+                s.TotalChapters,
+                s.AuthorStory,
+                s.AuthorArt,
+                s.Publisher,
+                s.MangaBakaId,
+                s.NumberingClash,
+                s.Added,
+                s.HasAnime,
+                s.SourceMatchPending,
+                s.PendingImportLink,
+                s.Incognito,
+                s.UpgradeProfileId,
+                s.ArchivedAt,
+                s.ArchivedByUserId,
+                s.ReadFileCleanup,
+                s.PageConversion,
+                s.LockedFields,
+                s.LastUpgradeScanUtc,
+                s.LastUpgradeScanProbed,
+                s.LastUpgradeScanQueued,
+                s.LastUpgradeScanChecked,
+                s.LastUpgradeScanSkipsJson,
+                s.NextCheckAt,
+                s.LastCheckAt))
+            .ToListAsync(ct);
         var communityRatingsTask = CommunityRatingsAsync(mangaBakaStore, logger, series, ct);
         var chapterCounts = await ChapterTalliesAsync(ForSeries(db.Chapters, ids, c => c.SeriesId), ReadCounts.Read(db), ct);
 
@@ -130,27 +219,66 @@ internal static class LibraryListRows
             var mappings = mappingsBySeries.GetValueOrDefault(s.Id) ?? [];
             var userState = userStates.GetValueOrDefault(s.Id);
             var progress = ProgressTotals(counts, readCount);
-            return SeriesDto.FromEntity(
-                s, counts?.Wanted ?? 0, counts?.WithFile ?? 0, counts?.Known ?? 0,
-                queue?.Queued ?? 0, queue?.Downloading ?? 0, readCount,
+            return new SeriesDto(
+                s.Id,
+                s.Title,
+                SeriesDto.DisplayTitleFor(s.Title, s.OriginalTitle, s.AltTitles, titleLanguage),
+                s.SortTitle,
+                s.OriginalTitle,
+                AltTitles: null,
+                s.Status.ToString(),
+                s.Type,
+                TruncateOverview(s.Overview, OverviewMaxChars),
+                s.Year,
+                s.Genres,
+                s.Tags,
+                s.ContentRating,
                 tagIdsBySeries.GetValueOrDefault(s.Id) ?? [],
+                s.MonitorNewItems != NewChapterMonitorMode.None,
+                s.MonitorNewItems.ToString(),
+                s.RootFolderId,
+                s.FolderName,
+                RootFolderPath: null,
+                SeriesDto.CoverUrlFor(s.Id, s.CoverPath, s.LastMetadataRefresh),
+                s.TotalChapters,
+                TotalVolumes: null,
+                s.AuthorStory,
+                s.AuthorArt,
+                s.Publisher,
                 userState?.Rating,
-                notificationMode: userState?.NotificationMode ?? SeriesNotificationMode.Default,
-                titleLanguage: titleLanguage) with
+                s.MangaBakaId,
+                AniListId: null,
+                MalId: null,
+                KitsuId: null,
+                Links: null,
+                s.NumberingClash,
+                s.Added,
+                counts?.Wanted ?? 0,
+                counts?.WithFile ?? 0,
+                counts?.Known ?? 0,
+                queue?.Queued ?? 0,
+                queue?.Downloading ?? 0,
+                s.HasAnime,
+                AnimeName: null,
+                AnimeStart: null,
+                AnimeEnd: null,
+                readCount,
+                s.SourceMatchPending,
+                s.PendingImportLink != PendingImportLink.None,
+                s.Incognito.ToString(),
+                (userState?.NotificationMode ?? SeriesNotificationMode.Default).ToString())
             {
-                // The list is the heaviest response there is; nothing that reads it needs the links,
-                // alt title languages, full multi-paragraph overview, or detail-only provider/anime fields.
-                AltTitles = null,
+                UpgradeProfileId = s.UpgradeProfileId,
+                ArchivedAt = s.ArchivedAt,
+                ArchivedByUserId = s.ArchivedByUserId,
+                ReadFileCleanup = s.ReadFileCleanup.ToString(),
+                PageConversion = s.PageConversion.ToString(),
+                LockedFields = SeriesDto.LockedFieldNames(s.LockedFields),
+                LastUpgradeScan = s.LastUpgradeScanUtc is { } at
+                    ? new LastUpgradeScanDto(at, s.LastUpgradeScanProbed ?? 0, s.LastUpgradeScanQueued ?? 0,
+                        s.LastUpgradeScanChecked, LastUpgradeScanDto.ParseSkips(s.LastUpgradeScanSkipsJson))
+                    : null,
                 AltTitleNames = [.. s.AltTitles.Select(t => t.Title)],
-                Links = null,
-                Overview = TruncateOverview(s.Overview, 240),
-                TotalVolumes = null,
-                AniListId = null,
-                MalId = null,
-                KitsuId = null,
-                AnimeName = null,
-                AnimeStart = null,
-                AnimeEnd = null,
                 RemovedChapterCount = counts?.Removed ?? 0,
                 ProgressTotal = progress.Total,
                 ProgressHave = progress.Have,
@@ -210,7 +338,7 @@ internal static class LibraryListRows
     /// library has to load without it.
     /// </summary>
     private static async Task<IReadOnlyDictionary<long, double>> CommunityRatingsAsync(
-        MangaBakaLocalStore mangaBakaStore, ILogger logger, List<Series> series, CancellationToken ct)
+        MangaBakaLocalStore mangaBakaStore, ILogger logger, List<SeriesListRow> series, CancellationToken ct)
     {
         var ids = series.Where(s => s.MangaBakaId != null).Select(s => (long)s.MangaBakaId!.Value).ToHashSet();
         if (ids.Count == 0 || !await mangaBakaStore.IsAvailableAsync(ct))

@@ -17,6 +17,8 @@ public class KitsuReactionClient(IHttpClientFactory httpClientFactory, ILogger<K
 
     private readonly ReviewCache<int> _cache = new(TimeSpan.FromHours(12));
 
+    internal int DropExpired() => _cache.DropExpired();
+
     public async Task<IReadOnlyList<MangaReview>?> GetReactionsAsync(int kitsuId, CancellationToken ct = default)
     {
         if (_cache.TryGet(kitsuId, out var cached))

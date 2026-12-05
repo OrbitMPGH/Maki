@@ -229,66 +229,106 @@ public class ImageCacheRebuildService(
 
         // IgnoreQueryFilters for the same reason as above: this is instance maintenance, and the
         // set of series it covers must not depend on whose scope the job happens to run under.
-        var all = await db.Series.IgnoreQueryFilters().Include(s => s.RootFolder).ToListAsync(ct);
+        // Project minimal columns untracked so the full Series table is never held in the EF change
+        // tracker across a multi-minute rebuild loop.
+        var all = await db.Series.AsNoTracking().IgnoreQueryFilters()
+            .Select(s => new { s.Id, s.Title, s.MangaBakaId, s.LockedFields })
+            .ToListAsync(ct);
         var targets = force ? all : all.Where(s => !IsUsableCover(covers.CoverPathFor(s.Id))).ToList();
         status.SetTotal(targets.Count);
 
+        const int BatchSize = 50;
         var cancelled = false;
-        foreach (var series in targets)
+        foreach (var chunk in targets.Chunk(BatchSize))
         {
             if (ct.IsCancellationRequested)
             {
-                cancelled = true;
                 break;
             }
 
-            if (series.MangaBakaId is null)
+            var eligibleIds = new List<int>(chunk.Length);
+            foreach (var target in chunk)
             {
-                // Nowhere to fetch from. Not a failure: a manually added series with no provider
-                // match never had a poster to rebuild.
-                status.ReportCover(downloaded: false, failed: false, skipped: true);
-                continue;
+                if (target.MangaBakaId is null || (target.LockedFields & SeriesMetadataField.Cover) == SeriesMetadataField.Cover)
+                {
+                    status.ReportCover(downloaded: false, failed: false, skipped: true);
+                }
+                else
+                {
+                    eligibleIds.Add(target.Id);
+                }
             }
 
-            if (series.IsLocked(SeriesMetadataField.Cover))
+            if (eligibleIds.Count == 0)
             {
-                // A user uploaded this poster. The provider's would replace it, and there is no copy
-                // of the upload to restore from, so a broken one waits for a new upload or a reset.
-                status.ReportCover(downloaded: false, failed: false, skipped: true);
                 continue;
             }
 
             try
             {
-                var ok = await metadataRefresh.RefreshCoverAsync(series, ct);
-                await db.SaveChangesAsync(ct);
-                status.ReportCover(downloaded: ok, failed: !ok, skipped: false);
-            }
-            catch (DbUpdateConcurrencyException ex)
-            {
-                // The series was deleted mid-pass; drop it so the next save does not trip on it again.
-                foreach (var entry in ex.Entries)
+                var batch = await db.Series.IgnoreQueryFilters()
+                    .Include(s => s.RootFolder)
+                    .Where(s => eligibleIds.Contains(s.Id))
+                    .ToDictionaryAsync(s => s.Id, ct);
+
+                foreach (var id in eligibleIds)
                 {
-                    entry.State = EntityState.Detached;
+                    if (ct.IsCancellationRequested)
+                    {
+                        cancelled = true;
+                        break;
+                    }
+
+                    if (!batch.TryGetValue(id, out var series) || series.MangaBakaId is null || series.IsLocked(SeriesMetadataField.Cover))
+                    {
+                        status.ReportCover(downloaded: false, failed: false, skipped: true);
+                        continue;
+                    }
+
+                    try
+                    {
+                        var ok = await metadataRefresh.RefreshCoverAsync(series, ct);
+                        status.ReportCover(downloaded: ok, failed: !ok, skipped: false);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        cancelled = true;
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "Cover rebuild failed for {Title}", series.Title);
+                        status.ReportCover(downloaded: false, failed: true, skipped: false);
+                    }
                 }
 
-                status.ReportCover(downloaded: false, failed: false, skipped: true);
+                // Persist any completed downloads in this batch even if cancellation landed mid-batch
+                // (for example, after RefreshCoverAsync wrote the poster and set CoverPath).
+                if (db.ChangeTracker.HasChanges())
+                {
+                    try
+                    {
+                        await db.SaveChangesAsync(CancellationToken.None);
+                    }
+                    catch (DbUpdateConcurrencyException)
+                    {
+                    }
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                cancelled = true;
                 break;
             }
-            catch (Exception ex)
+            finally
             {
-                logger.LogWarning(ex, "Cover rebuild failed for {Title}", series.Title);
-                status.ReportCover(downloaded: false, failed: true, skipped: false);
+                db.ChangeTracker.Clear();
+            }
+
+            if (cancelled)
+            {
+                break;
             }
         }
-
-        // Whatever did land is worth keeping, so a cancelled pass saves too — on its own token,
-        // since ct is the one that just fired.
-        await db.SaveChangesAsync(cancelled ? CancellationToken.None : ct);
     }
 
     /// <summary>

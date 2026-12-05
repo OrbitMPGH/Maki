@@ -247,14 +247,21 @@ public class DropFolderImportService(
         }
     }
 
-    internal sealed record LibrarySeries(Series Series, HashSet<string> Titles);
+    internal sealed record LibrarySeriesRef(int Id, string Title, int? MangaBakaId);
+
+    internal sealed record LibrarySeries(LibrarySeriesRef Series, HashSet<string> Titles);
 
     private async Task<List<LibrarySeries>> LibraryAsync(CancellationToken ct) =>
-        (await db.Series.AsNoTracking().Where(s => s.ArchivedAt == null).ToListAsync(ct))
-        .Select(s => new LibrarySeries(s, s.AltTitles.Select(a => a.Title).Append(s.Title)
-            .Select(ScrobbleMatching.NormalizeTitle)
-            .Where(t => t.Length > 0)
-            .ToHashSet(StringComparer.Ordinal)))
+        (await db.Series.AsNoTracking()
+            .Where(s => s.ArchivedAt == null)
+            .Select(s => new { s.Id, s.Title, s.MangaBakaId, s.AltTitles })
+            .ToListAsync(ct))
+        .Select(s => new LibrarySeries(
+            new LibrarySeriesRef(s.Id, s.Title, s.MangaBakaId),
+            s.AltTitles.Select(a => a.Title).Append(s.Title)
+                .Select(ScrobbleMatching.NormalizeTitle)
+                .Where(t => t.Length > 0)
+                .ToHashSet(StringComparer.Ordinal)))
         .ToList();
 
     /// <summary>Imports the entry, or says why it stays. Null when it was imported.</summary>
@@ -307,7 +314,7 @@ public class DropFolderImportService(
     /// The library series the entry names: the one a ComicInfo web link resolves to, else every series
     /// whose title or alt title equals a name the entry or its ComicInfo carries. Exact only.
     /// </summary>
-    private async Task<List<Series>> CandidatesAsync(string entry, List<LibrarySeries> library, CancellationToken ct)
+    private async Task<List<LibrarySeriesRef>> CandidatesAsync(string entry, List<LibrarySeries> library, CancellationToken ct)
     {
         IReadOnlyList<ComicSource> comics;
         try

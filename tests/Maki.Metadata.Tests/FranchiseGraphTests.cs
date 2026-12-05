@@ -102,6 +102,69 @@ public class FranchiseGraphTests : IDisposable
         Assert.False(components.ContainsKey(1));
     }
 
+    [Fact]
+    public void StreamedWriteMatchesComponentsDictionaryExactly()
+    {
+        _dump.AddSeries(500_001, "Chain A1", relationshipsV2: Relation("sequel", 500_002));
+        _dump.AddSeries(500_002, "Chain A2", sequels: "[500003]");
+        _dump.AddSeries(500_003, "Chain A3");
+        _dump.AddSeries(100_010, "Chain B1", relationshipsV2: Relation("spin_off", 100_005));
+        _dump.AddSeries(100_005, "Chain B2", sequels: "[500002]");
+        _dump.AddSeries(900_001, "Solo C1", relationshipsV2: Relation("prequel", 900_002));
+        _dump.AddSeries(900_002, "Solo C2");
+        _dump.AddSeries(777, "Unrelated");
+
+        using var conn = new SqliteConnection($"Data Source={_dump.Path};Pooling=False");
+        conn.Open();
+
+        var builder = new FranchiseGraph.Builder();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = FranchiseGraph.EdgeQuery("series", ranged: false);
+            builder.Add(cmd);
+        }
+
+        var expected = builder.Components();
+        using (var tx = conn.BeginTransaction())
+        {
+            FranchiseGraph.Write(conn, tx, builder);
+            tx.Commit();
+        }
+
+        var stored = FranchiseGraph.Read(conn);
+        Assert.NotNull(stored);
+        Assert.Equal(expected.OrderBy(kv => kv.Key), stored.OrderBy(kv => kv.Key));
+        Assert.Equal(expected[500_001], expected[100_005]);
+        Assert.NotEqual(expected[500_001], expected[900_001]);
+        Assert.False(expected.ContainsKey(777));
+    }
+
+    [Fact]
+    public void ShardedUnionFindHandlesThousandsOfSparseIdsDeterministically()
+    {
+        // Seed 6,000 sparse series across 1,500 chains of 4 to span all shards and multiple PagedList chunks.
+        for (var c = 0; c < 1500; c++)
+        {
+            var baseId = 1_000_000L + (c * 17L);
+            _dump.AddSeries(baseId, $"S{c}-0", relationshipsV2: Relation("sequel", baseId + 1));
+            _dump.AddSeries(baseId + 1, $"S{c}-1", relationshipsV2: Relation("sequel", baseId + 2));
+            _dump.AddSeries(baseId + 2, $"S{c}-2", sequels: $"[{baseId + 3}]");
+            _dump.AddSeries(baseId + 3, $"S{c}-3");
+        }
+
+        var first = Build();
+        var second = Build();
+
+        Assert.Equal(6000, first.Count);
+        Assert.Equal(first, second);
+        Assert.Equal(1500, first.Values.Distinct().Count());
+        for (var c = 0; c < 1500; c++)
+        {
+            var baseId = 1_000_000L + (c * 17L);
+            Assert.Equal(first[baseId], first[baseId + 3]);
+        }
+    }
+
     private Dictionary<long, int> Build()
     {
         using var conn = new SqliteConnection($"Data Source={_dump.Path};Mode=ReadOnly;Pooling=False");

@@ -33,15 +33,39 @@ public static class CustomExtractor
 {
     public static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
-    private static readonly ConcurrentDictionary<string, Regex> Compiled = new();
+    internal const int MaxCompiledPatterns = 512;
+
+    private static readonly ConcurrentDictionary<string, Regex> Compiled = new(StringComparer.Ordinal);
+    private static readonly ConcurrentQueue<string> CompiledOrder = new();
+
+    internal static int CompiledCount => Compiled.Count;
 
     /// <summary>
     /// The backtracking engine, bounded by the timeout. <c>NonBacktracking</c> misses matches of any
     /// pattern that starts with an optional character on .NET 10.0.1 (<c>\\?/img/p/...</c> found 1
     /// of 40 pages), which is exactly the shape a JSON-escaped path needs.
     /// </summary>
-    public static Regex Compile(string pattern) =>
-        Compiled.GetOrAdd(pattern, p => new Regex(p, RegexOptions.CultureInvariant, RegexTimeout));
+    public static Regex Compile(string pattern)
+    {
+        if (Compiled.TryGetValue(pattern, out var cached))
+        {
+            return cached;
+        }
+
+        var created = new Regex(pattern, RegexOptions.CultureInvariant, RegexTimeout);
+        if (Compiled.TryAdd(pattern, created))
+        {
+            CompiledOrder.Enqueue(pattern);
+            while (Compiled.Count > MaxCompiledPatterns && CompiledOrder.TryDequeue(out var oldest))
+            {
+                Compiled.TryRemove(oldest, out _);
+            }
+
+            return created;
+        }
+
+        return Compiled.TryGetValue(pattern, out cached) ? cached : created;
+    }
 
     public static IReadOnlyList<CustomItem> List(ListExtractor list, CustomPage page)
     {

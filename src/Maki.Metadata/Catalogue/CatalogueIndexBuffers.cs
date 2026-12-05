@@ -304,21 +304,30 @@ internal sealed class PagedList<T> : IReadOnlyList<T>
 }
 
 /// <summary>
-/// Ordinal string dictionary split across 256 small shards so its hash buckets and entry arrays
+/// String dictionary split across 256 small shards so its hash buckets and entry arrays
 /// stay well under the 85 KB LOH threshold even at ~200k distinct keys.
 /// </summary>
-internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0)
+internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0, bool ignoreCase = false)
 {
     private const int ShardCount = 256;
     private const int ShardMask = ShardCount - 1;
 
+    private readonly StringComparison _comparison = ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    private readonly StringComparer _comparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, TValue>?[] _shards = new Dictionary<string, TValue>?[ShardCount];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Dictionary<string, TValue> GetOrCreateShard(string key)
     {
-        var index = (uint)key.GetHashCode(StringComparison.Ordinal) & ShardMask;
-        return _shards[index] ??= new Dictionary<string, TValue>(initialShardCapacity, StringComparer.Ordinal);
+        var index = (uint)key.GetHashCode(_comparison) & ShardMask;
+        return _shards[index] ??= new Dictionary<string, TValue>(initialShardCapacity, _comparer);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Dictionary<string, TValue> GetOrCreateShard(ReadOnlySpan<char> key)
+    {
+        var index = (uint)string.GetHashCode(key, _comparison) & ShardMask;
+        return _shards[index] ??= new Dictionary<string, TValue>(initialShardCapacity, _comparer);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -328,7 +337,7 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(string key, out TValue value)
     {
-        var shard = _shards[(uint)key.GetHashCode(StringComparison.Ordinal) & ShardMask];
+        var shard = _shards[(uint)key.GetHashCode(_comparison) & ShardMask];
         if (shard is null)
         {
             value = default!;
@@ -341,7 +350,7 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(ReadOnlySpan<char> key, out TValue value)
     {
-        var shard = _shards[(uint)string.GetHashCode(key, StringComparison.Ordinal) & ShardMask];
+        var shard = _shards[(uint)string.GetHashCode(key, _comparison) & ShardMask];
         if (shard is null)
         {
             value = default!;
@@ -353,16 +362,17 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0)
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Set(string key, TValue value) => GetOrCreateShard(key)[key] = value;
+
+    public void Clear() => Array.Clear(_shards);
 }
 
 /// <summary>
-/// <see cref="long"/>-keyed dictionary split across 64 small shards so its hash buckets and entry
-/// arrays stay under the 85 KB LOH threshold during cold graph/table snapshot builds (up to ~120k
-/// distinct keys across the 64 shards; EASE, co-read, vote-graph and cohort artifacts hold ~40-65k).
+/// <see cref="long"/>-keyed dictionary split across 256 small shards so its hash buckets and entry
+/// arrays stay under the 85 KB LOH threshold during cold graph/table/franchise builds.
 /// </summary>
-internal sealed class ShardedLongMap<TValue>
+internal sealed class ShardedLongMap<TValue>(int initialShardCapacity = 0)
 {
-    private const int ShardCount = 64;
+    private const int ShardCount = 256;
     private const int ShardMask = ShardCount - 1;
 
     private readonly Dictionary<long, TValue>?[] _shards = new Dictionary<long, TValue>?[ShardCount];
@@ -382,7 +392,7 @@ internal sealed class ShardedLongMap<TValue>
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Dictionary<long, TValue> GetOrCreateShard(long key) =>
-        _shards[ShardIndex(key)] ??= new Dictionary<long, TValue>();
+        _shards[ShardIndex(key)] ??= new Dictionary<long, TValue>(initialShardCapacity);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(long key, out TValue value)

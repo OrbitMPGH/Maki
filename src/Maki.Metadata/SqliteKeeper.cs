@@ -105,6 +105,16 @@ public sealed class SqliteKeeper
                 {
                     _connection = new SqliteConnection($"Data Source={_path};Mode=ReadWrite;Pooling=False");
                     _connection.Open();
+                    using var pragma = _connection.CreateCommand();
+                    pragma.CommandText = "PRAGMA cache_size=1; PRAGMA shrink_memory;";
+                    pragma.CommandTimeout = 1;
+                    pragma.ExecuteNonQuery();
+                }
+                catch (SqliteException ex) when ((ex.SqliteErrorCode & 0xFF) is 5 or 6)
+                {
+                    // Busy or locked: a writer holds the file. Keep trying on the next call.
+                    CloseLocked();
+                    return;
                 }
                 catch (SqliteException ex)
                 {
@@ -123,7 +133,13 @@ public sealed class SqliteKeeper
 
                 using var mode = _connection.CreateCommand();
                 mode.CommandText = "PRAGMA journal_mode";
-                if (string.Equals(mode.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
+                var isWal = string.Equals(mode.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase);
+
+                using var shrink = _connection.CreateCommand();
+                shrink.CommandText = "PRAGMA shrink_memory;";
+                shrink.ExecuteNonQuery();
+
+                if (isWal)
                 {
                     Volatile.Write(ref _attached, true);
                 }

@@ -363,10 +363,12 @@ public record SeriesDto(
     public IReadOnlyList<string> LockedFields { get; init; } = [];
 
     public static IReadOnlyList<string> LockedFieldNames(SeriesMetadataField locked) =>
-        Enum.GetValues<SeriesMetadataField>()
-            .Where(f => f != SeriesMetadataField.None && (locked & f) == f)
-            .Select(MetadataFieldName)
-            .ToList();
+        locked == SeriesMetadataField.None
+            ? []
+            : Enum.GetValues<SeriesMetadataField>()
+                .Where(f => f != SeriesMetadataField.None && (locked & f) == f)
+                .Select(MetadataFieldName)
+                .ToList();
 
     public static string MetadataFieldName(SeriesMetadataField field)
     {

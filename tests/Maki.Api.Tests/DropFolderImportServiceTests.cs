@@ -180,4 +180,41 @@ public class DropFolderImportServiceTests : IDisposable
         Assert.Contains("vagabond", DropFolderImportService.NamesOf("Vagabond v01-03 (Digital) (Group)", isFile: false));
         Assert.Contains("monster", DropFolderImportService.NamesOf("Monster 012.cbz", isFile: true));
     }
+
+    [Fact]
+    public async Task Projected_library_matches_alt_title_and_ignores_archived_series()
+    {
+        using (var db = _db.NewContext())
+        {
+            var root = db.RootFolders.FirstOrDefault() ?? db.RootFolders.Add(new RootFolder { Path = _root }).Entity;
+            db.SaveChanges();
+            var active = new Series
+            {
+                Title = "Canonical Title",
+                SortTitle = "canonical title",
+                AltTitles = [new LocalizedTitle("Alternate Name", "en")],
+                FolderName = "Canonical",
+                RootFolderId = root.Id,
+            };
+            var archived = new Series
+            {
+                Title = "Alternate Name",
+                SortTitle = "alternate name",
+                FolderName = "Archived",
+                RootFolderId = root.Id,
+                ArchivedAt = DateTime.UtcNow,
+            };
+            db.Series.AddRange(active, archived);
+            db.SaveChanges();
+            db.Chapters.Add(new Chapter { SeriesId = active.Id, Number = 1, Language = "en" });
+            db.SaveChanges();
+        }
+
+        WriteZip(Path.Combine(_drop, "Alternate Name 001.cbz"));
+        await PollAsync();
+        await PollAsync();
+
+        Assert.Equal(1, await LinkedChaptersAsync());
+        Assert.Empty(_state.Pending);
+    }
 }

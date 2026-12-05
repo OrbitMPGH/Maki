@@ -688,9 +688,16 @@ public class MangaBakaDumpService(
             logger.LogInformation("Backfilling the MangaBaka franchise table…");
             Interruptible(conn, ct, () =>
             {
-                var componentOf = FranchiseGraph.Build(conn);
+                var builder = new FranchiseGraph.Builder();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = FranchiseGraph.EdgeQuery("series", ranged: false);
+                    cmd.CommandTimeout = 600;
+                    builder.Add(cmd);
+                }
+
                 using var tx = conn.BeginTransaction();
-                FranchiseGraph.Write(conn, tx, componentOf);
+                FranchiseGraph.Write(conn, tx, builder);
                 tx.Commit();
             });
         }
@@ -805,7 +812,7 @@ public class MangaBakaDumpService(
 
             if (franchise is not null)
             {
-                FranchiseGraph.Write(conn, tx, franchise.Components());
+                FranchiseGraph.Write(conn, tx, franchise);
             }
 
             tx.Commit();
