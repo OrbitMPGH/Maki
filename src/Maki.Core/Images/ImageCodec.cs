@@ -574,6 +574,22 @@ public static class ImageCodec
             : SaveJpeg(image, 90);
     }
 
+    /// <summary>
+    /// A page re-encoded for a browser that cannot decode it, at the settings of an upscaled page: WebP, or
+    /// JPEG past <see cref="MaxWebpEdge"/>. Throws <see cref="VipsException"/> when the bytes do not decode.
+    /// </summary>
+    public static (byte[] Bytes, string ContentType) TranscodeForBrowser(byte[] source)
+    {
+        using var image = Thumbnail(source, MaxTranscodeEdge, MaxTranscodeEdge, Enums.Size.Down, "srgb");
+        return Math.Max(image.Width, image.Height) > MaxWebpEdge
+            ? (SaveJpeg(image, 90), "image/jpeg")
+            : (image.WebpsaveBuffer(q: UpscaledColourQuality, effort: UpscaledWebpEffort, smartSubsample: false,
+                keep: Enums.ForeignKeep.None), "image/webp");
+    }
+
+    /// <summary>Whether an AVIF file's primary image is a grid of tiles, which Firefox cannot decode.</summary>
+    public static bool IsAvifGrid(ReadOnlySpan<byte> bytes) => AvifGrid.IsGrid(bytes);
+
     /// <summary>Large enough that <see cref="Transcode"/> never shrinks a page, even a long strip.</summary>
     private const int MaxTranscodeEdge = 1 << 20;
 

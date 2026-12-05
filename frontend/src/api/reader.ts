@@ -4,6 +4,7 @@ import type { ReaderPrefs } from '../pages/reader/prefs'
 import type { QualityTierName } from './upgrades'
 import { t } from '@lingui/core/macro'
 import { getConnectivity } from '../lib/connectivity'
+import { avifParam, avifSupport, avifSupportNow, type AvifSupport } from '../lib/avifSupport'
 import { jpegXlSupported, jpegXlSupportedNow } from '../lib/enhance/jpegXl'
 import { randomUUID } from '../lib/uuid'
 import { queueOfflineWrite } from '../pwa/progressQueue'
@@ -145,17 +146,24 @@ export interface ChapterProgressDto {
  */
 export function pageUrlNow(chapterId: number, page: number, thumb = false, version?: string): string | null {
   const apiRoot = apiRootNow()
-  if (apiRoot === null) return null
-  const kind = thumb ? 'thumb' : 'page'
-  const query = version ? `?v=${encodeURIComponent(version)}` : ''
-  return `${apiRoot}/reader/chapter/${chapterId}/${kind}/${page}${query}`
+  const avif = thumb ? 'full' : avifSupportNow()
+  if (apiRoot === null || avif === null) return null
+  return buildPageUrl(apiRoot, chapterId, page, thumb, version, avif)
 }
 
 export async function pageUrl(chapterId: number, page: number, thumb = false, version?: string): Promise<string> {
-  const init = await getInitialize()
+  const [init, avif] = await Promise.all([getInitialize(), thumb ? Promise.resolve<AvifSupport>('full') : avifSupport()])
+  return buildPageUrl(init.apiRoot, chapterId, page, thumb, version, avif)
+}
+
+void avifSupport()
+
+// A thumbnail is made on the server, so only full pages ask for AVIF the browser can decode.
+function buildPageUrl(apiRoot: string, chapterId: number, page: number, thumb: boolean, version: string | undefined, avif: AvifSupport): string {
   const kind = thumb ? 'thumb' : 'page'
-  const query = version ? `?v=${encodeURIComponent(version)}` : ''
-  return `${init.apiRoot}/reader/chapter/${chapterId}/${kind}/${page}${query}`
+  const params = [version ? `v=${encodeURIComponent(version)}` : null, avifParam(avif)].filter(Boolean)
+  const query = params.length > 0 ? `?${params.join('&')}` : ''
+  return `${apiRoot}/reader/chapter/${chapterId}/${kind}/${page}${query}`
 }
 
 /**

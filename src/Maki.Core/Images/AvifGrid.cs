@@ -170,6 +170,91 @@ internal static class AvifGrid
         return MuxGrid(image.Width, image.Height, plan, firstHeader!.Value, payloadLengths, payloads);
     }
 
+    /// <summary>
+    /// Whether the primary item of an AVIF file is a <c>grid</c>, read from the <c>meta</c> box alone.
+    /// Firefox decodes no grid image, so the reader sends such a page to it as WebP.
+    /// </summary>
+    internal static bool IsGrid(ReadOnlySpan<byte> data)
+    {
+        try
+        {
+            var pos = 0;
+            while (pos + 8 <= data.Length)
+            {
+                var (end, headerLen) = ReadBoxHeader(data, pos, data.Length);
+                if (data.Slice(pos + 4, 4).SequenceEqual("meta"u8))
+                {
+                    return PrimaryIsGrid(data, pos + headerLen + 4, end);
+                }
+
+                pos = end;
+            }
+        }
+        catch (InvalidDataException)
+        {
+        }
+
+        return false;
+    }
+
+    private static bool PrimaryIsGrid(ReadOnlySpan<byte> data, int start, int end)
+    {
+        uint? primary = null;
+        var iinfStart = -1;
+        var iinfEnd = -1;
+        for (var pos = start; pos + 8 <= end;)
+        {
+            var (boxEnd, headerLen) = ReadBoxHeader(data, pos, end);
+            var type = data.Slice(pos + 4, 4);
+            var body = pos + headerLen;
+            if (type.SequenceEqual("pitm"u8) && body + 4 <= boxEnd)
+            {
+                primary = data[body] == 0
+                    ? body + 6 <= boxEnd ? BinaryPrimitives.ReadUInt16BigEndian(data.Slice(body + 4, 2)) : null
+                    : body + 8 <= boxEnd ? BinaryPrimitives.ReadUInt32BigEndian(data.Slice(body + 4, 4)) : null;
+            }
+            else if (type.SequenceEqual("iinf"u8))
+            {
+                iinfStart = body;
+                iinfEnd = boxEnd;
+            }
+
+            pos = boxEnd;
+        }
+
+        if (primary is not { } id || iinfStart < 0 || iinfStart + 4 > iinfEnd)
+        {
+            return false;
+        }
+
+        var p = iinfStart + 4 + (data[iinfStart] == 0 ? 2 : 4);
+        while (p + 8 <= iinfEnd)
+        {
+            var (infeEnd, headerLen) = ReadBoxHeader(data, p, iinfEnd);
+            var body = p + headerLen;
+            if (data.Slice(p + 4, 4).SequenceEqual("infe"u8) && body + 4 <= infeEnd)
+            {
+                var version = data[body];
+                var idLen = version == 3 ? 4 : 2;
+                var typeAt = body + 4 + idLen + 2;
+                if (version >= 2 && typeAt + 4 <= infeEnd)
+                {
+                    var itemId = idLen == 4
+                        ? BinaryPrimitives.ReadUInt32BigEndian(data.Slice(body + 4, 4))
+                        : BinaryPrimitives.ReadUInt16BigEndian(data.Slice(body + 4, 2));
+                    if (itemId == id)
+                    {
+                        return data.Slice(typeAt, 4).SequenceEqual("grid"u8);
+                    }
+                }
+            }
+
+            p = infeEnd;
+        }
+
+        return false;
+    }
+
     private static bool TileConfigMatches(TileHeader first, byte[] otherData, ParsedTileRanges other)
     {
         if (!first.Av1C.AsSpan().SequenceEqual(otherData.AsSpan(other.Av1C.Offset, other.Av1C.Length)) ||
@@ -376,9 +461,9 @@ internal static class AvifGrid
         return true;
     }
 
-    private static (int End, int HeaderLen) ReadBoxHeader(byte[] data, int pos, int limit)
+    private static (int End, int HeaderLen) ReadBoxHeader(ReadOnlySpan<byte> data, int pos, int limit)
     {
-        var size = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(pos, 4));
+        var size = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(pos, 4));
         var headerLen = 8;
         ulong boxSize;
         if (size == 0)
@@ -388,7 +473,7 @@ internal static class AvifGrid
         else if (size == 1)
         {
             if (pos + 16 > limit) throw new InvalidDataException("Truncated extended ISOBMFF box.");
-            boxSize = BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(pos + 8, 8));
+            boxSize = BinaryPrimitives.ReadUInt64BigEndian(data.Slice(pos + 8, 8));
             headerLen = 16;
         }
         else

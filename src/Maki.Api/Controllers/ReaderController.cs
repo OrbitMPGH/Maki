@@ -438,6 +438,9 @@ public class ReaderController(
             Response.Headers.Vary = "Accept";
         }
 
+        var avif = AvifPages.IsAvif(entry) ? AvifPages.SupportOf(Request) : AvifSupport.Full;
+        representation += AvifPages.ETagSuffix(avif);
+
         var absIndex = slice.StartPage + page;
         // Read once, so the version, the ETag and what is served agree if a scan lands mid-request.
         var marks = watermarks?.Current(slice.ChapterFileId, slice.ArchiveSize);
@@ -494,6 +497,19 @@ public class ReaderController(
             if (type == JpegXlPages.MediaType)
             {
                 // The page did not convert, so this is not the WebP the ETag names; never let it be kept.
+                Response.Headers.CacheControl = "no-store";
+                return File(bytes, type);
+            }
+
+            return File(bytes, type, lastModified: null, entityTag: etag);
+        }
+
+        if (avif != AvifSupport.Full)
+        {
+            var (bytes, type, converted) = await AvifPages.ServeAsync(stream, avif, ct);
+            if (!converted)
+            {
+                // The page did not convert, so this is not the page the ETag names; never let it be kept.
                 Response.Headers.CacheControl = "no-store";
                 return File(bytes, type);
             }

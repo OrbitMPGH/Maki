@@ -59,6 +59,7 @@ public class AvifGridTests
         Assert.Null(skipped);
         Assert.NotNull(encoded);
         Assert.Contains("grid"u8.ToArray(), encoded);
+        Assert.True(ImageCodec.IsAvifGrid(encoded));
         AssertZeroBaseOffsetSize(encoded);
         Assert.Equal(new ImageHeader(width, height, ImageFormat.Avif), ImageCodec.Identify(encoded));
 
@@ -86,7 +87,30 @@ public class AvifGridTests
         Assert.Null(skipped);
         Assert.NotNull(encoded);
         Assert.DoesNotContain("grid"u8.ToArray(), encoded);
+        Assert.False(ImageCodec.IsAvifGrid(encoded));
         Assert.Equal(new ImageHeader(721, 5003, ImageFormat.Avif), ImageCodec.Identify(encoded));
+    }
+
+    /// <summary>
+    /// The 128 by 64 grid of two 64 px tiles the reader's browser probe decodes (<c>lib/avifSupport.ts</c>),
+    /// laid out as libavif writes a release's pages; the tile is one of them as a plain AVIF.
+    /// </summary>
+    internal const string ProbeGrid =
+        "AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAAX9tZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAATWlpbmYAAAAAAAMAAAAVaW5mZQIAAAAAAQAAZ3JpZAAAAAAVaW5mZQIAAAEAAgAAYXYwMQAAAAAVaW5mZQIAAAEAAwAAYXYwMQAAAAAcaXJlZgAAAAAAAAAQZGltZwABAAIAAgADAAAAi2lwcnAAAABfaXBjbwAAABRpc3BlAAAAAAAAAIAAAABAAAAAFGlzcGUAAAAAAAAAQAAAAEAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAIAAgACAAAAACRpcG1hAAAAAAAAAAMAAQMBAwUAAgSEAgMFAAMEhAIDBQAAAEBpbG9jAQAAAEQAAAMAAQABAAAAAQAAAAAAAAAIAAIAAAAAAAEAAAGjAAAAFQADAAAAAAABAAABuAAAABUAAAAQaWRhdAAAAAEAgABAAAAAMm1kYXQKBhgVf/2gCDILH/AAAFgAAAoBxoAKBhgVf/2gCDILH/AAAFgAAAoBxoA=";
+
+    internal const string ProbeTile = "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAVAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAABAAAAAQAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAdbWRhdAoGGBV//aAIMgsf8AAAWAAACgHGgA==";
+
+    [Fact]
+    public void The_primary_item_decides_whether_a_file_is_a_grid()
+    {
+        var grid = Convert.FromBase64String(ProbeGrid);
+        var tile = Convert.FromBase64String(ProbeTile);
+
+        Assert.True(ImageCodec.IsAvifGrid(grid));
+        Assert.False(ImageCodec.IsAvifGrid(tile));
+        Assert.Equal(new ImageHeader(128, 64, ImageFormat.Avif), ImageCodec.Identify(grid));
+        Assert.False(ImageCodec.IsAvifGrid(grid.AsSpan(0, 40)));
+        Assert.False(ImageCodec.IsAvifGrid([]));
     }
 
     [Theory]

@@ -5,13 +5,14 @@ import {
   pageUrlNow,
   type ReaderManifest,
 } from '../../api/reader'
+import { avifSupport, avifSupportNow } from '../../lib/avifSupport'
 import { holdPage, retainHeldPages } from './pageBlobs'
 
 const EMPTY_URLS: string[] = []
 
 /**
  * Resolves every page's URL once per chapter. Computed synchronously via `useMemo` whenever
- * `apiRootNow()` is already populated (the normal case after boot), avoiding an extra mount tick.
+ * `apiRootNow()` and the AVIF probe have answered (the normal case after boot), avoiding an extra mount tick.
  * Pass `enabled = false` to defer URL array allocation (e.g. thumbnails while chrome is hidden).
  */
 export function usePageUrls(
@@ -21,21 +22,21 @@ export function usePageUrls(
   thumb = false,
   enabled = true,
 ) {
-  const [rootReady, setRootReady] = useState(() => apiRootNow() !== null)
+  const [ready, setReady] = useState(() => apiRootNow() !== null && (thumb || avifSupportNow() !== null))
 
   useEffect(() => {
-    if (rootReady || !enabled || !pageCount) return
+    if (ready || !enabled || !pageCount) return
     let cancelled = false
-    void getInitialize().then(() => {
-      if (!cancelled) setRootReady(true)
+    void Promise.all([getInitialize(), thumb ? null : avifSupport()]).then(() => {
+      if (!cancelled) setReady(true)
     })
     return () => {
       cancelled = true
     }
-  }, [rootReady, enabled, pageCount])
+  }, [ready, enabled, pageCount, thumb])
 
   return useMemo(() => {
-    if (!enabled || !pageCount || !rootReady) return EMPTY_URLS
+    if (!enabled || !pageCount || !ready) return EMPTY_URLS
     const urls: string[] = new Array(pageCount)
     for (let i = 0; i < pageCount; i++) {
       const url = pageUrlNow(chapterId, i, thumb, version)
@@ -43,7 +44,7 @@ export function usePageUrls(
       urls[i] = url
     }
     return urls
-  }, [chapterId, pageCount, version, thumb, enabled, rootReady])
+  }, [chapterId, pageCount, version, thumb, enabled, ready])
 }
 
 /** The page itself and the `count` after it, for a reader that turns one page at a time. */

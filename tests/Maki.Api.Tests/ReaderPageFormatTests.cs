@@ -11,17 +11,18 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Maki.Api.Tests;
 
 /// <summary>
-/// The reader's page endpoint for a chapter whose pages page conversion stored as JPEG XL: sent as it is
-/// to a browser that says it decodes JPEG XL, as WebP to one that does not.
+/// The reader's page endpoint for pages a browser may not decode: JPEG XL sent as it is to a browser that
+/// says it decodes JPEG XL and as WebP to one that does not, and grid AVIF as WebP to a browser that asks
+/// with <c>avif=nogrid</c> (Firefox).
 /// </summary>
-public sealed class ReaderJpegXlPageTests : IDisposable
+public sealed class ReaderPageFormatTests : IDisposable
 {
     private readonly TestDb _db = new();
     private readonly string _configDir = Path.Combine(Path.GetTempPath(), "maki-reader-jxl-config", Guid.NewGuid().ToString("N"));
     private readonly string _root = Path.Combine(Path.GetTempPath(), "maki-reader-jxl-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppPaths _paths;
 
-    public ReaderJpegXlPageTests()
+    public ReaderPageFormatTests()
     {
         Directory.CreateDirectory(_root);
         _paths = new AppPaths(_configDir);
@@ -169,6 +170,66 @@ public sealed class ReaderJpegXlPageTests : IDisposable
         Assert.Equal("image/jxl", sent.ContentType);
         Assert.Null(sent.EntityTag);
         Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
+    }
+
+    /// <summary>A page large enough that AVIF encodes it as a grid, and one small enough to stay a single frame.</summary>
+    private static (byte[] Grid, byte[] Single) AvifSamples()
+    {
+        var grid = ImageCodec.EncodePage(new Raster(720, 4200, bands: 3).EncodeJpeg(80), PageEncoding.Avif, 70, out _)!;
+        var single = ImageCodec.EncodePage(new Raster(120, 180, bands: 3).EncodeJpeg(80), PageEncoding.Avif, 70, out _)!;
+        Assert.True(ImageCodec.IsAvifGrid(grid));
+        Assert.False(ImageCodec.IsAvifGrid(single));
+        return (grid, single);
+    }
+
+    [Fact]
+    public async Task A_grid_avif_goes_out_as_webp_to_a_browser_that_cannot_decode_grids()
+    {
+        var (grid, single) = AvifSamples();
+        var chapterId = SeedChapter(("001.avif", grid), ("002.avif", single));
+        using var db = _db.NewContext();
+
+        var flagged = Controller(db, r => r.QueryString = new QueryString("?avif=nogrid"));
+        var converted = Assert.IsType<FileContentResult>(await flagged.Page(chapterId, 0, default));
+        Assert.Equal("image/webp", converted.ContentType);
+        Assert.Equal(new ImageHeader(720, 4200, ImageFormat.Webp), ImageCodec.Identify(converted.FileContents));
+        Assert.EndsWith("-0-nogrid\"", converted.EntityTag!.Tag.ToString());
+
+        var kept = Assert.IsType<FileContentResult>(await flagged.Page(chapterId, 1, default));
+        Assert.Equal("image/avif", kept.ContentType);
+        Assert.Equal(single, kept.FileContents);
+
+        var stored = Assert.IsType<FileStreamResult>(await Controller(db).Page(chapterId, 0, default));
+        Assert.Equal("image/avif", stored.ContentType);
+        Assert.EndsWith("-0\"", stored.EntityTag!.Tag.ToString());
+    }
+
+    [Fact]
+    public async Task A_browser_without_avif_gets_every_avif_page_as_webp()
+    {
+        var (_, single) = AvifSamples();
+        var chapterId = SeedChapter(("001.avif", single));
+        using var db = _db.NewContext();
+
+        var controller = Controller(db, r => r.QueryString = new QueryString("?avif=none"));
+        var converted = Assert.IsType<FileContentResult>(await controller.Page(chapterId, 0, default));
+
+        Assert.Equal("image/webp", converted.ContentType);
+        Assert.EndsWith("-0-noavif\"", converted.EntityTag!.Tag.ToString());
+    }
+
+    [Fact]
+    public async Task The_avif_flag_leaves_other_pages_alone()
+    {
+        var jpeg = new Raster(64, 48, bands: 3).EncodeJpeg(80);
+        var chapterId = SeedChapter(("001.jpg", jpeg));
+        using var db = _db.NewContext();
+
+        var page = Assert.IsType<FileStreamResult>(
+            await Controller(db, r => r.QueryString = new QueryString("?avif=none")).Page(chapterId, 0, default));
+
+        Assert.Equal("image/jpeg", page.ContentType);
+        Assert.EndsWith("-0\"", page.EntityTag!.Tag.ToString());
     }
 
     [Fact]

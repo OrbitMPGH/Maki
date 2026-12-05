@@ -503,7 +503,7 @@ public sealed class KomgaControllerTests : IDisposable
             return;
         }
 
-        var seeded = SeedImageSeries("Jxl", ("001.jxl", ReaderJpegXlPageTests.JxlPage(64, 48)));
+        var seeded = SeedImageSeries("Jxl", ("001.jxl", ReaderPageFormatTests.JxlPage(64, 48)));
         var (userId, _) = SeedReader();
         var controller = Controller(userId);
         var book = seeded.ChapterId.ToString();

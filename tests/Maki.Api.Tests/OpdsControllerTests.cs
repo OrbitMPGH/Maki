@@ -229,7 +229,7 @@ public sealed class OpdsControllerTests : IDisposable
         Directory.CreateDirectory(root);
         try
         {
-            var chapterId = SeedCbzChapter(root, pages: 1, page: ReaderJpegXlPageTests.JxlPage(80, 120), extension: "jxl");
+            var chapterId = SeedCbzChapter(root, pages: 1, page: ReaderPageFormatTests.JxlPage(80, 120), extension: "jxl");
             var controller = Controller(withReader: true);
             controller.Request.Headers.Accept = "image/jxl";
 
