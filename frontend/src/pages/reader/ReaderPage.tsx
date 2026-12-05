@@ -64,7 +64,10 @@ import { spreadIndexOf, usePageAspects, useSpreads } from './useSpreads'
 import { saveSeriesPageWidth, seriesPageWidth, sizedByPixels } from './pageWidth'
 import { serverChapterLabel } from '../../format'
 import { scrollBehavior } from '../../lib/scrollBehavior'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, pacedMs } from '../../lib/motion'
 import { useAutoScroll, useAutoScrollLevel } from './useAutoScroll'
+import { useLinger } from './useLinger'
 import ProgressRail from './ProgressRail'
 import {
   createStripTracker,
@@ -244,14 +247,19 @@ export default function ReaderPage() {
   const [stripOpen, setStripOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
   const zoomFocus = useRef<{ x: number; y: number } | null>(null)
+  const zoomAnimate = useRef(false)
   const [incognito, setIncognito] = useState(false)
   const [atEnd, setAtEnd] = useState(false)
+  const [endChapter, setEndChapter] = useState<number | null>(null)
   // The chapter this visit ran off the end of. Sticky, so "Stay here" and paging back cannot take
   // the completion back out of a write that has not gone out yet.
   const [finishedFor, setFinishedFor] = useState<number | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [tapZonesShown, setTapZonesShown] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
+  const [notesLoaded, setNotesLoaded] = useState(false)
+  if (notesOpen && !notesLoaded) setNotesLoaded(true)
+  const endMounted = useLinger(atEnd, reduceMotion() ? 0 : pacedMs(DUR.medium))
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [autoScroll, setAutoScroll] = useState(false)
   const [autoScrollLevel, setAutoScrollLevel] = useAutoScrollLevel()
@@ -431,8 +439,7 @@ export default function ReaderPage() {
         : level === 'auto'
           ? t`Enhance: Auto`
           : t`Enhance: Off`
-    notifications.hide('reader-enhance')
-    notifications.show({ id: 'reader-enhance', message, autoClose: 1500 })
+    notifications.update({ id: 'reader-enhance', message, autoClose: 1500 })
   }
   const enhanceMethod = effectiveEnhanceMethod(prefs, current?.enhanceServer?.default)
   const serverModel = current
@@ -907,9 +914,18 @@ export default function ReaderPage() {
     ],
   )
 
-  const zoomIn = useCallback(() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP)), [])
-  const zoomOut = useCallback(() => setZoom((z) => Math.max(1, z - ZOOM_STEP)), [])
-  const zoomReset = useCallback(() => setZoom(1), [])
+  const zoomIn = useCallback(() => {
+    zoomAnimate.current = true
+    setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP))
+  }, [])
+  const zoomOut = useCallback(() => {
+    zoomAnimate.current = true
+    setZoom((z) => Math.max(1, z - ZOOM_STEP))
+  }, [])
+  const zoomReset = useCallback(() => {
+    zoomAnimate.current = true
+    setZoom(1)
+  }, [])
 
   // The end screen's own read of what comes next, so the forward key follows a chapter that landed after open.
   const { data: ending } = useReaderEnding(manifest?.seriesId, chapterId, atEnd)
@@ -918,6 +934,7 @@ export default function ReaderPage() {
   const reachEnd = useCallback(() => {
     lastTransitionRef.current = Date.now()
     setAtEnd(true)
+    if (manifest) setEndChapter(manifest.chapterId)
     if (manifest && tracking) setFinishedFor(manifest.chapterId)
   }, [manifest, tracking])
 
@@ -1379,10 +1396,12 @@ export default function ReaderPage() {
   }, [])
 
   usePagedGestures(surface, {
-    enabled: mode !== 'vertical',
+    enabled: mode !== 'vertical' && !atEnd,
     zoom,
     zoomMax: ZOOM_MAX,
     rtl: prefs.direction === 'rtl',
+    canTurnBack: spreadIndex > 0 || (splitting && half === 1) || manifest?.previousChapterId != null,
+    canTurnForward: true,
     onZoom: setZoom,
     onTurn: (forward) => (forward ? next() : previous()),
   })
@@ -1483,6 +1502,7 @@ export default function ReaderPage() {
       pendingTap.current = null
       if (Math.hypot(clientX - first.x, clientY - first.y) <= DOUBLE_TAP_SLOP) {
         zoomFocus.current = { x: clientX, y: clientY }
+        zoomAnimate.current = true
         setZoom((z) => (z === 1 ? DOUBLE_TAP_ZOOM : 1))
         return
       }
@@ -1646,36 +1666,7 @@ export default function ReaderPage() {
         }}
       />
 
-      {atEnd ? (
-        <ChapterEnd
-          manifest={manifest}
-          readingCounted={readingCounted}
-          rtl={prefs.direction === 'rtl'}
-          onNext={(nextId) => void goToChapter(nextId, true)}
-          onStay={() => setAtEnd(false)}
-          onOpenNotes={() => setNotesOpen(true)}
-          ratingPrompt={
-            checkpoint?.checkpoint && (
-              <RatingCheckpointPrompt
-                checkpoint={checkpoint.checkpoint}
-                soFar={checkpoint.provisionalRating}
-                onRate={(value) =>
-                  setSoFar.mutate(
-                    { seriesId: manifest.seriesId, rating: value },
-                    {
-                      onSuccess: () => {
-                        const rating = formatRating(value)
-                        notifications.show({ color: 'var(--ok)', message: now`Rated ${rating}/10 so far` })
-                      },
-                    },
-                  )
-                }
-                onDismiss={() => dismissCheckpoint.mutate(manifest.seriesId)}
-              />
-            )
-          }
-        />
-      ) : (
+      {!atEnd && (
         <div
           ref={setSurface}
           className="reader-surface"
@@ -1731,6 +1722,7 @@ export default function ReaderPage() {
               direction={prefs.direction}
               zoom={zoom}
               zoomFocus={zoomFocus}
+              zoomAnimate={zoomAnimate}
               scale={pagedScale}
               tone={tone}
               label={serverChapterLabel(manifest.label)}
@@ -1750,6 +1742,39 @@ export default function ReaderPage() {
             />
           )}
         </div>
+      )}
+
+      {endMounted && endChapter === manifest.chapterId && (
+        <ChapterEnd
+          key={`end-${manifest.chapterId}`}
+          manifest={manifest}
+          readingCounted={readingCounted}
+          rtl={prefs.direction === 'rtl'}
+          leaving={!atEnd}
+          onNext={(nextId) => void goToChapter(nextId, true)}
+          onStay={() => setAtEnd(false)}
+          onOpenNotes={() => setNotesOpen(true)}
+          ratingPrompt={
+            checkpoint?.checkpoint && (
+              <RatingCheckpointPrompt
+                checkpoint={checkpoint.checkpoint}
+                soFar={checkpoint.provisionalRating}
+                onRate={(value) =>
+                  setSoFar.mutate(
+                    { seriesId: manifest.seriesId, rating: value },
+                    {
+                      onSuccess: () => {
+                        const rating = formatRating(value)
+                        notifications.show({ color: 'var(--ok)', message: now`Rated ${rating}/10 so far` })
+                      },
+                    },
+                  )
+                }
+                onDismiss={() => dismissCheckpoint.mutate(manifest.seriesId)}
+              />
+            )
+          }
+        />
       )}
       <ServerEnhanceStatus
         phase={enhancePhase}
@@ -1807,9 +1832,7 @@ export default function ReaderPage() {
         />
       )}
 
-      {shortcutsOpen && (
-        <ShortcutSheet rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
-      )}
+      <ShortcutSheet opened={shortcutsOpen} rtl={prefs.direction === 'rtl'} onClose={() => setShortcutsOpen(false)} />
 
       {!phoneSheet && prefs.notesBeside && !atEnd && (
         <NotesMargin
@@ -1829,13 +1852,13 @@ export default function ReaderPage() {
         />
       )}
 
-      {notesOpen && (
+      {notesLoaded && (
         <LazyBoundary onError={closeNotes}>
           <Suspense fallback={null}>
             {phoneSheet ? (
               <LazyNotesPanel
                 key={`notes-${manifest.chapterId}`}
-                opened
+                opened={notesOpen}
                 onClose={closeNotes}
                 chapterLabel={serverChapterLabel(manifest.label)}
                 inReader
@@ -1845,7 +1868,7 @@ export default function ReaderPage() {
             ) : (
               <LazyNotesDropdown
                 key={`notes-${manifest.chapterId}`}
-                opened
+                opened={notesOpen}
                 onClose={closeNotes}
                 title={t`Notes, ${serverChapterLabel(manifest.label)}`}
                 zIndex={OVERLAY_Z}

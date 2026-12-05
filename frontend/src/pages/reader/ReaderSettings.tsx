@@ -42,6 +42,7 @@ import { Fragment, useEffect, useState, type ComponentProps, type ReactNode } fr
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { PrefsSource, ReaderManifest } from '../../api/reader'
 import type { ReadingProfile } from '../../api/readingProfiles'
+import { reduceMotion } from '../../lib/a11yPrefs'
 import { wakeLockSupported } from '../../lib/wakeLock'
 import { useLabel } from '../../i18n-context'
 import { DrillPanes } from '../../components/ui/DrillPanes'
@@ -209,6 +210,15 @@ export default function ReaderSettings({
   const pages = useDrillPages<View>('main', PARENTS)
   const { page: view, open, back, backRef } = pages
   const [profileMenu, setProfileMenu] = useState(false)
+  // Mounting a Mantine Popover already open skips its enter transition; defer by one frame when
+  // lazy-mounted in the open state so the first open animates the same as every open after.
+  const [readyToOpen, setReadyToOpen] = useState(() => !opened || reduceMotion())
+  useEffect(() => {
+    if (readyToOpen) return
+    const frame = requestAnimationFrame(() => setReadyToOpen(true))
+    return () => cancelAnimationFrame(frame)
+  }, [readyToOpen])
+  const popoverOpened = opened && readyToOpen
 
   // Reset as the popover opens, not as it closes, so its closing fade doesn't show a page sliding.
   const [wasOpened, setWasOpened] = useState(opened)
@@ -429,7 +439,7 @@ export default function ReaderSettings({
       withArrow
       shadow="md"
       zIndex={OVERLAY_Z}
-      opened={opened}
+      opened={popoverOpened}
       onChange={onOpenedChange}
       closeOnEscape={false}
     >

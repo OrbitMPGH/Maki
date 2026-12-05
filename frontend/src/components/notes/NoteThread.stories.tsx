@@ -33,7 +33,9 @@ export const SharedThread: Story = {
     await expect(await canvas.findByText('Another reader')).toBeVisible()
     await expect(await canvas.findByText('Page 12')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: 'Reply' }))
-    await userEvent.type(await canvas.findByRole('textbox', { name: 'Write a reply' }), 'Same here')
+    const replyBox = await canvas.findByRole('textbox', { name: 'Write a reply' })
+    await waitFor(() => expect(replyBox).toHaveFocus())
+    await userEvent.type(replyBox, 'Same here')
     await userEvent.click(await canvas.findByRole('button', { name: 'Reply' }))
     await waitFor(() => expect(args.actions.reply).toHaveBeenCalledWith(2, 'Same here'))
   },
@@ -57,6 +59,7 @@ export const EditingOwnNote: Story = {
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Edit' }))
     const box = await canvas.findByRole('textbox', { name: 'Write a note' })
+    await waitFor(() => expect(box).toHaveFocus())
     await userEvent.clear(box)
     await userEvent.type(box, 'Rewritten')
     await userEvent.click(await canvas.findByRole('button', { name: 'Save' }))

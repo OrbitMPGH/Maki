@@ -147,6 +147,7 @@ export default function ChapterEnd({
   onStay,
   onOpenNotes,
   ratingPrompt,
+  leaving = false,
 }: {
   manifest: ReaderManifest
   readingCounted: boolean
@@ -157,6 +158,8 @@ export default function ChapterEnd({
   onOpenNotes: () => void
   /** The "how is it so far?" line, when a checkpoint is waiting. */
   ratingPrompt?: ReactNode
+  /** True while fading back out to the page after "Stay here" or stepping back. */
+  leaving?: boolean
 }) {
   // Read live, so a chapter that finishes downloading while this is up shows as the next one. The
   // manifest stays as it was when the chapter opened; this overlays what has moved since.
@@ -191,7 +194,9 @@ export default function ChapterEnd({
   // Focus lands on the heading, not a button: Space activates a button on key-up, so a button focused
   // by the very page turn that opened this screen would take that key-up as a click.
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [])
+  useEffect(() => {
+    if (!leaving) heading.current?.focus()
+  }, [leaving])
 
   const tint = useCoverColour(manifest.seriesCoverUrl)
 
@@ -199,6 +204,8 @@ export default function ChapterEnd({
     <div
       className="reader-end"
       data-tint={tint ? '' : undefined}
+      data-leaving={leaving || undefined}
+      aria-hidden={leaving || undefined}
       style={tint ? ({ '--reader-end-tint': tint } as CSSProperties) : undefined}
     >
       <div className="reader-end-body">

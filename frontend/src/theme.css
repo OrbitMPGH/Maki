@@ -9723,13 +9723,17 @@ button.upscale-device:focus-visible {
   bottom: calc(56px + env(safe-area-inset-bottom, 0px));
   z-index: 2;
   opacity: 0;
+  transform: translateY(8px);
   pointer-events: none;
-  transition: opacity var(--dur-base) var(--ease);
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease);
   background: var(--reader-surface);
   border-top: 1px solid var(--reader-border);
 }
 .reader-strip-wrap[data-visible='true'] {
   opacity: 1;
+  transform: none;
   pointer-events: auto;
 }
 .reader-strip {
@@ -9791,24 +9795,54 @@ button.upscale-device:focus-visible {
 }
 
 .reader-end {
-  position: relative;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 24px max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
     max(16px, env(safe-area-inset-left));
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: var(--reader-surface);
+  animation: reader-end-in var(--dur-medium) var(--ease);
+  transition:
+    background-color var(--dur-slow) var(--ease-loop),
+    opacity var(--dur-medium) var(--ease);
+}
+.reader-end[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
 }
 /* End of chapter: a flat wash of the cover's sampled colour, mixed the way the Cover ground mixes
    its tint. Always into the reader's own dark, so no theme or reader ground can lighten it. */
 .reader-root .reader-end[data-tint] {
-  background: color-mix(in srgb, var(--reader-surface) 90%, var(--reader-end-tint));
+  background-color: color-mix(in srgb, var(--reader-surface) 90%, var(--reader-end-tint));
 }
 .reader-end-body {
   position: relative;
   width: min(620px, 100%);
   display: grid;
   gap: 28px;
+  animation: reader-end-body-in var(--dur-slide) var(--ease);
+  transition: transform var(--dur-medium) var(--ease);
+}
+.reader-end[data-leaving] .reader-end-body {
+  transform: translateY(8px);
+  animation: none;
+}
+@keyframes reader-end-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes reader-end-body-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 .reader-end-finished {
   display: flex;
@@ -9952,6 +9986,12 @@ button.upscale-device:focus-visible {
   padding: 16px;
   background: var(--reader-scrim);
   animation: reader-enhance-status-in var(--dur-medium) var(--ease);
+  transition: opacity var(--dur-medium) var(--ease);
+}
+.reader-shortcuts[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
 }
 /* The surface, border and radius of .reader-card. */
 .reader-shortcuts-panel {
@@ -9964,6 +10004,21 @@ button.upscale-device:focus-visible {
   background: var(--reader-surface-2);
   color: var(--reader-ink);
   outline: none;
+  animation: reader-shortcuts-panel-in var(--dur-medium) var(--ease);
+  transition:
+    opacity var(--dur-medium) var(--ease),
+    transform var(--dur-medium) var(--ease);
+}
+.reader-shortcuts[data-leaving] .reader-shortcuts-panel {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+  animation: none;
+}
+@keyframes reader-shortcuts-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
 }
 .reader-shortcuts-head {
   display: flex;
@@ -10087,6 +10142,11 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .reader-chapter-banner {
   animation: none !important;
   opacity: 1;
+  transform: none;
+}
+:root[data-reduce-motion] .reader-strip-wrap,
+:root[data-reduce-motion] .reader-end[data-leaving] .reader-end-body,
+:root[data-reduce-motion] .reader-shortcuts[data-leaving] .reader-shortcuts-panel {
   transform: none;
 }
 /* Fades and colour pulses move nothing, so loading loops built from them keep running. */

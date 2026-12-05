@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom'
 import { IconX } from '../../lib/icons'
 import { useEffect, useMemo } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { reduceMotion } from '../../lib/a11yPrefs'
+import { DUR, pacedMs } from '../../lib/motion'
 import { SHORTCUT_ACTIONS, SHORTCUT_GROUP_LABELS, SHORTCUT_GROUPS, useShortcutBindings } from '../../lib/shortcuts'
 import { useFormatCombo } from '../../lib/shortcutLabels'
+import { useLinger } from './useLinger'
 
 interface Shortcut {
   id: string
@@ -18,16 +21,26 @@ const GROUPS = SHORTCUT_GROUPS.filter((group) => group !== 'app')
  * Every key the reader answers to, on one sheet. Opened with `?` or the keyboard button; the page
  * handles the keys, including Escape, so this only draws and takes the backdrop click.
  */
-export default function ShortcutSheet({ rtl, onClose }: { rtl: boolean; onClose: () => void }) {
+export default function ShortcutSheet({
+  opened = true,
+  rtl,
+  onClose,
+}: {
+  opened?: boolean
+  rtl: boolean
+  onClose: () => void
+}) {
   const { t, i18n } = useLingui()
   const bindings = useShortcutBindings()
   const formatCombo = useFormatCombo()
+  const mounted = useLinger(opened, reduceMotion() ? 0 : pacedMs(DUR.medium))
   // The trap moves focus into the sheet and keeps Tab inside it; this hands focus back to whatever
   // opened it, which is otherwise lost to the body.
   useEffect(() => {
+    if (!opened) return
     const opener = document.activeElement as HTMLElement | null
     return () => opener?.focus?.()
-  }, [])
+  }, [opened])
 
   const groups = useMemo(
     () =>
@@ -48,14 +61,21 @@ export default function ShortcutSheet({ rtl, onClose }: { rtl: boolean; onClose:
     [bindings, formatCombo, rtl, i18n, i18n.locale, t],
   )
 
+  if (!mounted) return null
+
   return (
-    <div className="reader-shortcuts" onClick={onClose}>
-      <FocusTrap>
+    <div
+      className="reader-shortcuts"
+      data-leaving={!opened || undefined}
+      aria-hidden={!opened || undefined}
+      onClick={opened ? onClose : undefined}
+    >
+      <FocusTrap active={opened}>
         <div
           className="reader-shortcuts-panel"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reader-shortcuts-title"
+          role={opened ? 'dialog' : undefined}
+          aria-modal={opened || undefined}
+          aria-labelledby={opened ? 'reader-shortcuts-title' : undefined}
           tabIndex={-1}
           onClick={(event) => event.stopPropagation()}
         >
