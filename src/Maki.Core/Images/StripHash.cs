@@ -89,7 +89,8 @@ public static class StripHash
         var totalRows = 0;
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var parallelism = Math.Min(files.Count, ImageWorkGate.Parallelism);
+        var maxWorkers = Math.Max(1, ImageWorkGate.Parallelism / 2);
+        var parallelism = Math.Min(files.Count, maxWorkers);
 
         async ValueTask ProcessIndexAsync(int index, CancellationToken token)
         {
@@ -99,36 +100,56 @@ public static class StripHash
             }
 
             var file = files[index];
-            ImageHeader header;
+            ImageHeader? header = null;
             try
             {
-                header = ImageCodec.IdentifyFile(file);
-                if (header.Format == ImageFormat.Bmp)
+                var identified = ImageCodec.IdentifyFile(file);
+                if (identified.Format == ImageFormat.Bmp)
                 {
                     throw new VipsException("Unsupported image format: bmp");
                 }
+
+                header = identified;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                if (Interlocked.Exchange(ref pageFailed, 1) == 0)
+                // If header identification fails (for example, a valid JXL whose container box pushes
+                // the codestream past the header probe), still try PerceptualHash.OfFile so page hash
+                // evidence is preserved even when the strip cannot be built.
+                if (ex is VipsException && ex.Message.Contains("Unsupported image format: bmp", StringComparison.Ordinal))
                 {
-                    onPageError?.Invoke(file, ex);
-                    linked.Cancel();
+                    if (Interlocked.Exchange(ref pageFailed, 1) == 0)
+                    {
+                        onPageError?.Invoke(file, ex);
+                        linked.Cancel();
+                    }
+
+                    return;
                 }
 
-                return;
+                Volatile.Write(ref stripFailed, 1);
+                if (Interlocked.Exchange(ref stripErrorReported, 1) == 0)
+                {
+                    onStripError?.Invoke(ex);
+                }
             }
 
-            var weight = header.Format is ImageFormat.Avif or ImageFormat.Jxl
-                ? ImageWorkGate.Weigh(header.Width, header.Height)
+            var weight = header is { } h
+                ? h.Format is ImageFormat.Avif or ImageFormat.Jxl
+                    ? ImageWorkGate.Weigh(h.Width, h.Height)
+                    : h.Format == ImageFormat.Jpeg && Volatile.Read(ref stripFailed) == 0 && h.Width > 0 && h.Height > 0
+                        ? SharedJpegWeight(h.Width, h.Height)
+                        : 1
                 : 1;
 
             try
             {
                 using (await ImageWorkGate.HoldAsync(weight, token))
                 {
-                    var needStrip = Volatile.Read(ref stripFailed) == 0;
-                    var (pageHash, slice, stripEx) = HashOnePage(file, header, needStrip);
+                    var needStrip = header is not null && Volatile.Read(ref stripFailed) == 0;
+                    var (pageHash, slice, stripEx) = header is { } validHeader
+                        ? HashOnePage(file, validHeader, needStrip)
+                        : (PerceptualHash.OfFile(file), null, null);
                     pageHashes[index] = pageHash;
 
                     if (needStrip)
@@ -201,6 +222,8 @@ public static class StripHash
             return null;
         }
 
+        ct.ThrowIfCancellationRequested();
+
         if (Volatile.Read(ref stripFailed) != 0 || (totalRows - Width) / Step > MaxWindows)
         {
             return (pageHashes, null);
@@ -225,6 +248,16 @@ public static class StripHash
         }
 
         return (pageHashes, AssembleWindows(parts, assembledRows));
+    }
+
+    private static int SharedJpegWeight(int width, int height)
+    {
+        var (across, stripHeight, _) = StripGeometry(width, height);
+        var sp = JpegShrinkFor(width, height, PerceptualHash.ThumbWidth, PerceptualHash.ThumbHeight);
+        var ss = JpegShrinkFor(width, height, across, stripHeight);
+        return sp == ss
+            ? ImageWorkGate.Weigh(Math.Max(1, (width + sp - 1) / sp), Math.Max(1, (height + sp - 1) / sp))
+            : 1;
     }
 
     private static (ulong PageHash, PageSlice? Slice, Exception? StripError) HashOnePage(

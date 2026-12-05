@@ -437,15 +437,17 @@ public sealed class SourceComparePreviewService(
                 {
                     ct.ThrowIfCancellationRequested();
                     var file = files[i];
-                    await ImageWorkGate.RunAsync(() =>
+                    var info = ImageCodec.IdentifyFile(file);
+                    width = info.Width;
+                    height = info.Height;
+                    format = ChapterFileMeasurer.FormatName(info.Format);
+                    var weight = info.Format is ImageFormat.Jxl or ImageFormat.Avif
+                        ? ImageWorkGate.Weigh(info.Width, info.Height)
+                        : 1;
+                    using (await ImageWorkGate.HoldAsync(weight, ct))
                     {
-                        var info = ImageCodec.IdentifyFile(file);
-                        width = info.Width;
-                        height = info.Height;
-                        format = ChapterFileMeasurer.FormatName(info.Format);
                         hash = PerceptualHash.OfFile(file);
-                        return Task.CompletedTask;
-                    }, ct);
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

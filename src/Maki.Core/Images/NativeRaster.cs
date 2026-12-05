@@ -111,8 +111,8 @@ public sealed unsafe class NativeRaster : IDisposable
         }
 
         if (sourceX < 0 || sourceY < 0 || x < 0 || y < 0 ||
-            sourceX + width > source.Width || sourceY + height > source.Height ||
-            x + width > Width || y + height > Height)
+            (long)sourceX + width > source.Width || (long)sourceY + height > source.Height ||
+            (long)x + width > Width || (long)y + height > Height)
         {
             throw new ArgumentOutOfRangeException(nameof(width), "Copy region falls outside raster bounds.");
         }
@@ -148,7 +148,8 @@ public sealed unsafe class NativeRaster : IDisposable
             throw new ArgumentOutOfRangeException(nameof(bands), bands, "1, 3 or 4 bands");
         }
 
-        var byteLength = checked((long)width * height * bands);
+        var stride = checked(width * bands);
+        var byteLength = checked((long)stride * height);
         var ptr = (byte*)(zeroInitialize
             ? NativeMemory.AllocZeroed((nuint)byteLength)
             : NativeMemory.Alloc((nuint)byteLength));

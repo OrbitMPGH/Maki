@@ -236,4 +236,41 @@ public class UpscaleDetectorParityTests
         Assert.Equal(before, during);
         Assert.Equal(before, await UpscaleDetector.AnalyseAsync(page));
     }
+
+    [Fact]
+    public async Task Sample_deviation_divisor_matches_libvips_at_threshold_boundary()
+    {
+        // Balanced 116 / 140 luma has population std dev = 12.0 (excluded by > 12),
+        // while libvips sample std dev (N - 1) is slightly above 12.0 (included).
+        var w = 1280;
+        var h = 1536;
+        var rgb = new byte[w * h * 3];
+        for (var i = 0; i < w * h; i++)
+        {
+            var v = (byte)((i & 1) == 0 ? 116 : 140);
+            rgb[i * 3] = v;
+            rgb[i * 3 + 1] = v;
+            rgb[i * 3 + 2] = v;
+        }
+
+        using var raw = VipsImage.NewFromMemoryCopy(rgb, w, h, 3, Enums.BandFormat.Uchar);
+        using var srgb = raw.Copy(interpretation: Enums.Interpretation.Srgb);
+        var png = srgb.PngsaveBuffer();
+
+        var expected = Reference(png);
+        var actual = await UpscaleDetector.AnalyseAsync(png);
+        Assert.NotNull(expected);
+        Assert.NotNull(actual);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected.Value), BitConverter.DoubleToInt64Bits(actual.Value));
+    }
+
+    [Fact]
+    public void NativeRaster_rejects_overflowing_copy_coordinates_and_stride()
+    {
+        using var src = NativeRaster.Allocate(16, 16, 3, zeroInitialize: true);
+        using var dst = NativeRaster.Allocate(16, 16, 3, zeroInitialize: true);
+        Assert.Throws<ArgumentOutOfRangeException>(() => dst.CopyFrom(src, int.MaxValue, 0, 10, 1, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dst.CopyFrom(src, 0, 0, 10, 1, int.MaxValue, 0));
+        Assert.Throws<OverflowException>(() => NativeRaster.Allocate((int.MaxValue / 3) + 1, 1, 3));
+    }
 }

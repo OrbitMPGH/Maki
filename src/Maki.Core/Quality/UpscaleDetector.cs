@@ -127,7 +127,7 @@ public static class UpscaleDetector
 
     /// <summary>
     /// As <see cref="AnalyseAsync(byte[], CancellationToken)"/>, reading directly from <paramref name="path"/>
-    /// with sequential access so large files are never buffered on the managed large-object heap.
+    /// with sequential access so large pages are not buffered as managed byte arrays.
     /// IO errors opening or reading the file propagate.
     /// </summary>
     public static async Task<double?> AnalyseFileAsync(string path, CancellationToken ct = default)
@@ -263,8 +263,8 @@ public static class UpscaleDetector
 
     /// <summary>
     /// Replaces the tile and FFT pools so their buffers (about 5 MB on the large object heap once a
-    /// check has run) are freed on the next collect. Called by the measure backfill's deferred collect,
-    /// just before it collects; a check still running returns its buffers to the pool it rented them from.
+    /// check has run) are freed on the next collect. Called after measure backfills, probes, and
+    /// comparisons; a check still running returns its buffers to the pool it rented them from.
     /// </summary>
     public static void ResetPools()
     {
@@ -409,9 +409,14 @@ public static class UpscaleDetector
 
     private static double StandardDeviation(long sum, long sum2, int count)
     {
+        if (count <= 1)
+        {
+            return 0;
+        }
+
         double vals = count;
         var s2 = Math.Abs(sum2 - (double)sum * sum / vals);
-        return Math.Sqrt(s2 / vals);
+        return Math.Sqrt(s2 / (vals - 1));
     }
 
     private static unsafe void FillTile(byte* bandBuf, int bandWidth, int relX, int size, double mean, float[] tile)

@@ -68,10 +68,6 @@ public static class PageHashStore
         return hashed is { Pages.Length: > 0 } result ? new PageEvidence(result.Pages, result.Strip) : null;
     }
 
-    /// <inheritdoc cref="OfAsync"/>
-    public static PageEvidence? Of(IReadOnlyList<string> files, ILogger logger) =>
-        OfAsync(files, logger, CancellationToken.None).GetAwaiter().GetResult();
-
     /// <summary>
     /// Stores an upload's hashes. A strip that could not be made is stored as empty, so the check does
     /// not fetch the chapter again for it.
