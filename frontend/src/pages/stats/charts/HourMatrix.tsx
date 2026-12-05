@@ -32,16 +32,19 @@ export function HourMatrix({ secondsByWeekdayHour }: { secondsByWeekdayHour: num
               const weekday = weekdayName(day, 'long')
               const hourLabel = formatHour(hour)
               const share = seconds > 0 ? 20 + (80 * seconds) / max : 0
+              const tip = t`${weekday} ${hourLabel}: ${minutes} min`
               return (
                 <span
                   key={hour}
                   className="stats-matrix-cell"
+                  role="img"
+                  aria-label={tip}
+                  data-tip={tip}
                   style={
                     seconds > 0
                       ? { background: `color-mix(in srgb, var(--brand) ${share}%, var(--surface-2))` }
                       : undefined
                   }
-                  title={t`${weekday} ${hourLabel}: ${minutes} min`}
                 />
               )
             })}

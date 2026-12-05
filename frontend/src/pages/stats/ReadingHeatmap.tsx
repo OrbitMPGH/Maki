@@ -1,7 +1,7 @@
 import '../../styles/stats.css'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Box, Group, Text, Title, Tooltip, VisuallyHidden } from '@mantine/core'
-import { Trans, Plural, useLingui } from '@lingui/react/macro'
+import { Box, Group, Text, Title, VisuallyHidden } from '@mantine/core'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import type { HeatmapDay } from '../../api/hooks'
 import { Panel } from '../../components/ui/Panel'
@@ -130,39 +130,22 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
                       />
                     )
                   }
+                  const tip = nothingRead
+                    ? t`${cellDate}: nothing read`
+                    : plural(chapters, {
+                        one: `${cellDate}: # chapter`,
+                        other: `${cellDate}: # chapters`,
+                      })
                   return (
-                    <Tooltip
+                    <Box
                       key={cell.date}
-                      label={
-                        nothingRead ? (
-                          <Trans>{cellDate}: nothing read</Trans>
-                        ) : (
-                          <Trans>
-                            {cellDate}: <Plural value={chapters} one="# chapter" other="# chapters" />
-                          </Trans>
-                        )
-                      }
-                      withArrow
-                    >
-                      <Box
-                        role="img"
-                        aria-label={
-                          nothingRead
-                            ? t`${cellDate}: nothing read`
-                            : plural(chapters, {
-                                one: `${cellDate}: # chapter`,
-                                other: `${cellDate}: # chapters`,
-                              })
-                        }
-                        style={{
-                          width: 11,
-                          height: 11,
-                          borderRadius: 'var(--radius-2xs)',
-                          background: HEAT_SHADES[level],
-                          boxShadow: level === 0 ? EMPTY_RING : undefined,
-                        }}
-                      />
-                    </Tooltip>
+                      className="stats-heatmap-cell"
+                      role="img"
+                      aria-label={tip}
+                      data-tip={tip}
+                      data-empty={level === 0 || undefined}
+                      style={{ background: HEAT_SHADES[level] }}
+                    />
                   )
                 })}
               </Box>

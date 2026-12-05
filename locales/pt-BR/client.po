@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, one {# capítulo em um mês.} many {# capítul
 msgid "{busiestShareLabel} of your time"
 msgstr "{busiestShareLabel} do seu tempo"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, one {# capítulo} many {# capítulos} other {# capítulos}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6231,6 +6226,10 @@ msgstr "Todos os capítulos que compartilham este arquivo devem ter um candidato
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "Todos os capítulos baixados lidos"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20461,11 +20460,6 @@ msgstr "Nada foi baixado nem amostrado desta fonte ainda."
 msgid "Nothing downloaded yet."
 msgstr "Nada baixado ainda."
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "Nada sendo baixado agora"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Nothing enabled."
@@ -26152,6 +26146,7 @@ msgstr "Salvar seus códigos de recuperação"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

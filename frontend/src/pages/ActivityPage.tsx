@@ -1,5 +1,5 @@
 import { SearchInput } from '../components/ui/SearchInput'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ActionIcon,
   Anchor,
@@ -43,6 +43,8 @@ import { msg, plural, t as now } from '@lingui/core/macro'
 import { useDebouncedValue } from '@mantine/hooks'
 import type { MessageDescriptor } from '@lingui/core'
 import { announce } from '../lib/announce'
+import { reduceMotion } from '../lib/a11yPrefs'
+import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
 import { useTabSwitched } from '../lib/useTabSwitch'
 import { useReorderFocus } from '../lib/reorder'
 import {
@@ -647,6 +649,142 @@ export default function ActivityPage() {
   const shownQueueCount = queueItems.length
   const totalQueueCount = queue?.total ?? 0
 
+  // Smooth exits and FLIP reorders for queue rows. Keyed only on row identity/order so
+  // high-frequency SignalR page-progress updates never trigger DOM reads or animations.
+  const queueTbodyRef = useRef<HTMLTableSectionElement>(null)
+  const prevTopsRef = useRef<Map<number, number>>(new Map())
+  const prevQueueItemsRef = useRef<QueueItemDto[] | null>(null)
+  const exitTimersRef = useRef<Map<number, number>>(new Map())
+  const [exitingRows, setExitingRows] = useState<Array<{ item: QueueItemDto; index: number }>>([])
+
+  const clearExitRow = useCallback((id: number) => {
+    const timer = exitTimersRef.current.get(id)
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      exitTimersRef.current.delete(id)
+    }
+    setExitingRows((prev) => (prev.some((r) => r.item.id === id) ? prev.filter((r) => r.item.id !== id) : prev))
+  }, [])
+
+  useEffect(() => {
+    const timers = exitTimersRef.current
+    return () => {
+      for (const timer of timers.values()) window.clearTimeout(timer)
+      timers.clear()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!queueTabActive) {
+      prevTopsRef.current.clear()
+      prevQueueItemsRef.current = null
+      for (const timer of exitTimersRef.current.values()) window.clearTimeout(timer)
+      exitTimersRef.current.clear()
+      setExitingRows([])
+      return
+    }
+    if (!queue) return
+    const prev = prevQueueItemsRef.current
+    prevQueueItemsRef.current = queueItems
+    if (!prev) return
+
+    const liveIds = new Set(queueItems.map((q) => q.id))
+    // Drop any row that reappeared (e.g. optimistic remove rolled back on error).
+    for (const id of liveIds) {
+      if (exitTimersRef.current.has(id)) clearExitRow(id)
+    }
+
+    if (reduceMotion()) {
+      setExitingRows([])
+      return
+    }
+
+    const removed: Array<{ item: QueueItemDto; index: number }> = []
+    prev.forEach((item, index) => {
+      if (!liveIds.has(item.id)) removed.push({ item, index })
+    })
+    if (removed.length === 0) return
+
+    setExitingRows((curr) => {
+      const seen = new Set(curr.map((r) => r.item.id))
+      const additions = removed.filter((r) => !seen.has(r.item.id))
+      return additions.length > 0 ? [...curr, ...additions] : curr
+    })
+    const fallbackMs = pacedMs(DUR.base) + 140
+    for (const { item } of removed) {
+      const existing = exitTimersRef.current.get(item.id)
+      if (existing !== undefined) window.clearTimeout(existing)
+      exitTimersRef.current.set(
+        item.id,
+        window.setTimeout(() => clearExitRow(item.id), fallbackMs),
+      )
+    }
+  }, [queueTabActive, queue, queueItems, clearExitRow])
+
+  const displayQueueRows = useMemo(() => {
+    const rows: Array<{ item: QueueItemDto; liveIndex: number; exiting: boolean }> = queueItems.map((item, idx) => ({
+      item,
+      liveIndex: idx,
+      exiting: false,
+    }))
+    if (exitingRows.length === 0) return rows
+    const liveIds = new Set(queueItems.map((q) => q.id))
+    const sortedExiting = [...exitingRows]
+      .filter((r) => !liveIds.has(r.item.id))
+      .sort((a, b) => a.index - b.index)
+    for (const ex of sortedExiting) {
+      const at = Math.min(ex.index, rows.length)
+      rows.splice(at, 0, { item: ex.item, liveIndex: -1, exiting: true })
+    }
+    return rows
+  }, [queueItems, exitingRows])
+
+  const queueRowOrderKey = useMemo(
+    () => displayQueueRows.map((r) => `${r.item.id}:${r.exiting ? 'x' : 'l'}`).join(','),
+    [displayQueueRows],
+  )
+
+  useLayoutEffect(() => {
+    const tbody = queueTbodyRef.current
+    if (!tbody) {
+      prevTopsRef.current.clear()
+      return
+    }
+    const rows = Array.from(tbody.querySelectorAll<HTMLTableRowElement>('tr[data-queue-id]'))
+    const nextTops = new Map<number, number>()
+    const hadPrevious = prevTopsRef.current.size > 0
+    const allowMotion = !reduceMotion()
+
+    for (const row of rows) {
+      const id = Number(row.dataset.queueId)
+      const rect = row.getBoundingClientRect()
+      nextTops.set(id, rect.top)
+      if (!allowMotion || !hadPrevious || row.hasAttribute('data-exiting')) continue
+
+      const oldTop = prevTopsRef.current.get(id)
+      if (oldTop !== undefined) {
+        const dy = oldTop - rect.top
+        if (Math.abs(dy) >= 1 && Math.abs(dy) < 600) {
+          row.getAnimations().forEach((a) => a.cancel())
+          row.animate(
+            [{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }],
+            { duration: pacedMs(DUR.medium), easing: EASE_CSS },
+          )
+        }
+      } else {
+        row.getAnimations().forEach((a) => a.cancel())
+        row.animate(
+          [
+            { opacity: 0, transform: 'translateY(-6px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+          { duration: pacedMs(DUR.base), easing: EASE_CSS },
+        )
+      }
+    }
+    prevTopsRef.current = nextTops
+  }, [queueRowOrderKey])
+
   const moveItem = (index: number, direction: -1 | 1) => {
     const target = index + direction
     if (target < 0 || target >= queueItems.length) {
@@ -778,7 +916,7 @@ export default function ActivityPage() {
         ) : (
           <TableSkeleton columns={5} rows={4} />
         )
-      ) : queueItems.length === 0 ? (
+      ) : displayQueueRows.length === 0 ? (
         <EmptyState
           compact
           framed
@@ -808,8 +946,8 @@ export default function ActivityPage() {
                   <Table.Th><VisuallyHidden><Trans>Actions</Trans></VisuallyHidden></Table.Th>
                 </Table.Tr>
               </Table.Thead>
-              <Table.Tbody>
-                {queueItems.map((q, index) => {
+              <Table.Tbody ref={queueTbodyRef}>
+                {displayQueueRows.map(({ item: q, liveIndex: index, exiting }) => {
                   const visual = queueStatusVisual(q.status)
                   const hold =
                     q.status === 'Queued' || q.status === 'RateLimited' ? queueHold(queuePause, q) : null
@@ -843,7 +981,14 @@ export default function ActivityPage() {
                   const rejectionText = q.upgrade ? upgradeRejectionText(renderLabel, q.upgrade) : null
                   const transitionText = q.upgrade ? upgradeTransitionLabel(renderLabel, sourceLabel, q.upgrade) : null
                   return (
-                    <Table.Tr key={q.id}>
+                    <Table.Tr
+                      key={q.id}
+                      data-queue-id={q.id}
+                      data-exiting={exiting || undefined}
+                      aria-hidden={exiting || undefined}
+                      className={exiting ? 'queue-row-leaving' : undefined}
+                      onAnimationEnd={exiting ? () => clearExitRow(q.id) : undefined}
+                    >
                       <Table.Td>
                         <QueueSeriesCell item={q} />
                         {etaForSeries?.seconds != null && etaForSeries.seconds > 0 && (
@@ -926,7 +1071,7 @@ export default function ActivityPage() {
                       </Table.Td>
                       <Table.Td>
                         <Group gap={4} wrap="nowrap" justify="flex-end">
-                          {reorderable && (
+                          {reorderable && !exiting && (
                             <>
                               <Tooltip label={t`Move to top`} withArrow>
                                 <ActionIcon
@@ -994,23 +1139,25 @@ export default function ActivityPage() {
                               </ActionIcon>
                             </Tooltip>
                           )}
-                          <Tooltip label={t`Remove`} withArrow>
-                            <ActionIcon
-                              variant="subtle"
-                              color="var(--danger)"
-                              onClick={() => {
-                                if (q.releaseTitle === null) {
-                                  remove.mutate({ id: q.id })
-                                  return
-                                }
-                                setBlockRelease(true)
-                                setRemovingRelease(q.id)
-                              }}
-                              aria-label={t`Remove ${itemName} from the queue`}
-                            >
-                              <IconX size={16} />
-                            </ActionIcon>
-                          </Tooltip>
+                          {!exiting && (
+                            <Tooltip label={t`Remove`} withArrow>
+                              <ActionIcon
+                                variant="subtle"
+                                color="var(--danger)"
+                                onClick={() => {
+                                  if (q.releaseTitle === null) {
+                                    remove.mutate({ id: q.id })
+                                    return
+                                  }
+                                  setBlockRelease(true)
+                                  setRemovingRelease(q.id)
+                                }}
+                                aria-label={t`Remove ${itemName} from the queue`}
+                              >
+                                <IconX size={16} />
+                              </ActionIcon>
+                            </Tooltip>
+                          )}
                         </Group>
                       </Table.Td>
                     </Table.Tr>

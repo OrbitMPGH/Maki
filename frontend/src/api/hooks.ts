@@ -58,6 +58,7 @@ import type {
   QueueHistoryDto,
   QueueHistoryGroupsDto,
   QueueHistoryStatusFilter,
+  QueueItemDto,
   QueueSummaryDto,
   TorrentImportPlanDto,
   RootFolder,
@@ -2912,10 +2913,69 @@ export function useSettleImport() {
 /** `blockRelease` only matters for a torrent row: it keeps the volume search from grabbing that release again. */
 export function useRemoveQueueItem() {
   const queryClient = useQueryClient()
+  const isQueueList = (q: { queryKey: readonly unknown[] }) =>
+    typeof q.queryKey[1] === 'number' || q.queryKey[1] === 'series'
+  const othersPending = () =>
+    queryClient.isMutating({ mutationKey: ['queue', 'remove'] }) > 1
   return useMutation({
+    mutationKey: ['queue', 'remove'],
     mutationFn: ({ id, blockRelease = true }: { id: number; blockRelease?: boolean }) =>
       api<void>(`/queue/${id}?blockRelease=${blockRelease}`, { method: 'DELETE' }),
-    onSuccess: () => {
+    onMutate: async ({ id }) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['queue'] }),
+        queryClient.cancelQueries({ queryKey: ['queue-summary'] }),
+      ])
+      const previousQueues = queryClient.getQueriesData<QueueHistoryDto>({
+        queryKey: ['queue'],
+        predicate: isQueueList,
+      })
+      const previousSummary = queryClient.getQueryData<QueueSummaryDto>(['queue-summary'])
+      let removedItem: QueueItemDto | undefined
+      for (const [, data] of previousQueues) {
+        const found = data?.items?.find((q) => q.id === id)
+        if (found) {
+          removedItem = found
+          break
+        }
+      }
+      queryClient.setQueriesData<QueueHistoryDto>({ queryKey: ['queue'], predicate: isQueueList }, (data) => {
+        if (!data || !Array.isArray(data.items)) return data
+        const items = data.items.filter((q) => q.id !== id)
+        if (items.length === data.items.length) return data
+        return { ...data, items, total: Math.max(0, data.total - 1) }
+      })
+      if (removedItem && previousSummary) {
+        const isReview = removedItem.status === 'AwaitingImport'
+        const isFailed = removedItem.status === 'Failed'
+        const isWaiting = removedItem.status === 'Waiting'
+        const isActive =
+          removedItem.status !== 'Completed' &&
+          removedItem.status !== 'Cancelled' &&
+          !isFailed &&
+          !isWaiting &&
+          !isReview
+        queryClient.setQueryData<QueueSummaryDto>(['queue-summary'], {
+          ...previousSummary,
+          active: isActive ? Math.max(0, previousSummary.active - 1) : previousSummary.active,
+          awaitingImport: isReview ? Math.max(0, previousSummary.awaitingImport - 1) : previousSummary.awaitingImport,
+          failed: isFailed ? Math.max(0, previousSummary.failed - 1) : previousSummary.failed,
+          ...(previousSummary.waiting != null
+            ? { waiting: isWaiting ? Math.max(0, previousSummary.waiting - 1) : previousSummary.waiting }
+            : {}),
+        })
+      }
+      return { previousQueues, previousSummary }
+    },
+    onError: (_err, _vars, context) => {
+      if (othersPending()) return
+      context?.previousQueues.forEach(([key, data]) => queryClient.setQueryData(key, data))
+      if (context?.previousSummary !== undefined) {
+        queryClient.setQueryData(['queue-summary'], context.previousSummary)
+      }
+    },
+    onSettled: () => {
+      if (othersPending()) return
       void queryClient.invalidateQueries({ queryKey: ['queue'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-summary'] })
       void queryClient.invalidateQueries({ queryKey: ['queue-failed'] })

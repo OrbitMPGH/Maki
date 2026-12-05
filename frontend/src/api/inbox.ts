@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { api } from './client'
@@ -254,28 +254,148 @@ export function useInboxUnread() {
 
 export function useMarkInboxRead() {
   const queryClient = useQueryClient()
+  const othersPending = () => queryClient.isMutating({ mutationKey: ['inbox', 'mutate'] }) > 1
   return useMutation({
+    mutationKey: ['inbox', 'mutate', 'read'],
     mutationFn: (id: number) => api<void>(`/inbox/${id}/read`, { method: 'POST' }),
+    onMutate: async (id) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
+        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
+      ])
+      const previousFeeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
+      const previousUnread = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])
+      let wasUnread = false
+      for (const [, data] of previousFeeds) {
+        if (data?.pages.some((p) => p.items.some((item) => item.id === id && !item.read))) {
+          wasUnread = true
+          break
+        }
+      }
+      queryClient.setQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] }, (data) => {
+        if (!data) return data
+        return {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
+            items: page.items.map((item) => (item.id === id ? { ...item, read: true } : item)),
+          })),
+        }
+      })
+      if (wasUnread && previousUnread) {
+        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], {
+          count: Math.max(0, previousUnread.count - 1),
+        })
+      }
+      return { previousFeeds, previousUnread }
+    },
+    onError: (_err, _id, context) => {
+      if (othersPending()) return
+      context?.previousFeeds.forEach(([key, data]) => queryClient.setQueryData(key, data))
+      if (context?.previousUnread !== undefined) {
+        queryClient.setQueryData(['inbox', 'unread'], context.previousUnread)
+      }
+    },
     // A repeat replaces a stacked row under a new id, so a click can name one that is gone (404).
     // Refetching either way shows the replacement instead of a list that silently did nothing.
-    onSettled: () => invalidateInbox(queryClient),
+    onSettled: () => {
+      if (!othersPending()) invalidateInbox(queryClient)
+    },
     meta: { inlineNotFound: true },
   })
 }
 
 export function useMarkAllInboxRead() {
   const queryClient = useQueryClient()
+  const othersPending = () => queryClient.isMutating({ mutationKey: ['inbox', 'mutate'] }) > 1
   return useMutation({
+    mutationKey: ['inbox', 'mutate', 'read-all'],
     mutationFn: () => api<{ marked: number }>('/inbox/read-all', { method: 'POST' }),
-    onSuccess: () => invalidateInbox(queryClient),
+    onMutate: async () => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
+        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
+      ])
+      const previousFeeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
+      const previousUnread = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])
+      for (const [key, data] of previousFeeds) {
+        if (!data) continue
+        const unreadOnly = key[2] === true
+        queryClient.setQueryData<InfiniteData<InboxPage>>(key, {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            unread: 0,
+            items: unreadOnly ? [] : page.items.map((item) => (item.read ? item : { ...item, read: true })),
+            nextCursor: unreadOnly ? null : page.nextCursor,
+          })),
+        })
+      }
+      queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], { count: 0 })
+      return { previousFeeds, previousUnread }
+    },
+    onError: (_err, _vars, context) => {
+      if (othersPending()) return
+      context?.previousFeeds.forEach(([key, data]) => queryClient.setQueryData(key, data))
+      if (context?.previousUnread !== undefined) {
+        queryClient.setQueryData(['inbox', 'unread'], context.previousUnread)
+      }
+    },
+    onSettled: () => {
+      if (!othersPending()) invalidateInbox(queryClient)
+    },
   })
 }
 
 export function useDismissInbox() {
   const queryClient = useQueryClient()
+  const othersPending = () => queryClient.isMutating({ mutationKey: ['inbox', 'mutate'] }) > 1
   return useMutation({
+    mutationKey: ['inbox', 'mutate', 'dismiss'],
     mutationFn: (id: number) => api<void>(`/inbox/${id}`, { method: 'DELETE' }),
-    onSettled: () => invalidateInbox(queryClient),
+    onMutate: async (id) => {
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: ['inbox', 'feed'] }),
+        queryClient.cancelQueries({ queryKey: ['inbox', 'unread'] }),
+      ])
+      const previousFeeds = queryClient.getQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] })
+      const previousUnread = queryClient.getQueryData<{ count: number }>(['inbox', 'unread'])
+      let wasUnread = false
+      for (const [, data] of previousFeeds) {
+        if (data?.pages.some((p) => p.items.some((item) => item.id === id && !item.read))) {
+          wasUnread = true
+          break
+        }
+      }
+      queryClient.setQueriesData<InfiniteData<InboxPage>>({ queryKey: ['inbox', 'feed'] }, (data) => {
+        if (!data) return data
+        return {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            unread: wasUnread ? Math.max(0, page.unread - 1) : page.unread,
+            items: page.items.filter((item) => item.id !== id),
+          })),
+        }
+      })
+      if (wasUnread && previousUnread) {
+        queryClient.setQueryData<{ count: number }>(['inbox', 'unread'], {
+          count: Math.max(0, previousUnread.count - 1),
+        })
+      }
+      return { previousFeeds, previousUnread }
+    },
+    onError: (_err, _id, context) => {
+      if (othersPending()) return
+      context?.previousFeeds.forEach(([key, data]) => queryClient.setQueryData(key, data))
+      if (context?.previousUnread !== undefined) {
+        queryClient.setQueryData(['inbox', 'unread'], context.previousUnread)
+      }
+    },
+    onSettled: () => {
+      if (!othersPending()) invalidateInbox(queryClient)
+    },
     meta: { inlineNotFound: true },
   })
 }

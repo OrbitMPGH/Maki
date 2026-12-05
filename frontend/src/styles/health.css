@@ -51,9 +51,23 @@
   align-self: start;
   padding-top: 2px;
 }
+.health-attention > .health-check-group-collapse,
+.health-attention > .health-source-series-collapse,
 .health-attention > .health-check-group-body,
 .health-attention > .health-source-series {
   grid-column: 2 / -1;
+}
+.health-check > .health-source-series-collapse {
+  grid-column: 1 / -1;
+}
+.health-disclosure-chevron {
+  transition: transform var(--dur-medium) var(--ease);
+}
+.health-disclosure-chevron[data-open] {
+  transform: rotate(180deg);
+}
+:root[data-reduce-motion] .health-disclosure-chevron {
+  transition: none;
 }
 /* A collapsed type's own rows, opened under its summary: indented to the message column so they
    read as the group's members, each keeping its Open and Acknowledge. */
@@ -294,6 +308,8 @@
   }
   .health-check-actions,
   .health-source-series,
+  .health-attention > .health-check-group-collapse,
+  .health-attention > .health-source-series-collapse,
   .health-attention > .health-check-group-body,
   .health-attention > .health-source-series {
     grid-column: 1 / -1;

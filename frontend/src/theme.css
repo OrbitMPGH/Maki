@@ -1886,6 +1886,36 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 .inbox-row:focus-visible {
   background: var(--surface-hover);
 }
+.activity-settled {
+  animation: activity-settled-in var(--dur-base) var(--ease) both;
+}
+@keyframes activity-settled-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+:root[data-reduce-motion] .activity-settled {
+  animation: none;
+}
+
+/* Default Mantine Progress curve and smooth indeterminate sweep (Health scans, Import stages). */
+.mantine-Progress-section {
+  transition-timing-function: var(--ease);
+}
+.mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+  width: 38% !important;
+  transition: none;
+  animation: progress-indeterminate var(--dur-loop) var(--ease-loop) infinite;
+}
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
 
 /* Series poster standing in for the severity icon. Sized inline (the bell and the page use
    different widths); everything here is the framing that does not change between the two. */
@@ -10424,7 +10454,8 @@ button.upscale-device:focus-visible {
 :root[data-reduce-motion] .reader-enhance-status:is([data-phase='queued'], [data-phase='working']) .reader-enhance-status-fill,
 :root[data-reduce-motion] .reader-enhance-line:is([data-phase='queued'], [data-phase='working']) .reader-enhance-line-fill,
 :root[data-reduce-motion] .reader-compare-button[data-busy]::after,
-:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before {
+:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
+:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
   animation: busy-fade var(--dur-loop) var(--ease-loop) infinite !important;
 }
 :root[data-reduce-motion] .status-dot[data-live]::before {
@@ -10432,15 +10463,18 @@ button.upscale-device:focus-visible {
 }
 :root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
 :root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
-:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before {
+:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
+:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
   opacity: 0.6;
 }
 :root[data-reduce-motion] .reader-enhance-status[data-phase='queued'] .reader-enhance-status-fill,
 :root[data-reduce-motion] .reader-enhance-status[data-phase='working'] .reader-enhance-status-fill,
 :root[data-reduce-motion] .reader-enhance-line[data-phase='queued'] .reader-enhance-line-fill,
 :root[data-reduce-motion] .reader-enhance-line[data-phase='working'] .reader-enhance-line-fill,
-:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before {
-  width: 100%;
+:root[data-reduce-motion] .preview-chapter-button[data-indeterminate]::before,
+:root[data-reduce-motion] .mantine-Progress-root[data-indeterminate] .mantine-Progress-section {
+  width: 100% !important;
+  transform: none;
 }
 :root[data-reduce-motion] .reader-compare-button[data-busy]::after {
   border-style: dotted;
@@ -10996,6 +11030,27 @@ button.upscale-device:focus-visible {
   }
 }
 
+/* Activity queue row leaving on SignalR completion or optimistic removal. */
+.queue-row-leaving {
+  pointer-events: none;
+}
+.queue-row-leaving > td {
+  animation: queue-row-leaving var(--dur-base) var(--ease) forwards 1;
+}
+@keyframes queue-row-leaving {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+:root[data-reduce-motion] .queue-row-leaving > td {
+  animation: source-row-leaving-reduced 1ms linear forwards 1;
+}
+
 /* Left-aligned, so a capped operational page starts at the same x as every other page and only
    ends earlier on a wide window. */
 .surface-frame {
@@ -11163,8 +11218,40 @@ span.mono-value-text:focus-visible,
 }
 .mono-value:hover .mono-value-copy,
 .mono-value:focus-within .mono-value-copy,
+.mono-value-copy[data-copied],
 tr:hover .mono-value-copy {
   opacity: 1;
+}
+.mono-value-copy-icons {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+}
+.mono-value-copy-icon {
+  position: absolute;
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.mono-value-copy-icon.is-copy {
+  opacity: 1;
+  transform: scale(1);
+}
+.mono-value-copy-icon.is-check {
+  opacity: 0;
+  transform: scale(0.6);
+}
+.mono-value-copy-icons[data-copied] .mono-value-copy-icon.is-copy {
+  opacity: 0;
+  transform: scale(0.6);
+}
+.mono-value-copy-icons[data-copied] .mono-value-copy-icon.is-check {
+  opacity: 1;
+  transform: scale(1);
+}
+:root[data-reduce-motion] .mono-value-copy-icon {
+  transition: none;
+  transform: none;
 }
 @media (hover: none) {
   .mono-value-copy {
@@ -11737,12 +11824,40 @@ button.import-plan-folder-head:hover {
   min-height: 30px;
   padding-block: 6px;
   margin-top: -6px;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
 }
 .settings-section[data-dirty] .settings-section-head {
   position: sticky;
   top: var(--app-shell-header-offset, 58px);
   z-index: 3;
   background: var(--app-bg);
+}
+.settings-section[data-dirty] .settings-section-head[data-stuck] {
+  border-bottom-color: var(--hairline);
+  box-shadow: var(--shadow-stuck);
+}
+.settings-section-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-size: var(--type-meta);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  animation: settings-saved-in var(--dur-base) var(--ease) both;
+}
+@keyframes settings-saved-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+:root[data-reduce-motion] .settings-section-head {
+  transition: none;
+}
+:root[data-reduce-motion] .settings-section-saved {
+  animation: none;
 }
 /* A segmented control used as a form field sits under its label, like an input. */
 .mantine-InputWrapper-root > .mantine-SegmentedControl-root {
@@ -12896,14 +13011,39 @@ button.import-plan-folder-head:hover {
   border-radius: 50%;
   background: var(--brand);
   vertical-align: 0.1em;
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease),
+    width var(--dur-base) var(--ease),
+    margin-inline-end var(--dur-base) var(--ease);
+}
+.inbox-unread-dot[data-read='true'] {
+  width: 0;
+  margin-inline-end: 0;
+  opacity: 0;
+  transform: scale(0.4);
 }
 .inbox-record,
 .inbox-row[data-read] {
   border-left: 2px solid transparent;
+  transition:
+    border-left-color var(--dur-medium) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease);
 }
 .inbox-record[data-read='false'],
 .inbox-row[data-read='false'] {
   border-left-color: var(--brand);
+}
+.inbox-record[data-leaving] {
+  pointer-events: none;
+  animation: queue-row-leaving var(--dur-base) var(--ease) forwards 1;
+}
+:root[data-reduce-motion] :is(.inbox-unread-dot, .inbox-record, .inbox-row[data-read]) {
+  transition: none;
+}
+:root[data-reduce-motion] .inbox-record[data-leaving] {
+  animation: source-row-leaving-reduced 1ms linear forwards 1;
 }
 .inbox-row:focus-visible {
   position: relative;
@@ -14173,6 +14313,9 @@ button.import-plan-folder-head:hover {
   border: 1px solid var(--border-strong);
   border-radius: 50%;
   background: var(--surface-2);
+}
+.scrobble-result-detail-collapse {
+  grid-column: 1 / -1;
 }
 .scrobble-result-detail {
   grid-column: 1 / -1;

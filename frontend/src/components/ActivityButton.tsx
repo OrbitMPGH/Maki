@@ -1,8 +1,8 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Thumb } from './ui/Thumb'
 import { ActionIcon, Box, Button, Group, Popover, Progress, ScrollArea, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
-import { IconDownload } from '../lib/icons'
+import { IconCircleCheck, IconDownload } from '../lib/icons'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
@@ -25,7 +25,7 @@ const MAX_ROWS = 8
  */
 export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom-end' | 'top-start' }) {
   const { t } = useLingui()
-  const [opened, { toggle, close }] = useDisclosure(false)
+  const [opened, { open, close, toggle }] = useDisclosure(false)
   const { data: summary } = useQueueSummary()
   const active = summary?.active ?? 0
   // A download waiting on an import decision outranks work in progress: progress finishes on its
@@ -33,10 +33,9 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
   const review = summary?.awaitingImport ?? 0
   const count = review > 0 ? review : active
   const hasActivity = active > 0 || review > 0
-
-  useEffect(() => {
-    if (!hasActivity) close()
-  }, [hasActivity, close])
+  // Once opened, keep the popover alive until dismissed so the last finishing download settles
+  // gracefully into an empty state instead of slamming shut under the user's cursor.
+  const interactive = hasActivity || opened
 
   const accessibleName =
     review > 0
@@ -67,7 +66,7 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
       disabled={opened}
     >
       <CountIndicator count={count} tone={review > 0 ? 'warn' : 'brand'}>
-        {hasActivity ? (
+        {interactive ? (
           <ActionIcon variant="subtle" color="var(--neutral)" aria-label={accessibleName} onClick={toggle}>
             <IconDownload size={19} />
           </ActionIcon>
@@ -88,8 +87,8 @@ export function ActivityButton({ position = 'bottom-end' }: { position?: 'bottom
       shadow="md"
       // Same reason as the bell: the icon sits in the fixed sidebar and header.
       floatingStrategy="fixed"
-      opened={opened && hasActivity}
-      onChange={toggle}
+      opened={opened}
+      onChange={(next) => (next ? open() : close())}
     >
       <Popover.Target>{icon}</Popover.Target>
       <Popover.Dropdown p={0} aria-labelledby={undefined} aria-label={t`Activity`}>
@@ -136,9 +135,12 @@ function ActivityDropdown({ active, onClose }: { active: number; onClose: () => 
           <Trans>Loading…</Trans>
         </Text>
       ) : shown.length === 0 ? (
-        <Text size="xs" c="var(--ink-3)" px="sm" pb="sm">
-          <Trans>Nothing downloading right now</Trans>
-        </Text>
+        <Stack align="center" gap={6} px="sm" py="lg" className="activity-settled">
+          <IconCircleCheck size={22} color="var(--ok)" aria-hidden />
+          <Text size="xs" c="var(--ink-3)">
+            <Trans>All downloads finished</Trans>
+          </Text>
+        </Stack>
       ) : (
         <ScrollArea.Autosize mah={380} type="auto">
           <Stack gap={0}>

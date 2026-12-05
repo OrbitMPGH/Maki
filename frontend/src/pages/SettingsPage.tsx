@@ -83,6 +83,7 @@ import { SuwayomiCard } from './settings/SuwayomiCards'
 import { BackupSection, HealthSettingsSection, ImageCacheSection, UpdatesSection } from './settings/SystemCards'
 import { AccessibilitySection } from './settings/AccessibilitySection'
 import { LogsSection } from './settings/LogsSection'
+import { onPageScroll, pageScroller } from '../lib/pageScroll'
 import { scrollBehavior } from '../lib/scrollBehavior'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 
@@ -329,9 +330,14 @@ export default function SettingsPage() {
   // Kavita read sync stays hidden until the reader-used answer arrives, so a cold deep link to it
   // waits rather than being consumed while it still resolves to no tab.
   const awaitingTarget = target === 'kavita-sync' && readerUsedPending
+  const pendingFlashCleanup = useRef<(() => void) | null>(null)
+
+  useEffect(() => () => pendingFlashCleanup.current?.(), [])
 
   useEffect(() => {
     if (!target || awaitingTarget) return
+    pendingFlashCleanup.current?.()
+    pendingFlashCleanup.current = null
     // Consumed immediately, so picking the same entry twice in a row flashes it twice. This also
     // re-runs the effect with no target, which is why nothing below is torn down on cleanup: the
     // scroll and the flash have to outlive the render that clears the parameter.
@@ -357,15 +363,66 @@ export default function SettingsPage() {
     // which pushes it down after the first scroll lands. Re-anchoring twice costs nothing and is
     // what makes a deep link arrive at the card rather than somewhere above it.
     const show = () => locate()?.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
-    window.setTimeout(() => {
+
+    let flashed = false
+    let cleanupListeners: (() => void) | null = null
+    let removeTimer: number | undefined
+    const triggerFlash = () => {
+      if (flashed) return
+      flashed = true
+      cleanupListeners?.()
+      cleanupListeners = null
       const el = locate()
       if (!el) return
-      show()
+      el.classList.remove('settings-flash')
+      void el.offsetWidth
       el.classList.add('settings-flash')
-      window.setTimeout(() => el.classList.remove('settings-flash'), 2200)
+      removeTimer = window.setTimeout(() => el.classList.remove('settings-flash'), 2200)
+    }
+
+    const startTimer = window.setTimeout(() => {
+      const el = locate()
+      if (!el) return
+      const behavior = scrollBehavior()
+      el.scrollIntoView({ block: 'center', behavior })
+      if (behavior === 'auto') {
+        triggerFlash()
+        return
+      }
+      // Wait for smooth scrolling to land before flashing, so the highlight doesn't burn out while off-screen.
+      const scroller = pageScroller() ?? window
+      let scrolled = false
+      let settleTimer: number | undefined
+      const onScrollEnd = () => triggerFlash()
+      const stopScroll = onPageScroll(() => {
+        scrolled = true
+        window.clearTimeout(settleTimer)
+        settleTimer = window.setTimeout(triggerFlash, 180)
+      })
+      scroller.addEventListener('scrollend', onScrollEnd, { once: true })
+      const idleCheck = window.setTimeout(() => {
+        if (!scrolled) triggerFlash()
+      }, 120)
+      const maxFallback = window.setTimeout(triggerFlash, 900)
+      cleanupListeners = () => {
+        scroller.removeEventListener('scrollend', onScrollEnd)
+        stopScroll()
+        window.clearTimeout(settleTimer)
+        window.clearTimeout(idleCheck)
+        window.clearTimeout(maxFallback)
+      }
     }, 0)
-    window.setTimeout(show, 400)
-    window.setTimeout(show, 1000)
+    const reanchor1 = window.setTimeout(show, 400)
+    const reanchor2 = window.setTimeout(show, 1000)
+
+    pendingFlashCleanup.current = () => {
+      window.clearTimeout(startTimer)
+      window.clearTimeout(reanchor1)
+      window.clearTimeout(reanchor2)
+      window.clearTimeout(removeTimer)
+      cleanupListeners?.()
+      cleanupListeners = null
+    }
   }, [target, awaitingTarget, activeTab, setSearchParams, visible])
 
   const tabSwitched = useTabSwitched(activeTab)

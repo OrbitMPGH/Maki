@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, other {한 달에 챕터 #개}}"
 msgid "{busiestShareLabel} of your time"
 msgstr "시간 중 {busiestShareLabel}"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, other {챕터 #개}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6121,6 +6116,10 @@ msgstr "이 보관 파일을 공유하는 모든 챕터에는 후보가 있어�
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "다운로드한 모든 챕터 읽음"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20304,11 +20303,6 @@ msgstr "이 소스에서 다운로드하거나 샘플링한 것이 아직 없습
 msgid "Nothing downloaded yet."
 msgstr "아직 다운로드한 항목이 없습니다."
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "지금 다운로드하는 항목 없음"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Nothing enabled."
@@ -25986,6 +25980,7 @@ msgstr "복구 코드 저장"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

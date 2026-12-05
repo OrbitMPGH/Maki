@@ -157,8 +157,13 @@ export function NotificationPrefsSection() {
     </table>
   )
 
+  const savedAt = Math.max(
+    save.isSuccess ? save.submittedAt : 0,
+    savePush.isSuccess ? savePush.submittedAt : 0,
+  )
+
   return (
-    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>}>
+    <SettingsSection id="notification-prefs" title={<Trans>Notifications</Trans>} savedAt={savedAt}>
       <Switch
         label={t`Show a popup when a notification arrives`}
         checked={prefs.toasts}

@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, one {# глава за один месяц.} f
 msgid "{busiestShareLabel} of your time"
 msgstr "{busiestShareLabel} вашего времени"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, one {# глава} few {# главы} many {# глав} other {# главы}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6231,6 +6226,10 @@ msgstr "Все главы, относящиеся к этому архиву, д
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "Прочитаны все загруженные главы"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20462,11 +20461,6 @@ msgstr "Из этого источника пока ничего не загру
 msgid "Nothing downloaded yet."
 msgstr "Пока ничего не загружено."
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "Сейчас ничего не загружается"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Nothing enabled."
@@ -26153,6 +26147,7 @@ msgstr "Сохранить коды восстановления"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

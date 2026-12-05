@@ -105,6 +105,20 @@
   min-width: 0;
   scroll-margin-top: calc(var(--app-shell-header-offset, 58px) + 3.5rem);
 }
+.stats-section > :not(.section-header),
+.stats-windowed-panel {
+  transition: opacity var(--dur-base) var(--ease);
+}
+.stats-section[data-stale] > :not(.section-header),
+.stats-windowed-panel[data-stale] {
+  opacity: 0.6;
+}
+.stats-range-group {
+  transition: opacity var(--dur-base) var(--ease);
+}
+.stats-range-group[data-pending] .mantine-SegmentedControl-indicator {
+  opacity: 0.78;
+}
 .stats-section > .section-header {
   margin-top: 0;
 }
@@ -316,6 +330,21 @@
   border-bottom-color: var(--brand);
   color: var(--ink-hi);
 }
+.stats-rail-links[data-indicator] .stats-rail-link.is-active {
+  border-bottom-color: transparent;
+}
+.stats-rail-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  pointer-events: none;
+}
+.stats-rail-indicator[data-ready] {
+  transition: transform var(--dur-medium) var(--ease), width var(--dur-medium) var(--ease);
+}
 .stats-rail-link:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
@@ -495,6 +524,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--brand);
+  transition: width var(--dur-slide) var(--ease);
 }
 
 /* 100% stacked bar. The 2px gaps separate segments without relying on their colours. */
@@ -509,6 +539,7 @@
 .stats-split-seg {
   min-width: 3px;
   height: 100%;
+  transition: flex-grow var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
 }
 
 /* Weekday by hour. Cells take their intensity inline as a color-mix of --brand into
@@ -541,6 +572,36 @@
   aspect-ratio: 1;
   border-radius: 3px;
   background: var(--surface-2);
+  transition:
+    background-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.stats-matrix-cell:hover {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 0 1.5px var(--ink-hi);
+  transform: scale(1.12);
+}
+
+/* Reading heatmap cells: delegated TipLayer tooltips + crisp hover ring. */
+.stats-heatmap-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-2xs);
+  transition:
+    background-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.stats-heatmap-cell[data-empty] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-3) 45%, transparent);
+}
+.stats-heatmap-cell:hover {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 0 1.5px var(--ink-hi);
+  transform: scale(1.18);
 }
 .stats-matrix-scale {
   display: flex;
@@ -578,6 +639,7 @@
   min-height: 2px;
   border-radius: 3px 3px 0 0;
   background: var(--brand);
+  transition: height var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
 }
 .stats-hist-value {
   color: var(--ink-2);
@@ -637,6 +699,7 @@
   height: 2px;
   transform: translateY(-50%);
   background: var(--border-strong);
+  transition: left var(--dur-slide) var(--ease), width var(--dur-slide) var(--ease);
 }
 .stats-dumbbell-dot {
   position: absolute;
@@ -646,6 +709,7 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
   background: var(--neutral);
+  transition: left var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
 }
 .stats-dumbbell-dot.is-you {
   background: var(--brand);
@@ -695,6 +759,7 @@
   top: 1px;
   height: 10px;
   border-radius: 3px;
+  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
 }
 .stats-lean-bar.pos {
   left: 50%;
@@ -741,6 +806,7 @@
 .stats-stack-seg {
   min-width: 2px;
   height: 100%;
+  transition: width var(--dur-slide) var(--ease), background-color var(--dur-base) var(--ease);
 }
 .stats-stack-seg.is-read {
   background: var(--brand);
@@ -769,6 +835,24 @@
   .stats-stack {
     grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
   }
+}
+
+:root[data-reduce-motion] :is(
+  .stats-rail-indicator,
+  .stats-row-meter > span,
+  .stats-split-seg,
+  .stats-matrix-cell,
+  .stats-heatmap-cell,
+  .stats-hist-bar,
+  .stats-dumbbell-line,
+  .stats-dumbbell-dot,
+  .stats-lean-bar,
+  .stats-stack-seg
+) {
+  transition: none;
+}
+:root[data-reduce-motion] :is(.stats-matrix-cell, .stats-heatmap-cell):hover {
+  transform: none;
 }
 
 /* --- Rewind --------------------------------------------------------------- */

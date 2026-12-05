@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, one {bir ayda # bölüm.} other {bir ayda # b�
 msgid "{busiestShareLabel} of your time"
 msgstr "zamanının {busiestShareLabel} kadarı"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}: {chapters, plural, one {# bölüm} other {# bölüm}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6232,6 +6227,10 @@ msgstr "Bu arşivi paylaşan tüm bölümlerin bir adayı olmalıdır. Siz uygul
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "İndirilen tüm bölümler okundu"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20463,11 +20462,6 @@ msgstr "Bu kaynaktan henüz bir şey indirilmedi veya örneklenmedi."
 msgid "Nothing downloaded yet."
 msgstr "Henüz bir şey indirilmedi."
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "Şu anda indirilen bir şey yok"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Nothing enabled."
@@ -26154,6 +26148,7 @@ msgstr "Kurtarma kodlarınızı kaydedin"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

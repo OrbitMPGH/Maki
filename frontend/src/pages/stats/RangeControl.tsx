@@ -15,6 +15,7 @@ export function RangeControl({
   onMonthChange,
   yearOptions,
   size = 'sm',
+  pending = false,
 }: {
   preset: RangePreset
   onPresetChange: (preset: RangePreset) => void
@@ -24,12 +25,13 @@ export function RangeControl({
   onMonthChange: (month: number | null) => void
   yearOptions: string[]
   size?: 'xs' | 'sm'
+  pending?: boolean
 }) {
   const { t } = useLingui()
   const label = useLabel()
 
   return (
-    <div className="stats-range-group">
+    <div className="stats-range-group" data-pending={pending || undefined} aria-busy={pending || undefined}>
       <div className="stats-range">
         <SegmentedControl
           size={size}

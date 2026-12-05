@@ -186,7 +186,7 @@ export function MonoValue({
 
   return (
     <span className="mono-value" data-wrap={wrap || undefined} style={{ minWidth, fontSize: fz, color: c }}>
-      <Tooltip label={whole} opened={opened} withArrow multiline maw={520} classNames={{ tooltip: 'mono-value-tip' }}>
+      <Tooltip label={whole} opened={opened && !copied} withArrow multiline maw={520} classNames={{ tooltip: 'mono-value-tip' }}>
         {href ? (
           <a
             href={href}
@@ -216,18 +216,29 @@ export function MonoValue({
         )}
       </Tooltip>
       {copy && (
-        <ActionIcon
-          className="mono-value-copy"
-          size="xs"
-          variant="subtle"
-          color={copied ? 'var(--ok)' : 'var(--neutral)'}
-          aria-label={copied ? t`Copied` : t`Copy ${whole}`}
-          onClick={() => void copyValue(whole)}
-          onFocus={showOnKeyboardFocus}
-          onBlur={hide}
+        <Tooltip
+          label={t`Copied`}
+          opened={copied}
+          events={{ hover: false, focus: false, touch: false }}
+          withArrow
         >
-          {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
-        </ActionIcon>
+          <ActionIcon
+            className="mono-value-copy"
+            data-copied={copied || undefined}
+            size="xs"
+            variant="subtle"
+            color={copied ? 'var(--ok)' : 'var(--neutral)'}
+            aria-label={copied ? t`Copied` : t`Copy ${whole}`}
+            onClick={() => void copyValue(whole)}
+            onFocus={showOnKeyboardFocus}
+            onBlur={hide}
+          >
+            <span className="mono-value-copy-icons" data-copied={copied || undefined} aria-hidden="true">
+              <IconCopy size={13} className="mono-value-copy-icon is-copy" />
+              <IconCheck size={13} className="mono-value-copy-icon is-check" />
+            </span>
+          </ActionIcon>
+        </Tooltip>
       )}
     </span>
   )

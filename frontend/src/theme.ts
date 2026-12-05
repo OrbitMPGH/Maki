@@ -17,7 +17,7 @@ import {
   Paper,
   PasswordInput,
   type PopoverProps,
-  Progress,
+  type ProgressProps,
   Rating,
   type SegmentedControlProps,
   type SpoilerProps,
@@ -505,9 +505,14 @@ const themeBase: MantineThemeOverride = {
       defaultProps: { radius: 'sm', fw: 600 },
     }),
     // Blue is "happening now"; reading progress passes the accent explicitly.
-    Progress: Progress.extend({
-      defaultProps: { color: 'var(--info)', size: 'sm', radius: 'xl' },
-    }),
+    Progress: {
+      defaultProps: (): Partial<ProgressProps> => ({
+        color: 'var(--info)',
+        size: 'sm',
+        radius: 'xl',
+        transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
+      }),
+    },
     Rating: Rating.extend({
       defaultProps: { color: 'var(--rating)' },
     }),

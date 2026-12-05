@@ -1242,11 +1242,6 @@ msgstr "{busiestChapters, plural, other {1か月に#章。}}"
 msgid "{busiestShareLabel} of your time"
 msgstr "読書時間の{busiestShareLabel}"
 
-#: src/pages/stats/ReadingHeatmap.tsx
-#, fuzzy
-msgid "{cellDate}: {chapters, plural, one {# chapter} other {# chapters}}"
-msgstr "{cellDate}：{chapters, plural, other {#章}}"
-
 #: src/components/home/ReadingWeeks.tsx
 #: src/pages/stats/ReadingHeatmap.tsx
 #, fuzzy
@@ -6122,6 +6117,10 @@ msgstr "このアーカイブを共有するすべての章に候補が必要で
 #, fuzzy
 msgid "All downloaded chapters read"
 msgstr "ダウンロード済みの章をすべて読了"
+
+#: src/components/ActivityButton.tsx
+msgid "All downloads finished"
+msgstr ""
 
 #: src/pages/HealthPage.tsx
 #, fuzzy
@@ -20305,11 +20304,6 @@ msgstr "このソースからはまだダウンロードもサンプル取得も
 msgid "Nothing downloaded yet."
 msgstr "まだ何もダウンロードされていません。"
 
-#: src/components/ActivityButton.tsx
-#, fuzzy
-msgid "Nothing downloading right now"
-msgstr "今ダウンロード中のものはありません"
-
 #: src/pages/settings/ManageSourcesModal.tsx
 #, fuzzy
 msgid "Nothing enabled."
@@ -25987,6 +25981,7 @@ msgstr "復旧コードを保存"
 #: src/pages/settings/ManageSourcesModal.tsx
 #: src/pages/settings/PageConversionSection.tsx
 #: src/pages/settings/ReadingCards.tsx
+#: src/pages/settings/SettingsSection.tsx
 #: src/pages/settings/sharedRecord.ts
 #: src/pages/settings/SystemCards.tsx
 #: src/pages/settings/UpscalingSection.tsx

@@ -894,17 +894,22 @@ function FolderImport() {
                           {match?.coverUrl && (
                             <Thumb src={match.coverUrl} width={32} />
                           )}
-                          {rowProgress ? (
+                          {rowProgress ? (() => {
+                            const hasCount = rowProgress.total != null && rowProgress.total > 0
+                            const indeterminate = !rowProgress.done && rowProgress.stage !== 'Queued' && !hasCount
+                            const progressValue = rowProgress.done
+                              ? 100
+                              : hasCount
+                                ? (100 * (rowProgress.current ?? 0)) / rowProgress.total!
+                                : indeterminate
+                                  ? 100
+                                  : 0
+                            return (
                             <Stack gap={4} style={{ flex: 1 }}>
                               <Progress
-                                value={
-                                  rowProgress.total
-                                    ? (100 * (rowProgress.current ?? 0)) / rowProgress.total
-                                    : rowProgress.stage === 'Queued'
-                                      ? 0
-                                      : 100
-                                }
-                                animated={!rowProgress.done && rowProgress.stage !== 'Queued'}
+                                value={progressValue}
+                                animated={!rowProgress.done && hasCount}
+                                data-indeterminate={indeterminate || undefined}
                                 color={
                                   rowProgress.done
                                     ? rowProgress.success
@@ -929,7 +934,8 @@ function FolderImport() {
                                 {rowProgress.error ? ` - ${rowProgress.error}` : ''}
                               </Text>
                             </Stack>
-                          ) : matches.length === 0 && !local ? (
+                            )
+                          })() : matches.length === 0 && !local ? (
                             <Stack gap={6} style={{ flex: 1 }}>
                               <Text size="sm" c="var(--danger)">
                                 <Trans>No metadata match found.</Trans>
