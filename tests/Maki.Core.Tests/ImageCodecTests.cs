@@ -222,6 +222,93 @@ public class ImageCodecTests : IDisposable
     }
 
     [Fact]
+    public void Identify_handles_large_images_over_64kb_across_formats()
+    {
+        var large = new Raster(800, 1000, bands: 3);
+        var rng = new Random(123);
+        for (var y = 0; y < large.Height; y++)
+        for (var x = 0; x < large.Width; x++)
+        {
+            var n = rng.Next(48);
+            large[x, y] = new Rgba((byte)((x + n) & 255), (byte)((y + n) & 255), (byte)(((x ^ y) + n) & 255));
+        }
+
+        var jpeg = large.EncodeJpeg(95);
+        var png = large.EncodePng(1);
+        var webp = large.EncodeWebp(95);
+        var gif = large.EncodeGif();
+
+        Assert.True(jpeg.Length > 64 * 1024);
+        Assert.True(png.Length > 64 * 1024);
+        Assert.True(webp.Length > 64 * 1024);
+
+        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Jpeg), ImageCodec.Identify(jpeg));
+        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Png), ImageCodec.Identify(png));
+        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Webp), ImageCodec.Identify(webp));
+        Assert.Equal(new ImageHeader(800, 1000, ImageFormat.Gif), ImageCodec.Identify(gif));
+    }
+
+    [Fact]
+    public void Identify_falls_back_to_full_buffer_when_header_metadata_exceeds_64kb()
+    {
+        var jpeg = Gradient(64, 48).EncodeJpeg(85);
+        var paddedJpeg = InsertJpegCommentSegments(jpeg, 70 * 1024);
+        Assert.True(paddedJpeg.Length > 64 * 1024);
+        Assert.Throws<NetVips.VipsException>(() => NetVips.Image.NewFromBuffer(paddedJpeg.AsSpan(0, 64 * 1024), access: NetVips.Enums.Access.Sequential));
+        Assert.Equal(new ImageHeader(64, 48, ImageFormat.Jpeg), ImageCodec.Identify(paddedJpeg));
+
+        var png = Gradient(64, 48).EncodePng();
+        var paddedPng = InsertPngTextChunk(png, 70 * 1024);
+        Assert.True(paddedPng.Length > 64 * 1024);
+        Assert.Throws<NetVips.VipsException>(() => NetVips.Image.NewFromBuffer(paddedPng.AsSpan(0, 64 * 1024), access: NetVips.Enums.Access.Sequential));
+        Assert.Equal(new ImageHeader(64, 48, ImageFormat.Png), ImageCodec.Identify(paddedPng));
+    }
+
+    /// <summary>Inserts JPEG COM (0xFFFE) segments immediately after SOI (0xFFD8) so SOF sits past 64 KB.</summary>
+    internal static byte[] InsertJpegCommentSegments(byte[] jpeg, int totalMetadataBytes)
+    {
+        using var ms = new MemoryStream(jpeg.Length + totalMetadataBytes + 64);
+        ms.Write(jpeg, 0, 2); // SOI
+        var remaining = totalMetadataBytes;
+        while (remaining > 0)
+        {
+            var payload = Math.Min(remaining, 60_000);
+            var segLen = payload + 2;
+            ms.WriteByte(0xFF);
+            ms.WriteByte(0xFE);
+            ms.WriteByte((byte)(segLen >> 8));
+            ms.WriteByte((byte)(segLen & 0xFF));
+            ms.Write(new byte[payload]);
+            remaining -= payload;
+        }
+        ms.Write(jpeg, 2, jpeg.Length - 2);
+        return ms.ToArray();
+    }
+
+    /// <summary>Inserts a valid PNG tEXt chunk immediately after IHDR (byte 33) so IDAT sits past 64 KB.</summary>
+    internal static byte[] InsertPngTextChunk(byte[] png, int textBytes)
+    {
+        const int afterIhdr = 8 + 4 + 4 + 13 + 4; // signature + IHDR chunk (33 bytes)
+        var typeAndData = new byte[4 + 4 + textBytes]; // "tEXt" + "Key\0" + payload
+        typeAndData[0] = (byte)'t'; typeAndData[1] = (byte)'E'; typeAndData[2] = (byte)'X'; typeAndData[3] = (byte)'t';
+        typeAndData[4] = (byte)'k'; typeAndData[5] = (byte)'e'; typeAndData[6] = (byte)'y'; typeAndData[7] = 0;
+        Array.Fill(typeAndData, (byte)'a', 8, textBytes);
+        var crc = ~Reading.ArchiveHealthAnalyzer.UpdateCrc32Software(uint.MaxValue, typeAndData);
+
+        using var ms = new MemoryStream(png.Length + typeAndData.Length + 8);
+        ms.Write(png, 0, afterIhdr);
+        var lenBytes = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(lenBytes, typeAndData.Length - 4);
+        ms.Write(lenBytes);
+        ms.Write(typeAndData);
+        var crcBytes = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(crcBytes, crc);
+        ms.Write(crcBytes);
+        ms.Write(png, afterIhdr, png.Length - afterIhdr);
+        return ms.ToArray();
+    }
+
+    [Fact]
     public void A_tiff_is_refused_because_its_loader_is_blocked()
     {
         using var image = NetVips.Image.Black(8, 8);
