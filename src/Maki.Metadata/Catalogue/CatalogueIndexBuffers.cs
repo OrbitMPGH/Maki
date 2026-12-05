@@ -263,6 +263,17 @@ internal sealed class PagedList<T> : IReadOnlyList<T>
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref T RefAt(int index)
+    {
+        if ((uint)index >= (uint)_count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        return ref _chunks[index >> Shift][index & Mask];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Add(T item)
     {
         var chunkIndex = _count >> Shift;
@@ -325,6 +336,19 @@ internal sealed class ShardedStringMap<TValue>(int initialShardCapacity = 0)
         }
 
         return shard.TryGetValue(key, out value!);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryGetValue(ReadOnlySpan<char> key, out TValue value)
+    {
+        var shard = _shards[(uint)string.GetHashCode(key, StringComparison.Ordinal) & ShardMask];
+        if (shard is null)
+        {
+            value = default!;
+            return false;
+        }
+
+        return shard.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(key, out value!);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

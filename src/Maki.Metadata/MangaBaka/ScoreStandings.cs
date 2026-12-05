@@ -1,6 +1,10 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
 using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 
 namespace Maki.Metadata.MangaBaka;
 
@@ -86,6 +90,31 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     /// </summary>
     public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct, dropAfterBuild: true);
 
+    /// <summary>
+    /// Starts loading the snapshot in the background for an active Discover request (keeping OS
+    /// page cache warm) when not already current, so a subsequent detail lookup does not wait on it.
+    /// </summary>
+    public virtual void Prefetch()
+    {
+        var info = new FileInfo(options.DatabasePath);
+        if (!info.Exists || (_snapshot is { } cached && Matches(cached, info)))
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await LoadAsync(CancellationToken.None, dropAfterBuild: false);
+            }
+            catch
+            {
+                // Best-effort prefetch; the real caller will observe any failure on its own call.
+            }
+        });
+    }
+
     public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default)
     {
         var snapshot = await LoadAsync(ct);
@@ -155,29 +184,50 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
 
     private Snapshot Build(FileInfo info)
     {
-        var byType = new Dictionary<string, List<(long Rank, double Rating)>>(StringComparer.Ordinal);
+        var byType = new Dictionary<string, List<(long Rank, int Order, double Rating)>>(StringComparer.Ordinal);
         using (var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False"))
         {
             conn.Open();
             var source = MangaBakaDumpService.BrowseSource(conn);
-            using var cmd = conn.CreateCommand();
             // Without NOT INDEXED the planner walks the partial title index and reads each row by id,
             // random reads across the table that take seconds on a cold disk. Storage order is one pass.
-            cmd.CommandText = $"""
+            var sql = $"""
                 SELECT type, rating, popularity_type_current FROM {source} NOT INDEXED
                 WHERE state = 'active' AND type IS NOT NULL AND type != 'novel'
                   AND rating IS NOT NULL AND popularity_type_current IS NOT NULL
                 """;
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
+            var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
+            raw.sqlite3_busy_timeout(handle, 600_000);
+            var prepRc = raw.sqlite3_prepare_v2(handle, sql, out var stmt);
+            if (prepRc != raw.SQLITE_OK)
             {
-                var type = reader.GetString(0);
-                if (!byType.TryGetValue(type, out var rows))
+                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
+            }
+
+            try
+            {
+                int stepRc;
+                while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
-                    byType[type] = rows = [];
+                    var text = raw.sqlite3_column_text(stmt, 0);
+                    var len = raw.sqlite3_column_bytes(stmt, 0);
+                    var type = InternTypeUtf8(text, len);
+                    if (!byType.TryGetValue(type, out var rows))
+                    {
+                        byType[type] = rows = new List<(long, int, double)>(8192);
+                    }
+
+                    rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, raw.sqlite3_column_double(stmt, 1)));
                 }
 
-                rows.Add((reader.GetInt64(2), reader.GetDouble(1)));
+                if (stepRc != raw.SQLITE_DONE)
+                {
+                    throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
+                }
+            }
+            finally
+            {
+                stmt.Dispose();
             }
         }
 
@@ -186,7 +236,14 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         foreach (var (type, rows) in byType)
         {
             var keep = (int)Math.Ceiling(rows.Count * PopularShare);
-            var popular = rows.OrderBy(r => r.Rank).Take(keep).Select(r => r.Rating).ToArray();
+            var span = CollectionsMarshal.AsSpan(rows);
+            span.Sort(default(RankOrder));
+            var popular = new double[keep];
+            for (var i = 0; i < keep; i++)
+            {
+                popular[i] = span[i].Rating;
+            }
+
             all.AddRange(popular);
             if (popular.Length >= minGroupSize)
             {
@@ -201,6 +258,35 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
 
         var histograms = groups.ToDictionary(g => g.Key, g => Histogram(g.Value), StringComparer.Ordinal);
         return new Snapshot(groups, histograms, info.LastWriteTimeUtc.Ticks, info.Length);
+    }
+
+    private readonly struct RankOrder : IComparer<(long Rank, int Order, double Rating)>
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int Compare((long Rank, int Order, double Rating) a, (long Rank, int Order, double Rating) b)
+        {
+            var byRank = a.Rank.CompareTo(b.Rank);
+            return byRank != 0 ? byRank : a.Order.CompareTo(b.Order);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string InternTypeUtf8(utf8z text, int len)
+    {
+        if (len <= 0)
+        {
+            return string.Empty;
+        }
+
+        ref readonly var first = ref text.GetPinnableReference();
+        var utf8 = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
+        if (utf8.SequenceEqual("manga"u8)) return "manga";
+        if (utf8.SequenceEqual("manhwa"u8)) return "manhwa";
+        if (utf8.SequenceEqual("manhua"u8)) return "manhua";
+        if (utf8.SequenceEqual("oel"u8)) return "oel";
+        if (utf8.SequenceEqual("one-shot"u8)) return "one-shot";
+        if (utf8.SequenceEqual("doujinshi"u8)) return "doujinshi";
+        return Encoding.UTF8.GetString(utf8);
     }
 
     private static int[] Histogram(double[] ratings)

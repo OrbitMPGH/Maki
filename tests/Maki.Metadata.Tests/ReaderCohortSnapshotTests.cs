@@ -202,6 +202,38 @@ public class ReaderCohortSnapshotTests : IDisposable
         Assert.Equal(ReaderCohortFixture.Describe(inMemory), ReaderCohortFixture.Describe(streamed));
     }
 
+    [Fact]
+    public async Task Streamed_sqlite_snapshot_matches_in_memory_and_enumerable_streamed_bytes()
+    {
+        Write(globalOnly: 424_242);
+        var cache = Cache();
+        var fromSqlite = (await cache.GetAsync())!;
+        await cache.SnapshotSavedForTest;
+
+        var file = new FileInfo(DbPath);
+        var key = $"{SnapshotFile.BuildIdentity}|{file.LastWriteTimeUtc.Ticks}:{file.Length}";
+        var global = ReaderCohortFixture.Global();
+        global.Add((424_242, 3, 1, null));
+        // SQLite stores cohort_item as PRIMARY KEY (cohort, id) WITHOUT ROWID, so a table scan
+        // visits rows in (cohort, id) order; order the reference enumerable the same way.
+        var orderedCells = ReaderCohortFixture.Cells()
+            .OrderBy(c => c.Cohort)
+            .ThenBy(c => c.Id)
+            .ToList();
+        var referencePath = Path.Combine(_dir, "reference.cohorts");
+        SnapshotFile.Save(referencePath, Magic, key, writer =>
+            Assert.True(ReaderCohortIndexBuilder.WriteSnapshotStreamed(
+                writer,
+                global,
+                orderedCells,
+                ReaderCohortFixture.CohortReaders,
+                fromSqlite.CompletionP99,
+                fromSqlite.GeneratedAt)));
+
+        Assert.True(fromSqlite.IsMapped);
+        Assert.Equal(File.ReadAllBytes(referencePath), File.ReadAllBytes(cache.SnapshotPath));
+    }
+
     private ReaderCohortCache Cache(RecordingLogger? logger = null) =>
         new(new ReaderCohortOptions(DbPath, _dir),
             (ILogger<ReaderCohortCache>?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ReaderCohortCache>.Instance);

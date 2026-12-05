@@ -108,6 +108,17 @@ public class SideInterestRailTests
             (4, TagMath.Core), (5, TagMath.Core), (6, TagMath.Core)]);
         Assert.Equal(["Detectives"], CoreStoryTags(tags, vocabulary));
         Assert.Empty(CoreStoryTags(null, vocabulary));
+
+        var filtered = new Dictionary<int, string>
+        {
+            [1] = "Detectives",
+            [7] = "detectives",
+            [8] = "Space",
+            [9] = "Time Loop",
+        };
+        var multi = TagMath.Pack([(1, TagMath.Core), (7, TagMath.Core), (8, TagMath.Core), (9, TagMath.Core), (3, TagMath.Defining)]);
+        Assert.Equal(["Detectives", "Space", "Time Loop"], CoreStoryTags(multi, filtered));
+        Assert.Empty(CoreStoryTags(ReadOnlySpan<byte>.Empty, filtered));
     }
 
     [Fact]

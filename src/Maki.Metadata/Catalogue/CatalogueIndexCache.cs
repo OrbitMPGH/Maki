@@ -366,6 +366,12 @@ public sealed class CatalogueIndexCache(
     /// </summary>
     private (bool Handled, CatalogueIndexes? Indexes) BuildStreamed(string key, long generation, CancellationToken ct)
     {
+        Task<FuzzyTermIndex.ScannedTerms?>? fuzzyTask = AfterCreditsBuiltForTest is null
+            ? Task.Run(
+                () => FuzzyTermIndex.ScanAndSortFromPath(
+                    dumpOptions.DatabasePath, MangaBakaDumpService.SearchTableName, logger, ct),
+                ct)
+            : null;
         try
         {
             // Pooling=False for the same reason every other reader here uses it: the nightly swap
@@ -377,7 +383,18 @@ public sealed class CatalogueIndexCache(
             using var temp = SnapshotFile.BeginSave(SnapshotPath, SnapshotMagic, key);
             CreditIndex.StreamBuildTo(conn, temp.Writer, logger, ct);
             AfterCreditsBuiltForTest?.Invoke();
-            FuzzyTermIndex.StreamBuildTo(conn, MangaBakaDumpService.SearchTableName, temp.Writer, logger, ct);
+            if (fuzzyTask is not null)
+            {
+                var scannedTask = fuzzyTask;
+                fuzzyTask = null;
+                using var scanned = scannedTask.GetAwaiter().GetResult();
+                FuzzyTermIndex.WriteScannedTo(scanned, temp.Writer, logger);
+            }
+            else
+            {
+                FuzzyTermIndex.StreamBuildTo(conn, MangaBakaDumpService.SearchTableName, temp.Writer, logger, ct);
+            }
+
             temp.Finish();
 
             CatalogueIndexes? loaded = null;
@@ -429,9 +446,27 @@ public sealed class CatalogueIndexCache(
         }
         finally
         {
+            DrainScannedTask(fuzzyTask);
             // Two full scans of a multi-gigabyte dump, and nothing reads those pages again until
             // the next rebuild. Ordinary searches re-cache the handful of pages they touch.
             PageCache.DropAfterScan(dumpOptions.DatabasePath);
+        }
+    }
+
+    private static void DrainScannedTask(Task<FuzzyTermIndex.ScannedTerms?>? task)
+    {
+        if (task is null)
+        {
+            return;
+        }
+
+        try
+        {
+            task.GetAwaiter().GetResult()?.Dispose();
+        }
+        catch
+        {
+            // Original build failure or cancellation is already propagating.
         }
     }
 
@@ -477,6 +512,12 @@ public sealed class CatalogueIndexCache(
 
     private CatalogueIndexes? BuildFromDump(CancellationToken ct)
     {
+        Task<FuzzyTermIndex.ScannedTerms?>? fuzzyTask = AfterCreditsBuiltForTest is null
+            ? Task.Run(
+                () => FuzzyTermIndex.ScanAndSortFromPath(
+                    dumpOptions.DatabasePath, MangaBakaDumpService.SearchTableName, logger, ct),
+                ct)
+            : null;
         try
         {
             // Pooling=False for the same reason every other reader here uses it: the nightly swap
@@ -487,7 +528,19 @@ public sealed class CatalogueIndexCache(
 
             var credits = CreditIndex.Build(conn, logger, ct);
             AfterCreditsBuiltForTest?.Invoke();
-            var terms = FuzzyTermIndex.Build(conn, MangaBakaDumpService.SearchTableName, logger, ct);
+            FuzzyTermIndex terms;
+            if (fuzzyTask is not null)
+            {
+                var scannedTask = fuzzyTask;
+                fuzzyTask = null;
+                using var scanned = scannedTask.GetAwaiter().GetResult();
+                terms = FuzzyTermIndex.BuildFromScanned(scanned, logger);
+            }
+            else
+            {
+                terms = FuzzyTermIndex.Build(conn, MangaBakaDumpService.SearchTableName, logger, ct);
+            }
+
             return new CatalogueIndexes(credits, terms);
         }
         catch (SqliteException ex)
@@ -499,6 +552,7 @@ public sealed class CatalogueIndexCache(
         }
         finally
         {
+            DrainScannedTask(fuzzyTask);
             // Two full scans of a multi-gigabyte dump, and nothing reads those pages again until
             // the next rebuild. Ordinary searches re-cache the handful of pages they touch.
             PageCache.DropAfterScan(dumpOptions.DatabasePath);

@@ -487,6 +487,62 @@ public class CatalogueSnapshotTests : IDisposable
         Assert.Equal(bytes.Length, new FileInfo(cache.SnapshotPath).Length);
     }
 
+    [Fact]
+    public async Task Utf16_dump_and_escaped_or_repeated_publisher_names_match_in_memory_build()
+    {
+        var dir = Directory.CreateTempSubdirectory("maki-cat-utf16-").FullName;
+        var utf16Path = Path.Combine(dir, "mangabaka.db");
+        try
+        {
+            using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={utf16Path};Pooling=False"))
+            {
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    PRAGMA encoding = 'UTF-16le';
+                    CREATE TABLE series (
+                        id INTEGER PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        state TEXT NOT NULL DEFAULT 'active',
+                        type TEXT NOT NULL DEFAULT 'manga',
+                        authors TEXT,
+                        artists TEXT,
+                        publishers TEXT,
+                        popularity_global_current INTEGER
+                    );
+                    INSERT INTO series (id, title, authors, artists, publishers, popularity_global_current) VALUES
+                        (1, 'Berserk', '["\u004Bentaro Miura"]', '["Kentaro Miura"]', '[{"name":"Old","name":"Hakusensha"}]', 4),
+                        (2, 'Uzumaki', '["Junji Ito"]', NULL, '[{"name":"Shogakukan"}, "Viz \"Media\""]', 9);
+                    CREATE VIRTUAL TABLE maki_search USING fts5(title, tokenize='unicode61 remove_diacritics 2');
+                    INSERT INTO maki_search (rowid, title) VALUES (1, 'Berserk'), (2, 'Uzumaki');
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+
+            using var readConn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={utf16Path};Mode=ReadOnly;Pooling=False");
+            readConn.Open();
+            var heapCredits = CreditIndex.Build(readConn, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            var heapTerms = FuzzyTermIndex.Build(readConn, MangaBakaDumpService.SearchTableName, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+            var cache = new CatalogueIndexCache(
+                new MangaBakaDumpOptions(utf16Path, dir),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<CatalogueIndexCache>.Instance);
+            var streamed = (await cache.GetAsync())!;
+
+            Assert.True(streamed.Credits.TryResolve("Kentaro Miura", CreditRole.Author | CreditRole.Artist, out _));
+            Assert.True(streamed.Credits.TryResolve("Hakusensha", CreditRole.Publisher, out _));
+            Assert.False(streamed.Credits.TryResolve("Old", CreditRole.Publisher, out _));
+            Assert.True(streamed.Credits.TryResolve("Viz \"Media\"", CreditRole.Publisher, out _));
+            Assert.True(streamed.Terms.Contains("berserk"));
+            Assert.Equal(Fingerprint(new CatalogueIndexes(heapCredits, heapTerms)), Fingerprint(streamed));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
     private sealed class RecordingLogger : ILogger<CatalogueIndexCache>
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();

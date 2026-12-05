@@ -139,4 +139,31 @@ public class ScoreStandingsTests : IDisposable
         File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(1));
         Assert.Equal(6, (await standings.GetAsync("manga", 75))!.GroupSize);
     }
+
+    [Fact]
+    public async Task Prefetch_warms_without_dropping_page_cache_and_handles_ties_and_custom_types()
+    {
+        // Five rows with identical rank 1 so keep = ceil(5 * 0.2) = 1 must stably pick the first inserted row (rating 95).
+        _db.AddSeries(1, "Tie 1", type: "custom-web", rating: 95, popularityType: 1);
+        _db.AddSeries(2, "Tie 2", type: "custom-web", rating: 55, popularityType: 1);
+        _db.AddSeries(3, "Tie 3", type: "custom-web", rating: 55, popularityType: 1);
+        _db.AddSeries(4, "Tie 4", type: "custom-web", rating: 55, popularityType: 1);
+        _db.AddSeries(5, "Tie 5", type: "custom-web", rating: 55, popularityType: 1);
+
+        var dropped = new List<string>();
+        var standings = new ScoreStandings(new MangaBakaDumpOptions(_db.Path, Path.GetTempPath()), minGroupSize: 1)
+        {
+            DropCache = dropped.Add,
+        };
+
+        standings.Prefetch();
+        var standing = await standings.GetAsync("custom-web", 95);
+
+        Assert.NotNull(standing);
+        Assert.Equal("custom-web", standing.Group);
+        Assert.Equal(1, standing.GroupSize);
+        Assert.Equal(0, standing.Percentile, 6);
+        Assert.Equal([0, 0, 0, 0, 0, 0, 0, 0, 0, 1], standing.Histogram);
+        Assert.Empty(dropped);
+    }
 }

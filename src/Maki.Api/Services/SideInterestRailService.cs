@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Maki.Core.Entities;
 using Maki.Core.Security;
 using Maki.Data;
@@ -18,6 +19,9 @@ public class SideInterestRailService(
     internal sealed record Seed(long Id, string Title, IReadOnlyList<string> Genres, IReadOnlyList<string> Tags,
         IReadOnlyList<string>? CoreTags = null);
     internal sealed record Interest(string Name, bool IsTag, IReadOnlyList<Seed> Seeds);
+
+    // Cached per VectorIndex so it invalidates automatically on vocab/embedding changes and frees on idle unload.
+    private readonly ConditionalWeakTable<VectorIndex, IReadOnlyDictionary<int, string>> _storyTagNames = new();
 
     internal async Task<IReadOnlyList<Seed>> ReadSeedsAsync(ICurrentUser scope, CancellationToken ct)
     {
@@ -85,16 +89,69 @@ public class SideInterestRailService(
             .Select(t => vocabulary[t.Id].Name)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+    internal static IReadOnlyList<string> CoreStoryTags(ReadOnlySpan<byte> blob, IReadOnlyDictionary<int, string> storyTagNames)
+    {
+        if (blob.IsEmpty || storyTagNames.Count == 0)
+        {
+            return [];
+        }
+
+        List<string>? matched = null;
+        HashSet<string>? seen = null;
+        foreach (var (id, cls) in TagMath.Unpack(blob))
+        {
+            if (cls != TagMath.Core || !storyTagNames.TryGetValue(id, out var name))
+            {
+                continue;
+            }
+
+            if (matched is null)
+            {
+                matched = [name];
+            }
+            else if (matched.Count == 1)
+            {
+                if (!string.Equals(matched[0], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { matched[0], name };
+                    matched.Add(name);
+                }
+            }
+            else if (seen!.Add(name))
+            {
+                matched.Add(name);
+            }
+        }
+
+        return matched ?? (IReadOnlyList<string>)[];
+    }
+
+    private IReadOnlyDictionary<int, string> StoryTagNamesFor(VectorIndex index) =>
+        _storyTagNames.GetValue(index, _ =>
+        {
+            var vocab = embeddings.GetVocab();
+            var filtered = new Dictionary<int, string>();
+            foreach (var (id, info) in vocab)
+            {
+                if (!info.IsSpoiler && TagMath.IsStoryCategory(info.Category))
+                {
+                    filtered[id] = info.Name;
+                }
+            }
+
+            return filtered;
+        });
+
     public async Task<IReadOnlyList<DiscoverRail>> GetAsync(
         ICurrentUser scope, bool refresh, CancellationToken ct = default)
     {
         var library = await ReadSeedsAsync(scope, ct);
         if (library.Count < 6 || await vectorIndex.GetAsync(ct) is not { } index) return [];
-        var vocabulary = embeddings.GetVocab();
+        var storyTagNames = StoryTagNamesFor(index);
         var interests = SelectInterests(library.Select(s =>
         {
             var coreTags = index.TryGetRow(s.Id, out var row)
-                ? CoreStoryTags(index.TagsAt(row), vocabulary) : [];
+                ? CoreStoryTags(index.TagsAt(row), storyTagNames) : [];
             // Include indexed core names even when the library's flat metadata is older.
             return s with { CoreTags = coreTags, Tags = s.Tags.Concat(coreTags).ToList() };
         }).ToList());

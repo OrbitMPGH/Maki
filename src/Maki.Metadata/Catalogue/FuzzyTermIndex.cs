@@ -1,7 +1,9 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using SQLitePCL;
 
 namespace Maki.Metadata.Catalogue;
 
@@ -60,7 +62,7 @@ public sealed class FuzzyTermIndex
         _lengthStart = lengthStart;
     }
 
-    private readonly record struct Term(int Start, int Length, int Doc);
+    internal readonly record struct Term(int Start, int Length, int Doc);
 
     internal void WriteTo(BinaryWriter writer)
     {
@@ -135,18 +137,21 @@ public sealed class FuzzyTermIndex
     /// </summary>
     public static FuzzyTermIndex Build(SqliteConnection conn, string searchTableName, ILogger logger, CancellationToken ct = default)
     {
-        var started = DateTime.UtcNow;
-        var scanned = ScanAndSort(conn, searchTableName, logger, ct);
+        using var scanned = ScanAndSort(conn, searchTableName, logger, ct);
+        return BuildFromScanned(scanned, logger);
+    }
+
+    internal static FuzzyTermIndex BuildFromScanned(ScannedTerms? scanned, ILogger logger)
+    {
         if (scanned is null)
         {
             return Empty;
         }
 
-        using var text = scanned.Value.Text;
-        using var terms = scanned.Value.Terms;
-        var termSpan = terms.AsSpan();
-        var textSpan = text.AsSpan();
-        var length = text.Count;
+        var finalizeStarted = DateTime.UtcNow;
+        var termSpan = scanned.Terms.AsSpan();
+        var textSpan = scanned.Text.AsSpan();
+        var length = scanned.Text.Count;
 
         var offsets = new int[termSpan.Length + 1];
         var docs = new int[termSpan.Length];
@@ -168,7 +173,7 @@ public sealed class FuzzyTermIndex
 
         logger.LogInformation(
             "Built the fuzzy term index: {Terms} terms ({Kb:F0} KB) in {Elapsed:F1}s",
-            termSpan.Length, length / 1024.0, (DateTime.UtcNow - started).TotalSeconds);
+            termSpan.Length, length / 1024.0, (scanned.ScanElapsed + (DateTime.UtcNow - finalizeStarted)).TotalSeconds);
 
         return new FuzzyTermIndex(packed, offsets, docs, masks, lengthStart);
     }
@@ -177,23 +182,26 @@ public sealed class FuzzyTermIndex
     /// Streams the fuzzy term dictionary directly into a snapshot writer using native scratch buffers
     /// and 64 KB SOH write chunks, avoiding managed LOH allocations during a cold build.
     /// </summary>
-    internal static unsafe void StreamBuildTo(
+    internal static void StreamBuildTo(
         SqliteConnection conn, string searchTableName, BinaryWriter writer, ILogger logger, CancellationToken ct = default)
     {
-        var started = DateTime.UtcNow;
-        var scanned = ScanAndSort(conn, searchTableName, logger, ct);
+        using var scanned = ScanAndSort(conn, searchTableName, logger, ct);
+        WriteScannedTo(scanned, writer, logger);
+    }
+
+    internal static void WriteScannedTo(ScannedTerms? scanned, BinaryWriter writer, ILogger logger)
+    {
         if (scanned is null)
         {
             Empty.WriteTo(writer);
             return;
         }
 
-        using var text = scanned.Value.Text;
-        using var terms = scanned.Value.Terms;
-        var termSpan = terms.AsSpan();
-        var textSpan = text.AsSpan();
+        var writeStarted = DateTime.UtcNow;
+        var termSpan = scanned.Terms.AsSpan();
+        var textSpan = scanned.Text.AsSpan();
         var count = termSpan.Length;
-        var totalBytes = text.Count;
+        var totalBytes = scanned.Text.Count;
         var stream = writer.BaseStream;
 
         // 1. _terms (packed ASCII bytes)
@@ -280,14 +288,34 @@ public sealed class FuzzyTermIndex
 
         logger.LogInformation(
             "Built the fuzzy term index: {Terms} terms ({Kb:F0} KB) in {Elapsed:F1}s",
-            count, totalBytes / 1024.0, (DateTime.UtcNow - started).TotalSeconds);
+            count, totalBytes / 1024.0, (scanned.ScanElapsed + (DateTime.UtcNow - writeStarted)).TotalSeconds);
     }
 
-    private readonly record struct ScannedTerms(NativeList<byte> Text, NativeList<Term> Terms);
+    internal sealed class ScannedTerms(NativeList<byte> text, NativeList<Term> terms, TimeSpan scanElapsed) : IDisposable
+    {
+        public NativeList<byte> Text { get; } = text;
+        public NativeList<Term> Terms { get; } = terms;
+        public TimeSpan ScanElapsed { get; } = scanElapsed;
+
+        public void Dispose()
+        {
+            Terms.Dispose();
+            Text.Dispose();
+        }
+    }
+
+    internal static ScannedTerms? ScanAndSortFromPath(
+        string databasePath, string searchTableName, ILogger logger, CancellationToken ct)
+    {
+        using var conn = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        return ScanAndSort(conn, searchTableName, logger, ct);
+    }
 
     private static unsafe ScannedTerms? ScanAndSort(
         SqliteConnection conn, string searchTableName, ILogger logger, CancellationToken ct)
     {
+        var scanStarted = DateTime.UtcNow;
         // Term bytes go straight into a native buffer as they are read, and the sort moves 12-byte
         // records over it, keeping transient vocabulary arrays off the managed LOH.
         NativeList<byte>? text = null;
@@ -310,28 +338,56 @@ public sealed class FuzzyTermIndex
                 create.ExecuteNonQuery();
             }
 
-            Span<byte> scratch = stackalloc byte[CatalogueText.MaxComparableLength];
-            using var read = conn.CreateCommand();
-            read.CommandText = "SELECT term, doc FROM temp.maki_vocab";
-            read.CommandTimeout = 600;
-            using var reader = read.ExecuteReader();
-            while (reader.Read())
+            var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
+            raw.sqlite3_busy_timeout(handle, 600_000);
+            var prepRc = raw.sqlite3_prepare_v2(handle, "SELECT term, doc FROM temp.maki_vocab", out var stmt);
+            if (prepRc != raw.SQLITE_OK)
             {
-                ct.ThrowIfCancellationRequested();
-                var term = reader.IsDBNull(0) ? null : reader.GetString(0);
-                if (term is null ||
-                    term.Length < MinTermLength ||
-                    term.Length > CatalogueText.MaxComparableLength ||
-                    !CatalogueText.IsExpandable(term))
+                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
+            }
+
+            try
+            {
+                int stepRc;
+                while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
-                    continue;
+                    ct.ThrowIfCancellationRequested();
+                    if (raw.sqlite3_column_type(stmt, 0) == raw.SQLITE_NULL)
+                    {
+                        continue;
+                    }
+
+                    var len = raw.sqlite3_column_bytes(stmt, 0);
+                    if (len < MinTermLength || len > CatalogueText.MaxComparableLength)
+                    {
+                        continue;
+                    }
+
+                    var rawText = raw.sqlite3_column_text(stmt, 0);
+                    ref readonly var first = ref rawText.GetPinnableReference();
+                    var utf8 = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
+                    if (!CatalogueText.IsExpandable(utf8))
+                    {
+                        continue;
+                    }
+
+                    // IsExpandable admits ASCII letters and digits only, so the UTF-8 bytes are ASCII bytes.
+                    var start = text.Count;
+                    text.AddRange(utf8);
+                    var doc = raw.sqlite3_column_type(stmt, 1) == raw.SQLITE_NULL
+                        ? 0
+                        : raw.sqlite3_column_int(stmt, 1);
+                    terms.Add(new Term(start, len, doc));
                 }
 
-                // IsExpandable admits ASCII letters and digits only, so one char is one byte.
-                var written = Encoding.ASCII.GetBytes(term, scratch);
-                var start = text.Count;
-                text.AddRange(scratch[..written]);
-                terms.Add(new Term(start, written, reader.IsDBNull(1) ? 0 : reader.GetInt32(1)));
+                if (stepRc != raw.SQLITE_DONE)
+                {
+                    throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
+                }
+            }
+            finally
+            {
+                stmt.Dispose();
             }
 
             if (terms.Count == 0)
@@ -343,7 +399,7 @@ public sealed class FuzzyTermIndex
 
             // (length, ordinal); on ASCII a byte comparison is the ordinal one.
             terms.AsSpan().Sort(new TermOrder(text.Pointer));
-            return new ScannedTerms(text, terms);
+            return new ScannedTerms(text, terms, DateTime.UtcNow - scanStarted);
         }
         catch (SqliteException ex)
         {

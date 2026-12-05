@@ -220,4 +220,62 @@ public class CatalogueTextTests
     [InlineData("𠮷野家")]
     public void NormalizedLetterCount_declines_text_whose_fold_changes_its_width(string text) =>
         Assert.Null(CatalogueText.NormalizedLetterCount(text));
+
+    [Fact]
+    public void Normalize_ascii_fast_path_matches_unicode_formd_for_all_ascii_chars_and_long_strings()
+    {
+        static string FormDReference(string text)
+        {
+            var builder = new StringBuilder(text.Length);
+            var pendingSpace = false;
+            foreach (var rune in text.Normalize(NormalizationForm.FormD).EnumerateRunes())
+            {
+                if (Rune.GetUnicodeCategory(rune) == System.Globalization.UnicodeCategory.NonSpacingMark)
+                {
+                    continue;
+                }
+
+                if (Rune.IsLetterOrDigit(rune))
+                {
+                    if (pendingSpace && builder.Length > 0)
+                    {
+                        builder.Append(' ');
+                    }
+
+                    pendingSpace = false;
+                    builder.Append(Rune.ToLowerInvariant(rune));
+                }
+                else
+                {
+                    pendingSpace = true;
+                }
+            }
+
+            return builder.ToString();
+        }
+
+        var allAscii = new char[128];
+        for (var i = 0; i < 128; i++)
+        {
+            allAscii[i] = (char)i;
+        }
+
+        var s = new string(allAscii);
+        Assert.Equal(FormDReference(s), CatalogueText.Normalize(s));
+
+        // Exceeds the 256-char stackalloc threshold in NormalizeAscii.
+        var longAscii = string.Concat(Enumerable.Repeat("  Kaguya-Sama: Love Is War! 2026  ", 12));
+        Assert.True(longAscii.Length > 256);
+        Assert.Equal(FormDReference(longAscii), CatalogueText.Normalize(longAscii));
+        Assert.Equal(string.Empty, CatalogueText.Normalize("   ---!!!   "));
+    }
+
+    [Theory]
+    [InlineData("berserk", true)]
+    [InlineData("Jujutsu2", true)]
+    [InlineData("a-b", false)]
+    [InlineData("進撃", false)]
+    [InlineData("", false)]
+    public void IsExpandable_utf8_bytes_matches_char_overload(string token, bool expected) =>
+        Assert.Equal(expected, CatalogueText.IsExpandable(Encoding.UTF8.GetBytes(token)));
 }
