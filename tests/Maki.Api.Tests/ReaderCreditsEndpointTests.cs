@@ -1029,6 +1029,29 @@ public sealed class ReaderCreditsEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task The_scan_shrinks_retained_ocr_arena_after_chapter_without_unloading_models()
+    {
+        using var ocr = new PageTextReader(
+            NullLogger<PageTextReader>.Instance, Path.Combine(AppContext.BaseDirectory, PageTextReader.FolderName));
+        _credits = Credits(ocr);
+
+        using var src = ImageCodec.Load(await File.ReadAllBytesAsync(Fixture("ocr-credit-page.png")));
+        using var standard = src.Resize(1000.0 / src.Width, vscale: 1435.0 / src.Height, kernel: NetVips.Enums.Kernel.Lanczos3).Cast(NetVips.Enums.BandFormat.Uchar);
+        var standardCredit = standard.JpegsaveBuffer(q: 88);
+        ChaptersOpeningWith(standardCredit);
+
+        var worker = Worker(ocr: ocr);
+        await worker.ScanSeriesAsync(_seriesId, "en", default);
+
+        // Standard 1000x1435 pages stay below ShrinkAbovePixels mid-chapter, so the worker's
+        // end-of-chapter shrink must have flushed the retained arena while keeping models loaded.
+        Assert.False(ocr.HasRetainedArena);
+        Assert.True(ocr.ArenaShrinkCount >= 1);
+        Assert.False(worker.ShrinkOcrArenaIfIdle());
+        Assert.True(ocr.ReleaseIfIdle(TimeSpan.Zero));
+    }
+
+    [Fact]
     public async Task The_scan_waits_while_upscaling_has_foreground_work()
     {
         var credit = Tinted(Noise(7, 90));
