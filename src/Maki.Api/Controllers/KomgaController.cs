@@ -581,29 +581,56 @@ public class KomgaController(
     private async Task<IActionResult> ConvertedAsync(Stream stream, TranscodeFormat format, EntityTagHeaderValue etag,
         CancellationToken ct)
     {
-        byte[] bytes;
-        await using (stream)
+        Stream src = stream;
+        if (!stream.CanSeek)
         {
-            using var buffer = PooledStreams.Get("komga-convert");
-            await stream.CopyToAsync(buffer, ct);
-            bytes = buffer.ToArray();
+            var copy = PooledStreams.Get("komga-convert");
+            try
+            {
+                await using (stream)
+                {
+                    await stream.CopyToAsync(copy, ct);
+                }
+
+                copy.Position = 0;
+                src = copy;
+            }
+            catch
+            {
+                copy.Dispose();
+                throw;
+            }
         }
 
         var wanted = format == TranscodeFormat.Png ? "image/png" : "image/jpeg";
-        if (ImageValidator.SniffMediaType(bytes) == wanted)
-        {
-            return File(bytes, wanted, lastModified: null, entityTag: etag);
-        }
-
         try
         {
+            var startPos = src.Position;
+            var header = new byte[64];
+            var read = await src.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
+            src.Position = startPos;
+            if (ImageValidator.SniffMediaType(header.AsSpan(0, read)) == wanted)
+            {
+                var passthrough = src;
+                src = null!;
+                return File(passthrough, wanted, lastModified: null, entityTag: etag);
+            }
+
+            var weight = ImageWorkGate.Weigh(src);
             var converted = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(ImageCodec.Transcode(bytes, format)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(ImageCodec.Transcode(src, format)), weight, ct);
             return File(converted, wanted, lastModified: null, entityTag: etag);
         }
         catch (NetVips.VipsException)
         {
             return StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+        finally
+        {
+            if (src is not null)
+            {
+                await src.DisposeAsync();
+            }
         }
     }
 

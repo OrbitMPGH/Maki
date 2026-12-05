@@ -351,6 +351,21 @@ public static class ImageWorkGate
         }
     }
 
+    /// <summary>The weight of decoding a seekable <paramref name="stream"/>, read from its header without copying; one when unknown.</summary>
+    public static int Weigh(Stream stream)
+    {
+        try
+        {
+            return ImageCodec.TryStreamShape(stream) is var (width, height, _)
+                ? Weigh(width, height)
+                : 1;
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
     public static Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct = default) =>
         RunAsync(work, 1, ct);
 

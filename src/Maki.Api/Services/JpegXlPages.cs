@@ -54,14 +54,26 @@ public static class JpegXlPages
     /// <summary><see cref="TranscodeAsync(byte[], CancellationToken)"/> for a page still in its archive stream, which this disposes.</summary>
     public static async Task<(byte[] Bytes, string ContentType)> TranscodeAsync(Stream page, CancellationToken ct)
     {
-        byte[] bytes;
+        NativeByteBuffer raw;
         await using (page)
         {
-            using var buffer = PooledStreams.Get("jxl-page");
-            await page.CopyToAsync(buffer, ct);
-            bytes = buffer.ToArray();
+            raw = await NativeByteBuffer.ReadStreamAsync(page, ct);
         }
 
-        return await TranscodeAsync(bytes, ct) ?? (bytes, MediaType);
+        using (raw)
+        {
+            try
+            {
+                var (width, height) = JpegXl.ReadSize(raw.Span);
+                var converted = await ImageWorkGate.RunAsync(
+                    () => Task.FromResult(ImageCodec.TranscodeJpegXl(raw.Span, ArchiveHealthAnalyzer.MaxPixels)),
+                    2 * ImageWorkGate.Weigh(width, height), ct);
+                return (converted.Bytes, converted.Extension == "webp" ? "image/webp" : "image/jpeg");
+            }
+            catch (Exception ex) when (ex is JpegXlException or NetVips.VipsException)
+            {
+                return (raw.Span.ToArray(), MediaType);
+            }
+        }
     }
 }

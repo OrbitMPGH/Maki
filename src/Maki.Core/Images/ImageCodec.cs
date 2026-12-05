@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Maki.Core.Images.Upscaling;
+using Maki.Core.Io;
 using NetVips;
 using VipsImage = NetVips.Image;
 
@@ -152,7 +153,7 @@ public static class ImageCodec
         {
             if (JpegXl.HasSignature(bytes))
             {
-                return JpegXlHeader(bytes.ToArray());
+                return JpegXlHeader(bytes);
             }
 
             if (bytes.Length > HeaderPrefixBytes)
@@ -189,7 +190,7 @@ public static class ImageCodec
         {
             if (JpegXl.HasSignature(bytes))
             {
-                return JpegXlHeader(bytes.ToArray());
+                return JpegXlHeader(bytes);
             }
 
             // WebP stores EXIF metadata after the image bitstream, so only non-WebP formats can trust a 64 KB
@@ -256,11 +257,10 @@ public static class ImageCodec
         {
             if (JpegXl.HasSignature(span))
             {
-                var array = exactArray ?? span.ToArray();
-                var (width, height, bands) = JpegXlHeader(array);
+                var (width, height, bands) = JpegXlHeader(span);
                 if (bands < 3) return false;
                 if ((long)width * height > Reading.ArchiveHealthAnalyzer.MaxPixels) return null;
-                using var decoded = DecodeJpegXl(array);
+                using var decoded = DecodeJpegXl(span);
                 using var small = decoded.ThumbnailImage(ColourThumbWidth, height: ColourThumbMaxHeight, size: Enums.Size.Down);
                 return Colourful(small);
             }
@@ -531,16 +531,94 @@ public static class ImageCodec
         return SaveJpeg(thumb, quality);
     }
 
+    public static byte[] JpegThumbnail(Stream source, int width, int quality, bool enlarge)
+    {
+        using var thumb = ThumbnailLoaded(source, width, 10_000_000, enlarge ? Enums.Size.Both : Enums.Size.Down, "srgb");
+        return SaveJpeg(thumb.Image, quality);
+    }
+
     public static byte[] WebpThumbnail(byte[] source, int width, int quality, bool enlarge, int effort = 4)
     {
         using var thumb = Thumbnail(source, width, 10_000_000, enlarge ? Enums.Size.Both : Enums.Size.Down, "srgb");
-        if (thumb.HasAlpha())
+        return SaveWebp(thumb, quality, effort);
+    }
+
+    public static byte[] WebpThumbnail(Stream source, int width, int quality, bool enlarge, int effort = 4)
+    {
+        using var thumb = ThumbnailLoaded(source, width, 10_000_000, enlarge ? Enums.Size.Both : Enums.Size.Down, "srgb");
+        return SaveWebp(thumb.Image, quality, effort);
+    }
+
+    /// <summary>The four poster files produced from one source decode.</summary>
+    public readonly record struct PosterSet(byte[] Jpeg, byte[]? Webp, byte[]? SmallJpeg, byte[]? SmallWebp);
+
+    /// <summary>
+    /// Decodes <paramref name="source"/> once to <paramref name="width"/> (never enlarged, orientation
+    /// applied, first animation frame, sRGB, transparency on white, metadata stripped), encodes the full
+    /// JPEG and WebP posters, then shrinks that raster once to <paramref name="smallWidth"/> for the small
+    /// JPEG and WebP posters.
+    /// </summary>
+    public static PosterSet RenderPosters(
+        Stream source,
+        int width, int jpegQuality, int webpQuality,
+        int smallWidth, int smallJpegQuality, int smallWebpQuality,
+        Action<Exception>? onDerivedError = null)
+    {
+        VipsImage posterImage;
+        using (var thumb = ThumbnailLoaded(source, width, 10_000_000, Enums.Size.Down, "srgb"))
         {
-            using var flat = thumb.Flatten(background: [255, 255, 255]);
+            using var flat = thumb.Image.HasAlpha()
+                ? thumb.Image.Flatten(background: [255, 255, 255])
+                : thumb.Image.Copy();
+            posterImage = flat.CopyMemory();
+        }
+
+        using (posterImage)
+        {
+            var jpeg = posterImage.JpegsaveBuffer(
+                q: jpegQuality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
+            byte[]? webp = null;
+            byte[]? smallJpeg = null;
+            byte[]? smallWebp = null;
+            try
+            {
+                webp = posterImage.WebpsaveBuffer(q: webpQuality, effort: 4, keep: Enums.ForeignKeep.None);
+                if (posterImage.Width > smallWidth)
+                {
+                    using var shrunk = posterImage.ThumbnailImage(
+                        smallWidth, height: 10_000_000, size: Enums.Size.Down, noRotate: true);
+                    using var smallImage = shrunk.CopyMemory();
+                    smallJpeg = smallImage.JpegsaveBuffer(
+                        q: smallJpegQuality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
+                    smallWebp = smallImage.WebpsaveBuffer(
+                        q: smallWebpQuality, effort: 4, keep: Enums.ForeignKeep.None);
+                }
+                else
+                {
+                    smallJpeg = posterImage.JpegsaveBuffer(
+                        q: smallJpegQuality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
+                    smallWebp = posterImage.WebpsaveBuffer(
+                        q: smallWebpQuality, effort: 4, keep: Enums.ForeignKeep.None);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                onDerivedError?.Invoke(ex);
+            }
+
+            return new PosterSet(jpeg, webp, smallJpeg, smallWebp);
+        }
+    }
+
+    private static byte[] SaveWebp(VipsImage image, int quality, int effort)
+    {
+        if (image.HasAlpha())
+        {
+            using var flat = image.Flatten(background: [255, 255, 255]);
             return flat.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
         }
 
-        return thumb.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
+        return image.WebpsaveBuffer(q: quality, effort: effort, keep: Enums.ForeignKeep.None);
     }
 
     /// <summary>
@@ -574,6 +652,14 @@ public static class ImageCodec
             : SaveJpeg(image, 90);
     }
 
+    public static byte[] Transcode(Stream source, TranscodeFormat format)
+    {
+        using var image = ThumbnailLoaded(source, MaxTranscodeEdge, MaxTranscodeEdge, Enums.Size.Down, "srgb");
+        return format == TranscodeFormat.Png
+            ? image.Image.PngsaveBuffer(keep: Enums.ForeignKeep.None)
+            : SaveJpeg(image.Image, 90);
+    }
+
     /// <summary>
     /// A page re-encoded for a browser that cannot decode it, at the settings of an upscaled page: WebP, or
     /// JPEG past <see cref="MaxWebpEdge"/>. Throws <see cref="VipsException"/> when the bytes do not decode.
@@ -587,8 +673,28 @@ public static class ImageCodec
                 keep: Enums.ForeignKeep.None), "image/webp");
     }
 
+    public static (byte[] Bytes, string ContentType) TranscodeForBrowser(Stream source)
+    {
+        using var image = ThumbnailLoaded(source, MaxTranscodeEdge, MaxTranscodeEdge, Enums.Size.Down, "srgb");
+        var img = image.Image;
+        return Math.Max(img.Width, img.Height) > MaxWebpEdge
+            ? (SaveJpeg(img, 90), "image/jpeg")
+            : (img.WebpsaveBuffer(q: UpscaledColourQuality, effort: UpscaledWebpEffort, smartSubsample: false,
+                keep: Enums.ForeignKeep.None), "image/webp");
+    }
+
     /// <summary>Whether an AVIF file's primary image is a grid of tiles, which Firefox cannot decode.</summary>
     public static bool IsAvifGrid(ReadOnlySpan<byte> bytes) => AvifGrid.IsGrid(bytes);
+
+    /// <inheritdoc cref="IsAvifGrid(ReadOnlySpan{byte})"/>
+    public static bool IsAvifGrid(Stream stream) => AvifGrid.IsGrid(stream);
+
+    /// <summary>Reads AVIF grid status and canvas dimensions from a seekable stream's <c>meta</c> box alone.</summary>
+    public static (bool IsGrid, int Width, int Height) InspectAvif(Stream stream)
+    {
+        var info = AvifGrid.Inspect(stream);
+        return (info.IsGrid, info.Width, info.Height);
+    }
 
     /// <summary>Large enough that <see cref="Transcode"/> never shrinks a page, even a long strip.</summary>
     private const int MaxTranscodeEdge = 1 << 20;
@@ -687,7 +793,7 @@ public static class ImageCodec
             effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
     }
 
-    private readonly struct LoadedImage(VipsImage image, SourceCustom? source, Stream? stream) : IDisposable
+    internal readonly struct LoadedImage(VipsImage image, Source? source, IDisposable? owner) : IDisposable
     {
         public VipsImage Image { get; } = image;
 
@@ -695,20 +801,154 @@ public static class ImageCodec
         {
             Image.Dispose();
             source?.Dispose();
-            stream?.Dispose();
+            owner?.Dispose();
         }
     }
 
     private static SourceCustom CreateStreamSource(Stream stream)
     {
+        var start = stream.CanSeek ? stream.Position : 0;
         var source = new SourceCustom();
         source.OnRead += (buffer, length) => stream.Read(buffer, 0, length);
         if (stream.CanSeek)
         {
-            source.OnSeek += (offset, origin) => stream.Seek(offset, origin);
+            source.OnSeek += start == 0
+                ? (offset, origin) => stream.Seek(offset, origin)
+                : (offset, origin) =>
+                {
+                    var target = origin switch
+                    {
+                        SeekOrigin.Begin => start + offset,
+                        SeekOrigin.Current => stream.Position + offset,
+                        SeekOrigin.End => stream.Length + offset,
+                        _ => start + offset
+                    };
+                    return target < start ? -1 : stream.Seek(target, SeekOrigin.Begin) - start;
+                };
         }
 
         return source;
+    }
+
+    /// <summary>Width, height and bands read from a seekable stream header without flattening it. Restores position.</summary>
+    internal static (int Width, int Height, int Bands)? TryStreamShape(Stream stream)
+    {
+        if (!stream.CanSeek)
+        {
+            return null;
+        }
+
+        var startPos = stream.Position;
+        try
+        {
+            Span<byte> probe = stackalloc byte[64];
+            var read = stream.ReadAtLeast(probe, probe.Length, throwOnEndOfStream: false);
+            var prefix = probe[..read];
+            if (TryFastHeaderDimensions(prefix, out var w, out var h))
+            {
+                return (w, h, 3);
+            }
+
+            if (TryBmp(prefix, out var bmp))
+            {
+                return (bmp.Width, bmp.Height, 3);
+            }
+
+            if (JpegXl.HasSignature(prefix))
+            {
+                var rented = ArrayPool<byte>.Shared.Rent(JpegXlHeaderBytes);
+                try
+                {
+                    prefix.CopyTo(rented);
+                    var more = stream.ReadAtLeast(
+                        rented.AsSpan(read, JpegXlHeaderBytes - read), JpegXlHeaderBytes - read, throwOnEndOfStream: false);
+                    return JpegXlHeader(rented.AsSpan(0, read + more));
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(rented);
+                }
+            }
+
+            if (Download.ImageValidator.SniffMediaType(prefix) == "image/avif")
+            {
+                stream.Position = startPos;
+                var info = AvifGrid.Inspect(stream);
+                if (info.Width > 0 && info.Height > 0)
+                {
+                    return (info.Width, info.Height, 3);
+                }
+            }
+
+            stream.Position = startPos;
+            using var source = CreateStreamSource(stream);
+            using var image = VipsImage.NewFromSource(source, access: Enums.Access.Sequential);
+            return (image.Width, image.Height, image.Bands);
+        }
+        catch (VipsException)
+        {
+            return null;
+        }
+        finally
+        {
+            stream.Position = startPos;
+        }
+    }
+
+    /// <summary>Parses PNG, WebP, and GIF dimensions from the leading 64 bytes without invoking libvips.</summary>
+    private static bool TryFastHeaderDimensions(ReadOnlySpan<byte> bytes, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        if (bytes.Length >= 24 &&
+            bytes[0] == 0x89 && bytes[1] == (byte)'P' && bytes[2] == (byte)'N' && bytes[3] == (byte)'G' &&
+            bytes[12] == (byte)'I' && bytes[13] == (byte)'H' && bytes[14] == (byte)'D' && bytes[15] == (byte)'R')
+        {
+            var w = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(16, 4));
+            var h = BinaryPrimitives.ReadUInt32BigEndian(bytes.Slice(20, 4));
+            if (w is > 0 and <= int.MaxValue && h is > 0 and <= int.MaxValue)
+            {
+                width = (int)w;
+                height = (int)h;
+                return true;
+            }
+        }
+        else if (bytes.Length >= 30 &&
+                 bytes.Slice(0, 4).SequenceEqual("RIFF"u8) &&
+                 bytes.Slice(8, 4).SequenceEqual("WEBP"u8))
+        {
+            var chunk = bytes.Slice(12, 4);
+            if (chunk.SequenceEqual("VP8X"u8))
+            {
+                width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+                height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+                return width > 0 && height > 0;
+            }
+
+            if (chunk.SequenceEqual("VP8L"u8) && bytes[20] == 0x2F)
+            {
+                var bits = BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(21, 4));
+                width = (int)(bits & 0x3FFF) + 1;
+                height = (int)((bits >> 14) & 0x3FFF) + 1;
+                return width > 0 && height > 0;
+            }
+
+            if (chunk.SequenceEqual("VP8 "u8) && bytes[23] == 0x9D && bytes[24] == 0x01 && bytes[25] == 0x2A)
+            {
+                width = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(26, 2)) & 0x3FFF;
+                height = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(28, 2)) & 0x3FFF;
+                return width > 0 && height > 0;
+            }
+        }
+        else if (bytes.Length >= 10 &&
+                 (bytes.Slice(0, 6).SequenceEqual("GIF87a"u8) || bytes.Slice(0, 6).SequenceEqual("GIF89a"u8)))
+        {
+            width = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(6, 2));
+            height = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(8, 2));
+            return width > 0 && height > 0;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1320,17 +1560,30 @@ public static class ImageCodec
     /// A cached JPEG XL page as the WebP or JPEG <see cref="EncodeUpscaled"/> would have written, for a
     /// browser that cannot decode JPEG XL. Throws <see cref="JpegXlException"/> when it does not decode.
     /// </summary>
-    public static UpscaledImage TranscodeUpscaledJpegXl(byte[] jxl) => TranscodeJpegXl(jxl, MaxJpegXlPixels);
+    public static UpscaledImage TranscodeUpscaledJpegXl(byte[] jxl) => TranscodeJpegXl(jxl.AsSpan(), MaxJpegXlPixels);
+
+    /// <inheritdoc cref="TranscodeUpscaledJpegXl(byte[])"/>
+    public static UpscaledImage TranscodeUpscaledJpegXl(ReadOnlySpan<byte> jxl) => TranscodeJpegXl(jxl, MaxJpegXlPixels);
 
     /// <summary>
     /// A JPEG XL image as WebP (JPEG past <see cref="MaxWebpEdge"/>) at the upscaler's settings, for a
     /// client that cannot decode JPEG XL. Throws <see cref="JpegXlException"/> when it does not decode or
     /// is over <paramref name="maxPixels"/>.
     /// </summary>
-    public static UpscaledImage TranscodeJpegXl(byte[] jxl, long maxPixels)
+    public static UpscaledImage TranscodeJpegXl(byte[] jxl, long maxPixels) => TranscodeJpegXl(jxl.AsSpan(), maxPixels);
+
+    /// <inheritdoc cref="TranscodeJpegXl(byte[], long)"/>
+    public static UpscaledImage TranscodeJpegXl(ReadOnlySpan<byte> jxl, long maxPixels)
     {
-        var (pixels, width, height, bands) = JpegXl.Decode(jxl, maxPixels);
-        return EncodeBands(pixels, width, height, bands);
+        var (pixels, byteLength, width, height, bands) = JpegXl.DecodeNative(jxl, maxPixels);
+        try
+        {
+            return EncodeBands(pixels, (ulong)byteLength, width, height, bands);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(pixels);
+        }
     }
 
     public static UpscaledImage EncodeUpscaled(IntPtr rgb, long byteLength, int width, int height, bool grey, bool jpegXl = false, int threads = 1)
@@ -1402,7 +1655,7 @@ public static class ImageCodec
     {
         if (JpegXl.HasSignature(source))
         {
-            VipsImage? jxl = DecodeJpegXl(source.ToArray());
+            VipsImage? jxl = DecodeJpegXl(source);
             try
             {
                 if (jxl.Format != Enums.BandFormat.Uchar ||
@@ -1534,7 +1787,8 @@ public static class ImageCodec
             return VipsImage.Thumbnail(path, width, height: height, size: Enums.Size.Force, noRotate: true);
         }
 
-        using var decoded = DecodeJpegXl(File.ReadAllBytes(path));
+        using var raw = NativeByteBuffer.ReadFile(path);
+        using var decoded = DecodeJpegXl(raw.Span);
         return decoded.ThumbnailImage(width, height: height, size: Enums.Size.Force, noRotate: true);
     }
 
@@ -1563,6 +1817,120 @@ public static class ImageCodec
         return decoded.ThumbnailImage(width, height: height, size: size, outputProfile: outputProfile);
     }
 
+    /// <summary>
+    /// Streams a thumbnail directly from <paramref name="stream"/> via <see cref="VipsImage.ThumbnailSource"/>
+    /// (keeping the native source alive until disposed), or decodes JPEG XL natively without LOH arrays or
+    /// an extra pixel copy.
+    /// </summary>
+    internal static LoadedImage ThumbnailLoaded(Stream stream, int width, int height, Enums.Size size, string? outputProfile = null)
+    {
+        Stream? ownedCopy = null;
+        var input = stream;
+        if (!input.CanSeek)
+        {
+            var copy = PooledStreams.Get("thumb-stream");
+            try
+            {
+                input.CopyTo(copy);
+                copy.Position = 0;
+            }
+            catch
+            {
+                copy.Dispose();
+                throw;
+            }
+
+            ownedCopy = copy;
+            input = copy;
+        }
+
+        try
+        {
+            var startPos = input.Position;
+            Span<byte> header = stackalloc byte[12];
+            var read = input.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+            input.Position = startPos;
+
+            if (JpegXl.HasSignature(header[..read]))
+            {
+                using var raw = NativeByteBuffer.ReadStream(input);
+                ownedCopy?.Dispose();
+                ownedCopy = null;
+                return ThumbnailJpegXlZeroCopy(raw.Span, width, height, size, outputProfile);
+            }
+
+            var vipsSource = CreateStreamSource(input);
+            try
+            {
+                var thumb = VipsImage.ThumbnailSource(vipsSource, width, height: height, size: size, outputProfile: outputProfile);
+                var result = new LoadedImage(thumb, vipsSource, ownedCopy);
+                ownedCopy = null;
+                return result;
+            }
+            catch
+            {
+                vipsSource.Dispose();
+                throw;
+            }
+        }
+        catch
+        {
+            ownedCopy?.Dispose();
+            throw;
+        }
+    }
+
+    private static LoadedImage ThumbnailJpegXlZeroCopy(
+        ReadOnlySpan<byte> bytes, int width, int height, Enums.Size size, string? outputProfile)
+    {
+        var pixels = IntPtr.Zero;
+        try
+        {
+            long byteLength;
+            int w, h, bands;
+            (pixels, byteLength, w, h, bands) = JpegXl.DecodeNative(bytes, Reading.ArchiveHealthAnalyzer.MaxPixels);
+            using var raw = VipsImage.NewFromMemory(pixels, (ulong)byteLength, w, h, bands, Enums.BandFormat.Uchar);
+            using var decoded = raw.Copy(interpretation: bands == 1 ? Enums.Interpretation.Bw : Enums.Interpretation.Srgb);
+            var thumb = decoded.ThumbnailImage(width, height: height, size: size, outputProfile: outputProfile);
+            var owner = new HGlobalOwner(pixels);
+            pixels = IntPtr.Zero;
+            return new LoadedImage(thumb, null, owner);
+        }
+        catch (JpegXlException ex)
+        {
+            throw new VipsException($"JPEG XL: {ex.Message}");
+        }
+        finally
+        {
+            if (pixels != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(pixels);
+            }
+        }
+    }
+
+    private sealed class HGlobalOwner(IntPtr ptr) : IDisposable
+    {
+        private IntPtr _ptr = ptr;
+
+        public void Dispose()
+        {
+            Release();
+            GC.SuppressFinalize(this);
+        }
+
+        ~HGlobalOwner() => Release();
+
+        private void Release()
+        {
+            var p = Interlocked.Exchange(ref _ptr, IntPtr.Zero);
+            if (p != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(p);
+            }
+        }
+    }
+
     /// <summary>Enough of a file for the JPEG XL header, which comes before any ICC profile or pixels.</summary>
     private const int JpegXlHeaderBytes = 64 * 1024;
 
@@ -1575,15 +1943,25 @@ public static class ImageCodec
 
     internal static VipsImage DecodeJpegXl(ReadOnlySpan<byte> bytes)
     {
+        var pixels = IntPtr.Zero;
         try
         {
-            var (pixels, width, height, bands) = JpegXl.Decode(bytes, Reading.ArchiveHealthAnalyzer.MaxPixels);
-            using var raw = FromMemory(pixels, width, height, bands);
+            long byteLength;
+            int width, height, bands;
+            (pixels, byteLength, width, height, bands) = JpegXl.DecodeNative(bytes, Reading.ArchiveHealthAnalyzer.MaxPixels);
+            using var raw = VipsImage.NewFromMemoryCopy(pixels, (ulong)byteLength, width, height, bands, Enums.BandFormat.Uchar);
             return raw.Copy(interpretation: bands == 1 ? Enums.Interpretation.Bw : Enums.Interpretation.Srgb);
         }
         catch (JpegXlException ex)
         {
             throw new VipsException($"JPEG XL: {ex.Message}");
+        }
+        finally
+        {
+            if (pixels != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(pixels);
+            }
         }
     }
 

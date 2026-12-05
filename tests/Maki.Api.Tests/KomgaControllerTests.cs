@@ -450,8 +450,13 @@ public sealed class KomgaControllerTests : IDisposable
         Assert.Equal("image/png", webpAsPng.ContentType);
         Assert.Equal((64, 48, Maki.Core.Images.ImageFormat.Png), Header(webpAsPng.FileContents));
 
-        var jpegAsJpeg = Assert.IsType<FileContentResult>(await controller.Page(book, 3, "jpeg", default));
-        Assert.Equal(jpeg, jpegAsJpeg.FileContents);
+        var jpegAsJpeg = Assert.IsType<FileStreamResult>(await controller.Page(book, 3, "jpeg", default));
+        await using (var s = jpegAsJpeg.FileStream)
+        {
+            using var ms = new MemoryStream();
+            await s.CopyToAsync(ms);
+            Assert.Equal(jpeg, ms.ToArray());
+        }
     }
 
     [Fact]

@@ -316,6 +316,18 @@ public static class CreditDetector
     public static CreditPage Shrink(byte[] image)
     {
         using var thumb = ImageCodec.Thumbnail(image, Width, 10_000_000, Enums.Size.Both);
+        return ShrinkThumb(thumb);
+    }
+
+    /// <inheritdoc cref="Shrink(byte[])"/>
+    public static CreditPage Shrink(Stream image)
+    {
+        using var thumb = ImageCodec.ThumbnailLoaded(image, Width, 10_000_000, Enums.Size.Both);
+        return ShrinkThumb(thumb.Image);
+    }
+
+    private static CreditPage ShrinkThumb(VipsImage thumb)
+    {
         using var srgb = thumb.Colourspace(Enums.Interpretation.Srgb);
         using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
         using var exact = flat.Width == Width ? flat.Copy() : flat.Resize((double)Width / flat.Width, vscale: 1.0);

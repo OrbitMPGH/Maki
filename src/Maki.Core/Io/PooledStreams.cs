@@ -50,11 +50,65 @@ public static class PooledStreams
     }
 
     /// <summary>
+    /// Copies <paramref name="stream"/> up to <paramref name="maxBytes"/> into a pooled seekable stream
+    /// positioned at 0, returning null as soon as the stream exceeds the cap. Caller owns the returned stream.
+    /// </summary>
+    public static async Task<MemoryStream?> CopyCappedAsync(
+        Stream stream, long maxBytes, string tag, CancellationToken ct, long? expectedLength = null)
+    {
+        if (expectedLength is > 0 and var declared && declared > maxBytes)
+        {
+            return null;
+        }
+
+        var capacity = expectedLength is > 0 ? Math.Min(expectedLength.Value, maxBytes) : 0;
+        var copy = Get(tag, capacity);
+        var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+            {
+                if (copy.Length + read > maxBytes)
+                {
+                    copy.Dispose();
+                    return null;
+                }
+
+                copy.Write(chunk, 0, read);
+            }
+
+            copy.Position = 0;
+            return copy;
+        }
+        catch
+        {
+            copy.Dispose();
+            throw;
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
+        }
+    }
+
+    /// <summary>
     /// Reads <paramref name="stream"/> up to <paramref name="maxBytes"/> using pooled 64 KB blocks,
     /// returning null as soon as the stream exceeds the cap.
     /// </summary>
     public static async Task<byte[]?> ReadAllBytesCappedAsync(
         Stream stream, long maxBytes, string tag, CancellationToken ct, long? expectedLength = null)
+    {
+        using var copy = await CopyCappedAsync(stream, maxBytes, tag, ct, expectedLength);
+        return copy?.ToArray();
+    }
+
+    /// <summary>
+    /// Synchronously reads <paramref name="stream"/> up to <paramref name="maxBytes"/> using pooled 64 KB blocks,
+    /// returning null as soon as the stream exceeds the cap.
+    /// </summary>
+    public static byte[]? ReadAllBytesCapped(
+        Stream stream, long maxBytes, string tag, long? expectedLength = null)
     {
         if (expectedLength is > 0 and var declared && declared > maxBytes)
         {
@@ -67,7 +121,7 @@ public static class PooledStreams
         try
         {
             int read;
-            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
             {
                 if (copy.Length + read > maxBytes)
                 {
