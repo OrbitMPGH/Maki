@@ -2,6 +2,7 @@ import '../styles/health.css'
 import { SearchInput } from '../components/ui/SearchInput'
 import { TagChip, TagChips } from '../components/ui/TagChip'
 import { FilterMenuButton } from '../components/ListControls'
+import { useTabSwitched } from '../lib/useTabSwitch'
 import {
   ActionIcon,
   Anchor,
@@ -458,6 +459,7 @@ export default function HealthPage() {
   const issuesTone = openChecks.some((c) => c.status !== 'warning') ? 'danger' : issues > 0 ? 'warn' : undefined
   const partialScanError = overview.data?.scans.find((s) => s.error)?.error
   const selectedCount = selected.size
+  const tabSwitched = useTabSwitched(tab)
 
   return (
     <SurfaceFrame pageStyle="operational" className="health-surface">
@@ -590,6 +592,8 @@ export default function HealthPage() {
         value={tab}
         onChange={(value) => setParams({ tab: value ?? 'overview' })}
         variant="unstyled"
+        className="tab-stage"
+        data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
       >
         <Tabs.List>

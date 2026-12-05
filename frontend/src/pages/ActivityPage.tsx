@@ -43,6 +43,7 @@ import { msg, plural, t as now } from '@lingui/core/macro'
 import { useDebouncedValue } from '@mantine/hooks'
 import type { MessageDescriptor } from '@lingui/core'
 import { announce } from '../lib/announce'
+import { useTabSwitched } from '../lib/useTabSwitch'
 import { useReorderFocus } from '../lib/reorder'
 import {
   useClearQueue,
@@ -707,6 +708,7 @@ export default function ActivityPage() {
     [queueItems, summary],
   )
   const stripShown = stats.active + stats.queued + stats.review + stats.failed > 0
+  const tabSwitched = useTabSwitched(tab)
 
   return (
     <SurfaceFrame pageStyle="operational">
@@ -726,6 +728,8 @@ export default function ActivityPage() {
       <Tabs
         value={tab}
         variant="unstyled"
+        className="tab-stage"
+        data-tab-switched={tabSwitched || undefined}
         classNames={{ list: 'series-tabs page-tabs', tab: 'series-tab' }}
         onChange={changeTab}
         keepMounted={false}

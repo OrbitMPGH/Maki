@@ -1115,6 +1115,10 @@ body {
     animation-timing-function: ease-out;
   }
 }
+html[data-theme-transition]::view-transition-group(root) {
+  animation-duration: var(--dur-base);
+  animation-timing-function: var(--ease);
+}
 /* "Faster animations" under Settings > Appearance: every token at FAST_PACE (0.55) in
    lib/motionPrefs.ts, which scales the script's motion to match. The loop period, the spinner and
    the chapter banner keep theirs: a faster pulse reads as alarm, not speed, and the banner is
@@ -1204,6 +1208,31 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   flex: 1 1 auto;
   min-width: 0;
 }
+.app-header-brand-slot {
+  display: grid;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-header-brand-slot > * {
+  grid-area: 1 / 1;
+}
+.app-header-brand-slot > .app-header-brand {
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease),
+    visibility 0s;
+}
+.app-header-brand-slot[data-scrolled] > .app-header-brand {
+  opacity: 0;
+  transform: translateY(-6px);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    visibility 0s var(--dur-fast);
+}
 .app-header-title {
   min-width: 0;
   overflow: hidden;
@@ -1214,6 +1243,29 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   font-weight: var(--fw-bold);
   letter-spacing: -0.015em;
   color: var(--ink-hi);
+}
+.app-header-brand-slot > .app-header-title {
+  opacity: 0;
+  transform: translateY(6px);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    visibility 0s var(--dur-fast);
+}
+.app-header-brand-slot[data-scrolled] > .app-header-title {
+  opacity: 1;
+  transform: translateY(0);
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease),
+    visibility 0s;
+}
+:root[data-reduce-motion] .app-header-brand-slot > * {
+  transform: none;
 }
 
 .burger-wrap {
@@ -1411,6 +1463,20 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
   inset: 0;
   z-index: var(--z-nav-scrim);
   background: rgba(6, 7, 11, 0.6);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-medium) var(--ease),
+    visibility 0s var(--dur-medium);
+}
+.nav-scrim[data-open] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-medium) var(--ease),
+    visibility 0s;
 }
 
 .brand-mark {
@@ -1760,9 +1826,41 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
 }
 /* The keyboard's row has to stand out from a list of near-identical rows, so it takes the accent the
    active nav link uses, plus an edge bar that does not depend on telling two tints apart. */
-.command-palette-item[data-active='true'] {
+.command-palette-rows-wrap {
+  position: relative;
+}
+.command-palette-highlight {
+  position: absolute;
+  top: 0;
+  inset-inline: var(--mantine-spacing-xs);
+  border-radius: var(--radius-thumb);
   background: color-mix(in srgb, var(--brand) 14%, transparent);
   box-shadow: inset 3px 0 0 var(--brand);
+  opacity: 0;
+  pointer-events: none;
+}
+[dir='rtl'] .command-palette-highlight {
+  box-shadow: inset -3px 0 0 var(--brand);
+}
+.command-palette-highlight[data-animated] {
+  transition:
+    transform var(--dur-fast) var(--ease),
+    height var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+.command-palette-item {
+  position: relative;
+  z-index: 1;
+}
+.command-palette-item > svg {
+  transition: color var(--dur-fast) var(--ease);
+}
+.command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+[dir='rtl'] .command-palette-rows-wrap:not([data-highlight-ready]) .command-palette-item[data-active='true'] {
+  box-shadow: inset -3px 0 0 var(--brand);
 }
 .command-palette-item[data-active='true'] > svg {
   color: var(--brand-fg);
@@ -5277,15 +5375,24 @@ button.site-chip:hover {
   .series-page .series-hero[data-loading]:not([data-compact]) .series-hero-tabs {
     border-bottom: 1px solid var(--hairline);
   }
-  .series-tab-stage[data-tab-switched] > .series-body {
-    animation: series-stage-in var(--dur-medium) var(--ease) both;
-  }
-  /* Firefox paints the frame after the switch only once the new tab's rows have rendered, about
-     60ms later; on the front-loaded curve the fade is over by then and reads as a cut. */
-  @supports (-moz-appearance: none) {
-    .series-tab-stage[data-tab-switched] > .series-body {
-      animation-timing-function: ease-out;
-    }
+}
+.series-tab-stage[data-tab-switched] > .series-body,
+.tab-stage[data-tab-switched] > .mantine-Tabs-panel {
+  animation: series-stage-in var(--dur-medium) var(--ease) both;
+}
+.tab-panel-stage[data-tab-fade='a'] {
+  animation: tab-panel-in-a var(--dur-medium) var(--ease) both;
+}
+.tab-panel-stage[data-tab-fade='b'] {
+  animation: tab-panel-in-b var(--dur-medium) var(--ease) both;
+}
+/* Firefox paints the frame after the switch only once the new tab's rows have rendered, about
+   60ms later; on the front-loaded curve the fade is over by then and reads as a cut. */
+@supports (-moz-appearance: none) {
+  .series-tab-stage[data-tab-switched] > .series-body,
+  .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
+  .tab-panel-stage[data-tab-fade] {
+    animation-timing-function: ease-out;
   }
 }
 @keyframes series-stage-in {
@@ -5293,8 +5400,28 @@ button.site-chip:hover {
     opacity: 0;
   }
 }
-:root[data-reduce-motion] .series-tab-stage[data-tab-switched] > .series-body {
+@keyframes tab-panel-in-a {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tab-panel-in-b {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-reduce-motion] .series-tab-stage[data-tab-switched] > .series-body,
+:root[data-reduce-motion] .tab-stage[data-tab-switched] > .mantine-Tabs-panel,
+:root[data-reduce-motion] .tab-panel-stage[data-tab-fade] {
   animation: none;
+}
+
+.mantine-Spoiler-content {
+  transition-timing-function: var(--ease);
+}
+.mantine-Spoiler-root[data-has-spoiler] > .mantine-Spoiler-control[aria-expanded='false'] + .mantine-Spoiler-content {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
 }
 
 .series-hero-body {
@@ -7022,12 +7149,31 @@ button.site-chip:hover {
 /* One row that scrolls sideways. Mantine's list wraps by default, which on a phone stacked
    Settings' eight tabs into three rows. */
 .series-tabs {
+  position: relative;
   display: flex;
   flex-wrap: nowrap;
   gap: 32px;
   border-bottom: none;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.series-tabs[data-ink-ready]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--brand);
+  transform-origin: 0 0;
+  transform: translate3d(var(--tab-ink-x, 0px), 0, 0) scaleX(var(--tab-ink-w, 0));
+  pointer-events: none;
+}
+.series-tabs[data-ink-animated]::before {
+  transition: transform var(--dur-medium) var(--ease);
+}
+:root[data-reduce-motion] .series-tabs[data-ink-animated]::before {
+  transition: none;
 }
 @media (max-width: 47.9375em) {
   .series-tabs {
@@ -7136,6 +7282,9 @@ button.site-chip:hover {
 .series-tab[data-active] {
   color: var(--ink-hi);
   border-bottom-color: var(--brand);
+}
+.series-tabs[data-ink-ready] .series-tab[data-active] {
+  border-bottom-color: transparent;
 }
 /* The gap on `.series-tab` never reaches this: Mantine wraps a tab's children in its own label
    span, so the count and the word are inline siblings inside it, and JSX eats the newline

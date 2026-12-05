@@ -1,4 +1,5 @@
 import { errorText } from '../api/errorText'
+import { useTabFade } from '../lib/useTabSwitch'
 import { archivedExistsSeriesId } from '../api/client'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -207,6 +208,8 @@ export default function RequestsPage() {
     editing?.originalChapterEnd ?? editing?.chapterEnd ?? null,
   )
 
+  const tabFade = useTabFade(filter)
+
   return (
     <SurfaceFrame pageStyle="operational">
       <PageHeader
@@ -240,6 +243,7 @@ export default function RequestsPage() {
         </Callout>
       )}
 
+      <div className="tab-panel-stage" data-tab-fade={tabFade}>
       {isPending ? (
         <Stack gap="xs" aria-hidden>
           {[0, 1, 2].map((i) => (
@@ -415,6 +419,7 @@ export default function RequestsPage() {
           })}
         </Stack>
       )}
+      </div>
 
       <Modal
         opened={approving !== null}

@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { MantineProvider } from '@mantine/core'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react'
@@ -12,7 +13,8 @@ import {
   grounds,
   type ThemeLabels,
 } from './theme'
-import { applyA11yAttributes, watchSystemA11y } from './lib/a11yPrefs'
+import { applyA11yAttributes, reduceMotion, watchSystemA11y } from './lib/a11yPrefs'
+import { syncMotionPace } from './lib/motionPrefs'
 import { afterPaint } from './lib/afterPaint'
 
 /**
@@ -251,14 +253,56 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
+let themeTransitionToken = 0
+let activeThemeTransition: ViewTransition | null = null
+
+/** Cross-fades ground, accent and scheme changes when View Transitions are available and motion is on. */
+function runThemeTransition(apply: () => void) {
+  syncMotionPace()
+  if (reduceMotion() || typeof document.startViewTransition !== 'function') {
+    apply()
+    return
+  }
+  try {
+    activeThemeTransition?.skipTransition()
+  } catch {
+    // Previous transition already settled.
+  }
+  const token = ++themeTransitionToken
+  const root = document.documentElement
+  root.dataset.themeTransition = ''
+  let transition: ViewTransition
+  try {
+    transition = document.startViewTransition(() => {
+      flushSync(apply)
+    })
+  } catch {
+    if (token === themeTransitionToken) delete root.dataset.themeTransition
+    apply()
+    return
+  }
+  activeThemeTransition = transition
+  const cleanup = () => {
+    if (activeThemeTransition === transition) activeThemeTransition = null
+    if (token === themeTransitionToken) delete root.dataset.themeTransition
+  }
+  transition.finished.then(cleanup, cleanup)
+}
+
 /** The OS light/dark setting, kept current so a `system` background flips along with it. */
-function useSystemScheme(): 'dark' | 'light' {
+function useSystemScheme(animateChanges: boolean): 'dark' | 'light' {
+  const animateRef = useRef(animateChanges)
+  animateRef.current = animateChanges
   const [scheme, setScheme] = useState<'dark' | 'light'>(() =>
     window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light',
   )
   useEffect(() => {
     const query = window.matchMedia(DARK_QUERY)
-    const onChange = (e: MediaQueryListEvent) => setScheme(e.matches ? 'dark' : 'light')
+    const onChange = (e: MediaQueryListEvent) => {
+      const next = e.matches ? 'dark' : 'light'
+      if (animateRef.current) runThemeTransition(() => setScheme(next))
+      else setScheme(next)
+    }
     query.addEventListener('change', onChange)
     return () => query.removeEventListener('change', onChange)
   }, [])
@@ -278,27 +322,36 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   const [accentId, setAccentState] = useState(stored.accent)
   const background = backgroundFor(backgroundId)
   const accent = accentFor(accentId)
-  const systemScheme = useSystemScheme()
+  const systemScheme = useSystemScheme(background.scheme === 'system')
   const scheme = background.scheme === 'system' ? systemScheme : background.scheme
 
+  const backgroundIdRef = useRef(background.id)
+  backgroundIdRef.current = background.id
+  const accentIdRef = useRef(accent.id)
+  accentIdRef.current = accent.id
+
   const setBackground = useCallback((id: string) => {
-    setBackgroundState(id)
     storageSet(BACKGROUND_KEY, id)
+    if (backgroundFor(id).id === backgroundIdRef.current) return
+    runThemeTransition(() => setBackgroundState(id))
   }, [])
   const setAccent = useCallback((id: AccentOption['id']) => {
-    setAccentState(id)
     storageSet(ACCENT_KEY, id)
+    if (accentFor(id).id === accentIdRef.current) return
+    runThemeTransition(() => setAccentState(id))
   }, [])
 
   // The custom CSS in theme.css reads `[data-accent]`, `[data-ground]` and `[data-theme]` on the
-  // root element. Skip redundant writes when theme-init.js already set the exact values, and read
-  // back `--app-bg` on the next animation frame so initial React commit never forces a sync layout.
-  useEffect(() => {
+  // root element. Sync in a layout effect so a View Transition captures the new theme attributes
+  // synchronously inside flushSync, while keeping the `--app-bg` read deferred until after paint.
+  useLayoutEffect(() => {
     const root = document.documentElement
     if (root.dataset.accent !== accent.id) root.dataset.accent = accent.id
     if (root.dataset.ground !== background.ground) root.dataset.ground = background.ground
     if (root.dataset.theme !== scheme) root.dataset.theme = scheme
+  }, [accent.id, background.ground, scheme])
 
+  useEffect(() => {
     return afterPaint(() => {
       const bg = resolveAppBackground()
       const meta = document.querySelector('meta[name="theme-color"]')

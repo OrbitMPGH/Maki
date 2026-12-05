@@ -151,6 +151,7 @@ import {
   type DensityPref,
 } from '../components/ui/viewPrefs'
 import { useModalHistory } from '../lib/useModalHistory'
+import { useTabFade } from '../lib/useTabSwitch'
 import { Callout } from '../components/ui/Callout'
 import { realLoad } from '../lib/routePreload'
 
@@ -2002,6 +2003,7 @@ export default function DiscoverPage() {
   const viewPrefs = useViewPrefs('discover')
   const showTools = (active === 'browse' && !editing) || active === 'recommended'
   const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null)
+  const tabFade = useTabFade(active)
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
@@ -2082,25 +2084,27 @@ export default function DiscoverPage() {
         </Tabs.List>
       </Tabs>
 
-      {active === 'recommended' ? (
-        <RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />
-      ) : active === 'taste' ? (
-        <Suspense fallback={<DelayedLoader />}>
-          <TasteTab />
-        </Suspense>
-      ) : active === 'shortlist' ? (
-        <Suspense fallback={<DelayedLoader />}>
-          <ShortlistTab />
-        </Suspense>
-      ) : (
-        <DiscoverBrowseTab
-          refreshNonce={refreshNonce}
-          onRefresh={refreshRails}
-          density={viewPrefs}
-          editing={editing}
-          onExitEditing={exitEditing}
-        />
-      )}
+      <div className="tab-panel-stage" data-tab-fade={tabFade}>
+        {active === 'recommended' ? (
+          <RecommendedTab prefs={viewPrefs} toolsTarget={tabTools} />
+        ) : active === 'taste' ? (
+          <Suspense fallback={<DelayedLoader />}>
+            <TasteTab />
+          </Suspense>
+        ) : active === 'shortlist' ? (
+          <Suspense fallback={<DelayedLoader />}>
+            <ShortlistTab />
+          </Suspense>
+        ) : (
+          <DiscoverBrowseTab
+            refreshNonce={refreshNonce}
+            onRefresh={refreshRails}
+            density={viewPrefs}
+            editing={editing}
+            onExitEditing={exitEditing}
+          />
+        )}
+      </div>
     </SurfaceFrame>
   )
 }

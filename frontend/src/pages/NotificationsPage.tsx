@@ -38,6 +38,7 @@ import { Panel } from '../components/ui/Panel'
 import { relativeTime } from '../components/ui/time'
 import { formatTime } from '../format'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
+import { useTabFade } from '../lib/useTabSwitch'
 
 type NotificationDateGroup = {
   key: string
@@ -150,6 +151,8 @@ export default function NotificationsPage() {
     if (item.url) navigate(item.url)
   }
 
+  const tabFade = useTabFade(category ?? 'all')
+
   return (
     <SurfaceFrame pageStyle="operational" className="notifications-surface">
       <PageHeader
@@ -211,6 +214,7 @@ export default function NotificationsPage() {
         {!phone && unreadSwitch}
       </div>
 
+      <div className="tab-panel-stage" data-tab-fade={tabFade}>
       {isLoading ? (
         <FeedSkeleton />
       ) : isError ? (
@@ -265,6 +269,7 @@ export default function NotificationsPage() {
           </Button>
         </Group>
       )}
+      </div>
 
       <ConfirmDialog
         opened={clearing}

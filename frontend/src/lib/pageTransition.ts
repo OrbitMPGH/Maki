@@ -37,6 +37,10 @@ const disabled = () => !motionEnabled('pageTransitions') || prefersReducedMotion
 // The reader pages between chapters with its own motion, and a fade on top of it reads as lag.
 const isReader = (path: string) => path.startsWith('/read/')
 
+// Discover's tabs live under separate paths, so switching between them keeps the shared header and
+// tab bar still while only the tab body fades.
+const isDiscover = (path: string) => path === '/discover' || path.startsWith('/discover/')
+
 // Safari, and every iOS browser, which all run on WebKit. Its view transitions show the new page as
 // a still rather than live, so nothing that moves in the page during the cross-fade is seen: the
 // flying cover sat still and jumped once the fade ended (issue #150), and the drift came out as a
@@ -431,7 +435,7 @@ appHistory.listen = (listener) =>
     shownPath = to
     // Another tab may have flipped "Faster animations" since; the fade's length in theme.css keys off it.
     syncMotionPace()
-    if (from === to || (isReader(from) && isReader(to)) || disabled()) {
+    if (from === to || (isReader(from) && isReader(to)) || (isDiscover(from) && isDiscover(to)) || disabled()) {
       listener(update)
       return
     }
