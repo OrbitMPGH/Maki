@@ -43,11 +43,9 @@ public class PrebuiltIndexInstallerTests : IDisposable
 
     [Theory]
     [InlineData("false", false)]
-    [InlineData("true", true)]
     // Anything that is not the literal "false" means on, so a value written by an older build, or
     // by hand, cannot silently disable the download.
     [InlineData("yes", true)]
-    [InlineData("", true)]
     public async Task Honours_TheDownloadKillSwitch(string stored, bool expectInstall)
     {
         _settings.Values[SettingKeys.RecommendationsPrebuiltEnabled] = stored;

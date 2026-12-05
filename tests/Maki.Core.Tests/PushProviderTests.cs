@@ -151,10 +151,6 @@ public class PushProviderTests
 
     [Theory]
     [InlineData(NotificationEventType.ChapterDownloaded, "inbox_tray")]
-    [InlineData(NotificationEventType.NewChapterAvailable, "new")]
-    [InlineData(NotificationEventType.ImportCompleted, "package")]
-    [InlineData(NotificationEventType.UpdateAvailable, "rocket")]
-    [InlineData(NotificationEventType.Test, "bell")]
     public async Task Ntfy_maps_event_type_to_tag(NotificationEventType eventType, string tag)
     {
         var (provider, handler) = Build(f => new NtfyNotificationProvider(f));
@@ -175,16 +171,6 @@ public class PushProviderTests
 
         using var payload = JsonDocument.Parse(handler.Body!);
         Assert.Equal("x", payload.RootElement.GetProperty("tags")[0].GetString());
-    }
-
-    [Fact]
-    public async Task Ntfy_throws_when_required_fields_missing()
-    {
-        var (provider, _) = Build(f => new NtfyNotificationProvider(f));
-        var connection = new Notification { Type = NotificationType.Ntfy, ConfigJson = "{}" };
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            provider.SendAsync(connection, new NotificationMessage(NotificationEventType.Test, "t", "b")));
     }
 
     [Fact]
@@ -258,16 +244,6 @@ public class PushProviderTests
 
         using var payload = JsonDocument.Parse(handler.Body!);
         Assert.Equal(2, payload.RootElement.GetProperty("priority").GetInt32());
-    }
-
-    [Fact]
-    public async Task Gotify_throws_when_required_fields_missing()
-    {
-        var (provider, _) = Build(f => new GotifyNotificationProvider(f));
-        var connection = new Notification { Type = NotificationType.Gotify, ConfigJson = """{"serverUrl":"https://g.example.com"}""" };
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            provider.SendAsync(connection, new NotificationMessage(NotificationEventType.Test, "t", "b")));
     }
 
     [Fact]

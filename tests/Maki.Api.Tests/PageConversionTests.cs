@@ -381,20 +381,6 @@ public sealed partial class PageConversionTests : IDisposable
         Assert.All(Maki.Core.Reading.CbzReader.PageNames(zip), n => Assert.EndsWith(".webp", n));
     }
 
-    [Fact]
-    public async Task A_download_with_conversion_off_is_not_queued()
-    {
-        var (chapterId, fileId) = _world.Chapter(1, onDisk: true);
-        var jpegs = Enumerable.Range(0, 20).Select(i => ScanJpeg(1500, 2250, i, quality: 92)).ToList();
-        _world.OfficialPages = c => new ChapterPages(
-            [.. jpegs.Select((bytes, i) => new PageRequest($"https://official.test/{c.SourceChapterId}/{i}.jpg", Data: bytes))]);
-
-        await _world.ProcessAsync(_world.QueueUpgrade(chapterId, fileId!.Value));
-
-        Assert.Equal("jpg", Row(fileId.Value).ImageFormat);
-        Assert.Null(Row(fileId.Value).ConversionQueuedAtUtc);
-    }
-
     /// <summary>A queued file, as a download leaves it, or without a source chapter id as a torrent import does.</summary>
     private (int ChapterId, int FileId, string Path) QueuedChapter(decimal number, bool torrent = false)
     {

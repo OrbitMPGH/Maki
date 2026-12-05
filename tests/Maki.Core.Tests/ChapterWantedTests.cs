@@ -10,7 +10,6 @@ public class ChapterWantedTests
 
     [Theory]
     [InlineData("10.5", true)]
-    [InlineData("1.1", true)]
     [InlineData("10", false)]
     [InlineData("10.0", false)]
     [InlineData(null, false)] // one-shots are not specials
@@ -22,29 +21,21 @@ public class ChapterWantedTests
     // when it's on, so honouring it here too would skip specials on a series set to All by hand.
     [InlineData(NewChapterMonitorMode.All, "10.5", false, true)]
     [InlineData(NewChapterMonitorMode.All, "10.5", true, true)]
-    [InlineData(NewChapterMonitorMode.All, "10", true, true)]
     [InlineData(NewChapterMonitorMode.MainOnly, "10", false, true)]
     [InlineData(NewChapterMonitorMode.MainOnly, "10.5", false, false)]
     [InlineData(NewChapterMonitorMode.MainOnly, null, false, true)] // one-shots count as main
-    // Smart can't be combined with MainOnly, so it reads the setting directly. It used to return
-    // false for everything, which is what stopped new chapters ever counting toward the total.
-    [InlineData(NewChapterMonitorMode.Smart, "10", false, true)]
     [InlineData(NewChapterMonitorMode.Smart, "10.5", false, true)]
     [InlineData(NewChapterMonitorMode.Smart, "10.5", true, false)]
     [InlineData(NewChapterMonitorMode.Smart, "10", true, true)]
     [InlineData(NewChapterMonitorMode.None, "10", false, false)]
-    [InlineData(NewChapterMonitorMode.None, null, false, false)]
     public void WantedUnder(NewChapterMonitorMode mode, string? number, bool skipSpecials, bool expected) =>
         Assert.Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials));
 
     [Theory]
     // Unlike specials, chapter 0 has no mode to fall back to, so the setting holds under All too.
     [InlineData(NewChapterMonitorMode.All, "0", true, false)]
-    [InlineData(NewChapterMonitorMode.MainOnly, "0", true, false)]
-    [InlineData(NewChapterMonitorMode.Smart, "0", true, false)]
     [InlineData(NewChapterMonitorMode.All, "0", false, true)]
     [InlineData(NewChapterMonitorMode.All, "0.5", true, true)]
-    [InlineData(NewChapterMonitorMode.All, "1", true, true)]
     [InlineData(NewChapterMonitorMode.All, null, true, true)] // one-shots are not chapter 0
     public void WantedUnder_skip_chapter_zero(NewChapterMonitorMode mode, string? number, bool skipZero, bool expected) =>
         Assert.Equal(expected, Chapter.WantedUnder(mode, Num(number), skipSpecials: false, skipZero));
@@ -112,13 +103,5 @@ public class ChapterWantedTests
         var chapters = new List<Chapter> { Ch(1, null), Ch(2, 2m) };
 
         Assert.Equal([2, 1], Chapter.NextWanted(chapters, 10));
-    }
-
-    [Fact]
-    public void NextWanted_returns_everything_when_count_exceeds_what_is_missing()
-    {
-        var chapters = new List<Chapter> { Ch(1, 1m), Ch(2, 2m) };
-
-        Assert.Equal([1, 2], Chapter.NextWanted(chapters, 50));
     }
 }

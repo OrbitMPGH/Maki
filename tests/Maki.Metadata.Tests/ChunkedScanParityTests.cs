@@ -35,7 +35,6 @@ public class ChunkedScanParityTests : IDisposable
 
     [Theory]
     [InlineData(5000, 1)]
-    [InlineData(5000, 40)]
     [InlineData(5000, 400)]
     [InlineData(200, 500)]
     [InlineData(0, 50)]

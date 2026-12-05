@@ -152,27 +152,6 @@ public class ScrobblePlannerTests
     }
 
     [Fact]
-    public void AFinishedOneShotWithNoKnownTotalCompletes()
-    {
-        var entry = new RemoteEntry(Status: ScrobbleStatus.PlanToRead, TotalChapters: null, Releasing: false);
-        var plan = ScrobblePlanner.Decide(entry, chapter: 0, volume: 0, finished: true);
-
-        Assert.True(plan.Write);
-        Assert.Equal(1, plan.Chapter);
-        Assert.Equal(ScrobbleStatus.Completed, plan.PushStatus);
-    }
-
-    [Fact]
-    public void AnUnfinishedOneShotStillOnlyListsWhenNotOnTheList()
-    {
-        var entry = new RemoteEntry(Status: ScrobbleStatus.Reading);
-        var plan = ScrobblePlanner.Decide(entry, chapter: 0, volume: 0);
-
-        Assert.False(plan.Write);
-        Assert.Equal(ScrobbleStatus.Reading, plan.RecordStatus);
-    }
-
-    [Fact]
     public void NeverLowersRemoteProgress()
     {
         // Remote is further along than Kavita: pushed value is max(remote, kavita),

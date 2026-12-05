@@ -6,7 +6,7 @@ Edit this file, never the `CLAUDE.md` stub beside it.
 
 ## Subsystem rules
 
-Gotchas live in `.claude/rules/*.md` (`archive`, `auth`, `design-system`, `downloads`, `enhance`, `health`, `i18n`, `import-lists`, `infra`, `komga`, `native`, `notes`, `opds`, `pwa`, `reader-progress`, `recommendations`, `series-matching`, `stats-notifications`, `storybook`, `watermarks`) and in nested `AGENTS.md` files (`distribution/AGENTS.md`, `src/Maki.Sources/AGENTS.md`). Claude Code loads them automatically; Antigravity loads them via generated wrappers in `.agents/rules/`. **Any other agent: before editing a file, read every rule file whose `paths` frontmatter matches it, plus any nested `AGENTS.md` for that folder.**
+Gotchas live in `.claude/rules/*.md` (`archive`, `auth`, `design-system`, `downloads`, `enhance`, `health`, `i18n`, `import-lists`, `infra`, `komga`, `native`, `notes`, `opds`, `pwa`, `reader-progress`, `recommendations`, `series-matching`, `stats-notifications`, `storybook`, `tests`, `watermarks`) and in nested `AGENTS.md` files (`distribution/AGENTS.md`, `src/Maki.Sources/AGENTS.md`). Claude Code loads them automatically; Antigravity loads them via generated wrappers in `.agents/rules/`. **Any other agent: before editing a file, read every rule file whose `paths` frontmatter matches it, plus any nested `AGENTS.md` for that folder.**
 
 When adding a file to a subsystem, check whether its rule file's `paths` globs match it; add it if not. After editing any rule file's `paths`, or adding/removing a rule file or nested `AGENTS.md`, run `node scripts/agents/sync-antigravity-rules.mjs` (CI checks `--check`).
 

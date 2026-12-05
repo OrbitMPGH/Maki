@@ -194,21 +194,6 @@ public sealed class HealthOperationGroupTests : IDisposable
     }
 
     [Fact]
-    public async Task A_key_still_resolves_after_its_newest_row_is_purged()
-    {
-        using var db = fixture.NewContext();
-        await Seed(db, 3, "delete", "failed", "health.operation.error.deleteFailed");
-        var controller = Controller(db);
-        var key = await FailedKey(controller);
-
-        db.HealthOperations.RemoveRange(db.HealthOperations.Where(o => o.Status == "failed").OrderByDescending(o => o.Id).Take(2));
-        await db.SaveChangesAsync();
-
-        var all = Body(await controller.OperationGroup(new NoUserSettings(), key, 100, default));
-        Assert.Equal(1, all.GetProperty("total").GetInt32());
-    }
-
-    [Fact]
     public async Task Long_errors_with_the_same_opening_and_length_stay_separate_groups()
     {
         using var db = fixture.NewContext();

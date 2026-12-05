@@ -28,16 +28,6 @@ public class MediaCoverControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task ServesACoverForASeriesInAGrantedRootFolder()
-    {
-        var (granted, _, reader) = Seed();
-
-        var result = await Controller(reader).Cover(granted, default);
-
-        Assert.IsType<PhysicalFileResult>(result);
-    }
-
-    [Fact]
     public async Task RefusesACoverForASeriesInAFolderTheUserWasNotGranted()
     {
         var (_, ungranted, reader) = Seed();

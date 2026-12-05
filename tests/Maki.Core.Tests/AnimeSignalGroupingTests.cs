@@ -183,40 +183,6 @@ public class AnimeSignalGroupingTests
     }
 
     /// <summary>
-    /// Unscored seasons are silence, not zero. Averaging them in as 0 would turn a franchise
-    /// somebody rated 8 into a 4 and push it out of the seeds entirely.
-    /// </summary>
-    [Fact]
-    public void Unscored_seasons_do_not_drag_the_average_down()
-    {
-        var groups = AnimeSignalGrouping.Group(
-        [
-            Row("anilist", 1, AnimeWatchStatus.Completed, 8, mangaBakaId: 7),
-            Row("anilist", 2, AnimeWatchStatus.Completed, null, mangaBakaId: 7),
-        ]);
-
-        Assert.Equal(8, Assert.Single(groups).Score);
-    }
-
-    /// <summary>
-    /// Only rows that resolved to a manga may merge. Two unmatched shows have nothing in common but
-    /// the fact that nothing was known about either, which is not a reason to call them one work.
-    /// </summary>
-    [Fact]
-    public void Unmatched_entries_stay_separate()
-    {
-        var groups = AnimeSignalGrouping.Group(
-        [
-            Row("anilist", 1, AnimeWatchStatus.Completed, 8),
-            Row("anilist", 2, AnimeWatchStatus.Completed, 3),
-        ]);
-
-        Assert.Equal(2, groups.Count);
-        Assert.All(groups, g => Assert.Null(g.MangaBakaId));
-        Assert.Equal(2, groups.Select(g => g.Key).Distinct().Count());
-    }
-
-    /// <summary>
     /// An AniList row with no MyAnimeList cross-reference cannot be told apart from its twin, so it
     /// stands alone rather than being merged onto a guess. Titles are not a fallback: the two
     /// trackers serve different ones.

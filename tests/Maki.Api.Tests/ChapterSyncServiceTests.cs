@@ -197,31 +197,6 @@ public class ChapterSyncServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Existing_chapter_is_matched_across_spellings_of_its_language()
-    {
-        var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
-        using (var db = _db.NewContext())
-        {
-            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 1m, Language = "pt-br" });
-            db.Chapters.Add(new Chapter { SeriesId = seriesId, Number = 2m, Language = "zh" });
-            db.SaveChanges();
-        }
-
-        var fake = new FakeSource { Name = "fake" };
-        var source = new FakeSource
-        {
-            Name = "fake",
-            OnListChapters = _ => [fake.Chapter(1, language: "pt-BR"), fake.Chapter(2, language: "zh-Hans")]
-        };
-
-        var newIds = await BuildService(null, source).SyncSeriesAsync(seriesId);
-
-        Assert.Empty(newIds);
-        Assert.Equal(2, ChaptersOf(seriesId).Count);
-        Assert.Equal(2, LinksOf(seriesId).Count);
-    }
-
-    [Fact]
     public async Task A_row_stored_under_an_older_spelling_is_rewritten_on_the_next_sync()
     {
         var seriesId = _db.SeedSeries(mappings: Mapping("fake"));
@@ -1131,23 +1106,5 @@ public class ChapterSyncServiceTests : IDisposable
         upload = upload with { SourceChapterId = "re-upload" };
         await BuildService(null, source).SyncSeriesAsync(seriesId);
         Assert.Null(LinksOf(seriesId).Single().PageCount);
-    }
-
-    [Fact]
-    public async Task MangaDex_uuid_is_backfilled_from_the_mapping()
-    {
-        var seriesId = _db.SeedSeries(mappings: new SourceMapping
-        {
-            SourceName = "mangadex",
-            SourceSeriesId = "uuid-123",
-            Url = "https://mangadex.test/series",
-            Enabled = true
-        });
-        var source = new FakeSource { Name = "mangadex", OnListChapters = _ => [] };
-
-        await BuildService(null, source).SyncSeriesAsync(seriesId);
-
-        using var db = _db.NewContext();
-        Assert.Equal("uuid-123", db.Series.Single(s => s.Id == seriesId).MangaDexUuid);
     }
 }

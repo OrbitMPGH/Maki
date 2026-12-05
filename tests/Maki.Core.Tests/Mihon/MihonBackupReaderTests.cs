@@ -80,14 +80,6 @@ public class MihonBackupReaderTests
     }
 
     [Fact]
-    public void Reads_a_gzipped_backup()
-    {
-        var result = Read(Gzip(Backup(Manga("Berserk"))));
-
-        Assert.Equal("Berserk", Assert.Single(result.Manga).Title);
-    }
-
-    [Fact]
     public void Rejects_a_json_backup_raw_and_gzipped()
     {
         var json = Encoding.UTF8.GetBytes("﻿ \n {\"backupManga\":[]}");

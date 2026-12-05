@@ -47,17 +47,6 @@ public class DownloadQueueCooldownTests
     }
 
     [Fact]
-    public void Consecutive_Incidents_Escalate()
-    {
-        var (queue, clock) = Build();
-
-        var first = Incident(queue, clock);
-        var second = Incident(queue, clock);
-
-        Assert.True(second > first);
-    }
-
-    [Fact]
     public void Hit_During_Cooldown_Does_Not_Extend_Or_Escalate()
     {
         var (control, controlClock) = Build();

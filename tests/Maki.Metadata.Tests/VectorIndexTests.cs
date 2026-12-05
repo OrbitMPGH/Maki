@@ -151,22 +151,6 @@ public class VectorIndexTests
     }
 
     [Fact]
-    public void AuthorsAndPopularity_AreReadableForScoring()
-    {
-        var index = Build(
-            [Axis(0), Axis(1)],
-            authors: [["Kentaro Miura"], []],
-            popularity: [12, VectorIndex.Unknown]);
-
-        Assert.True(index.TryGetAuthorId("kentaro miura", out var id));
-        Assert.Equal([id], index.AuthorsAt(0).ToArray());
-        Assert.Empty(index.AuthorsAt(1).ToArray());
-        Assert.Equal(12, index.PopularityAt(0));
-        Assert.Equal(VectorIndex.Unknown, index.PopularityAt(1));
-        Assert.False(index.TryGetAuthorId("Nobody", out _));
-    }
-
-    [Fact]
     public void Search_RanksByCosine_AndHonoursTake()
     {
         // Row 0 points exactly at the query, row 1 is 45° off, row 2 is orthogonal.
@@ -257,17 +241,6 @@ public class VectorIndexTests
         Assert.True(index.Matches(1, plan));
     }
 
-    [Fact]
-    public void TryGetRow_MapsIdsBack()
-    {
-        var index = Build([Axis(0), Axis(1)]);
-
-        Assert.True(index.TryGetRow(101, out var row));
-        Assert.Equal(1, row);
-        Assert.Equal(100, index.IdAt(0));
-        Assert.False(index.TryGetRow(999, out _));
-    }
-
     /// <summary>
     /// The whole point of the tag filter living in the index rather than being applied to the
     /// result page: it has to narrow what gets *scored*, so a filtered search returns a full page
@@ -323,16 +296,6 @@ public class VectorIndexTests
         Assert.Equal([false, true, false], mask);
     }
 
-    [Fact]
-    public void Matches_RejectsRowsOutsideTheCreditMask()
-    {
-        var index = Build([Axis(0), Axis(1)]);
-        var plan = FilterPlan.None with { CreditMask = index.BuildRowMask([101L]) };
-
-        Assert.False(index.Matches(0, plan));
-        Assert.True(index.Matches(1, plan));
-    }
-
     /// <summary>
     /// The invariant AGENTS.md states for every filter, made executable. A credit applied to the
     /// result page instead could only ever remove rows the channels happened to rank, so
@@ -349,15 +312,6 @@ public class VectorIndexTests
         var hits = index.Search(Axis(0), plan, take: 10);
 
         Assert.Equal(102L, index.IdAt(Assert.Single(hits).Row));
-    }
-
-    [Fact]
-    public void AnEmptyCreditMaskMatchesNothing()
-    {
-        var index = Build([Axis(0), Axis(1)]);
-        var plan = FilterPlan.None with { CreditMask = index.BuildRowMask([]) };
-
-        Assert.Empty(index.Search(Axis(0), plan, take: 10));
     }
 
     [Fact]
@@ -382,17 +336,6 @@ public class VectorIndexTests
         var index = Build([Axis(0)], years: [VectorIndex.Unknown]);
 
         Assert.Equal(VectorIndex.Unknown, index.StartDayAt(0));
-    }
-
-    [Fact]
-    public void Matches_RejectsRowsInTheExcludeMask()
-    {
-        var index = Build([Axis(0), Axis(1), Axis(2)]);
-        var plan = FilterPlan.None with { Exclude = index.BuildRowMask([101L]) };
-
-        Assert.False(index.Matches(1, plan));
-        Assert.True(index.Matches(0, plan));
-        Assert.True(index.Matches(2, plan));
     }
 
     [Fact]

@@ -201,7 +201,6 @@ public class ChallengeAwareFetcherTests
 
     [Theory]
     [InlineData(HttpStatusCode.NotFound)]
-    [InlineData(HttpStatusCode.Gone)]
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task A_non_challenge_error_status_is_rethrown_without_flaresolverr(HttpStatusCode status)
     {

@@ -72,8 +72,6 @@ public class DownloadQueuePriorityTests : IDisposable
     [InlineData(DownloadOrigin.Manual, true, QueuePriority.Low)]
     [InlineData(DownloadOrigin.Upgrade, false, QueuePriority.Low)]
     [InlineData(DownloadOrigin.RequestApproval, true, QueuePriority.Normal)]
-    [InlineData(DownloadOrigin.HealthRepair, false, QueuePriority.Normal)]
-    [InlineData(DownloadOrigin.Unknown, false, QueuePriority.Normal)]
     public void Each_origin_takes_its_class(DownloadOrigin origin, bool bulk, QueuePriority expected) =>
         Assert.Equal(expected, QueuePriorities.For(origin, bulk));
 

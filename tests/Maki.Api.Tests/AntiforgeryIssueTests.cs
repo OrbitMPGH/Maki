@@ -19,9 +19,7 @@ public class AntiforgeryIssueTests
 
     [Theory]
     [InlineData("/api/v1/series")]
-    [InlineData("/api/v1/auth/me")]
     [InlineData("/api/v1/reader/chapter/5")]
-    [InlineData("/api/v1/reader/chapter/5/bookmarks")]
     [InlineData("/api/v1/creditgroups")]
     public void JsonGetsKeepReissuing(string path)
     {
@@ -31,9 +29,7 @@ public class AntiforgeryIssueTests
 
     [Theory]
     [InlineData("/api/v1/mediacover/3/cover.jpg")]
-    [InlineData("/api/v1/mediacover/3/cover-sm.jpg")]
     [InlineData("/api/v1/reader/chapter/5/page/2")]
-    [InlineData("/api/v1/reader/chapter/5/page/2/enhanced")]
     [InlineData("/api/v1/reader/chapter/5/thumb/2")]
     [InlineData("/api/v1/creditgroups/notices/4/image")]
     [InlineData("/api/v1/search/cover")]

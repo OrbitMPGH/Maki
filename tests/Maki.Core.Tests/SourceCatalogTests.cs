@@ -58,24 +58,6 @@ public class SourceCatalogTests
     }
 
     [Fact]
-    public async Task Catalog_is_fetched_once_within_its_ttl()
-    {
-        var catalog = new SourceCatalog(TimeSpan.FromMinutes(10));
-        var fetches = 0;
-        Task<List<SourceSeriesResult>> Fetch(CancellationToken ct)
-        {
-            fetches++;
-            return Returning("One Piece")(ct);
-        }
-
-        await catalog.SearchAsync("one piece", Fetch);
-        await catalog.SearchAsync("naruto", Fetch);
-        await catalog.LoadAsync(Fetch);
-
-        Assert.Equal(1, fetches);
-    }
-
-    [Fact]
     public async Task An_empty_catalog_is_held_for_a_minute_and_then_refetched()
     {
         // A failed or half-served fetch must not pin an empty catalog for the whole TTL, but it

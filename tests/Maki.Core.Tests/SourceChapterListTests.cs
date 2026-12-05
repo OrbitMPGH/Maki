@@ -124,12 +124,6 @@ public class SourceChapterListTests
         Assert.Equal(["Afterword", null], result.Select(c => c.Title));
     }
 
-    [Fact]
-    public void Empty_Input_Yields_Empty_List()
-    {
-        Assert.Empty(SourceChapterList.Normalize([]));
-    }
-
     [Theory]
     [InlineData("pt-BR", "pt-br", "pt-BR")]
     [InlineData("zh", "zh-Hans", "zh-Hans")]

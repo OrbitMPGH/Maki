@@ -140,21 +140,14 @@ public class UpscaleDetectorParityTests
 
     [Theory]
     [InlineData("jpeg")]
-    [InlineData("jpeg-up")]
     [InlineData("png")]
-    [InlineData("png-up")]
     [InlineData("webp")]
-    [InlineData("webp-up")]
     [InlineData("rgba")]
-    [InlineData("rgba-up")]
     [InlineData("grey")]
-    [InlineData("grey-up")]
     [InlineData("grey16")]
     [InlineData("small")]
     [InlineData("cmyk")]
-    [InlineData("cmyk-up")]
     [InlineData("icc")]
-    [InlineData("icc-up")]
     [InlineData("tall-jpeg")]
     [InlineData("tall-png")]
     [InlineData("tall-webp")]
@@ -183,21 +176,6 @@ public class UpscaleDetectorParityTests
         finally
         {
             if (File.Exists(path)) File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public void The_cmyk_and_icc_fixtures_carry_what_they_are_named_for()
-    {
-        using (var cmyk = ImageCodec.Load(Fixture("cmyk")))
-        {
-            Assert.Equal(Enums.Interpretation.Cmyk, cmyk.Interpretation);
-            Assert.Equal(4, cmyk.Bands);
-        }
-
-        using (var icc = ImageCodec.Load(Fixture("icc")))
-        {
-            Assert.True(icc.Contains("icc-profile-data"));
         }
     }
 

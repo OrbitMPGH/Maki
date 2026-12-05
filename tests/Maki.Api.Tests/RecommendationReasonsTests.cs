@@ -96,16 +96,6 @@ public class RecommendationReasonsTests
     }
 
     [Fact]
-    public void A_rail_where_every_card_has_only_one_seed_keeps_its_shared_reason()
-    {
-        var ranked = Enumerable.Range(1, 8).Select(i => CoRead(i, A)).ToList();
-
-        var balanced = RecommendationReasons.Balance(ranked);
-
-        Assert.All(balanced, p => Assert.Equal("1", p.CoReadWithId));
-    }
-
-    [Fact]
     public void A_card_showing_an_author_match_does_not_spend_its_co_read_seed()
     {
         var author = CoRead(1, A, B) with { AuthorMatch = true };

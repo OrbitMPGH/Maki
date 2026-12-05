@@ -142,9 +142,7 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
     [Theory]
     [InlineData("gpu", null)]
     [InlineData("GPU:discrete", null)]
-    [InlineData("", null)]
     [InlineData(null, "tensorrt")]
-    [InlineData(null, "")]
     public async Task A_bad_device_or_cpu_engine_is_refused(string? device, string? cpuEngine)
     {
         _settings.Set(SettingKeys.UpscalingDevice, "cpu");
@@ -275,7 +273,6 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
 
     [Theory]
     [InlineData("openvino")]
-    [InlineData("onnxruntime")]
     public async Task The_engine_variable_is_reported_as_forced(string variable)
     {
         var engine = Status(await Admin(Engines(engineVariable: variable)).Status(default)).Engine;
@@ -302,7 +299,6 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
 
     [Theory]
     [InlineData("auto")]
-    [InlineData("gpu:discrete")]
     public async Task Removing_the_gpu_runtime_is_refused_while_a_gpu_would_be_used(string device)
     {
         _settings.Set(SettingKeys.UpscalingDevice, device);
@@ -344,14 +340,6 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
         _sysfs = [];
         await Admin(Engines()).InstallGpuRuntime(default);
         Assert.Equal(1, _gpuRuntime.TriedAgain);
-    }
-
-    [Fact]
-    public void Display_names_drop_trademarks_and_the_kind()
-    {
-        Assert.Equal("Intel Arc A310 LP", UpscaleGpu.DisplayName(ArcName));
-        Assert.Equal("Intel UHD 770", UpscaleGpu.DisplayName("Intel(R) UHD Graphics 770 (iGPU)"));
-        Assert.Equal("Test GPU", UpscaleGpu.DisplayName("Test GPU"));
     }
 
     [Fact]
@@ -434,14 +422,6 @@ public sealed class UpscalingEngineEndpointTests : IDisposable
             new UpscaleProbeEntry(false, DateTimeOffset.UtcNow, UpscaleProbe.Crashed, Model: ModelFingerprint.Of(_modelFile)));
 
         Assert.Equal(GpuSetupStage.Failed(GpuSetupStage.Engine, UpscaleGpu.Crashed, ArcName, key), await Stage(Engines()));
-    }
-
-    [Fact]
-    public async Task The_platform_is_reported()
-    {
-        var engine = Status(await Admin(Engines()).Status(default)).Engine;
-
-        Assert.Contains(engine.Platform, new[] { "linux", "arm", "other" });
     }
 
     /// <summary>A crash and a timed-out probe in its back-off, as a failed earlier run leaves them.</summary>

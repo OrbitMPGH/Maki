@@ -30,10 +30,4 @@ public class TasteClusteringTests
         Assert.Equal(TasteClustering.Dot(centroid!, a), TasteClustering.Dot(centroid, b), 5);
         Assert.Equal(1.0, Math.Sqrt(centroid.Sum(v => (double)v * v)), 5);
     }
-
-    [Fact]
-    public void Normalize_refuses_a_zero_vector()
-    {
-        Assert.False(TasteClustering.Normalize(new float[4]));
-    }
 }

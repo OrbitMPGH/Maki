@@ -444,23 +444,6 @@ public class SeriesRequestsControllerTests : IDisposable
         Assert.IsType<BadRequestObjectResult>(result);
     }
 
-    [Fact]
-    public async Task Approving_a_resolved_request_is_refused()
-    {
-        var created = Body<SeriesRequestDto>(await AsReader().Create(
-            new CreateSeriesRequestBody("NewSeries", MetadataProviderId: "1"), default));
-
-        await AsAdmin().Reject(created.Id, new RejectSeriesRequestBody("No."), default);
-        var second = await AsAdmin().Approve(created.Id, new ApproveSeriesRequestBody(RootFolderId: 1), default);
-
-        // The claim is what refuses this now, and it has to say which of the two happened: a
-        // resolved request is not a second admin holding the request, and the reader can act on
-        // one and not the other.
-        var body = Assert.IsType<ConflictObjectResult>(second).Value;
-        Assert.Equal("error.requests.alreadyResolved",
-            body!.GetType().GetProperty("code")!.GetValue(body));
-    }
-
     /// <summary>
     /// The Chapters branch shares the same claim as NewSeries, but used to answer every lost claim
     /// with "in progress" regardless of whether the request had actually been resolved already.

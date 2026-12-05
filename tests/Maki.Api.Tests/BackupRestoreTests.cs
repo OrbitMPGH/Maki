@@ -152,18 +152,6 @@ public class BackupRestoreTests : IDisposable
     }
 
     [Fact]
-    public async Task Named_restore_with_a_bad_manifest_is_a_400()
-    {
-        const string name = "maki-20260101-000000-manual.zip";
-        await File.WriteAllBytesAsync(Path.Combine(_paths.BackupDir, name),
-            Zip(ValidDatabase(_configDir, LastKnownMigration), "[1, 2"));
-
-        var result = await Controller().RestoreBackup(name, CancellationToken.None);
-
-        AssertFail(result, "error.system.backupUnreadable");
-    }
-
-    [Fact]
     public void Apply_with_an_invalid_staged_database_keeps_the_original()
     {
         ReleaseLiveDb();

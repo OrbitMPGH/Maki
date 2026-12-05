@@ -1,0 +1,17 @@
+---
+paths:
+  - "tests/**"
+  - "frontend/**/*.stories.tsx"
+---
+
+# Tests
+
+The suite was audited in December 2026 by asking one question of every test: does it name a realistic production bug we would fix, and is it the only test that would catch it? New tests answer the same question before they land.
+
+- **Write a test for behaviour that can break unseen:** data and migrations, auth and permission boundaries, anything that deletes, moves or links user files, matching, parsing and reconciling, read progress, protocol payloads (OPDS, Komga, KOReader, trackers, sources), concurrency and resource limits. A bug fix in one of these gets a test that fails without the fix.
+- **Do not add tests for:** what the compiler already checks, pass-through wrappers and DTO mapping, exact English copy or styling, a fake returning what the test told it to, inputs no real source or client sends, or log and label formatting.
+- **One `InlineData` row per real branch or boundary.** Ten spellings of the same path are one test. A row that pins an allowlist or set entry guarding an auth, secret or data boundary is its own case, even though every entry takes the same lookup.
+- **Before adding a test, look for its twin.** Extend the existing one instead of copying its body.
+- **Prefer a unit test to a host-booting one.** `WebApplicationFactory` tests run one class at a time inside `ConfigDirCollection`; add one only for wiring a unit test cannot reach (auth pipeline, routing, middleware order).
+- **Storybook:** the test runner ends a story when its first render finishes and does not wait for mocked requests. A story whose content arrives through a request needs a play that awaits the loaded state (one `findBy*`), or that state is never tested. Beyond that, a play earns its place with an interaction (click, type, keyboard path) that changes state or calls an endpoint; extra assertions on copy or styling do not.
+- **A comment on a test says which incident or invariant it guards** when the name alone does not.

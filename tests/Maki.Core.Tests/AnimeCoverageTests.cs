@@ -22,14 +22,6 @@ public class AnimeCoverageTests
     }
 
     [Fact]
-    public void Same_label_on_both_sides_pairs_into_a_closed_span()
-    {
-        var spans = AnimeCoverage.Parse("Chap 1 (S1)", "Chap 270 (S1)");
-
-        Assert.Equal(new AnimeSpan("S1", 1m, 270m, false, AnimeSpanKind.Season, "S1"), Assert.Single(spans));
-    }
-
-    [Fact]
     public void Entry_with_no_chapter_anchor_yields_nothing()
     {
         Assert.Empty(AnimeCoverage.Parse("Alternate Setting with an original ending", null));
@@ -152,7 +144,6 @@ public class AnimeCoverageTests
     [InlineData("Specials", AnimeSpanKind.Film)]
     [InlineData("ONA", AnimeSpanKind.Film)]
     [InlineData("Brotherhood", AnimeSpanKind.Other)]
-    [InlineData("Naruto", AnimeSpanKind.Other)]
     public void Kind_reads_off_the_label(string label, AnimeSpanKind expected)
     {
         Assert.Equal(expected, AnimeCoverage.KindOf(label));

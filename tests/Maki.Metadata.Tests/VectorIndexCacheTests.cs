@@ -164,14 +164,6 @@ public class VectorIndexCacheTests : IDisposable
     }
 
     [Fact]
-    public async Task Build_AllVectorsWrongWidth_IsEmptyRatherThanCorrupt()
-    {
-        Store().UpsertBatch([(1L, "old", [1f, 0f, 0f, 0f])]);
-
-        Assert.Null(await Cache(dimensions: 8).GetAsync());
-    }
-
-    [Fact]
     public async Task An_empty_build_is_not_repeated_until_the_vectors_change()
     {
         // After a model change every stored vector has the old width, and without a memo each
@@ -447,7 +439,6 @@ public class VectorIndexCacheTests : IDisposable
 
     [Theory]
     [InlineData(null)]
-    [InlineData("")]
     [InlineData("   ")]
     [InlineData("not a date")]
     [InlineData("2020-13-40")]
@@ -460,8 +451,6 @@ public class VectorIndexCacheTests : IDisposable
     [Theory]
     [InlineData("42", 42)]
     [InlineData(" 30.5 ", 30)]
-    [InlineData("0", 0)]
-    [InlineData("", null)]
     [InlineData("   ", null)]
     [InlineData("abc", null)]
     public void ParseCountUtf8_ParsesWholeAndFractionalNumbers(string value, int? expected)

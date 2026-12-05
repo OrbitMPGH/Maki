@@ -143,7 +143,6 @@ public class SevenZipExtractorTests : IDisposable
     [InlineData("-rw-r--r--", false, false)]
     [InlineData("lrwxrwxrwx", false, true)]
     [InlineData("A prw-r--r--", false, true)]
-    [InlineData("A brw-rw----", false, true)]
     public void ParseAttributes_classifies_windows_and_unix_modes(
         string attr, bool expectedDir, bool expectedLinkOrSpecial)
     {
@@ -155,8 +154,6 @@ public class SevenZipExtractorTests : IDisposable
     [Theory]
     [InlineData("001.jpg", true)]
     [InlineData("Vol 01/Chapter 1/p001.png", true)]
-    [InlineData("RAWS_サンプル（4）/RAWS_186.jpg", true)]
-    [InlineData("sub [1] (test)/-dash.jpg", true)]
     [InlineData("../escape.jpg", false)]
     [InlineData("a/../../escape.jpg", false)]
     [InlineData("./001.jpg", false)]

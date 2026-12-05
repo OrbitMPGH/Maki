@@ -101,7 +101,6 @@ public class LibraryImportLayoutTests : IDisposable
 
     [Theory]
     [InlineData("Berserk", true)]
-    [InlineData("A-Z/Berserk", true)]
     [InlineData("Viz/Shonen/Naruto", true)]
     [InlineData("A/B/C/D", false)]
     [InlineData("A-Z/../Berserk", false)]

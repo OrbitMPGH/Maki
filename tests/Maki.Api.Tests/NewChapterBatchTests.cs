@@ -116,18 +116,6 @@ public class NewChapterBatchTests : IDisposable
     }
 
     [Fact]
-    public async Task Library_counts_only_the_unread_chapters_of_the_latest_batch()
-    {
-        var seriesId = _db.SeedSeries("Half read");
-        SeedChapter(seriesId, 1, Base);
-        SeedChapter(seriesId, 2, Base.AddDays(7));
-        SeedChapter(seriesId, 3, Base.AddDays(7).AddMinutes(5));
-        SeedRead(seriesId, SeedChapter(seriesId, 4, Base.AddDays(7).AddMinutes(10)));
-
-        Assert.Equal(2, (await CountsAsync())[seriesId]);
-    }
-
-    [Fact]
     public async Task Library_reports_nothing_new_once_the_latest_batch_is_read()
     {
         var seriesId = _db.SeedSeries("Caught up on new");

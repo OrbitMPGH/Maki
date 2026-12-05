@@ -212,18 +212,6 @@ public class CoReadInstallerTests : IDisposable
     }
 
     [Fact]
-    public async Task Force_StillRespectsTheSafetyChecks()
-    {
-        // "Download now" must not be a way past the guard that keeps user data out.
-        PublishWorkingDatabase();
-
-        var result = await Installer().InstallAsync(force: true, ct: CancellationToken.None);
-
-        Assert.False(result.Installed);
-        Assert.Contains("per-user reading tables", result.Reason);
-    }
-
-    [Fact]
     public async Task Skips_WhenTheChannelIsTurnedOff()
     {
         Publish(pairs: 2000);

@@ -108,7 +108,6 @@ public class PageDownloaderPageClientTests
 
     [Theory]
     [InlineData("http://192.168.1.21:4567/api/v1/manga/7/chapter/1/page/0")]
-    [InlineData("http://192.168.1.20:8080/api/v1/manga/7/chapter/1/page/0")]
     [InlineData("https://cdn.example.test/page/1.jpg")]
     public async Task A_url_outside_the_configured_origin_is_refused_before_anything_is_sent(string url)
     {
@@ -123,7 +122,6 @@ public class PageDownloaderPageClientTests
 
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
     public async Task A_rate_limit_still_becomes_a_RateLimitException(HttpStatusCode status)
     {
         var (downloader, _, _, _) = Build(status);

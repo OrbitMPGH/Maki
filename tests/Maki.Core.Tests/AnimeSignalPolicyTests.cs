@@ -11,15 +11,12 @@ namespace Maki.Core.Tests;
 public class AnimeSignalPolicyTests
 {
     [Theory]
-    [InlineData(AnimeWatchStatus.Completed, 9, AnimeSignalRole.Positive)]
     [InlineData(AnimeWatchStatus.Completed, 7, AnimeSignalRole.Positive)]
     [InlineData(AnimeWatchStatus.Watching, 8, AnimeSignalRole.Positive)]
     [InlineData(AnimeWatchStatus.OnHold, 10, AnimeSignalRole.Positive)]
     [InlineData(AnimeWatchStatus.Completed, 6, AnimeSignalRole.Neutral)]
     [InlineData(AnimeWatchStatus.Completed, 5, AnimeSignalRole.Neutral)]
     [InlineData(AnimeWatchStatus.Completed, 4, AnimeSignalRole.Avoided)]
-    [InlineData(AnimeWatchStatus.Completed, 1, AnimeSignalRole.Avoided)]
-    [InlineData(AnimeWatchStatus.Dropped, 6, AnimeSignalRole.Avoided)]
     [InlineData(AnimeWatchStatus.Dropped, 8, AnimeSignalRole.Avoided)]
     public void Status_and_score_decide_the_role(AnimeWatchStatus status, int score, AnimeSignalRole expected) =>
         Assert.Equal(expected, AnimeSignalPolicy.RoleOf(status, score));
@@ -39,15 +36,6 @@ public class AnimeSignalPolicyTests
             Assert.Equal(0, AnimeSignalPolicy.AvoidStrengthOf(AnimeWatchStatus.Planning, score, level));
             Assert.Equal(0, AnimeSignalPolicy.SeedWeightOf(AnimeWatchStatus.Planning, score, level));
         }
-    }
-
-    [Fact]
-    public void A_subtle_seed_stays_under_the_neutral_weight_an_unrated_shelf_title_gets()
-    {
-        const AnimeSignalStrength subtle = AnimeSignalStrength.Subtle;
-        Assert.Equal(0.7, AnimeSignalPolicy.SeedWeightOf(AnimeWatchStatus.Completed, 10, subtle), 8);
-        Assert.Equal(0.49, AnimeSignalPolicy.SeedWeightOf(AnimeWatchStatus.Completed, 7, subtle), 8);
-        Assert.True(AnimeSignalPolicy.SeedWeightOf(AnimeWatchStatus.Completed, 10, subtle) < 1.0);
     }
 
     /// <summary>
@@ -163,7 +151,6 @@ public class AnimeSignalPolicyTests
     [InlineData("FULL", AnimeSignalStrength.Full)]
     // An unset setting, and anything written by a client that guessed at the name.
     [InlineData(null, AnimeSignalStrength.Balanced)]
-    [InlineData("", AnimeSignalStrength.Balanced)]
     [InlineData("medium", AnimeSignalStrength.Balanced)]
     public void An_unrecognised_stored_level_falls_back_to_the_default(
         string? raw, AnimeSignalStrength expected)
@@ -178,11 +165,8 @@ public class AnimeSignalPolicyTests
     /// </summary>
     [Theory]
     [InlineData(1, 1.0)]
-    [InlineData(2, 0.75)]
-    [InlineData(3, 0.5)]
     [InlineData(4, 0.25)]
     [InlineData(5, 0)]
-    [InlineData(6, 0)]
     [InlineData(10, 0)]
     public void The_avoid_curve_runs_over_the_ten_point_scale(int score, double expected)
     {

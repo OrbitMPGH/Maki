@@ -67,20 +67,6 @@ public class AnimeResumeResolverTests
     }
 
     [Fact]
-    public void Caught_up_works_off_parsed_coverage_text()
-    {
-        var spans = AnimeCoverage.Parse("Vol 1, Chap 1 (S1) / Vol 8, Chap 51 (S2)", "Vol 7, Chap 50 (S1) / Vol 14, Chap 100 (S2)");
-
-        var result = AnimeResumeResolver.Resolve(
-        [
-            S1Done(),
-            Row("Show Season 2", AnimeWatchStatus.Completed, start: "2021-01-10", end: "2021-03-28"),
-        ], spans, null);
-
-        Assert.Equal(100m, result?.CoveredTo);
-    }
-
-    [Fact]
     public void First_season_done_and_second_not_listed_stops_at_the_first()
     {
         var result = AnimeResumeResolver.Resolve([S1Done()], TwoSeasons, null);
@@ -385,18 +371,6 @@ public class AnimeResumeResolverTests
     }
 
     [Fact]
-    public void Several_tv_rows_with_missing_dates_give_nothing()
-    {
-        var result = AnimeResumeResolver.Resolve(
-        [
-            Row("Show", AnimeWatchStatus.Completed),
-            Row("Show Season 2", AnimeWatchStatus.Completed),
-        ], TwoSeasons, null);
-
-        Assert.Null(result);
-    }
-
-    [Fact]
     public void Several_rows_with_one_missing_its_format_give_nothing()
     {
         var result = AnimeResumeResolver.Resolve(
@@ -415,12 +389,6 @@ public class AnimeResumeResolverTests
 
         Assert.Null(AnimeResumeResolver.Resolve([Row("Show", AnimeWatchStatus.Completed, format: null)], spans, null));
         Assert.Null(AnimeResumeResolver.Resolve([Row("Show", AnimeWatchStatus.Completed)], spans, null));
-    }
-
-    [Fact]
-    public void Single_row_without_format_or_date_is_not_trusted_against_several_seasons()
-    {
-        Assert.Null(AnimeResumeResolver.Resolve([Row("Show", AnimeWatchStatus.Completed, format: null)], TwoSeasons, null));
     }
 
     [Fact]

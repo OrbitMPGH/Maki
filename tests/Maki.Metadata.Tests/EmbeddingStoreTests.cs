@@ -94,16 +94,6 @@ public class EmbeddingStoreTests : IDisposable
     }
 
     [Fact]
-    public void CountAndHashes_ReflectContents()
-    {
-        _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]);
-        Assert.Equal(2, _store.Count());
-        var hashes = _store.GetHashes();
-        Assert.Equal("a", hashes[1]);
-        Assert.Equal("b", hashes[2]);
-    }
-
-    [Fact]
     public void GetMeanVector_AveragesPresentIdsAndSkipsMissing()
     {
         _store.UpsertBatch([(1L, "a", [1f, 0f]), (2L, "b", [0f, 1f])]);

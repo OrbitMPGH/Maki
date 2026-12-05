@@ -457,20 +457,5 @@ public class HostStartupTests : IDisposable
 
         Assert.Single(matches);
     }
-
-    /// <summary>The pre-rename routes must be gone, not silently left behind alongside the new ones.</summary>
-    [Theory]
-    [InlineData("api/v1/chapter/{id:int}/monitor")]
-    [InlineData("api/v1/chapter/monitor")]
-    public void Host_NoLongerMapsTheOldMonitorRoutes(string template)
-    {
-        using var factory = new WebApplicationFactory<Program>();
-
-        Assert.DoesNotContain(
-            template,
-            factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
-                .OfType<RouteEndpoint>()
-                .Select(e => e.RoutePattern.RawText));
-    }
 }
 

@@ -19,8 +19,6 @@ public class CatalogueQueryTests
     /// </summary>
     [Theory]
     [InlineData("Kaguya-sama: Love is War")]
-    [InlineData("Attack on Titan: Before the Fall")]
-    [InlineData("3:15")]
     public void A_subtitle_is_not_a_keyword(string title)
     {
         var parsed = CatalogueQuery.Parse(title);

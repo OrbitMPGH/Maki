@@ -371,25 +371,6 @@ public class ReaderCohortPlacementTests
     }
 
     /// <summary>
-    /// The draw keeps where each pick came from and the cohort's own completion rate for it, which
-    /// is the figure the group column shows beside the pick.
-    /// </summary>
-    [Fact]
-    public void ThePicksKeepTheirCohortAndShare()
-    {
-        var index = Index(
-            cohortReaders: [100, 100],
-            global: [(1L, 40), (2L, 40)],
-            cells: [(1L, 0, 35), (2L, 1, 20)]);
-
-        var picks = ReaderCohortService.RankPicks(
-            index, new Dictionary<int, double> { [0] = 0.5, [1] = 0.5 }, new HashSet<long>(), null, 10, 0.5);
-
-        Assert.Contains(new CohortPick(1L, 0, 0.35), picks);
-        Assert.Contains(new CohortPick(2L, 1, 0.2), picks);
-    }
-
-    /// <summary>
     /// Placement, groups and the rail's draw over a fixed artifact in no particular id order. The
     /// expected hash was recorded before the index sorted its series, so a change to how the index
     /// lays its rows out cannot change what any of the three returns.

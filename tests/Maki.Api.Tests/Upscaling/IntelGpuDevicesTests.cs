@@ -121,11 +121,9 @@ public sealed class IntelGpuDevicesTests : IDisposable
 
     [Theory]
     [InlineData("0x8086", "0x030000", true)]
-    [InlineData("0x8086", "0x038000", true)]
     [InlineData("0X8086", "0x030000", true)]
     [InlineData("0x8086", "0x120000", false)]
     [InlineData("0x10de", "0x030000", false)]
-    [InlineData("0x1002", "0x030000", false)]
     [InlineData(null, "0x030000", false)]
     [InlineData("0x8086", null, false)]
     public void Only_Intel_display_devices_count(string? vendor, string? pciClass, bool expected)

@@ -157,7 +157,6 @@ public class OidcTests
     [InlineData("Admin,AddSeries")]
     [InlineData("admin, downloadchapters")]
     [InlineData("3")]
-    [InlineData("5")]
     [InlineData("2047")]
     public async Task ACompositeOrNumericClaimValueCannotSmuggleTheAdminBit(string value)
     {

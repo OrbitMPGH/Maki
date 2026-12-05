@@ -137,22 +137,6 @@ public class ScrobbleServiceTests
     }
 
     [Fact]
-    public async Task NativePassAsync_PushesToMangaUpdatesFromTheSeriesSlug()
-    {
-        using var db = new TestDb();
-        var user = db.SeedUser("reader", MakiPermission.None);
-        var series = db.SeedSeries("Slugged", configure: s => s.MangaUpdatesId = "pb8uwds");
-        SeedReading(db, user, series, 12);
-
-        var tracker = new FakeScrobbleTracker { TrackerName = "mangaupdates" };
-
-        await BuildService(db, new FakeUserSettingsStore(db))
-            .NativePassAsync(user, [tracker], ownsKavita: false, CancellationToken.None);
-
-        Assert.Contains(tracker.Pushes, p => p.RemoteId == "pb8uwds" && p.Chapter == 12);
-    }
-
-    [Fact]
     public async Task NativePassAsync_SendsABatchTrackersWritesTogetherAndRecordsEachOutcome()
     {
         using var db = new TestDb();

@@ -75,21 +75,6 @@ public class PageAlignmentTests
     }
 
     [Fact]
-    public void Two_leading_pages_are_skipped()
-    {
-        // Measured on a real series: MangaDex led with a content warning *and* a cover the other
-        // sites didn't carry.
-        var plain = Pages(Page(1), Page(2), Page(3), Page(4), Page(5), Page(6));
-        var withExtras = Pages(Page(98), Page(99), Near(1, 6), Near(2, 5), Near(3, 7), Near(4, 6));
-
-        var slots = Rows(PageAlignment.Align([plain, withExtras], 3));
-
-        Assert.Equal([0, 2], slots[0]);
-        Assert.Equal([1, 3], slots[1]);
-        Assert.Equal([2, 4], slots[2]);
-    }
-
-    [Fact]
     public void A_source_carrying_a_different_release_is_left_where_it_is()
     {
         // Different scanlation group: nothing matches at any offset, and with nobody else to copy

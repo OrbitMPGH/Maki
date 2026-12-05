@@ -223,13 +223,6 @@ public class QualityScorerTests
     private static QualityScore S(QualityTier tier, int score = 0) => new(tier, score, []);
 
     [Fact]
-    public void IsUpgrade_takes_a_higher_tier()
-    {
-        Assert.True(QualityScorer.IsUpgrade(Profile(), S(QualityTier.Aggregator), 20, false,
-            S(QualityTier.Official), 1400, 20));
-    }
-
-    [Fact]
     public void IsUpgrade_refuses_when_upgrades_are_off()
     {
         Assert.False(QualityScorer.IsUpgrade(Profile(p => p.UpgradesEnabled = false), S(QualityTier.Aggregator), 20,

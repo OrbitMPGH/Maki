@@ -119,16 +119,6 @@ public class MangaTubeSourceTests
     }
 
     [Fact]
-    public async Task ListChapters_throws_on_an_error_status_with_a_json_body()
-    {
-        var handler = new StatusCodeHandler(HttpStatusCode.InternalServerError, """{"success":false,"error":["server-error"]}""");
-        var source = new MangaTubeSource(new SingleHandlerFactory(handler));
-
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => source.ListChaptersAsync("one_piece"));
-        Assert.Equal(HttpStatusCode.InternalServerError, ex.StatusCode);
-    }
-
-    [Fact]
     public async Task ListChapters_surfaces_a_429_as_a_rate_limit()
     {
         var handler = new StatusCodeHandler(HttpStatusCode.TooManyRequests, """{"success":false,"error":["too-many-requests"]}""");
@@ -284,13 +274,6 @@ public class MangaTubeSourceTests
     {
         var solution = MangaTubeSession.Solve(new MangaTubeChallenge("4f", "379", "b", "token"));
         Assert.Equal("70231", solution);
-    }
-
-    [Fact]
-    public void Solve_subtracts()
-    {
-        var solution = MangaTubeSession.Solve(new MangaTubeChallenge("d2", "2ae", "c", "token"));
-        Assert.Equal("-476", solution);
     }
 
     [Fact]

@@ -576,19 +576,6 @@ public class ChapterFileMeasureServiceTests : IDisposable
         Assert.Equal([Path.GetFullPath(unread), Path.GetFullPath(upscaled)], dropped);
         archives.Handles.Invalidate(read);
     }
-
-    [Fact]
-    public void Dto_serialises_the_tier_as_its_lowercase_name()
-    {
-        var options = new JsonOptions().JsonSerializerOptions;
-        options.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-        var dto = ChapterFileQualityDto.From(new ChapterFile { Tier = QualityTier.Scanlator, Group = "Oak" });
-
-        var json = JsonSerializer.Serialize(dto, options);
-
-        Assert.Contains("\"tier\":\"scanlator\"", json);
-        Assert.Contains("\"measured\":false", json);
-    }
 }
 
 public class ChapterFileQualityServiceTests : IDisposable
@@ -614,34 +601,6 @@ public class ChapterFileQualityServiceTests : IDisposable
     }
 
     [Fact]
-    public void A_zip_of_garbage_bytes_is_stamped_unknown()
-    {
-        var path = Path.Combine(_root, "Series 001.cbz");
-        File.WriteAllBytes(path, Enumerable.Range(0, 4096).Select(i => (byte)(i * 37)).ToArray());
-        var file = new ChapterFile { RelativePath = "Series 001.cbz", SourceName = "import" };
-
-        TestQuality.Create().Stamp(file, path, null, null, 0, CancellationToken.None);
-
-        Assert.NotNull(file.MeasuredAtUtc);
-        Assert.Equal(0, file.PageCount);
-        Assert.Equal("unknown", file.ImageFormat);
-    }
-
-    [Fact]
-    public void Restamping_with_less_information_keeps_the_earlier_tier_and_group()
-    {
-        var file = new ChapterFile
-        {
-            RelativePath = "Series 001.cbz", SourceName = "gone-source", Tier = QualityTier.Scanlator, Group = "Oak"
-        };
-
-        ChapterFileQualityService.StampTierOnly(file, null, null);
-
-        Assert.Equal(QualityTier.Scanlator, file.Tier);
-        Assert.Equal("Oak", file.Group);
-    }
-
-    [Fact]
     public void Remeasuring_with_less_information_keeps_the_earlier_tier_and_group()
     {
         var path = Path.Combine(_root, "Series 001.cbz");
@@ -660,10 +619,6 @@ public class ChapterFileQualityServiceTests : IDisposable
 
     [Theory]
     [InlineData("import")]
-    [InlineData("rescan")]
-    [InlineData("Manual")]
-    [InlineData("relink")]
-    [InlineData("health")]
     public void A_sentinel_source_reads_its_tier_and_group_from_the_file_name(string sourceName)
     {
         var file = new ChapterFile

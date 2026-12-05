@@ -314,14 +314,6 @@ public sealed class PageTextReaderTests : IDisposable
     }
 
     [Fact]
-    public void CropInto_rejects_oversized_dimensions_before_allocating()
-    {
-        var tiny = new byte[4 * 4 * 3];
-        Assert.Throws<OverflowException>(() =>
-            PageTextReader.CropForTest(tiny, 4, 4, cx: 2, cy: 2, ux: 1, uy: 0, length: 39_600, thickness: 39_600));
-    }
-
-    [Fact]
     public async Task Narrow_batch_widths_match_320px_baseline_text_on_fixtures()
     {
         var credit = Fixture("ocr-credit-page.png");

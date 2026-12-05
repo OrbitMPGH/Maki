@@ -6,12 +6,6 @@ namespace Maki.Sources.Tests;
 public class SiteLanguageCodesTests
 {
     [Fact]
-    public void Simplified_chinese_is_asked_for_as_plain_zh()
-    {
-        Assert.Equal(["zh"], SiteLanguageCodes.Parse("zh-Hans"));
-    }
-
-    [Fact]
     public void Other_codes_pass_through_lowercased_and_deduplicated()
     {
         Assert.Equal(["en", "pt-br", "zh"], SiteLanguageCodes.Parse("en,pt-BR,zh,zh-Hans"));

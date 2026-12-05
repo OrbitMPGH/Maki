@@ -43,15 +43,6 @@ public class QualityTierResolverTests
     }
 
     [Fact]
-    public void Without_a_source_kind_the_file_name_tags_decide()
-    {
-        var tier = QualityTierResolver.Resolve(null, null,
-            "Dandadan v01 (2024) (Digital) (1r0n).cbz", isVolume: true);
-
-        Assert.Equal(QualityTier.Volume, tier);
-    }
-
-    [Fact]
     public void Falls_back_to_the_file_name_when_no_release_name_is_recorded()
     {
         var tier = QualityTierResolver.Resolve(null, null,

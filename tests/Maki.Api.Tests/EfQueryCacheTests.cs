@@ -271,15 +271,6 @@ public sealed class EfQueryCacheTests : IDisposable
         Assert.Same(isolated, core?.MemoryCache);
     }
 
-    [Fact]
-    public void The_design_time_factory_builds_its_model_through_the_shared_cache()
-    {
-        using var db = new DesignTimeDbContextFactory().CreateDbContext([]);
-
-        Assert.NotEmpty(db.GetService<IDesignTimeModel>().Model.GetEntityTypes());
-        Assert.Same(EfQueryCache.Shared, db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.MemoryCache);
-    }
-
     private void Expire(EfQueryCache cache, string prefix, int count)
     {
         var before = cache.PendingEvictions;

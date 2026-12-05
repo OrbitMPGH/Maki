@@ -126,17 +126,6 @@ public sealed class UpscaleCacheTests : IDisposable
     }
 
     [Fact]
-    public async Task A_restart_finds_what_is_on_disk()
-    {
-        await NewCache().WriteAsync(Key(0), new byte[50], "jpg", default);
-
-        var fresh = NewCache();
-        await fresh.EnsureSeededAsync();
-
-        Assert.Equal((50L, 1), fresh.Stats());
-    }
-
-    [Fact]
     public async Task Removing_a_model_and_clearing_delete_only_what_they_name()
     {
         var cache = NewCache();

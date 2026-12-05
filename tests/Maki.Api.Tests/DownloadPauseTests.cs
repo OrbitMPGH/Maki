@@ -67,15 +67,6 @@ public class DownloadPauseTests : IDisposable
     }
 
     [Fact]
-    public async Task Nothing_is_paused_by_default()
-    {
-        var id = SeedItem("a");
-
-        Assert.True((await _pauses.ActiveAsync()).IsEmpty);
-        Assert.Equal(id, await _queue.ClaimNextAsync());
-    }
-
-    [Fact]
     public async Task A_global_pause_claims_nothing_and_changes_no_status()
     {
         var id = SeedItem("a");

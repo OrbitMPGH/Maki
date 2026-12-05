@@ -47,8 +47,6 @@ public class PageConversionColourTargetTests
     [Theory]
     [InlineData("webp:high/webp:high")]
     [InlineData("webp:high/")]
-    [InlineData("webp:high/heic:high")]
-    [InlineData("lossless/lossless")]
     [InlineData("lossless+png")]
     [InlineData("webp:high/avif:balanced/avif:high")]
     public void A_broken_or_redundant_colour_target_does_not_parse(string name) =>

@@ -131,13 +131,4 @@ public class AccessLogLineTests
 
         Assert.Equal("/wp-login.php", Combined.Match(AccessLogLine.Format(context, At, target: target)).Groups["request"].Value);
     }
-
-    [Fact]
-    public void A_known_length_is_the_byte_count()
-    {
-        var context = Context();
-        context.Response.ContentLength = 5120;
-
-        Assert.Equal("5120", Parse(context).Groups["bytes"].Value);
-    }
 }

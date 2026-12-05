@@ -55,10 +55,6 @@ public class SeriesPreviewTests : IDisposable
         Assert.Null(SeriesPreviewService.PickFirstChapter([Chapter(null, "oneshot")]));
     }
 
-    [Fact]
-    public void An_empty_listing_has_no_first_chapter() =>
-        Assert.Null(SeriesPreviewService.PickFirstChapter([]));
-
     private SeriesPreviewService Service(params FakeSource[] sources)
     {
         var services = new ServiceCollection();
