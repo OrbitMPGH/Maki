@@ -199,7 +199,10 @@ public sealed class CreditScanWorker(
                 if (worked)
                 {
                     worked = false;
-                    ReleaseOcrIfIdle();
+                    if (!ReleaseOcrIfIdle())
+                    {
+                        ShrinkOcrArenaIfIdle();
+                    }
                 }
 
                 collect.Idle();
@@ -216,7 +219,10 @@ public sealed class CreditScanWorker(
                 if (worked)
                 {
                     worked = false;
-                    ReleaseOcrIfIdle();
+                    if (!ReleaseOcrIfIdle())
+                    {
+                        ShrinkOcrArenaIfIdle();
+                    }
                 }
 
                 await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
@@ -535,12 +541,14 @@ public sealed class CreditScanWorker(
                     _done++;
                 }
 
+                ShrinkOcrArenaIfIdle();
                 await Task.Delay(BetweenChapters, ct);
             }
         }
         finally
         {
             DropTouchedArchives(touched);
+            ShrinkOcrArenaIfIdle();
         }
     }
 
@@ -659,6 +667,7 @@ public sealed class CreditScanWorker(
                BrowserBlocking || conversion.Working is not null ||
                upscaleQueue is { HasForegroundWork: true } or { HasBackground: true } or { IsWorking: true })
         {
+            ShrinkOcrArenaIfIdle();
             if (buildGate is { IsIdle: false })
             {
                 await buildGate.WaitUntilIdleAsync(ct);
@@ -668,6 +677,22 @@ public sealed class CreditScanWorker(
                 await Task.Delay(QuietPoll, ct);
             }
         }
+    }
+
+    internal bool ShrinkOcrArenaIfIdle()
+    {
+        if (ocr is null || credits.IsActive)
+        {
+            return false;
+        }
+
+        if (!ocr.ShrinkArenaIfIdle())
+        {
+            return false;
+        }
+
+        NativeHeap.Trim();
+        return true;
     }
 
     internal bool ReleaseOcrIfIdle()

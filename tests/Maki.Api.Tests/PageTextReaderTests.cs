@@ -542,6 +542,201 @@ public sealed class PageTextReaderTests : IDisposable
         reader.Dispose();
     }
 
+    [Fact]
+    public void Width_aware_batching_keeps_normal_lines_at_six_and_shrinks_wide_banners()
+    {
+        var planned = new List<(int Start, int Length, int Width)>();
+
+        // 12 uniform normal lines stay in full batches of 6.
+        int[] normalOrder = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        int[] normalWidths = [200, 210, 224, 250, 290, 310, 200, 220, 240, 260, 280, 320];
+        PageTextReader.PlanRecognitionBatches(normalOrder, normalWidths, normalWidths.Length, 96, planned);
+        Assert.Equal([(0, 6, 320), (6, 6, 320)], planned);
+
+        // Mixed page: 5 normal lines + 960 px banner + 1024 px banner + 1440 px banner.
+        int[] mixedOrder = [0, 1, 2, 3, 4, 5, 6, 7];
+        int[] mixedWidths = [210, 224, 260, 290, 315, 960, 1024, 1440];
+        PageTextReader.PlanRecognitionBatches(mixedOrder, mixedWidths, mixedWidths.Length, 96, planned);
+        Assert.Equal([(0, 5, 320), (5, 1, 960), (6, 1, 1024), (7, 1, 1472)], planned);
+
+        // Multiple wide banners cap total batch width to Batch * LineWidth (1920): two 960px fit, third splits;
+        // 1024px+ banners always drop to batch size 1.
+        int[] wideOrder = [0, 1, 2, 3, 4];
+        int[] wideWidths = [960, 960, 960, 1024, 1024];
+        PageTextReader.PlanRecognitionBatches(wideOrder, wideWidths, wideWidths.Length, 96, planned);
+        Assert.Equal([(0, 2, 960), (2, 1, 960), (3, 1, 1024), (4, 1, 1024)], planned);
+
+        // Narrow crops are never dragged into an outlier wide batch, and all items stay covered in exact order.
+        int[] outlierOrder = [2, 0, 3, 1, 4];
+        int[] outlierWidths = [120, 512, 90, 240, 1300];
+        PageTextReader.PlanRecognitionBatches(outlierOrder, outlierWidths, outlierWidths.Length, 96, planned);
+        var covered = 0;
+        foreach (var (start, length, width) in planned)
+        {
+            Assert.Equal(covered, start);
+            Assert.InRange(length, 1, 6);
+            if (width > 320)
+            {
+                Assert.True(length == 1 || length * width <= 6 * 320);
+            }
+
+            covered += length;
+        }
+
+        Assert.Equal(outlierOrder.Length, covered);
+        Assert.Equal((4, 1, 1344), planned[^1]);
+    }
+
+    [Fact]
+    public async Task Reads_mixed_aspect_page_with_wide_banner_and_normal_lines()
+    {
+        var credit = Fixture("ocr-credit-page.png");
+        using var src = ImageCodec.Load(credit);
+        using var srgb = src.Colourspace(Enums.Interpretation.Srgb);
+        using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
+        using var u8 = flat.Cast(Enums.BandFormat.Uchar);
+        using var rgb = u8.Bands == 3 ? u8.Copy() : u8.ExtractBand(0, 3);
+
+        // Compose a wide 1400px banner line above the normal credit page.
+        using var textMask = VipsImage.Text(
+            "MOONLIT SCANS DISCORD.GG/MOONLITPAGES RECRUITING TRANSLATORS PROOFREADERS TYPESETTERS CLEANERS REDRAWERS",
+            font: "sans 18", dpi: 150);
+        using var inverted = textMask.Invert();
+        using var bannerRgb = inverted.Bandjoin(inverted, inverted).Cast(Enums.BandFormat.Uchar);
+        var scale = Math.Min(1360.0 / bannerRgb.Width, 36.0 / bannerRgb.Height);
+        using var bannerScaled = bannerRgb.Resize(scale, kernel: Enums.Kernel.Lanczos3).Cast(Enums.BandFormat.Uchar);
+        using var banner = bannerScaled.Embed(20, 4, 1400, 44, extend: Enums.Extend.White);
+        using var pad = VipsImage.Black(1400, 32, bands: 3).Invert().Cast(Enums.BandFormat.Uchar);
+        using var narrow = rgb.Resize(700.0 / rgb.Width, kernel: Enums.Kernel.Lanczos3).Cast(Enums.BandFormat.Uchar);
+        using var narrowPadded = narrow.Embed(0, 0, 1400, narrow.Height, extend: Enums.Extend.White);
+        using var top = banner.Join(pad, Enums.Direction.Vertical, expand: true, background: [255, 255, 255]);
+        using var composed = top.Join(narrowPadded, Enums.Direction.Vertical, expand: true, background: [255, 255, 255]);
+        var bytes = composed.JpegsaveBuffer(q: 90);
+
+        var text = await _reader.ReadAsync(bytes, 1, default);
+
+        Assert.NotNull(text);
+        Assert.Contains("translators", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("discord", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("recruiting", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Band_streamed_tall_tiles_match_full_decode_bit_for_bit_across_formats_and_shares()
+    {
+        var credit = Fixture("ocr-credit-page.png");
+        var colophon = Fixture("ocr-colophon.png");
+
+        // Use non-16-aligned width (301 px) and height (1407 px, > 2.2 * 301 -> 3 tiles) so tile boundaries
+        // and bottom-share offsets land mid-MCU across consecutive sequential pulls.
+        using var topSrc = ImageCodec.Load(credit);
+        using var botSrc = ImageCodec.Load(colophon);
+        using var topSrgb = topSrc.Colourspace(Enums.Interpretation.Srgb);
+        using var botSrgb = botSrc.Colourspace(Enums.Interpretation.Srgb);
+        using var topFlat = topSrgb.HasAlpha() ? topSrgb.Flatten(background: [255, 255, 255]) : topSrgb.Copy();
+        using var botFlat = botSrgb.HasAlpha() ? botSrgb.Flatten(background: [255, 255, 255]) : botSrgb.Copy();
+        using var topRgb = topFlat.Cast(Enums.BandFormat.Uchar);
+        using var botRgb = botFlat.Cast(Enums.BandFormat.Uchar);
+        using var topScaled = topRgb.Resize(301.0 / topRgb.Width, kernel: Enums.Kernel.Lanczos3).Cast(Enums.BandFormat.Uchar);
+        using var botScaled = botRgb.Resize(301.0 / botRgb.Width, kernel: Enums.Kernel.Lanczos3).Cast(Enums.BandFormat.Uchar);
+        var spacerH = Math.Max(100, 1407 - topScaled.Height - botScaled.Height);
+        using var spacer = VipsImage.Black(301, spacerH, bands: 3).Invert().Cast(Enums.BandFormat.Uchar);
+        using var t1 = topScaled.Join(spacer, Enums.Direction.Vertical, expand: true, background: [255, 255, 255]);
+        using var strip = t1.Join(botScaled, Enums.Direction.Vertical, expand: true, background: [255, 255, 255]);
+        using var rgba = strip.BandjoinConst([180]);
+        using var grey = strip.Colourspace(Enums.Interpretation.Bw);
+        using var cmyk = strip.Colourspace(Enums.Interpretation.Cmyk);
+
+        var samples = new List<byte[]>
+        {
+            strip.JpegsaveBuffer(q: 88),
+            strip.JpegsaveBuffer(q: 88, interlace: true),
+            cmyk.JpegsaveBuffer(q: 88),
+            strip.PngsaveBuffer(compression: 1),
+            strip.PngsaveBuffer(compression: 1, interlace: true),
+            rgba.PngsaveBuffer(compression: 1),
+            grey.PngsaveBuffer(compression: 1),
+            strip.WebpsaveBuffer(q: 85),
+            strip.GifsaveBuffer(),
+            strip.HeifsaveBuffer(q: 60, bitdepth: 8, compression: Enums.ForeignHeifCompression.Av1, effort: 2),
+        };
+
+        (double Share, bool Bottom)[] regions =
+        [
+            (1.0, false),
+            (0.67, false),
+            (0.67, true),
+        ];
+
+        foreach (var sample in samples)
+        {
+            foreach (var (share, bottom) in regions)
+            {
+                using var full = PageTextReader.Decode(sample, share, bottom);
+                var streamed = PageTextReader.StreamTilesForTest(sample, share, bottom);
+                Assert.True(streamed.Count > 1, "Expected multi-tile strip for band streaming parity test.");
+
+                foreach (var (top, tileBottom, width, pixels) in streamed)
+                {
+                    Assert.Equal(full.Width, width);
+                    var expected = full.Rows(top, tileBottom - top).ToArray();
+                    Assert.Equal(expected, pixels);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task End_of_chapter_shrink_releases_retained_standard_page_arena_without_unloading_models()
+    {
+        var credit = Fixture("ocr-credit-page.png");
+        using var src = ImageCodec.Load(credit);
+        // 1000 x 1435 -> DetectionShape 736 x 1056 = 777,216 px (below ShrinkAbovePixels = 900,000).
+        using var standard = src.Resize(1000.0 / src.Width, vscale: 1435.0 / src.Height, kernel: Enums.Kernel.Lanczos3).Cast(Enums.BandFormat.Uchar);
+        var standardBytes = standard.JpegsaveBuffer(q: 88);
+
+        var first = await _reader.ReadAsync(standardBytes, 1, default);
+        Assert.NotNull(first);
+        Assert.True(_reader.HasRetainedArena);
+        var shrinksAfterFirst = _reader.ArenaShrinkCount;
+
+        // Reading another hot page in the same chapter must not shrink mid-chapter.
+        var second = await _reader.ReadAsync(standardBytes, 1, default);
+        Assert.Equal(first, second);
+        Assert.Equal(shrinksAfterFirst, _reader.ArenaShrinkCount);
+        Assert.True(_reader.HasRetainedArena);
+
+        // End-of-chapter shrink releases the arena while keeping models warm and ready.
+        Assert.True(_reader.ShrinkArenaIfIdle());
+        Assert.False(_reader.HasRetainedArena);
+        Assert.Equal(shrinksAfterFirst + 1, _reader.ArenaShrinkCount);
+
+        // Calling shrink again when already clean is a no-op.
+        Assert.False(_reader.ShrinkArenaIfIdle());
+        Assert.Equal(shrinksAfterFirst + 1, _reader.ArenaShrinkCount);
+
+        // Models are still loaded (not unloaded) and produce identical text on the next chapter.
+        Assert.Equal(first, await _reader.ReadAsync(standardBytes, 1, default));
+        Assert.True(_reader.HasRetainedArena);
+
+        // Shrink does not block or run while another read holds the reader gate.
+        var gateHeld = await ImageWorkGate.HoldAsync(ImageWorkGate.BudgetMegapixels);
+        Task<string?> inFlight;
+        try
+        {
+            inFlight = Task.Run(() => _reader.ReadAsync(standardBytes, 1, default));
+            await Task.Delay(50);
+            Assert.False(_reader.ShrinkArenaIfIdle());
+        }
+        finally
+        {
+            gateHeld.Dispose();
+        }
+
+        Assert.Equal(first, await inFlight);
+        Assert.True(_reader.ShrinkArenaIfIdle());
+    }
+
     private static (byte[] Pixels, int Width, int Height) ReferenceCrop(
         byte[] source, int w, int h, double cx, double cy, double ux, double uy, double length, double thickness)
     {

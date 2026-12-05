@@ -12,6 +12,7 @@ using Maki.Metadata.Embedding;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using NetVips;
+using VipsImage = NetVips.Image;
 
 namespace Maki.Api.Services.Ocr;
 
@@ -128,6 +129,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
     private static readonly float[] DetectionMean = [0.485f, 0.456f, 0.406f];
     private static readonly float[] DetectionStd = [0.229f, 0.224f, 0.225f];
+    private static readonly long[] FlushShape = [1, 3, LineHeight, ArenaFlushWidth];
     private static readonly IComparer<Box> BoxTopToBottomComparer = Comparer<Box>.Create(CompareBoxTopToBottom);
 
     private readonly string _folder;
@@ -138,6 +140,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     private Scratch? _scratch;
     private volatile bool _failed;
     private int _disposed;
+    private int _arenaShrinkCount;
     private DateTime _lastUsedUtc;
 
     public PageTextReader(ILogger<PageTextReader> logger)
@@ -155,6 +158,10 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     public bool Available => !_failed;
 
     internal bool HasScratch => _scratch is not null;
+
+    internal bool HasRetainedArena => _models is { HasArenaAllocations: true };
+
+    internal int ArenaShrinkCount => Volatile.Read(ref _arenaShrinkCount);
 
     internal int MinRecognitionWidth { get; set; } = MinLineWidth;
 
@@ -231,12 +238,28 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             _lastUsedUtc = DateTime.UtcNow;
             try
             {
-                var weight = ImageWorkGate.Weigh(image);
+                var header = ImageCodec.TryIdentify(image);
+                var weight = header is { } h ? ImageWorkGate.Weigh(h.Width, h.Height) : 1;
                 if (models.UsesEnvArena &&
                     weight >= FlushBeforeDecodeMegapixels &&
                     models.ArenaMaxHeight * models.ArenaMaxWidth > FlushBeforeDecodeArenaPixels)
                 {
-                    FlushArena(models, scratch);
+                    FlushArena(models);
+                }
+
+                var streamTiles = false;
+                if (header is { } hdr && hdr.Format != ImageFormat.Jxl)
+                {
+                    var (_, regionHeight) = ComputeRegion(hdr.Height, share, bottom);
+                    streamTiles = regionHeight > TileAbove * hdr.Width;
+                }
+
+                if (streamTiles)
+                {
+                    var (streamedText, streamedStopped, streamedBatches) = await ReadStreamedAsync(
+                        models, scratch, image, share, bottom, MinRecognitionWidth, stopOnOfficial, ct);
+                    LastRecognitionBatchesRun = streamedBatches;
+                    return (streamedText, streamedStopped);
                 }
 
                 // Only the decode holds an image permit; inference runs outside the gate.
@@ -268,6 +291,44 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         }
     }
 
+    /// <summary>
+    /// Shrinks the shared ORT CPU arena and releases idle scratch buffers when no read is in flight,
+    /// keeping the loaded models warm for the next chapter without retaining detection working sets.
+    /// </summary>
+    public bool ShrinkArenaIfIdle()
+    {
+        if (Volatile.Read(ref _disposed) != 0 || !_gate.Wait(0))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (Volatile.Read(ref _disposed) != 0 || _models is not { } models)
+            {
+                return false;
+            }
+
+            var shrunk = false;
+            if (models.UsesEnvArena && (models.HasArenaAllocations || models.NeedsShrink))
+            {
+                FlushArena(models);
+                shrunk = true;
+            }
+
+            if (_scratch is { } scratch && scratch.ReleaseIdleBuffers())
+            {
+                shrunk = true;
+            }
+
+            return shrunk;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Disposes both sessions and drops scratch buffers when nothing has read for <paramref name="idleFor"/>. True when they went.</summary>
     public bool ReleaseIfIdle(TimeSpan idleFor)
     {
@@ -287,6 +348,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
             _models.Dispose();
             _models = null;
+            _scratch?.Dispose();
             _scratch = null;
             if (idleFor > TimeSpan.Zero)
             {
@@ -320,6 +382,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         {
             _models?.Dispose();
             _models = null;
+            _scratch?.Dispose();
             _scratch = null;
         }
         finally
@@ -670,24 +733,153 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     /// </summary>
     internal static NativeRaster Decode(byte[] image, double share, bool bottom)
     {
-        using var source = ImageCodec.Load(image, access: Enums.Access.Sequential);
+        using var rgb = OpenRgbRegion(image, share, bottom);
+        return NativeRaster.FromVips(rgb);
+    }
+
+    private static (int RegionTop, int RegionHeight) ComputeRegion(int sourceHeight, double share, bool bottom)
+    {
         // The bottom rounds its top edge down, as the research read it, so it never starts inside the region.
-        var rows = bottom ? source.Height - (int)Math.Floor(source.Height * (1 - share)) : (int)(source.Height * share);
-        var height = share >= 1 ? source.Height : Math.Clamp(rows, Math.Min(8, source.Height), source.Height);
-        using var cut = height == source.Height ? source.Copy() : source.Crop(0, bottom ? source.Height - height : 0, source.Width, height);
-        using var srgb = cut.Colourspace(Enums.Interpretation.Srgb);
+        var rows = bottom ? sourceHeight - (int)Math.Floor(sourceHeight * (1 - share)) : (int)(sourceHeight * share);
+        var height = share >= 1 ? sourceHeight : Math.Clamp(rows, Math.Min(8, sourceHeight), sourceHeight);
+        var top = bottom ? sourceHeight - height : 0;
+        return (top, height);
+    }
+
+    private static VipsImage OpenRgb(byte[] image)
+    {
+        var source = ImageCodec.Load(image, access: Enums.Access.Sequential);
+        if (source.Interpretation == Enums.Interpretation.Srgb &&
+            !source.HasAlpha() &&
+            source.Format == Enums.BandFormat.Uchar &&
+            source.Bands == 3)
+        {
+            return source;
+        }
+
+        using (source)
+        {
+            return NormalizeToRgb(source);
+        }
+    }
+
+    private static VipsImage OpenRgbRegion(byte[] image, double share, bool bottom)
+    {
+        using var source = ImageCodec.Load(image, access: Enums.Access.Sequential);
+        var (regionTop, regionHeight) = ComputeRegion(source.Height, share, bottom);
+        var cut = regionHeight == source.Height
+            ? source.Copy()
+            : source.Crop(0, regionTop, source.Width, regionHeight);
+        if (cut.Interpretation == Enums.Interpretation.Srgb &&
+            !cut.HasAlpha() &&
+            cut.Format == Enums.BandFormat.Uchar &&
+            cut.Bands == 3)
+        {
+            return cut;
+        }
+
+        using (cut)
+        {
+            return NormalizeToRgb(cut);
+        }
+    }
+
+    private static VipsImage NormalizeToRgb(VipsImage input)
+    {
+        using var srgb = input.Interpretation == Enums.Interpretation.Srgb
+            ? input.Copy()
+            : input.Colourspace(Enums.Interpretation.Srgb);
         using var flat = srgb.HasAlpha() ? srgb.Flatten(background: [255, 255, 255]) : srgb.Copy();
-        using var cast = flat.Cast(Enums.BandFormat.Uchar);
-        using var rgb = cast.Bands switch
+        using var cast = flat.Format == Enums.BandFormat.Uchar ? flat.Copy() : flat.Cast(Enums.BandFormat.Uchar);
+        return cast.Bands switch
         {
             3 => cast.Copy(),
             > 3 => cast.ExtractBand(0, 3),
             _ => cast.Bandjoin(cast, cast),
         };
-        return NativeRaster.FromVips(rgb);
     }
 
-    private static (string Text, bool StoppedOfficial, int BatchesRun) Read(
+    private async Task<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadStreamedAsync(
+        Models models, Scratch scratch, byte[] image, double share, bool bottom,
+        int minRecWidth, bool stopOnOfficial, CancellationToken ct)
+    {
+        var tiles = scratch.Tiles;
+        using var stream = new TileBandStream(OpenRgb(image), share, bottom, tiles);
+        if (tiles.Count <= 1)
+        {
+            using var single = await ImageWorkGate.RunAsync(
+                () => Task.FromResult(stream.MaterializeRegion()),
+                ImageWorkGate.Weigh(stream.Width, stream.RegionHeight), ct);
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return (null, false, 0);
+            }
+
+            return Read(models, scratch, single, minRecWidth, stopOnOfficial);
+        }
+
+        var lines = scratch.Lines;
+        lines.Clear();
+        var totalBatches = 0;
+
+        for (var t = 0; t < tiles.Count; t++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                lines.Clear();
+                return (null, false, totalBatches);
+            }
+
+            var (top, tileBottom) = tiles[t];
+            var tileHeight = tileBottom - top;
+            var isLastTile = t == tiles.Count - 1;
+            var fetchRows = stream.PrepareTile(t, top, tileBottom);
+            if (fetchRows > 0)
+            {
+                using (await ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(stream.Width, fetchRows), ct))
+                {
+                    stream.FetchNewRows(t, top, tileBottom, isLastTile);
+                }
+            }
+            else if (isLastTile)
+            {
+                stream.ReleaseSource();
+            }
+
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                lines.Clear();
+                return (null, false, totalBatches);
+            }
+
+            var (stoppedOfficial, batchesRun) = ReadStreamedTile(
+                models, scratch, stream, tileHeight, lines, isLastTile, minRecWidth, stopOnOfficial);
+            totalBatches += batchesRun;
+            if (stoppedOfficial)
+            {
+                lines.Clear();
+                return (string.Empty, true, totalBatches);
+            }
+
+            if (!isLastTile)
+            {
+                stream.FinishTile(t, tiles[t + 1].Top);
+            }
+        }
+
+        var joined = string.Join(" | ", lines);
+        lines.Clear();
+        return (joined, false, totalBatches);
+    }
+
+    private (bool StoppedOfficial, int BatchesRun) ReadStreamedTile(
+        Models models, Scratch scratch, TileBandStream stream, int tileHeight,
+        List<string> lines, bool isLastTile, int minRecWidth, bool stopOnOfficial) =>
+        ReadTile(models, scratch, stream.CurrentTileSpan(tileHeight), stream.Width, tileHeight,
+            lines, multiTile: true, isLastTile, minRecWidth, stopOnOfficial);
+
+    private (string Text, bool StoppedOfficial, int BatchesRun) Read(
         Models models, Scratch scratch, NativeRaster page, int minRecWidth, bool stopOnOfficial)
     {
         var lines = scratch.Lines;
@@ -702,41 +894,11 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             var (top, bottom) = tiles[t];
             var tileHeight = bottom - top;
             var tile = page.Rows(top, tileHeight);
-            var detShape = DetectionShape(page.Width, tileHeight);
-
-            if (models.UsesEnvArena &&
-                models.ArenaMaxHeight > 0 &&
-                (detShape.Height > models.ArenaMaxHeight || detShape.Width > models.ArenaMaxWidth))
-            {
-                FlushArena(models, scratch);
-            }
-
-            Boxes(models, scratch, tile, page.Width, tileHeight, detShape.Width, detShape.Height);
-            if (models.UsesEnvArena)
-            {
-                if (detShape.Height > models.ArenaMaxHeight) models.ArenaMaxHeight = detShape.Height;
-                if (detShape.Width > models.ArenaMaxWidth) models.ArenaMaxWidth = detShape.Width;
-                if (multiTile || detShape.Height * detShape.Width > ShrinkAbovePixels)
-                {
-                    models.NeedsShrink = true;
-                }
-            }
-
             var isLastTile = t == tiles.Count - 1;
-            var (shrunk, stoppedOfficial, batchesRun) = Recognise(
+            var (stoppedOfficial, batchesRun) = ReadTile(
                 models, scratch, tile, page.Width, tileHeight, lines,
-                isLastTile, minRecWidth, stopOnOfficial);
+                multiTile, isLastTile, minRecWidth, stopOnOfficial);
             totalBatches += batchesRun;
-            if (shrunk)
-            {
-                models.NeedsShrink = false;
-                models.ArenaMaxHeight = 0;
-                models.ArenaMaxWidth = 0;
-            }
-            else if (models.UsesEnvArena && models.NeedsShrink && (isLastTile || stoppedOfficial))
-            {
-                FlushArena(models, scratch);
-            }
 
             if (stoppedOfficial)
             {
@@ -748,6 +910,55 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         var joined = string.Join(" | ", lines);
         lines.Clear();
         return (joined, false, totalBatches);
+    }
+
+    private (bool StoppedOfficial, int BatchesRun) ReadTile(
+        Models models, Scratch scratch, ReadOnlySpan<byte> tile, int tileWidth, int tileHeight,
+        List<string> lines, bool multiTile, bool isLastTile, int minRecWidth, bool stopOnOfficial)
+    {
+        var detShape = DetectionShape(tileWidth, tileHeight);
+
+        if (models.UsesEnvArena &&
+            models.ArenaMaxHeight > 0 &&
+            (detShape.Height > models.ArenaMaxHeight || detShape.Width > models.ArenaMaxWidth))
+        {
+            FlushArena(models);
+        }
+
+        Boxes(models, scratch, tile, tileWidth, tileHeight, detShape.Width, detShape.Height);
+        if (scratch.Boxes.Count > 0 || isLastTile)
+        {
+            // Release the native detection input buffer before recognition so it never stacks on
+            // recognition activations, while still reusing it across consecutive empty webtoon tiles.
+            scratch.ReleaseDetInput();
+        }
+
+        if (models.UsesEnvArena)
+        {
+            models.HasArenaAllocations = true;
+            if (detShape.Height > models.ArenaMaxHeight) models.ArenaMaxHeight = detShape.Height;
+            if (detShape.Width > models.ArenaMaxWidth) models.ArenaMaxWidth = detShape.Width;
+            if (multiTile || detShape.Height * detShape.Width > ShrinkAbovePixels)
+            {
+                models.NeedsShrink = true;
+            }
+        }
+
+        var (shrunk, stoppedOfficial, batchesRun) = Recognise(
+            models, scratch, tile, tileWidth, tileHeight, lines,
+            isLastTile, minRecWidth, stopOnOfficial);
+        if (shrunk)
+        {
+            models.NeedsShrink = false;
+            models.ArenaMaxHeight = 0;
+            models.ArenaMaxWidth = 0;
+        }
+        else if (models.UsesEnvArena && models.NeedsShrink && (isLastTile || stoppedOfficial))
+        {
+            FlushArena(models);
+        }
+
+        return (stoppedOfficial, batchesRun);
     }
 
     private static (int Height, int Width) DetectionShape(int w, int h)
@@ -762,17 +973,25 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     /// Runs a minimal recognition inference with <see cref="Models.ShrinkRunOptions"/> so ORT's
     /// <c>BFCArena::Shrink()</c> releases all unreferenced <c>cpu:0</c> arena regions.
     /// </summary>
-    private static void FlushArena(Models models, Scratch scratch)
+    private unsafe void FlushArena(Models models)
     {
         const int flushFloats = 3 * LineHeight * ArenaFlushWidth;
-        var buf = scratch.RentRecInput(flushFloats);
-        buf.AsSpan(0, flushFloats).Clear();
-        var input = new DenseTensor<float>(buf.AsMemory(0, flushFloats), [1, 3, LineHeight, ArenaFlushWidth]);
-        using var _ = models.Recognition.Run(
-            [NamedOnnxValue.CreateFromTensor(models.RecognitionInput, input)],
-            models.Recognition.OutputNames,
-            models.ShrinkRunOptions);
+        var ptr = NativeMemory.AllocZeroed((nuint)flushFloats, sizeof(float));
+        try
+        {
+            using var input = OrtValue.CreateTensorValueWithData(
+                OrtMemoryInfo.DefaultInstance, TensorElementType.Float, FlushShape, (IntPtr)ptr, (long)flushFloats * sizeof(float));
+            using var _ = models.Recognition.Run(
+                models.ShrinkRunOptions, models.RecognitionInputNames, [input], models.RecognitionOutputNames);
+        }
+        finally
+        {
+            NativeMemory.Free(ptr);
+        }
+
+        Interlocked.Increment(ref _arenaShrinkCount);
         models.NeedsShrink = false;
+        models.HasArenaAllocations = false;
         models.ArenaMaxHeight = 0;
         models.ArenaMaxWidth = 0;
     }
@@ -795,27 +1014,46 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         }
     }
 
+    private static IDisposableReadOnlyCollection<OrtValue> RunDetection(
+        Models models, Scratch scratch, ReadOnlySpan<byte> tile, int w, int h, int dw, int dh)
+    {
+        var detFloats = checked(3 * dw * dh);
+        var detSpan = scratch.RentDetInput(detFloats, out var detPtr);
+        Resample.ResizeToDetectionTensor(tile, w, h, dw, dh, detSpan, DetectionMean, DetectionStd, scratch.Resample);
+
+        var shape = scratch.DetShape;
+        shape[2] = dh;
+        shape[3] = dw;
+        using var input = OrtValue.CreateTensorValueWithData(
+            OrtMemoryInfo.DefaultInstance, TensorElementType.Float, shape, detPtr, (long)detFloats * sizeof(float));
+        var inputs = scratch.SingleInput;
+        inputs[0] = input;
+        try
+        {
+            return models.Detection.Run(models.NormalRunOptions, models.DetectionInputNames, inputs, models.DetectionOutputNames);
+        }
+        finally
+        {
+            inputs[0] = null!;
+        }
+    }
+
     /// <summary>Oriented text boxes in the tile's own pixels, top to bottom, written into <see cref="Scratch.Boxes"/>.</summary>
     private static void Boxes(Models models, Scratch scratch, ReadOnlySpan<byte> tile, int w, int h, int dw, int dh)
     {
-        var plane = dw * dh;
-        var detFloats = 3 * plane;
-        var detBuf = scratch.RentDetInput(detFloats);
-        Resample.ResizeToDetectionTensor(tile, w, h, dw, dh, detBuf.AsSpan(0, detFloats), DetectionMean, DetectionStd, scratch.Resample);
+        // The detection input buffer is freed before thresholding and recognition; the output map stays live until boxes are extracted.
+        using var results = RunDetection(models, scratch, tile, w, h, dw, dh);
+        var output = results[0];
+        var dims = output.GetTensorTypeAndShape().Shape;
+        var mapH = (int)dims[2];
+        var mapW = (int)dims[3];
 
-        var input = new DenseTensor<float>(detBuf.AsMemory(0, detFloats), [1, 3, dh, dw]);
-        // The map is read where ORT wrote it, so the results stay alive to the end: a copy was 5 MB of LOH a page.
-        using var results = models.Detection.Run(
-            [NamedOnnxValue.CreateFromTensor(models.DetectionInput, input)], models.Detection.OutputNames, models.NormalRunOptions);
-        var output = results[0].AsTensor<float>();
-        var mapH = output.Dimensions[2];
-        var mapW = output.Dimensions[3];
-        ReadOnlySpan<float> prob = output is DenseTensor<float> dense ? dense.Buffer.Span : output.ToArray();
+        var prob = output.GetTensorDataAsSpan<float>();
 
         var total = mapW * mapH;
         var words = (total + 63) >> 6;
         var maskBits = scratch.RentMaskBits(words);
-        maskBits.AsSpan(0, words).Clear();
+        maskBits.Clear();
 
         var thresholdVec = new Vector<float>(Threshold);
         var vecWidth = Vector<float>.Count;
@@ -936,7 +1174,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
     }
 
-    private static void MarkDilated2x2(ulong[] maskBits, int idx, int x, int mapW, bool hasBelow)
+    private static void MarkDilated2x2(Span<ulong> maskBits, int idx, int x, int mapW, bool hasBelow)
     {
         maskBits[idx >> 6] |= 1UL << (idx & 63);
         var hasRight = x + 1 < mapW;
@@ -1070,7 +1308,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         var maxX = w - 1;
         var maxY = h - 1;
         ref var srcRef = ref MemoryMarshal.GetReference(source);
-        ref var dstBaseRef = ref MemoryMarshal.GetArrayDataReference(output);
+        ref var dstBaseRef = ref MemoryMarshal.GetReference(output);
         var rowStrideBytes = w * 3;
 
         if (box.Ux == 1.0 && box.Uy == 0.0)
@@ -1210,10 +1448,48 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     }
 
     /// <summary>
+    /// Groups aspect-sorted boxes into recognition batches: normal lines (at or below <see cref="LineWidth"/>)
+    /// stay up to <see cref="Batch"/> items, while wide banners shrink to fit <see cref="MaxWideRecBatchWidth"/>
+    /// without dragging narrow crops into an outlier wide width.
+    /// </summary>
+    internal static void PlanRecognitionBatches(
+        ReadOnlySpan<int> order, ReadOnlySpan<int> recWidths, int count, int minRecWidth,
+        List<(int Start, int Length, int Width)> planned)
+    {
+        planned.Clear();
+        for (var b = 0; b < count;)
+        {
+            var batchLen = 1;
+            var width = AlignBatchWidth(recWidths[order[b]], minRecWidth);
+            while (batchLen < Batch && b + batchLen < count)
+            {
+                var candWidth = AlignBatchWidth(recWidths[order[b + batchLen]], minRecWidth);
+                var nextLen = batchLen + 1;
+                if (candWidth > width &&
+                    (candWidth > width * 2 || (candWidth > LineWidth && batchLen * (candWidth - width) > LineWidth)))
+                {
+                    break;
+                }
+
+                if (candWidth > LineWidth && nextLen * candWidth > MaxWideRecBatchWidth)
+                {
+                    break;
+                }
+
+                width = candWidth;
+                batchLen = nextLen;
+            }
+
+            planned.Add((b, batchLen, width));
+            b += batchLen;
+        }
+    }
+
+    /// <summary>
     /// Crops and recognises every box in <see cref="Scratch.Boxes"/> in batches of similar shape,
     /// appending accepted lines to <paramref name="lines"/>.
     /// </summary>
-    private static (bool Shrunk, bool StoppedOfficial, int BatchesRun) Recognise(
+    private (bool Shrunk, bool StoppedOfficial, int BatchesRun) Recognise(
         Models models, Scratch scratch, ReadOnlySpan<byte> tile, int tileWidth, int tileHeight,
         List<string> lines, bool isLastTile, int minRecWidth, bool stopOnOfficial)
     {
@@ -1248,36 +1524,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         var shrunk = false;
         var batchesRun = 0;
         var planned = scratch.PlannedBatches;
-        planned.Clear();
-
-        for (var b = 0; b < count;)
-        {
-            var batchLen = 1;
-            var width = AlignBatchWidth(recWidths[order[b]], minRecWidth);
-            while (batchLen < Batch && b + batchLen < count)
-            {
-                var candWidth = AlignBatchWidth(recWidths[order[b + batchLen]], minRecWidth);
-                var nextLen = batchLen + 1;
-                // Avoid dragging narrow crops into an outlier wide batch, and cap wide-batch total width
-                // to the standard 6x320 budget so several wide crops never allocate a giant tensor.
-                if (candWidth > width &&
-                    (candWidth > width * 2 || (candWidth > LineWidth && batchLen * (candWidth - width) > LineWidth)))
-                {
-                    break;
-                }
-
-                if (candWidth > LineWidth && nextLen * candWidth > MaxWideRecBatchWidth)
-                {
-                    break;
-                }
-
-                width = candWidth;
-                batchLen = nextLen;
-            }
-
-            planned.Add((b, batchLen, width));
-            b += batchLen;
-        }
+        PlanRecognitionBatches(order, recWidths, count, minRecWidth, planned);
 
         // If the very first batch is ultra-wide while a detection arena is cached, flush before running it
         // so its recognition buffers do not stack on top of the detection chunks.
@@ -1285,7 +1532,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             models.ArenaMaxHeight * models.ArenaMaxWidth > 0 &&
             planned[0].Width > LineWidth * 2)
         {
-            FlushArena(models, scratch);
+            FlushArena(models);
         }
 
         for (var p = 0; p < planned.Count; p++)
@@ -1299,8 +1546,8 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
             var plane = checked(LineHeight * width);
             var batchFloats = checked(batchLen * 3 * plane);
-            var recBuf = scratch.RentRecInput(batchFloats);
-            recBuf.AsSpan(0, batchFloats).Clear();
+            var recSpan = scratch.RentRecInput(batchFloats, out var recPtr);
+            recSpan.Clear();
 
             for (var j = 0; j < batchLen; j++)
             {
@@ -1309,54 +1556,77 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 var (wd, ht) = CropInto(tile, tileWidth, tileHeight, box, scratch);
                 var rw = Math.Min(width, recWidths[idx]);
                 Resample.ResizeToRecognitionTensor(
-                    scratch.CropBuffer.AsSpan(0, wd * ht * 3), wd, ht, rw, LineHeight, width,
-                    recBuf.AsSpan(j * 3 * plane, 3 * plane), scratch.Resample);
+                    scratch.CropSpan(wd * ht * 3), wd, ht, rw, LineHeight, width,
+                    recSpan.Slice(j * 3 * plane, 3 * plane), scratch.Resample);
             }
 
-            var input = new DenseTensor<float>(recBuf.AsMemory(0, batchFloats), [batchLen, 3, LineHeight, width]);
+            var recShape = scratch.RecShape;
+            recShape[0] = batchLen;
+            recShape[3] = width;
             var isLastBatch = p == planned.Count - 1;
-            var nextBatchIsUltraWide = !isLastBatch &&
+            var nextBatchWidth = !isLastBatch ? planned[p + 1].Width : 0;
+            var nextBatchNeedsArenaReset = !isLastBatch &&
                 models.UsesEnvArena &&
-                models.ArenaMaxHeight * models.ArenaMaxWidth > 0 &&
-                planned[p + 1].Width > LineWidth * 2;
-            var shrinkNow = models.UsesEnvArena && ((models.NeedsShrink && isLastTile && isLastBatch) || nextBatchIsUltraWide);
+                nextBatchWidth > LineWidth * 2 &&
+                (models.ArenaMaxHeight * models.ArenaMaxWidth > 0 || nextBatchWidth > width);
+            var shrinkNow = models.UsesEnvArena && ((models.NeedsShrink && isLastTile && isLastBatch) || nextBatchNeedsArenaReset);
             var runOptions = shrinkNow ? models.ShrinkRunOptions : models.NormalRunOptions;
-            using (var output = models.Recognition.Run(
-                [NamedOnnxValue.CreateFromTensor(models.RecognitionInput, input)], models.Recognition.OutputNames, runOptions))
+            var inputs = scratch.SingleInput;
+
+            using (var input = OrtValue.CreateTensorValueWithData(
+                OrtMemoryInfo.DefaultInstance, TensorElementType.Float, recShape, recPtr, (long)batchFloats * sizeof(float)))
             {
-                batchesRun++;
-                if (shrinkNow)
+                inputs[0] = input;
+                try
                 {
-                    // An ultra-wide batch's output tensor is still live during ORT's end-of-Run shrink;
-                    // keep NeedsShrink set so Read flushes that output region after disposal.
-                    if (isUltraWide)
+                    using var output = models.Recognition.Run(
+                        runOptions, models.RecognitionInputNames, inputs, models.RecognitionOutputNames);
+                    batchesRun++;
+                    if (shrinkNow)
                     {
-                        shrunk = false;
-                        models.NeedsShrink = true;
-                    }
-                    else
-                    {
-                        shrunk = isLastBatch;
-                        models.NeedsShrink = false;
+                        Interlocked.Increment(ref _arenaShrinkCount);
+                        // An ultra-wide batch's output tensor is still live during ORT's end-of-Run shrink;
+                        // keep NeedsShrink set so ReadTile flushes that output region after disposal.
+                        if (isUltraWide)
+                        {
+                            shrunk = false;
+                            models.NeedsShrink = true;
+                        }
+                        else
+                        {
+                            shrunk = isLastBatch;
+                            models.NeedsShrink = false;
+                        }
+
+                        models.ArenaMaxHeight = 0;
+                        models.ArenaMaxWidth = 0;
                     }
 
-                    models.ArenaMaxHeight = 0;
-                    models.ArenaMaxWidth = 0;
+                    if (models.UsesEnvArena)
+                    {
+                        models.HasArenaAllocations = true;
+                    }
+
+                    var probs = output[0];
+                    var dims = probs.GetTensorTypeAndShape().Shape;
+                    var steps = (int)dims[1];
+                    var classes = (int)dims[2];
+
+                    var flat = probs.GetTensorDataAsSpan<float>();
+                    for (var j = 0; j < batchLen; j++)
+                    {
+                        var idx = order[b + j];
+                        results[idx] = DecodeCtc(
+                            flat.Slice(j * steps * classes, steps * classes), steps, classes, models.Characters, scratch.TextBuilder);
+                        if (recognized is not null)
+                        {
+                            recognized[idx] = true;
+                        }
+                    }
                 }
-
-                var probs = output[0].AsTensor<float>();
-                var steps = probs.Dimensions[1];
-                var classes = probs.Dimensions[2];
-                ReadOnlySpan<float> flat = probs is DenseTensor<float> dense ? dense.Buffer.Span : probs.ToArray();
-                for (var j = 0; j < batchLen; j++)
+                finally
                 {
-                    var idx = order[b + j];
-                    results[idx] = DecodeCtc(
-                        flat.Slice(j * steps * classes, steps * classes), steps, classes, models.Characters, scratch.TextBuilder);
-                    if (recognized is not null)
-                    {
-                        recognized[idx] = true;
-                    }
+                    inputs[0] = null!;
                 }
             }
 
@@ -1607,20 +1877,466 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         ReadOnlySpan<byte> source, int width, int height,
         double cx, double cy, double ux, double uy, double length, double thickness)
     {
-        var scratch = new Scratch();
+        using var scratch = new Scratch();
         var (wd, ht) = CropInto(source, width, height, new Box(cx, cy, ux, uy, length, thickness, 0), scratch);
-        return (scratch.CropBuffer.AsSpan(0, wd * ht * 3).ToArray(), wd, ht);
+        return (scratch.CropSpan(wd * ht * 3).ToArray(), wd, ht);
+    }
+
+    internal static List<(int Top, int Bottom, int Width, byte[] Pixels)> StreamTilesForTest(
+        byte[] image, double share, bool bottom)
+    {
+        var tiles = new List<(int Top, int Bottom)>();
+        var output = new List<(int Top, int Bottom, int Width, byte[] Pixels)>();
+        using var stream = new TileBandStream(OpenRgb(image), share, bottom, tiles);
+        if (tiles.Count <= 1)
+        {
+            using var whole = stream.MaterializeRegion();
+            output.Add((0, whole.Height, whole.Width, whole.Span.ToArray()));
+            return output;
+        }
+
+        for (var t = 0; t < tiles.Count; t++)
+        {
+            var (top, tileBottom) = tiles[t];
+            var tileHeight = tileBottom - top;
+            var isLastTile = t == tiles.Count - 1;
+            var fetchRows = stream.PrepareTile(t, top, tileBottom);
+            if (fetchRows > 0)
+            {
+                stream.FetchNewRows(t, top, tileBottom, isLastTile);
+            }
+            else if (isLastTile)
+            {
+                stream.ReleaseSource();
+            }
+
+            output.Add((top, tileBottom, stream.Width, stream.CurrentTileSpan(tileHeight).ToArray()));
+            if (!isLastTile)
+            {
+                stream.FinishTile(t, tiles[t + 1].Top);
+            }
+        }
+
+        return output;
     }
 
     private readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order);
 
     /// <summary>
-    /// Reusable per-tile and per-batch scratch buffers owned behind <see cref="_gate"/>.
-    /// Detection buffers (<c>_detInput</c>, <c>_maskBits</c>) are naturally bounded by
-    /// <see cref="LongSide"/> and released on idle unload; unbounded recognition and component
-    /// buffers are also trimmed after any oversized outlier page.
+    /// Streams a tall sequential <see cref="VipsImage"/> tile by tile into native memory, retaining only
+    /// the vertical overlap rows between adjacent tiles instead of materializing the full strip.
+    /// Source pulls are aligned to <see cref="StripAlign"/> rows so libvips' sequential loader never
+    /// sees a mid-MCU/mid-tile boundary across consecutive pulls.
     /// </summary>
-    private sealed class Scratch
+    private sealed unsafe class TileBandStream : IDisposable
+    {
+        private const int StripAlign = 16;
+
+        private VipsImage? _rgb;
+        private NativeRaster? _firstTile;
+        private IntPtr _tileBuf;
+        private IntPtr _tailBuf;
+        private readonly long _stride;
+        private readonly long _tileBufBytes;
+        private readonly long _tailBufBytes;
+        private readonly int _sourceHeight;
+        private readonly int _regionTop;
+        private int _prevTop;
+        private int _prevBottom;
+        private int _srcDecodedTo;
+        private int _tailSrcTop;
+        private int _tailRows;
+
+        public TileBandStream(VipsImage rgb, double share, bool bottom, List<(int Top, int Bottom)> tiles)
+        {
+            _rgb = rgb;
+            Width = rgb.Width;
+            _sourceHeight = rgb.Height;
+            (_regionTop, RegionHeight) = ComputeRegion(_sourceHeight, share, bottom);
+            _stride = checked((long)Width * 3);
+            ComputeTiles(Width, RegionHeight, tiles);
+
+            var maxTileHeight = 0;
+            for (var i = 0; i < tiles.Count; i++)
+            {
+                var h = tiles[i].Bottom - tiles[i].Top;
+                if (h > maxTileHeight) maxTileHeight = h;
+            }
+
+            _tileBufBytes = checked(_stride * maxTileHeight);
+            _tailBufBytes = checked(_stride * StripAlign);
+            if (tiles.Count > 1 && _tileBufBytes > int.MaxValue)
+            {
+                _rgb.Dispose();
+                _rgb = null;
+                throw new InvalidOperationException("Tile buffer exceeds span limit.");
+            }
+        }
+
+        public int Width { get; }
+        public int RegionHeight { get; }
+
+        public NativeRaster MaterializeRegion()
+        {
+            var rgb = _rgb ?? throw new ObjectDisposedException(nameof(TileBandStream));
+            try
+            {
+                if (_regionTop == 0 && RegionHeight == _sourceHeight)
+                {
+                    return NativeRaster.FromVips(rgb);
+                }
+
+                using var cut = rgb.Crop(0, _regionTop, Width, RegionHeight);
+                return NativeRaster.FromVips(cut);
+            }
+            finally
+            {
+                ReleaseSource();
+            }
+        }
+
+        public int PrepareTile(int tileIndex, int top, int bottom)
+        {
+            if (tileIndex == 0)
+            {
+                var srcStart = (_regionTop / StripAlign) * StripAlign;
+                var srcEnd = AlignUp(_regionTop + bottom, _sourceHeight);
+                return srcEnd - srcStart;
+            }
+
+            var keepRows = Math.Max(0, _prevBottom - top);
+            if (keepRows > 0 && _tileBuf != IntPtr.Zero)
+            {
+                var srcRowOffset = top - _prevTop;
+                if (srcRowOffset > 0)
+                {
+                    var keepBytes = checked(keepRows * _stride);
+                    var srcOffset = checked(srcRowOffset * _stride);
+                    Buffer.MemoryCopy((byte*)_tileBuf + srcOffset, (byte*)_tileBuf, _tileBufBytes, keepBytes);
+                }
+            }
+
+            var needSrcStart = _regionTop + top + keepRows;
+            var needSrcEnd = _regionTop + bottom;
+            var copiedFromTail = ConsumeTail(needSrcStart, needSrcEnd, keepRows);
+            var remainingStart = needSrcStart + copiedFromTail;
+            if (remainingStart >= needSrcEnd)
+            {
+                _prevTop = top;
+                _prevBottom = bottom;
+                return 0;
+            }
+
+            var alignedEnd = AlignUp(needSrcEnd, _sourceHeight);
+            return Math.Max(0, alignedEnd - _srcDecodedTo);
+        }
+
+        public void FetchNewRows(int tileIndex, int top, int bottom, bool isLastTile)
+        {
+            var rgb = _rgb ?? throw new ObjectDisposedException(nameof(TileBandStream));
+            if (tileIndex == 0)
+            {
+                var wantSrcStart = _regionTop + top;
+                var wantSrcEnd = _regionTop + bottom;
+                var alignedStart = (wantSrcStart / StripAlign) * StripAlign;
+                var alignedEnd = AlignUp(wantSrcEnd, _sourceHeight);
+                var pullRows = alignedEnd - alignedStart;
+
+                if (alignedStart == wantSrcStart && alignedEnd == wantSrcEnd)
+                {
+                    using var strip = rgb.Crop(0, alignedStart, Width, pullRows);
+                    _firstTile = NativeRaster.FromVips(strip);
+                }
+                else
+                {
+                    _tileBuf = (IntPtr)NativeMemory.Alloc((nuint)_tileBufBytes);
+                    using var strip = rgb.Crop(0, alignedStart, Width, pullRows);
+                    var ptr = strip.WriteToMemory(out var size);
+                    try
+                    {
+                        var expectedBytes = checked((ulong)pullRows * (ulong)_stride);
+                        if (ptr == IntPtr.Zero || size != expectedBytes)
+                        {
+                            throw new InvalidOperationException("Decoded tile strip size mismatch.");
+                        }
+
+                        var skipRows = wantSrcStart - alignedStart;
+                        var tileRows = wantSrcEnd - wantSrcStart;
+                        var tileBytes = checked(tileRows * _stride);
+                        Buffer.MemoryCopy((byte*)ptr + skipRows * _stride, (byte*)_tileBuf, _tileBufBytes, tileBytes);
+
+                        var extraRows = alignedEnd - wantSrcEnd;
+                        if (extraRows > 0 && !isLastTile)
+                        {
+                            SaveTail((byte*)ptr + (skipRows + tileRows) * _stride, wantSrcEnd, extraRows);
+                        }
+                    }
+                    finally
+                    {
+                        if (ptr != IntPtr.Zero)
+                        {
+                            global::NetVips.NetVips.Free(ptr);
+                        }
+                    }
+                }
+
+                _srcDecodedTo = alignedEnd;
+                _prevTop = top;
+                _prevBottom = bottom;
+                if (isLastTile)
+                {
+                    ReleaseSource();
+                }
+
+                return;
+            }
+
+            var keepRows = Math.Max(0, _prevBottom - top);
+            var needSrcStart = _regionTop + top + keepRows;
+            var needSrcEnd = _regionTop + bottom;
+            var alreadyCopied = Math.Max(0, Math.Min(needSrcEnd, _srcDecodedTo) - needSrcStart);
+            var dstRowOffset = keepRows + alreadyCopied;
+            var fetchStart = _srcDecodedTo;
+            var alignedFetchEnd = AlignUp(needSrcEnd, _sourceHeight);
+            var fetchRows = alignedFetchEnd - fetchStart;
+            if (fetchRows > 0)
+            {
+                using var strip = rgb.Crop(0, fetchStart, Width, fetchRows);
+                var ptr = strip.WriteToMemory(out var size);
+                try
+                {
+                    var expectedBytes = checked((ulong)fetchRows * (ulong)_stride);
+                    if (ptr == IntPtr.Zero || size != expectedBytes)
+                    {
+                        throw new InvalidOperationException("Decoded tile strip size mismatch.");
+                    }
+
+                    var neededNow = Math.Max(0, needSrcEnd - fetchStart);
+                    if (neededNow > 0)
+                    {
+                        var dstOffset = checked(dstRowOffset * _stride);
+                        var copyBytes = checked(neededNow * _stride);
+                        Buffer.MemoryCopy((void*)ptr, (byte*)_tileBuf + dstOffset, _tileBufBytes - dstOffset, copyBytes);
+                    }
+
+                    var extraRows = alignedFetchEnd - needSrcEnd;
+                    if (extraRows > 0 && !isLastTile)
+                    {
+                        SaveTail((byte*)ptr + neededNow * _stride, needSrcEnd, extraRows);
+                    }
+                    else
+                    {
+                        _tailRows = 0;
+                    }
+                }
+                finally
+                {
+                    if (ptr != IntPtr.Zero)
+                    {
+                        global::NetVips.NetVips.Free(ptr);
+                    }
+                }
+
+                _srcDecodedTo = alignedFetchEnd;
+            }
+
+            _prevTop = top;
+            _prevBottom = bottom;
+            if (isLastTile)
+            {
+                ReleaseSource();
+            }
+        }
+
+        private int ConsumeTail(int needSrcStart, int needSrcEnd, int dstRowOffset)
+        {
+            if (_tailRows <= 0 || needSrcStart >= needSrcEnd)
+            {
+                return 0;
+            }
+
+            var tailEnd = _tailSrcTop + _tailRows;
+            if (needSrcStart < _tailSrcTop || needSrcStart >= tailEnd)
+            {
+                _tailRows = 0;
+                return 0;
+            }
+
+            var available = Math.Min(needSrcEnd, tailEnd) - needSrcStart;
+            if (available <= 0)
+            {
+                return 0;
+            }
+
+            var srcOff = checked((needSrcStart - _tailSrcTop) * _stride);
+            var dstOff = checked(dstRowOffset * _stride);
+            var bytes = checked(available * _stride);
+            Buffer.MemoryCopy((byte*)_tailBuf + srcOff, (byte*)_tileBuf + dstOff, _tileBufBytes - dstOff, bytes);
+
+            var consumedTo = needSrcStart + available;
+            var remaining = tailEnd - consumedTo;
+            if (remaining > 0)
+            {
+                Buffer.MemoryCopy((byte*)_tailBuf + (consumedTo - _tailSrcTop) * _stride, (byte*)_tailBuf, _tailBufBytes, checked(remaining * _stride));
+                _tailSrcTop = consumedTo;
+                _tailRows = remaining;
+            }
+            else
+            {
+                _tailRows = 0;
+            }
+
+            return available;
+        }
+
+        private void SaveTail(byte* src, int srcTop, int rows)
+        {
+            if (_tailBuf == IntPtr.Zero)
+            {
+                _tailBuf = (IntPtr)NativeMemory.Alloc((nuint)_tailBufBytes);
+            }
+
+            Buffer.MemoryCopy(src, (byte*)_tailBuf, _tailBufBytes, checked(rows * _stride));
+            _tailSrcTop = srcTop;
+            _tailRows = rows;
+        }
+
+        private static int AlignUp(int value, int limit) =>
+            Math.Min(limit, ((value + StripAlign - 1) / StripAlign) * StripAlign);
+
+        public ReadOnlySpan<byte> CurrentTileSpan(int tileHeight)
+        {
+            if (_firstTile is not null)
+            {
+                return _firstTile.Span;
+            }
+
+            return new ReadOnlySpan<byte>((void*)_tileBuf, checked((int)(tileHeight * _stride)));
+        }
+
+        public void FinishTile(int tileIndex, int nextTop)
+        {
+            if (tileIndex == 0 && _firstTile is not null)
+            {
+                try
+                {
+                    _tileBuf = (IntPtr)NativeMemory.Alloc((nuint)_tileBufBytes);
+                    var keepRows = Math.Max(0, _prevBottom - nextTop);
+                    if (keepRows > 0)
+                    {
+                        var srcOffset = checked((nextTop - _prevTop) * _stride);
+                        var keepBytes = checked(keepRows * _stride);
+                        Buffer.MemoryCopy((byte*)_firstTile.Pointer + srcOffset, (byte*)_tileBuf, _tileBufBytes, keepBytes);
+                    }
+
+                    // Overlap rows now sit at offset 0 of _tileBuf for tile 1.
+                    _prevTop = nextTop;
+                }
+                finally
+                {
+                    _firstTile.Dispose();
+                    _firstTile = null;
+                }
+            }
+        }
+
+        public void ReleaseSource()
+        {
+            _rgb?.Dispose();
+            _rgb = null;
+        }
+
+        public void Dispose()
+        {
+            _firstTile?.Dispose();
+            _firstTile = null;
+            ReleaseSource();
+            var ptr = Interlocked.Exchange(ref _tileBuf, IntPtr.Zero);
+            if (ptr != IntPtr.Zero)
+            {
+                NativeMemory.Free((void*)ptr);
+            }
+
+            var tail = Interlocked.Exchange(ref _tailBuf, IntPtr.Zero);
+            if (tail != IntPtr.Zero)
+            {
+                NativeMemory.Free((void*)tail);
+            }
+        }
+    }
+
+    private sealed unsafe class NativeBuffer<T> : IDisposable where T : unmanaged
+    {
+        private IntPtr _ptr;
+        private int _capacity;
+
+        public IntPtr Pointer => Volatile.Read(ref _ptr);
+        public int Capacity => _capacity;
+
+        public Span<T> Rent(int required)
+        {
+            if (required <= 0)
+            {
+                return Span<T>.Empty;
+            }
+
+            if (_capacity < required)
+            {
+                Release();
+                var bytes = checked((nuint)required * (nuint)sizeof(T));
+                _ptr = (IntPtr)NativeMemory.Alloc(bytes);
+                _capacity = required;
+            }
+
+            return new Span<T>((void*)_ptr, required);
+        }
+
+        public Span<T> AsSpan(int length) => length == 0 ? Span<T>.Empty : new Span<T>((void*)_ptr, length);
+
+        public bool ReleaseIfAllocated()
+        {
+            if (Volatile.Read(ref _ptr) == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            Release();
+            return true;
+        }
+
+        public void TrimAbove(int maxCapacity)
+        {
+            if (_capacity > maxCapacity)
+            {
+                Release();
+            }
+        }
+
+        public void Dispose()
+        {
+            Release();
+            GC.SuppressFinalize(this);
+        }
+
+        ~NativeBuffer() => Release();
+
+        private void Release()
+        {
+            var ptr = Interlocked.Exchange(ref _ptr, IntPtr.Zero);
+            _capacity = 0;
+            if (ptr != IntPtr.Zero)
+            {
+                NativeMemory.Free((void*)ptr);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reusable per-tile and per-batch scratch buffers owned behind <see cref="_gate"/>.
+    /// Large pixel/tensor buffers live in unmanaged memory to avoid LOH churn and are released on
+    /// end-of-chapter shrink or idle unload.
+    /// </summary>
+    private sealed class Scratch : IDisposable
     {
         private const int MaxRetainedCropBytes = 1 * 1024 * 1024;
         private const int MaxRetainedRecFloats = 1 * 1024 * 1024;
@@ -1635,11 +2351,14 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         public List<int> Pixels { get; } = new(1024);
         public Stack<int> Stack { get; } = new(1024);
         public StringBuilder TextBuilder { get; } = new(128);
+        public long[] DetShape { get; } = [1, 3, 0, 0];
+        public long[] RecShape { get; } = [0, 3, LineHeight, 0];
+        public OrtValue[] SingleInput { get; } = new OrtValue[1];
 
-        private float[] _detInput = [];
-        private ulong[] _maskBits = [];
-        public byte[] CropBuffer { get; private set; } = [];
-        private float[] _recInput = [];
+        private readonly NativeBuffer<float> _detInput = new();
+        private readonly NativeBuffer<ulong> _maskBits = new();
+        private readonly NativeBuffer<byte> _cropBuffer = new();
+        private readonly NativeBuffer<float> _recInput = new();
         private int[] _order = [];
         private double[] _aspects = [];
         private int[] _recWidths = [];
@@ -1658,44 +2377,26 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
         public void SortOrderByAspect(int count) => Array.Sort(_order, 0, count, _aspectComparer);
 
-        public float[] RentDetInput(int required)
+        public Span<float> RentDetInput(int required, out IntPtr pointer)
         {
-            if (_detInput.Length < required)
-            {
-                _detInput = new float[required];
-            }
-
-            return _detInput;
+            var span = _detInput.Rent(required);
+            pointer = _detInput.Pointer;
+            return span;
         }
 
-        public ulong[] RentMaskBits(int words)
+        public bool ReleaseDetInput() => _detInput.ReleaseIfAllocated();
+
+        public Span<ulong> RentMaskBits(int words) => _maskBits.Rent(words);
+
+        public Span<byte> RentCropBuffer(int required) => _cropBuffer.Rent(required);
+
+        public ReadOnlySpan<byte> CropSpan(int length) => _cropBuffer.AsSpan(length);
+
+        public Span<float> RentRecInput(int required, out IntPtr pointer)
         {
-            if (_maskBits.Length < words)
-            {
-                _maskBits = new ulong[words];
-            }
-
-            return _maskBits;
-        }
-
-        public byte[] RentCropBuffer(int required)
-        {
-            if (CropBuffer.Length < required)
-            {
-                CropBuffer = new byte[required];
-            }
-
-            return CropBuffer;
-        }
-
-        public float[] RentRecInput(int required)
-        {
-            if (_recInput.Length < required)
-            {
-                _recInput = new float[required];
-            }
-
-            return _recInput;
+            var span = _recInput.Rent(required);
+            pointer = _recInput.Pointer;
+            return span;
         }
 
         public int[] RentOrder(int count)
@@ -1759,8 +2460,9 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             Stack.Clear();
             TextBuilder.Clear();
             Array.Clear(_results);
-            if (CropBuffer.Length > MaxRetainedCropBytes) CropBuffer = [];
-            if (_recInput.Length > MaxRetainedRecFloats) _recInput = [];
+            _detInput.ReleaseIfAllocated();
+            _cropBuffer.TrimAbove(MaxRetainedCropBytes);
+            _recInput.TrimAbove(MaxRetainedRecFloats);
             if (_order.Length > MaxRetainedBoxArrays) _order = [];
             if (_aspects.Length > MaxRetainedBoxArrays) _aspects = [];
             if (_recWidths.Length > MaxRetainedBoxArrays) _recWidths = [];
@@ -1769,6 +2471,24 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             if (Pixels.Capacity > MaxRetainedComponentCapacity) Pixels.TrimExcess();
             if (Stack.Capacity > MaxRetainedComponentCapacity) Stack.TrimExcess();
             if (TextBuilder.Capacity > 4096) TextBuilder.Capacity = 128;
+        }
+
+        public bool ReleaseIdleBuffers()
+        {
+            var released = _detInput.ReleaseIfAllocated();
+            released |= _recInput.ReleaseIfAllocated();
+            released |= _maskBits.ReleaseIfAllocated();
+            released |= _cropBuffer.ReleaseIfAllocated();
+            TrimOversized();
+            return released;
+        }
+
+        public void Dispose()
+        {
+            _detInput.Dispose();
+            _maskBits.Dispose();
+            _cropBuffer.Dispose();
+            _recInput.Dispose();
         }
     }
 
@@ -1870,15 +2590,18 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         : IDisposable
     {
         public InferenceSession Detection { get; } = detection;
-        public string DetectionInput { get; } = detectionInput;
+        public string[] DetectionInputNames { get; } = [detectionInput];
+        public string[] DetectionOutputNames { get; } = [.. detection.OutputNames];
         public InferenceSession Recognition { get; } = recognition;
-        public string RecognitionInput { get; } = recognitionInput;
+        public string[] RecognitionInputNames { get; } = [recognitionInput];
+        public string[] RecognitionOutputNames { get; } = [.. recognition.OutputNames];
         public string[] Characters { get; } = characters;
         public RunOptions NormalRunOptions { get; } = normalRunOptions;
         public RunOptions ShrinkRunOptions { get; } = shrinkRunOptions;
         public bool UsesEnvArena => arenaLease is not null;
         public int ArenaMaxHeight { get; set; }
         public int ArenaMaxWidth { get; set; }
+        public bool HasArenaAllocations { get; set; }
         public bool NeedsShrink { get; set; }
 
         public void Dispose()
