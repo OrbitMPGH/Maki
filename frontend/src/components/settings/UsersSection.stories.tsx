@@ -50,6 +50,7 @@ export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/users'), () => failWith(500))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Add user' })).toBeVisible()
+    await expect(canvas.queryByText('Noa')).toBeNull()
   },
 }
 
@@ -57,6 +58,7 @@ export const SingleUserModeLocked: Story = {
   play: async ({ canvas }) => {
     const mode = await canvas.findByRole('switch', { name: /^Single-user mode/ })
     await waitFor(() => expect(mode).toBeDisabled())
+    await expect(await canvas.findByText(/Multi-user mode is on because more than one account is enabled/)).toBeVisible()
   },
 }
 
@@ -163,6 +165,7 @@ export const DeleteConfirm: Story = {
     await userEvent.click(await within((await canvas.findByText('Noa')).closest('tr')!).findByRole('button', { name: /^Delete / }))
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByText('Delete Noa?')).toBeVisible()
+    await expect(await dialog.findByText("They will no longer be able to sign in. This can't be undone.")).toBeVisible()
     await userEvent.click(await dialog.findByRole('button', { name: 'Delete user' }))
     await waitFor(() => expect(within(canvasElement.ownerDocument.body).queryByRole('dialog')).toBeNull())
   },

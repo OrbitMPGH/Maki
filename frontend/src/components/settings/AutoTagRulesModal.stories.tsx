@@ -22,6 +22,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement)
     await expect(await within(dialog).findByText('Weekend read')).toBeVisible()
+    await expect(await within(dialog).findByText('Type: Manhwa · How it was added: Import list')).toBeVisible()
   },
 }
 

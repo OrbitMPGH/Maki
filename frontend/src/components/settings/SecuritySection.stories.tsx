@@ -30,7 +30,10 @@ async function dialogOf(canvasElement: HTMLElement) {
 
 export const SignInPolicy: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByRole('textbox', { name: /Failed sign-ins before lockout/ })
+    const attempts = await canvas.findByRole('textbox', { name: /Failed sign-ins before lockout/ })
+    await waitFor(() => expect(attempts).toHaveValue('5'))
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Lockout duration (minutes)' })).toHaveValue('15'))
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Session lifetime (days)' })).toHaveValue('30'))
   },
 }
 
@@ -51,7 +54,8 @@ export const SignInPolicyLockoutOff: Story = {
     msw: settingsMsw(http.get(api('/settings/security'), () => HttpResponse.json({ ...securitySettings, lockoutMaxAttempts: 0 }))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('textbox', { name: /Failed sign-ins before lockout/ })
+    const attempts = await canvas.findByRole('textbox', { name: /Failed sign-ins before lockout/ })
+    await waitFor(() => expect(attempts).toHaveValue('0'))
   },
 }
 
@@ -66,6 +70,7 @@ export const Network: Story = {
   render: () => <NetworkSection />,
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('switch', { name: /^Require HTTPS/ })).not.toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: /^Trusted proxies/ })).toHaveValue('172.18.0.0/16'))
   },
 }
 
@@ -75,7 +80,8 @@ export const NetworkRequireHttpsOn: Story = {
     msw: settingsMsw(http.get(api('/settings/security'), () => HttpResponse.json({ ...securitySettings, requireHttps: true }))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('switch', { name: /^Require HTTPS/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Require HTTPS/ })
+    await waitFor(() => expect(toggle).toBeChecked())
   },
 }
 
@@ -168,7 +174,9 @@ export const SingleSignOnNotConfigured: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await openProvider(canvas, userEvent)
-    await canvas.findByRole('switch', { name: /^Enable single sign-on/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Enable single sign-on/ })
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Issuer URL' })).toHaveValue(''))
   },
 }
 

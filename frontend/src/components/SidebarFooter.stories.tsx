@@ -43,6 +43,7 @@ const withUpdate = http.get(api('/system/update'), () => HttpResponse.json(updat
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Star on GitHub')).toBeVisible()
+    await expect(await canvas.findByText('v0.32.0')).toBeVisible()
   },
 }
 
@@ -58,6 +59,7 @@ export const UpdateAvailable: Story = {
   parameters: { msw: [withUpdate] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Update 0.33.0 available')).toBeVisible()
+    await expect(canvas.queryByText('Star on GitHub')).toBeNull()
   },
 }
 

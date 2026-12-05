@@ -68,6 +68,7 @@ export const BarDownloading: StoryObj<typeof DumpProgressBar> = {
   render: () => <DumpProgressBar progress={downloadingDump} />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Downloading metadata database')).toBeVisible()
+    await expect(await canvas.findByRole('progressbar', { name: 'Downloading metadata database' })).toBeVisible()
   },
 }
 

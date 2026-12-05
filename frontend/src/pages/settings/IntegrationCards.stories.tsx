@@ -58,14 +58,17 @@ export const TrackersPlanToRead: Story = {
     msw: settingsMsw(http.get(api('/settings/scrobble'), () => HttpResponse.json({ ...scrobbleSettings, planToRead: true }))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('switch', { name: /^Add unread series as plan-to-read/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Add unread series as plan-to-read/ })
+    await waitFor(() => expect(toggle).toBeChecked())
   },
 }
 
 export const KavitaConnected: Story = {
   render: () => <KavitaCard />,
   play: async ({ canvas }) => {
-    await canvas.findByRole('textbox', { name: 'URL' })
+    const url = await canvas.findByRole('textbox', { name: 'URL' })
+    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:5000'))
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Path as Maki sees it' })).toHaveValue('/library'))
     await waitFor(() => expect(canvas.getByLabelText("Attribute Kavita's reading to")).toHaveValue('Maki'))
   },
 }
@@ -115,6 +118,7 @@ export const ImportListsAdmin: Story = {
   render: () => <ImportListSettingsSection />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('switch', { name: 'Enable import lists for everyone' })).toBeInTheDocument()
+    await expect(await canvas.findByText('Not matched or ignored')).toBeVisible()
   },
 }
 

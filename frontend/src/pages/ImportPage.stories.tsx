@@ -27,7 +27,9 @@ async function scan(canvas: Canvas, body: Canvas, userEvent: { click: (element: 
 
 export const BeforeScanning: Story = {
   play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('button', { name: /^Root folder/ })).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Scan' })).toHaveAttribute('aria-disabled', 'true'))
+    await expect(await canvas.findByText('Choose a root folder')).toBeVisible()
   },
 }
 
@@ -43,6 +45,9 @@ export const ScanResults: Story = {
     const body = within(canvasElement.ownerDocument.body)
     await scan(canvas, body, userEvent)
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Import 3 selected' })).toBeEnabled())
+    await expect(await canvas.findByText('searched as “Starlit Ferry”')).toBeVisible()
+    await expect(await canvas.findByText('8 unrecognized')).toBeVisible()
+    await expect(await canvas.findByText('No metadata match found.')).toBeVisible()
     await expect(await canvas.findByRole('button', { name: '3 ignored folders' })).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('switch', { name: /Show 1 series already in the library/ })).not.toBeChecked())
   },
@@ -177,5 +182,6 @@ export const RecentImportsListed: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Root folder/ }))
     await userEvent.click(await body.findByRole('menuitemradio', { name: rootFolders[0].path }))
     await expect(await canvas.findByText('Recent imports')).toBeVisible()
+    await expect(await canvas.findByText('Imports can be undone for 30 days.')).toBeVisible()
   },
 }

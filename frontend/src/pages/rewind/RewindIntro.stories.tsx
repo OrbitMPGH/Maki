@@ -21,6 +21,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await expect(await body.findByRole('dialog', { name: '2026 Rewind' })).toBeVisible()
+    await expect(await body.findByText('Your 2026')).toBeVisible()
   },
 }
 

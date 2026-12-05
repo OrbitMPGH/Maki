@@ -93,7 +93,8 @@ type Story = StoryObj<typeof meta>
 
 export const MultiPick: Story = {
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole('group', { name: "Don't enhance" })
+    const group = await canvas.findByRole('group', { name: "Don't enhance" })
+    await expect(group).toBeVisible()
     const small = await canvas.findByRole('checkbox', { name: /^Small pages/ })
     await userEvent.click(small)
     await waitFor(() => expect(small).toHaveAttribute('aria-checked', 'true'))
@@ -143,6 +144,7 @@ export const SwitchAndFooter: Story = {
     const toggle = await canvas.findByRole('switch', { name: /Untagged only/ })
     await userEvent.click(toggle)
     await waitFor(() => expect(toggle).toBeChecked())
+    await expect(await canvas.findByRole('status')).toHaveTextContent('128 series')
     await userEvent.click(await canvas.findByRole('button', { name: 'Reset' }))
     await userEvent.click(await canvas.findByRole('button', { name: 'Done' }))
     await waitFor(() => expect(onReset).toHaveBeenCalled())

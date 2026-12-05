@@ -42,6 +42,7 @@ type Story = StoryObj<typeof meta>
 
 export const AdminDownloading: Story = {
   play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Getting the metadata database ready' })).toBeVisible()
     await expect(await canvas.findByText('Downloading metadata database')).toBeVisible()
     await expect(await canvas.findByText(/of 333 MB/)).toBeVisible()
     await expect(canvas.queryByRole('button', { name: 'Try again' })).toBeNull()

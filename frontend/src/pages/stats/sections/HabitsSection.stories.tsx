@@ -25,6 +25,10 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Finish rate')).toBeVisible()
+    await expect(await canvas.findByText('Where you stop')).toBeVisible()
+    await expect(await canvas.findByText('Slowest pace')).toBeVisible()
+    await expect(await canvas.findByText('Backlog')).toBeVisible()
+    await expect(await canvas.findByText('Median')).toBeVisible()
   },
 }
 
@@ -33,6 +37,7 @@ export const NewReader: Story = {
   parameters: { msw: [activityHandler('sparse'), standingHandler('sparse')] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Nothing unfinished to chart.')).toBeVisible()
+    await expect(canvas.queryByText('Backlog')).toBeNull()
   },
 }
 

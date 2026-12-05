@@ -24,6 +24,9 @@ export const Default: Story = {
 
 export const NothingSimilar: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/similar'), () => HttpResponse.json([]))) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: 'More like this' })).toBeNull()
+  },
 }
 
 export const HiddenInSettings: Story = {
@@ -31,6 +34,9 @@ export const HiddenInSettings: Story = {
     msw: seriesMsw(
       http.get(api('/settings/ui'), () => HttpResponse.json({ ...uiSettings, seriesSections: { related: true, similar: false } })),
     ),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: 'More like this' })).toBeNull()
   },
 }
 

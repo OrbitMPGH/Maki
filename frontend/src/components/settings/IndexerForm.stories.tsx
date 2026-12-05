@@ -23,7 +23,9 @@ type Story = StoryObj<typeof meta>
 
 export const Saved: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByRole('textbox', { name: 'URL' })
+    const url = await canvas.findByRole('textbox', { name: 'URL' })
+    await waitFor(() => expect(url).toHaveValue('http://192.168.1.20:9696'))
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled())
   },
 }
 

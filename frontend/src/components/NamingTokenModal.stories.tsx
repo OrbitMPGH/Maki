@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import { NamingTokenModal } from './NamingTokenModal'
 
 const meta = {
@@ -20,7 +20,9 @@ type Story = StoryObj<typeof meta>
 export const Opened: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await body.findByRole('dialog')
+    const dialog = await body.findByRole('dialog')
+    await waitFor(() => expect(dialog).toBeVisible())
+    await expect(await body.findByText('{Series Author}')).toBeVisible()
   },
 }
 

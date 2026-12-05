@@ -27,4 +27,7 @@ export const SingleItem: Story = {
 
 export const AllRead: Story = {
   args: { items: recentlyAdded.map((i) => ({ ...i, readChapterId: null })) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('button', { name: /^Read next chapter: / })).toBeNull()
+  },
 }

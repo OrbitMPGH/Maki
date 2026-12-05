@@ -25,6 +25,9 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Manga, right to left')).toBeVisible()
+    await expect(await canvas.findByText('Webtoon scroll')).toBeVisible()
+    await expect(await canvas.findByText('Night reading')).toBeVisible()
+    await expect(await canvas.findByText('Everything else')).toBeVisible()
   },
 }
 
@@ -105,6 +108,7 @@ export const NoProfiles: Story = {
   parameters: { msw: settingsMsw(http.get(api('/readingprofiles'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'New profile' })).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByRole('button', { expanded: false })).toHaveLength(1))
   },
 }
 

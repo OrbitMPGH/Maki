@@ -71,6 +71,7 @@ export const Tombstone: Story = {
   args: { note: byId(7) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Note deleted')).toBeVisible()
+    await expect(await canvas.findByText('I wrote this one down before it went.')).toBeVisible()
   },
 }
 

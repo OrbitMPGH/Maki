@@ -44,6 +44,7 @@ export const Conflicts: Story = {
   },
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
+    await expect(await within(dialog).findByText('Two chapters want one name')).toBeVisible()
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Rename files' })).toBeDisabled())
   },
 }

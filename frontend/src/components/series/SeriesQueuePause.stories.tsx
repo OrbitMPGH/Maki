@@ -37,7 +37,12 @@ export const Paused: Story = {
   },
 }
 
-export const Running: Story = {}
+export const Running: Story = {
+  play: async ({ canvas }) => {
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    await expect(canvas.queryByRole('button', { name: 'Resume downloads' })).toBeNull()
+  },
+}
 
 export const ReaderSeesNoMenuItem: Story = {
   parameters: { auth: 'reader' },

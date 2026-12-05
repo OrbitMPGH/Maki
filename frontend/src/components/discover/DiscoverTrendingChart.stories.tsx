@@ -20,6 +20,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ args, canvas, userEvent }) => {
+    await expect(await canvas.findByText('420 places this month')).toBeVisible()
     await userEvent.click(await canvas.findByText(args.items[1].title))
     await waitFor(() => expect(args.onOpen).toHaveBeenCalled())
   },

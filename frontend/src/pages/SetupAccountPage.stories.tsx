@@ -18,8 +18,10 @@ const PASSWORD = 'correct horse battery'
 
 export const Default: Story = {
   play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Create your account' })).toBeVisible()
     await waitFor(() => expect(canvas.getByLabelText(/^username/i)).toHaveValue('admin'))
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Create account' })).toBeDisabled())
+    await expect(await canvas.findByText('Before exposing Maki to the internet')).toBeVisible()
   },
 }
 

@@ -37,6 +37,7 @@ export const Admin: Story = {
     // Two columns of whole categories, side by side at this width.
     const columns = document.querySelector('.notify-columns')!
     await expect(columns.children).toHaveLength(2)
+    await expect(getComputedStyle(columns).gridTemplateColumns.split(' ')).toHaveLength(2)
     await waitFor(() => expect(events.getByRole('checkbox', { name: 'New chapters available in the bell' })).toBeChecked())
     await waitFor(() =>
       expect(events.getByRole('checkbox', { name: 'Chapters downloaded automatically in the bell' })).not.toBeChecked(),
@@ -51,6 +52,8 @@ export const Admin: Story = {
 export const Summary: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^\d+ of \d+ events$/)).toBeVisible()
+    await expect(await canvas.findByText(/New chapters available/)).toBeVisible()
+    await expect(canvas.queryByRole('checkbox', { name: 'New chapters available in the bell' })).toBeNull()
   },
 }
 
@@ -125,4 +128,7 @@ export const Loading: Story = {
 
 export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/inbox/prefs'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: 'Notifications' })).toBeNull()
+  },
 }

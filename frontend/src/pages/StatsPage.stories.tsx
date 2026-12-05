@@ -27,6 +27,11 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Stats' })).toBeVisible()
+    await expect(await canvas.findByText('Day by day')).toBeVisible()
+    await expect(await canvas.findByText('Hour of day and weekday')).toBeVisible()
+    await expect(await canvas.findByText('Finish rate')).toBeVisible()
+    await expect(await canvas.findByText('Growth')).toBeVisible()
+    await expect(await canvas.findByText('Level 12')).toBeVisible()
   },
 }
 
@@ -114,6 +119,7 @@ export const NewReader: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Day by day')).toBeVisible()
+    await expect(await canvas.findByText('No timed reading yet')).toBeVisible()
   },
 }
 

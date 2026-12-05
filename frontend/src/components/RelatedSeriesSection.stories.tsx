@@ -24,6 +24,9 @@ export const Default: Story = {
 
 export const NothingRelated: Story = {
   parameters: { msw: seriesMsw(http.get(api('/series/:id/related'), () => HttpResponse.json([]))) },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('h2, h3')).toBeNull()
+  },
 }
 
 export const HiddenInSettings: Story = {
@@ -31,6 +34,9 @@ export const HiddenInSettings: Story = {
     msw: seriesMsw(
       http.get(api('/settings/ui'), () => HttpResponse.json({ ...uiSettings, seriesSections: { related: false, similar: true } })),
     ),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: 'Related series' })).toBeNull()
   },
 }
 

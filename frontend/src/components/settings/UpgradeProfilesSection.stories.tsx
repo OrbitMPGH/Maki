@@ -31,6 +31,9 @@ async function dialogOf(canvasElement: HTMLElement) {
 export const Profiles: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Balanced')).toBeVisible()
+    await expect(await canvas.findByText('Storage saver')).toBeVisible()
+    await expect(await canvas.findByText('Never upgrades')).toBeVisible()
+    await expect(await canvas.findByText(/Prefers official releases but accepts good scanlations./)).toBeVisible()
   },
 }
 
@@ -69,6 +72,7 @@ export const EditAProfile: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByText('Balanced'))
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Balanced'))
+    await expect(await canvas.findByText('Tier order')).toBeVisible()
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Score for Official digital' })).toHaveValue('40'))
   },
 }
@@ -112,6 +116,7 @@ export const DeleteUnusedProfile: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete profile' }))
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByText('Delete Storage saver?')).toBeVisible()
+    await expect(await dialog.findByText("The profile is removed. This can't be undone.")).toBeVisible()
   },
 }
 
@@ -119,6 +124,8 @@ export const Formats: Story = {
   render: () => <QualityFormatsSection />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Official digital')).toBeVisible()
+    await expect(await canvas.findByText('Lossless scans')).toBeVisible()
+    await expect(await canvas.findByText('Tiny files')).toBeVisible()
   },
 }
 
@@ -136,6 +143,7 @@ export const EditFormat: Story = {
     await userEvent.click(await canvas.findByText('Official digital'))
     await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Name' })).toHaveValue('Official digital'))
     await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Remove condition' })).toHaveLength(qualityFormats[0].conditions.length))
+    await expect(await canvas.findByRole('button', { name: 'Add condition' })).toBeVisible()
   },
 }
 
@@ -155,5 +163,6 @@ export const DeleteFormatConfirm: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Delete format' }))
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByText('Delete Tiny files?')).toBeVisible()
+    await expect(await dialog.findByText("Removed from every profile that scores it. This can't be undone.")).toBeVisible()
   },
 }

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect } from 'storybook/test'
 import NextChapterHint from './NextChapterHint'
 
 const meta = {
@@ -24,33 +24,49 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Scrolling: Story = {}
+export const Scrolling: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Scroll')).toBeVisible()
+    await expect(canvas.getByText('Chapter 135')).toBeVisible()
+  },
+}
 
 export const Pulling: Story = {
   args: { pulling: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Pull up')).toBeVisible()
+  },
 }
 
 export const ReadyToRelease: Story = {
   args: { pulling: true, progress: 1 },
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('[data-state="ready"]')).not.toBeNull())
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByText('Release')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-state="ready"]')).not.toBeNull()
   },
 }
 
 /** The meter filled and the next chapter is loading: full, solid, whatever the input does now. */
 export const Opening: Story = {
   args: { opening: true, progress: 0.2 },
-  play: async ({ canvasElement }) => {
-    await waitFor(() => expect(canvasElement.querySelector('[data-state="ready"]')).not.toBeNull())
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByText('Opening')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-state="ready"]')).not.toBeNull()
   },
 }
 
 export const LastChapter: Story = {
   args: { atEnd: true, nextLabel: null, progress: 0 },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('No more chapters')).toBeVisible()
+  },
 }
 
 export const NoNextLabel: Story = {
   args: { nextLabel: null, pulling: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Pull up for next chapter')).toBeVisible()
+  },
 }
 
 export const LongLabel: Story = {

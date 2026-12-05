@@ -32,6 +32,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('radiogroup', { name: 'Text size' })).toBeVisible()
+    await expect(canvas.getByRole('switch', { name: 'Larger controls' })).not.toBeChecked()
+    await expect(root().dataset.cvd).toBeUndefined()
   },
 }
 

@@ -40,6 +40,13 @@ export const Ongoing: Story = {
   },
 }
 
+export const YourReading: Story = {
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Your reading' })).toBeVisible()
+    await expect(canvas.getByText('11h 44m')).toBeVisible()
+  },
+}
+
 /** Read in another app: the built-in reader recorded no time, so there is no panel at all. */
 export const NoReadingTimeRecorded: Story = {
   parameters: at(2),
@@ -225,6 +232,7 @@ export const ManyUnreadChapters: Story = {
   parameters: at(3, '?tab=chapters'),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Chapters' })).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByText(/Ch\. \d+/).length).toBeGreaterThan(5))
   },
 }
 
@@ -485,6 +493,7 @@ export const WithAnimeAdaptation: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Anime coverage')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /read ch\. 39/i })).toBeVisible()
   },
 }
 
@@ -551,6 +560,9 @@ export const TorrentDownloads: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Series v01-v04 (2021) (Digital) (1r0n)')).toBeVisible()
+    await expect(await canvas.findByText('42%')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Review' })).toBeVisible()
+    await expect(await canvas.findByText('The torrent is no longer in the download client')).toBeVisible()
   },
 }
 
@@ -634,6 +646,7 @@ export const NotFound: Story = {
   parameters: at(999),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Series not found')).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: /back to library/i })).toBeVisible()
   },
 }
 

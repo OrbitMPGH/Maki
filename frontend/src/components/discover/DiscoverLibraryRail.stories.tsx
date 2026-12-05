@@ -107,6 +107,9 @@ export const InLibraryArchived: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Archived')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Restore' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'View series' })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'View in library' })).toBeNull()
   },
 }
 

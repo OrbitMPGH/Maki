@@ -30,7 +30,9 @@ type Story = StoryObj<typeof meta>
 
 export const Saved: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByRole('textbox', { name: 'URL' })
+    const url = await canvas.findByRole('textbox', { name: 'URL' })
+    await waitFor(() => expect(url).toHaveValue('http://192.168.1.10:8191'))
+    await expect(canvas.queryByText('Unsaved')).toBeNull()
   },
 }
 
@@ -113,6 +115,7 @@ export const BareForm: Story = {
   render: (args) => <ConnectionForm name={args.name} title={args.title} fields={args.fields} />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Test' })).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save' })).toBeDisabled())
   },
 }
 
@@ -124,13 +127,24 @@ export const StatusConnected: Story = {
     msw: settingsMsw(testsAnswer([{ key: 'flaresolverr', ok: true, message: null, testedAt: minutesAgo(4) }])),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('status')
+    const line = await canvas.findByRole('status')
+    await waitFor(() => expect(line).toHaveTextContent('Connected'))
   },
 }
 
 export const StatusFailed: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByRole('status')
+    const line = await canvas.findByRole('status')
+    await waitFor(() => expect(line).toHaveTextContent('Failing'))
+    await expect(await canvas.findByText('FlareSolverr did not answer. Check the URL and that it is running.')).toBeVisible()
+  },
+}
+
+export const StatusNotTested: Story = {
+  parameters: { msw: settingsMsw(testsAnswer([])) },
+  play: async ({ canvas }) => {
+    const line = await canvas.findByRole('status')
+    await waitFor(() => expect(line).toHaveTextContent('Not tested'))
   },
 }
 

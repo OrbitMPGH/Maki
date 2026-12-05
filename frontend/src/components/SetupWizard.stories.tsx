@@ -43,6 +43,10 @@ export const Welcome: Story = {
   play: async ({ canvasElement }) => {
     const body = bodyOf(canvasElement)
     await expect(await body.findByRole('dialog')).toBeVisible()
+    await expect(await body.findByRole('heading', { name: 'Welcome to Maki' })).toBeVisible()
+    await waitFor(() => expect(body.getAllByText('Step 1 of 6').length).toBeGreaterThan(0))
+    await expect(await body.findByRole('button', { name: 'Continue' })).toBeVisible()
+    await expect(await body.findByRole('radiogroup', { name: 'Background' })).toBeInTheDocument()
   },
 }
 
@@ -110,6 +114,7 @@ export const DiscoveryStep: Story = {
     await openStep(body, userEvent, 2)
     await expect(await body.findByText('Metadata database ready')).toBeVisible()
     await expect(await body.findByText('Database ready')).toBeVisible()
+    await expect(body.queryByRole('switch', { name: /local copy/i })).toBeNull()
   },
 }
 
@@ -213,6 +218,7 @@ export const FinishAllSet: Story = {
     await expect(await body.findByText('2 library folders')).toBeVisible()
     await expect(await body.findByText('Local MangaBaka database ready')).toBeVisible()
     await expect(await body.findByText('Connected: FlareSolverr')).toBeVisible()
+    await expect(await body.findByText('Where to go next')).toBeVisible()
   },
 }
 

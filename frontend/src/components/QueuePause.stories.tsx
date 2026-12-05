@@ -69,6 +69,7 @@ export const BannerEverythingPaused: Story = {
   parameters: { msw: [http.get(api('/queue/pause'), () => HttpResponse.json(pausedAll))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Downloads paused')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Resume' })).toBeVisible()
   },
 }
 

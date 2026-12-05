@@ -100,6 +100,7 @@ export const NothingSaved: Story = {
   beforeEach: seed([]),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Nothing is saved on this device yet/)).toBeVisible()
+    await expect(await canvas.findByText('Storage on this device')).toBeVisible()
   },
 }
 
@@ -107,6 +108,9 @@ export const WithSavedChapters: Story = {
   beforeEach: seed(records),
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('link', { name: 'Lanterns Over Kasumi' })).toHaveAttribute('href', '/series/1'))
+    await expect(await canvas.findByText('Automatic')).toBeVisible()
+    await expect(await canvas.findByText('Not saved')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Remove Lanterns Over Kasumi from this device' })).toBeVisible()
   },
 }
 

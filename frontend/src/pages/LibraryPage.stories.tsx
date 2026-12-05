@@ -44,6 +44,8 @@ async function pick(canvas: Canvas, userEvent: UserEvent, ...titles: string[]) {
 export const Grid: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })).toBeVisible()
+    // Unfiltered, the figure strip carries the total and the toolbar shows no count.
+    expect(canvas.queryByText(/ of 14$/)).toBeNull()
   },
 }
 
@@ -124,8 +126,12 @@ export const ListView: Story = {
 
 export const TableView: Story = {
   beforeEach: () => seedLibraryPrefs({ view: 'table' }),
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await canvas.findByRole('table', { name: 'Library' })
+    await waitFor(() => expect(canvasElement.querySelectorAll('.library-table-body > [role="row"]')).toHaveLength(14))
+    await waitFor(() => expect(canvas.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      'Title', 'Status', 'Chapters', 'Unread', 'Last read', 'Latest release', 'Size on disk', 'Sources',
+    ]))
   },
 }
 
@@ -304,6 +310,7 @@ export const LoadError: Story = {
   parameters: { msw: [http.get(api('/series'), () => failWith(500, 'The database is locked')), ...libraryHandlers] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Failed to load library')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 
@@ -311,6 +318,7 @@ export const EmptyLibrary: Story = {
   parameters: { msw: [http.get(api('/series'), () => HttpResponse.json([])), ...libraryHandlers] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Your library is empty')).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: /Import a folder/ })).toBeVisible()
   },
 }
 
@@ -330,8 +338,14 @@ export const ReaderView: Story = {
 export const PhoneLayout: Story = {
   parameters: { viewport: { defaultViewport: 'mobile1' } },
   globals: { viewport: { value: 'mobile1', isRotated: false } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole('button', { name: 'Filters' })).toBeVisible()
+    // Two posters a row at Default density: the third card starts a new row.
+    await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
+    const cards = [...canvasElement.querySelectorAll('.cover-card')].slice(0, 3)
+    const tops = cards.map((c) => Math.round(c.getBoundingClientRect().top))
+    await expect(tops[0]).toBe(tops[1])
+    await expect(tops[2]).toBeGreaterThan(tops[0])
   },
 }
 
@@ -355,6 +369,7 @@ export const NoMatches: Story = {
   beforeEach: () => seedLibraryPrefs({ page: { query: 'zzzz nothing like this' } }),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('No matches')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Clear all filters' })).toBeVisible()
   },
 }
 
@@ -637,6 +652,7 @@ export const NoSavedFilters: Story = {
   parameters: { msw: [http.get(api('/library/filters'), () => HttpResponse.json([])), ...libraryHandlers] },
   play: async ({ canvas }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
+    await expect(canvas.queryByText('Saved filters')).not.toBeInTheDocument()
   },
 }
 

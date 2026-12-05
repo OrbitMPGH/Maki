@@ -32,6 +32,10 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Level 12')).toBeVisible()
+    await expect(await canvas.findByText('Goals')).toBeVisible()
+    await expect(await canvas.findByText('Leaderboard')).toBeVisible()
+    await expect(await canvas.findByText('Badges')).toBeVisible()
+    await expect(await canvas.findByText(/Closest badge/)).toBeVisible()
   },
 }
 

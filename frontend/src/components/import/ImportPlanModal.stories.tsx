@@ -24,7 +24,11 @@ type Story = StoryObj<typeof meta>
 export const MixedPlan: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
-    await body.findByRole('dialog', { name: 'Import preview' })
+    const dialog = await body.findByRole('dialog', { name: 'Import preview' })
+    await waitFor(async () => expect(await within(dialog).findByText('3 CBZs built')).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText('The folder holds no readable comic files.')).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText(/read off the file names until sources are found/)).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText('2 files are left out')).toBeVisible())
   },
 }
 
@@ -41,6 +45,7 @@ export const ExistingSeriesMerge: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText(/Imported into Clockwork Tea House/)).toBeVisible())
+    await waitFor(() => expect(body.getByText('Ch.2-14')).toBeVisible())
   },
 }
 
@@ -57,6 +62,7 @@ export const ArchivedSeriesRestore: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body)
     await waitFor(async () => expect(await body.findByText('Restore Lantern Keepers')).toBeVisible())
+    await waitFor(() => expect(body.queryByText('In library')).not.toBeInTheDocument())
   },
 }
 

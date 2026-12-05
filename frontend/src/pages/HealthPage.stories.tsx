@@ -46,6 +46,9 @@ const emptyList = { items: [], total: 0 }
 
 export const Healthy: Story = {
   play: async ({ canvas }) => {
+    await expect(await canvas.findByText('System checks')).toBeVisible()
+    await expect(await canvas.findByText(/Everything is passing/)).toBeVisible()
+    await expect(await canvas.findByText('Image cache and backups')).toBeVisible()
     await expect(await canvas.findByRole('link', { name: 'Health settings' })).toHaveAttribute(
       'href',
       '/settings?tab=system&s=health',
@@ -56,14 +59,23 @@ export const Healthy: Story = {
 export const RunningWork: Story = {
   parameters: { msw: [http.get(api('/health/running'), () => HttpResponse.json(runningWork))] },
   play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText('Refresh metadata', { selector: '.health-running-row *' })).toBeVisible()
+    await expect(await canvas.findByText('Preparing chapters ahead')).toBeVisible()
+    await expect(await canvas.findByText('Lighthouse Keeper/Lighthouse Keeper v03.cbz')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Pause pass' })).toBeVisible()
+    await expect(await canvas.findByText('Finding credit pages')).toBeVisible()
+    await expect(await canvas.findByText('2,210 chapters left')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Pause downloads' })).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: /^Stop/ }))
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Stopping/ })).toBeDisabled())
   },
 }
 
 export const NothingRunning: Story = {
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Running now')).toBeVisible()
+    await expect(canvasElement.querySelector('.health-running-row')).toBeNull()
   },
 }
 
@@ -102,15 +114,19 @@ export const ShowPassingChecks: Story = {
 
 export const Warnings: Story = {
   parameters: { msw: [withOverview({ checks: warningChecks, openFindings: 4 })] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('/library/manhwa has 38 GB free (9%), below the 10% warning level')).toBeVisible()
+    await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(3)
+    await expect(await canvas.findByText(/Acknowledged, hidden from the header badge/)).toBeVisible()
   },
 }
 
 export const Errors: Story = {
   parameters: { msw: [withOverview({ checks: errorChecks, openFindings: 12 })] },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('The database reported a failed integrity check')).toBeVisible()
+    await expect(canvasElement.querySelectorAll('.health-attention')).toHaveLength(5)
+    await expect(canvas.getByRole('button', { name: 'Acknowledge all' })).toBeVisible()
   },
 }
 
@@ -145,6 +161,8 @@ export const ScanRunning: Story = {
   parameters: { msw: [withOverview({ scans: [runningScan, verifyScan], openFindings: 2 })] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Index scan 7: running')).toBeVisible()
+    await expect(await canvas.findByText('Verify scan 8: pending')).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Cancel scan' })).toHaveLength(2))
   },
 }
 
@@ -196,6 +214,7 @@ export const FilesTab: Story = {
   parameters: tab('files'),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(monoText('Lanterns Over Kasumi/Lanterns Over Kasumi - Ch.57.cbz'))).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByText('Not linked').length).toBeGreaterThan(0))
   },
 }
 
@@ -276,7 +295,10 @@ export const ReviewDuplicateAgainstLinkedFile: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[2])
     const body = within(canvasElement.ownerDocument.body)
-    await body.findByRole('dialog', { name: 'Review archive' })
+    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
+    await waitFor(async () => expect(await within(dialog).findByText('This archive')).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByText('Linked file')).toBeVisible())
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Review linked file' })).toBeVisible())
   },
 }
 
@@ -503,7 +525,10 @@ export const ReviewUnreadable: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click((await canvas.findAllByRole('button', { name: 'Review' }))[0])
     const body = within(canvasElement.ownerDocument.body)
-    await body.findByRole('dialog', { name: 'Review archive' })
+    const dialog = await body.findByRole('dialog', { name: 'Review archive' })
+    await expect(await within(dialog).findByText('Maki cannot open this file')).toBeVisible()
+    await expect(await within(dialog).findByText(/the drive or share it is on is mounted/)).toBeVisible()
+    await waitFor(async () => expect((await within(dialog).findAllByRole('button', { name: 'Rescan' }))[0]).toBeVisible())
   },
 }
 
@@ -538,6 +563,8 @@ export const RepairsTab: Story = {
   parameters: tab('repairs'),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Lanterns Over Kasumi')).toBeVisible()
+    await expect(await canvas.findByText('The Ninth Kitchen')).toBeVisible()
+    await expect(await canvas.findByText('No source had a candidate for chapter 4')).toBeVisible()
   },
 }
 
@@ -618,6 +645,7 @@ export const HistoryTab: Story = {
   parameters: tab('history'),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Index scan 6 finished: 6200 files, 3 new findings')).toBeVisible()
+    await expect(await canvas.findByText('Status change')).toBeVisible()
   },
 }
 

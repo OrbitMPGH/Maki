@@ -18,6 +18,7 @@ type Story = StoryObj<typeof meta>
 export const LibrarySource: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Unread favourites' })).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: /Summer at Shiokaze Station|Shiokaze/ })).toBeVisible()
   },
 }
 
@@ -25,6 +26,7 @@ export const RecommendationsSource: Story = {
   args: { rail: customRails[1] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 2, name: 'Cozy picks' })).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: /View and add/ })).not.toHaveLength(0))
   },
 }
 
@@ -91,6 +93,7 @@ export const LoadFailed: Story = {
   parameters: { msw: homePage(http.get(api('/rails/:id/items'), () => failWith(500))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/couldn't load this rail/i)).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

@@ -116,6 +116,7 @@ export const DownloadQueueNoTimeout: Story = {
   },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('button', { name: /^Time limit per chapter.*No limit/ })).toBeVisible())
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Auto-queue limit.*Always queue/ })).toBeVisible())
   },
 }
 
@@ -132,7 +133,8 @@ export const SmartDownload: Story = {
 export const ReadFileCleanupOff: Story = {
   render: () => <ReadFileCleanupSection />,
   play: async ({ canvas }) => {
-    await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
+    await waitFor(() => expect(toggle).not.toBeChecked())
   },
 }
 
@@ -142,7 +144,9 @@ export const ReadFileCleanupOn: Story = {
     msw: settingsMsw(http.get(api('/settings/readcleanup'), () => HttpResponse.json({ ...readFileCleanup, enabled: true, days: 14 }))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Delete read chapters for every series/ })
+    await waitFor(() => expect(toggle).toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Days after reading.*14 days/ })).toBeVisible())
   },
 }
 
@@ -305,6 +309,15 @@ export const SourceProxySave: Story = {
   },
 }
 
+export const DownloadClient: Story = {
+  render: () => <DownloadClientCard />,
+  play: async ({ canvas }) => {
+    const client = await canvas.findByLabelText('Client')
+    await waitFor(() => expect(client).toHaveValue('qBittorrent'))
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Username' })).toHaveValue('maki'))
+  },
+}
+
 export const DownloadClientNotConfigured: Story = {
   render: () => <DownloadClientCard />,
   parameters: {
@@ -334,13 +347,23 @@ export const DownloadClientDelugeHasNoUsername: Story = {
   },
 }
 
+export const UpgradeScan: Story = {
+  render: () => <UpgradeScanSection />,
+  play: async ({ canvas }) => {
+    const toggle = await canvas.findByRole('switch', { name: /^Run the daily scan/ })
+    await waitFor(() => expect(toggle).toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('button', { name: /^Default profile.*Balanced/ })).toBeVisible())
+  },
+}
+
 export const UpgradeScanOff: Story = {
   render: () => <UpgradeScanSection />,
   parameters: {
     msw: settingsMsw(http.get(api('/settings/upgrades'), () => HttpResponse.json({ ...upgradeSettings, enabled: false, defaultProfileId: null }))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('switch', { name: /^Run the daily scan/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Run the daily scan/ })
+    await waitFor(() => expect(toggle).not.toBeChecked())
   },
 }
 
@@ -440,6 +463,8 @@ export const Indexer: Story = {
   render: () => <IndexerSection />,
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByRole('checkbox', { name: 'Nyaa Mirror' })).toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('checkbox', { name: 'Tokyo Archive (disabled in Prowlarr)' })).not.toBeChecked())
+    await waitFor(() => expect(canvas.getByRole('checkbox', { name: 'Fakebay' })).toBeChecked())
   },
 }
 
@@ -449,7 +474,9 @@ export const IndexerNotConfigured: Story = {
     msw: settingsMsw(http.get(api('/settings/indexer'), () => HttpResponse.json({ ...indexerProwlarr, url: null, apiKey: null }))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByLabelText('Indexer', { selector: 'input' })
+    const backend = await canvas.findByLabelText('Indexer', { selector: 'input' })
+    await waitFor(() => expect(backend).toHaveValue('Prowlarr'))
+    await expect(canvas.queryByRole('checkbox', { name: 'Nyaa Mirror' })).toBeNull()
   },
 }
 

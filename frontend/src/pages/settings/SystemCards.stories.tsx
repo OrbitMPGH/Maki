@@ -53,6 +53,7 @@ export const NoBackupsYet: Story = {
   parameters: { msw: settingsMsw(http.get(api('/system/backups'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Back up now' })).toBeVisible()
+    await expect(canvas.queryByRole('table')).toBeNull()
   },
 }
 
@@ -139,6 +140,7 @@ export const UpToDate: Story = {
   render: () => <UpdatesSection />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Up to date, last checked/)).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Check for updates/ })).toBeChecked())
   },
 }
 
@@ -210,6 +212,8 @@ export const NeverChecked: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Not checked yet')).toBeVisible()
+    const toggle = await canvas.findByRole('switch', { name: /^Check for updates/ })
+    await waitFor(() => expect(toggle).not.toBeChecked())
   },
 }
 
@@ -236,6 +240,8 @@ export const ImageCacheIdle: Story = {
   render: () => <ImageCacheSection />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Posters')).toBeVisible()
+    await expect(await canvas.findByText(/2 of 98 series have no usable poster/)).toBeVisible()
+    await expect(await canvas.findByText(/0 posters downloaded/)).toBeVisible()
   },
 }
 
@@ -250,6 +256,7 @@ export const ImageCacheEverythingPresent: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/every series has one/)).toBeVisible()
+    await expect(await canvas.findByText('Not run yet')).toBeVisible()
   },
 }
 
@@ -307,6 +314,9 @@ export const LibraryHealth: Story = {
     await waitFor(() =>
       expect(canvas.getByRole('switch', { name: 'Analyze new files and run daily reconciliation' })).toBeChecked(),
     )
+    await expect(await canvas.findByRole('button', { name: /^Low disk.*Warn at/ })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /^Backup freshness.*Warn after/ })).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Save' })).toBeNull()
   },
 }
 

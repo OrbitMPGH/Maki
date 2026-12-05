@@ -26,6 +26,10 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Growth')).toBeVisible()
+    await expect(await canvas.findByText('Composition')).toBeVisible()
+    await expect(await canvas.findByText('Biggest on disk')).toBeVisible()
+    await expect(await canvas.findByText('Genres in the library')).toBeVisible()
+    await expect(await canvas.findByText(/delivered/)).toBeVisible()
   },
 }
 
@@ -47,6 +51,8 @@ export const EmptyLibrary: Story = {
   parameters: { msw: [libraryHandler('empty'), libraryGrowthHandler('empty')] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Nothing in the library yet.', { exact: false })).toBeVisible()
+    await expect(await canvas.findByText('Disk used')).toBeVisible()
+    await expect(canvas.queryByText('Growth')).toBeNull()
   },
 }
 
@@ -68,5 +74,6 @@ export const LoadFailed: Story = {
   parameters: { msw: [http.get(api('/stats/library'), () => failWith(500))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Could not load library stats')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }

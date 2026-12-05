@@ -146,12 +146,19 @@ export const ReadyAndDownloading: Story = {
     await expect(await models.findByRole('checkbox', { name: 'Maki 2x' })).toBeChecked()
     await expect(models.getByRole('checkbox', { name: 'SPAN-S' })).toBeChecked()
     await expect(models.getByRole('checkbox', { name: 'Real-ESRGAN' })).toBeChecked()
+    await expect(models.getByText('Recommended')).toBeVisible()
+    await expect(models.getByRole('img', { name: 'Speed: Very fast' })).toBeVisible()
+    await waitFor(() => expect(models.getAllByRole('img', { name: 'Quality: Best' })).toHaveLength(1))
     await waitFor(() => expect(models.getAllByText('Ready')).toHaveLength(1))
     await waitFor(() => expect(models.getAllByText('Included')).toHaveLength(1))
     await expect(models.getAllByRole('button', { name: /^Delete / })).toHaveLength(1)
     await expect(models.getByText('Downloading')).toBeVisible()
     await waitFor(() => expect(models.getByRole('button', { name: 'Delete SPAN-S' })).toBeEnabled())
     await expect(models.getByRole('button', { name: 'Test speed of Maki 2x' })).toBeEnabled()
+    await expect(models.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute(
+      'href',
+      'https://github.com/OrbitMPGH/Maki/blob/main/THIRD_PARTY_NOTICES.md',
+    )
   },
 }
 
@@ -161,6 +168,10 @@ export const ReadyAndDownloading: Story = {
 export const SummaryDoneOnCpu: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Runs on the CPU with OpenVINO')).toBeVisible()
+    await expect(
+      await canvas.findByText('OpenVINO measured 1.4 times as fast as ONNX Runtime on this server. About 1.2 s a page with Maki 2x.'),
+    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Run setup again' })).toBeVisible()
   },
 }
 
@@ -169,6 +180,9 @@ export const SummaryDoneOnGpu: Story = {
   parameters: withStatus(upscalingSetupGpu),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Runs on Intel Arc A310 LP')).toBeVisible()
+    await expect(
+      await canvas.findByText('About 0.31 s a page with Maki 2x. The CPU takes over whenever the GPU cannot be used.'),
+    ).toBeVisible()
   },
 }
 
@@ -177,6 +191,9 @@ export const SummarySetupNotRun: Story = {
   parameters: withStatus(upscalingSetupNotRun),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Runs on the CPU with ONNX Runtime')).toBeVisible()
+    await expect(canvas.getByText('Setup not run')).toBeVisible()
+    await expect(canvas.getByText('Not measured on this server yet. Setup checks whether another engine is faster here.')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Run setup' })).toBeVisible()
   },
 }
 
@@ -198,6 +215,7 @@ export const AdvancedOnGpu: Story = {
   play: async ({ canvas, userEvent }) => {
     const advanced = await openAdvanced(canvas, userEvent)
     await waitFor(() => expect(advanced.getByLabelText(/^Runs on/)).toHaveValue('Intel Arc A310 LP'))
+    await expect(advanced.getByText('Setup chooses these. A value set here stays until you change it or run setup again.')).toBeVisible()
   },
 }
 
@@ -520,6 +538,7 @@ export const SetupGpuAvailable: Story = {
     await expect(wizard.getByText('Recommended')).toBeVisible()
     await expect(wizard.getByRole('radio', { name: /^CPU/ })).toHaveAttribute('aria-checked', 'false')
     await expect(wizard.getByText(/Intel integrated graphics was also found/)).toBeVisible()
+    await expect(wizard.getByText('Nothing changes until the last step.')).toBeVisible()
   },
 }
 
@@ -589,6 +608,7 @@ export const SetupMeasuringCpu: Story = {
     await expect(await wizard.findByText('Measuring this server')).toBeVisible()
     await expect(wizard.getByText('1.7 s a page')).toBeVisible()
     await expect(wizard.getByText('46%')).toBeVisible()
+    await expect(wizard.getByText("A reader's page always goes first. Measuring pauses while someone reads.")).toBeVisible()
     await waitFor(() => expect(wizard.getByRole('button', { name: 'Next' })).toBeDisabled())
   },
 }

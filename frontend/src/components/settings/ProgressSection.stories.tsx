@@ -25,6 +25,8 @@ type Story = StoryObj<typeof meta>
 export const WithGoals: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Every week: 40 chapters/)).toBeVisible()
+    await expect(await canvas.findByText(/Every month: 2 series finished/)).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Track progress and achievements/ })).toBeChecked())
   },
 }
 
@@ -45,6 +47,7 @@ export const NoGoals: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Reading goals')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Remove goal' })).toBeNull()
   },
 }
 
@@ -55,6 +58,7 @@ export const RemoveAGoal: Story = {
     await userEvent.click(first)
     const dialog = await body.findByRole('dialog')
     await waitFor(() => expect(dialog).toBeVisible())
+    await expect(await within(dialog).findByText('Your reading history is not affected. You can set a new goal at any time.')).toBeVisible()
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove goal' }))
     await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
   },
@@ -62,8 +66,14 @@ export const RemoveAGoal: Story = {
 
 export const Loading: Story = {
   parameters: { msw: settingsMsw(http.get(api('/progress/settings'), () => neverResolve())) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: /Progress/ })).toBeNull()
+  },
 }
 
 export const LoadFailed: Story = {
   parameters: { msw: settingsMsw(http.get(api('/progress/settings'), () => failWith(500))) },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('heading', { name: /Progress/ })).toBeNull()
+  },
 }

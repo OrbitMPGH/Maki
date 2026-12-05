@@ -31,6 +31,9 @@ export const SeriesPage: Story = {
   play: async ({ canvasElement }) => {
     const body = panel(canvasElement)
     await expect(await body.findByRole('dialog', { name: 'Notes, Chapter 132' })).toBeVisible()
+    await expect(await body.findByText(/tea cups/)).toBeVisible()
+    await expect(await body.findByText('Note deleted')).toBeVisible()
+    await expect(body.queryByRole('radio', { name: 'This page' })).toBeNull()
   },
 }
 

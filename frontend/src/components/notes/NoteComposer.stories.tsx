@@ -63,6 +63,7 @@ export const SingleUser: Story = {
   args: { singleUser: true },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('textbox', { name: 'Write a note' })).toBeVisible()
+    await expect(canvas.queryByText('Only you')).toBeNull()
   },
 }
 
@@ -70,6 +71,7 @@ export const Reply: Story = {
   args: { variant: 'reply' },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Reply' })).toBeDisabled()
+    await expect(canvas.queryByRole('checkbox')).toBeNull()
   },
 }
 
@@ -91,6 +93,7 @@ export const NearTheLimit: Story = {
   args: { initial: { body: 'x'.repeat(3990), pageIndex: null, visibility: 'private' } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('3990 / 4000')).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Write a note' })).toHaveAttribute('maxlength', '4000'))
   },
 }
 
@@ -98,6 +101,7 @@ export const Offline: Story = {
   args: { disabled: true },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('textbox', { name: 'Write a note' })).toBeDisabled()
+    await expect(await canvas.findByRole('button', { name: 'Add note' })).toBeDisabled()
   },
 }
 

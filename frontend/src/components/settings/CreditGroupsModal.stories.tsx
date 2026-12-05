@@ -23,6 +23,11 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await dialog.findByRole('region', { name: 'Moonlit Scans' })).toBeVisible()
+    await expect(await dialog.findByText(/We are recruiting typesetters/)).toBeVisible()
+    await expect(await dialog.findByText('Bottom 28% of a page')).toBeVisible()
+    await expect((await dialog.findAllByText('Lanterns Over Kasumi'))[0]).toBeVisible()
+    await expect(await dialog.findByRole('button', { name: 'Give to 12 chapters' })).toBeEnabled()
+    await expect(await dialog.findByRole('button', { name: /^Site ads/ })).toBeVisible()
   },
 }
 
@@ -42,6 +47,8 @@ export const SuggestedName: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogOf(canvasElement)
     await userEvent.click(await dialog.findByRole('button', { name: /^Paper Crane/ }))
+    await expect(await dialog.findByText(/Read off the image text/)).toBeVisible()
+    await expect(await dialog.findByText('Also read as PAPER CRNE, Paper Crone')).toBeVisible()
     const give = await dialog.findByRole('button', { name: 'Give to chapters' })
     await waitFor(() => expect(give).toBeDisabled())
     await expect(await dialog.findByText('Confirm the name before giving it to chapters.')).toBeVisible()
@@ -294,6 +301,17 @@ export const Unnamed: Story = {
     await userEvent.click(await dialog.findByRole('button', { name: /^No group name/ }))
     await expect(await dialog.findByText(/could not read a group name off these/)).toBeVisible()
     await expect(await dialog.findByText('No chapter that carries it can be read right now.')).toBeVisible()
+  },
+}
+
+/** Applying renames files, so it asks first. */
+export const ApplyConfirmation: Story = {
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogOf(canvasElement)
+    await userEvent.click(await dialog.findByRole('button', { name: 'Give to 12 chapters' }))
+    const body = within(canvasElement.ownerDocument.body)
+    const confirm = within(await body.findByRole('dialog', { name: 'Give Moonlit Scans to chapters' }))
+    await expect(await confirm.findByText(/Maki renames these files on disk/)).toBeVisible()
   },
 }
 

@@ -31,6 +31,8 @@ type Story = StoryObj<typeof meta>
 export const Closed: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: 'Notifications' })).toBeVisible()
+    // Six of the fixture's rows are unread; the badge is its own query.
+    await expect(await canvas.findByText('6')).toBeVisible()
   },
 }
 

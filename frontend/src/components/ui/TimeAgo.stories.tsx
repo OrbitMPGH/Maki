@@ -15,7 +15,8 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
 export const Minutes: Story = {
   args: { value: ago(3 * 60 * 1000) },
   play: async ({ canvas }) => {
-    await canvas.findByText(/3.*m.*ago|3 min/i)
+    const el = await canvas.findByText(/3.*m.*ago|3 min/i)
+    await expect(el.tagName).toBe('TIME')
   },
 }
 

@@ -116,7 +116,8 @@ export const WithoutDeletePermission: Story = {
 export const PermanentFallback: Story = {
   args: { removeFiles: true, onConfirmPermanent: fn() },
   play: async ({ canvasElement }) => {
-    await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    await expect(await within(dialog).findByText(/recycle bin for 14 days/)).toBeVisible()
   },
 }
 

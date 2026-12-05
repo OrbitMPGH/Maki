@@ -43,6 +43,7 @@ export const PagedManga: Story = {
   parameters: open(1132),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('img', { name: 'Chapter 132 - page 6' })).toBeVisible()
+    await expect(await canvas.findByText('Page 6 of 18')).toBeInTheDocument()
   },
 }
 
@@ -1168,8 +1169,9 @@ export const LeftToRightWithPageBadge: Story = {
       }),
     ],
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await canvas.findByRole('img', { name: 'Chapter 132 - page 1' })
+    await waitFor(() => expect(canvasElement.querySelector('.reader-page-badge')).toHaveTextContent('1 / 18'))
   },
 }
 
@@ -1194,6 +1196,7 @@ export const NoReadableFile: Story = {
   parameters: open(9999),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('This chapter has no readable file.')).toBeVisible()
+    await expect(await canvas.findByRole('link', { name: 'Back to library' })).toBeVisible()
   },
 }
 
@@ -1204,6 +1207,7 @@ export const LoadFailed: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Could not load this chapter.')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }
 
@@ -1214,6 +1218,7 @@ export const PageFailsToLoad: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('This page failed to load.')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Try again' })).toBeVisible()
   },
 }
 

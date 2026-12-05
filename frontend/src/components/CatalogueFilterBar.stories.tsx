@@ -63,6 +63,8 @@ export const WithActiveFilters: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Studio Lark')).toBeVisible()
+    await expect(await canvas.findByText('7.0+')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Reset' })).toBeVisible()
   },
 }
 

@@ -168,8 +168,10 @@ export const Root: Story = {
   args: { initial: { status: 'Ongoing', readingStatuses: ['Reading'], yearMin: 2010, yearMax: 2024 } },
   play: async ({ canvasElement, userEvent }) => {
     const drawer = await drawerOf(canvasElement)
+    await waitFor(async () => expect(await drawer.findByRole('group', { name: 'Status' })).toBeVisible())
     await waitFor(async () => expect(await drawer.findByRole('button', { name: 'Ongoing', pressed: true })).toBeVisible())
     await waitFor(async () => expect(await drawer.findByRole('button', { name: /^Year 2010 to 2024/ })).toBeVisible())
+    await waitFor(async () => expect(await drawer.findByRole('button', { name: /^Content rating Any/ })).toBeVisible())
     await userEvent.click(await drawer.findByRole('button', { name: 'Fantasy', pressed: false }))
     await waitFor(async () => expect(await drawer.findByRole('button', { name: /^Genres Fantasy/ })).toBeVisible())
     await userEvent.click(await drawer.findByRole('button', { name: 'Done' }))

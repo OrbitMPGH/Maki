@@ -122,6 +122,7 @@ export const ReaderCannotSetPrepareAhead: Story = {
 export const PickMonitorMode: Story = {
   play: async (ctx) => {
     const page = await openAt(ctx, 'Automation')
+    await expect(await page.findByText('Every chapter released from now on is wanted.')).toBeVisible()
     await ctx.userEvent.click(within(await page.findByRole('group', { name: 'Monitor' })).getByText('Smart'))
     await waitFor(() => expect(ctx.args.onSetMonitor).toHaveBeenCalledWith('Smart'))
     // A segmented choice applies in place: the page stays, with Notify and Incognito beside it.
@@ -305,6 +306,7 @@ export const ProfilePinnedAndCleanupOn: Story = {
     await waitFor(() =>
       expect(within(incognito).getByRole('menuitemradio', { name: 'No scrobble' })).toHaveAttribute('aria-checked', 'true'),
     )
+    await expect(page.getByText("Reading counts in your stats but isn't sent to your trackers.")).toBeVisible()
   },
 }
 

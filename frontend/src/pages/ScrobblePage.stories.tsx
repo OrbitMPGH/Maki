@@ -23,6 +23,11 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByRole('heading', { name: 'Scrobble' })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Needs review' })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Recent syncs' })).toBeVisible()
+    await expect(await canvas.findByRole('heading', { name: 'Activity log' })).toBeVisible()
+    await expect(await canvas.findByText('Not updated')).toBeVisible()
     await userEvent.click(await canvas.findByRole('button', { name: /^AniList\W+Connected$/ }))
     await expect(await within(canvasElement.ownerDocument.body).findByText('maki_reads')).toBeVisible()
   },
@@ -87,6 +92,9 @@ export const NothingConnected: Story = {
     await waitFor(() => expect(sync).toHaveAttribute('aria-disabled', 'true'))
     await expect(await canvas.findByText('Connect a tracker to use Sync now.')).toBeVisible()
     await expect(sync).toHaveAccessibleDescription('Connect a tracker to use Sync now.')
+    await expect(await canvas.findByText('Nothing needs review.')).toBeVisible()
+    await expect(await canvas.findByText('No syncs yet.')).toBeVisible()
+    await expect(await canvas.findByText('No activity yet.')).toBeVisible()
   },
 }
 
@@ -94,6 +102,7 @@ export const Quiet: Story = {
   parameters: { msw: scrobbleHandlers(scrobbleStatusQuiet) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Nothing needs review.')).toBeVisible()
+    await expect(await canvas.findByText('No syncs yet.')).toBeVisible()
   },
 }
 
@@ -212,5 +221,6 @@ export const LoadFailed: Story = {
   parameters: { msw: [http.get(api('/scrobble/status'), () => failWith(500, 'The scrobble service did not answer.'))] },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText("Couldn't load scrobbling")).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }

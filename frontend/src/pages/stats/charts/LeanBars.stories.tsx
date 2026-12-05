@@ -26,6 +26,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('+13 pt')).toBeVisible()
+    await expect(await canvas.findByText('−8 pt')).toBeVisible()
   },
 }
 

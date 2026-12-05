@@ -24,7 +24,12 @@ type Story = StoryObj<typeof meta>
 
 export const Connected: Story = {
   play: async ({ canvas }) => {
-    await canvas.findByRole('textbox', { name: 'URL' })
+    const url = await canvas.findByRole('textbox', { name: 'URL' })
+    await waitFor(() => expect(url).toHaveValue('http://suwayomi:4567'))
+    await waitFor(() => expect(canvas.getByRole('textbox', { name: 'Username' })).toHaveValue('maki'))
+    await expect(await canvas.findByText('3 Suwayomi sources, 1 switched on.')).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Manage sources' })).toBeEnabled())
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Connected'))
   },
 }
 
@@ -37,7 +42,9 @@ export const LastTestFailed: Story = {
     ),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('status')
+    const line = await canvas.findByRole('status')
+    await waitFor(() => expect(line).toHaveTextContent('Failing'))
+    await expect(await canvas.findByText('Suwayomi refused the username or password.')).toBeVisible()
   },
 }
 

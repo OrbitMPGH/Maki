@@ -37,6 +37,7 @@ type Story = StoryObj<typeof meta>
 export const SendThem: Story = {
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    await expect(within(dialog).getByText('Send "so far" scores to AniList and MyAnimeList too?')).toBeVisible()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send them' }))
     await waitFor(() => expect(answer).toEqual({ services: ['anilist', 'mal'], enabled: true, seriesId: 3 }))
   },

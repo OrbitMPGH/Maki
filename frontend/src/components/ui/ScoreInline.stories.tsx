@@ -21,4 +21,7 @@ export const Medium: Story = { args: { score: 78, size: 'md' } }
 
 export const Yours: Story = {
   render: () => <YourScoreInline rating={9} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('9')).toBeInTheDocument()
+  },
 }

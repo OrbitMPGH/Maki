@@ -20,6 +20,7 @@ export const Default: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: /add series/i })).toBeVisible()
   },
 }
 

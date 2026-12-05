@@ -41,6 +41,9 @@ const modalOf = (canvasElement: HTMLElement) => within(canvasElement.ownerDocume
 export const BrowsingTheCatalogue: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Add series' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'View and add Iron Petal Academy' })).toBeVisible()
+    // Titles already in the library read "View" and link through instead of offering an add.
+    await expect(await canvas.findByRole('button', { name: 'View Lanterns Over Kasumi' })).toBeVisible()
   },
 }
 
@@ -196,6 +199,7 @@ export const Loading: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Add series' })).toBeVisible()
+    await expect(canvas.queryByText('Nothing here')).not.toBeInTheDocument()
   },
 }
 
@@ -369,6 +373,7 @@ export const RequestingATitle: Story = {
     await userEvent.type(await body.findByLabelText('To'), '20')
     await userEvent.click(await body.findByRole('button', { name: 'Request series' }))
     await expect(await body.findByText('Requested Iron Petal Academy')).toBeVisible()
+    await expect(await body.findByText('An admin decides where it lands and what gets downloaded.')).toBeVisible()
   },
 }
 

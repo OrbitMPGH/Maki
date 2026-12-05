@@ -24,6 +24,7 @@ type Story = StoryObj<typeof meta>
 export const Closed: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: /^Search/ })).toBeVisible()
+    await expect(await canvas.findByText('Search')).toBeVisible()
   },
 }
 

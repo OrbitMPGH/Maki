@@ -46,6 +46,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('navigation', { name: 'Stats sections' })).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('button', { name: /Reading/ })).toHaveAttribute('aria-current', 'location'))
   },
 }
 

@@ -26,6 +26,8 @@ export const IdleAndLoading: Story = {
   play: async ({ canvas }) => {
     const buttons = await canvas.findAllByRole('button')
     await waitFor(() => expect(buttons).toHaveLength(2))
+    await waitFor(() => expect(buttons[1]).toHaveAttribute('data-loading', 'true'))
+    await waitFor(() => expect(buttons[0]).not.toHaveAttribute('data-loading'))
   },
 }
 

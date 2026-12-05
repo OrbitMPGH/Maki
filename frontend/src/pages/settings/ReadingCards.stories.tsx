@@ -28,6 +28,8 @@ const reader = (patch: Partial<typeof readerSettings>) =>
 export const KavitaSyncConnected: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Connected to Kavita.')).toBeVisible()
+    await waitFor(() => expect(canvas.getByRole('switch', { name: /^Mark chapters read in Kavita too/ })).toBeChecked())
+    await expect(await canvas.findByText(/912 chapters marked read across 38 series/)).toBeVisible()
   },
 }
 

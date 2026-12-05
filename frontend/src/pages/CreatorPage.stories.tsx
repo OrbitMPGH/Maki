@@ -20,6 +20,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('heading', { name: 'Aoi Mizuhara' })).toBeVisible()
+    await expect(await canvas.findByText('Titles')).toBeVisible()
+    await expect(await canvas.findByText('Average score')).toBeVisible()
   },
 }
 
@@ -83,6 +85,7 @@ export const ServerError: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Failed to load this creator')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Retry' })).toBeVisible()
   },
 }
 

@@ -31,6 +31,9 @@ type Story = StoryObj<typeof meta>
 export const Expected: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^Likely /)).toBeVisible()
+    await expect(await canvas.findByText('High confidence')).toBeVisible()
+    await expect(await canvas.findByText(/Usually every 7 days/)).toBeVisible()
+    await expect(await canvas.findByText(/Checked every 2 hours/)).toBeVisible()
   },
 }
 
@@ -45,6 +48,7 @@ export const AnnouncedByTheSource: Story = {
   args: { outlook: announcedOutlook },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/MANGA Plus has it scheduled for/)).toBeVisible()
+    await expect(await canvas.findByText(/^Likely /)).toBeVisible()
   },
 }
 
@@ -52,6 +56,7 @@ export const MediumConfidence: Story = {
   args: { outlook: mediumOutlook },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Medium confidence')).toBeVisible()
+    await expect(await canvas.findByText(/Checked every 6 hours/)).toBeVisible()
   },
 }
 
@@ -66,6 +71,7 @@ export const Irregular: Story = {
   args: { outlook: irregularOutlook },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Releases too irregularly to estimate.')).toBeVisible()
+    await expect(canvas.queryByText(/confidence/)).toBeNull()
   },
 }
 

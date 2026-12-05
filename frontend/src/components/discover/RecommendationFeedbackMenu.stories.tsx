@@ -26,7 +26,11 @@ const ready = async (canvas: ReturnType<typeof within>, name: string) => {
   return button
 }
 
-export const Default: Story = {}
+export const Default: Story = {
+  play: async ({ canvas }) => {
+    await expect(await ready(canvas, 'Thumbs up')).toHaveAttribute('aria-pressed', 'false')
+  },
+}
 
 export const AlreadyLiked: Story = {
   args: { providerId: '30001' },
@@ -49,8 +53,11 @@ export const DislikedAndHidden: Story = {
 }
 
 export const MenuOpen: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'More recommendation feedback actions' }))
+    await expect(await body(canvasElement).findByRole('menuitem', { name: 'Hide this title' })).toBeInTheDocument()
+    await expect(await body(canvasElement).findByRole('menuitem', { name: 'Dismiss for 30 days' })).toBeInTheDocument()
+    await expect(await body(canvasElement).findByRole('menuitem', { name: 'Seen anime' })).toBeInTheDocument()
   },
 }
 

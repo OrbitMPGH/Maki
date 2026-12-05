@@ -37,6 +37,8 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getAllByRole('button', { name: /^Restore / })).toHaveLength(archivedLibrarySeries.length))
+    await expect(await canvas.findByText('Removed')).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByText(/GB on disk/).length).toBeGreaterThan(0))
   },
 }
 
@@ -60,5 +62,6 @@ export const SelectMode: Story = {
   args: { selectMode: true, selectedIds: new Set([archivedLibrarySeries[0].id]) },
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getAllByRole('checkbox')).toHaveLength(archivedLibrarySeries.length))
+    await expect(canvas.queryByRole('button', { name: /^Restore / })).toBeNull()
   },
 }

@@ -47,6 +47,8 @@ async function dialogOf(body: HTMLElement) {
 export const RootFolders: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('/library/manga')).toBeVisible()
+    await expect(await canvas.findByText('Inaccessible')).toBeVisible()
+    await waitFor(() => expect(canvas.getAllByRole('button', { name: 'Remove root folder' })).toHaveLength(3))
   },
 }
 
@@ -54,6 +56,7 @@ export const RootFoldersEmpty: Story = {
   parameters: { msw: settingsMsw(http.get(api('/rootfolder'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('textbox', { name: 'Path' })).toBeVisible()
+    await expect(canvas.queryByRole('table')).toBeNull()
   },
 }
 
@@ -117,6 +120,7 @@ export const Metadata: Story = {
   render: () => <MetadataSection />,
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Snapshot on disk: 1.7 GB/)).toBeVisible()
+    await expect(canvas.queryByRole('switch', { name: /local MangaBaka database/ })).toBeNull()
   },
 }
 
@@ -126,7 +130,8 @@ export const MetadataDownloading: Story = {
     msw: settingsMsw(http.get(api('/settings/metadata/dump-progress'), () => HttpResponse.json(dumpProgressDownloading))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('button', { name: 'Refresh now' })
+    const refresh = await canvas.findByRole('button', { name: 'Refresh now' })
+    await waitFor(() => expect(refresh).toBeDisabled())
   },
 }
 
@@ -195,14 +200,20 @@ export const RecommendationIndexOff: Story = {
     ),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('switch', { name: /^Semantic search and recommendations/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Semantic search and recommendations/ })
+    await waitFor(() => expect(toggle).not.toBeChecked())
   },
 }
 
 export const NewSeriesDefaults: Story = {
   render: () => <NewSeriesDefaultsSection />,
   play: async ({ canvas }) => {
-    await canvas.findByRole('radiogroup', { name: 'Incognito for Pornographic' })
+    const pornographic = await canvas.findByRole('radiogroup', { name: 'Incognito for Pornographic' })
+    await waitFor(() => expect(within(pornographic).getByRole('radio', { name: 'Full' })).toBeChecked())
+    const safe = canvas.getByRole('radiogroup', { name: 'Incognito for Safe' })
+    await waitFor(() => expect(within(safe).getByRole('radio', { name: 'Off' })).toBeChecked())
+    const monitoring = canvas.getByRole('radiogroup', { name: 'Monitoring' })
+    await waitFor(() => expect(within(monitoring).getByRole('radio', { name: 'Smart' })).toBeChecked())
   },
 }
 
@@ -212,7 +223,8 @@ export const NewSeriesDefaultsSkipSpecials: Story = {
     msw: settingsMsw(http.get(api('/settings/monitoring'), () => HttpResponse.json({ unmonitorSpecials: true, defaultMode: 'All' }))),
   },
   play: async ({ canvas }) => {
-    await canvas.findByRole('switch', { name: /^Skip specials/ })
+    const toggle = await canvas.findByRole('switch', { name: /^Skip specials/ })
+    await waitFor(() => expect(toggle).toBeChecked())
   },
 }
 
@@ -363,6 +375,7 @@ export const WatermarksSearching: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('1,204 of 5,318 chapter files searched')).toBeVisible()
+    await expect(canvas.getByText('File 7 of 31 in Tower of the Pale Moon')).toBeVisible()
   },
 }
 
@@ -377,6 +390,7 @@ export const WatermarksLearning: Story = {
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Learning the stamp of Tower of the Pale Moon')).toBeVisible()
+    await expect(canvas.getByText('No watermark found yet.')).toBeVisible()
   },
 }
 

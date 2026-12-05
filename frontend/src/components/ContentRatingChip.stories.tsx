@@ -28,6 +28,7 @@ export const EveryRating: Story = {
       await expect(chip).toHaveAttribute('data-content-rating', rating)
       colours.add(getComputedStyle(chip).color)
     }
+    await expect(colours.size).toBe(4)
   },
 }
 

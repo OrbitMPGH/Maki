@@ -85,6 +85,8 @@ export const Shortlisted: Story = {
   parameters: { msw: savedCard.handlers },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole('button', { name: `View ${item.title}, on your shortlist` })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: `Remove ${item.title} from your shortlist` })).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.queryByRole('button', { name: `View and add ${item.title}` })).toBeNull()
   },
 }
 
@@ -155,6 +157,7 @@ export const EngineCardWithReasons: Story = {
   ),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Fans of')).toBeVisible()
+    await expect(await canvas.findByTitle(/Readers who finished .* also finished this/)).toBeVisible()
   },
 }
 
@@ -181,8 +184,10 @@ export const EngineCardSeedCoverCoRead: Story = {
   render: (args) => (
     <EngineCard item={seedPicks[0].item} inLibrarySeriesId={null} onOpen={args.onOpen} seedCoverUrl={seedPicks[0].seed} />
   ),
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Fans of')).toBeVisible()
+    await expect(await canvas.findByText(longCoRead)).toBeVisible()
+    await waitFor(() => expect(canvasElement.querySelector('.engine-why-seed')).toBeVisible())
   },
 }
 
@@ -190,8 +195,9 @@ export const EngineCardSeedWithoutCover: Story = {
   render: (args) => (
     <EngineCard item={seedPicks[1].item} inLibrarySeriesId={null} onOpen={args.onOpen} />
   ),
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByText('Feels like')).toBeVisible()
+    await expect(canvasElement.querySelector('.engine-why-seed')).toBeNull()
   },
 }
 
@@ -215,7 +221,8 @@ export const EngineCardReasonShapes: Story = {
       ))}
     </div>
   ),
-  play: async ({ canvasElement }) => {
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole('heading', { name: 'With seed cover' })).toBeVisible()
     await waitFor(() => expect(canvasElement.querySelectorAll('.engine-why-seed').length).toBe(4))
   },
 }

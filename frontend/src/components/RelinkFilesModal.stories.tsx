@@ -63,4 +63,7 @@ export const PlanFails: Story = {
 
 export const ReaderCannotDeleteLeftovers: Story = {
   parameters: { auth: 'reader', msw: seriesMsw() },
+  play: async ({ canvasElement }) => {
+    await dialogOf(canvasElement)
+  },
 }

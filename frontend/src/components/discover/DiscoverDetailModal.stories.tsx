@@ -39,6 +39,9 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByRole('heading', { name: 'The Salt Cartographer' })).toBeVisible()
+    await expect(await within(dialog).findByText('Synopsis')).toBeVisible()
+    await expect(await within(dialog).findByText('At a glance')).toBeVisible()
+    await expect(await within(dialog).findByText('quietpageturner')).toBeVisible()
   },
 }
 
@@ -310,6 +313,7 @@ export const OpenedOutsideRecommendations: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await dialogOf(canvasElement)
     await expect(await within(dialog).findByRole('button', { name: 'Thumbs up' })).toBeVisible()
+    await expect(await within(dialog).findByRole('button', { name: 'Thumbs down' })).toBeVisible()
   },
 }
 

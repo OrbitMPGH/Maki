@@ -18,6 +18,8 @@ type Story = StoryObj<typeof meta>
 export const WithTags: Story = {
   play: async ({ canvas }) => {
     await expect(await canvas.findByText('Favourites')).toBeVisible()
+    await expect(await canvas.findByText('Reading now')).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Edit' })).toBeVisible()
   },
 }
 

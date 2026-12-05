@@ -27,6 +27,9 @@ export const Panel: Story = {
 
 export const Banner: Story = {
   args: { banner: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('link', { name: 'Lanterns Over Kasumi' })).toBeNull()
+  },
 }
 
 export const WithWarnings: Story = {
