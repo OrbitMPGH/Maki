@@ -140,4 +140,57 @@ public class SideInterestRailTests
             with { CoreTags = i <= 2 ? ["School"] : [] }).ToList();
         Assert.Empty(SelectInterests(library));
     }
+
+    [Fact]
+    public async Task Story_tag_cache_refreshes_immediately_when_vocab_spoiler_flag_changes_on_same_vector_index()
+    {
+        using var dump = new Maki.Metadata.Tests.DumpDbBuilder();
+        dump.AddSeries(1, "Series 1", genresJson: """["Mystery"]""", rating: 80);
+        var dir = Directory.CreateTempSubdirectory("maki-side-vocab-").FullName;
+        try
+        {
+            var vecPath = Path.Combine(dir, "embeddings.db");
+            var options = new EmbeddingOptions(dir, vecPath, dir, EmbeddingModelProfile.Base with { Dimensions = 4 });
+            var store = new EmbeddingStore(options);
+            store.EnsureSchema();
+            store.UpsertBatch([(1L, "h", [1f, 0f, 0f, 0f])]);
+            store.UpsertVocab(new Dictionary<int, TagInfo>
+            {
+                [1] = new("Detectives", 10, IsSpoiler: false, Category: "Occupations"),
+                [2] = new("Time Loop", 5, IsSpoiler: false, Category: "Themes"),
+            });
+
+            var cache = new VectorIndexCache(
+                options,
+                new Maki.Metadata.MangaBaka.MangaBakaDumpOptions(dump.Path, dir),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<VectorIndexCache>.Instance);
+            var index = (await cache.GetAsync())!;
+            Assert.NotNull(index);
+            var service = new SideInterestRailService(null!, null!, null!, cache, store);
+
+            var before = service.StoryTagNamesFor(index);
+            Assert.Equal("Detectives", before[1]);
+            Assert.Equal("Time Loop", before[2]);
+            // Repeated read with unchanged vocab reuses the cached dictionary instance.
+            Assert.Same(before, service.StoryTagNamesFor(index));
+
+            // Flipping Time Loop to spoiler mid-pass must invalidate the cache even while the same
+            // VectorIndex instance remains loaded.
+            store.UpsertVocab(new Dictionary<int, TagInfo>
+            {
+                [1] = new("Detectives", 10, IsSpoiler: false, Category: "Occupations"),
+                [2] = new("Time Loop", 5, IsSpoiler: true, Category: "Themes"),
+            });
+            Assert.Same(index, await cache.GetAsync());
+
+            var after = service.StoryTagNamesFor(index);
+            Assert.Equal("Detectives", after[1]);
+            Assert.False(after.ContainsKey(2));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
 }

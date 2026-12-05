@@ -543,6 +543,109 @@ public class CatalogueSnapshotTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("""{"a":1}""", false)]
+    [InlineData(""" "str" """, false)]
+    [InlineData("123", false)]
+    [InlineData("[]", false)]
+    [InlineData("[]", true)]
+    [InlineData("""["A"] trailing""", false)]
+    [InlineData("""["A", ["B"], {"name":"C"}, "D"]""", false)]
+    [InlineData("""[{"name":123},{"name":"A","name":null},{"name":"A","name":"B"}]""", true)]
+    [InlineData("""["  ", "\u0020", "  \"A\"  "]""", false)]
+    [InlineData("""[{"name":"  \"Pub\"  "}, "  Bare  "]""", true)]
+    public void Credit_span_parser_matches_string_reference_parser(string json, bool publishers)
+    {
+        var expected = (publishers ? CreditIndex.ParsePublisherNames(json) : CreditIndex.ParseNames(json))
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .ToList();
+        var actual = CreditIndex.ParseSpansForTest(Encoding.UTF8.GetBytes(json), publishers);
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void Credit_span_parser_handles_invalid_utf8_in_escaped_json_strings_without_throwing()
+    {
+        // Escaped string containing an invalid UTF-8 byte (0xFF): Utf8JsonReader.GetString() throws
+        // InvalidOperationException, which must fall back to U+FFFD decoding instead of failing the build.
+        byte[] raw = [.. Encoding.UTF8.GetBytes("[\"foo\\\"bar"), 0xFF, .. Encoding.UTF8.GetBytes("\", \"Valid Author\"]")];
+        var parsed = CreditIndex.ParseSpansForTest(raw, publishers: false);
+        Assert.Equal(["foo\"bar\uFFFD", "Valid Author"], parsed);
+    }
+
+    [Fact]
+    public async Task Dump_swap_between_concurrent_opens_retries_and_never_mixes_versions()
+    {
+        Seed();
+        var v2Dir = Directory.CreateTempSubdirectory("maki-cat-v2-").FullName;
+        var v2Path = Path.Combine(v2Dir, "v2.db");
+        try
+        {
+            using (var v2 = new DumpDbBuilder())
+            {
+                v2.AddSeries(10, "Chainsaw Man", authorsJson: """["Tatsuki Fujimoto"]""", popularity: 1)
+                    .BuildSearchIndex();
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                File.Copy(v2.Path, v2Path, overwrite: true);
+            }
+
+            var swapped = 0;
+            var cache = Cache();
+            cache.BeforeFuzzyOpenForTest = () =>
+            {
+                if (Interlocked.Exchange(ref swapped, 1) == 0)
+                {
+                    // Simulate a dump swap landing while the concurrent build is active by replacing
+                    // the file and bumping its timestamp.
+                    File.Copy(v2Path, _db.Path, overwrite: true);
+                    File.SetLastWriteTimeUtc(_db.Path, DateTime.UtcNow.AddMinutes(2));
+                }
+            };
+
+            var built = (await cache.GetAsync())!;
+            Assert.True(built.Credits.TryResolve("Tatsuki Fujimoto", CreditRole.Author, out _));
+            Assert.False(built.Credits.TryResolve("Kentaro Miura", CreditRole.Author, out _));
+            Assert.True(built.Terms.Contains("chainsaw"));
+            Assert.False(built.Terms.Contains("berserk"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { Directory.Delete(v2Dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public async Task Credit_scan_failure_drains_concurrent_fuzzy_task_cleanly_and_missing_fuzzy_path_returns_null()
+    {
+        Assert.Null(FuzzyTermIndex.ScanAndSortFromPath(
+            Path.Combine(Path.GetDirectoryName(_db.Path)!, "nonexistent.db"),
+            MangaBakaDumpService.SearchTableName,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
+            CancellationToken.None));
+
+        Seed();
+        var cache = Cache();
+        var threwOnce = 0;
+        cache.BeforeCreditsScanForTest = () =>
+        {
+            if (Interlocked.Exchange(ref threwOnce, 1) == 0)
+            {
+                throw new InvalidOperationException("Simulated credit scan failure");
+            }
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.GetAsync());
+
+        // Subsequent build after the transient failure succeeds cleanly.
+        cache.BeforeCreditsScanForTest = null;
+        cache.Invalidate();
+        var built = (await cache.GetAsync())!;
+        Assert.True(built.Credits.TryResolve("Kentaro Miura", CreditRole.Author, out _));
+        Assert.True(built.Terms.Contains("berserk"));
+    }
+
     private sealed class RecordingLogger : ILogger<CatalogueIndexCache>
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();

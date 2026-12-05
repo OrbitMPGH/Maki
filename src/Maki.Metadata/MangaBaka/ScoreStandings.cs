@@ -56,9 +56,19 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
         long StampLength);
 
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private Snapshot? _snapshot;
+    private volatile Snapshot? _snapshot;
+    private int _prefetching;
 
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
+
+    /// <summary>SQLite busy timeout for the browse scan (matches Microsoft.Data.Sqlite's 30 s default).</summary>
+    internal int BusyTimeoutMs { get; init; } = 30_000;
+
+    /// <summary>Test hook: the latest in-flight or completed prefetch task.</summary>
+    internal Task PrefetchTaskForTest { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Test hook: runs once a build has acquired <see cref="_lock"/>, before scanning SQLite.</summary>
+    internal Action? OnBuildLockAcquiredForTest { get; set; }
 
     public virtual async Task<ScoreStanding?> GetAsync(string? type, double? rating, CancellationToken ct = default)
     {
@@ -91,28 +101,42 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     public Task WarmAsync(CancellationToken ct = default) => LoadAsync(ct, dropAfterBuild: true);
 
     /// <summary>
-    /// Starts loading the snapshot in the background for an active Discover request (keeping OS
-    /// page cache warm) when not already current, so a subsequent detail lookup does not wait on it.
+    /// Starts a single-flight background load for an active Discover request (keeping OS page cache
+    /// warm) when not already current, so a subsequent detail lookup does not wait on it.
     /// </summary>
-    public virtual void Prefetch()
+    public virtual void Prefetch(CancellationToken ct = default)
     {
+        if (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
         var info = new FileInfo(options.DatabasePath);
         if (!info.Exists || (_snapshot is { } cached && Matches(cached, info)))
         {
             return;
         }
 
-        _ = Task.Run(async () =>
+        if (Interlocked.CompareExchange(ref _prefetching, 1, 0) != 0)
+        {
+            return;
+        }
+
+        PrefetchTaskForTest = Task.Run(async () =>
         {
             try
             {
-                await LoadAsync(CancellationToken.None, dropAfterBuild: false);
+                await LoadAsync(ct, dropAfterBuild: false);
             }
             catch
             {
                 // Best-effort prefetch; the real caller will observe any failure on its own call.
             }
-        });
+            finally
+            {
+                Volatile.Write(ref _prefetching, 0);
+            }
+        }, CancellationToken.None);
     }
 
     public virtual async Task<ScoreShares?> GetSharesAsync(CancellationToken ct = default)
@@ -161,7 +185,8 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
 
             try
             {
-                var built = await Task.Run(() => Build(info), ct);
+                OnBuildLockAcquiredForTest?.Invoke();
+                var built = await Task.Run(() => Build(info, ct), ct);
                 _snapshot = built;
                 return built;
             }
@@ -182,7 +207,7 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
     private static bool Matches(Snapshot snapshot, FileInfo info) =>
         info.LastWriteTimeUtc.Ticks == snapshot.StampTicks && info.Length == snapshot.StampLength;
 
-    private Snapshot Build(FileInfo info)
+    private Snapshot Build(FileInfo info, CancellationToken ct)
     {
         var byType = new Dictionary<string, List<(long Rank, int Order, double Rating)>>(StringComparer.Ordinal);
         using (var conn = new SqliteConnection($"Data Source={options.DatabasePath};Mode=ReadOnly;Pooling=False"))
@@ -197,10 +222,16 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                   AND rating IS NOT NULL AND popularity_type_current IS NOT NULL
                 """;
             var handle = conn.Handle ?? throw new InvalidOperationException("SQLite connection is not open.");
-            raw.sqlite3_busy_timeout(handle, 600_000);
+            raw.sqlite3_busy_timeout(handle, BusyTimeoutMs);
+            if (ct.CanBeCanceled)
+            {
+                raw.sqlite3_progress_handler(handle, 1000, static state => ((CancellationToken)state!).IsCancellationRequested ? 1 : 0, ct);
+            }
+
             var prepRc = raw.sqlite3_prepare_v2(handle, sql, out var stmt);
             if (prepRc != raw.SQLITE_OK)
             {
+                ct.ThrowIfCancellationRequested();
                 throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
             }
 
@@ -209,12 +240,13 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
                 int stepRc;
                 while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
                 {
+                    ct.ThrowIfCancellationRequested();
                     var text = raw.sqlite3_column_text(stmt, 0);
                     var len = raw.sqlite3_column_bytes(stmt, 0);
                     var type = InternTypeUtf8(text, len);
                     if (!byType.TryGetValue(type, out var rows))
                     {
-                        byType[type] = rows = new List<(long, int, double)>(8192);
+                        byType[type] = rows = [];
                     }
 
                     rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, raw.sqlite3_column_double(stmt, 1)));
@@ -222,12 +254,17 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
 
                 if (stepRc != raw.SQLITE_DONE)
                 {
+                    ct.ThrowIfCancellationRequested();
                     throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
                 }
             }
             finally
             {
                 stmt.Dispose();
+                if (ct.CanBeCanceled)
+                {
+                    raw.sqlite3_progress_handler(handle, 0, null, null);
+                }
             }
         }
 

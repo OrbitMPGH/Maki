@@ -307,9 +307,17 @@ public sealed class FuzzyTermIndex
     internal static ScannedTerms? ScanAndSortFromPath(
         string databasePath, string searchTableName, ILogger logger, CancellationToken ct)
     {
-        using var conn = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
-        conn.Open();
-        return ScanAndSort(conn, searchTableName, logger, ct);
+        try
+        {
+            using var conn = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
+            conn.Open();
+            return ScanAndSort(conn, searchTableName, logger, ct);
+        }
+        catch (SqliteException ex)
+        {
+            logger.LogWarning(ex, "No usable title vocabulary in the dump; typo tolerance is off");
+            return null;
+        }
     }
 
     private static unsafe ScannedTerms? ScanAndSort(
@@ -357,13 +365,13 @@ public sealed class FuzzyTermIndex
                         continue;
                     }
 
+                    var rawText = raw.sqlite3_column_text(stmt, 0);
                     var len = raw.sqlite3_column_bytes(stmt, 0);
                     if (len < MinTermLength || len > CatalogueText.MaxComparableLength)
                     {
                         continue;
                     }
 
-                    var rawText = raw.sqlite3_column_text(stmt, 0);
                     ref readonly var first = ref rawText.GetPinnableReference();
                     var utf8 = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in first), len);
                     if (!CatalogueText.IsExpandable(utf8))

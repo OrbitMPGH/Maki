@@ -276,6 +276,11 @@ public class CatalogueTextTests
     [InlineData("a-b", false)]
     [InlineData("進撃", false)]
     [InlineData("", false)]
-    public void IsExpandable_utf8_bytes_matches_char_overload(string token, bool expected) =>
-        Assert.Equal(expected, CatalogueText.IsExpandable(Encoding.UTF8.GetBytes(token)));
+    public void IsExpandable_utf8_bytes_matches_char_overload(string token, bool expected)
+    {
+        var charResult = CatalogueText.IsExpandable(token);
+        var byteResult = CatalogueText.IsExpandable(Encoding.UTF8.GetBytes(token));
+        Assert.Equal(expected, charResult);
+        Assert.Equal(charResult, byteResult);
+    }
 }

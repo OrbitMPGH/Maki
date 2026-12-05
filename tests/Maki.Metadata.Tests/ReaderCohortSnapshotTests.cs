@@ -234,6 +234,52 @@ public class ReaderCohortSnapshotTests : IDisposable
         Assert.Equal(File.ReadAllBytes(referencePath), File.ReadAllBytes(cache.SnapshotPath));
     }
 
+    [Fact]
+    public void Streamed_sqlite_builder_matches_in_memory_build_with_duplicate_globals_and_out_of_range_cohorts()
+    {
+        var dbPath = Path.Combine(_dir, "edge-cohorts.db");
+        using (var conn = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE item_global (id INTEGER NOT NULL, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL);
+                CREATE TABLE cohort_item (cohort INTEGER NOT NULL, id INTEGER NOT NULL, completions INTEGER NOT NULL, raters INTEGER NOT NULL, mean REAL);
+                INSERT INTO item_global VALUES (10, 5, 2, 70.0), (10, 9, 4, 82.5), (20, 3, 1, -1.0);
+                INSERT INTO cohort_item VALUES (-1, 99, 1, 1, 50.0), (0, 10, 4, 2, 85.0), (2, 10, 9, 9, 90.0), (1, 30, 2, 1, NULL);
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        int[] cohortReaders = [100, 200];
+        var expected = ReaderCohortIndexBuilder.Build(
+            [(10, 5, 2, 70f), (10, 9, 4, 82.5f), (20, 3, 1, -1f)],
+            [(-1, 99, 1, 1, 50f), (10, 0, 4, 2, 85f), (10, 2, 9, 9, 90f), (30, 1, 2, 1, null)],
+            cohortReaders,
+            completionP99: 12,
+            generatedAt: null);
+
+        var snapPath = Path.Combine(_dir, "edge.cohorts");
+        using (var readConn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False"))
+        {
+            readConn.Open();
+            SnapshotFile.Save(snapPath, Magic, "edge", writer =>
+                Assert.True(ReaderCohortIndexBuilder.WriteSnapshotStreamedFromSqlite(
+                    writer, readConn, cohortReaders, completionP99: 12, generatedAt: null, CancellationToken.None)));
+        }
+
+        var actual = SnapshotFile.Load(snapPath, Magic, "edge", ReaderCohortIndex.ReadFrom)!;
+        Assert.Equal(ReaderCohortFixture.Describe(expected), ReaderCohortFixture.Describe(actual));
+        Assert.False(actual.TryGetSlot(99, out _));
+        Assert.True(actual.TryGetSlot(10, out var slot10));
+        Assert.Equal(9, actual.GlobalCompletionsAt(slot10));
+        Assert.Equal(82.5f, actual.GlobalMeanAt(slot10));
+        Assert.True(actual.TryGetSlot(20, out var slot20));
+        Assert.Null(actual.GlobalMeanAt(slot20));
+        Assert.True(actual.TryGetSlot(30, out var slot30));
+        Assert.Equal(0, actual.GlobalCompletionsAt(slot30));
+    }
+
     private ReaderCohortCache Cache(RecordingLogger? logger = null) =>
         new(new ReaderCohortOptions(DbPath, _dir),
             (ILogger<ReaderCohortCache>?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ReaderCohortCache>.Instance);

@@ -20,8 +20,11 @@ public class SideInterestRailService(
         IReadOnlyList<string>? CoreTags = null);
     internal sealed record Interest(string Name, bool IsTag, IReadOnlyList<Seed> Seeds);
 
-    // Cached per VectorIndex so it invalidates automatically on vocab/embedding changes and frees on idle unload.
-    private readonly ConditionalWeakTable<VectorIndex, IReadOnlyDictionary<int, string>> _storyTagNames = new();
+    private sealed record CachedStoryTags(long VocabVersion, long IndexGeneration, IReadOnlyDictionary<int, string> Names);
+
+    // Weakly keyed by VectorIndex so it frees on idle unload, and versioned by EmbeddingStore.VocabVersion
+    // and VectorIndexCache.Generation so mid-pass vocab commits and DB swaps refresh immediately.
+    private readonly ConditionalWeakTable<VectorIndex, CachedStoryTags> _storyTagNames = new();
 
     internal async Task<IReadOnlyList<Seed>> ReadSeedsAsync(ICurrentUser scope, CancellationToken ct)
     {
@@ -126,21 +129,30 @@ public class SideInterestRailService(
         return matched ?? (IReadOnlyList<string>)[];
     }
 
-    private IReadOnlyDictionary<int, string> StoryTagNamesFor(VectorIndex index) =>
-        _storyTagNames.GetValue(index, _ =>
+    internal IReadOnlyDictionary<int, string> StoryTagNamesFor(VectorIndex index)
+    {
+        var vocabVersion = embeddings.VocabVersion;
+        var indexGen = vectorIndex.Generation;
+        if (_storyTagNames.TryGetValue(index, out var cached)
+            && cached.VocabVersion == vocabVersion
+            && cached.IndexGeneration == indexGen)
         {
-            var vocab = embeddings.GetVocab();
-            var filtered = new Dictionary<int, string>();
-            foreach (var (id, info) in vocab)
-            {
-                if (!info.IsSpoiler && TagMath.IsStoryCategory(info.Category))
-                {
-                    filtered[id] = info.Name;
-                }
-            }
+            return cached.Names;
+        }
 
-            return filtered;
-        });
+        var vocab = embeddings.GetVocab();
+        var filtered = new Dictionary<int, string>();
+        foreach (var (id, info) in vocab)
+        {
+            if (!info.IsSpoiler && TagMath.IsStoryCategory(info.Category))
+            {
+                filtered[id] = info.Name;
+            }
+        }
+
+        _storyTagNames.AddOrUpdate(index, new CachedStoryTags(vocabVersion, indexGen, filtered));
+        return filtered;
+    }
 
     public async Task<IReadOnlyList<DiscoverRail>> GetAsync(
         ICurrentUser scope, bool refresh, CancellationToken ct = default)

@@ -416,8 +416,8 @@ public sealed class CreditIndex
                             return;
                         }
 
-                        // Invalid UTF-8 fallback: decode with U+FFFD replacement and re-parse, matching
-                        // the previous string fallback.
+                        // Malformed JSON or invalid UTF-8 fallback: decode with U+FFFD replacement
+                        // and re-parse, matching the previous string fallback.
                         ParseCreditsInto(Encoding.UTF8.GetString(utf8), publishers, fallbackScratch);
                         for (var i = 0; i < fallbackScratch.Count; i++)
                         {
@@ -921,6 +921,32 @@ public sealed class CreditIndex
         public int Count;
     }
 
+    internal static List<string> ParseSpansForTest(ReadOnlySpan<byte> utf8, bool publishers)
+    {
+        var scratch = new char[64];
+        var scratchLen = 0;
+        var spans = new List<(int Start, int Length)>();
+        var result = new List<string>();
+        if (TryParseUtf8Spans(utf8, publishers, ref scratch, ref scratchLen, spans))
+        {
+            for (var i = 0; i < spans.Count; i++)
+            {
+                var (start, len) = spans[i];
+                result.Add(new string(scratch.AsSpan(start, len)));
+            }
+
+            return result;
+        }
+
+        ParseCreditsInto(Encoding.UTF8.GetString(utf8), publishers, result);
+        for (var i = 0; i < result.Count; i++)
+        {
+            result[i] = result[i].Trim();
+        }
+
+        return result;
+    }
+
     private static bool TryParseUtf8Spans(
         ReadOnlySpan<byte> utf8,
         bool publishers,
@@ -967,7 +993,7 @@ public sealed class CreditIndex
             reader.Read();
             return true;
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             output.Clear();
             return false;

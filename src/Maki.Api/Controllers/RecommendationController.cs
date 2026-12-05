@@ -283,7 +283,7 @@ public class RecommendationController(
         {
             // Overlap cold ScoreStandings build with the rail fan-out so Detail(leadId) does not
             // pay a sequential browse-table scan after Task.WhenAll completes.
-            scoreStandings.Prefetch();
+            scoreStandings.Prefetch(hostLifetime.ApplicationStopping);
         }
 
         var recentTask = needRecent

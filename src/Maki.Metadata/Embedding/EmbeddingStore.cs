@@ -31,6 +31,10 @@ public class EmbeddingStore(EmbeddingOptions options)
     public string DbPath => options.VectorDbPath;
 
     private bool _schemaEnsured;
+    private long _vocabVersion;
+
+    /// <summary>Monotonic counter incremented whenever <see cref="UpsertVocab"/> commits a change.</summary>
+    public long VocabVersion => Volatile.Read(ref _vocabVersion);
 
     public void EnsureSchema()
     {
@@ -527,6 +531,10 @@ public class EmbeddingStore(EmbeddingOptions options)
         }
 
         tx.Commit();
+        if (changed)
+        {
+            Interlocked.Increment(ref _vocabVersion);
+        }
     }
 
     /// <summary>id → packed tag blob for the given ids (skips ids without stored tags).</summary>
