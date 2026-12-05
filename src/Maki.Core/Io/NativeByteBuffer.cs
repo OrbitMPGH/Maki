@@ -24,6 +24,7 @@ public sealed class NativeByteBuffer : IDisposable
 
     public int Length => _length;
 
+    /// <summary>Caller must keep this buffer alive and undisposed for the lifetime of the returned span.</summary>
     public unsafe ReadOnlySpan<byte> Span
     {
         get

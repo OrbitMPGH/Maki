@@ -534,7 +534,17 @@ public static class ImageCodec
     public static byte[] JpegThumbnail(Stream source, int width, int quality, bool enlarge)
     {
         using var thumb = ThumbnailLoaded(source, width, 10_000_000, enlarge ? Enums.Size.Both : Enums.Size.Down, "srgb");
-        return SaveJpeg(thumb.Image, quality);
+        try
+        {
+            var result = SaveJpeg(thumb.Image, quality);
+            thumb.ThrowIfReadFailed();
+            return result;
+        }
+        catch
+        {
+            thumb.ThrowIfReadFailed();
+            throw;
+        }
     }
 
     public static byte[] WebpThumbnail(byte[] source, int width, int quality, bool enlarge, int effort = 4)
@@ -546,18 +556,21 @@ public static class ImageCodec
     public static byte[] WebpThumbnail(Stream source, int width, int quality, bool enlarge, int effort = 4)
     {
         using var thumb = ThumbnailLoaded(source, width, 10_000_000, enlarge ? Enums.Size.Both : Enums.Size.Down, "srgb");
-        return SaveWebp(thumb.Image, quality, effort);
+        try
+        {
+            var result = SaveWebp(thumb.Image, quality, effort);
+            thumb.ThrowIfReadFailed();
+            return result;
+        }
+        catch
+        {
+            thumb.ThrowIfReadFailed();
+            throw;
+        }
     }
 
-    /// <summary>The four poster files produced from one source decode.</summary>
     public readonly record struct PosterSet(byte[] Jpeg, byte[]? Webp, byte[]? SmallJpeg, byte[]? SmallWebp);
 
-    /// <summary>
-    /// Decodes <paramref name="source"/> once to <paramref name="width"/> (never enlarged, orientation
-    /// applied, first animation frame, sRGB, transparency on white, metadata stripped), encodes the full
-    /// JPEG and WebP posters, then shrinks that raster once to <paramref name="smallWidth"/> for the small
-    /// JPEG and WebP posters.
-    /// </summary>
     public static PosterSet RenderPosters(
         Stream source,
         int width, int jpegQuality, int webpQuality,
@@ -567,10 +580,19 @@ public static class ImageCodec
         VipsImage posterImage;
         using (var thumb = ThumbnailLoaded(source, width, 10_000_000, Enums.Size.Down, "srgb"))
         {
-            using var flat = thumb.Image.HasAlpha()
-                ? thumb.Image.Flatten(background: [255, 255, 255])
-                : thumb.Image.Copy();
-            posterImage = flat.CopyMemory();
+            try
+            {
+                using var flat = thumb.Image.HasAlpha()
+                    ? thumb.Image.Flatten(background: [255, 255, 255])
+                    : thumb.Image.Copy();
+                posterImage = flat.CopyMemory();
+                thumb.ThrowIfReadFailed();
+            }
+            catch
+            {
+                thumb.ThrowIfReadFailed();
+                throw;
+            }
         }
 
         using (posterImage)
@@ -580,30 +602,45 @@ public static class ImageCodec
             byte[]? webp = null;
             byte[]? smallJpeg = null;
             byte[]? smallWebp = null;
+            VipsImage? smallImage = null;
             try
             {
-                webp = posterImage.WebpsaveBuffer(q: webpQuality, effort: 4, keep: Enums.ForeignKeep.None);
                 if (posterImage.Width > smallWidth)
                 {
                     using var shrunk = posterImage.ThumbnailImage(
                         smallWidth, height: 10_000_000, size: Enums.Size.Down, noRotate: true);
-                    using var smallImage = shrunk.CopyMemory();
-                    smallJpeg = smallImage.JpegsaveBuffer(
-                        q: smallJpegQuality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
-                    smallWebp = smallImage.WebpsaveBuffer(
-                        q: smallWebpQuality, effort: 4, keep: Enums.ForeignKeep.None);
+                    smallImage = shrunk.CopyMemory();
                 }
-                else
+
+                var smallSource = smallImage ?? posterImage;
+                smallJpeg = smallSource.JpegsaveBuffer(
+                    q: smallJpegQuality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
+
+                try
                 {
-                    smallJpeg = posterImage.JpegsaveBuffer(
-                        q: smallJpegQuality, subsampleMode: Enums.ForeignSubsample.On, keep: Enums.ForeignKeep.None);
-                    smallWebp = posterImage.WebpsaveBuffer(
-                        q: smallWebpQuality, effort: 4, keep: Enums.ForeignKeep.None);
+                    webp = posterImage.WebpsaveBuffer(q: webpQuality, effort: 4, keep: Enums.ForeignKeep.None);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    onDerivedError?.Invoke(ex);
+                }
+
+                try
+                {
+                    smallWebp = smallSource.WebpsaveBuffer(q: smallWebpQuality, effort: 4, keep: Enums.ForeignKeep.None);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    onDerivedError?.Invoke(ex);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 onDerivedError?.Invoke(ex);
+            }
+            finally
+            {
+                smallImage?.Dispose();
             }
 
             return new PosterSet(jpeg, webp, smallJpeg, smallWebp);
@@ -655,9 +692,19 @@ public static class ImageCodec
     public static byte[] Transcode(Stream source, TranscodeFormat format)
     {
         using var image = ThumbnailLoaded(source, MaxTranscodeEdge, MaxTranscodeEdge, Enums.Size.Down, "srgb");
-        return format == TranscodeFormat.Png
-            ? image.Image.PngsaveBuffer(keep: Enums.ForeignKeep.None)
-            : SaveJpeg(image.Image, 90);
+        try
+        {
+            var result = format == TranscodeFormat.Png
+                ? image.Image.PngsaveBuffer(keep: Enums.ForeignKeep.None)
+                : SaveJpeg(image.Image, 90);
+            image.ThrowIfReadFailed();
+            return result;
+        }
+        catch
+        {
+            image.ThrowIfReadFailed();
+            throw;
+        }
     }
 
     /// <summary>
@@ -676,11 +723,21 @@ public static class ImageCodec
     public static (byte[] Bytes, string ContentType) TranscodeForBrowser(Stream source)
     {
         using var image = ThumbnailLoaded(source, MaxTranscodeEdge, MaxTranscodeEdge, Enums.Size.Down, "srgb");
-        var img = image.Image;
-        return Math.Max(img.Width, img.Height) > MaxWebpEdge
-            ? (SaveJpeg(img, 90), "image/jpeg")
-            : (img.WebpsaveBuffer(q: UpscaledColourQuality, effort: UpscaledWebpEffort, smartSubsample: false,
-                keep: Enums.ForeignKeep.None), "image/webp");
+        try
+        {
+            var img = image.Image;
+            var result = Math.Max(img.Width, img.Height) > MaxWebpEdge
+                ? (SaveJpeg(img, 90), "image/jpeg")
+                : (img.WebpsaveBuffer(q: UpscaledColourQuality, effort: UpscaledWebpEffort, smartSubsample: false,
+                    keep: Enums.ForeignKeep.None), "image/webp");
+            image.ThrowIfReadFailed();
+            return result;
+        }
+        catch
+        {
+            image.ThrowIfReadFailed();
+            throw;
+        }
     }
 
     /// <summary>Whether an AVIF file's primary image is a grid of tiles, which Firefox cannot decode.</summary>
@@ -689,11 +746,10 @@ public static class ImageCodec
     /// <inheritdoc cref="IsAvifGrid(ReadOnlySpan{byte})"/>
     public static bool IsAvifGrid(Stream stream) => AvifGrid.IsGrid(stream);
 
-    /// <summary>Reads AVIF grid status and canvas dimensions from a seekable stream's <c>meta</c> box alone.</summary>
-    public static (bool IsGrid, int Width, int Height) InspectAvif(Stream stream)
+    public static (bool IsGrid, int Width, int Height, bool Unknown) InspectAvif(Stream stream)
     {
         var info = AvifGrid.Inspect(stream);
-        return (info.IsGrid, info.Width, info.Height);
+        return (info.IsGrid, info.Width, info.Height, info.Unknown);
     }
 
     /// <summary>Large enough that <see cref="Transcode"/> never shrinks a page, even a long strip.</summary>
@@ -793,9 +849,22 @@ public static class ImageCodec
             effort: AvifEffort, keep: Enums.ForeignKeep.Icc);
     }
 
-    internal readonly struct LoadedImage(VipsImage image, Source? source, IDisposable? owner) : IDisposable
+    internal sealed class StreamReadError
+    {
+        public Exception? Error;
+    }
+
+    internal readonly struct LoadedImage(VipsImage image, Source? source, IDisposable? owner, StreamReadError? readError = null) : IDisposable
     {
         public VipsImage Image { get; } = image;
+
+        public void ThrowIfReadFailed()
+        {
+            if (readError?.Error is { } error)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+            }
+        }
 
         public void Dispose()
         {
@@ -805,25 +874,59 @@ public static class ImageCodec
         }
     }
 
-    private static SourceCustom CreateStreamSource(Stream stream)
+    private static SourceCustom CreateStreamSource(Stream stream) => CreateStreamSource(stream, out _);
+
+    private static SourceCustom CreateStreamSource(Stream stream, out StreamReadError readError)
     {
         var start = stream.CanSeek ? stream.Position : 0;
+        var errorState = new StreamReadError();
+        readError = errorState;
         var source = new SourceCustom();
-        source.OnRead += (buffer, length) => stream.Read(buffer, 0, length);
+        source.OnRead += (buffer, length) =>
+        {
+            try
+            {
+                return stream.Read(buffer, 0, length);
+            }
+            catch (Exception ex)
+            {
+                errorState.Error ??= ex;
+                return -1;
+            }
+        };
         if (stream.CanSeek)
         {
             source.OnSeek += start == 0
-                ? (offset, origin) => stream.Seek(offset, origin)
+                ? (offset, origin) =>
+                {
+                    try
+                    {
+                        return stream.Seek(offset, origin);
+                    }
+                    catch (Exception ex)
+                    {
+                        errorState.Error ??= ex;
+                        return -1;
+                    }
+                }
                 : (offset, origin) =>
                 {
-                    var target = origin switch
+                    try
                     {
-                        SeekOrigin.Begin => start + offset,
-                        SeekOrigin.Current => stream.Position + offset,
-                        SeekOrigin.End => stream.Length + offset,
-                        _ => start + offset
-                    };
-                    return target < start ? -1 : stream.Seek(target, SeekOrigin.Begin) - start;
+                        var target = origin switch
+                        {
+                            SeekOrigin.Begin => start + offset,
+                            SeekOrigin.Current => stream.Position + offset,
+                            SeekOrigin.End => stream.Length + offset,
+                            _ => start + offset
+                        };
+                        return target < start ? -1 : stream.Seek(target, SeekOrigin.Begin) - start;
+                    }
+                    catch (Exception ex)
+                    {
+                        errorState.Error ??= ex;
+                        return -1;
+                    }
                 };
         }
 
@@ -1859,17 +1962,28 @@ public static class ImageCodec
                 return ThumbnailJpegXlZeroCopy(raw.Span, width, height, size, outputProfile);
             }
 
-            var vipsSource = CreateStreamSource(input);
+            var vipsSource = CreateStreamSource(input, out var readError);
             try
             {
                 var thumb = VipsImage.ThumbnailSource(vipsSource, width, height: height, size: size, outputProfile: outputProfile);
-                var result = new LoadedImage(thumb, vipsSource, ownedCopy);
+                if (readError.Error is { } error)
+                {
+                    thumb.Dispose();
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+                }
+
+                var result = new LoadedImage(thumb, vipsSource, ownedCopy, readError);
                 ownedCopy = null;
                 return result;
             }
             catch
             {
                 vipsSource.Dispose();
+                if (readError.Error is { } error)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+                }
+
                 throw;
             }
         }

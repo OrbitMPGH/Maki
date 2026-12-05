@@ -92,7 +92,17 @@ public static class RecapDetector
     public static GreyPage Shrink(Stream image)
     {
         using var thumb = ImageCodec.ThumbnailLoaded(image, Width, 10_000_000, Enums.Size.Both);
-        return ShrinkThumb(thumb.Image);
+        try
+        {
+            var result = ShrinkThumb(thumb.Image);
+            thumb.ThrowIfReadFailed();
+            return result;
+        }
+        catch
+        {
+            thumb.ThrowIfReadFailed();
+            throw;
+        }
     }
 
     private static GreyPage ShrinkThumb(VipsImage thumb)

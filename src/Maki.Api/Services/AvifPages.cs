@@ -81,26 +81,18 @@ public static class AvifPages
         var startPos = src.Position;
         try
         {
-            int weight;
-            if (support == AvifSupport.NoGrid)
-            {
-                var (isGrid, width, height) = ImageCodec.InspectAvif(src);
-                if (!isGrid)
-                {
-                    return new ServedAvif(null, src, "image/avif", true);
-                }
-
-                weight = 2 * (width > 0 && height > 0 ? ImageWorkGate.Weigh(width, height) : ImageWorkGate.Weigh(src));
-            }
-            else if (support == AvifSupport.None)
-            {
-                var (_, width, height) = ImageCodec.InspectAvif(src);
-                weight = 2 * (width > 0 && height > 0 ? ImageWorkGate.Weigh(width, height) : ImageWorkGate.Weigh(src));
-            }
-            else
+            if (support == AvifSupport.Full)
             {
                 return new ServedAvif(null, src, "image/avif", true);
             }
+
+            var (isGrid, width, height, unknown) = ImageCodec.InspectAvif(src);
+            if (support == AvifSupport.NoGrid && !isGrid && !unknown)
+            {
+                return new ServedAvif(null, src, "image/avif", true);
+            }
+
+            var weight = 2 * (width > 0 && height > 0 ? ImageWorkGate.Weigh(width, height) : ImageWorkGate.Weigh(src));
 
             try
             {

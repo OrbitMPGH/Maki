@@ -323,7 +323,17 @@ public static class CreditDetector
     public static CreditPage Shrink(Stream image)
     {
         using var thumb = ImageCodec.ThumbnailLoaded(image, Width, 10_000_000, Enums.Size.Both);
-        return ShrinkThumb(thumb.Image);
+        try
+        {
+            var result = ShrinkThumb(thumb.Image);
+            thumb.ThrowIfReadFailed();
+            return result;
+        }
+        catch
+        {
+            thumb.ThrowIfReadFailed();
+            throw;
+        }
     }
 
     private static CreditPage ShrinkThumb(VipsImage thumb)

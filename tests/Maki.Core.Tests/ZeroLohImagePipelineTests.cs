@@ -366,4 +366,127 @@ public class ZeroLohImagePipelineTests
         disposed.Dispose();
         Assert.Throws<ObjectDisposedException>(() => _ = disposed.Span.Length);
     }
+
+    [Fact]
+    public void Avif_stream_inspection_handles_deep_iprp_malformed_ipco_and_oversized_meta()
+    {
+        // Deeply nested iprp boxes must not recurse/stack-overflow.
+        const int depth = 20_000;
+        var nested = new byte[12 + depth * 8];
+        var metaSize = (uint)nested.Length;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(nested.AsSpan(0, 4), metaSize);
+        "meta"u8.CopyTo(nested.AsSpan(4, 4));
+        for (var i = 0; i < depth; i++)
+        {
+            var off = 12 + i * 8;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(nested.AsSpan(off, 4), (uint)(nested.Length - off));
+            "iprp"u8.CopyTo(nested.AsSpan(off + 4, 4));
+        }
+
+        using (var deepStream = new MemoryStream(nested))
+        {
+            var info = ImageCodec.InspectAvif(deepStream);
+            Assert.False(info.IsGrid);
+            Assert.False(info.Unknown);
+        }
+
+        // Valid grid pitm+iinf followed by a malformed ipco must still report IsGrid=true.
+        using var malformedMeta = new MemoryStream();
+        var bw = new BinaryWriter(malformedMeta);
+        void WriteBe32(uint v)
+        {
+            Span<byte> b = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(b, v);
+            bw.Write(b);
+        }
+        // pitm (version 0, item_id = 1): 14 bytes
+        var pitm = new byte[] { 0, 0, 0, 14, (byte)'p', (byte)'i', (byte)'t', (byte)'m', 0, 0, 0, 0, 0, 1 };
+        // infe (version 2, item_id = 1, type = "grid"): 20 bytes
+        var infe = new byte[]
+        {
+            0, 0, 0, 20, (byte)'i', (byte)'n', (byte)'f', (byte)'e',
+            2, 0, 0, 0,
+            0, 1, 0, 0,
+            (byte)'g', (byte)'r', (byte)'i', (byte)'d'
+        };
+        // iinf (version 0, count = 1, containing infe): 14 + 20 = 34 bytes
+        var iinf = new byte[14 + infe.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(iinf.AsSpan(0, 4), (uint)iinf.Length);
+        "iinf"u8.CopyTo(iinf.AsSpan(4, 4));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(iinf.AsSpan(12, 2), 1);
+        infe.CopyTo(iinf, 14);
+        // Malformed iprp containing a truncated ipco claiming 9999 bytes
+        var badIprp = new byte[] { 0, 0, 0, 16, (byte)'i', (byte)'p', (byte)'r', (byte)'p', 0, 0, 0x27, 0x0F, (byte)'i', (byte)'p', (byte)'c', (byte)'o' };
+        var totalMeta = 12 + pitm.Length + iinf.Length + badIprp.Length;
+        WriteBe32((uint)totalMeta);
+        bw.Write("meta"u8);
+        WriteBe32(0);
+        bw.Write(pitm);
+        bw.Write(iinf);
+        bw.Write(badIprp);
+        malformedMeta.Position = 0;
+
+        var malformedInfo = ImageCodec.InspectAvif(malformedMeta);
+        Assert.True(malformedInfo.IsGrid);
+        Assert.Equal(0, malformedInfo.Width);
+        Assert.Equal(0, malformedInfo.Height);
+
+        // Oversized (>4 MiB) meta box reports Unknown=true and conservative IsAvifGrid=true.
+        using var hugeMeta = new MemoryStream();
+        var hugeLen = 5 * 1024 * 1024;
+        hugeMeta.SetLength(hugeLen);
+        Span<byte> hugeHdr = stackalloc byte[12];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(hugeHdr[..4], (uint)hugeLen);
+        "meta"u8.CopyTo(hugeHdr.Slice(4, 4));
+        hugeMeta.Write(hugeHdr);
+        hugeMeta.Position = 0;
+
+        var hugeInfo = ImageCodec.InspectAvif(hugeMeta);
+        Assert.True(hugeInfo.Unknown);
+        Assert.True(ImageCodec.IsAvifGrid(hugeMeta));
+    }
+
+    [Fact]
+    public void Stream_thumbnail_rethrows_mid_stream_io_errors()
+    {
+        var jpeg = Painted(640, 960, 71).EncodeJpeg(90);
+        using var failing = new FailingAfterBytesStream(jpeg, jpeg.Length / 2);
+        Assert.Throws<IOException>(() => ImageCodec.JpegThumbnail(failing, 200, 80, enlarge: true));
+    }
+
+    private sealed class FailingAfterBytesStream(byte[] data, int failAt) : Stream
+    {
+        private int _pos;
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => data.Length;
+        public override long Position { get => _pos; set => _pos = (int)value; }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_pos >= failAt)
+            {
+                throw new IOException("Simulated corrupt archive read");
+            }
+
+            var take = Math.Min(count, failAt - _pos);
+            Buffer.BlockCopy(data, _pos, buffer, offset, take);
+            _pos += take;
+            return take;
+        }
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            _pos = origin switch
+            {
+                SeekOrigin.Begin => (int)offset,
+                SeekOrigin.Current => _pos + (int)offset,
+                SeekOrigin.End => data.Length + (int)offset,
+                _ => _pos
+            };
+            return _pos;
+        }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }

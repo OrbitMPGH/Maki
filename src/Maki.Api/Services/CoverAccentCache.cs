@@ -24,10 +24,7 @@ public class CoverAccentCache
     {
         this.covers = covers;
         this.logger = logger;
-        if (covers is not null)
-        {
-            covers.CoverDeleted += Remove;
-        }
+        covers.CoverDeleted += Remove;
     }
 
     public void Remove(int seriesId) => cache.TryRemove(seriesId, out _);
