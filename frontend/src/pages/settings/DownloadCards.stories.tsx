@@ -202,6 +202,14 @@ export const LanguagesKeepsTheLastOne: Story = {
   },
 }
 
+export const Sources: Story = {
+  render: () => <SourcePrioritySection />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/of 8 sources enabled/)).toBeVisible()
+    await expect(await canvas.findByText(/Covers \d+ languages/)).toBeVisible()
+  },
+}
+
 export const SourcesPickByQuality: Story = {
   render: () => <SourcePrioritySection />,
   play: async ({ canvas, userEvent }) => {
