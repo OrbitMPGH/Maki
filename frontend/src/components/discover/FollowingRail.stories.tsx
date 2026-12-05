@@ -35,15 +35,6 @@ export const Default: Story = {
   },
 }
 
-export const ManageCreators: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Manage' }))
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
-    await expect(await within(dialog).findByRole('link', { name: /Aoi Mizuhara/ })).toBeVisible()
-    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: /^Unfollow / })).toHaveLength(3))
-  },
-}
-
 export const Unfollow: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Manage' }))

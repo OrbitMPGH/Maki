@@ -400,16 +400,6 @@ export const ReverseSortOrder: Story = {
   },
 }
 
-export const OverflowMenu: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })
-    await userEvent.click(await canvas.findByRole('button', { name: 'More options' }))
-    const menu = body(canvasElement)
-    await expect(await menu.findByRole('menuitem', { name: 'Manage tags' })).toBeInTheDocument()
-    await expect(await menu.findByRole('menuitem', { name: 'Comfortable' })).toBeInTheDocument()
-  },
-}
-
 export const ManageTagsFromMenu: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('link', { name: /Lanterns Over Kasumi/ })

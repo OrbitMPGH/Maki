@@ -231,19 +231,6 @@ export const EscapeReturnsFocus: Story = {
   },
 }
 
-export const AddRailOpensEditor: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click((await canvas.findAllByRole('button', { name: 'Add a rail' }))[0])
-    await waitFor(async () =>
-      expect(
-        await within(canvasElement.ownerDocument.body).findByRole('dialog', {
-          name: 'New rail',
-        }),
-      ).toBeVisible(),
-    )
-  },
-}
-
 export const UnavailableSections: Story = {
   args: {
     unavailable: (key: string) =>

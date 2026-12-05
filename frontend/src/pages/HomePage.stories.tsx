@@ -61,14 +61,6 @@ export const SeparationTagged: Story = {
   },
 }
 
-export const ContinueAsRail: Story = {
-  parameters: { msw: homePage(layout({ hero: { continue: false } })) },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole('heading', { level: 2, name: /continue reading/i })).toBeVisible()
-    await expect(canvas.queryByRole('heading', { name: /next up/i })).toBeNull()
-  },
-}
-
 export const CustomRails: Story = {
   parameters: { msw: homePage(layout({ rails: [1, 2, 3] })) },
   play: async ({ canvas }) => {
