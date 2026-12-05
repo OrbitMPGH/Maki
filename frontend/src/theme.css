@@ -8445,6 +8445,17 @@ body.column-resizing * {
   padding: 0;
   border-bottom: 0;
 }
+.chapter-table tbody tr.chapter-virtual-spacer,
+.chapter-table tbody tr.chapter-virtual-spacer:hover {
+  background-color: transparent !important;
+  pointer-events: none;
+  transition: none;
+}
+.chapter-table tbody tr.chapter-virtual-spacer > td {
+  height: auto;
+  padding: 0 !important;
+  border-bottom: 0 !important;
+}
 .chapter-volume-name-row {
   display: flex;
   flex-wrap: wrap;
@@ -8744,6 +8755,16 @@ body.column-resizing * {
 }
 .chapter-rows-list .chapter-table tbody tr.chapter-volume-gap::before,
 .chapter-rows-list .chapter-table tbody tr.chapter-volume-gap > td {
+  display: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer {
+  display: block;
+  padding: 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer::before,
+.chapter-rows-list .chapter-table tbody tr.chapter-virtual-spacer > td {
   display: none;
 }
 .chapter-rows-list .chapter-table .chapter-cell {

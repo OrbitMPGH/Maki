@@ -2455,11 +2455,12 @@ export function useSearchChapter() {
 interface WantedChapterFlight {
   token: symbol
   /** Original server state before the first overlapping click on this chapter. */
-  baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt'> }[]
+  baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt' | 'fileAutoRemoved'> }[]
   chain: Promise<unknown>
 }
 const wantedInFlight = new Map<number, WantedChapterFlight>()
 let wantedPendingCount = 0
+let wantedBatchHadError = false
 
 /**
  * Both wanted mutations invalidate `['series']` as well as `['chapters']`: the flag is the series'
@@ -2483,7 +2484,7 @@ export function useToggleChapterWanted() {
       wantedPendingCount++
       await queryClient.cancelQueries({ queryKey: ['chapters'] })
       const existingFlight = wantedInFlight.get(chapterId)
-      const baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt'> }[] =
+      const baseSnapshots: { queryKey: readonly unknown[]; prev: Pick<ChapterDto, 'wanted' | 'fileRemovedAt' | 'fileAutoRemoved'> }[] =
         existingFlight ? existingFlight.baseSnapshots : []
       for (const [queryKey, data] of queryClient.getQueriesData<unknown>({ queryKey: ['chapters'] })) {
         if (!Array.isArray(data)) continue
@@ -2493,13 +2494,23 @@ export function useToggleChapterWanted() {
         if (!existingFlight) {
           baseSnapshots.push({
             queryKey,
-            prev: { wanted: existing.wanted, fileRemovedAt: existing.fileRemovedAt },
+            prev: {
+              wanted: existing.wanted,
+              fileRemovedAt: existing.fileRemovedAt,
+              fileAutoRemoved: existing.fileAutoRemoved,
+            },
           })
         }
+        const clearRemoved = wanted && !existing.wanted && !existing.hasFile
         queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
           old?.map((c) =>
             c.id === chapterId
-              ? { ...c, wanted, fileRemovedAt: wanted ? null : c.fileRemovedAt }
+              ? {
+                  ...c,
+                  wanted,
+                  fileRemovedAt: clearRemoved ? null : c.fileRemovedAt,
+                  fileAutoRemoved: clearRemoved ? false : c.fileAutoRemoved,
+                }
               : c,
           ),
         )
@@ -2512,12 +2523,18 @@ export function useToggleChapterWanted() {
       return { token, chapterId, baseSnapshots }
     },
     onError: (_err, _vars, ctx) => {
+      wantedBatchHadError = true
       if (!ctx || wantedInFlight.get(ctx.chapterId)?.token !== ctx.token) return
       for (const { queryKey, prev } of ctx.baseSnapshots) {
         queryClient.setQueryData<ChapterDto[]>(queryKey, (old) =>
           old?.map((c) =>
             c.id === ctx.chapterId
-              ? { ...c, wanted: prev.wanted, fileRemovedAt: prev.fileRemovedAt }
+              ? {
+                  ...c,
+                  wanted: prev.wanted,
+                  fileRemovedAt: prev.fileRemovedAt,
+                  fileAutoRemoved: prev.fileAutoRemoved,
+                }
               : c,
           ),
         )
@@ -2529,7 +2546,23 @@ export function useToggleChapterWanted() {
       }
       wantedPendingCount = Math.max(0, wantedPendingCount - 1)
       if (wantedPendingCount === 0) {
-        void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+        const hadError = wantedBatchHadError
+        wantedBatchHadError = false
+        if (hadError) {
+          void queryClient.invalidateQueries({ queryKey: ['chapters'] })
+        } else {
+          // The optimistic write matches ChapterController.SetWanted exactly, so mark chapter lists
+          // stale without refetching 600+ rows while the user is clicking through the table.
+          void queryClient.invalidateQueries({
+            queryKey: ['chapters'],
+            predicate: (q) => q.queryKey.length === 2,
+            refetchType: 'none',
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['chapters'],
+            predicate: (q) => q.queryKey.length > 2,
+          })
+        }
         void queryClient.invalidateQueries({ queryKey: ['series'] })
       }
     },

@@ -1,4 +1,4 @@
-import type { ChangeEvent, CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
+import type { ChangeEvent, CSSProperties, HTMLAttributes, ReactNode, Ref, TdHTMLAttributes } from 'react'
 import {
   ActionIcon,
   Badge,
@@ -7,6 +7,7 @@ import {
   Loader,
   Stack,
   Switch,
+  Table,
   Text,
   UnstyledButton,
   rem,
@@ -137,28 +138,32 @@ export function LightStack({ gap, children }: { gap: number; children?: ReactNod
   return <div className={cx(Stack.classes.root, 'mantine-Stack-root')} style={style}>{children}</div>
 }
 
-type LightActionIconProps = {
+type LightActionIconProps = Omit<HTMLAttributes<HTMLElement>, 'color' | 'onClick'> & {
   color: string
   variant: 'subtle' | 'light'
   'aria-label': string
+  disabled?: boolean
   children: ReactNode
-} & ({ to: string; onClick?: never; loading?: never } | { to?: never; onClick: () => void; loading?: boolean })
+} & ({ to: string; onClick?: never; loading?: never } | { to?: never; onClick?: () => void; loading?: boolean })
 
 /** `<ActionIcon>` at its default size, as a button or, given `to`, a router link. */
-export function LightActionIcon({ color, variant, to, onClick, loading, children, ...rest }: LightActionIconProps) {
+export function LightActionIcon({ color, variant, to, onClick, loading, disabled, className, children, ...rest }: LightActionIconProps) {
   const theme = useMantineTheme()
   const colors = variantColors(theme, color, variant)
+  const inactive = Boolean(loading || disabled)
   const props = {
     ...rest,
     className: cx(
+        className,
         focusClass(theme),
-        !loading && theme.activeClassName,
+        !inactive && theme.activeClassName,
         ActionIcon.classes.root,
         'mantine-ActionIcon-root',
         UnstyledButton.classes.root,
         'mantine-UnstyledButton-root',
     ),
     'data-variant': variant,
+    'data-disabled': disabled || undefined,
     style: {
       '--ai-bg': colors.background,
       '--ai-hover': colors.hover,
@@ -178,7 +183,7 @@ export function LightActionIcon({ color, variant, to, onClick, loading, children
           {...props}
           type="button"
           onClick={onClick}
-          disabled={loading}
+          disabled={inactive}
           aria-busy={loading || undefined}
           data-loading={loading || undefined}
       >
@@ -209,17 +214,28 @@ const SWITCH_SM: Vars = {
   position: 'relative',
 }
 
-/** `<Switch size="sm">` with no label. */
-export function LightSwitch({ checked, disabled, onChange, 'aria-label': ariaLabel }: {
+/** `<Switch size="sm">` with no label. Supports optional mixed-state track styling and thumb icon. */
+export function LightSwitch({
+  checked,
+  disabled,
+  onChange,
+  trackClassName,
+  thumbIcon,
+  'aria-label': ariaLabel,
+  ...rest
+}: Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   checked: boolean
   disabled: boolean
   onChange: (event: ChangeEvent<HTMLInputElement>) => void
+  trackClassName?: string
+  thumbIcon?: ReactNode
   'aria-label': string
 }) {
   const state = String(checked)
   return (
       <div
-          className={cx(Switch.classes.root, 'mantine-Switch-root')}
+          {...rest}
+          className={cx(rest.className, Switch.classes.root, 'mantine-Switch-root')}
           data-size="sm"
           data-label-position="right"
           data-checked={state}
@@ -237,7 +253,7 @@ export function LightSwitch({ checked, disabled, onChange, 'aria-label': ariaLab
               onChange={onChange}
           />
           <span
-              className={cx(Switch.classes.track, 'mantine-Switch-track')}
+              className={cx(trackClassName, Switch.classes.track, 'mantine-Switch-track')}
               data-label-position="right"
               data-without-labels="true"
               aria-hidden="true"
@@ -246,11 +262,34 @@ export function LightSwitch({ checked, disabled, onChange, 'aria-label': ariaLab
                 className={cx(Switch.classes.thumb, 'mantine-Switch-thumb')}
                 data-reduce-motion="true"
                 data-with-thumb-indicator="true"
-            />
+            >
+              {thumbIcon}
+            </span>
             <span className={cx(Switch.classes.trackLabel, 'mantine-Switch-trackLabel')} />
           </span>
           <div className={cx(Switch.classes.labelWrapper, 'mantine-Switch-labelWrapper')} data-disabled={disabled || undefined} />
         </label>
       </div>
   )
+}
+
+/** `<Table.Tr>` inside a `highlightOnHover` table without per-row Mantine Box/context overhead. */
+export function LightTr({
+  className,
+  hover = true,
+  ...rest
+}: HTMLAttributes<HTMLTableRowElement> & { hover?: boolean }) {
+  return (
+      <tr
+          {...rest}
+          className={cx(className, Table.classes.tr, 'mantine-Table-tr')}
+          data-with-row-border="true"
+          data-hover={hover ? 'true' : undefined}
+      />
+  )
+}
+
+/** `<Table.Td>` without per-cell Mantine Box/context overhead. */
+export function LightTd({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) {
+  return <td {...rest} className={cx(className, Table.classes.td, 'mantine-Table-td')} />
 }

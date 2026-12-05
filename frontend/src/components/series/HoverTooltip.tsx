@@ -1,5 +1,5 @@
 import { cloneElement, useEffect, useId, useRef, useState } from 'react'
-import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent, ReactElement, Ref } from 'react'
+import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent, ReactElement, ReactNode, Ref } from 'react'
 import { Tooltip, getRefProp, type TooltipProps } from '@mantine/core'
 import { useMergedRef } from '@mantine/hooks'
 
@@ -40,7 +40,15 @@ function tapShowsTip(node: HTMLElement) {
  * through `target` and renders beside it, so mounting it never replaces the target's DOM node: a
  * keyboard user keeps focus, and the hover never loses its pointerleave to a removed node.
  */
-export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { children: ReactElement<ChildProps> }) {
+type HoverTooltipProps = Omit<TooltipProps, 'label' | 'children'> & {
+  /** Tooltip body, or a factory evaluated only once the tooltip is opened so rich subtrees stay unmounted at rest. */
+  label: ReactNode | (() => ReactNode)
+  /** Plain-text description for screen readers when `label` is a lazy factory. */
+  accessibleLabel?: string
+  children: ReactElement<ChildProps>
+}
+
+export function HoverTooltip({ children, disabled, label, accessibleLabel, ...props }: HoverTooltipProps) {
   const [mounted, setMounted] = useState(false)
   const [openedBy, setOpenedBy] = useState<OpenedBy | null>(null)
   const targetRef = useRef<HTMLElement>(null)
@@ -48,6 +56,8 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
   const ref = useMergedRef(targetRef, getRefProp(children) as Ref<HTMLElement> | undefined)
   const tipId = useId()
   const describedBy = children.props['aria-describedby']
+  const hiddenText = accessibleLabel ?? (typeof label === 'function' ? undefined : label)
+  const hasHiddenDescription = !disabled && hiddenText !== undefined && hiddenText !== null && hiddenText !== ''
 
   const open = (by: OpenedBy) => {
     if (disabled) return
@@ -104,7 +114,7 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
 
   const target = cloneElement(children, {
     ref,
-    'aria-describedby': disabled ? describedBy : [describedBy, tipId].filter(Boolean).join(' '),
+    'aria-describedby': hasHiddenDescription ? [describedBy, tipId].filter(Boolean).join(' ') : describedBy,
     onPointerOver: (event: ReactPointerEvent<HTMLElement>) => {
       children.props.onPointerOver?.(event)
       if (openedBy) return
@@ -127,14 +137,15 @@ export function HoverTooltip({ children, disabled, ...props }: TooltipProps & { 
   return (
     <>
       {target}
-      {!disabled && (
+      {hasHiddenDescription && (
         <span id={tipId} hidden>
-          {props.label}
+          {hiddenText}
         </span>
       )}
       {mounted && !disabled && (
         <Tooltip
           {...props}
+          label={typeof label === 'function' ? label() : label}
           data-hover-tip={tipId}
           target={targetRef}
           opened={openedBy !== null}
