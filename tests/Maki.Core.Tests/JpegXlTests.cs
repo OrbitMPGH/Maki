@@ -260,6 +260,42 @@ public class JpegXlTests
         JpegXl.ReleaseRunners();
     }
 
+    [JpegXlTheory]
+    [InlineData(16, 16, 3)]
+    [InlineData(2048, 2048, 3)]
+    [InlineData(2049, 2048, 3)]
+    [InlineData(3200, 4800, 3)]
+    [InlineData(1080, 6000, 3)]
+    [InlineData(640, 2400, 1)]
+    public void Streaming_output_mode_round_trips_across_sizes_and_matches_native_pointer_encode(int width, int height, int bands)
+    {
+        var pixels = bands == 3
+            ? Gradient(width, height)
+            : Enumerable.Range(0, width * height).Select(i => (byte)((i / width + i % width) & 255)).ToArray();
+
+        var fromArray = JpegXl.Encode(pixels, width, height, bands, 1.5f, 3);
+        Assert.Equal(0xFF, fromArray[0]);
+        Assert.Equal(0x0A, fromArray[1]);
+
+        var native = System.Runtime.InteropServices.Marshal.AllocHGlobal(pixels.Length);
+        byte[] fromPtr;
+        try
+        {
+            System.Runtime.InteropServices.Marshal.Copy(pixels, 0, native, pixels.Length);
+            fromPtr = JpegXl.Encode(native, pixels.Length, width, height, bands, 1.5f, 3);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(native);
+        }
+
+        Assert.Equal(fromArray, fromPtr);
+
+        var (decoded, dw, dh, db) = JpegXl.Decode(fromArray, (long)width * height + 1024);
+        Assert.Equal((width, height, bands), (dw, dh, db));
+        Assert.True(MeanError(pixels, decoded) < 6, $"mean error {MeanError(pixels, decoded):F2}");
+    }
+
     [Fact]
     public void Without_libjxl_a_colour_page_stays_webp_rather_than_failing()
     {

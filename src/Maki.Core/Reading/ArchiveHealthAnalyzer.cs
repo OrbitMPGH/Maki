@@ -3,6 +3,9 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Maki.Core.Images;
@@ -67,12 +70,13 @@ public static class ArchiveHealthAnalyzer
     public const long MaxEntryBytes = 128L * 1024 * 1024;
 
     /// <summary>
-    /// Decompressed entry bytes allowed in flight across the whole fan-out. Bounds the workers by
-    /// what they hold rather than by how many there are; see the sizing at the Parallel call.
-    /// Ordinary pages up to 8 MB keep all eight workers; only webtoon strips and other huge entries
-    /// narrow the fan-out, which is where 256 MB let a verify hold a quarter of a gigabyte.
+    /// Decompressed entry bytes allowed in flight across the parallel fan-out. Large non-container
+    /// pages above <see cref="StreamingEntryThresholdBytes"/> stream in 64 KB chunks instead of
+    /// entering the pool; WebP, AVIF, and GIF stay on the single-read pooled path.
     /// </summary>
-    public const long MaxInFlightBytes = 64L * 1024 * 1024;
+    public const long MaxInFlightBytes = 24L * 1024 * 1024;
+    internal const int StreamingEntryThresholdBytes = 2 * 1024 * 1024;
+    private const int StreamingChunkBytes = 64 * 1024;
     public const long MaxExpandedBytes = 4L * 1024 * 1024 * 1024;
     public const long MaxPixels = 40_000_000;
 
@@ -104,8 +108,10 @@ public static class ArchiveHealthAnalyzer
         var token = deadline.Token;
         try
         {
+            // ZipArchive only performs synchronous reads; omitting FileOptions.Asynchronous avoids
+            // Windows overlapped-wait overhead on each sequential read.
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
-                65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                65536, FileOptions.SequentialScan);
             if (verify)
                 result = result with { Hash = knownHash ?? Convert.ToHexString(await SHA256.HashDataAsync(file, token)) };
             if (file.Length == 0)
@@ -136,33 +142,25 @@ public static class ArchiveHealthAnalyzer
             var problems = new ConcurrentBag<ArchiveProblem>();
             var incomplete = new ConcurrentBag<string>();
             var fingerprints = new ConcurrentBag<PageFingerprint>();
+            var headerFallbacks = new ConcurrentBag<(ZipArchiveEntry Entry, string RawHash, bool HasJxlSignature)>();
             string? stopped = null;
             long expanded = 0;
 
-            // `budget` alone bounds the COUNT of decompressed entries in flight, not their size, so
-            // the ceiling it implied was budget × MaxEntryBytes — a gigabyte at the default worker
-            // count and four at the maximum. Entry lengths are already known from the directory, so
-            // narrow the fan-out until the bytes fit instead. A library of ordinary 1-3 MB pages is
-            // nowhere near the cap and keeps every worker; one archive holding a few very large
-            // entries drops to as few as one rather than multiplying them.
-            var largestEntry = archive.Entries
-                .Where(e => CbzReader.IsImage(e.FullName))
+            var largestPooledEntry = archive.Entries
+                .Where(e => CbzReader.IsImage(e.FullName) && !ShouldStreamLargeEntry(e))
                 .Aggregate(0L, (max, e) => Math.Max(max, e.Length));
-            var affordable = largestEntry > 0
-                ? (int)Math.Min(budget, Math.Max(1, MaxInFlightBytes / largestEntry))
+            var affordable = largestPooledEntry > 0
+                ? (int)Math.Min(budget, Math.Max(1, MaxInFlightBytes / largestPooledEntry))
                 : budget;
 
             using var bufferPool = new NativeEntryPool(MaxInFlightBytes);
-            var nonImageScratch = ArrayPool<byte>.Shared.Rent(65536);
+            using var streamedHasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var streamScratch = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
 
-            // Decompression and the CRC check stay sequential - a ZipArchive is not thread-safe -
-            // while hashing and header parsing fan out. Parallel.ForEachAsync holds the
-            // enumerator's own lock across each MoveNext, so the archive is only ever touched by
-            // one thread and at most `affordable` decompressed entries exist at a time. Image entries
-            // read into one exact-size native buffer pooled for this verify (bounded by
-            // MaxInFlightBytes); non-image entries stream through a small scratch buffer so a huge
-            // attachment never inflates the native pool.
-            IEnumerable<(string Name, NativeEntryBuffer Buffer, int Length)> Entries()
+            // ZipArchive is not thread-safe, so reads stay sequential inside this iterator while
+            // workers hash and parse headers in parallel; large non-container entries stream in 64 KB
+            // chunks and fall back sequentially only when their header exceeds 64 KB.
+            IEnumerable<QueuedEntry> Entries()
             {
                 foreach (var entry in archive.Entries)
                 {
@@ -181,7 +179,18 @@ public static class ArchiveHealthAnalyzer
 
                     if (!CbzReader.IsImage(entry.FullName))
                     {
-                        VerifyNonImageEntry(entry, nonImageScratch, problems);
+                        VerifyNonImageEntry(entry, streamScratch, problems);
+                        continue;
+                    }
+
+                    if (ShouldStreamLargeEntry(entry))
+                    {
+                        if (StreamLargeImageEntry(entry, streamScratch, streamedHasher, problems, headerFallbacks,
+                                token, out var queued))
+                        {
+                            yield return queued;
+                        }
+
                         continue;
                     }
 
@@ -209,7 +218,7 @@ public static class ArchiveHealthAnalyzer
                         if (~UpdateCrc32(uint.MaxValue, span) != entry.Crc32)
                             problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed", Params(new { entry = entry.FullName })));
                         handedOff = true;
-                        yield return (entry.FullName, buffer, length);
+                        yield return new(entry, buffer, null, length, null);
                     }
                     finally
                     {
@@ -225,9 +234,45 @@ public static class ArchiveHealthAnalyzer
             {
                 await Parallel.ForEachAsync(Entries(),
                     new ParallelOptions { MaxDegreeOfParallelism = affordable, CancellationToken = token },
-                    (entry, cancel) =>
+                    (item, cancel) =>
                     {
-                        var (name, buffer, length) = entry;
+                        var name = item.Entry.FullName;
+                        if (item.Prefix is not null)
+                        {
+                            try
+                            {
+                                cancel.ThrowIfCancellationRequested();
+                                var prefix = item.Prefix.AsSpan(0, item.Length);
+                                try
+                                {
+                                    var info = ImageCodec.Identify(prefix);
+                                    if ((long)info.Width * info.Height > MaxPixels)
+                                        incomplete.Add("health.finding.pixelLimit");
+                                    fingerprints.Add(new(name, item.PrecomputedHash!, info.Width, info.Height));
+                                }
+                                catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+                                {
+                                    if (!JpegXl.IsAvailable && JpegXl.HasSignature(prefix))
+                                    {
+                                        incomplete.Add("health.finding.unsupportedDecoder");
+                                        fingerprints.Add(new(name, item.PrecomputedHash!, 0, 0));
+                                    }
+                                    else
+                                    {
+                                        headerFallbacks.Add((item.Entry, item.PrecomputedHash!, JpegXl.HasSignature(prefix)));
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                ArrayPool<byte>.Shared.Return(item.Prefix);
+                            }
+
+                            return ValueTask.CompletedTask;
+                        }
+
+                        var buffer = item.Buffer!;
+                        var length = item.Length;
                         try
                         {
                             var bytes = buffer.ReadOnlySpan(length);
@@ -262,10 +307,16 @@ public static class ArchiveHealthAnalyzer
 
                         return ValueTask.CompletedTask;
                     });
+
+                foreach (var (entry, rawHash, hasJxlSignature) in headerFallbacks)
+                {
+                    token.ThrowIfCancellationRequested();
+                    IdentifyFallbackEntry(entry, rawHash, hasJxlSignature, problems, incomplete, fingerprints);
+                }
             }
             finally
             {
-                ArrayPool<byte>.Shared.Return(nonImageScratch);
+                ArrayPool<byte>.Shared.Return(streamScratch);
             }
 
             result.Problems.AddRange(problems);
@@ -361,6 +412,163 @@ public static class ArchiveHealthAnalyzer
 
     private static string Params(object args) => JsonSerializer.Serialize(args);
 
+    private readonly record struct QueuedEntry(
+        ZipArchiveEntry Entry,
+        NativeEntryBuffer? Buffer,
+        byte[]? Prefix,
+        int Length,
+        string? PrecomputedHash);
+
+    private static bool StreamLargeImageEntry(
+        ZipArchiveEntry entry,
+        byte[] scratch,
+        IncrementalHash hasher,
+        ConcurrentBag<ArchiveProblem> problems,
+        ConcurrentBag<(ZipArchiveEntry Entry, string RawHash, bool HasJxlSignature)> headerFallbacks,
+        CancellationToken token,
+        out QueuedEntry queued)
+    {
+        queued = default;
+        var expected = entry.Length;
+        long total = 0;
+        var prefixLength = 0;
+        var crc = uint.MaxValue;
+        var overrun = false;
+        Span<byte> hashBytes = stackalloc byte[32];
+        var prefixBuffer = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
+        var handedOff = false;
+
+        try
+        {
+            try
+            {
+                using var stream = entry.Open();
+                while (total < expected)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var toRead = (int)Math.Min(scratch.Length, expected - total);
+                    var read = stream.Read(scratch, 0, toRead);
+                    if (read <= 0) break;
+                    var chunk = scratch.AsSpan(0, read);
+                    if (prefixLength < StreamingChunkBytes)
+                    {
+                        var copy = Math.Min(read, StreamingChunkBytes - prefixLength);
+                        chunk[..copy].CopyTo(prefixBuffer.AsSpan(prefixLength));
+                        prefixLength += copy;
+                    }
+
+                    crc = UpdateCrc32(crc, chunk);
+                    hasher.AppendData(chunk);
+                    total += read;
+                }
+
+                if (total == expected)
+                {
+                    overrun = stream.ReadByte() != -1;
+                }
+            }
+            finally
+            {
+                hasher.TryGetHashAndReset(hashBytes, out _);
+            }
+
+            if (total != expected || overrun)
+            {
+                problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = entry.FullName })));
+                return false;
+            }
+
+            if (~crc != entry.Crc32)
+            {
+                problems.Add(new("corrupt", "error", "health.finding.entryChecksumFailed", Params(new { entry = entry.FullName })));
+            }
+
+            var rawHash = Convert.ToHexString(hashBytes);
+            var prefix = prefixBuffer.AsSpan(0, prefixLength);
+            var mediaType = Download.ImageValidator.SniffMediaType(prefix);
+            if (mediaType is "image/webp" or "image/avif" or "image/gif")
+            {
+                headerFallbacks.Add((entry, rawHash, false));
+                return false;
+            }
+
+            queued = new(entry, null, prefixBuffer, prefixLength, rawHash);
+            handedOff = true;
+            return true;
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+                ArrayPool<byte>.Shared.Return(prefixBuffer);
+            }
+        }
+    }
+
+    private static bool ShouldStreamLargeEntry(ZipArchiveEntry entry)
+    {
+        if (entry.Length <= StreamingEntryThresholdBytes)
+        {
+            return false;
+        }
+
+        var ext = Path.GetExtension(entry.FullName);
+        return !ext.Equals(".webp", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".avif", StringComparison.OrdinalIgnoreCase)
+            && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static unsafe void IdentifyFallbackEntry(
+        ZipArchiveEntry entry,
+        string _,
+        bool hasJxlSignature,
+        ConcurrentBag<ArchiveProblem> problems,
+        ConcurrentBag<string> incomplete,
+        ConcurrentBag<PageFingerprint> fingerprints)
+    {
+        var name = entry.FullName;
+        var expectedLength = (int)entry.Length;
+        var full = (byte*)NativeMemory.Alloc((nuint)expectedLength);
+        try
+        {
+            var span = new Span<byte>(full, expectedLength);
+            int filled;
+            bool overrun;
+            using (var stream = entry.Open())
+            {
+                filled = stream.ReadAtLeast(span, expectedLength, throwOnEndOfStream: false);
+                overrun = stream.ReadByte() != -1;
+            }
+
+            if (filled != expectedLength || overrun)
+            {
+                problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = name })));
+                return;
+            }
+
+            var actualHash = Convert.ToHexString(SHA256.HashData(span));
+            try
+            {
+                var info = ImageCodec.Identify(span);
+                if ((long)info.Width * info.Height > MaxPixels)
+                    incomplete.Add("health.finding.pixelLimit");
+                fingerprints.Add(new(name, actualHash, info.Width, info.Height));
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
+                    (!JpegXl.IsAvailable && (hasJxlSignature || JpegXl.HasSignature(span))))
+                    incomplete.Add("health.finding.unsupportedDecoder");
+                else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
+                fingerprints.Add(new(name, actualHash, 0, 0));
+            }
+        }
+        finally
+        {
+            NativeMemory.Free(full);
+        }
+    }
+
     private static void VerifyNonImageEntry(ZipArchiveEntry entry, byte[] scratch, ConcurrentBag<ArchiveProblem> problems)
     {
         var expected = entry.Length;
@@ -396,7 +604,102 @@ public static class ArchiveHealthAnalyzer
         }
     }
 
-    private static uint UpdateCrc32(uint crc, ReadOnlySpan<byte> data)
+    internal static uint UpdateCrc32(uint crc, ReadOnlySpan<byte> data)
+    {
+        if (Pclmulqdq.IsSupported && data.Length >= 64)
+        {
+            return UpdateCrc32Pclmul(crc, data);
+        }
+
+        if (Crc32.IsSupported && data.Length >= 16)
+        {
+            return UpdateCrc32Arm(crc, data);
+        }
+
+        return UpdateCrc32Software(crc, data);
+    }
+
+    private static unsafe uint UpdateCrc32Pclmul(uint crc, ReadOnlySpan<byte> data)
+    {
+        // Reflected IEEE 802.3 (0xEDB88320) folding constants:
+        // Fold4: low64 -> x^(512+64), high64 -> x^512
+        // Fold1: low64 -> x^(128+64), high64 -> x^128
+        var fold4 = Vector128.Create(0x0000_0001_5444_2BD4UL, 0x0000_0001_C6E4_1596UL);
+        var fold1 = Vector128.Create(0x0000_0001_7519_97D0UL, 0x0000_0000_CCAA_009EUL);
+
+        fixed (byte* start = data)
+        {
+            var ptr = start;
+            var remaining = data.Length;
+
+            var x0 = Sse2.LoadVector128(ptr).AsUInt64() ^ Vector128.CreateScalar((ulong)crc);
+            var x1 = Sse2.LoadVector128(ptr + 16).AsUInt64();
+            var x2 = Sse2.LoadVector128(ptr + 32).AsUInt64();
+            var x3 = Sse2.LoadVector128(ptr + 48).AsUInt64();
+            ptr += 64;
+            remaining -= 64;
+
+            while (remaining >= 64)
+            {
+                var y0 = Pclmulqdq.CarrylessMultiply(x0, fold4, 0x00) ^ Pclmulqdq.CarrylessMultiply(x0, fold4, 0x11);
+                var y1 = Pclmulqdq.CarrylessMultiply(x1, fold4, 0x00) ^ Pclmulqdq.CarrylessMultiply(x1, fold4, 0x11);
+                var y2 = Pclmulqdq.CarrylessMultiply(x2, fold4, 0x00) ^ Pclmulqdq.CarrylessMultiply(x2, fold4, 0x11);
+                var y3 = Pclmulqdq.CarrylessMultiply(x3, fold4, 0x00) ^ Pclmulqdq.CarrylessMultiply(x3, fold4, 0x11);
+
+                x0 = y0 ^ Sse2.LoadVector128(ptr).AsUInt64();
+                x1 = y1 ^ Sse2.LoadVector128(ptr + 16).AsUInt64();
+                x2 = y2 ^ Sse2.LoadVector128(ptr + 32).AsUInt64();
+                x3 = y3 ^ Sse2.LoadVector128(ptr + 48).AsUInt64();
+                ptr += 64;
+                remaining -= 64;
+            }
+
+            x1 ^= Pclmulqdq.CarrylessMultiply(x0, fold1, 0x00) ^ Pclmulqdq.CarrylessMultiply(x0, fold1, 0x11);
+            x2 ^= Pclmulqdq.CarrylessMultiply(x1, fold1, 0x00) ^ Pclmulqdq.CarrylessMultiply(x1, fold1, 0x11);
+            x3 ^= Pclmulqdq.CarrylessMultiply(x2, fold1, 0x00) ^ Pclmulqdq.CarrylessMultiply(x2, fold1, 0x11);
+
+            while (remaining >= 16)
+            {
+                var folded = Pclmulqdq.CarrylessMultiply(x3, fold1, 0x00) ^ Pclmulqdq.CarrylessMultiply(x3, fold1, 0x11);
+                x3 = folded ^ Sse2.LoadVector128(ptr).AsUInt64();
+                ptr += 16;
+                remaining -= 16;
+            }
+
+            Span<byte> reduced = stackalloc byte[16];
+            x3.AsByte().CopyTo(reduced);
+            crc = UpdateCrc32Software(0u, reduced);
+            return remaining > 0 ? UpdateCrc32Software(crc, new ReadOnlySpan<byte>(ptr, remaining)) : crc;
+        }
+    }
+
+    private static uint UpdateCrc32Arm(uint crc, ReadOnlySpan<byte> data)
+    {
+        var i = 0;
+        if (Crc32.Arm64.IsSupported)
+        {
+            var limit64 = data.Length - 8;
+            for (; i <= limit64; i += 8)
+            {
+                crc = Crc32.Arm64.ComputeCrc32(crc, BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(i, 8)));
+            }
+        }
+
+        var limit32 = data.Length - 4;
+        for (; i <= limit32; i += 4)
+        {
+            crc = Crc32.ComputeCrc32(crc, BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(i, 4)));
+        }
+
+        for (; i < data.Length; i++)
+        {
+            crc = Crc32.ComputeCrc32(crc, data[i]);
+        }
+
+        return crc;
+    }
+
+    internal static uint UpdateCrc32Software(uint crc, ReadOnlySpan<byte> data)
     {
         var tables = CrcTables;
         var i = 0;

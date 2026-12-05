@@ -191,4 +191,286 @@ public class ArchiveHealthAnalyzerTests : IDisposable
         var result = await ArchiveHealthAnalyzer.AnalyzeAsync(path, default, null, null, verify: true);
         Assert.Contains(result.Problems, p => p.Kind == "corrupt" && p.MessageKey == "health.finding.entryChecksumFailed");
     }
+
+    [Fact]
+    public void Hardware_crc32_matches_software_table_across_sizes_and_streaming_chunks()
+    {
+        var rng = new Random(2026);
+        var data = new byte[128 * 1024 + 37];
+        rng.NextBytes(data);
+
+        foreach (var len in new[] { 0, 1, 7, 8, 15, 16, 31, 63, 64, 65, 79, 80, 127, 128, 129, 255, 513, 4096, 65536, data.Length })
+        {
+            var slice = data.AsSpan(0, len);
+            Assert.Equal(
+                ArchiveHealthAnalyzer.UpdateCrc32Software(uint.MaxValue, slice),
+                ArchiveHealthAnalyzer.UpdateCrc32(uint.MaxValue, slice));
+            Assert.Equal(
+                ArchiveHealthAnalyzer.UpdateCrc32Software(0x12345678u, slice),
+                ArchiveHealthAnalyzer.UpdateCrc32(0x12345678u, slice));
+        }
+
+        // Verify streaming in irregular chunks matches one-shot software CRC.
+        var streamed = uint.MaxValue;
+        var offset = 0;
+        var chunkSizes = new[] { 13, 64, 127, 4096, 65536, 17, 1024 };
+        var ci = 0;
+        while (offset < data.Length)
+        {
+            var take = Math.Min(chunkSizes[ci++ % chunkSizes.Length], data.Length - offset);
+            streamed = ArchiveHealthAnalyzer.UpdateCrc32(streamed, data.AsSpan(offset, take));
+            offset += take;
+        }
+
+        Assert.Equal(ArchiveHealthAnalyzer.UpdateCrc32Software(uint.MaxValue, data), streamed);
+    }
+
+    [Theory]
+    [InlineData(CompressionLevel.NoCompression)]
+    [InlineData(CompressionLevel.Fastest)]
+    public async Task Large_entries_over_2_mib_stream_with_exact_hash_dimensions_and_order(CompressionLevel level)
+    {
+        var largePng = LargePngOver2MiB();
+        Assert.True(largePng.Length > ArchiveHealthAnalyzer.StreamingEntryThresholdBytes);
+        var smallPng = Png();
+
+        var path = Path.Combine(root, Guid.NewGuid() + ".cbz");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using (var s = zip.CreateEntry("2.png", level).Open()) s.Write(largePng);
+            using (var s = zip.CreateEntry("1.png", level).Open()) s.Write(smallPng);
+            using (var s = zip.CreateEntry("ComicInfo.xml", level).Open()) s.Write("<ComicInfo/>"u8);
+        }
+
+        var result = await ArchiveHealthAnalyzer.AnalyzeAsync(path, default, null, null, verify: true);
+        Assert.Equal("complete", result.Status);
+        Assert.Empty(result.Problems);
+        Assert.Equal(2, result.Pages.Count);
+        Assert.Equal("1.png", result.Pages[0].Name);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(smallPng)), result.Pages[0].RawHash);
+        Assert.Equal((32, 48), (result.Pages[0].Width, result.Pages[0].Height));
+        Assert.Equal("2.png", result.Pages[1].Name);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(largePng)), result.Pages[1].RawHash);
+        Assert.Equal((1024, 900), (result.Pages[1].Width, result.Pages[1].Height));
+    }
+
+    [Fact]
+    public async Task Large_entry_over_2_mib_falls_back_when_header_metadata_exceeds_64kb_and_catches_crc_and_damage()
+    {
+        // 1. Valid >2 MiB JPEG whose SOF sits past 64 KB of COM segments (forces header fallback).
+        var baseJpeg = new Raster(64, 48).EncodeJpeg(90);
+        var largeMetaJpeg = ImageCodecTests.InsertJpegCommentSegments(baseJpeg, ArchiveHealthAnalyzer.StreamingEntryThresholdBytes + 128 * 1024);
+        Assert.True(largeMetaJpeg.Length > ArchiveHealthAnalyzer.StreamingEntryThresholdBytes);
+
+        // 2. Large >2 MiB damaged image (garbage bytes).
+        var garbage = new byte[ArchiveHealthAnalyzer.StreamingEntryThresholdBytes + 4096];
+        new Random(99).NextBytes(garbage);
+
+        // 3. Large >2 MiB unsupported AVIF.
+        var badAvif = new byte[ArchiveHealthAnalyzer.StreamingEntryThresholdBytes + 4096];
+        badAvif[4] = (byte)'f'; badAvif[5] = (byte)'t'; badAvif[6] = (byte)'y'; badAvif[7] = (byte)'p';
+        badAvif[8] = (byte)'a'; badAvif[9] = (byte)'v'; badAvif[10] = (byte)'i'; badAvif[11] = (byte)'f';
+
+        var path = Path.Combine(root, Guid.NewGuid() + ".cbz");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using (var s = zip.CreateEntry("1.jpg", CompressionLevel.NoCompression).Open()) s.Write(largeMetaJpeg);
+            using (var s = zip.CreateEntry("2.png", CompressionLevel.NoCompression).Open()) s.Write(garbage);
+            using (var s = zip.CreateEntry("3.avif", CompressionLevel.NoCompression).Open()) s.Write(badAvif);
+        }
+
+        // Flip one byte deep inside 1.jpg's COM padding to trigger CRC failure while keeping JPEG valid.
+        var archiveBytes = await File.ReadAllBytesAsync(path);
+        var jpegOffset = FindSubsequence(archiveBytes, largeMetaJpeg.AsSpan(0, 64));
+        archiveBytes[jpegOffset + 1024 * 1024] ^= 0x55;
+        await File.WriteAllBytesAsync(path, archiveBytes);
+        largeMetaJpeg[1024 * 1024] ^= 0x55;
+
+        var result = await ArchiveHealthAnalyzer.AnalyzeAsync(path, default, null, null, verify: true);
+        Assert.Equal("partial", result.Status);
+        Assert.Contains(result.Problems, p => p.Kind == "corrupt" && p.MessageKey == "health.finding.entryChecksumFailed");
+        Assert.Contains(result.Problems, p => p.Kind == "damagedImage" && p.MessageKey == "health.finding.cannotRead");
+        Assert.Contains(result.Problems, p => p.Kind == "incomplete" && p.MessageKey == "health.finding.unsupportedDecoder");
+
+        Assert.Equal(3, result.Pages.Count);
+        Assert.Equal(("1.jpg", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(largeMetaJpeg)), 64, 48),
+            (result.Pages[0].Name, result.Pages[0].RawHash, result.Pages[0].Width, result.Pages[0].Height));
+        Assert.Equal(("2.png", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(garbage)), 0, 0),
+            (result.Pages[1].Name, result.Pages[1].RawHash, result.Pages[1].Width, result.Pages[1].Height));
+        Assert.Equal(("3.avif", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(badAvif)), 0, 0),
+            (result.Pages[2].Name, result.Pages[2].RawHash, result.Pages[2].Width, result.Pages[2].Height));
+    }
+
+    [Fact]
+    public async Task Large_valid_avif_over_2_mib_with_eof_metadata_identifies_cleanly()
+    {
+        // Build a valid AVIF, then relocate its meta box after a >2 MiB free box so the metadata sits past 64 KB.
+        var raster = new Raster(64, 48, bands: 3);
+        for (var y = 0; y < raster.Height; y++)
+        for (var x = 0; x < raster.Width; x++)
+            raster[x, y] = new Rgba((byte)(x * 4), (byte)(y * 5), 120);
+
+        byte[] avif;
+        using (var img = NetVips.Image.NewFromMemory(raster.Pixels, raster.Width, raster.Height, 3, NetVips.Enums.BandFormat.Uchar)
+            .Copy(interpretation: NetVips.Enums.Interpretation.Srgb))
+        {
+            avif = img.HeifsaveBuffer(q: 60, bitdepth: 8, compression: NetVips.Enums.ForeignHeifCompression.Av1, effort: 8);
+        }
+
+        var paddedAvif = MoveAvifMetaPastOffset(avif, ArchiveHealthAnalyzer.StreamingEntryThresholdBytes + 64 * 1024);
+        Assert.True(paddedAvif.Length > ArchiveHealthAnalyzer.StreamingEntryThresholdBytes);
+        Assert.Equal(new ImageHeader(64, 48, ImageFormat.Avif), ImageCodec.Identify(paddedAvif));
+
+        var path = Path.Combine(root, Guid.NewGuid() + ".cbz");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using var s = zip.CreateEntry("1.avif", CompressionLevel.NoCompression).Open();
+            s.Write(paddedAvif);
+        }
+
+        var result = await ArchiveHealthAnalyzer.AnalyzeAsync(path, default, null, null, verify: true);
+        Assert.Equal("complete", result.Status);
+        Assert.Empty(result.Problems);
+        var page = Assert.Single(result.Pages);
+        Assert.Equal(("1.avif", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(paddedAvif)), 64, 48),
+            (page.Name, page.RawHash, page.Width, page.Height));
+    }
+
+    private static byte[] LargePngOver2MiB()
+    {
+        var image = new Raster(1024, 900, bands: 3);
+        var rng = new Random(42);
+        for (var y = 0; y < image.Height; y++)
+        for (var x = 0; x < image.Width; x++)
+        {
+            image[x, y] = new Rgba((byte)rng.Next(256), (byte)rng.Next(256), (byte)rng.Next(256));
+        }
+
+        return image.EncodePng(compression: 1);
+    }
+
+    private static int FindSubsequence(byte[] haystack, ReadOnlySpan<byte> needle)
+    {
+        for (var i = 0; i <= haystack.Length - needle.Length; i++)
+        {
+            if (haystack.AsSpan(i, needle.Length).SequenceEqual(needle))
+            {
+                return i;
+            }
+        }
+
+        throw new InvalidOperationException("Subsequence not found.");
+    }
+
+    /// <summary>
+    /// Rewrites an ISO BMFF AVIF by inserting a `free` box after `ftyp` and updating `iloc` offsets
+    /// (or placing `meta` after `mdat` + `free`), so the file is >2 MiB and valid for libheif.
+    /// </summary>
+    private static byte[] MoveAvifMetaPastOffset(byte[] avif, int padSize)
+    {
+        // Locate top-level boxes: ftyp, meta, mdat
+        var boxes = new List<(string Type, int Start, int Length)>();
+        var pos = 0;
+        while (pos + 8 <= avif.Length)
+        {
+            var size = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(avif.AsSpan(pos, 4));
+            var type = System.Text.Encoding.ASCII.GetString(avif, pos + 4, 4);
+            if (size < 8 || pos + size > avif.Length) break;
+            boxes.Add((type, pos, size));
+            pos += size;
+        }
+
+        var ftyp = boxes.Single(b => b.Type == "ftyp");
+        var meta = boxes.Single(b => b.Type == "meta");
+        var mdat = boxes.Single(b => b.Type == "mdat");
+
+        // Layout: [ftyp] [mdat] [free(padSize)] [meta(with updated iloc base/extent offset)]
+        var oldMdatStart = mdat.Start;
+        var newMdatStart = ftyp.Length;
+        var offsetDelta = newMdatStart - oldMdatStart;
+
+        var metaCopy = avif.AsSpan(meta.Start, meta.Length).ToArray();
+        PatchIlocOffsets(metaCopy, offsetDelta);
+
+        var freeBox = new byte[padSize];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(freeBox.AsSpan(0, 4), padSize);
+        freeBox[4] = (byte)'f'; freeBox[5] = (byte)'r'; freeBox[6] = (byte)'e'; freeBox[7] = (byte)'e';
+
+        using var ms = new MemoryStream(ftyp.Length + mdat.Length + padSize + metaCopy.Length);
+        ms.Write(avif, ftyp.Start, ftyp.Length);
+        ms.Write(avif, mdat.Start, mdat.Length);
+        ms.Write(freeBox);
+        ms.Write(metaCopy);
+        return ms.ToArray();
+    }
+
+    private static void PatchIlocOffsets(byte[] meta, int delta)
+    {
+        // meta is a FullBox: 8-byte header + 4-byte version/flags, followed by child boxes
+        var pos = 12;
+        while (pos + 8 <= meta.Length)
+        {
+            var size = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(meta.AsSpan(pos, 4));
+            var type = System.Text.Encoding.ASCII.GetString(meta, pos + 4, 4);
+            if (size < 8 || pos + size > meta.Length) break;
+            if (type == "iloc")
+            {
+                var version = meta[pos + 8];
+                var p = pos + 12;
+                var offSize = (meta[p] >> 4) & 0xF;
+                var lenSize = meta[p] & 0xF;
+                var baseSize = (meta[p + 1] >> 4) & 0xF;
+                var idxSize = version is 1 or 2 ? (meta[p + 1] & 0xF) : 0;
+                p += 2;
+                int itemCount;
+                if (version < 2) { itemCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(meta.AsSpan(p, 2)); p += 2; }
+                else { itemCount = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(meta.AsSpan(p, 4)); p += 4; }
+
+                for (var i = 0; i < itemCount; i++)
+                {
+                    p += version < 2 ? 2 : 4; // item_ID
+                    var constructionMethod = 0;
+                    if (version is 1 or 2)
+                    {
+                        constructionMethod = meta[p + 1] & 0xF;
+                        p += 2;
+                    }
+                    p += 2; // data_reference_index
+                    if (baseSize > 0)
+                    {
+                        if (constructionMethod == 0) AdjustBigEndian(meta, p, baseSize, delta);
+                        p += baseSize;
+                    }
+                    var extentCount = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(meta.AsSpan(p, 2));
+                    p += 2;
+                    for (var e = 0; e < extentCount; e++)
+                    {
+                        p += idxSize;
+                        if (offSize > 0)
+                        {
+                            if (constructionMethod == 0 && baseSize == 0) AdjustBigEndian(meta, p, offSize, delta);
+                            p += offSize;
+                        }
+                        p += lenSize;
+                    }
+                }
+                return;
+            }
+            pos += size;
+        }
+    }
+
+    private static void AdjustBigEndian(byte[] buf, int offset, int width, int delta)
+    {
+        if (width == 4)
+        {
+            var v = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(buf.AsSpan(offset, 4));
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(buf.AsSpan(offset, 4), (uint)(v + delta));
+        }
+        else if (width == 8)
+        {
+            var v = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(buf.AsSpan(offset, 8));
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt64BigEndian(buf.AsSpan(offset, 8), (ulong)((long)v + delta));
+        }
+    }
 }
