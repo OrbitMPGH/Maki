@@ -173,7 +173,13 @@ export function SuwayomiCard() {
           </Button>
         </Group>
       </Stack>
-      <LazyOverlay open={managing} onFailed={() => setManaging(false)}>
+      <LazyOverlay
+        open={managing}
+        onFailed={() => {
+          LazyManageSourcesModal.reset()
+          setManaging(false)
+        }}
+      >
         {(committed) => (
           <LazyManageSourcesModal
             opened={managing && committed}

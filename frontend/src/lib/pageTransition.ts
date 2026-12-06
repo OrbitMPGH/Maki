@@ -231,8 +231,7 @@ async function pageDataReady(deadline: number) {
 }
 
 // Firefox draws the cross-fade on the main thread, where Chrome hands it to the compositor.
-// Chromium aliases `-moz-appearance` to `appearance`, so probe a Gecko-only property instead.
-const fadeOnMainThread = typeof CSS !== 'undefined' && CSS.supports('-moz-orient', 'inline')
+const fadeOnMainThread = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none')
 
 /**
  * The new page's first frame carries its mount work (rails measuring, observers reporting, images

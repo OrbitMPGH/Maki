@@ -133,7 +133,13 @@ export default function StatsPage() {
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
-      <LazyOverlay open={Boolean(rewindVisible && rewindStats)} onFailed={() => setIntroOpen(false)}>
+      <LazyOverlay
+        open={Boolean(rewindVisible && rewindStats)}
+        onFailed={() => {
+          LazyRewindIntro.reset()
+          setIntroOpen(false)
+        }}
+      >
         {() =>
           rewindVisible && rewindStats ? (
             <LazyRewindIntro

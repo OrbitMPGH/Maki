@@ -240,8 +240,10 @@ function PagedPage({
 
   const showSkeleton = state === 'loading' && !standby
   useEffect(() => {
-    if (showSkeleton) setShouldReveal(true)
-  }, [showSkeleton])
+    if (!showSkeleton || shouldReveal) return
+    const frame = requestAnimationFrame(() => setShouldReveal(true))
+    return () => cancelAnimationFrame(frame)
+  }, [showSkeleton, shouldReveal])
   const skeletonMounted = useLinger(showSkeleton, reduceMotion() ? 0 : pacedMs(DUR.medium))
 
   const ready = state === 'ready' && image !== null

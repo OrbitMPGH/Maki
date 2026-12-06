@@ -17,8 +17,11 @@ const MAX_NEARBY_PAGES = 24
 const LOOKAHEAD = 2.2
 const TURN_SAMPLE_LIMIT = 4
 const TURN_SAMPLE_BUDGET_MS = 32
-const SCROLL_SETTLE_MS = 220
-const IDLE_MIN_MS = 10
+const SCROLL_SETTLE_MS = 160
+const IDLE_MIN_MS = 4
+const IDLE_TIMEOUT_MS = 500
+const IDLE_BACKOFF_MS = 100
+const MAX_IDLE_DEFERRALS = 3
 const FLAT_ROW_VAR_MAX = 16
 const FLAT_ROW_MEAN_STEP_MAX = 16
 const FADE_ROW_D2_MAX = 20
@@ -124,7 +127,7 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
   if (!context) return null
   context.fillStyle = '#fff'
   context.fillRect(0, 0, sw, sh)
-  context.imageSmoothingQuality = 'low'
+  context.imageSmoothingQuality = 'high'
   let data: Uint8ClampedArray
   try {
     context.drawImage(image, 0, start, width, end - start, 0, 0, sw, sh)
@@ -291,13 +294,20 @@ export function useStripGutters(
     let cancel: (() => void) | undefined
     let scrolling = false
     let scrollTimer: number | undefined
+    let deferrals = 0
     const warm = (deadline?: IdleDeadline) => {
       cancel = undefined
       if (scrolling || !canSample()) return
-      if (deadline && deadline.timeRemaining() < IDLE_MIN_MS) {
-        schedule()
+      if (deadline && !deadline.didTimeout && deadline.timeRemaining() < IDLE_MIN_MS && deferrals < MAX_IDLE_DEFERRALS) {
+        deferrals++
+        const timer = window.setTimeout(() => {
+          cancel = undefined
+          schedule()
+        }, IDLE_BACKOFF_MS)
+        cancel = () => window.clearTimeout(timer)
         return
       }
+      deferrals = 0
       const height = scroller.clientHeight
       const top = scroller.scrollTop
       const bottom = top + height
@@ -314,7 +324,7 @@ export function useStripGutters(
     function schedule() {
       if (scrolling || cancel) return
       if (typeof requestIdleCallback === 'function') {
-        const id = requestIdleCallback(warm)
+        const id = requestIdleCallback(warm, { timeout: IDLE_TIMEOUT_MS })
         cancel = () => cancelIdleCallback(id)
       } else {
         const id = window.setTimeout(() => warm(), 48)
@@ -323,6 +333,7 @@ export function useStripGutters(
     }
     const onScroll = () => {
       scrolling = true
+      deferrals = 0
       if (cancel) {
         cancel()
         cancel = undefined

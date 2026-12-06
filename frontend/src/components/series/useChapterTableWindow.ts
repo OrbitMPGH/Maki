@@ -214,9 +214,12 @@ export function useChapterTableWindow(
       }
       const stored = heights.get(row.key)
       const expected = stored ?? defaultRowHeight(row, idx, asList)
-      if (stored === undefined || Math.abs(stored - h) > 1) {
+      if (stored === undefined) {
         heights.set(row.key, h)
-        if (Math.abs(expected - h) > 1) changed = true
+        if (h !== expected) changed = true
+      } else if (Math.abs(stored - h) > 1) {
+        heights.set(row.key, h)
+        changed = true
       }
     }
     if (changed) setMeasureVersion((v) => v + 1)

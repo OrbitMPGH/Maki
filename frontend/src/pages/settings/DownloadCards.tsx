@@ -339,6 +339,7 @@ export function SourcePrioritySection() {
       <LazyOverlay
         open={managing}
         onFailed={() => {
+          LazyManageSourcesModal.reset()
           setManaging(false)
           setWizard(null)
         }}
