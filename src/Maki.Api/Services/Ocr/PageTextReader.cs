@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -78,6 +79,12 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
     private const int ShortSide = 736;
     private const int LongSide = 1600;
+
+    /// <summary>
+    /// Detection maps are at most <see cref="LongSide"/> a side, which is what lets <see cref="Boxes"/> pack a
+    /// map pixel as <c>(y &lt;&lt; 16) | x</c>. A short, so a <see cref="LongSide"/> past 32767 fails to compile.
+    /// </summary>
+    private const short MaxMapSide = LongSide;
     private const double MaxUpscale = 2.0;
     private const float Threshold = 0.3f;
     private const double BoxThreshold = 0.5;
@@ -273,7 +280,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                     return (null, false);
                 }
 
-                var (text, stoppedOfficial, batchesRun) = Read(models, scratch, page, MinRecognitionWidth, stopOnOfficial);
+                var (text, stoppedOfficial, batchesRun) = await ReadPageAsync(models, scratch, page, MinRecognitionWidth, stopOnOfficial, ct);
                 LastRecognitionBatchesRun = batchesRun;
                 return (text, stoppedOfficial);
             }
@@ -818,46 +825,48 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return (null, false, 0);
             }
 
-            return Read(models, scratch, single, minRecWidth, stopOnOfficial);
+            return await ReadPageAsync(models, scratch, single, minRecWidth, stopOnOfficial, ct);
         }
 
+        return await ReadTilesAsync(models, scratch, new StreamedTiles(this, stream), tiles, minRecWidth, stopOnOfficial, ct);
+    }
+
+    private ValueTask<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadPageAsync(
+        Models models, Scratch scratch, NativeRaster page, int minRecWidth, bool stopOnOfficial, CancellationToken ct)
+    {
+        var tiles = scratch.Tiles;
+        ComputeTiles(page.Width, page.Height, tiles);
+        return ReadTilesAsync(models, scratch, new PageTiles(page), tiles, minRecWidth, stopOnOfficial, ct);
+    }
+
+    /// <summary>
+    /// Reads <paramref name="tiles"/> top to bottom, stopping at the first tile that settles an official
+    /// verdict. Null when <paramref name="source"/> stops loading because the reader was disposed.
+    /// </summary>
+    private async ValueTask<(string? Text, bool StoppedOfficial, int BatchesRun)> ReadTilesAsync<TSource>(
+        Models models, Scratch scratch, TSource source, List<(int Top, int Bottom)> tiles,
+        int minRecWidth, bool stopOnOfficial, CancellationToken ct)
+        where TSource : struct, ITileSource
+    {
         var lines = scratch.Lines;
         lines.Clear();
+        var multiTile = tiles.Count > 1;
         var totalBatches = 0;
 
         for (var t = 0; t < tiles.Count; t++)
         {
-            ct.ThrowIfCancellationRequested();
-            if (Volatile.Read(ref _disposed) != 0)
-            {
-                lines.Clear();
-                return (null, false, totalBatches);
-            }
-
-            var (top, tileBottom) = tiles[t];
-            var tileHeight = tileBottom - top;
+            var (top, bottom) = tiles[t];
+            var tileHeight = bottom - top;
             var isLastTile = t == tiles.Count - 1;
-            var fetchRows = stream.PrepareTile(t, top, tileBottom);
-            if (fetchRows > 0)
-            {
-                using (await ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(stream.Width, fetchRows), ct))
-                {
-                    stream.FetchNewRows(t, top, tileBottom, isLastTile);
-                }
-            }
-            else if (isLastTile)
-            {
-                stream.ReleaseSource();
-            }
-
-            if (Volatile.Read(ref _disposed) != 0)
+            if (!await source.LoadAsync(t, top, bottom, isLastTile, ct))
             {
                 lines.Clear();
                 return (null, false, totalBatches);
             }
 
-            var (stoppedOfficial, batchesRun) = ReadStreamedTile(
-                models, scratch, stream, tileHeight, lines, isLastTile, minRecWidth, stopOnOfficial);
+            var (stoppedOfficial, batchesRun) = ReadTile(
+                models, scratch, source.Tile(top, tileHeight), source.Width, tileHeight, lines,
+                multiTile, isLastTile, minRecWidth, stopOnOfficial);
             totalBatches += batchesRun;
             if (stoppedOfficial)
             {
@@ -867,7 +876,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
             if (!isLastTile)
             {
-                stream.FinishTile(t, tiles[t + 1].Top);
+                source.Finish(t, tiles[t + 1].Top);
             }
         }
 
@@ -876,43 +885,70 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         return (joined, false, totalBatches);
     }
 
-    private (bool StoppedOfficial, int BatchesRun) ReadStreamedTile(
-        Models models, Scratch scratch, TileBandStream stream, int tileHeight,
-        List<string> lines, bool isLastTile, int minRecWidth, bool stopOnOfficial) =>
-        ReadTile(models, scratch, stream.CurrentTileSpan(tileHeight), stream.Width, tileHeight,
-            lines, multiTile: true, isLastTile, minRecWidth, stopOnOfficial);
-
-    private (string Text, bool StoppedOfficial, int BatchesRun) Read(
-        Models models, Scratch scratch, NativeRaster page, int minRecWidth, bool stopOnOfficial)
+    /// <summary>Where <see cref="ReadTilesAsync"/> gets each tile's rows from.</summary>
+    private interface ITileSource
     {
-        var lines = scratch.Lines;
-        lines.Clear();
-        var tiles = scratch.Tiles;
-        ComputeTiles(page.Width, page.Height, tiles);
-        var multiTile = tiles.Count > 1;
-        var totalBatches = 0;
+        int Width { get; }
 
-        for (var t = 0; t < tiles.Count; t++)
+        /// <summary>Makes the tile's rows available; false when the read must stop and return null.</summary>
+        ValueTask<bool> LoadAsync(int index, int top, int bottom, bool isLast, CancellationToken ct);
+
+        ReadOnlySpan<byte> Tile(int top, int height);
+
+        void Finish(int index, int nextTop);
+    }
+
+    /// <summary>Tiles cut from a page already decoded in full.</summary>
+    private readonly struct PageTiles(NativeRaster page) : ITileSource
+    {
+        public int Width => page.Width;
+
+        public ValueTask<bool> LoadAsync(int index, int top, int bottom, bool isLast, CancellationToken ct) => new(true);
+
+        public ReadOnlySpan<byte> Tile(int top, int height) => page.Rows(top, height);
+
+        public void Finish(int index, int nextTop)
         {
-            var (top, bottom) = tiles[t];
-            var tileHeight = bottom - top;
-            var tile = page.Rows(top, tileHeight);
-            var isLastTile = t == tiles.Count - 1;
-            var (stoppedOfficial, batchesRun) = ReadTile(
-                models, scratch, tile, page.Width, tileHeight, lines,
-                multiTile, isLastTile, minRecWidth, stopOnOfficial);
-            totalBatches += batchesRun;
+        }
+    }
 
-            if (stoppedOfficial)
-            {
-                lines.Clear();
-                return (string.Empty, true, totalBatches);
-            }
+    /// <summary>Tiles streamed from a tall strip, each fetch holding an image permit for the rows it decodes.</summary>
+    private readonly struct StreamedTiles : ITileSource
+    {
+        private readonly PageTextReader _owner;
+        private readonly TileBandStream _stream;
+
+        public StreamedTiles(PageTextReader owner, TileBandStream stream)
+        {
+            _owner = owner;
+            _stream = stream;
         }
 
-        var joined = string.Join(" | ", lines);
-        lines.Clear();
-        return (joined, false, totalBatches);
+        public int Width => _stream.Width;
+
+        public async ValueTask<bool> LoadAsync(int index, int top, int bottom, bool isLast, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref _owner._disposed) != 0)
+            {
+                return false;
+            }
+
+            var plan = _stream.PrepareTile(index, top, bottom, isLast);
+            if (plan.FetchRows > 0)
+            {
+                using (await ImageWorkGate.HoldAsync(ImageWorkGate.Weigh(_stream.Width, plan.FetchRows), ct))
+                {
+                    _stream.FetchNewRows(plan);
+                }
+            }
+
+            return Volatile.Read(ref _owner._disposed) == 0;
+        }
+
+        public ReadOnlySpan<byte> Tile(int top, int height) => _stream.CurrentTileSpan(height);
+
+        public void Finish(int index, int nextTop) => _stream.FinishTile(index, nextTop);
     }
 
     private (bool StoppedOfficial, int BatchesRun) ReadTile(
@@ -1049,6 +1085,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         var dims = output.GetTensorTypeAndShape().Shape;
         var mapH = (int)dims[2];
         var mapW = (int)dims[3];
+        Debug.Assert(mapW <= MaxMapSide && mapH <= MaxMapSide, "A detection map side must fit the 16-bit packed coordinates.");
 
         var prob = output.GetTensorDataAsSpan<float>();
 
@@ -1902,14 +1939,10 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             var (top, tileBottom) = tiles[t];
             var tileHeight = tileBottom - top;
             var isLastTile = t == tiles.Count - 1;
-            var fetchRows = stream.PrepareTile(t, top, tileBottom);
-            if (fetchRows > 0)
+            var plan = stream.PrepareTile(t, top, tileBottom, isLastTile);
+            if (plan.FetchRows > 0)
             {
-                stream.FetchNewRows(t, top, tileBottom, isLastTile);
-            }
-            else if (isLastTile)
-            {
-                stream.ReleaseSource();
+                stream.FetchNewRows(plan);
             }
 
             output.Add((top, tileBottom, stream.Width, stream.CurrentTileSpan(tileHeight).ToArray()));
@@ -1923,6 +1956,15 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     }
 
     private readonly record struct Box(double Cx, double Cy, double Ux, double Uy, double Length, double Thickness, int Order);
+
+    /// <summary>
+    /// One tile's fetch, worked out once by <see cref="TileBandStream.PrepareTile"/>: source rows
+    /// <see cref="FetchStart"/> onwards (<see cref="FetchRows"/> of them, aligned) are decoded, rows up to
+    /// <see cref="NeedSrcEnd"/> land in the tile buffer at <see cref="DstRowOffset"/>, and the rest is kept as the tail.
+    /// </summary>
+    private readonly record struct TilePlan(
+        int Index, int Top, int Bottom, bool IsLast,
+        int FetchStart, int FetchRows, int NeedSrcStart, int NeedSrcEnd, int DstRowOffset);
 
     /// <summary>
     /// Streams a tall sequential <see cref="VipsImage"/> tile by tile into native memory, retaining only
@@ -2004,13 +2046,20 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             }
         }
 
-        public int PrepareTile(int tileIndex, int top, int bottom)
+        /// <summary>
+        /// Moves the overlap rows into place and takes what it can from the saved tail, then says which
+        /// source rows <see cref="FetchNewRows"/> still has to decode. With nothing to fetch the tile is
+        /// complete, and the source is released after the last tile.
+        /// </summary>
+        public TilePlan PrepareTile(int tileIndex, int top, int bottom, bool isLastTile)
         {
+            var needSrcEnd = _regionTop + bottom;
             if (tileIndex == 0)
             {
-                var srcStart = (_regionTop / StripAlign) * StripAlign;
-                var srcEnd = AlignUp(_regionTop + bottom, _sourceHeight);
-                return srcEnd - srcStart;
+                var wantSrcStart = _regionTop + top;
+                var alignedStart = (wantSrcStart / StripAlign) * StripAlign;
+                var alignedEnd = AlignUp(needSrcEnd, _sourceHeight);
+                return new TilePlan(tileIndex, top, bottom, isLastTile, alignedStart, alignedEnd - alignedStart, wantSrcStart, needSrcEnd, 0);
             }
 
             var keepRows = Math.Max(0, _prevBottom - top);
@@ -2026,30 +2075,39 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             }
 
             var needSrcStart = _regionTop + top + keepRows;
-            var needSrcEnd = _regionTop + bottom;
             var copiedFromTail = ConsumeTail(needSrcStart, needSrcEnd, keepRows);
-            var remainingStart = needSrcStart + copiedFromTail;
-            if (remainingStart >= needSrcEnd)
+            int fetchRows;
+            if (needSrcStart + copiedFromTail >= needSrcEnd)
             {
                 _prevTop = top;
                 _prevBottom = bottom;
-                return 0;
+                fetchRows = 0;
+            }
+            else
+            {
+                fetchRows = Math.Max(0, AlignUp(needSrcEnd, _sourceHeight) - _srcDecodedTo);
             }
 
-            var alignedEnd = AlignUp(needSrcEnd, _sourceHeight);
-            return Math.Max(0, alignedEnd - _srcDecodedTo);
+            if (fetchRows == 0 && isLastTile)
+            {
+                ReleaseSource();
+            }
+
+            var alreadyCopied = Math.Max(0, Math.Min(needSrcEnd, _srcDecodedTo) - needSrcStart);
+            return new TilePlan(tileIndex, top, bottom, isLastTile, _srcDecodedTo, fetchRows, needSrcStart, needSrcEnd, keepRows + alreadyCopied);
         }
 
-        public void FetchNewRows(int tileIndex, int top, int bottom, bool isLastTile)
+        public void FetchNewRows(in TilePlan plan)
         {
             var rgb = _rgb ?? throw new ObjectDisposedException(nameof(TileBandStream));
-            if (tileIndex == 0)
+            var (top, bottom, isLastTile) = (plan.Top, plan.Bottom, plan.IsLast);
+            if (plan.Index == 0)
             {
-                var wantSrcStart = _regionTop + top;
-                var wantSrcEnd = _regionTop + bottom;
-                var alignedStart = (wantSrcStart / StripAlign) * StripAlign;
-                var alignedEnd = AlignUp(wantSrcEnd, _sourceHeight);
-                var pullRows = alignedEnd - alignedStart;
+                var wantSrcStart = plan.NeedSrcStart;
+                var wantSrcEnd = plan.NeedSrcEnd;
+                var alignedStart = plan.FetchStart;
+                var alignedEnd = plan.FetchStart + plan.FetchRows;
+                var pullRows = plan.FetchRows;
 
                 if (alignedStart == wantSrcStart && alignedEnd == wantSrcEnd)
                 {
@@ -2100,14 +2158,11 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return;
             }
 
-            var keepRows = Math.Max(0, _prevBottom - top);
-            var needSrcStart = _regionTop + top + keepRows;
-            var needSrcEnd = _regionTop + bottom;
-            var alreadyCopied = Math.Max(0, Math.Min(needSrcEnd, _srcDecodedTo) - needSrcStart);
-            var dstRowOffset = keepRows + alreadyCopied;
-            var fetchStart = _srcDecodedTo;
-            var alignedFetchEnd = AlignUp(needSrcEnd, _sourceHeight);
-            var fetchRows = alignedFetchEnd - fetchStart;
+            var needSrcEnd = plan.NeedSrcEnd;
+            var dstRowOffset = plan.DstRowOffset;
+            var fetchStart = plan.FetchStart;
+            var fetchRows = plan.FetchRows;
+            var alignedFetchEnd = fetchStart + fetchRows;
             if (fetchRows > 0)
             {
                 using var strip = rgb.Crop(0, fetchStart, Width, fetchRows);
