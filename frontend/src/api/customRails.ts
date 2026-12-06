@@ -97,9 +97,11 @@ function specFilters(spec: SearchDefaults | null | undefined): RecommendationFil
   ) as RecommendationFilters
 }
 
+export const CUSTOM_RAILS_KEY = ['custom-rails', 'all']
+
 export function useCustomRails(placement?: CustomRailPlacement) {
   return useQuery({
-    queryKey: ['custom-rails', 'all'],
+    queryKey: CUSTOM_RAILS_KEY,
     queryFn: () => api<CustomRail[]>('/rails'),
     select: placement ? (rails: CustomRail[]) => rails.filter((r) => r.placement === placement) : undefined,
     staleTime: 60 * 60 * 1000,

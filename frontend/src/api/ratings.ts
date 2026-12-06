@@ -37,11 +37,11 @@ const DEFAULT_SETTINGS: RatingSettings = {
   categories: Object.keys(BUILTIN_LABELS).map((key, i) => ({ key, name: null, enabled: i < 4, weight: 1 })),
 }
 
-const settingsKey = ['settings', 'ratings']
+export const RATING_SETTINGS_KEY = ['settings', 'ratings']
 
 export function useRatingSettings(enabled = true) {
   const query = useQuery({
-    queryKey: settingsKey,
+    queryKey: RATING_SETTINGS_KEY,
     queryFn: () => api<RatingSettings>('/settings/ratings'),
     staleTime: Infinity,
     enabled,
@@ -54,9 +54,9 @@ export function useSaveRatingSettings() {
   return useMutation({
     mutationFn: (settings: RatingSettings) =>
       api<RatingSettings>('/settings/ratings', { method: 'PUT', body: JSON.stringify(settings) }),
-    ...optimisticMerge(queryClient, settingsKey, (settings: RatingSettings) => settings, { seededBySave: true }),
+    ...optimisticMerge(queryClient, RATING_SETTINGS_KEY, (settings: RatingSettings) => settings, { seededBySave: true }),
     onSuccess: (saved) => {
-      queryClient.setQueryData(settingsKey, saved)
+      queryClient.setQueryData(RATING_SETTINGS_KEY, saved)
       void queryClient.invalidateQueries({ queryKey: ['series'] })
     },
   })
