@@ -11,6 +11,7 @@ import {
 import { msg, t } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { ApiError, api, getInitialize, xsrfHeader } from './client'
+import { STATUS_STALE_MS } from './health'
 import { useSaveSettingsRecord } from './settingsRecord'
 import { useAuth } from '../auth/AuthProvider'
 import { useHubConnected } from './signalr'
@@ -3932,6 +3933,7 @@ export function useHealth(enabled = true) {
   return useQuery({
     queryKey: ['health'],
     queryFn: () => api<HealthIssue[]>('/system/health'),
+    staleTime: STATUS_STALE_MS,
     refetchInterval: 180_000,
     enabled,
   })
@@ -4781,6 +4783,7 @@ export function useDumpProgress(enabled = true) {
     queryKey: DUMP_PROGRESS_KEY,
     queryFn: () => api<DumpProgress>('/settings/metadata/dump-progress'),
     enabled,
+    staleTime: STATUS_STALE_MS,
     refetchInterval: (query) => (query.state.data?.running ? 5000 : false),
   })
 }
