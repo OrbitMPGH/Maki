@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -100,6 +101,12 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
     /// <summary>Schema version embedded in cached ORT optimized model filenames; bump if session options affecting serialized graphs change.</summary>
     private const int CacheSchemaVersion = 1;
+
+    /// <summary>A cached model or temp file older than this, other than the current one, belongs to no load in progress and is deleted.</summary>
+    private static readonly TimeSpan StaleCacheFileAge = TimeSpan.FromMinutes(5);
+
+    /// <summary>Each model file's digest for the cache name, kept while its length and write time stay the same.</summary>
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime WriteUtc, string Digest)> ModelDigests = new(StringComparer.Ordinal);
 
     /// <summary>Maximum total recognition width (items * width) for batches wider than <see cref="LineWidth"/>.</summary>
     private const int MaxWideRecBatchWidth = Batch * LineWidth;
@@ -583,12 +590,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return null;
             }
 
-            string digest;
-            using (var stream = File.OpenRead(sourcePath))
-            {
-                digest = Convert.ToHexStringLower(SHA256.HashData(stream).AsSpan(0, 8));
-            }
-
+            var digest = ModelDigest(sourcePath);
             var ortVersion = SanitizeCacheToken(OrtEnv.Instance().GetVersionString());
             var arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
             var isa = ComputeHardwareIsaMask();
@@ -601,23 +603,41 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         }
     }
 
+    private static string ModelDigest(string sourcePath)
+    {
+        var info = new FileInfo(sourcePath);
+        var (length, writeUtc) = (info.Length, info.LastWriteTimeUtc);
+        if (ModelDigests.TryGetValue(sourcePath, out var known) && known.Length == length && known.WriteUtc == writeUtc)
+        {
+            return known.Digest;
+        }
+
+        string digest;
+        using (var stream = File.OpenRead(sourcePath))
+        {
+            digest = Convert.ToHexStringLower(SHA256.HashData(stream).AsSpan(0, 8));
+        }
+
+        ModelDigests[sourcePath] = (length, writeUtc, digest);
+        return digest;
+    }
+
     /// <summary>
     /// Reads hardware ISA feature bits directly (via CPUID on x86/x64, ignoring DOTNET_EnableAVX*
     /// overrides that ORT's native MLAS does not observe) so cached NCHWc models match the host CPU.
     /// </summary>
     private static uint ComputeHardwareIsaMask()
     {
-        uint mask = 0;
+        var mask = IsaMask.None;
         if (X86Base.IsSupported)
         {
             var maxLeaf = X86Base.CpuId(0, 0).Eax;
             if (maxLeaf >= 1)
             {
-                var leaf1 = X86Base.CpuId(1, 0);
-                var ecx = (uint)leaf1.Ecx;
-                if ((ecx & (1u << 28)) != 0) mask |= 1u << 0; // AVX
-                if ((ecx & (1u << 12)) != 0) mask |= 1u << 1; // FMA
-                if ((ecx & (1u << 27)) != 0) mask |= 1u << 2; // OSXSAVE
+                var ecx = (uint)X86Base.CpuId(1, 0).Ecx;
+                mask |= Flag(ecx, CpuIdBit.Leaf1EcxAvx, IsaMask.Avx);
+                mask |= Flag(ecx, CpuIdBit.Leaf1EcxFma, IsaMask.Fma);
+                mask |= Flag(ecx, CpuIdBit.Leaf1EcxOsxsave, IsaMask.Osxsave);
             }
 
             if (maxLeaf >= 7)
@@ -625,25 +645,58 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 var leaf7 = X86Base.CpuId(7, 0);
                 var ebx = (uint)leaf7.Ebx;
                 var ecx = (uint)leaf7.Ecx;
-                if ((ebx & (1u << 5)) != 0) mask |= 1u << 3;  // AVX2
-                if ((ebx & (1u << 16)) != 0) mask |= 1u << 4; // AVX-512F
-                if ((ebx & (1u << 30)) != 0) mask |= 1u << 5; // AVX-512BW
-                if ((ecx & (1u << 1)) != 0) mask |= 1u << 6;  // AVX-512VBMI
-                if ((ecx & (1u << 11)) != 0) mask |= 1u << 7; // AVX-512VNNI
+                mask |= Flag(ebx, CpuIdBit.Leaf7EbxAvx2, IsaMask.Avx2);
+                mask |= Flag(ebx, CpuIdBit.Leaf7EbxAvx512F, IsaMask.Avx512F);
+                mask |= Flag(ebx, CpuIdBit.Leaf7EbxAvx512Bw, IsaMask.Avx512Bw);
+                mask |= Flag(ecx, CpuIdBit.Leaf7EcxAvx512Vbmi, IsaMask.Avx512Vbmi);
+                mask |= Flag(ecx, CpuIdBit.Leaf7EcxAvx512Vnni, IsaMask.Avx512Vnni);
                 if (leaf7.Eax >= 1)
                 {
-                    var leaf7Sub1 = X86Base.CpuId(7, 1);
-                    if (((uint)leaf7Sub1.Eax & (1u << 4)) != 0) mask |= 1u << 8; // AVX-VNNI
+                    mask |= Flag((uint)X86Base.CpuId(7, 1).Eax, CpuIdBit.Leaf7Sub1EaxAvxVnni, IsaMask.AvxVnni);
                 }
             }
         }
         else
         {
-            if (AdvSimd.IsSupported) mask |= 1u << 16;
-            if (Dp.IsSupported) mask |= 1u << 17;
+            if (AdvSimd.IsSupported) mask |= IsaMask.AdvSimd;
+            if (Dp.IsSupported) mask |= IsaMask.Dp;
         }
 
-        return mask;
+        return (uint)mask;
+
+        static IsaMask Flag(uint register, int bit, IsaMask flag) => (register & (1u << bit)) != 0 ? flag : IsaMask.None;
+    }
+
+    /// <summary>Feature bit positions in the CPUID registers <see cref="ComputeHardwareIsaMask"/> reads.</summary>
+    private static class CpuIdBit
+    {
+        public const int Leaf1EcxFma = 12;
+        public const int Leaf1EcxOsxsave = 27;
+        public const int Leaf1EcxAvx = 28;
+        public const int Leaf7EbxAvx2 = 5;
+        public const int Leaf7EbxAvx512F = 16;
+        public const int Leaf7EbxAvx512Bw = 30;
+        public const int Leaf7EcxAvx512Vbmi = 1;
+        public const int Leaf7EcxAvx512Vnni = 11;
+        public const int Leaf7Sub1EaxAvxVnni = 4;
+    }
+
+    /// <summary>The ISA bits in the optimized model's cache name. Their positions are part of the name, so never move one.</summary>
+    [Flags]
+    private enum IsaMask : uint
+    {
+        None = 0,
+        Avx = 1u << 0,
+        Fma = 1u << 1,
+        Osxsave = 1u << 2,
+        Avx2 = 1u << 3,
+        Avx512F = 1u << 4,
+        Avx512Bw = 1u << 5,
+        Avx512Vbmi = 1u << 6,
+        Avx512Vnni = 1u << 7,
+        AvxVnni = 1u << 8,
+        AdvSimd = 1u << 16,
+        Dp = 1u << 17,
     }
 
     private static string SanitizeCacheToken(string value)
@@ -669,7 +722,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return;
             }
 
-            var staleCutoff = DateTime.UtcNow - TimeSpan.FromMinutes(5);
+            var staleCutoff = DateTime.UtcNow - StaleCacheFileAge;
             foreach (var file in Directory.EnumerateFiles(cacheFolder, stem + "-*.tmp"))
             {
                 if (File.GetLastWriteTimeUtc(file) < staleCutoff)
@@ -687,7 +740,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     {
         try
         {
-            var staleCutoff = DateTime.UtcNow - TimeSpan.FromMinutes(5);
+            var staleCutoff = DateTime.UtcNow - StaleCacheFileAge;
             foreach (var file in Directory.EnumerateFiles(cacheFolder, stem + "-*.onnx"))
             {
                 if (!string.Equals(Path.GetFileName(file), keepFileName, StringComparison.OrdinalIgnoreCase) &&
