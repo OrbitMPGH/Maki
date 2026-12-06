@@ -154,7 +154,7 @@ public class ChapterController(
                 c.FilePath,
                 c.FileSourceName,
                 c.FileReleaseName,
-                meta?.VolumeLabel ?? VolumeFileLabel(c.FilePath),
+                meta?.VolumeLabel,
                 meta?.Quality);
         });
 
@@ -357,6 +357,7 @@ public class ChapterController(
         }
 
         await db.SaveChangesAsync(ct);
+        archives.InvalidateSeriesPageSlices(seriesId);
         return Ok(new { fileId = file.Id, linked = chapters.Count });
     }
 
@@ -460,6 +461,10 @@ public class ChapterController(
             }
 
             await db.SaveChangesAsync(ct);
+            foreach (var seriesId in chapters.Select(c => c.SeriesId).Distinct())
+            {
+                archives.InvalidateSeriesPageSlices(seriesId);
+            }
         }
         finally
         {
@@ -528,6 +533,10 @@ public class ChapterController(
             chapter.ChapterFileId = file?.Id;
             db.Chapters.Add(chapter);
             await db.SaveChangesAsync(ct);
+            if (file is not null)
+            {
+                archives.InvalidateSeriesPageSlices(series.Id);
+            }
         }
 
         return Ok(new { id = chapter.Id });
@@ -702,6 +711,7 @@ public class ChapterController(
             }
         }
 
+        archives.InvalidateSeriesPageSlices(seriesId);
         return Ok(new { edited = changedCount });
     }
 
@@ -880,6 +890,7 @@ public class ChapterController(
         var finished = await progress.FinishedAmongAsync(deletingIds, ct);
         db.Chapters.RemoveRange(chapters);
         await db.SaveChangesAsync(ct);
+        archives.InvalidateSeriesPageSlices(seriesId);
         await progress.WithdrawMarksAsync(seriesId, finished, CancellationToken.None);
 
         // Rows are already committed, so a file that will not move stays where it is, an orphan for

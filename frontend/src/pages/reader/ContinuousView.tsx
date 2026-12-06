@@ -990,7 +990,7 @@ export default function ContinuousView({
 
   const startState = useRef<{ urls: string[]; atStart: boolean } | null>(null)
   if (startState.current?.urls !== urls) {
-    startState.current = { urls, atStart: page === 0 }
+    startState.current = { urls, atStart: page === first }
   }
   const openedAtStart = startState.current.atStart
 

@@ -189,7 +189,9 @@
         } else if (readerMatch) {
           preload.reader = {
             id: Number(readerMatch[1]),
-            promise: fetch('/api/v1/reader/chapter/' + readerMatch[1], { credentials: 'same-origin', headers: headers }),
+            promise: fetch('/api/v1/reader/chapter/' + readerMatch[1], { credentials: 'same-origin', headers: headers }).catch(function () {
+              return null
+            }),
           }
         }
       }

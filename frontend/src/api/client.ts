@@ -35,7 +35,7 @@ export interface MakiPreloadBag {
   library?: Promise<Response> | null
   discover?: Promise<Response> | null
   series?: { id: number; promise: Promise<Response> } | null
-  reader?: { id: number; promise: Promise<Response> } | null
+  reader?: { id: number; promise: Promise<Response | null> } | null
 }
 
 export function takePreload<K extends keyof MakiPreloadBag>(key: K): MakiPreloadBag[K] | null {

@@ -4,7 +4,6 @@ using Maki.Core.Entities;
 using Maki.Core.Images;
 using Maki.Core.Io;
 using Maki.Core.Notifications;
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
 namespace Maki.Api.Services;
@@ -55,37 +54,76 @@ public class CoverService(
     public Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default) =>
         EnsureDerivedPosterAsync(seriesId, SmallCoverPathFor(seriesId), SmallPoster, "small cover", ct);
 
-    private readonly ConcurrentDictionary<string, Lazy<Task<string?>>> _inflightDerived = new(StringComparer.Ordinal);
+    private sealed class InflightDerived
+    {
+        public readonly CancellationTokenSource Cts = new();
+        public int Waiters;
+        public bool Done;
+        public Task<string?> Task = null!;
+    }
 
-    private Task<string?> EnsureDerivedPosterAsync(
+    private readonly object _inflightLock = new();
+    private readonly Dictionary<string, InflightDerived> _inflightDerived = new(StringComparer.Ordinal);
+
+    private async Task<string?> EnsureDerivedPosterAsync(
         int seriesId, string target, Func<byte[], byte[]> render, string label, CancellationToken ct)
     {
         var cover = CoverPathFor(seriesId);
         var coverInfo = new FileInfo(cover);
         if (!coverInfo.Exists)
         {
-            return Task.FromResult<string?>(null);
+            return null;
         }
 
         var targetInfo = new FileInfo(target);
         if (targetInfo.Exists && targetInfo.LastWriteTimeUtc >= coverInfo.LastWriteTimeUtc)
         {
-            return Task.FromResult<string?>(target);
+            return target;
         }
 
-        var lazy = _inflightDerived.GetOrAdd(
-            target,
-            _ => new Lazy<Task<string?>>(
-                () => RenderDerivedPosterAsync(seriesId, cover, target, render, label),
-                LazyThreadSafetyMode.ExecutionAndPublication));
-        return lazy.Value.WaitAsync(ct);
+        InflightDerived entry;
+        lock (_inflightLock)
+        {
+            if (_inflightDerived.TryGetValue(target, out var existing) && !existing.Done && !existing.Cts.IsCancellationRequested)
+            {
+                existing.Waiters++;
+                entry = existing;
+            }
+            else
+            {
+                entry = new InflightDerived { Waiters = 1 };
+                _inflightDerived[target] = entry;
+                entry.Task = RenderDerivedPosterAsync(target, entry, seriesId, cover, render, label);
+            }
+        }
+
+        try
+        {
+            return await entry.Task.WaitAsync(ct);
+        }
+        finally
+        {
+            lock (_inflightLock)
+            {
+                if (--entry.Waiters == 0 && !entry.Done)
+                {
+                    if (_inflightDerived.TryGetValue(target, out var current) && ReferenceEquals(current, entry))
+                    {
+                        _inflightDerived.Remove(target);
+                    }
+
+                    entry.Cts.Cancel();
+                }
+            }
+        }
     }
 
     private async Task<string?> RenderDerivedPosterAsync(
-        int seriesId, string cover, string target, Func<byte[], byte[]> render, string label)
+        string target, InflightDerived entry, int seriesId, string cover, Func<byte[], byte[]> render, string label)
     {
         try
         {
+            var token = entry.Cts.Token;
             var coverInfo = new FileInfo(cover);
             if (!coverInfo.Exists)
             {
@@ -99,9 +137,9 @@ public class CoverService(
             }
 
             var stamp = coverInfo.LastWriteTimeUtc;
-            var bytes = await File.ReadAllBytesAsync(cover);
+            var bytes = await File.ReadAllBytesAsync(cover, token);
             var poster = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), CancellationToken.None);
+                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), token);
             lock (PosterLock(seriesId))
             {
                 if (File.GetLastWriteTimeUtc(cover) == stamp)
@@ -112,14 +150,27 @@ public class CoverService(
 
             return File.Exists(target) ? target : null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not make the {Label} for series {SeriesId}", label, seriesId);
             return null;
         }
         finally
         {
-            _inflightDerived.TryRemove(target, out _);
+            lock (_inflightLock)
+            {
+                entry.Done = true;
+                if (_inflightDerived.TryGetValue(target, out var current) && ReferenceEquals(current, entry))
+                {
+                    _inflightDerived.Remove(target);
+                }
+            }
+
+            entry.Cts.Dispose();
         }
     }
 

@@ -215,24 +215,61 @@ public sealed class ReaderServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task PageSliceCacheDropsEntryWhenArchiveIsInvalidated()
+    public async Task PageSliceCacheServesWarmHitAndEvictsOnSeriesInvalidation()
     {
-        var (_, chapters) = SeedFromCbz("evict.cbz", ["001.jpg"], [(1m, null)]);
+        // Proves PageSliceAsync actually uses the warm cache (DB unlink without invalidation still
+        // returns the warm slice) and that InvalidateSeriesPageSlices evicts it immediately so DB-only
+        // chapter unlinks, renumbers, or root-folder moves never serve stale or unauthorized slices.
+        var (seriesId, chapters) = SeedFromCbz("evict.cbz", ["001.jpg", "002.jpg"], [(1m, null)]);
         var chapterId = chapters[1m];
 
         var first = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
         Assert.NotNull(first);
 
-        _archives.Invalidate(first.ChapterFileId);
         using (var db = _db.NewContext())
         {
             var ch = db.Chapters.Single(c => c.Id == chapterId);
-            db.Chapters.Remove(ch);
+            ch.ChapterFileId = null;
+            db.SaveChanges();
+        }
+
+        // Still warm before invalidation (proving the second call hit the cache, not SQLite).
+        var cached = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(cached);
+        Assert.Equal(first.ChapterFileId, cached.ChapterFileId);
+
+        _archives.InvalidateSeriesPageSlices(seriesId);
+
+        var after = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.Null(after);
+    }
+
+    [Fact]
+    public async Task PageSliceCacheDetectsSameTimestampFileSizeChange()
+    {
+        // A timestamp-preserving in-place replacement changes file length; warm hits must verify
+        // both timestamp and length so stale sizes/entries are never served.
+        var (_, chapters) = SeedFromCbz("resize.cbz", ["001.jpg"], [(1m, null)]);
+        var chapterId = chapters[1m];
+
+        var before = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
+        Assert.NotNull(before);
+
+        var originalStamp = File.GetLastWriteTimeUtc(before.ArchivePath);
+        var replacement = WriteCbz("resize-new.cbz", "001.jpg", "002.jpg");
+        File.Copy(replacement, before.ArchivePath, overwrite: true);
+        File.SetLastWriteTimeUtc(before.ArchivePath, originalStamp);
+        using (var db = _db.NewContext())
+        {
+            var file = db.ChapterFiles.Single(f => f.Id == before.ChapterFileId);
+            file.Size = new FileInfo(before.ArchivePath).Length;
             db.SaveChanges();
         }
 
         var after = await Reader().PageSliceAsync(chapterId, CancellationToken.None);
-        Assert.Null(after);
+        Assert.NotNull(after);
+        Assert.Equal(2, after.PageCount);
+        Assert.NotEqual(before.ArchiveSize, after.ArchiveSize);
     }
 
     [Fact]

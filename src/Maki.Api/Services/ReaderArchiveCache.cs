@@ -62,13 +62,14 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         public long LastUsed { get; set; }
     }
 
-    internal sealed record CachedPageSlice(ReaderService.PageSlice Slice, int RootFolderId, long StoredAt)
+    internal sealed record CachedPageSlice(ReaderService.PageSlice Slice, int SeriesId, int RootFolderId, long StoredAt)
     {
         public long LastUsed { get; set; }
     }
 
     private readonly ConcurrentDictionary<int, Entry> _cache = new();
     private readonly ConcurrentDictionary<int, CachedPageSlice> _pageSlices = new();
+    private readonly object _pageSliceLock = new();
     private readonly ConcurrentDictionary<(int Id, long Size), Task<ArchiveInfo>> _loading = new();
     private readonly ReaderArchiveHandles _handles = new(time);
     private readonly ConcurrentDictionary<string, long> _lastRead = new(StringComparer.Ordinal);
@@ -101,21 +102,51 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         return false;
     }
 
-    internal void SetPageSlice(int chapterId, ReaderService.PageSlice slice, int rootFolderId, long generation)
+    internal void SetPageSlice(int chapterId, ReaderService.PageSlice slice, int seriesId, int rootFolderId, long generation)
     {
-        if (Interlocked.Read(ref _invalidations) != generation)
+        lock (_pageSliceLock)
         {
-            return;
-        }
+            if (Interlocked.Read(ref _invalidations) != generation)
+            {
+                return;
+            }
 
-        _pageSlices[chapterId] = new CachedPageSlice(slice, rootFolderId, Clock.GetTimestamp())
-        {
-            LastUsed = Interlocked.Increment(ref _clock),
-        };
-        TrimPageSlices();
+            _pageSlices[chapterId] = new CachedPageSlice(slice, seriesId, rootFolderId, Clock.GetTimestamp())
+            {
+                LastUsed = Interlocked.Increment(ref _clock),
+            };
+            TrimPageSlices();
+        }
     }
 
-    internal void InvalidatePageSlice(int chapterId) => _pageSlices.TryRemove(chapterId, out _);
+    internal void InvalidatePageSlice(int chapterId)
+    {
+        lock (_pageSliceLock)
+        {
+            Interlocked.Increment(ref _invalidations);
+            _pageSlices.TryRemove(chapterId, out _);
+        }
+    }
+
+    /// <summary>
+    /// Drops cached page slices for every chapter of <paramref name="seriesId"/> (after a series
+    /// move, delete, chapter link/unlink, or renumber that changed DB metadata without touching
+    /// archive bytes on disk).
+    /// </summary>
+    public void InvalidateSeriesPageSlices(int seriesId)
+    {
+        lock (_pageSliceLock)
+        {
+            Interlocked.Increment(ref _invalidations);
+            foreach (var (chapterId, slice) in _pageSlices)
+            {
+                if (slice.SeriesId == seriesId)
+                {
+                    _pageSlices.TryRemove(new KeyValuePair<int, CachedPageSlice>(chapterId, slice));
+                }
+            }
+        }
+    }
 
     public async Task<ArchiveInfo> GetAsync(int chapterFileId, long size, string absolutePath, CancellationToken ct = default)
     {
@@ -241,18 +272,21 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
     /// </summary>
     public void Invalidate(int chapterFileId)
     {
-        Interlocked.Increment(ref _invalidations);
+        lock (_pageSliceLock)
+        {
+            Interlocked.Increment(ref _invalidations);
+            foreach (var (chapterId, slice) in _pageSlices)
+            {
+                if (slice.Slice.ChapterFileId == chapterFileId)
+                {
+                    _pageSlices.TryRemove(new KeyValuePair<int, CachedPageSlice>(chapterId, slice));
+                }
+            }
+        }
+
         foreach (var key in _loading.Keys.Where(k => k.Id == chapterFileId))
         {
             _loading.TryRemove(key, out _);
-        }
-
-        foreach (var (chapterId, slice) in _pageSlices)
-        {
-            if (slice.Slice.ChapterFileId == chapterFileId)
-            {
-                _pageSlices.TryRemove(new KeyValuePair<int, CachedPageSlice>(chapterId, slice));
-            }
         }
 
         if (_cache.TryRemove(chapterFileId, out var entry))

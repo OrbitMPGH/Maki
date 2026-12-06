@@ -125,7 +125,7 @@ public class ReaderService(
         var (start, count) = SliceBounds(info, row.Chapter.Number, row.SharesFile);
 
         var pageSlice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
-        archives.SetPageSlice(chapterId, pageSlice, row.Series.RootFolderId, generation);
+        archives.SetPageSlice(chapterId, pageSlice, row.Series.Id, row.Series.RootFolderId, generation);
 
         return new ChapterSlice(
             row.Chapter, row.Series, file.Id, absolute, file.Size, info.Pages, start, count, stamp, EdgeKeyOf(info, start, count),
@@ -165,7 +165,9 @@ public class ReaderService(
                 return null;
             }
 
-            if (StampOf(cached.Slice.ArchivePath) == cached.Slice.ArchiveStamp)
+            if (StampAndSizeOf(cached.Slice.ArchivePath) is { } current &&
+                current.Stamp == cached.Slice.ArchiveStamp &&
+                current.Size == cached.Slice.ArchiveSize)
             {
                 return cached.Slice;
             }
@@ -179,6 +181,7 @@ public class ReaderService(
             .Where(c => c.Id == chapterId && c.ChapterFileId != null)
             .Select(c => new
             {
+                c.SeriesId,
                 c.Number,
                 File = c.ChapterFile == null
                     ? null
@@ -209,8 +212,14 @@ public class ReaderService(
 
         var (start, count) = SliceBounds(info, row.Number, row.SharesFile);
         var slice = new PageSlice(chapterId, file.Id, absolute, file.Size, info.Pages, start, count, stamp);
-        archives.SetPageSlice(chapterId, slice, row.RootFolderId, generation);
+        archives.SetPageSlice(chapterId, slice, row.SeriesId, row.RootFolderId, generation);
         return slice;
+    }
+
+    private static (long Stamp, long Size)? StampAndSizeOf(string absolutePath)
+    {
+        var info = new FileInfo(absolutePath);
+        return info.Exists ? (info.LastWriteTimeUtc.Ticks, info.Length) : null;
     }
 
     /// <summary>

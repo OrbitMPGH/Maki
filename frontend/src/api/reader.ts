@@ -263,7 +263,7 @@ export function useReaderManifest(chapterId: number) {
       if (preloaded && preloaded.id === chapterId) {
         try {
           const res = await preloaded.promise
-          if (res.ok) {
+          if (res && res.ok) {
             const servedOffline = res.headers.get(OFFLINE_HEADER) === '1'
             const data = (await res.json()) as ReaderManifest
             if (servedOffline) offlineManifests.add(chapterId)

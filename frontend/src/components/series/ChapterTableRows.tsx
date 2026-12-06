@@ -37,10 +37,6 @@ import {
 import { OverflowButton } from '../ui/OverflowButton'
 import type { NoteCountDto } from '../../api/notes'
 import { retryableLazy } from '../../lib/retryableLazy'
-
-const LazyChapterNotesDropdown = retryableLazy(() =>
-  import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
-)
 import { usePhoneSheet } from '../notes/phone'
 import { queueErrorMessage } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
@@ -58,6 +54,10 @@ import { HoverTooltip } from './HoverTooltip'
 import { LightActionIcon, LightBadge, LightGroup, LightSwitch, LightTd, LightText, LightTr } from './lightMantine'
 import { chapterLabel, readStateOf, type FileOrigin, type VolumeGroup, type VolumeQueueState } from './chapterTable'
 import { displayChapterTitle } from '../../lib/chapterTitle'
+
+const LazyChapterNotesDropdown = retryableLazy(() =>
+  import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
+)
 
 /**
  * Defers mounting Mantine Menu (Floating UI + Popover + Portal + items) until the overflow button

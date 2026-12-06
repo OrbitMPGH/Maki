@@ -59,7 +59,8 @@ public class SeriesController(
     NotificationService notifications,
     IUserLocaleResolver locales,
     ILogger<SeriesController> logger,
-    CoverAccentCache? coverAccents = null) : ControllerBase
+    CoverAccentCache? coverAccents = null,
+    ReaderArchiveCache? archives = null) : ControllerBase
 {
     private string? _titleLanguage;
     private bool _titleLanguageRead;
@@ -1190,10 +1191,16 @@ public class SeriesController(
         var seriesKey = SeriesIdentity.For(series);
         // The join rows cascade away with the series, and tag-scoped connections still need them.
         var tagIds = await db.SeriesTags.Where(st => st.SeriesId == id).Select(st => st.TagId).ToListAsync(ct);
+        var fileIds = await db.ChapterFiles.Where(f => f.SeriesId == id).Select(f => f.Id).ToListAsync(ct);
 
         await SeriesRemovalRecord.BumpRecommendationOwnersAsync(db, id, ct);
         db.Series.Remove(series);
         await db.SaveChangesAsync(ct);
+        foreach (var fileId in fileIds)
+        {
+            archives?.Invalidate(fileId);
+        }
+        archives?.InvalidateSeriesPageSlices(id);
         if (diskPlan is not null)
         {
             await DeleteSeriesFromDiskAsync(diskPlan, binned, doomed, deletion, id);
@@ -1543,7 +1550,7 @@ public class SeriesController(
     [HttpPost("{id:int}/move")]
     public async Task<IActionResult> Move(int id, [FromBody] MoveSeriesRequest request, CancellationToken ct)
     {
-        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger)
+        var result = await new SeriesMoveService(db, currentUser, kavitaScans, logger, archives)
             .MoveAsync(id, request.RootFolderId, request.MoveFiles, ct);
         switch (result.Failure)
         {
