@@ -353,10 +353,28 @@ function applySeriesPage(qc: QueryClient, seriesId: number, data: SeriesPagePayl
   preloadHeroImage(data.series.coverUrl)
 }
 
-const inflightSeries = new Map<number, Promise<void>>()
-let inflightDiscover: Promise<void> | null = null
-let inflightHome: Promise<void> | null = null
-let inflightLibrary: Promise<void> | null = null
+const inflight = new Map<string, Promise<void>>()
+
+/**
+ * Seeds the cache from one bundle request, only for the session that asked, and registers it under
+ * `key` so a mounting hook joins it instead of asking again. A null key runs without registering.
+ */
+function startBundle<T>(key: string | null, request: Promise<T | null>, apply: (data: T) => void): Promise<void> {
+  const session = currentSession()
+  const task: Promise<void> = request
+    .then((data) => {
+      if (data && session === currentSession()) apply(data)
+    })
+    .finally(() => {
+      if (key !== null && inflight.get(key) === task) inflight.delete(key)
+    })
+  if (key !== null) inflight.set(key, task)
+  return task
+}
+
+function preloaded<T>(promise: Promise<Response | null>): Promise<T | null> {
+  return promise.then((res) => readJsonOk<T>(res)).catch(() => null)
+}
 
 /**
  * Consumes preloaded boot requests started by `theme-init.js` (before main JS finished loading)
@@ -364,7 +382,6 @@ let inflightLibrary: Promise<void> | null = null
  * Bounded so a slow server or proxy never leaves the app on a blank screen before React mounts.
  */
 export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
-  const session = currentSession()
   trackInvalidations(qc)
   const startedAt = Date.now()
   const bootPromise = takePreload('bootstrap')
@@ -378,74 +395,37 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   if (bootPromise) {
     // Consume the preloaded /initialize.json in parallel so the first post-boot api() call does not wait on it.
     void getInitialize().catch(() => {})
-    bootTask = bootPromise
-      .then((res) => readJsonOk<BootstrapPayload>(res))
-      .then((data) => {
-        if (data && session === currentSession()) applyBootstrap(qc, data, startedAt)
-      })
-      .catch(() => {
-        // Fall back to individual queries on offline or auth error.
-      })
+    // A failed bootstrap falls back to individual queries on offline or auth error.
+    bootTask = startBundle(null, preloaded<BootstrapPayload>(bootPromise), (data) => applyBootstrap(qc, data, startedAt))
+      .catch(() => {})
       .finally(() => {
         bootSettled = true
       })
   }
 
-  // Route bundles run in parallel and seed the cache as soon as they land.
-  // Register them as the active inflight tasks so mounting hooks deduplicate against them.
+  // Route bundles run in parallel and seed the cache as soon as they land; registered so mounting
+  // hooks join them.
   const routeTasks: Promise<void>[] = []
   if (homePromise) {
-    const task = homePromise
-      .then((res) => readJsonOk<HomeBundlePayload>(res))
-      .then((data) => {
-        if (data && session === currentSession()) applyHomeBundle(qc, data, startedAt)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (inflightHome === task) inflightHome = null
-      })
-    inflightHome = task
-    routeTasks.push(task)
+    routeTasks.push(startBundle('home', preloaded<HomeBundlePayload>(homePromise), (data) => applyHomeBundle(qc, data, startedAt)))
   }
   if (libraryPromise) {
-    const task = libraryPromise
-      .then((res) => readJsonOk<LibraryBundlePayload>(res))
-      .then((data) => {
-        if (data && session === currentSession()) applyLibraryBundle(qc, data, startedAt)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (inflightLibrary === task) inflightLibrary = null
-      })
-    inflightLibrary = task
-    routeTasks.push(task)
+    routeTasks.push(
+      startBundle('library', preloaded<LibraryBundlePayload>(libraryPromise), (data) => applyLibraryBundle(qc, data, startedAt)),
+    )
   }
   if (discoverPromise) {
-    const task = discoverPromise
-      .then((res) => readJsonOk<DiscoverBrowsePayload>(res))
-      .then((data) => {
-        if (data && session === currentSession()) applyDiscoverBrowse(qc, data, 0, startedAt)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (inflightDiscover === task) inflightDiscover = null
-      })
-    inflightDiscover = task
-    routeTasks.push(task)
+    routeTasks.push(
+      startBundle('discover', preloaded<DiscoverBrowsePayload>(discoverPromise), (data) =>
+        applyDiscoverBrowse(qc, data, 0, startedAt),
+      ),
+    )
   }
   if (seriesPreload) {
     const { id, promise } = seriesPreload
-    const task = promise
-      .then((res) => readJsonOk<SeriesPagePayload>(res))
-      .then((data) => {
-        if (data && session === currentSession()) applySeriesPage(qc, id, data, startedAt)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (inflightSeries.get(id) === task) inflightSeries.delete(id)
-      })
-    inflightSeries.set(id, task)
-    routeTasks.push(task)
+    routeTasks.push(
+      startBundle(`series:${id}`, preloaded<SeriesPagePayload>(promise), (data) => applySeriesPage(qc, id, data, startedAt)),
+    )
   }
 
   if (bootTask) {
@@ -453,75 +433,42 @@ export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   }
   if (bootSettled && routeTasks.length > 0) {
     // Wait briefly so a fast local/LAN response lands before first render without stalling on slow networks.
-    await Promise.race([Promise.all(routeTasks), new Promise<void>((r) => setTimeout(r, 150))])
+    await Promise.race([Promise.all(routeTasks).catch(() => {}), new Promise<void>((r) => setTimeout(r, 150))])
   }
 }
 
-function loadSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
-  const active = inflightSeries.get(seriesId)
+function loadBundle<T>(qc: QueryClient, key: string | null, path: string, apply: (data: T, startedAt: number) => void): Promise<void> {
+  const active = key === null ? undefined : inflight.get(key)
   if (active) return active
-  const session = currentSession()
   trackInvalidations(qc)
   const startedAt = Date.now()
-  const task = api<SeriesPagePayload>(`/series/${seriesId}/page`)
-    .then((data) => {
-      if (data && session === currentSession()) applySeriesPage(qc, seriesId, data, startedAt)
-    })
-    .finally(() => {
-      if (inflightSeries.get(seriesId) === task) inflightSeries.delete(seriesId)
-    })
-  inflightSeries.set(seriesId, task)
-  return task
+  return startBundle(key, api<T>(path), (data) => apply(data, startedAt))
+}
+
+function loadSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
+  return loadBundle<SeriesPagePayload>(qc, `series:${seriesId}`, `/series/${seriesId}/page`, (data, startedAt) =>
+    applySeriesPage(qc, seriesId, data, startedAt),
+  )
 }
 
 function loadDiscoverBrowse(qc: QueryClient, refreshNonce: number): Promise<void> {
-  if (refreshNonce === 0 && inflightDiscover) return inflightDiscover
-  const session = currentSession()
-  trackInvalidations(qc)
-  const startedAt = Date.now()
-  const task = api<DiscoverBrowsePayload>(
-    `/recommendations/discover/browse${refreshNonce > 0 ? '?refresh=true' : ''}`,
+  const refresh = refreshNonce > 0
+  return loadBundle<DiscoverBrowsePayload>(
+    qc,
+    refresh ? null : 'discover',
+    `/recommendations/discover/browse${refresh ? '?refresh=true' : ''}`,
+    (data, startedAt) => applyDiscoverBrowse(qc, data, refreshNonce, startedAt),
   )
-    .then((data) => {
-      if (data && session === currentSession()) applyDiscoverBrowse(qc, data, refreshNonce, startedAt)
-    })
-    .finally(() => {
-      if (inflightDiscover === task) inflightDiscover = null
-    })
-  if (refreshNonce === 0) inflightDiscover = task
-  return task
 }
 
 function loadHomeBundle(qc: QueryClient): Promise<void> {
-  if (inflightHome) return inflightHome
-  const session = currentSession()
-  trackInvalidations(qc)
-  const startedAt = Date.now()
-  const task = api<HomeBundlePayload>('/home/bundle')
-    .then((data) => {
-      if (data && session === currentSession()) applyHomeBundle(qc, data, startedAt)
-    })
-    .finally(() => {
-      if (inflightHome === task) inflightHome = null
-    })
-  inflightHome = task
-  return task
+  return loadBundle<HomeBundlePayload>(qc, 'home', '/home/bundle', (data, startedAt) => applyHomeBundle(qc, data, startedAt))
 }
 
 function loadLibraryBundle(qc: QueryClient): Promise<void> {
-  if (inflightLibrary) return inflightLibrary
-  const session = currentSession()
-  trackInvalidations(qc)
-  const startedAt = Date.now()
-  const task = api<LibraryBundlePayload>('/library/bundle')
-    .then((data) => {
-      if (data && session === currentSession()) applyLibraryBundle(qc, data, startedAt)
-    })
-    .finally(() => {
-      if (inflightLibrary === task) inflightLibrary = null
-    })
-  inflightLibrary = task
-  return task
+  return loadBundle<LibraryBundlePayload>(qc, 'library', '/library/bundle', (data, startedAt) =>
+    applyLibraryBundle(qc, data, startedAt),
+  )
 }
 
 export function prefetchSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
