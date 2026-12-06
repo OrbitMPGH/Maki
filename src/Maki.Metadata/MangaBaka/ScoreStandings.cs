@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Maki.Core.Io;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using SQLitePCL;
 
 namespace Maki.Metadata.MangaBaka;
@@ -40,7 +41,8 @@ public sealed record ScoreShares(int GroupSize, IReadOnlyList<double> AtOrAbove)
 /// <c>ScoreStandingsWarmJob</c> after startup and after a dump install so a detail card never waits on it.
 /// </para>
 /// </summary>
-public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize)
+public class ScoreStandings(
+    MangaBakaDumpOptions options, int minGroupSize = ScoreStandings.MinGroupSize, ILogger<ScoreStandings>? logger = null)
 {
     public const double PopularShare = 0.2;
     public const int MinGroupSize = 1000;
@@ -128,9 +130,10 @@ public class ScoreStandings(MangaBakaDumpOptions options, int minGroupSize = Sco
             {
                 await LoadAsync(ct, dropAfterBuild: false);
             }
-            catch
+            catch (Exception ex)
             {
                 // Best-effort prefetch; the real caller will observe any failure on its own call.
+                logger?.LogDebug(ex, "Score standings prefetch failed");
             }
             finally
             {

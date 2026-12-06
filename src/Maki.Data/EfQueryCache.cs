@@ -85,6 +85,7 @@ public sealed class EfQueryCache : IMemoryCache
 
     private readonly MemoryCache _inner;
     private long _evicted;
+    private int _designTimeBuilt;
 
     public EfQueryCache(TimeSpan? window, ISystemClock? clock = null, long sizeLimit = SizeLimit)
     {
@@ -129,6 +130,12 @@ public sealed class EfQueryCache : IMemoryCache
     /// </summary>
     public int EvictDesignTimeModels()
     {
+        // Only migrations and EnsureCreated build one, so the per-minute sweep usually has nothing to scan.
+        if (Interlocked.Exchange(ref _designTimeBuilt, 0) == 0)
+        {
+            return 0;
+        }
+
         var removed = 0;
         foreach (var key in _inner.Keys.ToList())
         {
@@ -144,6 +151,11 @@ public sealed class EfQueryCache : IMemoryCache
 
     public ICacheEntry CreateEntry(object key)
     {
+        if (key is MakiModelCacheKey { DesignTime: true })
+        {
+            Volatile.Write(ref _designTimeBuilt, 1);
+        }
+
         var pinned = IsPinnedModelKey(key);
         if (pinned && _inner.TryGetValue(key, out var existing) && existing is not null)
         {

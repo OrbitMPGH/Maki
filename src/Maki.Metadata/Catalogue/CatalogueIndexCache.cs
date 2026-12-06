@@ -23,7 +23,7 @@ public sealed record CatalogueIndexes(CreditIndex Credits, FuzzyTermIndex Terms)
 /// </para>
 ///
 /// <para>
-/// A cold build is about 3.5 s of the two scans combined, which is why
+/// A cold build is about 3.4 s of the two scans combined, which is why
 /// <c>DiscoverCacheWarmJob</c> builds it after a new dump installs (and on the first run after a
 /// startup that found new source files), rather than letting it land on whichever keystroke
 /// happens to arrive first. Its other scheduled runs only refresh it while it is loaded.
@@ -98,10 +98,10 @@ public sealed class CatalogueIndexCache(
     /// reports whether it did.
     ///
     /// <para>
-    /// The largest of the unloadable artifacts at ~52 MB, and also the slowest to rebuild - about
-    /// nine seconds of scanning the dump - so the idle window wants to be long enough that a person
-    /// browsing never meets it. No lock, for the reason given on <see cref="Invalidate"/>'s
-    /// neighbours: what is handed out is immutable and a reader holds its own reference.
+    /// Loaded from the mapped snapshot it is about 0.3 MB of heap and reloads in about 8 ms; only a
+    /// cold build (no snapshot) scans the dump. No lock, for the reason given on
+    /// <see cref="Invalidate"/>'s neighbours: what is handed out is immutable and a reader holds its
+    /// own reference.
     /// </para>
     /// </summary>
     public bool ReleaseIfIdle(TimeSpan idleFor)
