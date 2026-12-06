@@ -596,6 +596,38 @@ public class SevenZipExtractorTests : IDisposable
     }
 
     [SevenZipFact]
+    public void Listing_timeout_falls_back_to_sharpcompress()
+    {
+        var archive = Build7z("slowlist.7z", solid: true, ("001.jpg", "page-one"u8.ToArray()));
+        var source = Assert.Single(ComicSourceScanner.Scan(archive));
+        var target = At("out", "slowlist.cbz");
+        var extracts = 0;
+        SevenZipExtractor.OnNativeExtractEnteredForTests = () => Interlocked.Increment(ref extracts);
+        SevenZipExtractor.ListTimeout = TimeSpan.FromMilliseconds(1);
+
+        ComicSourceConverter.Materialize(source, target, useHardlinks: false);
+
+        Assert.Equal(0, extracts);
+        Assert.Equal(["001.jpg"], CbzReader.PageNames(target));
+    }
+
+    [SevenZipFact]
+    public void Nested_entry_keeps_its_disk_reservation_until_the_workspace_is_disposed()
+    {
+        var inner = Build7z("inner/Series c001.cb7", solid: true, ("c001 p001.jpg", new byte[64 * 1024]));
+        var outer = Build7z("outer/Series v01.7z", solid: true, ("Series c001.cb7", File.ReadAllBytes(inner)));
+        var before = SevenZipExtractor.ReservedStagingBytes;
+
+        Assert.True(SevenZipExtractor.TryExtractSingleEntry(
+            outer, "Series c001.cb7", At("out", "nested.cbz"), CancellationToken.None, out var workspace));
+        Assert.True(SevenZipExtractor.ReservedStagingBytes - before >= new FileInfo(inner).Length);
+
+        workspace!.Dispose();
+        Assert.Equal(before, SevenZipExtractor.ReservedStagingBytes);
+        Assert.False(Directory.Exists(workspace.WorkspaceDir));
+    }
+
+    [SevenZipFact]
     public void No_more_than_one_native_7zip_extraction_runs_at_once()
     {
         var archive = Build7z("concurrent.7z", solid: true, ("001.jpg", "page"u8.ToArray()));

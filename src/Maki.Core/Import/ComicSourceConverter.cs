@@ -193,7 +193,7 @@ public static class ComicSourceConverter
     {
         var partialPath = targetPath + ".partial";
         string? scratch = null;
-        string? scratchWorkspace = null;
+        SevenZipExtractor.ExtractedEntryWorkspace? scratchWorkspace = null;
 
         try
         {
@@ -221,7 +221,7 @@ public static class ComicSourceConverter
                     if (SevenZipExtractor.TryExtractSingleEntry(
                             source.Path, source.Entry, targetPath, ct, out var extracted))
                     {
-                        scratchWorkspace = extracted!.WorkspaceDir;
+                        scratchWorkspace = extracted;
                         readFrom = extracted.ExtractedFilePath;
                     }
                     else
@@ -259,10 +259,7 @@ public static class ComicSourceConverter
                 File.Delete(scratch);
             }
 
-            if (scratchWorkspace is not null)
-            {
-                SevenZipExtractor.TryDeleteDirectory(scratchWorkspace);
-            }
+            scratchWorkspace?.Dispose();
         }
     }
 

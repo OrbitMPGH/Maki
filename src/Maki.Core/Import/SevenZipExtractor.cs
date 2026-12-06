@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -60,11 +61,13 @@ public static class SevenZipExtractor
     private const int MaxCapturedStderrChars = 64 * 1024;
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultListTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaxScaledListTimeout = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan DefaultExtractTimeout = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan MaxScaledExtractTimeout = TimeSpan.FromMinutes(60);
 
     internal static long MinArchiveBytes { get; set; } = DefaultMinArchiveBytes;
-    internal static TimeSpan ListTimeout { get; set; } = TimeSpan.FromMinutes(1);
+    internal static TimeSpan ListTimeout { get; set; } = DefaultListTimeout;
     internal static TimeSpan ExtractTimeout { get; set; } = DefaultExtractTimeout;
 
     private static readonly SemaphoreSlim NativeExtractGate = new(MaxConcurrentNativeExtracts, MaxConcurrentNativeExtracts);
@@ -111,7 +114,21 @@ public static class SevenZipExtractor
         bool IsLinkOrSpecial,
         bool IsEncrypted);
 
-    internal sealed record ExtractedEntryWorkspace(string WorkspaceDir, string ExtractedFilePath);
+    /// <summary>A nested archive staged by <see cref="TryExtractSingleEntry"/>; disposing it deletes the workspace and frees its disk reservation.</summary>
+    internal sealed class ExtractedEntryWorkspace(string workspaceDir, string extractedFilePath, long reservedBytes) : IDisposable
+    {
+        private long _reservedBytes = reservedBytes;
+
+        public string WorkspaceDir { get; } = workspaceDir;
+
+        public string ExtractedFilePath { get; } = extractedFilePath;
+
+        public void Dispose()
+        {
+            TryDeleteDirectory(WorkspaceDir);
+            ReleaseReservation(Interlocked.Exchange(ref _reservedBytes, 0));
+        }
+    }
 
     public static ToolInfo? Current =>
         ToolOverrideForTests is { } over ? over() : CachedTool.Value;
@@ -460,7 +477,7 @@ public static class SevenZipExtractor
                 using var sourcePin = OpenSourcePin(archivePath);
                 var beforeStamp = ReadFileStamp(archivePath);
 
-                var entries = TryListEntries(tool, archivePath, ct);
+                var entries = TryListEntries(tool, archivePath, fileLength, ct);
                 if (entries is null || !AreAllArchiveEntriesSafeForNativeExtract(entries))
                 {
                     return false;
@@ -600,7 +617,7 @@ public static class SevenZipExtractor
         string entryName,
         string targetPath,
         CancellationToken ct,
-        out ExtractedEntryWorkspace? workspace)
+        [NotNullWhen(true)] out ExtractedEntryWorkspace? workspace)
     {
         workspace = null;
         var format = ArchiveSignature.Detect(archivePath);
@@ -625,7 +642,7 @@ public static class SevenZipExtractor
                 using var sourcePin = OpenSourcePin(archivePath);
                 var beforeStamp = ReadFileStamp(archivePath);
 
-                var entries = TryListEntries(tool, archivePath, ct);
+                var entries = TryListEntries(tool, archivePath, fileLength, ct);
                 if (entries is null || !AreAllArchiveEntriesSafeForNativeExtract(entries))
                 {
                     return false;
@@ -696,7 +713,7 @@ public static class SevenZipExtractor
                 TryDeleteFile(listPath);
                 TryDeleteDirectory(stagingOutDir);
 
-                workspace = new ExtractedEntryWorkspace(workspaceDir, scratch);
+                workspace = new ExtractedEntryWorkspace(workspaceDir, scratch, reservedBytes);
                 handoffComplete = true;
                 return true;
             }
@@ -727,12 +744,15 @@ public static class SevenZipExtractor
         }
         finally
         {
-            if (!handoffComplete && workspaceDir is not null)
+            if (!handoffComplete)
             {
-                TryDeleteDirectory(workspaceDir);
-            }
+                if (workspaceDir is not null)
+                {
+                    TryDeleteDirectory(workspaceDir);
+                }
 
-            ReleaseReservation(reservedBytes);
+                ReleaseReservation(reservedBytes);
+            }
             if (holdingZipGate)
             {
                 StagingZipGate.Release();
@@ -924,22 +944,31 @@ public static class SevenZipExtractor
         return false;
     }
 
-    private static TimeSpan ComputeExtractTimeout(long archiveBytes)
+    private static TimeSpan ComputeExtractTimeout(long archiveBytes) =>
+        ScaleTimeout(ExtractTimeout, DefaultExtractTimeout, MaxScaledExtractTimeout, archiveBytes);
+
+    private static TimeSpan ComputeListTimeout(long archiveBytes) =>
+        ScaleTimeout(ListTimeout, DefaultListTimeout, MaxScaledListTimeout, archiveBytes);
+
+    private static TimeSpan ScaleTimeout(TimeSpan configured, TimeSpan defaultTimeout, TimeSpan max, long archiveBytes)
     {
-        var configured = ExtractTimeout;
-        if (configured < DefaultExtractTimeout)
+        if (configured < defaultTimeout)
         {
             // Respect shortened test timeouts verbatim.
             return configured;
         }
 
-        // Allow at least ~1 MB/s for very large archives on slow NAS storage, capped at 60 minutes.
+        // Allow at least ~1 MB/s for very large archives on slow NAS storage.
         var scaledSeconds = archiveBytes / (1024.0 * 1024.0);
         var scaled = TimeSpan.FromSeconds(Math.Max(configured.TotalSeconds, scaledSeconds));
-        return scaled > MaxScaledExtractTimeout ? MaxScaledExtractTimeout : scaled;
+        return scaled > max ? max : scaled;
     }
 
-    private static List<ArchiveEntry>? TryListEntries(ToolInfo tool, string archivePath, CancellationToken ct)
+    /// <summary>
+    /// Lists the archive, or returns null when native extraction should not be used, a listing that
+    /// times out included: SharpCompress may still read an archive 7-Zip lists slowly.
+    /// </summary>
+    private static List<ArchiveEntry>? TryListEntries(ToolInfo tool, string archivePath, long archiveBytes, CancellationToken ct)
     {
         var args = new[]
         {
@@ -954,8 +983,18 @@ public static class SevenZipExtractor
 
         var entries = new List<ArchiveEntry>();
         var parser = new SltStreamParser(entries, MaxListEntries);
-        var (exitCode, stderr, outputTruncated) = RunProcessStreamStdout(
-            tool.ExecutablePath, args, ListTimeout, ct, parser.FeedLine, MaxListOutputBytes);
+        int exitCode;
+        string stderr;
+        bool outputTruncated;
+        try
+        {
+            (exitCode, stderr, outputTruncated) = RunProcessStreamStdout(
+                tool.ExecutablePath, args, ComputeListTimeout(archiveBytes), ct, parser.FeedLine, MaxListOutputBytes);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
 
         if (outputTruncated || parser.LimitExceeded)
         {
@@ -1530,6 +1569,17 @@ public static class SevenZipExtractor
 
             _reservedStagingBytes = SaturatingAdd(_reservedStagingBytes, reserveBytes);
             return true;
+        }
+    }
+
+    internal static long ReservedStagingBytes
+    {
+        get
+        {
+            lock (ReservationLock)
+            {
+                return _reservedStagingBytes;
+            }
         }
     }
 
