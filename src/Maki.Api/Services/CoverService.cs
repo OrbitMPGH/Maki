@@ -18,19 +18,8 @@ public class CoverService(
 
     internal const long MaxDownloadBytes = 20 * 1024 * 1024;
 
-    /// <summary>Reads the body into a buffer sized from Content-Length when known, refusing anything over <paramref name="cap"/>.</summary>
-    internal static async Task<byte[]> ReadCappedAsync(Stream stream, long? contentLength, long cap, CancellationToken ct)
-    {
-        if (contentLength > cap)
-        {
-            throw new InvalidDataException($"Cover is {contentLength} bytes, over the {cap} byte limit");
-        }
-
-        return await PooledStreams.ReadAllBytesCappedAsync(stream, cap, "cover-download", ct, expectedLength: contentLength)
-            ?? throw new InvalidDataException($"Cover is over the {cap} byte limit");
-    }
-
-    private static async Task<MemoryStream> CopyCappedAsync(Stream stream, long? contentLength, long cap, CancellationToken ct)
+    /// <summary>Copies the body into a pooled stream positioned at 0, refusing anything over <paramref name="cap"/>.</summary>
+    internal static async Task<MemoryStream> CopyCappedAsync(Stream stream, long? contentLength, long cap, CancellationToken ct)
     {
         if (contentLength > cap)
         {
@@ -205,7 +194,11 @@ public class CoverService(
     /// does both for every poster), so a phone photo's EXIF location never reaches the poster other
     /// users can fetch.
     /// </summary>
-    public Task<string> StoreUploadedCoverAsync(int seriesId, Stream content, CancellationToken ct = default) =>
+    /// <remarks>
+    /// Takes a <see cref="MemoryStream"/> because the decode reads it synchronously inside the image gate;
+    /// a request body read there would block a gate permit on the network.
+    /// </remarks>
+    public Task<string> StoreUploadedCoverAsync(int seriesId, MemoryStream content, CancellationToken ct = default) =>
         ImageWorkGate.RunAsync(() => Task.FromResult(SavePoster(seriesId, content)), ct);
 
     /// <summary>The first frame of an animation, shrunk to <see cref="PosterWidth"/> when wider and never enlarged.</summary>

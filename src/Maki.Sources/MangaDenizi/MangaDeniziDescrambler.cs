@@ -56,38 +56,6 @@ public static class MangaDeniziDescrambler
         }
     }
 
-    public static Raster Descramble(Raster source, int grid, uint seed)
-    {
-        if (grid < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(grid), grid, "Scramble grid must be at least 1");
-        }
-
-        var width = source.Width;
-        var height = source.Height;
-        var l = Math.Max(1, Math.Min(grid, Math.Min(width, height)));
-
-        var columns = Slices(width, l);
-        var rows = Slices(height, l);
-        var columnOrder = Shuffle(l, seed ^ Bo);
-        var rowOrder = Shuffle(l, seed ^ Vo);
-        var scrambledColumns = MapSlices(columns, columnOrder);
-        var scrambledRows = MapSlices(rows, rowOrder);
-
-        var result = new Raster(width, height, source.Bands);
-        for (var row = 0; row < l; row++)
-        {
-            for (var col = 0; col < l; col++)
-            {
-                result.CopyFrom(source,
-                    scrambledColumns[col].Offset, scrambledRows[row].Offset,
-                    scrambledColumns[col].Length, scrambledRows[row].Length,
-                    columns[columnOrder[col]].Offset, rows[rowOrder[row]].Offset);
-            }
-        }
-
-        return result;
-    }
 
     private static uint Next(ref uint state)
     {
