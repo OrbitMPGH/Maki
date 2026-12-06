@@ -199,7 +199,7 @@ public static class ArchiveHealthAnalyzer
                     var handedOff = false;
                     try
                     {
-                        var span = buffer.Span(length);
+                        var span = buffer.WritableSpan[..length];
                         int filled;
                         bool overrun;
                         using (var stream = entry.Open())
@@ -275,7 +275,7 @@ public static class ArchiveHealthAnalyzer
                         var length = item.Length;
                         try
                         {
-                            var bytes = buffer.ReadOnlySpan(length);
+                            var bytes = buffer.Span[..length];
                             var rawHash = Convert.ToHexString(SHA256.HashData(bytes));
                             try
                             {
@@ -414,7 +414,7 @@ public static class ArchiveHealthAnalyzer
 
     private readonly record struct QueuedEntry(
         ZipArchiveEntry Entry,
-        NativeEntryBuffer? Buffer,
+        NativeByteBuffer? Buffer,
         byte[]? Prefix,
         int Length,
         string? PrecomputedHash);
@@ -518,9 +518,13 @@ public static class ArchiveHealthAnalyzer
             && !ext.Equals(".gif", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static unsafe void IdentifyFallbackEntry(
+    /// <summary>
+    /// Reads a streamed entry whole to read its header. <paramref name="rawHash"/> is the SHA-256 the stream
+    /// took of these same bytes, already checked against the entry's size and CRC, so it is not taken again.
+    /// </summary>
+    private static void IdentifyFallbackEntry(
         ZipArchiveEntry entry,
-        string _,
+        string rawHash,
         bool hasJxlSignature,
         ConcurrentBag<ArchiveProblem> problems,
         ConcurrentBag<string> incomplete,
@@ -528,44 +532,36 @@ public static class ArchiveHealthAnalyzer
     {
         var name = entry.FullName;
         var expectedLength = (int)entry.Length;
-        var full = (byte*)NativeMemory.Alloc((nuint)expectedLength);
+        using var full = NativeByteBuffer.Allocate(expectedLength);
+        var span = full.WritableSpan;
+        int filled;
+        bool overrun;
+        using (var stream = entry.Open())
+        {
+            filled = stream.ReadAtLeast(span, expectedLength, throwOnEndOfStream: false);
+            overrun = stream.ReadByte() != -1;
+        }
+
+        if (filled != expectedLength || overrun)
+        {
+            problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = name })));
+            return;
+        }
+
         try
         {
-            var span = new Span<byte>(full, expectedLength);
-            int filled;
-            bool overrun;
-            using (var stream = entry.Open())
-            {
-                filled = stream.ReadAtLeast(span, expectedLength, throwOnEndOfStream: false);
-                overrun = stream.ReadByte() != -1;
-            }
-
-            if (filled != expectedLength || overrun)
-            {
-                problems.Add(new("corrupt", "error", "health.finding.entrySizeMismatch", Params(new { entry = name })));
-                return;
-            }
-
-            var actualHash = Convert.ToHexString(SHA256.HashData(span));
-            try
-            {
-                var info = ImageCodec.Identify(span);
-                if ((long)info.Width * info.Height > MaxPixels)
-                    incomplete.Add("health.finding.pixelLimit");
-                fingerprints.Add(new(name, actualHash, info.Width, info.Height));
-            }
-            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
-            {
-                if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
-                    (!JpegXl.IsAvailable && (hasJxlSignature || JpegXl.HasSignature(span))))
-                    incomplete.Add("health.finding.unsupportedDecoder");
-                else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
-                fingerprints.Add(new(name, actualHash, 0, 0));
-            }
+            var info = ImageCodec.Identify(span);
+            if ((long)info.Width * info.Height > MaxPixels)
+                incomplete.Add("health.finding.pixelLimit");
+            fingerprints.Add(new(name, rawHash, info.Width, info.Height));
         }
-        finally
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
-            NativeMemory.Free(full);
+            if (Path.GetExtension(name).Equals(".avif", StringComparison.OrdinalIgnoreCase) ||
+                (!JpegXl.IsAvailable && (hasJxlSignature || JpegXl.HasSignature(span))))
+                incomplete.Add("health.finding.unsupportedDecoder");
+            else problems.Add(new("damagedImage", "error", "health.finding.cannotRead", Params(new { name })));
+            fingerprints.Add(new(name, rawHash, 0, 0));
         }
     }
 
@@ -753,63 +749,27 @@ public static class ArchiveHealthAnalyzer
         return tables;
     }
 
-    private sealed unsafe class NativeEntryBuffer : IDisposable
-    {
-        public static readonly NativeEntryBuffer Empty = new();
-
-        private byte* _ptr;
-        private int _capacity;
-
-        public int Capacity => _capacity;
-
-        public Span<byte> Span(int length) => length == 0 ? System.Span<byte>.Empty : new(_ptr, length);
-
-        public ReadOnlySpan<byte> ReadOnlySpan(int length) => length == 0 ? System.ReadOnlySpan<byte>.Empty : new(_ptr, length);
-
-        public void EnsureCapacity(int required)
-        {
-            if (required <= _capacity)
-            {
-                return;
-            }
-
-            if (_ptr != null)
-            {
-                NativeMemory.Free(_ptr);
-                _ptr = null;
-                _capacity = 0;
-            }
-
-            _ptr = (byte*)NativeMemory.Alloc((nuint)required);
-            _capacity = required;
-        }
-
-        public void Dispose()
-        {
-            if (_ptr != null)
-            {
-                NativeMemory.Free(_ptr);
-                _ptr = null;
-                _capacity = 0;
-            }
-        }
-    }
-
+    /// <summary>
+    /// Entry buffers handed back and reused across entries. A buffer is at least as long as the entry it
+    /// holds; one too short for the next entry is freed and replaced by one of exactly that size.
+    /// </summary>
     private sealed class NativeEntryPool(long maxRetainedBytes) : IDisposable
     {
+        private static readonly NativeByteBuffer Empty = NativeByteBuffer.Allocate(0);
+
         private readonly Lock _gate = new();
-        private readonly List<NativeEntryBuffer> _free = [];
-        private readonly HashSet<NativeEntryBuffer> _all = [];
+        private readonly List<NativeByteBuffer> _free = [];
+        private readonly HashSet<NativeByteBuffer> _all = [];
         private long _retainedBytes;
 
-        public NativeEntryBuffer Rent(int required)
+        public NativeByteBuffer Rent(int required)
         {
             if (required <= 0)
             {
-                return NativeEntryBuffer.Empty;
+                return Empty;
             }
 
-            NativeEntryBuffer? buffer = null;
+            NativeByteBuffer? buffer = null;
             lock (_gate)
             {
                 if (_free.Count > 0)
@@ -817,26 +777,37 @@ public static class ArchiveHealthAnalyzer
                     var last = _free.Count - 1;
                     buffer = _free[last];
                     _free.RemoveAt(last);
-                    _retainedBytes -= buffer.Capacity;
+                    _retainedBytes -= buffer.Length;
                 }
             }
 
-            if (buffer is null)
+            if (buffer is { } reused && reused.Length >= required)
             {
-                buffer = new NativeEntryBuffer();
+                return reused;
+            }
+
+            if (buffer is not null)
+            {
                 lock (_gate)
                 {
-                    _all.Add(buffer);
+                    _all.Remove(buffer);
                 }
+
+                buffer.Dispose();
             }
 
-            buffer.EnsureCapacity(required);
+            buffer = NativeByteBuffer.Allocate(required);
+            lock (_gate)
+            {
+                _all.Add(buffer);
+            }
+
             return buffer;
         }
 
-        public void Return(NativeEntryBuffer buffer)
+        public void Return(NativeByteBuffer buffer)
         {
-            if (ReferenceEquals(buffer, NativeEntryBuffer.Empty))
+            if (ReferenceEquals(buffer, Empty))
             {
                 return;
             }
@@ -844,10 +815,10 @@ public static class ArchiveHealthAnalyzer
             var dispose = false;
             lock (_gate)
             {
-                if (_retainedBytes + buffer.Capacity <= maxRetainedBytes)
+                if (_retainedBytes + buffer.Length <= maxRetainedBytes)
                 {
                     _free.Add(buffer);
-                    _retainedBytes += buffer.Capacity;
+                    _retainedBytes += buffer.Length;
                 }
                 else
                 {
