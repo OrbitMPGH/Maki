@@ -210,7 +210,7 @@ public sealed class CoreIdleCleanupTests
             resolveIdleMinutes: () => 1,
             resolveCoreIdleMinutes: () => 2,
             isBackgroundBusy: () => busy,
-            readTrimmableBytes: () => ArtifactIdleUnloadJob.IdleNativeTrimThresholdBytes * 2);
+            readTrimmableBytes: () => CoreIdleCleanup.IdleNativeTrimThresholdBytes * 2);
 
         activity.BeginRequest();
         activity.EndRequest();
@@ -248,7 +248,7 @@ public sealed class CoreIdleCleanupTests
             resolveIdleMinutes: () => 1,
             resolveCoreIdleMinutes: () => 2,
             isBackgroundBusy: () => false,
-            readTrimmableBytes: () => ArtifactIdleUnloadJob.IdleNativeTrimThresholdBytes + 1);
+            readTrimmableBytes: () => CoreIdleCleanup.IdleNativeTrimThresholdBytes + 1);
 
         await job.Execute(null!);
         Assert.Equal(0, collects);
@@ -259,7 +259,7 @@ public sealed class CoreIdleCleanupTests
         await job.Execute(null!);
         Assert.Equal(1, trims);
 
-        clock.Advance(ArtifactIdleUnloadJob.BackgroundTrimCooldown);
+        clock.Advance(CoreIdleCleanup.BackgroundTrimCooldown);
         await job.Execute(null!);
         Assert.Equal(2, trims);
     }
@@ -288,7 +288,7 @@ public sealed class CoreIdleCleanupTests
             resolveIdleMinutes: () => 1,
             resolveCoreIdleMinutes: () => 0,
             isBackgroundBusy: () => false,
-            readTrimmableBytes: () => ArtifactIdleUnloadJob.IdleNativeTrimThresholdBytes * 4);
+            readTrimmableBytes: () => CoreIdleCleanup.IdleNativeTrimThresholdBytes * 4);
 
         activity.BeginRequest();
         activity.EndRequest();
@@ -434,16 +434,18 @@ public sealed class CoreIdleCleanupTests
             new ReaderCohortCache(new ReaderCohortOptions("", staging), NullLogger<ReaderCohortCache>.Instance),
             new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
             NullLogger<ArtifactIdleUnloadJob>.Instance,
+            new CoreIdleCleanup(
+                NullLogger<CoreIdleCleanup>.Instance,
+                activity: activity,
+                collect: collect,
+                collectIdle: collectIdle,
+                trim: trim,
+                clearSqlitePools: clearSqlitePools,
+                isBackgroundBusy: isBackgroundBusy,
+                readTrimmableBytes: readTrimmableBytes),
             queryCache: cache,
-            collect: collect,
-            activity: activity,
-            collectIdle: collectIdle,
-            trim: trim,
-            clearSqlitePools: clearSqlitePools,
             resolveIdleMinutes: resolveIdleMinutes,
-            resolveCoreIdleMinutes: resolveCoreIdleMinutes,
-            isBackgroundBusy: isBackgroundBusy,
-            readTrimmableBytes: readTrimmableBytes);
+            resolveCoreIdleMinutes: resolveCoreIdleMinutes);
     }
 
     private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider

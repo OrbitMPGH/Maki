@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Maki.Api.Jobs;
+using Maki.Api.Services;
 using Maki.Core.Entities;
 using Maki.Core.Sources;
 using Maki.Data;
@@ -299,9 +300,8 @@ public sealed class EfQueryCacheTests : IDisposable
             new ReaderCohortCache(new ReaderCohortOptions("", staging), NullLogger<ReaderCohortCache>.Instance),
             new SourceChapterListCache(TimeProvider.System, NullLogger<SourceChapterListCache>.Instance),
             NullLogger<ArtifactIdleUnloadJob>.Instance,
-            queryCache: cache,
-            collect: collect,
-            clearSqlitePools: () => false);
+            new CoreIdleCleanup(NullLogger<CoreIdleCleanup>.Instance, collect: collect, clearSqlitePools: () => false),
+            queryCache: cache);
     }
 
     private DbContextOptions<MakiDbContext> Options(EfQueryCache cache) =>

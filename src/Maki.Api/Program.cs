@@ -443,6 +443,7 @@ try
     builder.Services.AddSingleton<MemoryDiagnostics>();
     builder.Services.AddSingleton<AppIdleActivity>();
     builder.Services.AddSingleton<BackgroundWorkProbe>();
+    builder.Services.AddSingleton<CoreIdleCleanup>();
     builder.Services.AddHostedService<StartupIdleTrimService>();
     builder.Services.AddSingleton<ProcessCpuSampler>();
     builder.Services.AddScoped<HealthRunningWork>();
