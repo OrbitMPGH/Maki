@@ -422,7 +422,8 @@ function Comparison() {
     [t`Notifications of any kind`, t`No`, t`Per chapter`, t`No`],
   ]
   return (
-    <table className="shortlist-compare">
+    <div style={{ overflowX: 'auto' }}>
+      <table className="shortlist-compare">
       <thead>
         <tr>
           <th scope="col">
@@ -451,7 +452,8 @@ function Comparison() {
           </tr>
         ))}
       </tbody>
-    </table>
+      </table>
+    </div>
   )
 }
 

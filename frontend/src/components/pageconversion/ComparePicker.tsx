@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { fuzzyFilter, titleIndex } from '../../lib/fuzzySearch'
-import { Button, Group, Loader, Modal, NumberInput, Stack, Text } from '@mantine/core'
+import { Button, Group, Modal, NumberInput, Stack, Text } from '@mantine/core'
 import { Callout } from '../ui/Callout'
+import { DelayedLoader } from '../ui/DelayedLoader'
 import { SearchInput } from '../ui/SearchInput'
 import { IconArrowLeft } from '../../lib/icons'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -82,7 +83,7 @@ function SeriesStage({ onPick }: { onPick: (series: SeriesDto) => void }) {
         onClear={() => setQuery('')}
         onChange={(event) => setQuery(event.currentTarget.value)}
       />
-      {isLoading && <Loader size="sm" />}
+      {isLoading && <DelayedLoader py={16} size="sm" />}
       <div className="pc-pick-list">
         <Stack gap={2}>
           {rows.slice(0, MAX_SERIES_ROWS).map((s) => (
@@ -142,7 +143,7 @@ function ChapterStage({
           {series.displayTitle}
         </Text>
       </Group>
-      {isLoading && <Loader size="sm" />}
+      {isLoading && <DelayedLoader py={16} size="sm" />}
       <div className="pc-pick-list">
         <Stack gap={2}>
           {files.map(({ file, pages, format }) => (
@@ -207,7 +208,7 @@ function PageStage({
           {file.label}
         </Text>
       </Group>
-      {isLoading && <Loader size="sm" />}
+      {isLoading && <DelayedLoader py={16} size="sm" />}
       {isError && (
         <Callout tone="danger" role="alert">
           <Trans>Maki can only preview pages from CBZ and ZIP files, and could not open this one.</Trans>

@@ -56,7 +56,7 @@ export function ConditionGroupRows({
                   aria-label={t`Remove these conditions`}
                   onClick={() => onChange(shown.filter((_, i) => i !== g))}
                 >
-                  <IconTrash size={14} />
+                  <IconTrash size={16} />
                 </ActionIcon>
               </Tooltip>
             )}
@@ -83,7 +83,7 @@ export function ConditionGroupRows({
           <Button
             variant="subtle"
             size="xs"
-            leftSection={<IconPlus size={14} />}
+            leftSection={<IconPlus size={16} />}
             onClick={() => onChange([...shown, []])}
           >
             <Trans>Or match other conditions</Trans>

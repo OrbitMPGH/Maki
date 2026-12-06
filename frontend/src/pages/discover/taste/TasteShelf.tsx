@@ -57,7 +57,7 @@ function State({ pick }: { pick: TasteShelfPick }) {
     const at = pick.resumeAt === null ? null : formatNumber(pick.resumeAt)
     return (
       <span className="taste-shelf-state" data-tone="waiting">
-        <IconClockPause size={14} aria-hidden />
+        <IconClockPause size={16} aria-hidden />
         {at === null ? <Trans>On hold</Trans> : <Trans>On hold at ch. {at}</Trans>}
       </span>
     )
@@ -65,7 +65,7 @@ function State({ pick }: { pick: TasteShelfPick }) {
   if (!pick.ready) return null
   return (
     <span className="taste-shelf-state" data-tone="ready">
-      <IconCircleCheck size={14} aria-hidden />
+      <IconCircleCheck size={16} aria-hidden />
       <Trans>Ready to read</Trans>
     </span>
   )

@@ -687,7 +687,7 @@ export function EngineRailRow({
       {shared && SharedGlyph && (
         <p className="engine-rail-reason">
           {sharedCover && <img src={smallCoverUrl(sharedCover)} alt="" loading="lazy" decoding="async" />}
-          <SharedGlyph size={14} />
+          <SharedGlyph size={13} />
           <span className="engine-rail-reason-text" title={shared.rail}>{shared.rail}</span>
         </p>
       )}

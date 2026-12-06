@@ -15,7 +15,7 @@ export function ContentRatingChip({ rating, tooltipZIndex }: { rating: string | 
   return (
     <Tooltip label={t`Content rating`} withArrow zIndex={tooltipZIndex}>
       <span className="series-hero-status" data-content-rating={rating}>
-        <visual.Icon size={14} />
+        <visual.Icon size={13} />
         {label(visual.label)}
       </span>
     </Tooltip>

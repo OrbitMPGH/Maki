@@ -1,7 +1,7 @@
 import { SearchInput } from '../../components/ui/SearchInput'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
-  ActionIcon, Button, Group, Kbd, Loader, Menu, Modal, MultiSelect, Popover, Select, Stack,
+  ActionIcon, Button, Group, Kbd, Menu, Modal, MultiSelect, Popover, Select, Stack,
   Switch, Tabs, Text, Tooltip, UnstyledButton,
 } from '@mantine/core'
 import { useHotkeys, useMediaQuery } from '@mantine/hooks'
@@ -40,9 +40,11 @@ import { languageName } from '../../api/titles'
 import { useRefreshSuwayomiSources, useSetSuwayomiSourceLanguage, useSuwayomiConnection } from '../../api/suwayomi'
 import { SourceIcon, baseLanguage, sourceHost } from '../../sourceIcons'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { DelayedLoader } from '../../components/ui/DelayedLoader'
 import { ModalFooter, ModalHeading } from '../../components/ui/ModalShell'
 import { MODAL_SIZE } from '../../components/ui/modalSizes'
 import { useAuth } from '../../auth/AuthProvider'
+import { useTabFade } from '../../lib/useTabSwitch'
 import { errorText } from '../../api/errorText'
 import { fetchCustomSourceExport, useCustomSources, useDeleteCustomSource, type CustomSourceDefinition } from '../../api/customSources'
 import { CustomSourceWizard, type WizardMode } from './CustomSourceWizard'
@@ -597,6 +599,7 @@ export function ManageSourcesModal({
   const [refreshState, setRefreshState] = useState<'idle' | 'running' | 'done'>('idle')
   const [refreshGaveUp, setRefreshGaveUp] = useState(false)
   const [pane, setPane] = useState<Pane>('catalogue')
+  const paneFade = useTabFade(pane)
   const [search, setSearch] = useState('')
   const [stateFilter, setStateFilter] = useState<StateFilter>('all')
   const [contentFilter, setContentFilter] = useState<SourceContent[]>([])
@@ -1148,11 +1151,7 @@ export function ManageSourcesModal({
             <Trans>The Suwayomi sources below are the ones it listed last time.</Trans>
           </Callout>
         )}
-        {!ready && (
-          <Group justify="center" p="xl">
-            <Loader size="sm" />
-          </Group>
-        )}
+        {!ready && <DelayedLoader py={32} size="sm" />}
         {ready && enabledRows.length > 0 && (
           <>
             <div className="source-manager-group">
@@ -1227,7 +1226,7 @@ export function ManageSourcesModal({
             </Tabs.List>
           </Tabs>
         )}
-        <div className="source-manager-body">
+        <div className="source-manager-body tab-panel-stage" {...paneFade}>
           {(!narrow || pane === 'catalogue') && catalogue}
           {(!narrow || pane === 'priority') && priorityRail}
         </div>

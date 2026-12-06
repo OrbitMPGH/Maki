@@ -69,7 +69,7 @@ import {
   type Icon,
 } from '../lib/icons'
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useDebouncedValue, useMediaQuery } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useImageCache, usePauseQueue, useRebuildImageCache, useResumeQueue } from '../api/hooks'
@@ -2031,6 +2031,7 @@ function FileReview({
   // A lead panel already answers what to do; picking a source by hand or deleting through a review
   // is the exception, so it waits behind a toggle.
   const [moreOpen, setMoreOpen] = useState(false)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const showActions = !lead || moreOpen
   // When the file it would compete with is this file's own twin, the unlinked comparison only
   // repeats the duplicate panel.
@@ -2045,6 +2046,7 @@ function FileReview({
       onClose={close}
       title={<ModalHeading title={t`Review archive`} />}
       size={MODAL_SIZE.xwide}
+      fullScreen={phone}
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}
@@ -3392,6 +3394,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
   const action = useHealthAction()
   const [confirm, setConfirm] = useState(false)
   const [reset, setReset] = useState(false)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
   const chaptersCount = data?.chapters.length ?? 0
   const finished = !!data && FINISHED_STATES.includes(data.operation.status)
   const chapterLabel =
@@ -3404,6 +3407,7 @@ function OperationReview({ id, close, open }: { id: number; close: () => void; o
       onClose={close}
       title={<ModalHeading title={finished ? t`Operation details` : t`Review operation`} />}
       size={MODAL_SIZE.xwide}
+      fullScreen={phone}
     >
       <Stack gap="lg">
         {(error ?? action.error) && <Note tone="danger" role="alert">{(error ?? action.error)?.message}</Note>}

@@ -160,7 +160,7 @@ function GateWaitingList() {
             <Trans>Search, adding series, imports and Discover</Trans>
           </span>
           <span className="auth-wait-state">
-            <IconClock size={14} aria-hidden />
+            <IconClock size={16} aria-hidden />
             <Trans>Waiting</Trans>
           </span>
         </div>

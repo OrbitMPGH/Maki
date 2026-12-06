@@ -177,7 +177,7 @@ export function SourceLanguageSection() {
                         key={code}
                         variant="default"
                         size="xs"
-                        leftSection={<IconPlus size={14} />}
+                        leftSection={<IconPlus size={16} />}
                         data-language-add={code}
                         aria-label={t`Add ${name}`}
                         onClick={() => {

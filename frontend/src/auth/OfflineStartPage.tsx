@@ -34,7 +34,7 @@ export function OfflineStartPage() {
           <Trans>Nothing is saved on this device yet.</Trans>
         </Text>
         <div className="auth-retry-line">
-          <IconCloudOff size={14} aria-hidden />
+          <IconCloudOff size={16} aria-hidden />
           <Trans>Checking again every 30 seconds</Trans>
         </div>
         <Button onClick={retry} fullWidth>

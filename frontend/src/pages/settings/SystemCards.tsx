@@ -523,7 +523,7 @@ export function UpdatesSection() {
         )}
         {isSkipped && (
           <Group gap={6}>
-            <Text size="xs" c="dimmed">
+            <Text size="xs" c="var(--ink-3)">
               <Trans>Skipped {latestVersion}</Trans>
             </Text>
             <UnstyledButton

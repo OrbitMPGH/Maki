@@ -3550,9 +3550,11 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
         method: 'PUT',
         body: JSON.stringify({ rating }),
       }),
-    onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+    ...optimisticSeries<{ seriesId: number; rating: number | null }, SeriesDto>(queryClient, ({ rating }) => ({
+      rating,
+      ...(rating !== null ? { provisionalRating: null } : {}),
+    })),
+    onSuccess: () => {
       // Every recommendation surface, not just the Recommended tab: a rating of 4 or under now
       // moves the avoided set, which changes Home's rail and the taste surfaces too.
       for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
@@ -3563,15 +3565,19 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
 function useRatingMutation<V extends { seriesId: number }>(
   mutationFn: (vars: V) => Promise<SetRatingResult>,
   after?: (data: SetRatingResult, vars: V) => void,
+  toPatch?: (vars: V) => Partial<SeriesDto>,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
+    ...(toPatch ? optimisticSeries<V, SeriesDto>(queryClient, toPatch) : {}),
     onSuccess: (data, vars) => {
       const { seriesId } = vars
       after?.(data, vars)
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      if (!toPatch) {
+        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        void queryClient.invalidateQueries({ queryKey: ['series'] })
+      }
       void queryClient.invalidateQueries({ queryKey: ['rating-checkpoint', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['rating-history', seriesId] })
       for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
@@ -3690,6 +3696,7 @@ export function useSetProvisionalRating() {
     (data, { seriesId }) => {
       if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId })
     },
+    ({ rating }) => ({ provisionalRating: rating }),
   )
 }
 

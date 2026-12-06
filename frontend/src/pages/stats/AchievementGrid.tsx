@@ -1,6 +1,7 @@
-import { Badge, Card, Group, Progress, SimpleGrid, Stack, Text, Title, Tooltip } from '@mantine/core'
+import { Badge, Group, Progress, SimpleGrid, Stack, Text, Title, Tooltip } from '@mantine/core'
 import { IconLock } from '../../lib/icons'
 import { AchievementBadge, tierColor } from './AchievementBadge'
+import { Panel } from '../../components/ui/Panel'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Achievement } from '../../api/hooks'
 import { useAuth } from '../../auth/AuthProvider'
@@ -89,10 +90,8 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
   const nextValue = next === null ? '' : formatValue(achievement, next)
 
   return (
-    <Card
-      withBorder
-      radius="md"
-      padding="md"
+    <Panel
+      p="md"
       style={{
         borderColor: earned ? tierColor(achievement.tier) : undefined,
         opacity: earned ? 1 : 0.85,
@@ -155,7 +154,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
           </>
         )}
       </Stack>
-    </Card>
+    </Panel>
   )
 }
 

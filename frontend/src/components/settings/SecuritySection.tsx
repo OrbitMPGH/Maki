@@ -120,7 +120,7 @@ export function SecuritySection() {
         />
       </div>
       <div className="policy-foot">
-        <IconLock size={14} aria-hidden />
+        <IconLock size={16} aria-hidden />
         <span>
           {draft.lockoutMaxAttempts > 0 ? (
             <>

@@ -154,7 +154,7 @@ function HelpMenu({
         {label}
       </Text>
       {description && (
-        <Text fz="xs" c="dimmed" lh={1.3}>
+        <Text fz="xs" c="var(--ink-3)" lh={1.3}>
           {description}
         </Text>
       )}

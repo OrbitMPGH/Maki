@@ -53,8 +53,6 @@ export function FollowingRail({
   const { data: items, isLoading } = useDiscoverFeed(request, true)
 
   if (!enabled) return null
-  if (followedLoading || (request && isLoading)) return <RailSkeleton title />
-  if (creators.length === 0) return null
 
   const title = t`New from creators you follow`
   const expanded: DiscoverRail = {
@@ -70,41 +68,47 @@ export function FollowingRail({
   }
 
   return (
-    <div>
-      <SectionHeader
-        icon={IconBell}
-        title={title}
-        count={items?.length}
-        action={
-          <Group gap={4} wrap="nowrap">
-            <Button
-              variant="subtle"
-              size="xs"
-              leftSection={<IconSettings size={16} />}
-              onClick={() => setManaging(true)}
-            >
-              <Trans>Manage</Trans>
-            </Button>
-            <Button
-              variant="subtle"
-              size="xs"
-              rightSection={<IconChevronRight size={16} />}
-              onClick={() => onShowMore(expanded)}
-            >
-              <Trans>Show more</Trans>
-            </Button>
-          </Group>
-        }
-      />
-      {items && items.length > 0 ? (
-        <DiscoverRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
-      ) : (
-        <Text c="var(--ink-3)" size="sm">
-          <Trans>Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already.</Trans>
-        </Text>
-      )}
+    <>
+      {followedLoading || (request && isLoading) ? (
+        <RailSkeleton title />
+      ) : creators.length > 0 ? (
+        <div>
+          <SectionHeader
+            icon={IconBell}
+            title={title}
+            count={items?.length}
+            action={
+              <Group gap={4} wrap="nowrap">
+                <Button
+                  variant="subtle"
+                  size="xs"
+                  leftSection={<IconSettings size={16} />}
+                  onClick={() => setManaging(true)}
+                >
+                  <Trans>Manage</Trans>
+                </Button>
+                <Button
+                  variant="subtle"
+                  size="xs"
+                  rightSection={<IconChevronRight size={16} />}
+                  onClick={() => onShowMore(expanded)}
+                >
+                  <Trans>Show more</Trans>
+                </Button>
+              </Group>
+            }
+          />
+          {items && items.length > 0 ? (
+            <DiscoverRailRow items={items} seriesIdFor={seriesIdFor} onOpen={onOpen} savedFrom={sectionSource('following')} />
+          ) : (
+            <Text c="var(--ink-3)" size="sm">
+              <Trans>Nothing new from them in the last {FOLLOWING_RAIL_MONTHS} months that you have not seen already.</Trans>
+            </Text>
+          )}
+        </div>
+      ) : null}
       <FollowingManager opened={managing} creators={creators} onClose={() => setManaging(false)} />
-    </div>
+    </>
   )
 }
 

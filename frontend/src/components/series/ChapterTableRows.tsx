@@ -1298,13 +1298,13 @@ function ChapterNotesCount({
     >
       {mine > 0 && (
         <span className="chapter-notes-count" data-kind="mine">
-          <IconNote size={15} />
+          <IconNote size={16} />
           {mine}
         </span>
       )}
       {shared > 0 && (
         <span className="chapter-notes-count" data-kind="shared">
-          <IconUsers size={15} />
+          <IconUsers size={16} />
           {shared}
         </span>
       )}

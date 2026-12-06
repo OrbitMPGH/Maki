@@ -224,7 +224,7 @@ function HowDeep({ popularity }: { popularity: TastePopularity }) {
           variant="subtle"
           size="compact-xs"
           color="var(--ink-2)"
-          rightSection={<IconChevronRight size={14} />}
+          rightSection={<IconChevronRight size={16} />}
         >
           <Trans>Obscurity dial in Recommended</Trans>
         </Button>

@@ -218,7 +218,7 @@ export function DiscoverHero({
               <div ref={copyColRef} className="hero-column hero-continue" style={{ flex: 1, minWidth: 0 }}>
                 {reason && (
                   <div className="hero-kicker">
-                    <reason.Glyph size={14} />
+                    <reason.Glyph size={13} />
                     <span className="hero-kicker-text">{reason.text}</span>
                   </div>
                 )}
@@ -239,7 +239,7 @@ export function DiscoverHero({
                   >
                     {ownedSeriesId != null && ownedArchived && (
                       <span className="series-hero-status" data-quiet>
-                        <IconArchive size={14} />
+                        <IconArchive size={13} />
                         <Trans context="series">Archived</Trans>
                       </span>
                     )}

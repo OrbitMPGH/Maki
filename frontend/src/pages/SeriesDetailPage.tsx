@@ -3487,7 +3487,7 @@ function SeriesDetailBody() {
                     <Button
                       variant="default"
                       size="compact-sm"
-                      leftSection={<IconHistory size={14} />}
+                      leftSection={<IconHistory size={16} />}
                       onClick={() => setMetadataHistoryOpen(true)}
                     >
                       <Trans>History</Trans>
