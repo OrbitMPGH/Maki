@@ -325,7 +325,13 @@ public class RecommendationController(
 
         var shortlistIds = await ScopedBundleRunner.RunInlineAsync<ShortlistController>(HttpContext, (c, _) => c.Ids(ct));
 
-        await Task.WhenAll(recentTask, sideTask, cohortTask, railsTask, followingFeedTask);
+        var lanes = await Task.WhenAll(
+            ScopedBundleRunner.OrNullAsync(recentTask, HttpContext, "recent", ct),
+            ScopedBundleRunner.OrNullAsync(sideTask, HttpContext, "sideInterests", ct),
+            ScopedBundleRunner.OrNullAsync(cohortTask, HttpContext, "cohort", ct),
+            ScopedBundleRunner.OrNullAsync(railsTask, HttpContext, "rails", ct),
+            ScopedBundleRunner.OrNullAsync(followingFeedTask, HttpContext, "followingFeed", ct));
+        var (recent, sideInterests, cohort, rails, followingFeed) = (lanes[0], lanes[1], lanes[2], lanes[3], lanes[4]);
 
         object? genresResult;
         if (refresh)
@@ -356,11 +362,11 @@ public class RecommendationController(
         string? leadProviderId = null;
         if (On(DiscoverSections.Hero))
         {
-            var leadItem = (recentTask.Result as DiscoverRail)?.Items.FirstOrDefault()
-                ?? (cohortTask.Result as DiscoverRail)?.Items.FirstOrDefault()
-                ?? (sideTask.Result as IReadOnlyList<DiscoverRail>)?.SelectMany(r => r.Items).FirstOrDefault()
+            var leadItem = (recent as DiscoverRail)?.Items.FirstOrDefault()
+                ?? (cohort as DiscoverRail)?.Items.FirstOrDefault()
+                ?? (sideInterests as IReadOnlyList<DiscoverRail>)?.SelectMany(r => r.Items).FirstOrDefault()
                 ?? (genresResult as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => !string.IsNullOrEmpty(r.Genre) && r.Items.Count >= 3)?.Items.FirstOrDefault()
-                ?? (railsTask.Result as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => r.Feed == "Trending")?.Items.FirstOrDefault();
+                ?? (rails as IReadOnlyList<DiscoverRail>)?.FirstOrDefault(r => r.Feed == "Trending")?.Items.FirstOrDefault();
             if (leadItem is not null && long.TryParse(leadItem.ProviderId, out var leadId))
             {
                 leadProviderId = leadItem.ProviderId;
@@ -370,15 +376,16 @@ public class RecommendationController(
 
         return Ok(new
         {
-            recentIncluded = needRecent,
-            recent = recentTask.Result,
-            sideInterests = sideTask.Result,
-            cohortIncluded = needCohort,
-            cohort = cohortTask.Result,
-            rails = railsTask.Result,
+            // A failed lane reads as not included, so the page asks for it on its own.
+            recentIncluded = needRecent && !recentTask.IsFaulted,
+            recent,
+            sideInterests,
+            cohortIncluded = needCohort && !cohortTask.IsFaulted,
+            cohort,
+            rails,
             genres = genresResult,
             following = followingSpec,
-            followingFeed = followingFeedTask.Result,
+            followingFeed,
             shortlistIds,
             leadProviderId,
             leadDetail,
