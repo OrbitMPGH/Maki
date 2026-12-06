@@ -20,6 +20,10 @@ public class CatalogueSnapshotTests : IDisposable
         new MangaBakaDumpOptions(_db.Path, Path.GetDirectoryName(_db.Path)!),
         logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<CatalogueIndexCache>.Instance);
 
+    // The dump sits in the shared temp folder, so only this cache's own temps count; another test may be building beside it.
+    private static string[] OwnTemps(CatalogueIndexCache cache) =>
+        Directory.GetFiles(Path.GetDirectoryName(cache.SnapshotPath)!, Path.GetFileName(cache.SnapshotPath) + ".*.tmp");
+
     private void Seed() => _db
         .AddSeries(1, "Berserk", authorsJson: """["Kentaro Miura"]""", artistsJson: """["Kentaro Miura"]""",
             publishersJson: """[{"name": "Hakusensha", "type": "Original"}]""", popularity: 4)
@@ -235,7 +239,7 @@ public class CatalogueSnapshotTests : IDisposable
         Assert.True(built.Credits.IsMapped);
         Assert.False(cache.IsLoaded);
         Assert.False(File.Exists(cache.SnapshotPath));
-        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(cache.SnapshotPath)!, "*.catalogue.*.tmp"));
+        Assert.Empty(OwnTemps(cache));
 
         var rebuilt = (await cache.GetAsync())!;
         Assert.True(rebuilt.Credits.IsMapped);
@@ -253,7 +257,7 @@ public class CatalogueSnapshotTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => cache.GetAsync());
 
         Assert.False(File.Exists(cache.SnapshotPath));
-        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(cache.SnapshotPath)!, "*.catalogue.*.tmp"));
+        Assert.Empty(OwnTemps(cache));
     }
 
     [Fact]

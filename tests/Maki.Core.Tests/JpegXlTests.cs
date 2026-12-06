@@ -85,7 +85,7 @@ public class JpegXlTests
     }
 
     /// <summary>A colour page with detail in every 256 px group, so libjxl has work to share out.</summary>
-    private static byte[] Busy(int width, int height)
+    internal static byte[] Busy(int width, int height)
     {
         var rgb = Gradient(width, height);
         for (var i = 0; i < rgb.Length; i += 3)
@@ -193,24 +193,6 @@ public class JpegXlTests
     }
 
     [JpegXlThreadsFact]
-    public void Runner_pool_reuses_runners_and_releases_them_on_native_heap_trim()
-    {
-        JpegXl.ReleaseRunners();
-        Assert.Equal(0, JpegXl.PooledRunnerCount);
-
-        var rgb = Busy(800, 600);
-        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
-        Assert.Equal(1, JpegXl.PooledRunnerCount);
-
-        // A second encode with the same thread count reuses the pooled runner rather than growing the pool.
-        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
-        Assert.Equal(1, JpegXl.PooledRunnerCount);
-
-        Maki.Core.Io.NativeHeap.Trim();
-        Assert.Equal(0, JpegXl.PooledRunnerCount);
-    }
-
-    [JpegXlThreadsFact]
     public void Large_decodes_use_a_parallel_runner_and_match_single_threaded_pixels()
     {
         // 1600 x 1400 = 2.24 MP (> 2 MP threshold).
@@ -302,5 +284,31 @@ public class JpegXlTests
         if (JpegXl.IsAvailable) return;
         Assert.Equal("webp", ImageCodec.EncodeUpscaled(Gradient(64, 48), 64, 48, grey: false, jpegXl: true).Extension);
         Assert.Null(JpegXl.Version);
+    }
+}
+
+/// <summary>The runner pool is process-wide, so a parallel encode or heap trim elsewhere would move its count.</summary>
+[CollectionDefinition(nameof(JpegXlRunnerPoolTests), DisableParallelization = true)]
+public sealed class JpegXlRunnerPoolCollection;
+
+[Collection(nameof(JpegXlRunnerPoolTests))]
+public class JpegXlRunnerPoolTests
+{
+    [JpegXlThreadsFact]
+    public void Runner_pool_reuses_runners_and_releases_them_on_native_heap_trim()
+    {
+        JpegXl.ReleaseRunners();
+        Assert.Equal(0, JpegXl.PooledRunnerCount);
+
+        var rgb = JpegXlTests.Busy(800, 600);
+        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
+        Assert.Equal(1, JpegXl.PooledRunnerCount);
+
+        // A second encode with the same thread count reuses the pooled runner rather than growing the pool.
+        _ = JpegXl.Encode(rgb, 800, 600, 3, 1.5f, 3, threads: 4);
+        Assert.Equal(1, JpegXl.PooledRunnerCount);
+
+        Maki.Core.Io.NativeHeap.Trim();
+        Assert.Equal(0, JpegXl.PooledRunnerCount);
     }
 }
