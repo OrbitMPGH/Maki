@@ -564,8 +564,6 @@ public static class ArchivePageConverter
 
     private const int MaxProbeReads = 12;
 
-    /// <summary>Enough of a page to read its header from; a page whose header is further in is read whole.</summary>
-    private const int HeaderPrefixBytes = 64 * 1024;
 
     /// <summary>Whether any page is a strip taller than <paramref name="maxHeight"/>, read from page headers only.</summary>
     public static bool HasTallPage(ZipArchive zip, int maxHeight, CancellationToken ct) =>
@@ -589,7 +587,7 @@ public static class ArchivePageConverter
                 continue;
             }
 
-            var prefix = new byte[(int)Math.Min(entry.Length, HeaderPrefixBytes)];
+            var prefix = new byte[(int)Math.Min(entry.Length, ImageCodec.HeaderPrefixBytes)];
             using (var stream = entry.Open())
             {
                 stream.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false);

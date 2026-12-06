@@ -122,11 +122,11 @@ public static class ImageCodec
             if (TryBmp(prefix, out var bmp)) return bmp;
             if (JpegXl.HasSignature(prefix))
             {
-                var buffer = ArrayPool<byte>.Shared.Rent(JpegXlHeaderBytes);
+                var buffer = ArrayPool<byte>.Shared.Rent(HeaderPrefixBytes);
                 try
                 {
                     prefix.CopyTo(buffer);
-                    var more = stream.ReadAtLeast(buffer.AsSpan(read, JpegXlHeaderBytes - read), JpegXlHeaderBytes - read, throwOnEndOfStream: false);
+                    var more = stream.ReadAtLeast(buffer.AsSpan(read, HeaderPrefixBytes - read), HeaderPrefixBytes - read, throwOnEndOfStream: false);
                     var (width, height, _) = JpegXlHeader(buffer.AsSpan(0, read + more));
                     return new ImageHeader(width, height, ImageFormat.Jxl);
                 }
@@ -144,7 +144,11 @@ public static class ImageCodec
     /// <summary>Width, height and bands from the header, or null when no permitted loader reads it.</summary>
     public static (int Width, int Height, int Bands)? TryShape(byte[] bytes) => TryShape(bytes.AsSpan());
 
-    private const int HeaderPrefixBytes = 64 * 1024;
+    /// <summary>
+    /// Enough of a page to read its header from: the size of nearly every page, and the whole JPEG XL
+    /// header, which comes before any ICC profile or pixels. A page whose header is further in is read whole.
+    /// </summary>
+    internal const int HeaderPrefixBytes = 64 * 1024;
 
     /// <inheritdoc cref="TryShape(byte[])"/>
     public static (int Width, int Height, int Bands)? TryShape(ReadOnlySpan<byte> bytes)
@@ -959,12 +963,12 @@ public static class ImageCodec
 
             if (JpegXl.HasSignature(prefix))
             {
-                var rented = ArrayPool<byte>.Shared.Rent(JpegXlHeaderBytes);
+                var rented = ArrayPool<byte>.Shared.Rent(HeaderPrefixBytes);
                 try
                 {
                     prefix.CopyTo(rented);
                     var more = stream.ReadAtLeast(
-                        rented.AsSpan(read, JpegXlHeaderBytes - read), JpegXlHeaderBytes - read, throwOnEndOfStream: false);
+                        rented.AsSpan(read, HeaderPrefixBytes - read), HeaderPrefixBytes - read, throwOnEndOfStream: false);
                     return JpegXlHeader(rented.AsSpan(0, read + more));
                 }
                 finally
@@ -1938,8 +1942,6 @@ public static class ImageCodec
         }
     }
 
-    /// <summary>Enough of a file for the JPEG XL header, which comes before any ICC profile or pixels.</summary>
-    private const int JpegXlHeaderBytes = 64 * 1024;
 
     /// <summary>
     /// A JPEG XL image decoded into libvips memory, at most the health scan's pixel limit. A libjxl failure

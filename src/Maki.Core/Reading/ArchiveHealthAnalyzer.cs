@@ -72,7 +72,8 @@ public static class ArchiveHealthAnalyzer
     /// <summary>
     /// Decompressed entry bytes allowed in flight across the parallel fan-out. Large non-container
     /// pages above <see cref="StreamingEntryThresholdBytes"/> stream in 64 KB chunks instead of
-    /// entering the pool; WebP, AVIF, and GIF stay on the single-read pooled path.
+    /// entering the pool, and only their header prefix (<see cref="ImageCodec.HeaderPrefixBytes"/>)
+    /// goes to the workers; WebP, AVIF, and GIF stay on the single-read pooled path.
     /// </summary>
     public const long MaxInFlightBytes = 24L * 1024 * 1024;
     internal const int StreamingEntryThresholdBytes = 2 * 1024 * 1024;
@@ -108,12 +109,12 @@ public static class ArchiveHealthAnalyzer
         var token = deadline.Token;
         try
         {
-            // ZipArchive only performs synchronous reads; omitting FileOptions.Asynchronous avoids
-            // Windows overlapped-wait overhead on each sequential read.
+            // ZipArchive only performs synchronous reads, and so does the hash; omitting
+            // FileOptions.Asynchronous avoids Windows overlapped-wait overhead on each sequential read.
             await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
                 65536, FileOptions.SequentialScan);
             if (verify)
-                result = result with { Hash = knownHash ?? Convert.ToHexString(await SHA256.HashDataAsync(file, token)) };
+                result = result with { Hash = knownHash ?? HashFile(file, token) };
             if (file.Length == 0)
                 return result with { Problems = [new("empty", "error", "health.finding.empty")] };
             file.Position = 0;
@@ -435,7 +436,7 @@ public static class ArchiveHealthAnalyzer
         var crc = uint.MaxValue;
         var overrun = false;
         Span<byte> hashBytes = stackalloc byte[32];
-        var prefixBuffer = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
+        var prefixBuffer = ArrayPool<byte>.Shared.Rent(ImageCodec.HeaderPrefixBytes);
         var handedOff = false;
 
         try
@@ -450,9 +451,9 @@ public static class ArchiveHealthAnalyzer
                     var read = stream.Read(scratch, 0, toRead);
                     if (read <= 0) break;
                     var chunk = scratch.AsSpan(0, read);
-                    if (prefixLength < StreamingChunkBytes)
+                    if (prefixLength < ImageCodec.HeaderPrefixBytes)
                     {
-                        var copy = Math.Min(read, StreamingChunkBytes - prefixLength);
+                        var copy = Math.Min(read, ImageCodec.HeaderPrefixBytes - prefixLength);
                         chunk[..copy].CopyTo(prefixBuffer.AsSpan(prefixLength));
                         prefixLength += copy;
                     }
@@ -502,6 +503,33 @@ public static class ArchiveHealthAnalyzer
             {
                 ArrayPool<byte>.Shared.Return(prefixBuffer);
             }
+        }
+    }
+
+    /// <summary>The SHA-256 of the rest of <paramref name="file"/>, read synchronously and stopping when <paramref name="token"/> fires.</summary>
+    private static string HashFile(Stream file, CancellationToken token)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var chunk = ArrayPool<byte>.Shared.Rent(StreamingChunkBytes);
+        try
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                var read = file.Read(chunk, 0, StreamingChunkBytes);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                hasher.AppendData(chunk, 0, read);
+            }
+
+            return Convert.ToHexString(hasher.GetHashAndReset());
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
         }
     }
 

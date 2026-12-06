@@ -35,8 +35,6 @@ public sealed record ComicInfoProvenance(string? Source, string? Url, QualityTie
 
 public static class ComicInfoPages
 {
-    /// <summary>Bytes read from the start of an archived page to find its size from the header.</summary>
-    private const int HeaderBytes = 64 * 1024;
 
     /// <summary>
     /// The Pages block: every page by its index in reading order, the first marked as the front
@@ -85,7 +83,7 @@ public static class ComicInfoPages
     public static List<bool> WideFromArchive(ZipArchive archive, IReadOnlyList<string> pageNames)
     {
         var result = new List<bool>(pageNames.Count);
-        var buffer = ArrayPool<byte>.Shared.Rent(HeaderBytes);
+        var buffer = ArrayPool<byte>.Shared.Rent(ImageCodec.HeaderPrefixBytes);
         try
         {
             foreach (var name in pageNames)
@@ -98,7 +96,7 @@ public static class ComicInfoPages
                         continue;
                     }
 
-                    var toRead = (int)Math.Min(HeaderBytes, entry.Length);
+                    var toRead = (int)Math.Min(ImageCodec.HeaderPrefixBytes, entry.Length);
                     using var stream = entry.Open();
                     var read = stream.ReadAtLeast(buffer.AsSpan(0, toRead), toRead, throwOnEndOfStream: false);
                     var header = ImageCodec.TryIdentify(buffer.AsSpan(0, read));

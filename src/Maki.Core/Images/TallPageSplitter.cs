@@ -191,66 +191,9 @@ public static class TallPageSplitter
 
         var colour = settings.ByColour && ImageCodec.IsColour(image);
         var target = settings.Target(colour);
-        List<PageConversion.Page> Encode(SplitEncoding encoding, int quality, float distance, string pieceExtension)
-        {
-            var pieceCount = cuts.Count + 1;
-            var results = new PageConversion.Page[pieceCount];
-            var parallelism = maxPieceParallelism > 1
-                ? Math.Min(ImageWorkGate.SplitPieceParallelism(encoding, maxPieceParallelism), pieceCount)
-                : 1;
-            if (parallelism <= 1)
-            {
-                var top = 0;
-                for (var i = 0; i < pieceCount; i++)
-                {
-                    var bottom = i < cuts.Count ? cuts[i] : image.Height;
-                    using var piece = image.Crop(0, top, image.Width, bottom - top);
-                    results[i] = new PageConversion.Page(
-                        ImageCodec.EncodePiece(piece, encoding, quality, distance, jxlThreads),
-                        pieceExtension, format, null, colour);
-                    top = bottom;
-                }
-
-                return [.. results];
-            }
-
-            // Pre-create cropped views sequentially on the memory-backed image, then encode pieces concurrently.
-            var crops = new VipsImage[pieceCount];
-            try
-            {
-                var top = 0;
-                for (var i = 0; i < pieceCount; i++)
-                {
-                    var bottom = i < cuts.Count ? cuts[i] : image.Height;
-                    crops[i] = image.Crop(0, top, image.Width, bottom - top);
-                    top = bottom;
-                }
-
-                var pieceJxlThreads = Math.Max(1, jxlThreads / parallelism);
-                try
-                {
-                    Parallel.For(0, pieceCount, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, i =>
-                    {
-                        results[i] = new PageConversion.Page(
-                            ImageCodec.EncodePiece(crops[i], encoding, quality, distance, pieceJxlThreads),
-                            pieceExtension, format, null, colour);
-                    });
-                }
-                catch (AggregateException ex) when (ex.InnerExceptions.Count > 0)
-                {
-                    ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
-                }
-            }
-            finally
-            {
-                foreach (var crop in crops)
-                {
-                    crop?.Dispose();
-                }
-            }
-
-            return [.. results];
-        }
+        List<PageConversion.Page> Encode(SplitEncoding encoding, int quality, float distance, string pieceExtension) =>
+            EncodePieces(image, cuts, new PieceEncoding(encoding, quality, distance, pieceExtension, format, colour),
+                jxlThreads, maxPieceParallelism);
 
         if (!settings.SplitOnly && PageConversion.EncodingFor(bytes, extension, settings, colour) is { } converted)
         {
@@ -270,6 +213,76 @@ public static class TallPageSplitter
 
         var (own, ownQuality, ownDistance) = OwnEncoding(format, bytes, target);
         return Encode(own, ownQuality, ownDistance, extension);
+    }
+
+    /// <summary>How every piece of one split is written, and what each resulting page records.</summary>
+    private readonly record struct PieceEncoding(
+        SplitEncoding Encoding, int Quality, float Distance, string Extension, string SourceFormat, bool Colour);
+
+    /// <summary>
+    /// <paramref name="image"/> cut at <paramref name="cuts"/>, each piece encoded as <paramref name="how"/> says,
+    /// top to bottom. Pieces encode side by side when <paramref name="maxPieceParallelism"/> and the encoding allow,
+    /// sharing <paramref name="jxlThreads"/> between them.
+    /// </summary>
+    private static List<PageConversion.Page> EncodePieces(VipsImage image, IReadOnlyList<int> cuts, PieceEncoding how,
+        int jxlThreads, int maxPieceParallelism)
+    {
+        var pieceCount = cuts.Count + 1;
+        var parallelism = maxPieceParallelism > 1
+            ? Math.Min(ImageWorkGate.SplitPieceParallelism(how.Encoding, maxPieceParallelism), pieceCount)
+            : 1;
+        var results = new PageConversion.Page[pieceCount];
+
+        PageConversion.Page Piece(VipsImage piece, int threads) => new(
+            ImageCodec.EncodePiece(piece, how.Encoding, how.Quality, how.Distance, threads),
+            how.Extension, how.SourceFormat, null, how.Colour);
+
+        if (parallelism <= 1)
+        {
+            var top = 0;
+            for (var i = 0; i < pieceCount; i++)
+            {
+                var bottom = i < cuts.Count ? cuts[i] : image.Height;
+                using var piece = image.Crop(0, top, image.Width, bottom - top);
+                results[i] = Piece(piece, jxlThreads);
+                top = bottom;
+            }
+
+            return [.. results];
+        }
+
+        // Pre-create cropped views sequentially on the memory-backed image, then encode pieces concurrently.
+        var crops = new VipsImage[pieceCount];
+        try
+        {
+            var top = 0;
+            for (var i = 0; i < pieceCount; i++)
+            {
+                var bottom = i < cuts.Count ? cuts[i] : image.Height;
+                crops[i] = image.Crop(0, top, image.Width, bottom - top);
+                top = bottom;
+            }
+
+            var pieceJxlThreads = Math.Max(1, jxlThreads / parallelism);
+            try
+            {
+                Parallel.For(0, pieceCount, new ParallelOptions { MaxDegreeOfParallelism = parallelism },
+                    i => results[i] = Piece(crops[i], pieceJxlThreads));
+            }
+            catch (AggregateException ex) when (ex.InnerExceptions.Count > 0)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
+            }
+        }
+        finally
+        {
+            foreach (var crop in crops)
+            {
+                crop?.Dispose();
+            }
+        }
+
+        return [.. results];
     }
 
     /// <summary>
