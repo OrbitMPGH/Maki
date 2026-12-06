@@ -587,7 +587,7 @@ public class SevenZipExtractorTests : IDisposable
         var source = Assert.Single(ComicSourceScanner.Scan(archive));
         var target = At("out", "timeout.cbz");
 
-        SevenZipExtractor.ExtractTimeout = TimeSpan.FromMilliseconds(1);
+        SevenZipExtractor.ExtractTimeout = TimeSpan.Zero;
 
         Assert.Throws<TimeoutException>(() =>
             ComicSourceConverter.Materialize(source, target, useHardlinks: false));
@@ -603,7 +603,7 @@ public class SevenZipExtractorTests : IDisposable
         var target = At("out", "slowlist.cbz");
         var extracts = 0;
         SevenZipExtractor.OnNativeExtractEnteredForTests = () => Interlocked.Increment(ref extracts);
-        SevenZipExtractor.ListTimeout = TimeSpan.FromMilliseconds(1);
+        SevenZipExtractor.ListTimeout = TimeSpan.Zero;
 
         ComicSourceConverter.Materialize(source, target, useHardlinks: false);
 

@@ -585,9 +585,10 @@ public class SharedBrowserPoolTests : IDisposable
         sibling.Lease = await launcher.AcquireAsync(owner: sibling);
 
         await leaseA.InvalidateAsync();
-        await first.Closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await sibling.Released.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Null(sibling.Lease);
+        Assert.Equal(1, first.CloseCalls);
         await using var replacement = await launcher.AcquireAsync();
         Assert.Same(second.Instance, replacement.Browser);
         Assert.Equal(1, launcher.Running);
@@ -596,6 +597,7 @@ public class SharedBrowserPoolTests : IDisposable
     private sealed class EvictionOwner : IIdleBrowser
     {
         public HeadlessBrowserLauncher.BrowserLease? Lease;
+        public readonly TaskCompletionSource Released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string BrowserName => "Sibling";
         public bool IsRunning => Lease is not null;
         public Task<bool> ReleaseIfIdleAsync(TimeSpan idleFor) => Task.FromResult(false);
@@ -609,6 +611,7 @@ public class SharedBrowserPoolTests : IDisposable
 
             Lease = null;
             await lease.DisposeAsync();
+            Released.TrySetResult();
             return true;
         }
     }

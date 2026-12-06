@@ -16,12 +16,14 @@ public sealed class ChapterSyncConcurrencyTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     /// <summary>A source whose listing waits on a gate the test controls.</summary>
-    private sealed class GatedSource(string name, Func<CancellationToken, Task<IReadOnlyList<SourceChapter>>> list) : ISource
+    private sealed class GatedSource(
+        string name, Func<CancellationToken, Task<IReadOnlyList<SourceChapter>>> list,
+        SourceCapabilities capabilities = SourceCapabilities.None) : ISource
     {
         public string Name => name;
         public string DisplayName => name;
         public string BaseUrl => $"https://{name}.test";
-        public SourceCapabilities Capabilities => SourceCapabilities.None;
+        public SourceCapabilities Capabilities => capabilities;
         public Task<IReadOnlyList<SourceSeriesResult>> SearchAsync(string title, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<SourceSeriesDetail> GetSeriesAsync(string sourceSeriesId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<SourceChapter>> ListChaptersAsync(string sourceSeriesId, string? languageFilter = null, CancellationToken ct = default) => list(ct);
@@ -68,6 +70,37 @@ public sealed class ChapterSyncConcurrencyTests : IDisposable
         using var db = _db.NewContext();
         Assert.All(db.SourceMappings.Where(m => m.SeriesId == seriesId), m => Assert.Null(m.LastError));
         Assert.Equal(6, db.ChapterSourceLinks.Count());
+    }
+
+    /// <summary>Two headless Chromium contexts at once cost more memory than listing in parallel saves.</summary>
+    [Fact]
+    public async Task Browser_sources_are_listed_one_at_a_time()
+    {
+        var seriesId = _db.SeedSeries(mappings: [Mapping("a"), Mapping("b")]);
+        var running = 0;
+        var most = 0;
+        ISource Browser(string name) => new GatedSource(name, async ct =>
+        {
+            var now = Interlocked.Increment(ref running);
+            InterlockedMax(ref most, now);
+            await Task.Delay(100, ct);
+            Interlocked.Decrement(ref running);
+            return [Listed(name, 1)];
+        }, SourceCapabilities.NeedsBrowser);
+
+        await Service(Browser("a"), Browser("b")).SyncSeriesAsync(seriesId);
+
+        Assert.Equal(1, most);
+        using var db = _db.NewContext();
+        Assert.Equal(2, db.ChapterSourceLinks.Count());
+    }
+
+    private static void InterlockedMax(ref int target, int value)
+    {
+        int seen;
+        while ((seen = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, seen) != seen)
+        {
+        }
     }
 
     [Fact]
