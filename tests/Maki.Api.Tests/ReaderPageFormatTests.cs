@@ -148,10 +148,14 @@ public sealed class ReaderPageFormatTests : IDisposable
     public async Task A_page_that_does_not_decode_is_sent_as_stored()
     {
         byte[] broken = [0xFF, 0x0A, 1, 2, 3, 4];
-        var (bytes, type) = await JpegXlPages.TranscodeAsync(new MemoryStream(broken), default);
+        var page = await JpegXlPages.TranscodeAsync(new MemoryStream(broken), default);
 
-        Assert.Equal(broken, bytes);
-        Assert.Equal("image/jxl", type);
+        Assert.Null(page.Bytes);
+        await using var stored = page.Stored!;
+        using var sent = new MemoryStream();
+        await stored.CopyToAsync(sent);
+        Assert.Equal(broken, sent.ToArray());
+        Assert.Equal("image/jxl", page.ContentType);
     }
 
     [Fact]
@@ -165,7 +169,7 @@ public sealed class ReaderPageFormatTests : IDisposable
             r.Headers.Accept = "image/webp,*/*;q=0.8";
             r.QueryString = new QueryString("?v=ignored");
         });
-        var sent = Assert.IsType<FileContentResult>(await controller.Page(chapterId, 0, default));
+        var sent = Assert.IsType<FileStreamResult>(await controller.Page(chapterId, 0, default));
 
         Assert.Equal("image/jxl", sent.ContentType);
         Assert.Null(sent.EntityTag);

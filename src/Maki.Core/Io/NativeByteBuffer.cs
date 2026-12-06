@@ -78,6 +78,18 @@ public sealed class NativeByteBuffer : IDisposable
             ? Stream.Null
             : new UnmanagedMemoryStream(Pointer, _length, _length, FileAccess.Read);
 
+    /// <summary>A read-only stream that takes over the buffer: disposing the stream frees it.</summary>
+    public Stream OpenReadOwned()
+    {
+        if (_length == 0)
+        {
+            Dispose();
+            return Stream.Null;
+        }
+
+        return new OwningStream(this);
+    }
+
     public static NativeByteBuffer Allocate(int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -188,6 +200,19 @@ public sealed class NativeByteBuffer : IDisposable
         if (ptr != IntPtr.Zero)
         {
             Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    private sealed unsafe class OwningStream(NativeByteBuffer owner)
+        : UnmanagedMemoryStream(owner.Pointer, owner._length, owner._length, FileAccess.Read)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
+            {
+                owner.Dispose();
+            }
         }
     }
 

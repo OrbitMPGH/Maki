@@ -45,14 +45,15 @@ public static class AvifPages
 
     /// <summary>
     /// Result of <see cref="ServeAsync"/>: either a transcoded buffer (<see cref="Bytes"/>) or the original
-    /// <see cref="Stream"/> ready to stream directly (owned by the caller when non-null).
+    /// <see cref="Stream"/> ready to stream directly (owned by the caller when non-null). <see cref="MatchesETag"/>
+    /// is false only when a page that needed converting went out as stored, so the flagged ETag does not name it.
     /// </summary>
-    public readonly record struct ServedAvif(byte[]? Bytes, Stream? Stream, string ContentType, bool Converted);
+    public readonly record struct ServedAvif(byte[]? Bytes, Stream? Stream, string ContentType, bool MatchesETag);
 
     /// <summary>
     /// The page as the browser can show it: the stored stream when it decodes it, else WebP (JPEG past
-    /// WebP's edge limit). <c>Converted</c> is false when the page had to be sent as stored because it
-    /// did not decode. Takes ownership of <paramref name="page"/>, disposing it when returning <see cref="ServedAvif.Bytes"/>.
+    /// WebP's edge limit). <c>MatchesETag</c> is false when the page had to be sent as stored because it
+    /// did not convert. Takes ownership of <paramref name="page"/>, disposing it when returning <see cref="ServedAvif.Bytes"/>.
     /// </summary>
     public static async Task<ServedAvif> ServeAsync(
         Stream page, AvifSupport support, CancellationToken ct)

@@ -493,21 +493,21 @@ public class ReaderController(
 
         if (jpegXl && contentType != JpegXlPages.MediaType)
         {
-            var (bytes, type) = await JpegXlPages.TranscodeAsync(stream, ct);
-            if (type == JpegXlPages.MediaType)
+            var transcoded = await JpegXlPages.TranscodeAsync(stream, ct);
+            if (transcoded.Stored is { } stored)
             {
                 // The page did not convert, so this is not the WebP the ETag names; never let it be kept.
                 Response.Headers.CacheControl = "no-store";
-                return File(bytes, type);
+                return File(stored, transcoded.ContentType);
             }
 
-            return File(bytes, type, lastModified: null, entityTag: etag);
+            return File(transcoded.Bytes!, transcoded.ContentType, lastModified: null, entityTag: etag);
         }
 
         if (avif != AvifSupport.Full)
         {
             var served = await AvifPages.ServeAsync(stream, avif, ct);
-            if (!served.Converted)
+            if (!served.MatchesETag)
             {
                 // The page did not convert, so this is not the page the ETag names; never let it be kept.
                 Response.Headers.CacheControl = "no-store";
