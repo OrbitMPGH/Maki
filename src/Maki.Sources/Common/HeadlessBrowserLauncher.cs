@@ -1125,12 +1125,12 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
             return;
         }
 
-        var tokens = ldPreload.Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        var tokens = NativeHeap.PreloadEntries(ldPreload);
         var remaining = new List<string>(tokens.Length);
         var stripped = false;
         foreach (var token in tokens)
         {
-            if (IsJemallocLibrary(token))
+            if (NativeHeap.IsJemallocLibrary(token))
             {
                 stripped = true;
             }
@@ -1152,13 +1152,6 @@ public sealed class HeadlessBrowserLauncher : IAsyncDisposable
         {
             env["MALLOC_CONF"] = string.Empty;
         }
-    }
-
-    private static bool IsJemallocLibrary(string path)
-    {
-        var fileName = Path.GetFileName(path);
-        return fileName.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
-            || fileName.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<KeyValuePair<string, string>> ReadCurrentEnvironment()

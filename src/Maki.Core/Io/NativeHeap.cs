@@ -72,6 +72,23 @@ public static unsafe class NativeHeap
     /// <summary>How many trims have run since the process started.</summary>
     public static int Trims => Volatile.Read(ref _trims);
 
+    /// <summary>The entries of an <c>LD_PRELOAD</c> value, which ld.so separates by colons, spaces or tabs.</summary>
+    public static string[] PreloadEntries(string? ldPreload) =>
+        string.IsNullOrWhiteSpace(ldPreload)
+            ? []
+            : ldPreload.Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Whether a preload entry is jemalloc: <c>libjemalloc.so</c> or a versioned <c>libjemalloc.so.N</c>, in any folder.</summary>
+    public static bool IsJemallocLibrary(string path)
+    {
+        var fileName = Path.GetFileName(path);
+        return fileName.Equals("libjemalloc.so", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("libjemalloc.so.", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether <paramref name="ldPreload"/> asks for jemalloc.</summary>
+    public static bool PreloadsJemalloc(string? ldPreload) => PreloadEntries(ldPreload).Any(IsJemallocLibrary);
+
     /// <summary>
     /// The active Linux native allocator (<c>"jemalloc"</c>, <c>"glibc"</c>, or <c>"unknown"</c>),
     /// or null off Linux.

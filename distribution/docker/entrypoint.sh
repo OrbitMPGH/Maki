@@ -20,35 +20,22 @@ export HOME=/config
 # x86_64, or MALLOC_CONF to override jemalloc tuning. Operator-supplied LD_PRELOAD entries keep
 # priority ahead of jemalloc.
 alloc_env=()
-is_jemalloc_token() {
-  local base
-  base=$(basename -- "$1")
-  case "$base" in
-    libjemalloc.so|libjemalloc.so.*) return 0 ;;
-    *) return 1 ;;
+
+# LD_PRELOAD split once on colons, spaces and tabs, as ld.so reads it.
+preload_has_jemalloc=0
+preload_without_jemalloc=""
+for token in $(printf '%s' "${LD_PRELOAD:-}" | tr ':\t' '  '); do
+  case "$(basename -- "$token")" in
+    libjemalloc.so|libjemalloc.so.*) preload_has_jemalloc=1 ;;
+    *) preload_without_jemalloc="${preload_without_jemalloc:+${preload_without_jemalloc}:}$token" ;;
   esac
-}
+done
 
 configure_glibc_fallback() {
-  if [ -n "${LD_PRELOAD:-}" ]; then
-    local normalized remaining=() stripped=0 token
-    normalized=$(printf '%s' "$LD_PRELOAD" | tr ':\t' '  ')
-    for token in $normalized; do
-      if is_jemalloc_token "$token"; then
-        stripped=1
-      else
-        remaining+=("$token")
-      fi
-    done
-    if [ "$stripped" -eq 1 ]; then
-      local joined=""
-      if [ "${#remaining[@]}" -gt 0 ]; then
-        joined=$(IFS=:; printf '%s' "${remaining[*]}")
-      fi
-      alloc_env+=("LD_PRELOAD=$joined")
-      if [ -n "${MALLOC_CONF:-}" ]; then
-        alloc_env+=("MALLOC_CONF=")
-      fi
+  if [ "$preload_has_jemalloc" -eq 1 ]; then
+    alloc_env+=("LD_PRELOAD=$preload_without_jemalloc")
+    if [ -n "${MALLOC_CONF:-}" ]; then
+      alloc_env+=("MALLOC_CONF=")
     fi
   fi
   alloc_env+=(
@@ -78,17 +65,7 @@ case "${allocator,,}" in
     done
     if [ -n "$jemalloc_lib" ]; then
       preload="${LD_PRELOAD:-}"
-      has_jemalloc=0
-      if [ -n "$preload" ]; then
-        normalized=$(printf '%s' "$preload" | tr ':\t' '  ')
-        for token in $normalized; do
-          if is_jemalloc_token "$token"; then
-            has_jemalloc=1
-            break
-          fi
-        done
-      fi
-      if [ "$has_jemalloc" -eq 0 ]; then
+      if [ "$preload_has_jemalloc" -eq 0 ]; then
         preload="${preload:+${preload}:}${jemalloc_lib}"
       fi
       alloc_env+=(
