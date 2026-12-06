@@ -5393,7 +5393,7 @@ button.site-chip:hover {
 /* --- Series hero ---------------------------------------------------------- */
 /* A full-bleed band, not a card: it gives back the main column's padding on three sides and the
    header offset on top, so the art runs to the very top of the viewport with the (transparent)
-   bar floating over it. See .claude/rules/design-system.md for the backdrop recipe. */
+   bar floating over it. */
 .series-hero {
   position: relative;
   /* clip, not hidden: hidden is still programmatically scrollable, and the art at inset -7% gives

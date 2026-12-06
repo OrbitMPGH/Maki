@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Repo conventions that used to live as prose in AGENTS.md and .claude/rules.
+// Repo conventions that used to live as prose in AGENTS.md and its rule files.
 // Usage: node scripts/ci/check-conventions.mjs [--base <ref>]
 // Diff-based checks compare against --base (default: merge-base with origin/dev, then dev),
 // including uncommitted and untracked files. Without a base they are skipped.
@@ -44,16 +44,6 @@ for (const f of tracked.filter((f) => /^changes\/[^/]+\.md$/.test(f) && f !== 'c
   else if (!['feature', 'improvement', 'fix', 'security', 'breaking'].includes(type)) fail('changes', `${f}: type must be feature, improvement, fix, security or breaking`)
   else if (!m[2].trim()) fail('changes', `${f} has no body`)
   else if (m[2].includes(EM_DASH)) fail('changes', `${f}: no em dashes in release notes`)
-}
-
-// --- Every rule file's paths glob still matches a tracked file.
-for (const f of tracked.filter((f) => /^\.claude\/rules\/[^/]+\.md$/.test(f))) {
-  const front = read(f).match(/^---\r?\n([\s\S]*?)\r?\n---/)
-  const globs = front ? [...front[1].matchAll(/^\s*-\s*"([^"]+)"/gm)].map((m) => m[1]) : []
-  if (globs.length === 0) fail('rule-globs', `${f} has no paths frontmatter`)
-  for (const g of globs) {
-    if (!tracked.some((t) => path.matchesGlob(t, g))) fail('rule-globs', `${f}: "${g}" matches no tracked file`)
-  }
 }
 
 // --- Settings registry: a control added inside an older card is findable and marked on the New tab.

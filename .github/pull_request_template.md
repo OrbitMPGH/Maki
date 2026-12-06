@@ -32,13 +32,6 @@ Mention alternatives you rejected and why, so a reviewer doesn't propose them ag
 
 **Start reading at:** `path/to/File.cs`
 
-## Rules that apply
-
-<!-- The `.claude/rules/*.md` and nested AGENTS.md files covering what this touches. A reviewer
-loads them before reading the diff. Say which invariant from them this change leans on. -->
-
--
-
 ## Touches
 
 <!-- Answer each. "No" is a useful answer. Expand any "Yes" in a sentence. -->

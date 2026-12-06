@@ -210,21 +210,16 @@ jobs:
         timeout-minutes: 8
         run: npm run test-storybook -- --shard=${{ matrix.shard }}/3
 
-  # Antigravity can't read .claude/rules or nested AGENTS.md files, so .agents/rules holds glob
-  # wrappers generated from them. A rule whose paths changed without a regenerate would point
-  # Antigravity at the old files.
-  agent-rules:
+  # Rules that used to be prose in AGENTS.md: the CLAUDE.md stub, settings registry marks,
+  # changes/ front matter, constants that must move together, and (on PRs) no em dash or filler
+  # in added lines and since: 'next' on new settings.
+  conventions:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Antigravity rule wrappers match their sources
-        run: node scripts/agents/sync-antigravity-rules.mjs --check
-      # Rules that used to be prose in AGENTS.md: CLAUDE.md stubs, live rule globs, settings
-      # registry marks, constants that must move together, and (on PRs) no em dash or filler in
-      # added lines and since: 'next' on new settings.
       - name: Repo conventions
         run: node scripts/ci/check-conventions.mjs ${{ github.event_name == 'pull_request' && format('--base {0}', github.event.pull_request.base.sha) || '' }}
 

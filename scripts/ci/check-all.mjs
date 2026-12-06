@@ -24,7 +24,6 @@ const steps = [
   ['Catalogues committed', root, 'git', ['diff', '--exit-code', '--stat', 'locales']],
   ['Translations sound', frontend, 'npm', ['run', 'i18n:validate']],
   ['English-only eager bundle', frontend, 'npm', ['run', 'i18n:bundle']],
-  ['Antigravity rule wrappers', root, 'node', ['scripts/agents/sync-antigravity-rules.mjs', '--check']],
   !skip('storybook') && ['Storybook stories', frontend, 'npm', ['run', 'test-storybook']],
 ].filter(Boolean)
 

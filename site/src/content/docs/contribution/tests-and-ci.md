@@ -51,7 +51,6 @@ The rules that catch most people:
 - **Use plain English strings, not Lingui macros**, so story text stays out of the catalogues.
 - **Put state and count assertions inside `waitFor`.** A second request can land after the first element appears, so a bare assertion can pass locally and fail on every CI run.
 
-Full notes: [`.claude/rules/storybook.md`](https://github.com/OrbitMPGH/Maki/blob/main/.claude/rules/storybook.md).
 
 ## What CI runs
 

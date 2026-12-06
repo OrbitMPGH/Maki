@@ -15,7 +15,7 @@ namespace Maki.Core.Inbox;
 /// <b>This is not <c>InboxEventType</c> and does not inherit its rule.</b> That enum's values are
 /// persisted in <c>UserNotifications.Type</c> <em>and</em> as keys inside every user's
 /// <c>notifications.inbox</c> preferences blob, so it is append-only and must never be renumbered
-/// (see <c>.claude/rules/stats-notifications.md</c>). A key here is finer-grained, because one event
+/// (<c>PersistedEnumTests</c> pins it). A key here is finer-grained, because one event
 /// type raises several different sentences: <c>DownloadFailed</c> is raised both for a single
 /// chapter and for a batch, and <c>RequestResolved</c> reads differently approved than declined. It
 /// is pure presentation and can be renamed freely, as long as the catalogue is renamed with it.
