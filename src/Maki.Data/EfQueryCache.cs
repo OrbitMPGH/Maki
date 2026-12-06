@@ -151,11 +151,6 @@ public sealed class EfQueryCache : IMemoryCache
 
     public ICacheEntry CreateEntry(object key)
     {
-        if (key is MakiModelCacheKey { DesignTime: true })
-        {
-            Volatile.Write(ref _designTimeBuilt, 1);
-        }
-
         var pinned = IsPinnedModelKey(key);
         if (pinned && _inner.TryGetValue(key, out var existing) && existing is not null)
         {
@@ -284,6 +279,12 @@ public sealed class EfQueryCache : IMemoryCache
             }
 
             inner.Dispose();
+
+            // Raised only once the key is in the cache, so a concurrent eviction cannot clear it first.
+            if (inner.Key is MakiModelCacheKey { DesignTime: true })
+            {
+                Volatile.Write(ref owner._designTimeBuilt, 1);
+            }
         }
     }
 

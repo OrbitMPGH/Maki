@@ -127,6 +127,25 @@ public sealed class EfQueryCacheTests : IDisposable
     }
 
     [Fact]
+    public void EvictDesignTimeModels_during_a_design_time_build_still_evicts_it_once_committed()
+    {
+        using var cache = new EfQueryCache(Window, _clock);
+        using var db = new MakiDbContext(Options(cache));
+        var key = new MakiModelCacheKey(db, designTime: true);
+
+        using (var entry = cache.CreateEntry(key))
+        {
+            entry.Value = new object();
+            entry.Size = 1;
+            Assert.Equal(0, cache.EvictDesignTimeModels());
+        }
+
+        Assert.Single(DesignTimeModelKeys(cache));
+        Assert.Equal(1, cache.EvictDesignTimeModels());
+        Assert.Empty(DesignTimeModelKeys(cache));
+    }
+
+    [Fact]
     public void Rebuilding_an_evicted_design_time_model_preserves_the_pinned_runtime_model_and_compiled_queries()
     {
         using var cache = new EfQueryCache(Window, _clock);
