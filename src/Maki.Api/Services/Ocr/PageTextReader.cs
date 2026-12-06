@@ -148,6 +148,9 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     private volatile bool _failed;
     private int _disposed;
     private int _arenaShrinkCount;
+
+    /// <summary>Set by every read and cleared by <see cref="ShrinkArenaIfIdle"/>, so repeated shrinks with no read between them cost nothing.</summary>
+    private volatile bool _readSinceShrink;
     private DateTime _lastUsedUtc;
 
     public PageTextReader(ILogger<PageTextReader> logger)
@@ -241,6 +244,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return (null, false);
             }
 
+            _readSinceShrink = true;
             var scratch = _scratch ??= new Scratch();
             _lastUsedUtc = DateTime.UtcNow;
             try
@@ -307,7 +311,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
     /// </summary>
     public bool ShrinkArenaIfIdle()
     {
-        if (Volatile.Read(ref _disposed) != 0 || !_gate.Wait(0))
+        if (!_readSinceShrink || Volatile.Read(ref _disposed) != 0 || !_gate.Wait(0))
         {
             return false;
         }
@@ -319,6 +323,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
                 return false;
             }
 
+            _readSinceShrink = false;
             var shrunk = false;
             if (models.UsesEnvArena && (models.HasArenaAllocations || models.NeedsShrink))
             {
@@ -360,6 +365,7 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
             _models = null;
             _scratch?.Dispose();
             _scratch = null;
+            _readSinceShrink = false;
             if (idleFor > TimeSpan.Zero)
             {
                 _logger.LogInformation("Unloaded the OCR models after {Minutes:F0} idle minute(s)", idleFor.TotalMinutes);
