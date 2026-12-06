@@ -1027,7 +1027,8 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
         if (scratch.Boxes.Count > 0 || isLastTile)
         {
             // Release the native detection input buffer before recognition so it never stacks on
-            // recognition activations, while still reusing it across consecutive empty webtoon tiles.
+            // recognition activations. It is reused only across consecutive empty tiles of one page:
+            // Scratch.TrimOversized frees it after every page.
             scratch.ReleaseDetInput();
         }
 
@@ -2455,8 +2456,9 @@ public sealed class PageTextReader : IPageTextReader, IDisposable
 
     /// <summary>
     /// Reusable per-tile and per-batch scratch buffers owned behind <see cref="_gate"/>.
-    /// Large pixel/tensor buffers live in unmanaged memory to avoid LOH churn and are released on
-    /// end-of-chapter shrink or idle unload.
+    /// Large pixel/tensor buffers live in unmanaged memory to avoid LOH churn. The detection input is
+    /// freed after any tile with boxes and after every page; the others are trimmed to a cap after every
+    /// page and released on end-of-chapter shrink or idle unload.
     /// </summary>
     private sealed class Scratch : IDisposable
     {
