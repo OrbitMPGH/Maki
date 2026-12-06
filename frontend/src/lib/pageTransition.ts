@@ -231,7 +231,8 @@ async function pageDataReady(deadline: number) {
 }
 
 // Firefox draws the cross-fade on the main thread, where Chrome hands it to the compositor.
-const fadeOnMainThread = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none')
+// Chromium aliases `-moz-appearance` to `appearance`, so probe a Gecko-only property instead.
+const fadeOnMainThread = typeof CSS !== 'undefined' && CSS.supports('-moz-orient', 'inline')
 
 /**
  * The new page's first frame carries its mount work (rails measuring, observers reporting, images
@@ -239,9 +240,9 @@ const fadeOnMainThread = typeof CSS !== 'undefined' && CSS.supports('-moz-appear
  * waits on its first frame until frames come at speed again, or 200ms at most, then plays.
  */
 function holdFadeUntilCalm(then: () => void) {
-  const fades = document.documentElement
-    .getAnimations({ subtree: true })
-    .filter((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'))
+  const fades = (typeof document.getAnimations === 'function' ? document.getAnimations() : []).filter((a) =>
+    (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'),
+  )
   for (const a of fades) a.pause()
   const deadline = performance.now() + 200
   // Two quick frames in a row: the first two after the capture always arrive back to back.

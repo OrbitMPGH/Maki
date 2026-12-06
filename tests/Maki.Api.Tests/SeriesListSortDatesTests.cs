@@ -155,6 +155,59 @@ public sealed class SeriesListSortDatesTests : IDisposable
     }
 
     [Fact]
+    public async Task File_rollup_combines_distinct_sources_size_and_newest_date_across_empty_and_named_sources()
+    {
+        var alice = _db.SeedUser("alice");
+        var mixed = _db.SeedSeries("Mixed");
+        var localOnly = _db.SeedSeries("LocalOnly");
+        using (var seed = _db.NewContext())
+        {
+            seed.ChapterFiles.AddRange(
+                new ChapterFile { SeriesId = mixed, RelativePath = "a", SourceName = "zeta", Size = 1_000, DateAdded = Older },
+                new ChapterFile { SeriesId = mixed, RelativePath = "b", SourceName = "alpha", Size = 2_000, DateAdded = Older },
+                new ChapterFile { SeriesId = mixed, RelativePath = "c", SourceName = "", Size = 500, DateAdded = Newer },
+                new ChapterFile { SeriesId = localOnly, RelativePath = "d", SourceName = "", Size = 750, DateAdded = Older });
+            seed.SaveChanges();
+        }
+
+        using var db = _db.NewContext(alice);
+        var list = Listed(await Controller(db).List(default));
+
+        var mixedDto = list.Single(s => s.Id == mixed);
+        Assert.Equal(["alpha", "zeta"], mixedDto.FileSources);
+        Assert.Equal(3_500, mixedDto.SizeOnDisk);
+        Assert.Equal(Newer, mixedDto.LastDownloadedAt);
+
+        var localDto = list.Single(s => s.Id == localOnly);
+        Assert.Empty(localDto.FileSources);
+        Assert.Equal(750, localDto.SizeOnDisk);
+        Assert.Equal(Older, localDto.LastDownloadedAt);
+    }
+
+    [Fact]
+    public async Task Latest_chapter_date_is_newest_chapter_release_and_null_when_all_undated()
+    {
+        var alice = _db.SeedUser("alice");
+        var dated = _db.SeedSeries("Dated");
+        var undated = _db.SeedSeries("Undated");
+        using (var seed = _db.NewContext())
+        {
+            seed.Chapters.AddRange(
+                new Chapter { SeriesId = dated, Number = 1, ReleaseDate = Older },
+                new Chapter { SeriesId = dated, Number = 2, ReleaseDate = Newer },
+                new Chapter { SeriesId = dated, Number = 3, ReleaseDate = null },
+                new Chapter { SeriesId = undated, Number = 1, ReleaseDate = null });
+            seed.SaveChanges();
+        }
+
+        using var db = _db.NewContext(alice);
+        var list = Listed(await Controller(db).List(default));
+
+        Assert.Equal(Newer, list.Single(s => s.Id == dated).LatestChapterAt);
+        Assert.Null(list.Single(s => s.Id == undated).LatestChapterAt);
+    }
+
+    [Fact]
     public async Task Next_check_is_set_only_for_series_the_refresh_will_sync()
     {
         var alice = _db.SeedUser("alice");

@@ -13,7 +13,8 @@ import { useAuth } from '../auth/AuthProvider'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SurfaceFrame } from '../components/ui/SurfaceFrame'
 import { useLabel } from '../i18n-context'
-import { RewindIntro } from './rewind/RewindIntro'
+import { LazyOverlay } from '../components/LazyOverlay'
+import { retryableLazy } from '../lib/retryableLazy'
 import { RangeControl } from './stats/RangeControl'
 import { StatsRail } from './stats/StatsRail'
 import { StatsSection } from './stats/StatsSection'
@@ -32,6 +33,10 @@ import ReadingSection from './stats/sections/ReadingSection'
 import RhythmSection from './stats/sections/RhythmSection'
 import TasteSection from './stats/sections/TasteSection'
 import type { StatsSectionProps } from './stats/sections/types'
+
+const LazyRewindIntro = retryableLazy(() =>
+  import('./rewind/RewindIntro').then((m) => ({ default: m.RewindIntro })),
+)
 
 const SECTION_COMPONENTS: Record<StatsSectionKey, ComponentType<StatsSectionProps>> = {
   reading: ReadingSection,
@@ -128,13 +133,17 @@ export default function StatsPage() {
 
   return (
     <SurfaceFrame width="full" pageStyle="editorial">
-      {rewindVisible && rewindStats && (
-        <RewindIntro
-          stats={rewindStats}
-          label={String(rewindYear)}
-          onClose={() => setIntroOpen(false)}
-        />
-      )}
+      <LazyOverlay open={Boolean(rewindVisible && rewindStats)} onFailed={() => setIntroOpen(false)}>
+        {() =>
+          rewindVisible && rewindStats ? (
+            <LazyRewindIntro
+              stats={rewindStats}
+              label={String(rewindYear)}
+              onClose={() => setIntroOpen(false)}
+            />
+          ) : null
+        }
+      </LazyOverlay>
 
       <PageHeader
         title={<Trans>Stats</Trans>}

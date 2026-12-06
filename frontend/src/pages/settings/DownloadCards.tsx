@@ -29,7 +29,9 @@ import { notifications } from '../../lib/toast'
 import { SettingsSection } from './SettingsSection'
 import { PriorityList } from '../../components/PriorityList'
 import { SourceIcon, baseLanguage } from '../../sourceIcons'
-import { ManageSourcesModal, type WizardRequest } from './ManageSourcesModal'
+import type { WizardRequest } from './ManageSourcesModal'
+import { LazyOverlay } from '../../components/LazyOverlay'
+import { retryableLazy } from '../../lib/retryableLazy'
 import { useSearchParams } from 'react-router-dom'
 import {
   useUpgradeProfiles,
@@ -69,6 +71,10 @@ import { useTorrentLifecycleForm } from '../../components/settings/useTorrentLif
 import { SettingsNumberInput } from '../../components/settings/SettingsNumberInput'
 import { SettingsHelp } from '../../components/settings/SettingsHelp'
 import { languageName } from '../../api/titles'
+
+const LazyManageSourcesModal = retryableLazy(() =>
+  import('./ManageSourcesModal').then((m) => ({ default: m.ManageSourcesModal })),
+)
 
 export function SourceLanguageSection() {
   const { t } = useLingui()
@@ -330,14 +336,24 @@ export function SourcePrioritySection() {
           </Text>
         </Group>
       )}
-      <ManageSourcesModal
-        opened={managing}
-        onClose={() => {
+      <LazyOverlay
+        open={managing}
+        onFailed={() => {
           setManaging(false)
           setWizard(null)
         }}
-        wizard={wizard}
-      />
+      >
+        {(committed) => (
+          <LazyManageSourcesModal
+            opened={managing && committed}
+            onClose={() => {
+              setManaging(false)
+              setWizard(null)
+            }}
+            wizard={wizard}
+          />
+        )}
+      </LazyOverlay>
     </SettingsSection>
   )
 }
