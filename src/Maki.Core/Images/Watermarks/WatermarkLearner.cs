@@ -539,6 +539,17 @@ public static class WatermarkLearner
             return;
         }
 
+        var labelCount = LabelBand(rgb, w, bandTop, bandH, white, scratch);
+        FoldLabels(scratch.Parent, scratch.Stats, labelCount);
+        EmitBlobs(rgb, w, h, bandTop, bandH, ownerY0Start, ownerY0End, index, chapter, white, scratch.Parent, scratch.Stats, labelCount, output);
+    }
+
+    /// <summary>
+    /// Labels the band's dilated shapes row by row into <see cref="Scratch.Parent"/> and <see cref="Scratch.Stats"/>,
+    /// recording each provisional label's grown rows and ink box. Returns how many labels were used, label 0 being the background.
+    /// </summary>
+    private static int LabelBand(ReadOnlySpan<byte> rgb, int w, int bandTop, int bandH, bool white, Scratch scratch)
+    {
         scratch.HoldWidth(w);
         scratch.EnsureLabelCapacity(1024);
 
@@ -554,17 +565,6 @@ public static class WatermarkLearner
         var stats = scratch.Stats;
         parent[0] = 0;
         var labelCount = 1;
-
-        int Find(int i)
-        {
-            while (parent[i] != i)
-            {
-                parent[i] = parent[parent[i]];
-                i = parent[i];
-            }
-
-            return i;
-        }
 
         static void FeedRow(
             ReadOnlySpan<byte> src, int localRow, int height, int width, bool isWhite,
@@ -638,7 +638,7 @@ public static class WatermarkLearner
                     }
                     else
                     {
-                        int a = Find(left), b = Find(up);
+                        int a = FindRoot(parent, left), b = FindRoot(parent, up);
                         if (a <= b)
                         {
                             lbl = a;
@@ -682,7 +682,23 @@ public static class WatermarkLearner
             (prevLabels, currLabels) = (currLabels, prevLabels);
         }
 
-        // Fold every provisional label into its root component.
+        return labelCount;
+    }
+
+    private static int FindRoot(int[] parent, int i)
+    {
+        while (parent[i] != i)
+        {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+
+        return i;
+    }
+
+    /// <summary>Folds every provisional label's stats into its root component.</summary>
+    private static void FoldLabels(int[] parent, CompStats[] stats, int labelCount)
+    {
         for (var i = 1; i < labelCount; i++)
         {
             if (parent[i] == i)
@@ -690,7 +706,7 @@ public static class WatermarkLearner
                 continue;
             }
 
-            var root = Find(i);
+            var root = FindRoot(parent, i);
             ref var src = ref stats[i];
             ref var dst = ref stats[root];
             if (src.GrownY0 < dst.GrownY0) dst.GrownY0 = src.GrownY0;
@@ -717,7 +733,17 @@ public static class WatermarkLearner
                 }
             }
         }
+    }
 
+    /// <summary>
+    /// Adds each root component that is a stamp-sized shape owned by this band to <paramref name="output"/>,
+    /// with the luma of its box and a 2 px margin.
+    /// </summary>
+    private static void EmitBlobs(
+        ReadOnlySpan<byte> rgb, int w, int h, int bandTop, int bandH,
+        int ownerY0Start, int ownerY0End, int index, int chapter, bool white,
+        int[] parent, CompStats[] stats, int labelCount, List<(long Pos, Blob Blob)> output)
+    {
         var bandBottom = bandTop + bandH;
         var maxBw = Math.Min(600, w * 3 / 4);
         for (var i = 1; i < labelCount; i++)
