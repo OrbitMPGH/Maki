@@ -5,8 +5,10 @@ namespace Maki.Core.Tests;
 
 /// <summary>
 /// Archive repacks share two fixed threads, so a library import of eight solid 7z files holds two
-/// decoder windows instead of eight.
+/// decoder windows instead of eight. The lanes are process-wide, so other import tests running at
+/// the same time would hold them and lower the peak this measures.
 /// </summary>
+[Collection(nameof(ComicSourceRepackLaneTests))]
 public class ComicSourceRepackLaneTests
 {
     [Fact]
@@ -49,3 +51,6 @@ public class ComicSourceRepackLaneTests
         }
     }
 }
+
+[CollectionDefinition(nameof(ComicSourceRepackLaneTests), DisableParallelization = true)]
+public sealed class ComicSourceRepackLaneCollection;
