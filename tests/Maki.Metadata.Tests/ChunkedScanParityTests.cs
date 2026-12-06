@@ -429,8 +429,15 @@ public class ChunkedScanParityTests : IDisposable
         Assert.Equal(serial, concurrent);
     }
 
-    [Fact]
-    public async Task Fused_parallel_pool_scoring_matches_sequential_features_path_above_threshold()
+    // The eval harness collects features on the sequential path while production scores on the
+    // parallel one, so every per-row term has to agree between them. The second row turns on the
+    // terms the plain request leaves at zero: demotion, the page-share penalty, taste imputation for
+    // rows with no taste vector, and EASE (the plain fixture's weights net out negative everywhere,
+    // so the channel drops out).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fused_parallel_pool_scoring_matches_sequential_features_path_above_threshold(bool everyTerm)
     {
         var dir = Path.Combine(_dir, "fused-parity");
         Directory.CreateDirectory(dir);
@@ -445,7 +452,9 @@ public class ChunkedScanParityTests : IDisposable
         // Large enough that the fused pool exceeds PoolParallelThreshold (512).
         const int rows = 700;
         const int dims = 8;
-        SeedFixture(dumpPath, embPath, tastePath, feelPath, recoPath, coReadPath, easePath, rows, dims);
+        SeedFixture(
+            dumpPath, embPath, tastePath, feelPath, recoPath, coReadPath, easePath, rows, dims,
+            tasteGapEvery: everyTerm ? 4 : 0, easeMixedTargets: everyTerm);
 
         var embOpts = new EmbeddingOptions(dir, embPath, dir, EmbeddingModelProfile.Base with { Dimensions = dims });
         var dumpOpts = new MangaBakaDumpOptions(dumpPath, dir);
@@ -463,12 +472,18 @@ public class ChunkedScanParityTests : IDisposable
             coReadCache, CoReadTuning.Default,
             NullLogger<SemanticRecommender>.Instance,
             RecommenderTuning.Default,
-            TasteVectorTuning.Default with { ClusterCount = 2, MinClusterSeeds = 2 },
-            easeCache, EaseTuning.Default);
+            TasteVectorTuning.Default with { ClusterCount = 2, MinClusterSeeds = 2, MissingShare = everyTerm ? 0.5 : 0 },
+            easeCache, EaseTuning.Default,
+            pageFrequency: everyTerm
+                ? PageFrequency.From(Enumerable.Range(9, rows - 8).ToDictionary(id => (long)id, id => (id % 7) * 0.01))
+                : null);
 
         long[] seeds = [1, 2, 3, 4, 5, 6, 7, 8];
         var seedWeights = seeds.ToDictionary(id => id, id => 0.8 + (id % 3) * 0.3);
         var avoidWeights = new Dictionary<long, double> { [15] = 0.9, [16] = 0.7 };
+        var demote = everyTerm
+            ? Enumerable.Range(9, rows - 8).Where(id => id % 5 == 0).ToDictionary(id => (long)id, id => 0.05 * (id % 3 + 1))
+            : null;
 
         foreach (var useFeel in new[] { true, false })
         {
@@ -476,13 +491,18 @@ public class ChunkedScanParityTests : IDisposable
             var sequential = await recommender.GetSimilarPoolAsync(
                 seeds, [], limit: 80, depth: 600,
                 seedWeights: seedWeights, avoidWeights: avoidWeights,
-                diversity: 0.15, features: feats, feel: useFeel);
+                diversity: 0.15, features: feats, demote: demote, common: everyTerm, feel: useFeel);
             Assert.True(feats.Count >= 512, $"Expected >= 512 scored candidates to exercise parallel path, got {feats.Count}");
+            if (everyTerm)
+            {
+                Assert.Contains(feats, f => f.Ease != 0);
+                Assert.Contains(feats, f => f.Id % 4 == 0 && f.Taste > 0); // imputed: no taste vector
+            }
 
             var parallel = await recommender.GetSimilarPoolAsync(
                 seeds, [], limit: 80, depth: 600,
                 seedWeights: seedWeights, avoidWeights: avoidWeights,
-                diversity: 0.15, features: null, feel: useFeel);
+                diversity: 0.15, features: null, demote: demote, common: everyTerm, feel: useFeel);
 
             Assert.Equal(Digest(sequential, []), Digest(parallel, []));
         }
@@ -691,7 +711,8 @@ public class ChunkedScanParityTests : IDisposable
 
     private static void SeedFixture(
         string dumpPath, string embPath, string tastePath, string feelPath,
-        string recoPath, string coReadPath, string easePath, int rows, int dims)
+        string recoPath, string coReadPath, string easePath, int rows, int dims,
+        int tasteGapEvery = 0, bool easeMixedTargets = false)
     {
         using (var conn = new SqliteConnection($"Data Source={dumpPath};Pooling=False"))
         {
@@ -752,15 +773,16 @@ public class ChunkedScanParityTests : IDisposable
 
         store.UpsertBatch(vectors);
 
-        WriteVectorLayer(tastePath, rows, 6, 11);
+        WriteVectorLayer(tastePath, rows, 6, 11, tasteGapEvery);
         WriteVectorLayer(feelPath, rows, dims, 29);
         WriteRecoGraph(recoPath, rows, 3);
         WriteCoReadGraph(coReadPath, rows, 5);
-        WriteEase(easePath, rows);
+        WriteEase(easePath, rows, easeMixedTargets);
         SqliteConnection.ClearAllPools();
     }
 
-    private static void WriteVectorLayer(string path, int rows, int dims, int seed)
+    /// <param name="gapEvery">Leaves out every id divisible by it; 0 writes every row.</param>
+    private static void WriteVectorLayer(string path, int rows, int dims, int seed, int gapEvery = 0)
     {
         var rng = new Random(seed);
         using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
@@ -789,6 +811,11 @@ public class ChunkedScanParityTests : IDisposable
                 {
                     vec[d] = 129;
                 }
+            }
+
+            if (gapEvery > 0 && id % gapEvery == 0)
+            {
+                continue;
             }
 
             ins.Parameters.Clear();
@@ -869,7 +896,8 @@ public class ChunkedScanParityTests : IDisposable
         tx.Commit();
     }
 
-    private static void WriteEase(string path, int rows)
+    /// <param name="mixedTargets">Flips the sign pattern on every other target so some targets net positive.</param>
+    private static void WriteEase(string path, int rows, bool mixedTargets = false)
     {
         using var conn = new SqliteConnection($"Data Source={path};Pooling=False");
         conn.Open();
@@ -893,7 +921,8 @@ public class ChunkedScanParityTests : IDisposable
                 ins.Parameters.Clear();
                 ins.Parameters.AddWithValue("$s", s);
                 ins.Parameters.AddWithValue("$t", t);
-                ins.Parameters.AddWithValue("$w", ((s + t) % 2 == 0 ? 1 : -1) * 0.15);
+                var parity = mixedTargets ? s + (t / 4) : s + t;
+                ins.Parameters.AddWithValue("$w", (parity % 2 == 0 ? 1 : -1) * 0.15);
                 ins.ExecuteNonQuery();
             }
         }
