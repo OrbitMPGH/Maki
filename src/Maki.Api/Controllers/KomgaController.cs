@@ -581,27 +581,7 @@ public class KomgaController(
     private async Task<IActionResult> ConvertedAsync(Stream stream, TranscodeFormat format, EntityTagHeaderValue etag,
         CancellationToken ct)
     {
-        Stream src = stream;
-        if (!stream.CanSeek)
-        {
-            var copy = PooledStreams.Get("komga-convert");
-            try
-            {
-                await using (stream)
-                {
-                    await stream.CopyToAsync(copy, ct);
-                }
-
-                copy.Position = 0;
-                src = copy;
-            }
-            catch
-            {
-                copy.Dispose();
-                throw;
-            }
-        }
-
+        var src = await PooledStreams.EnsureSeekableAsync(stream, "komga-convert", ct);
         var wanted = format == TranscodeFormat.Png ? "image/png" : "image/jpeg";
         try
         {

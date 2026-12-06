@@ -57,27 +57,7 @@ public static class AvifPages
     public static async Task<ServedAvif> ServeAsync(
         Stream page, AvifSupport support, CancellationToken ct)
     {
-        Stream src = page;
-        if (!page.CanSeek)
-        {
-            var copy = PooledStreams.Get("avif-page");
-            try
-            {
-                await using (page)
-                {
-                    await page.CopyToAsync(copy, ct);
-                }
-
-                copy.Position = 0;
-                src = copy;
-            }
-            catch
-            {
-                copy.Dispose();
-                throw;
-            }
-        }
-
+        var src = await PooledStreams.EnsureSeekableAsync(page, "avif-page", ct);
         var startPos = src.Position;
         try
         {

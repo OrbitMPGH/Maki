@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
 using System.Xml;
 using System.Xml.Linq;
+using Maki.Core.Io;
 using Maki.Core.Reading;
 using NetVips;
 
@@ -459,61 +459,8 @@ public static class ArchivePageConverter
 
     /// <summary>An entry read and waiting to be written; <see cref="Bytes"/> is set only for non-page file entries.</summary>
     private sealed record Pending(
-        ZipArchiveEntry Entry, byte[]? Bytes, NativeBuffer? Source,
+        ZipArchiveEntry Entry, byte[]? Bytes, NativeByteBuffer? Source,
         Task<IReadOnlyList<PageConversion.Page>>? Page, bool IsDirectory);
-
-    /// <summary>
-    /// Exact-sized unmanaged buffer for a raw archive entry: avoids LOH allocations and power-of-two pool bloat,
-    /// and returns memory deterministically on dispose as soon as encoding finishes.
-    /// </summary>
-    private sealed unsafe class NativeBuffer : IDisposable
-    {
-        private IntPtr _ptr;
-
-        public NativeBuffer(int length)
-        {
-            Length = length;
-            _ptr = length > 0 ? (IntPtr)NativeMemory.Alloc((nuint)length) : IntPtr.Zero;
-        }
-
-        public int Length { get; }
-
-        public Span<byte> WritableSpan => Length == 0 ? Span<byte>.Empty : new((void*)Pointer, Length);
-
-        public ReadOnlySpan<byte> Span => Length == 0 ? ReadOnlySpan<byte>.Empty : new((void*)Pointer, Length);
-
-        public Stream OpenRead() =>
-            Length == 0
-                ? Stream.Null
-                : new UnmanagedMemoryStream((byte*)Pointer, Length, Length, FileAccess.Read);
-
-        private IntPtr Pointer
-        {
-            get
-            {
-                var ptr = Volatile.Read(ref _ptr);
-                ObjectDisposedException.ThrowIf(ptr == IntPtr.Zero && Length > 0, this);
-                return ptr;
-            }
-        }
-
-        public void Dispose()
-        {
-            Release();
-            GC.SuppressFinalize(this);
-        }
-
-        ~NativeBuffer() => Release();
-
-        private void Release()
-        {
-            var ptr = Interlocked.Exchange(ref _ptr, IntPtr.Zero);
-            if (ptr != IntPtr.Zero)
-            {
-                NativeMemory.Free((void*)ptr);
-            }
-        }
-    }
 
     private static bool IsComicInfo(ZipArchiveEntry entry) =>
         string.Equals(entry.FullName, "ComicInfo.xml", StringComparison.OrdinalIgnoreCase);
@@ -862,14 +809,15 @@ public static class ArchivePageConverter
         return bytes;
     }
 
-    private static NativeBuffer ReadAllNative(ZipArchiveEntry entry, long expanded)
+    /// <summary><see cref="ReadAll"/> into an exact-sized native buffer, which keeps page-sized arrays off the LOH.</summary>
+    private static NativeByteBuffer ReadAllNative(ZipArchiveEntry entry, long expanded)
     {
         if (entry.Length > ArchiveHealthAnalyzer.MaxEntryBytes || expanded > ArchiveHealthAnalyzer.MaxExpandedBytes)
         {
             throw new InvalidDataException($"{entry.FullName} is too large to convert");
         }
 
-        var buffer = new NativeBuffer((int)entry.Length);
+        var buffer = NativeByteBuffer.Allocate((int)entry.Length);
         try
         {
             using var stream = entry.Open();

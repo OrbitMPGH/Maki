@@ -1859,25 +1859,8 @@ public static class ImageCodec
     /// </summary>
     internal static LoadedImage ThumbnailLoaded(Stream stream, int width, int height, Enums.Size size, string? outputProfile = null)
     {
-        Stream? ownedCopy = null;
-        var input = stream;
-        if (!input.CanSeek)
-        {
-            var copy = PooledStreams.Get("thumb-stream");
-            try
-            {
-                input.CopyTo(copy);
-                copy.Position = 0;
-            }
-            catch
-            {
-                copy.Dispose();
-                throw;
-            }
-
-            ownedCopy = copy;
-            input = copy;
-        }
+        var input = PooledStreams.EnsureSeekable(stream, "thumb-stream", leaveOpen: true);
+        var ownedCopy = ReferenceEquals(input, stream) ? null : input;
 
         try
         {
@@ -1938,7 +1921,7 @@ public static class ImageCodec
             using var raw = VipsImage.NewFromMemory(pixels, (ulong)byteLength, w, h, bands, Enums.BandFormat.Uchar);
             using var decoded = raw.Copy(interpretation: bands == 1 ? Enums.Interpretation.Bw : Enums.Interpretation.Srgb);
             var thumb = decoded.ThumbnailImage(width, height: height, size: size, outputProfile: outputProfile);
-            var owner = new HGlobalOwner(pixels);
+            var owner = NativeByteBuffer.Adopt(pixels, checked((int)byteLength));
             pixels = IntPtr.Zero;
             return new LoadedImage(thumb, null, owner);
         }
@@ -1951,28 +1934,6 @@ public static class ImageCodec
             if (pixels != IntPtr.Zero)
             {
                 Marshal.FreeHGlobal(pixels);
-            }
-        }
-    }
-
-    private sealed class HGlobalOwner(IntPtr ptr) : IDisposable
-    {
-        private IntPtr _ptr = ptr;
-
-        public void Dispose()
-        {
-            Release();
-            GC.SuppressFinalize(this);
-        }
-
-        ~HGlobalOwner() => Release();
-
-        private void Release()
-        {
-            var p = Interlocked.Exchange(ref _ptr, IntPtr.Zero);
-            if (p != IntPtr.Zero)
-            {
-                Marshal.FreeHGlobal(p);
             }
         }
     }
