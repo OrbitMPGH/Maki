@@ -19,7 +19,7 @@ import { Rail } from './Rail'
 import { ScoreInline } from './ScoreInline'
 import { LightBadge } from '../series/lightMantine'
 import { seriesStatusGlyph, seriesStatusVisual, statusColor, statusOnColor } from './status'
-import { recommendationCoverProps, smallCoverUrl, COVER_CARD_SIZES } from '../../lib/coverSrcSet'
+import { recommendationCoverProps, smallCoverUrl } from '../../lib/coverSrcSet'
 import { useLabel } from '../../i18n-context'
 import type { ShortlistSource } from '../../api/shortlist'
 import { useShortlistToggle } from '../discover/shortlistActions'
@@ -216,7 +216,7 @@ export const RecommendationCard = memo(function RecommendationCard({
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
       <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
         {(() => {
-          const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
+          const coverProps = recommendationCoverProps(item)
           return coverProps ? (
             <img
               {...coverProps}
@@ -555,7 +555,7 @@ export const EngineCard = memo(function EngineCard({
       {!owned && usable && <CardSaveButton title={title} saved={saved} onToggle={toggle} />}
       <div className="cover-poster" data-series-cover={inLibrarySeriesId ?? undefined}>
         {(() => {
-          const coverProps = recommendationCoverProps(item, COVER_CARD_SIZES)
+          const coverProps = recommendationCoverProps(item)
           return coverProps ? (
             <img
               {...coverProps}

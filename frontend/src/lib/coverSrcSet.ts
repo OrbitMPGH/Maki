@@ -71,10 +71,7 @@ const coverPropsCache = new WeakMap<CoverSourceItem, RecommendationCoverProps | 
  * Discover/recommendation cards. Uses MangaBaka's 1x preset (`x250@1.webp`) on 1x screens and 2x
  * (`x250@2.webp`) on HiDPI screens.
  */
-export function recommendationCoverProps(
-  item: CoverSourceItem,
-  _sizes?: string,
-): RecommendationCoverProps | null {
+export function recommendationCoverProps(item: CoverSourceItem): RecommendationCoverProps | null {
   const cached = coverPropsCache.get(item)
   if (cached !== undefined) return cached
   const lo = preferWebpCover(item.thumbUrl)

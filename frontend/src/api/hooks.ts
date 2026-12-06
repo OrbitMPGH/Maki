@@ -27,7 +27,6 @@ import { refreshMintProofOn } from './auth'
 import { activeSeries } from '../lib/series'
 import { isProvisional, ratesProvisionally } from '../lib/rating'
 import { askSoFarSync } from '../lib/soFarSyncAsk'
-import { skipSpeculativeFetch } from '../lib/routePreload'
 import type {
   AddSeriesRequest,
   ArchivePreview,
@@ -186,55 +185,6 @@ export function useSeriesDetail(id: number, enabled = true) {
         Boolean(query.state.data?.sourceMatchPending || query.state.data?.importLinkPending),
       ),
   })
-}
-
-/**
- * Fetches a series when the pointer settles on a link to it, or presses one, so its page opens with
- * the data already there and the cover morph into its poster isn't held back waiting on it. The
- * short delay keeps a mouse sweeping across the library grid from requesting every cover it passes.
- */
-export function usePrefetchSeriesOnHover() {
-  const queryClient = useQueryClient()
-  useEffect(() => {
-    let timer = 0
-    const idOf = (target: EventTarget | null) => {
-      const link = target instanceof Element ? target.closest('a[href^="/series/"]') : null
-      const id = link && /^\/series\/(\d+)$/.exec(link.getAttribute('href') ?? '')?.[1]
-      return link && id ? { link, id: Number(id) } : null
-    }
-    const prefetch = (id: number) => {
-      if (skipSpeculativeFetch()) return
-      void queryClient.prefetchQuery({
-        ...seriesDetailQuery(id),
-        staleTime: 60_000,
-        // A series only hovered must not toast; the page raises its own error if it is opened.
-        meta: { inlineNotFound: true, silent: true },
-      })
-    }
-    const onOver = (e: PointerEvent) => {
-      const hit = idOf(e.target)
-      if (!hit || (e.relatedTarget instanceof Node && hit.link.contains(e.relatedTarget))) return
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => prefetch(hit.id), 200)
-    }
-    const onOut = (e: PointerEvent) => {
-      const hit = idOf(e.target)
-      if (hit && !(e.relatedTarget instanceof Node && hit.link.contains(e.relatedTarget))) window.clearTimeout(timer)
-    }
-    const onDown = (e: PointerEvent) => {
-      const hit = idOf(e.target)
-      if (hit) prefetch(hit.id)
-    }
-    document.addEventListener('pointerover', onOver, { passive: true })
-    document.addEventListener('pointerout', onOut, { passive: true })
-    document.addEventListener('pointerdown', onDown, { passive: true })
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener('pointerover', onOver)
-      document.removeEventListener('pointerout', onOut)
-      document.removeEventListener('pointerdown', onDown)
-    }
-  }, [queryClient])
 }
 
 export function useMetadataSearch(query: string) {
