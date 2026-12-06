@@ -244,6 +244,19 @@ public class CatalogueSnapshotTests : IDisposable
     }
 
     [Fact]
+    public async Task A_streamed_build_that_fails_part_way_leaves_no_temp_file()
+    {
+        Seed();
+        var cache = Cache();
+        cache.AfterCreditsBuiltForTest = () => throw new InvalidOperationException("Simulated failure mid build");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.GetAsync());
+
+        Assert.False(File.Exists(cache.SnapshotPath));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(cache.SnapshotPath)!, "*.catalogue.*.tmp"));
+    }
+
+    [Fact]
     public async Task A_dump_without_search_table_streams_credits_and_empty_terms()
     {
         _db.AddSeries(1, "Berserk", authorsJson: """["  Kentaro Miura  "]""", publishersJson: """["Anthology"]""", popularity: 1);
