@@ -93,6 +93,7 @@ paths:
   - "src/Maki.Metadata/Embedding/SemanticRecommender.cs"
   - "src/Maki.Metadata/Embedding/TopRowHeap.cs"
   - "src/Maki.Metadata/Embedding/PagedScoreBuffer.cs"
+  - "src/Maki.Metadata/Embedding/SohPools.cs"
   - "src/Maki.Metadata/Embedding/PageFrequency.cs"
   - "src/Maki.Metadata/Embedding/ShelfFame.cs"
   - "src/Maki.Metadata/Embedding/Shelf*.cs"
