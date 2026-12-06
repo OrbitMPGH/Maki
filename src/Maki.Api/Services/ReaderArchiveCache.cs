@@ -32,6 +32,13 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
     /// has to cover casual jumping between series; it is a memory ceiling, not a working set.
     /// </summary>
     private const int Capacity = 256;
+    private const int PageSliceCapacity = 64;
+
+    /// <summary>
+    /// Short-lived cache for <see cref="ReaderService.PageSliceAsync"/> metadata so a 200-page
+    /// chapter read burst does not repeat the same 3-table SQLite join on every page image.
+    /// </summary>
+    internal static readonly TimeSpan PageSliceLifetime = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// How long a page list with no pages is kept. Usually a share hiccup or a file held open by a
@@ -55,7 +62,13 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
         public long LastUsed { get; set; }
     }
 
+    internal sealed record CachedPageSlice(ReaderService.PageSlice Slice, int RootFolderId, long StoredAt)
+    {
+        public long LastUsed { get; set; }
+    }
+
     private readonly ConcurrentDictionary<int, Entry> _cache = new();
+    private readonly ConcurrentDictionary<int, CachedPageSlice> _pageSlices = new();
     private readonly ConcurrentDictionary<(int Id, long Size), Task<ArchiveInfo>> _loading = new();
     private readonly ReaderArchiveHandles _handles = new(time);
     private readonly ConcurrentDictionary<string, long> _lastRead = new(StringComparer.Ordinal);
@@ -66,7 +79,43 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
     /// <summary>How many misses actually read an archive. For tests.</summary>
     internal int Loads => Volatile.Read(ref _loads);
 
+    internal long InvalidationGeneration => Interlocked.Read(ref _invalidations);
+
     internal ReaderArchiveHandles Handles => _handles;
+
+    internal bool TryGetPageSlice(int chapterId, out CachedPageSlice entry)
+    {
+        if (_pageSlices.TryGetValue(chapterId, out var cached))
+        {
+            if (Clock.GetElapsedTime(cached.StoredAt) < PageSliceLifetime)
+            {
+                cached.LastUsed = Interlocked.Increment(ref _clock);
+                entry = cached;
+                return true;
+            }
+
+            _pageSlices.TryRemove(new KeyValuePair<int, CachedPageSlice>(chapterId, cached));
+        }
+
+        entry = null!;
+        return false;
+    }
+
+    internal void SetPageSlice(int chapterId, ReaderService.PageSlice slice, int rootFolderId, long generation)
+    {
+        if (Interlocked.Read(ref _invalidations) != generation)
+        {
+            return;
+        }
+
+        _pageSlices[chapterId] = new CachedPageSlice(slice, rootFolderId, Clock.GetTimestamp())
+        {
+            LastUsed = Interlocked.Increment(ref _clock),
+        };
+        TrimPageSlices();
+    }
+
+    internal void InvalidatePageSlice(int chapterId) => _pageSlices.TryRemove(chapterId, out _);
 
     public async Task<ArchiveInfo> GetAsync(int chapterFileId, long size, string absolutePath, CancellationToken ct = default)
     {
@@ -198,6 +247,14 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
             _loading.TryRemove(key, out _);
         }
 
+        foreach (var (chapterId, slice) in _pageSlices)
+        {
+            if (slice.Slice.ChapterFileId == chapterFileId)
+            {
+                _pageSlices.TryRemove(new KeyValuePair<int, CachedPageSlice>(chapterId, slice));
+            }
+        }
+
         if (_cache.TryRemove(chapterFileId, out var entry))
         {
             if (ComicFile.IsPdf(entry.Path))
@@ -283,6 +340,23 @@ public class ReaderArchiveCache(ILogger<ReaderArchiveCache> logger, TimeProvider
                      .ToList())
         {
             _cache.TryRemove(key, out _);
+        }
+    }
+
+    private void TrimPageSlices()
+    {
+        if (_pageSlices.Count <= PageSliceCapacity)
+        {
+            return;
+        }
+
+        foreach (var key in _pageSlices
+                     .OrderBy(kv => kv.Value.LastUsed)
+                     .Take(_pageSlices.Count - PageSliceCapacity)
+                     .Select(kv => kv.Key)
+                     .ToList())
+        {
+            _pageSlices.TryRemove(key, out _);
         }
     }
 }

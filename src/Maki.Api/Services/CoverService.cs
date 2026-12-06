@@ -4,6 +4,7 @@ using Maki.Core.Entities;
 using Maki.Core.Images;
 using Maki.Core.Io;
 using Maki.Core.Notifications;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
 namespace Maki.Api.Services;
@@ -54,26 +55,53 @@ public class CoverService(
     public Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default) =>
         EnsureDerivedPosterAsync(seriesId, SmallCoverPathFor(seriesId), SmallPoster, "small cover", ct);
 
-    private async Task<string?> EnsureDerivedPosterAsync(
+    private readonly ConcurrentDictionary<string, Lazy<Task<string?>>> _inflightDerived = new(StringComparer.Ordinal);
+
+    private Task<string?> EnsureDerivedPosterAsync(
         int seriesId, string target, Func<byte[], byte[]> render, string label, CancellationToken ct)
     {
         var cover = CoverPathFor(seriesId);
-        if (!File.Exists(cover))
+        var coverInfo = new FileInfo(cover);
+        if (!coverInfo.Exists)
         {
-            return null;
+            return Task.FromResult<string?>(null);
         }
 
-        if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(cover))
+        var targetInfo = new FileInfo(target);
+        if (targetInfo.Exists && targetInfo.LastWriteTimeUtc >= coverInfo.LastWriteTimeUtc)
         {
-            return target;
+            return Task.FromResult<string?>(target);
         }
 
+        var lazy = _inflightDerived.GetOrAdd(
+            target,
+            _ => new Lazy<Task<string?>>(
+                () => RenderDerivedPosterAsync(seriesId, cover, target, render, label),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+        return lazy.Value.WaitAsync(ct);
+    }
+
+    private async Task<string?> RenderDerivedPosterAsync(
+        int seriesId, string cover, string target, Func<byte[], byte[]> render, string label)
+    {
         try
         {
-            var stamp = File.GetLastWriteTimeUtc(cover);
-            var bytes = await File.ReadAllBytesAsync(cover, ct);
+            var coverInfo = new FileInfo(cover);
+            if (!coverInfo.Exists)
+            {
+                return null;
+            }
+
+            var targetInfo = new FileInfo(target);
+            if (targetInfo.Exists && targetInfo.LastWriteTimeUtc >= coverInfo.LastWriteTimeUtc)
+            {
+                return target;
+            }
+
+            var stamp = coverInfo.LastWriteTimeUtc;
+            var bytes = await File.ReadAllBytesAsync(cover);
             var poster = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), CancellationToken.None);
             lock (PosterLock(seriesId))
             {
                 if (File.GetLastWriteTimeUtc(cover) == stamp)
@@ -88,6 +116,10 @@ public class CoverService(
         {
             logger.LogWarning(ex, "Could not make the {Label} for series {SeriesId}", label, seriesId);
             return null;
+        }
+        finally
+        {
+            _inflightDerived.TryRemove(target, out _);
         }
     }
 

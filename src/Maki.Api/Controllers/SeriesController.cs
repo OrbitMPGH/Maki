@@ -756,12 +756,18 @@ public class SeriesController(
             .ToHashSet();
 
         var kavitaIdList = kavitaIds.ToList();
-        var states = await db.ScrobbleSyncStates.AsNoTracking()
-            .Where(s => kavitaIdList.Contains(s.KavitaSeriesId)).ToListAsync(ct);
-        var unmatched = await db.ScrobbleUnmatched.AsNoTracking()
-            .Where(u => kavitaIdList.Contains(u.KavitaSeriesId)).ToListAsync(ct);
-        var allMappings = await db.ScrobbleMappings.AsNoTracking()
-            .Where(m => kavitaIdList.Contains(m.KavitaSeriesId)).ToListAsync(ct);
+        var states = kavitaIdList.Count > 0
+            ? await db.ScrobbleSyncStates.AsNoTracking()
+                .Where(s => kavitaIdList.Contains(s.KavitaSeriesId)).ToListAsync(ct)
+            : [];
+        var unmatched = kavitaIdList.Count > 0
+            ? await db.ScrobbleUnmatched.AsNoTracking()
+                .Where(u => kavitaIdList.Contains(u.KavitaSeriesId)).ToListAsync(ct)
+            : [];
+        var allMappings = kavitaIdList.Count > 0
+            ? await db.ScrobbleMappings.AsNoTracking()
+                .Where(m => kavitaIdList.Contains(m.KavitaSeriesId)).ToListAsync(ct)
+            : [];
 
         var nativeStates = await db.SeriesScrobbleStates.AsNoTracking()
             .Where(s => s.SeriesId == id).ToListAsync(ct);

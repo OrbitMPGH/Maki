@@ -7,8 +7,9 @@ import { getConnectivity } from '../lib/connectivity'
 import { avifParam, avifSupport, avifSupportNow, type AvifSupport } from '../lib/avifSupport'
 import { jpegXlSupported, jpegXlSupportedNow } from '../lib/enhance/jpegXl'
 import { randomUUID } from '../lib/uuid'
+import { OFFLINE_HEADER } from '../pwa/contract'
 import { queueOfflineWrite } from '../pwa/progressQueue'
-import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, trackedFetch } from './client'
+import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
 import { optimisticMerge } from './optimistic'
 import { whenIdle } from '../lib/routePreload'
 
@@ -258,6 +259,21 @@ export function useReaderManifest(chapterId: number) {
   return useQuery({
     queryKey: ['reader-manifest', chapterId],
     queryFn: async () => {
+      const preloaded = takePreload('reader')
+      if (preloaded && preloaded.id === chapterId) {
+        try {
+          const res = await preloaded.promise
+          if (res.ok) {
+            const servedOffline = res.headers.get(OFFLINE_HEADER) === '1'
+            const data = (await res.json()) as ReaderManifest
+            if (servedOffline) offlineManifests.add(chapterId)
+            else offlineManifests.delete(chapterId)
+            return data
+          }
+        } catch {
+          // Fall through to normal fetch on network/parse error.
+        }
+      }
       const { data, servedOffline } = await apiWithOrigin<ReaderManifest>(`/reader/chapter/${chapterId}`)
       if (servedOffline) offlineManifests.add(chapterId)
       else offlineManifests.delete(chapterId)

@@ -1,7 +1,28 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useThemeChoice } from '../theme-context'
+import { smallCoverUrl } from './coverSrcSet'
 import { EASE_LOOP_CSS, PAGE, pacedMs } from './motion'
 import { prefersReducedMotion } from './motionPrefs'
+
+const MAX_TINT_CACHE = 32
+const tintCache = new Map<string, string | null>()
+
+function readCachedTint(url: string): { hit: true; tint: string | null } | { hit: false } {
+  if (!tintCache.has(url)) return { hit: false }
+  const tint = tintCache.get(url) ?? null
+  tintCache.delete(url)
+  tintCache.set(url, tint)
+  return { hit: true, tint }
+}
+
+function writeCachedTint(url: string, tint: string | null) {
+  tintCache.delete(url)
+  tintCache.set(url, tint)
+  if (tintCache.size > MAX_TINT_CACHE) {
+    const oldest = tintCache.keys().next().value
+    if (oldest !== undefined) tintCache.delete(oldest)
+  }
+}
 
 /**
  * The Cover tint background mixes the ground toward the cover on screen instead of the accent.
@@ -177,42 +198,73 @@ function easeTint(tint: string | null) {
  * canvas may not read.
  */
 export function useCoverColour(coverUrl: string | null | undefined): string | null {
-  const [sampled, setSampled] = useState<{ url: string; tint: string | null } | null>(null)
+  const sampleUrl = smallCoverUrl(coverUrl) ?? coverUrl ?? null
+  const [sampled, setSampled] = useState<{ url: string; tint: string | null } | null>(() => {
+    if (!sampleUrl) return null
+    const cached = readCachedTint(sampleUrl)
+    return cached.hit ? { url: sampleUrl, tint: cached.tint } : null
+  })
   useEffect(() => {
-    if (!coverUrl) return
+    if (!sampleUrl) return
+    const cached = readCachedTint(sampleUrl)
+    if (cached.hit) {
+      setSampled((prev) => (prev?.url === sampleUrl && prev.tint === cached.tint ? prev : { url: sampleUrl, tint: cached.tint }))
+      return
+    }
     const img = new Image()
     img.decoding = 'async'
-    img.onload = () => setSampled({ url: coverUrl, tint: sampleTint(img) })
-    img.src = coverUrl
+    img.onload = () => {
+      const tint = sampleTint(img)
+      writeCachedTint(sampleUrl, tint)
+      setSampled({ url: sampleUrl, tint })
+    }
+    img.src = sampleUrl
     return () => {
       img.onload = null
     }
-  }, [coverUrl])
-  return sampled && sampled.url === coverUrl ? sampled.tint : null
+  }, [sampleUrl])
+  return sampled && sampled.url === sampleUrl ? sampled.tint : null
 }
 
 export function useCoverTint(coverUrl: string | null | undefined) {
   const { background } = useThemeChoice()
   const active = background === 'cover'
+  const sampleUrl = smallCoverUrl(coverUrl) ?? coverUrl ?? null
 
   // A layout effect so a page transition preparing this page sees the cover on its way during the
   // commit itself, rather than whenever React gets round to passive effects.
   useLayoutEffect(() => {
-    if (!active || !coverUrl) return
+    if (!active || !sampleUrl) return
     const id = ++owner
+    const cached = readCachedTint(sampleUrl)
+    if (cached.hit) {
+      settling = Promise.resolve()
+      easeTint(cached.tint)
+      return () => {
+        if (holds > 0) {
+          if (id === owner) easeTint(null)
+          return
+        }
+        window.setTimeout(() => {
+          if (id === owner) easeTint(null)
+        }, 400)
+      }
+    }
     let done!: () => void
     settling = new Promise<void>((resolve) => (done = resolve))
     const img = new Image()
     img.decoding = 'async'
     img.onload = () => {
-      if (id === owner) easeTint(sampleTint(img))
+      const tint = sampleTint(img)
+      writeCachedTint(sampleUrl, tint)
+      if (id === owner) easeTint(tint)
       done()
     }
     img.onerror = () => {
       if (id === owner) easeTint(null)
       done()
     }
-    img.src = coverUrl
+    img.src = sampleUrl
     return () => {
       img.onload = null
       img.onerror = null
@@ -228,5 +280,5 @@ export function useCoverTint(coverUrl: string | null | undefined) {
         if (id === owner) easeTint(null)
       }, 400)
     }
-  }, [active, coverUrl])
+  }, [active, sampleUrl])
 }

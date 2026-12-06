@@ -391,22 +391,28 @@ public class ProgressController(
             .Select(g => g.OrderByDescending(a => a.Tier).First());
 
     private async Task<List<UserAchievement>> HeldAsync(int userId, CancellationToken ct) =>
-        await db.UserAchievements.IgnoreQueryFilters()
+        await db.UserAchievements.AsNoTracking().IgnoreQueryFilters()
             .Where(a => a.UserId == userId)
             .ToListAsync(ct);
 
     private async Task<List<ReadingGoalDto>> GoalsForAsync(int userId, CancellationToken ct, UserMetrics? snapshot = null)
     {
-        var goals = await db.ReadingGoals.IgnoreQueryFilters()
+        var goals = await db.ReadingGoals.AsNoTracking().IgnoreQueryFilters()
             .Where(g => g.UserId == userId)
             .OrderBy(g => g.Period).ThenBy(g => g.Metric)
             .ToListAsync(ct);
+
+        if (goals.Count == 0)
+        {
+            return [];
+        }
 
         if (goals.Any(g => g.Metric != GoalMetric.SeriesFinished))
         {
             snapshot ??= await metrics.GetAsync(userId, ct);
         }
 
+        var tz = await metrics.TimeZoneForAsync(userId, ct);
         var rows = new List<ReadingGoalDto>(goals.Count);
         foreach (var goal in goals)
         {
@@ -415,7 +421,7 @@ public class ProgressController(
                 goal.Period.ToString(),
                 goal.Metric.ToString(),
                 goal.Target,
-                await metrics.GoalProgressAsync(userId, goal.Period, goal.Metric, ct, snapshot)));
+                await metrics.GoalProgressAsync(userId, goal.Period, goal.Metric, ct, snapshot, tz)));
         }
 
         return rows;

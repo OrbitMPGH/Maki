@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useId, useState } from 'react'
+import { memo, startTransition, Suspense, useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { plural, t as staticT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -36,7 +36,11 @@ import {
 } from '../../lib/icons'
 import { OverflowButton } from '../ui/OverflowButton'
 import type { NoteCountDto } from '../../api/notes'
-import { ChapterNotesDropdown } from '../notes/NotesDropdown'
+import { retryableLazy } from '../../lib/retryableLazy'
+
+const LazyChapterNotesDropdown = retryableLazy(() =>
+  import('../notes/NotesDropdown').then((m) => ({ default: m.ChapterNotesDropdown })),
+)
 import { usePhoneSheet } from '../notes/phone'
 import { queueErrorMessage } from '../../api/queue'
 import type { ChapterProgressDto, ChapterReadState } from '../../api/reader'
@@ -1319,13 +1323,15 @@ function ChapterNotesCount({
         <Popover.Target>{button}</Popover.Target>
       </HoverTooltip>
       {opened && (
-        <ChapterNotesDropdown
-          chapterId={chapter.id}
-          seriesId={chapter.seriesId}
-          chapterLabel={name}
-          spoilerGuard={spoilerGuard}
-          onClose={() => setOpened(false)}
-        />
+        <Suspense fallback={null}>
+          <LazyChapterNotesDropdown
+            chapterId={chapter.id}
+            seriesId={chapter.seriesId}
+            chapterLabel={name}
+            spoilerGuard={spoilerGuard}
+            onClose={() => setOpened(false)}
+          />
+        </Suspense>
       )}
     </Popover>
   )

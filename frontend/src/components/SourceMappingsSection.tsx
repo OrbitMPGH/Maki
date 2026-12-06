@@ -78,7 +78,6 @@ import {
 } from '../api/upgrades'
 import { useAuth } from '../auth/AuthProvider'
 import { formatDateTime, formatRecentDate } from '../format'
-import { SourceCompareModal } from './SourceCompareModal'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -94,6 +93,10 @@ import { ApiError } from '../api/client'
 import type { WizardRequest } from '../pages/settings/ManageSourcesModal'
 import { retryableLazy } from '../lib/retryableLazy'
 import { ensureCatalogGroup } from '../i18n'
+
+const LazySourceCompareModal = retryableLazy(() =>
+  import('./SourceCompareModal').then((m) => ({ default: m.SourceCompareModal })),
+)
 
 const LazyManageSourcesModal = retryableLazy(() =>
   Promise.all([import('../pages/settings/ManageSourcesModal'), ensureCatalogGroup('settings')]).then(([m]) => ({
@@ -1212,11 +1215,13 @@ export function SourceMappingsSection({
       )}
 
       {compareOpen && (
-      <SourceCompareModal
-        seriesId={seriesId}
-        opened
-        onClose={() => setCompareOpen(false)}
-      />
+        <Suspense fallback={null}>
+          <LazySourceCompareModal
+            seriesId={seriesId}
+            opened
+            onClose={() => setCompareOpen(false)}
+          />
+        </Suspense>
       )}
       {can('Admin') && setupSite !== null && (
         <Suspense fallback={null}>

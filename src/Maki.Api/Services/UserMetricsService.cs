@@ -164,9 +164,9 @@ public class UserMetricsService(
     /// </param>
     public async Task<long> GoalProgressAsync(
         int userId, GoalPeriod period, GoalMetric metric, CancellationToken ct = default,
-        UserMetrics? snapshot = null)
+        UserMetrics? snapshot = null, TimeZoneInfo? timeZone = null)
     {
-        var tz = await TimeZoneForAsync(userId, ct);
+        var tz = timeZone ?? await TimeZoneForAsync(userId, ct);
         var from = PeriodStart(Today(tz), period);
 
         if (metric == GoalMetric.SeriesFinished)
@@ -180,7 +180,7 @@ public class UserMetricsService(
         }
 
         snapshot ??= await GetAsync(userId, ct);
-        var days = snapshot.Days.Where(d => d.Date >= from).ToList();
+        var days = snapshot.Days.Where(d => d.Date >= from);
 
         return metric == GoalMetric.Chapters
             ? days.Sum(d => (long)d.Chapters)
