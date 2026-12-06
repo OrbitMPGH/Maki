@@ -419,44 +419,10 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                 return (true, null);
             }
 
-            temp.Finish();
-            PairGraphIndex? loaded = null;
-            bool readFromTemp;
-            lock (_publish)
-            {
-                if (generation != _generation)
-                {
-                    readFromTemp = true;
-                }
-                else
-                {
-                    try
-                    {
-                        temp.Commit(SnapshotPath);
-                        loaded = SnapshotFile.Load(SnapshotPath, SnapshotMagic, key, PairGraphIndex.ReadFrom);
-                        readFromTemp = false;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        logger.LogInformation(ex, "Could not commit the co-read snapshot; reading the completed temp copy");
-                        readFromTemp = true;
-                    }
-                }
-            }
-
-            if (readFromTemp)
-            {
-                temp.Detach();
-                try
-                {
-                    loaded = SnapshotFile.Load(temp.TempPath, SnapshotMagic, key, PairGraphIndex.ReadFrom);
-                }
-                finally
-                {
-                    SnapshotFile.TryDelete(temp.TempPath);
-                }
-            }
-
+            var loaded = SnapshotFile.PublishAndLoad(
+                temp, SnapshotPath, _publish, () => generation == _generation,
+                path => SnapshotFile.Load(path, SnapshotMagic, key, PairGraphIndex.ReadFrom),
+                logger, "co-read");
             if (loaded is null)
             {
                 return (false, null);

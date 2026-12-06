@@ -1086,47 +1086,9 @@ public sealed class VectorIndexCache(
             VectorIndexSnapshot.WriteTagVocab(writer, tagVocabulary.Tags, tagVocabulary.Subtrees);
         }
 
-        temp.Finish();
-
-        VectorIndexParts? loaded = null;
-        bool readFromTemp;
-        lock (_publish)
-        {
-            var outdated = generation != _generation;
-            if (outdated)
-            {
-                readFromTemp = true;
-            }
-            else
-            {
-                try
-                {
-                    temp.Commit(SnapshotPath);
-                    // Open under _publish so a concurrent Invalidate() cannot delete the file first.
-                    loaded = TryReadSnapshot(SnapshotPath, key);
-                    readFromTemp = false;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    logger.LogInformation(ex, "Could not commit the search vector snapshot; reading the completed temp copy");
-                    readFromTemp = true;
-                }
-            }
-        }
-
-        if (readFromTemp)
-        {
-            temp.Detach();
-            try
-            {
-                loaded = TryReadSnapshot(temp.TempPath, key);
-            }
-            finally
-            {
-                SnapshotFile.TryDelete(temp.TempPath);
-            }
-        }
-
+        var loaded = SnapshotFile.PublishAndLoad(
+            temp, SnapshotPath, _publish, () => generation == _generation, path => TryReadSnapshot(path, key),
+            logger, "search vector");
         if (loaded is null)
         {
             return (false, null);

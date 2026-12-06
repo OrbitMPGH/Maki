@@ -473,48 +473,15 @@ public sealed class CatalogueIndexCache(
                 return (false, null, true);
             }
 
-            temp.Finish();
-
-            CatalogueIndexes? loaded = null;
-            bool readFromTemp;
-            lock (_publish)
+            var loaded = SnapshotFile.PublishAndLoad(
+                temp, SnapshotPath, _publish,
+                () => generation != _generation ? SnapshotFile.PublishDecision.ReadTemp
+                    : usedConcurrentFuzzy && StampChanged(ticks, length) ? SnapshotFile.PublishDecision.Abandon
+                    : SnapshotFile.PublishDecision.Publish,
+                path => TryReadSnapshot(path, key), logger, "catalogue", out var abandoned);
+            if (abandoned)
             {
-                if (generation != _generation)
-                {
-                    readFromTemp = true;
-                }
-                else if (usedConcurrentFuzzy && StampChanged(ticks, length))
-                {
-                    return (false, null, true);
-                }
-                else
-                {
-                    try
-                    {
-                        temp.Commit(SnapshotPath);
-                        // Open under _publish so a concurrent Invalidate() cannot delete the file first.
-                        loaded = TryReadSnapshot(SnapshotPath, key);
-                        readFromTemp = false;
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        logger.LogInformation(ex, "Could not commit the catalogue snapshot; reading the completed temp copy");
-                        readFromTemp = true;
-                    }
-                }
-            }
-
-            if (readFromTemp)
-            {
-                temp.Detach();
-                try
-                {
-                    loaded = TryReadSnapshot(temp.TempPath, key);
-                }
-                finally
-                {
-                    SnapshotFile.TryDelete(temp.TempPath);
-                }
+                return (false, null, true);
             }
 
             return loaded is not null ? (true, loaded, false) : (false, null, false);
