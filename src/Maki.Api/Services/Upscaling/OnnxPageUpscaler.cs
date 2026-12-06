@@ -1461,20 +1461,14 @@ public sealed class OnnxPageUpscaler(
         var rgb = buffers.ReadSpan(out var tileWidth, out var tileHeight);
         if (info.ModelScale != scale)
         {
-            var halved = buffers.Resized;
-            if (info.ModelScale == scale * 2)
+            if (info.ModelScale != scale * 2)
             {
-                (tileWidth, tileHeight) = Lanczos3.DownscaleHalfRgb(
-                    rgb[..(tileWidth * tileHeight * 3)], tileWidth, tileHeight, halved);
-            }
-            else
-            {
-                var copy = rgb[..(tileWidth * tileHeight * 3)].ToArray();
-                (tileWidth, tileHeight) = ImageWorkGate.RunAsync(
-                    () => Task.FromResult(ImageCodec.ResizeRgb(copy, tileWidth, tileHeight, (double)scale / info.ModelScale, halved)),
-                    ct).GetAwaiter().GetResult();
+                throw new NotSupportedException($"A {info.ModelScale}x model with {scale}x output is not supported.");
             }
 
+            var halved = buffers.Resized;
+            (tileWidth, tileHeight) = Lanczos3.DownscaleHalfRgb(
+                rgb[..(tileWidth * tileHeight * 3)], tileWidth, tileHeight, halved);
             if ((tileWidth, tileHeight) != ((tile.ContextWidth - 2 * crop) * scale, (tile.ContextHeight - 2 * crop) * scale))
             {
                 throw new InvalidDataException($"Resizing a tile gave {tileWidth}x{tileHeight}.");
