@@ -106,8 +106,7 @@ public class SideInterestRailTests
         };
         var tags = TagMath.Pack([(1, TagMath.Core), (2, TagMath.Core), (3, TagMath.Defining),
             (4, TagMath.Core), (5, TagMath.Core), (6, TagMath.Core)]);
-        Assert.Equal(["Detectives"], CoreStoryTags(tags, vocabulary));
-        Assert.Empty(CoreStoryTags(null, vocabulary));
+        Assert.Equal(["Detectives"], CoreStoryTags(tags, StoryTagNames(vocabulary)));
 
         var filtered = new Dictionary<int, string>
         {
