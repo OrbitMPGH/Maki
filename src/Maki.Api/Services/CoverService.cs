@@ -54,26 +54,92 @@ public class CoverService(
     public Task<string?> EnsureSmallCoverAsync(int seriesId, CancellationToken ct = default) =>
         EnsureDerivedPosterAsync(seriesId, SmallCoverPathFor(seriesId), SmallPoster, "small cover", ct);
 
+    private sealed class InflightDerived
+    {
+        public readonly CancellationTokenSource Cts = new();
+        public int Waiters;
+        public bool Done;
+        public Task<string?> Task = null!;
+    }
+
+    private readonly object _inflightLock = new();
+    private readonly Dictionary<string, InflightDerived> _inflightDerived = new(StringComparer.Ordinal);
+
     private async Task<string?> EnsureDerivedPosterAsync(
         int seriesId, string target, Func<byte[], byte[]> render, string label, CancellationToken ct)
     {
         var cover = CoverPathFor(seriesId);
-        if (!File.Exists(cover))
+        var coverInfo = new FileInfo(cover);
+        if (!coverInfo.Exists)
         {
             return null;
         }
 
-        if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(cover))
+        var targetInfo = new FileInfo(target);
+        if (targetInfo.Exists && targetInfo.LastWriteTimeUtc >= coverInfo.LastWriteTimeUtc)
         {
             return target;
         }
 
+        InflightDerived entry;
+        lock (_inflightLock)
+        {
+            if (_inflightDerived.TryGetValue(target, out var existing) && !existing.Done && !existing.Cts.IsCancellationRequested)
+            {
+                existing.Waiters++;
+                entry = existing;
+            }
+            else
+            {
+                entry = new InflightDerived { Waiters = 1 };
+                _inflightDerived[target] = entry;
+                entry.Task = RenderDerivedPosterAsync(target, entry, seriesId, cover, render, label);
+            }
+        }
+
         try
         {
-            var stamp = File.GetLastWriteTimeUtc(cover);
-            var bytes = await File.ReadAllBytesAsync(cover, ct);
+            return await entry.Task.WaitAsync(ct);
+        }
+        finally
+        {
+            lock (_inflightLock)
+            {
+                if (--entry.Waiters == 0 && !entry.Done)
+                {
+                    if (_inflightDerived.TryGetValue(target, out var current) && ReferenceEquals(current, entry))
+                    {
+                        _inflightDerived.Remove(target);
+                    }
+
+                    entry.Cts.Cancel();
+                }
+            }
+        }
+    }
+
+    private async Task<string?> RenderDerivedPosterAsync(
+        string target, InflightDerived entry, int seriesId, string cover, Func<byte[], byte[]> render, string label)
+    {
+        try
+        {
+            var token = entry.Cts.Token;
+            var coverInfo = new FileInfo(cover);
+            if (!coverInfo.Exists)
+            {
+                return null;
+            }
+
+            var targetInfo = new FileInfo(target);
+            if (targetInfo.Exists && targetInfo.LastWriteTimeUtc >= coverInfo.LastWriteTimeUtc)
+            {
+                return target;
+            }
+
+            var stamp = coverInfo.LastWriteTimeUtc;
+            var bytes = await File.ReadAllBytesAsync(cover, token);
             var poster = await ImageWorkGate.RunAsync(
-                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), ct);
+                () => Task.FromResult(render(bytes)), ImageWorkGate.Weigh(bytes), token);
             lock (PosterLock(seriesId))
             {
                 if (File.GetLastWriteTimeUtc(cover) == stamp)
@@ -84,10 +150,27 @@ public class CoverService(
 
             return File.Exists(target) ? target : null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not make the {Label} for series {SeriesId}", label, seriesId);
             return null;
+        }
+        finally
+        {
+            lock (_inflightLock)
+            {
+                entry.Done = true;
+                if (_inflightDerived.TryGetValue(target, out var current) && ReferenceEquals(current, entry))
+                {
+                    _inflightDerived.Remove(target);
+                }
+            }
+
+            entry.Cts.Dispose();
         }
     }
 

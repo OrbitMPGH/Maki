@@ -1,5 +1,5 @@
 import '../../styles/notes.css'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Popover } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -7,13 +7,17 @@ import { errorText } from '../../api/errorText'
 import { notePage, type NoteDto } from '../../api/notes'
 import NoteBody from '../../components/notes/NoteBody'
 import NoteComposer, { type ComposerValues } from '../../components/notes/NoteComposer'
-import { NotesPanelBody } from '../../components/notes/NotesPanel'
+import { retryableLazy } from '../../lib/retryableLazy'
 import { notesEscapeCloses } from '../../components/notes/notesEscape'
 import NoteThread from '../../components/notes/NoteThread'
 import { useAuthorLabel } from '../../components/notes/useAuthorLabel'
 import { useNotesWorkspace, type NotesWorkspace } from '../../components/notes/useNotesWorkspace'
 import { IconChevronRight, IconLock, IconMessages, IconPlus, IconUsers } from '../../lib/icons'
-import { OVERLAY_Z } from './ReaderSettings'
+import { OVERLAY_Z } from './overlayZ'
+
+const LazyNotesPanelBody = retryableLazy(() =>
+  import('../../components/notes/NotesPanel').then((m) => ({ default: m.NotesPanelBody })),
+)
 
 /** Space between the page edge and the notes, and between the notes and the screen edge. */
 const GAP = 24
@@ -432,18 +436,22 @@ function PageTab({
             <Trans>Page {pageNumber}</Trans>
           </span>
         </div>
-        <NotesPanelBody
-          chapterId={chapterId}
-          seriesId={seriesId}
-          page={page}
-          pinPage={page}
-          pageCount={pageCount}
-          lockPage
-          onGoToPage={(target) => {
-            setOpened(false)
-            onGoToPage(target)
-          }}
-        />
+        {opened && (
+          <Suspense fallback={null}>
+            <LazyNotesPanelBody
+              chapterId={chapterId}
+              seriesId={seriesId}
+              page={page}
+              pinPage={page}
+              pageCount={pageCount}
+              lockPage
+              onGoToPage={(target) => {
+                setOpened(false)
+                onGoToPage(target)
+              }}
+            />
+          </Suspense>
+        )}
       </Popover.Dropdown>
     </Popover>
   )

@@ -255,8 +255,9 @@ export default defineConfig(({ mode }) => {
             minSize: 20_000,
             groups: [
               // Coalesce icons shared across multiple chunks into one cached chunk while letting
-              // single-route icons stay inlined in their own lazy route chunk.
-              { name: 'icons-shared', test: /^\0maki-icon:/, minShareCount: 2, minSize: 0, priority: 28 },
+              // single-route icons stay inlined in their own lazy route chunk. Priority stays
+              // below vendor-react so React runtime stays in vendor-react rather than icons-shared.
+              { name: 'icons-shared', test: /^\0maki-icon:/, minShareCount: 2, minSize: 0, priority: 15 },
               {
                 name: 'vendor-react',
                 test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler|react-router|react-router-dom|@tanstack[\\/]react-query|@tanstack[\\/]query-core)[\\/]/,

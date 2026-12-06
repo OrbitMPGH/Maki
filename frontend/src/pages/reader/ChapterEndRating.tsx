@@ -8,7 +8,7 @@ import { RateHint } from '../../components/series/RateHint'
 import { RatingPanelOpener } from '../../components/series/RatingPanelOpener'
 import { RATING_STEP, roundRating } from '../../lib/rating'
 import { IconAdjustmentsHorizontal, IconMinus, IconPlus } from '../../lib/icons'
-import { OVERLAY_Z } from './ReaderSettings'
+import { OVERLAY_Z } from './overlayZ'
 
 const NUDGE_DELAY_MS = 600
 

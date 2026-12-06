@@ -848,9 +848,10 @@ function SeriesDetailBody() {
   // "Cutoff unmet" chip disappears rather than sitting at "(0)" forever. The effective filter below
   // falls back to All when the chip is hidden, so a remembered or active cutoffUnmet never leaves
   // the table stuck on a filter with no chip showing it.
-  const cutoffUnmetChipVisible =
-      (chapters?.filter(chapterFilters.cutoffUnmet).length ?? 0) > 0 ||
-      (chapters?.some((c) => c.fileQuality?.cutoffMet != null) ?? false)
+  const cutoffUnmetChipVisible = useMemo(
+    () => (chapters ?? []).some((c) => c.fileQuality?.cutoffMet != null || chapterFilters.cutoffUnmet(c)),
+    [chapters],
+  )
   // Remembered across series, so someone who never wants specials picks Main once rather than on
   // every series they open.
   const [chapterFilterPreference, setChapterFilterPreference] = useState<ChapterFilter>(() =>

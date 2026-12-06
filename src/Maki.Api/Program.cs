@@ -1197,7 +1197,7 @@ try
     builder.Services.AddHostedService<SeriesBulkWorker>();
     builder.Services.AddScoped(sp => new SeriesMoveService(sp.GetRequiredService<MakiDbContext>(),
         sp.GetRequiredService<Maki.Core.Security.ICurrentUser>(), sp.GetRequiredService<KavitaScanService>(),
-        sp.GetRequiredService<ILogger<SeriesMoveService>>()));
+        sp.GetRequiredService<ILogger<SeriesMoveService>>(), sp.GetRequiredService<ReaderArchiveCache>()));
     builder.Services.AddScoped<TorrentImportService>();
     builder.Services.AddScoped<SeriesMetadataRefreshService>();
     builder.Services.AddScoped<SeriesMetadataChangeLog>();

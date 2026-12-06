@@ -240,7 +240,13 @@ public class ReaderController(
 
         var (previous, next) = await reader.NeighboursAsync(slice.Chapter, ct);
         var saved = await reader.ProgressAsync(id, ct);
-        var resolved = await profiles.ResolveAsync(slice.Series.Id, ct);
+        var userState = await db.UserSeriesStates.AsNoTracking()
+            .OwnedByScopeUser(db)
+            .Where(s => s.SeriesId == slice.Series.Id)
+            .Select(s => new { s.ReaderPrefsJson, s.ReadingProfileId, s.ReaderPageWidth })
+            .FirstOrDefaultAsync(ct);
+        var resolved = await profiles.ResolveForAsync(
+            slice.Series.Type, userState?.ReaderPrefsJson, userState?.ReadingProfileId, ct);
 
         // How far through the series this chapter sits, for the reader's own read meter. Same pair
         // of numbers the series page draws, so the two can never disagree: downloaded chapters (plus
@@ -270,21 +276,14 @@ public class ReaderController(
             ending.WantedCount > 0 ? ending.WantedCount : ending.ChapterCount);
 
         var enhanceServer = await enhanceAvailability.GetAsync(ct);
-        var tier = await db.ChapterFiles.AsNoTracking()
-            .Where(f => f.Id == slice.ChapterFileId)
-            .Select(f => f.Tier)
-            .FirstOrDefaultAsync(ct);
+        var tier = slice.FileTier;
         // Drawn with the first paint, so the toolbar badge and the page markers need no second request.
-        var notePages = await db.ChapterNotes
+        var notePages = await db.ChapterNotes.AsNoTracking()
             .Where(n => n.ChapterId == id && n.ParentId == null && n.DeletedAt == null)
             .Select(n => n.PageIndex)
             .ToListAsync(ct);
         // A stored answer rides along, so the first paint is already trimmed and nothing waits for it.
-        var pageWidth = await db.UserSeriesStates.AsNoTracking()
-            .OwnedByScopeUser(db)
-            .Where(s => s.SeriesId == slice.Series.Id)
-            .Select(s => s.ReaderPageWidth)
-            .FirstOrDefaultAsync(ct);
+        var pageWidth = userState?.ReaderPageWidth;
         var credits = resolved.Prefs.HideCredits && ReaderCreditsCache.Applies(slice)
             ? await creditStore.GetAsync(slice, ct)
             : null;

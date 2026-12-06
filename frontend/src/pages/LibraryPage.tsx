@@ -993,8 +993,10 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
 
   // Hidden when nothing carries a score (no dump, or no MangaBaka links), unless a saved filter
   // narrowed it anyway: a counted filter the user can't see or reset on its own would be a trap.
-  const hasCommunityRatings =
-    (series ?? []).some((s) => s.communityRating != null) || communityRange[0] > 0 || communityRange[1] < 10
+  const hasCommunityRatings = useMemo(
+    () => (series ?? []).some((s) => s.communityRating != null) || communityRange[0] > 0 || communityRange[1] < 10,
+    [series, communityRange],
+  )
 
   const statusOptions = useMemo(() => {
     const set = new Set((series ?? []).map((s) => s.status))
@@ -2261,8 +2263,16 @@ function LibraryBody({ scope }: { scope: LibraryScope }) {
   const archiveCount = archiveBinRefused.length || selectedCount
   const seriesTitle = deleteOne?.series.displayTitle ?? ''
   const removeFilesTitle = removeFilesAsk?.series?.displayTitle ?? ''
-  const archivedFilesRemoved = (series ?? []).reduce((n, s) => (needsRedownloadChoice(s) ? n + 1 : n), 0)
-  const archivedFilesKept = (series ?? []).reduce((n, s) => (s.chapterFileCount > 0 ? n + 1 : n), 0)
+  const { archivedFilesRemoved, archivedFilesKept } = useMemo(() => {
+    if (!archivedScope || !series) return { archivedFilesRemoved: 0, archivedFilesKept: 0 }
+    let removed = 0
+    let kept = 0
+    for (const s of series) {
+      if (needsRedownloadChoice(s)) removed++
+      if (s.chapterFileCount > 0) kept++
+    }
+    return { archivedFilesRemoved: removed, archivedFilesKept: kept }
+  }, [archivedScope, series])
   const archivedFigures = [
     { label: t({ message: 'Archived', context: 'series' }), value: series?.length ?? 0 },
     { label: t`Files kept`, value: archivedFilesKept, tone: 'ok' as const },
