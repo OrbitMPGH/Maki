@@ -296,7 +296,7 @@ function GroupList({
             >
               <span className="credit-group-row-text">
                 <span className="credit-group-row-line">
-                  {group.kind === 'site' && <IconMegaphone size={14} className="credit-group-row-icon" aria-hidden />}
+                  {group.kind === 'site' && <IconMegaphone size={16} className="credit-group-row-icon" aria-hidden />}
                   <Text component="span" size="sm" fw={600} truncate c={group.name || group.kind === 'site' ? undefined : 'var(--ink-3)'}>
                     {titleOf(group)}
                   </Text>
@@ -547,7 +547,7 @@ function MergeGroup({ group, groups }: { group: CreditGroup; groups: CreditGroup
           size="compact-xs"
           variant="subtle"
           className="credit-group-merge"
-          leftSection={<IconArrowsMerge size={14} />}
+          leftSection={<IconArrowsMerge size={16} />}
           onClick={() => toggle(!opened)}
         >
           <Trans>Merge into another group</Trans>
@@ -718,7 +718,7 @@ function NoticeCard({
         )}
         {invite && (
           <Text size="xs" c="var(--ink-3)" className="credit-notice-invite">
-            <IconBrandDiscord size={14} aria-hidden /> discord.gg/{invite}
+            <IconBrandDiscord size={16} aria-hidden /> discord.gg/{invite}
           </Text>
         )}
 
@@ -822,7 +822,7 @@ function NoticeName({
       )}
       <Popover opened={opened} onChange={setOpened} position="bottom-start" withinPortal trapFocus>
         <Popover.Target>
-          <Button size="compact-xs" variant="subtle" leftSection={<IconPencil size={14} />} onClick={open}>
+          <Button size="compact-xs" variant="subtle" leftSection={<IconPencil size={16} />} onClick={open}>
             {groupName || suggested || likeGroup ? <Trans>Change group</Trans> : <Trans>Name group</Trans>}
           </Button>
         </Popover.Target>

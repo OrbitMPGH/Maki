@@ -73,7 +73,7 @@ function PanelStop({
           aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`}
           onClick={toggle}
         >
-          {saved ? <IconBookmarkFilled size={14} /> : <IconBookmark size={14} />}
+          {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
         </ActionIcon>
       )}
       <span className="trail-panel-title" title={title}>
@@ -164,7 +164,7 @@ function TrailButtons({
       <Button
         size="xs"
         variant="default"
-        leftSection={<IconBookmark size={14} />}
+        leftSection={<IconBookmark size={16} />}
         disabled={count === 0}
         loading={saveMany.isPending}
         onClick={shortlistAll}
@@ -174,7 +174,7 @@ function TrailButtons({
       <Button
         size="xs"
         variant="subtle"
-        leftSection={<IconRestore size={14} />}
+        leftSection={<IconRestore size={16} />}
         onClick={() => {
           actions.startOver()
           onDone()
@@ -377,7 +377,7 @@ function GrowStop({
           aria-label={saved ? t`Remove ${title} from your shortlist` : t`Shortlist ${title}`}
           onClick={toggle}
         >
-          {saved ? <IconBookmarkFilled size={14} /> : <IconBookmark size={14} />}
+          {saved ? <IconBookmarkFilled size={16} /> : <IconBookmark size={16} />}
         </ActionIcon>
       )}
       <span className="trail-grow-title" title={title} aria-hidden={!open}>
@@ -477,9 +477,9 @@ function TrailGrow({
           aria-controls={panelId}
           aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
         >
-          <IconRoute size={15} />
+          <IconRoute size={16} />
           <span className="tnum">{plural(count, { one: '# seen', other: '# seen' })}</span>
-          <IconChevronDown size={14} className="trail-grow-chevron" />
+          <IconChevronDown size={16} className="trail-grow-chevron" />
         </UnstyledButton>
       </div>
       <div id={panelId} className="trail-grow-extra" inert={!open} role="group" aria-label={t`This trail`}>
@@ -554,9 +554,9 @@ export function TrailBar({
               aria-expanded={panelOpen}
               aria-label={plural(count, { one: '# series seen, show the trail', other: '# series seen, show the trail' })}
             >
-              <IconRoute size={15} />
+              <IconRoute size={16} />
               <span className="tnum">{count}</span>
-              <IconChevronDown size={14} />
+              <IconChevronDown size={16} />
             </UnstyledButton>
           </TrailPanel>
         ) : (
@@ -618,7 +618,7 @@ export function TrailBarStops({
         className="discover-bar-stops"
         size="xs"
         variant="default"
-        leftSection={<IconRoute size={14} />}
+        leftSection={<IconRoute size={16} />}
         onClick={() => setOpen(!open)}
       >
         <span className="tnum">{t`Stop ${stop} of ${total}`}</span>

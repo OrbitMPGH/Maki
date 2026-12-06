@@ -234,7 +234,7 @@ function NewSettingHome({ card, jumpTo }: { card: SettingsEntry; jumpTo: Setting
   return (
     <Link to={settingsPath(jumpTo)} className="new-setting-home">
       <Trans comment="On the New tab of Settings: links to the tab where this card normally lives.">In {tabName}</Trans>
-      <IconArrowRight size={14} aria-hidden />
+      <IconArrowRight size={16} aria-hidden />
     </Link>
   )
 }

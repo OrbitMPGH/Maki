@@ -660,7 +660,7 @@ function FolderImport() {
                   const { name } = f
                   const reason = label(IMPORT_SKIP_REASONS[f.reason] ?? f.reason)
                   return (
-                    <Text key={name} size="xs" c="dimmed" pl="md">
+                    <Text key={name} size="xs" c="var(--ink-3)" pl="md">
                       <Trans>
                         {name}: {reason}
                       </Trans>

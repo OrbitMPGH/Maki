@@ -550,7 +550,7 @@ const themeBase: MantineThemeOverride = {
     },
     SegmentedControl: {
       defaultProps: (): Partial<SegmentedControlProps> => ({
-        transitionDuration: pacedMs(DUR.medium),
+        transitionDuration: reduceMotion() ? 0 : pacedMs(DUR.medium),
         transitionTimingFunction: EASE_CSS,
       }),
     },

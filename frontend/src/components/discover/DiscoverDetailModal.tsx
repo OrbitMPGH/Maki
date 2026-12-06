@@ -637,7 +637,7 @@ export function DiscoverDetailModal({
                     {/* The same reason the card gave, so opening it carries on from what was said. */}
                     {reason && (
                       <div className="hero-kicker">
-                        <reason.Glyph size={14} />
+                        <reason.Glyph size={13} />
                         {reason.text}
                       </div>
                     )}
@@ -694,7 +694,7 @@ export function DiscoverDetailModal({
                             }}
                             tabIndex={0}
                           >
-                            {readerHintHigher ? <IconTrendingUp size={14} /> : <IconTrendingDown size={14} />}
+                            {readerHintHigher ? <IconTrendingUp size={13} /> : <IconTrendingDown size={13} />}
                             {readerHintHigher ? (
                               <Trans>Higher for readers like you</Trans>
                             ) : (
@@ -789,7 +789,7 @@ export function DiscoverDetailModal({
                             className="where-next-jump"
                             size="compact-sm"
                             variant="subtle"
-                            leftSection={<IconArrowDown size={14} />}
+                            leftSection={<IconArrowDown size={16} />}
                             onClick={jumpToWhereNext}
                           >
                             <Trans>Where next</Trans>

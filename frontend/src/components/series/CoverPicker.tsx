@@ -28,9 +28,9 @@ export function CoverPicker({ seriesId }: { seriesId: number }) {
     )
 
   const modes = [
-    { value: 'page', label: <ModeLabel icon={<IconBook size={14} />} text={t`Chapter page`} /> },
-    { value: 'source', label: <ModeLabel icon={<IconPhoto size={14} />} text={t`Source cover`} /> },
-    ...(me?.isAdmin ? [{ value: 'url', label: <ModeLabel icon={<IconLink size={14} />} text={t`Image URL`} /> }] : []),
+    { value: 'page', label: <ModeLabel icon={<IconBook size={16} />} text={t`Chapter page`} /> },
+    { value: 'source', label: <ModeLabel icon={<IconPhoto size={16} />} text={t`Source cover`} /> },
+    ...(me?.isAdmin ? [{ value: 'url', label: <ModeLabel icon={<IconLink size={16} />} text={t`Image URL`} /> }] : []),
   ]
 
   return (

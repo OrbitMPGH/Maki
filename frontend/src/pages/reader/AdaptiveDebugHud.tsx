@@ -63,13 +63,12 @@ export default function AdaptiveDebugHud() {
         maxWidth: 360,
         padding: '6px 8px',
         borderRadius: 8,
-        background: 'rgba(12, 12, 16, 0.88)',
+        background: 'rgba(12, 12, 16, 0.94)',
         border: hasAlert ? '1px solid rgba(255, 130, 80, 0.8)' : '1px solid rgba(255, 255, 255, 0.18)',
         color: '#f2f2f5',
         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
         fontSize: 11,
         lineHeight: 1.35,
-        backdropFilter: 'blur(6px)',
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>

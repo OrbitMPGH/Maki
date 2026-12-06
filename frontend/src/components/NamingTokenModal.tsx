@@ -163,7 +163,8 @@ export function NamingTokenModal({
       </ModalNote>
 
       {categories.map(([category, list]) => (
-        <table key={category} className="token-table" style={{ marginTop: 12 }}>
+        <div key={category} style={{ overflowX: 'auto', marginTop: 12 }}>
+          <table className="token-table">
           <colgroup>
             <col className="token-col-token" />
             <col />
@@ -207,7 +208,8 @@ export function NamingTokenModal({
               )
             })}
           </tbody>
-        </table>
+          </table>
+        </div>
       ))}
 
       <ModalFooter status={<Plural value={tokenCount} one="# token" other="# tokens" />}>

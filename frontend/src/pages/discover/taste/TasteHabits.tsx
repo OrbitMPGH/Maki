@@ -59,7 +59,7 @@ function LengthBars({ length, finishedCount }: { length: LengthSweetSpot; finish
       ].map((row) => (
         <div key={row.key} className="taste-length-row" data-kind={row.key}>
           <span className="taste-length-label">
-            <row.icon size={14} aria-hidden />
+            <row.icon size={16} aria-hidden />
             {row.label}
           </span>
           <span className="taste-length-track" aria-hidden>
@@ -126,7 +126,7 @@ function StopCurve({
         <Button
           variant="default"
           size="compact-sm"
-          leftSection={<IconBook size={14} />}
+          leftSection={<IconBook size={16} />}
           onClick={() => onFilters({ statuses: ['completed'], maxChapters: cutoff })}
         >
           {behaviour.length ? <Trans>Finished, under {cutoffText} chapters</Trans> : <Trans>Short, finished series</Trans>}
@@ -206,7 +206,7 @@ function CoverTrio({ title, icon: TrioIcon, items }: { title: string; icon: type
   return (
     <div className="taste-trio">
       <Text size="sm" fw={600} className="taste-trio-title">
-        <TrioIcon size={15} aria-hidden />
+        <TrioIcon size={16} aria-hidden />
         {title}
       </Text>
       <div className="taste-trio-covers">
@@ -432,7 +432,7 @@ function Binge({ binge, onFilters }: { binge: BingeHabit; onFilters: (filters: R
         <Button
           variant="default"
           size="compact-sm"
-          leftSection={<IconBook size={14} />}
+          leftSection={<IconBook size={16} />}
           mt="md"
           onClick={() => onFilters({ statuses: [binger ? 'completed' : 'releasing'] })}
         >

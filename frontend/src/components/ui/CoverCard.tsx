@@ -14,6 +14,7 @@ import { useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { CoverCardMenu } from './CoverCardMenu'
 import { useCardProgress } from '../../lib/cardProgress'
+import { useImageReveal } from '../../lib/useImageReveal'
 
 /** What a library entry offers while the server is out of reach. */
 export type OfflineAvailability = 'saved' | 'unavailable'
@@ -65,6 +66,7 @@ export const CoverCard = memo(function CoverCard({
   const renderLabel = useLabel()
   const { t } = useLingui()
   const progressMode = useCardProgress()
+  const coverReveal = useImageReveal(series.coverUrl)
   const download = seriesDownloadStateVisual(series)
   const status = seriesStatusVisual(series.status)
   const statusLabel = renderLabel(status.label)
@@ -176,6 +178,7 @@ export const CoverCard = memo(function CoverCard({
       <div className="cover-poster">
         {series.coverUrl ? (
           <img
+            {...coverReveal}
             src={series.coverUrl}
             srcSet={coverSrcSet(series.coverUrl)}
             sizes={COVER_CARD_SIZES}

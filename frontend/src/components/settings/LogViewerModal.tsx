@@ -5,7 +5,6 @@ import {
   ActionIcon,
   Button,
   Group,
-  Loader,
   Menu,
   Modal,
   SegmentedControl,
@@ -36,6 +35,7 @@ import {
 } from '../../api/logs'
 import { ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { DelayedLoader } from '../ui/DelayedLoader'
 import { EmptyState } from '../ui/EmptyState'
 import { errorText } from '../../api/errorText'
 import { copyText } from '../../lib/clipboard'
@@ -217,15 +217,15 @@ function LogViewer() {
               </Tooltip>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Item leftSection={<IconCopy size={14} />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}>
+              <Menu.Item leftSection={<IconCopy size={16} />} disabled={entries.length === 0} onClick={() => void copyLines(entries)}>
                 <Trans>Copy shown lines</Trans>
               </Menu.Item>
               {source !== LIVE && (
-                <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => download(source)}>
+                <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download(source)}>
                   <Trans>Download this file</Trans>
                 </Menu.Item>
               )}
-              <Menu.Item leftSection={<IconDownload size={14} />} onClick={() => download()}>
+              <Menu.Item leftSection={<IconDownload size={16} />} onClick={() => download()}>
                 <Trans>Download every log file (zip)</Trans>
               </Menu.Item>
             </Menu.Dropdown>
@@ -416,9 +416,7 @@ function LogLines({
         }}
       >
         {loading && entries.length === 0 ? (
-          <Group justify="center" p="xl">
-            <Loader size="sm" />
-          </Group>
+          <DelayedLoader py={32} size="sm" />
         ) : failed ? (
           <EmptyState
             compact
@@ -446,7 +444,7 @@ function LogLines({
           size="xs"
           variant="default"
           className="log-viewer-jump"
-          leftSection={<IconArrowBarToDown size={14} />}
+          leftSection={<IconArrowBarToDown size={16} />}
           onClick={() => {
             atBottom.current = true
             setShowJump(false)
@@ -510,7 +508,7 @@ const LogLine = memo(function LogLine({
         tabIndex={-1}
         onClick={() => void copyLines([entry])}
       >
-        <IconCopy size={14} />
+        <IconCopy size={16} />
       </ActionIcon>
       {expanded && entry.exception && <pre className="log-line-exception">{entry.exception}</pre>}
     </div>

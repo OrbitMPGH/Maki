@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActionIcon, Button, Group, Modal, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural, t as now } from '@lingui/core/macro'
 import { IconArrowBackUp, IconKeyboard, IconPlus, IconX } from '../../lib/icons'
@@ -49,6 +50,7 @@ export function KeyboardShortcutsSection() {
   const [recording, setRecording] = useState<ShortcutActionId | null>(null)
   const [status, setStatus] = useState('')
   const [open, setOpen] = useState(false)
+  const phone = useMediaQuery('(max-width: 48em)') ?? false
   // Until the saved set arrives nothing can be edited: an edit made over the defaults would save
   // them over whatever the user had.
   const loaded = Boolean(data)
@@ -243,7 +245,7 @@ export function KeyboardShortcutsSection() {
                   <Tooltip label={full ? atMost : t`Add a key`} withArrow position="left">
                     <ActionIcon
                       variant="subtle"
-                      color="gray"
+                      color="var(--neutral)"
                       size="md"
                       data-shortcut-add
                       disabled={!loaded}
@@ -254,7 +256,7 @@ export function KeyboardShortcutsSection() {
                       }}
                       aria-label={full ? t`${name} already has the most keys it can take` : t`Add a key to ${name}`}
                     >
-                      <IconPlus size={14} />
+                      <IconPlus size={16} />
                     </ActionIcon>
                   </Tooltip>
                 )}
@@ -263,13 +265,13 @@ export function KeyboardShortcutsSection() {
                     <Tooltip label={t`Back to the default`} withArrow position="left">
                       <ActionIcon
                         variant="subtle"
-                        color="gray"
+                        color="var(--neutral)"
                         size="md"
                         disabled={!loaded}
                         onClick={() => resetRow(action.id)}
                         aria-label={t`Reset ${name} to its default keys`}
                       >
-                        <IconArrowBackUp size={14} />
+                        <IconArrowBackUp size={16} />
                       </ActionIcon>
                     </Tooltip>
                   )}
@@ -345,6 +347,7 @@ export function KeyboardShortcutsSection() {
         opened={open}
         onClose={close}
         size={MODAL_SIZE.xwide}
+        fullScreen={phone}
         // While a key is being recorded, Esc cancels the recording rather than closing the list.
         closeOnEscape={recording === null}
         title={<ModalHeading title={t`Keyboard shortcuts`} />}

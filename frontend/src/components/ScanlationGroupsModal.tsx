@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActionIcon, Autocomplete, Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core'
+import { ActionIcon, Autocomplete, Badge, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { IconBan, IconChevronDown, IconChevronUp, IconX } from '../lib/icons'
+import { DelayedLoader } from './ui/DelayedLoader'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
 import { errorText } from '../api/errorText'
 import {
@@ -310,7 +311,7 @@ export function GlobalScanlationGroupsModal({ opened, onClose, onSaved }: {
         </ModalFooter>
       }
     >
-      {isPending && <Group justify="center" p="md"><Loader size="sm" /></Group>}
+      {isPending && <DelayedLoader py={16} size="sm" />}
       {error && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
       {save.error && <ModalNote tone="danger">{errorText(save.error)}</ModalNote>}
       {data && <ScanlationGroupsEditor value={draft} onChange={setDraft} seen={data.seen} />}
@@ -349,7 +350,7 @@ export function SeriesScanlationGroupsModal({ seriesId, opened, onClose, onSaved
         </ModalFooter>
       }
     >
-      {isPending && <Group justify="center" p="md"><Loader size="sm" /></Group>}
+      {isPending && <DelayedLoader py={16} size="sm" />}
       {error && <ModalNote tone="danger">{errorText(error)}</ModalNote>}
       {save.error && <ModalNote tone="danger">{errorText(save.error)}</ModalNote>}
       {data && data.unreachable.length > 0 && (

@@ -4,7 +4,6 @@ import {
   ActionIcon,
   Box,
   Button,
-  Card,
   Checkbox,
   Group,
   Image,
@@ -19,7 +18,6 @@ import {
   Switch,
   Table,
   Text,
-  TextInput,
   VisuallyHidden,
 } from '@mantine/core'
 import { HoverTooltip } from './series/HoverTooltip'
@@ -81,8 +79,11 @@ import { formatDateTime, formatRecentDate } from '../format'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { EmptyState } from './ui/EmptyState'
 import { ConfirmDialog } from './ui/ConfirmDialog'
-import { ModalHeading, ModalNote } from './ui/ModalShell'
+import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { Panel } from './ui/Panel'
+import { SearchInput } from './ui/SearchInput'
 import { StatusDot } from './ui/StatusDot'
+import { Thumb } from './ui/Thumb'
 import { useLingui as useLinguiReact } from '@lingui/react'
 import { msg, t as now, plural } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -846,11 +847,9 @@ export function SourceMappingsSection({
           {suggestions.map((n) => {
             const label = sourceLabel(n.sourceName)
             return (
-              <Card key={n.id} withBorder padding="xs">
+              <Panel key={n.id} p="xs">
                 <Group wrap="nowrap" align="flex-start">
-                  {n.coverUrl && (
-                    <Image src={n.coverUrl} w={40} h={60} radius="sm" fit="cover" alt="" />
-                  )}
+                  {n.coverUrl && <Thumb src={n.coverUrl} width={40} />}
                   <Stack gap={2} miw={0} style={{ flex: 1 }}>
                     <Group gap={6} wrap="nowrap">
                       {SOURCE_ICONS[n.sourceName] && (
@@ -906,7 +905,7 @@ export function SourceMappingsSection({
                     </Button>
                   </Group>
                 </Group>
-              </Card>
+              </Panel>
             )
           })}
         </Stack>
@@ -1080,15 +1079,13 @@ export function SourceMappingsSection({
               value={sourceName}
               onChange={setSourceName}
             />
-            <TextInput
+            <SearchInput
               label={t`Search or paste a series URL`}
               value={query}
+              onClear={() => setQuery('')}
               onChange={(e) => setQuery(e.currentTarget.value)}
             />
           </Group>
-          {createMapping.isPending && (
-            <Text size="xs" c="var(--ink-3)"><Trans>Linking and listing chapters…</Trans></Text>
-          )}
           {otherEnglishTitles.length > 0 && (
             <Group gap={6} wrap="wrap">
               <Text size="xs" c="var(--ink-3)"><Trans>Search for</Trans></Text>
@@ -1117,16 +1114,13 @@ export function SourceMappingsSection({
                 </Group>
               ))}
             {pastedUrl && resolved && (
-              <Card
-                withBorder
-                padding="xs"
+              <Panel
+                p="xs"
                 style={{ cursor: 'pointer' }}
                 {...pressable(() => link(resolved.sourceName, resolved.sourceSeriesId, resolved.url), { role: false })}
               >
                 <Group wrap="nowrap">
-                  {resolved.coverUrl && (
-                    <Image src={resolved.coverUrl} w={40} h={60} radius="sm" fit="cover" alt="" />
-                  )}
+                  {resolved.coverUrl && <Thumb src={resolved.coverUrl} width={40} />}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Group gap="xs">
                       <Text fw={600} size="sm">
@@ -1141,7 +1135,7 @@ export function SourceMappingsSection({
                     )}
                   </div>
                 </Group>
-              </Card>
+              </Panel>
             )}
             {pastedUrl && resolveError && (
               <Text c="var(--danger)" size="sm">
@@ -1167,17 +1161,14 @@ export function SourceMappingsSection({
               </Group>
             )}
             {!searching && !pastedUrl && results?.map((r) => (
-              <Card
+              <Panel
                 key={r.sourceSeriesId}
-                withBorder
-                padding="xs"
+                p="xs"
                 style={{ cursor: 'pointer' }}
                 {...pressable(() => sourceName && link(sourceName, r.sourceSeriesId, r.url), { role: false })}
               >
                 <Group wrap="nowrap">
-                  {r.coverUrl && (
-                    <Image src={r.coverUrl} w={40} h={60} radius="sm" fit="cover" alt="" />
-                  )}
+                  {r.coverUrl && <Thumb src={r.coverUrl} width={40} />}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Text fw={600} size="sm">
                       {r.title}
@@ -1204,13 +1195,20 @@ export function SourceMappingsSection({
                     </HoverTooltip>
                   )}
                 </Group>
-              </Card>
+              </Panel>
             ))}
             {sourceName && debounced.trim().length > 1 && results?.length === 0 && !isFetching && (
               <EmptyState compact mood="asleep" title={t`No results.`} />
             )}
           </Stack>
         </Stack>
+        <ModalFooter
+          status={createMapping.isPending ? <Trans>Linking and listing chapters…</Trans> : undefined}
+        >
+          <Button variant="default" onClick={() => setModalOpen(false)}>
+            <Trans>Close</Trans>
+          </Button>
+        </ModalFooter>
       </Modal>
       )}
 

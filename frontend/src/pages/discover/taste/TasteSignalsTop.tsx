@@ -148,7 +148,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
           <Button
             variant="default"
             size="compact-sm"
-            leftSection={<IconCompass size={14} />}
+            leftSection={<IconCompass size={16} />}
             onClick={() =>
               navigate('/discover/recommended', {
                 state: {
@@ -164,7 +164,7 @@ function Steering({ seeds }: { seeds: SteeringSeed[] }) {
           <Button
             variant="default"
             size="compact-sm"
-            leftSection={<IconEyeOff size={14} />}
+            leftSection={<IconEyeOff size={16} />}
             loading={exclude.isPending}
             onClick={() => void excludeSelected()}
             aria-label={t`Exclude ${selectedTitle} from taste`}
@@ -210,7 +210,7 @@ function TookUp({ adds }: { adds: NonNullable<FeedbackLabData['recommendationAdd
       {adds.waiting.length > 0 && (
         <div className="taste-tookup-waiting">
           <Text size="sm" fw={600} className="taste-tookup-waiting-head">
-            <IconClockPause size={15} aria-hidden />
+            <IconClockPause size={16} aria-hidden />
             <Trans>Waiting to be started</Trans>
           </Text>
           {adds.waiting.map((series) => (

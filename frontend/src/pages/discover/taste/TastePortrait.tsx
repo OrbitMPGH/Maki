@@ -123,7 +123,7 @@ export function TastePortrait({
       <div className="taste-portrait-main">
         <Group justify="space-between" gap="sm" wrap="wrap">
           <span className="taste-private">
-            <IconLock size={14} aria-hidden />
+            <IconLock size={16} aria-hidden />
             <Trans>Only you can see this</Trans>
           </span>
           <SegmentedControl

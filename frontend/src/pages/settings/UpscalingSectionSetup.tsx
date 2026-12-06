@@ -433,7 +433,7 @@ function DeviceStep({
             <Button
               variant="default"
               size="xs"
-              leftSection={<IconRefresh size={14} />}
+              leftSection={<IconRefresh size={16} />}
               loading={rescan.isPending}
               onClick={() => rescan.mutate(undefined, { onSuccess: () => setChecked(true) })}
             >

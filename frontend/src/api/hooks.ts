@@ -3550,6 +3550,10 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
         method: 'PUT',
         body: JSON.stringify({ rating }),
       }),
+    ...optimisticSeries<{ seriesId: number; rating: number | null }, SeriesDto>(queryClient, ({ rating }) => ({
+      rating,
+      ...(rating !== null ? { provisionalRating: null } : {}),
+    })),
     onSuccess: (_data, { seriesId }) => {
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series'] })
@@ -3563,10 +3567,12 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
 function useRatingMutation<V extends { seriesId: number }>(
   mutationFn: (vars: V) => Promise<SetRatingResult>,
   after?: (data: SetRatingResult, vars: V) => void,
+  toPatch?: (vars: V) => Partial<SeriesDto>,
 ) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,
+    ...(toPatch ? optimisticSeries<V, SeriesDto>(queryClient, toPatch) : {}),
     onSuccess: (data, vars) => {
       const { seriesId } = vars
       after?.(data, vars)
@@ -3690,6 +3696,7 @@ export function useSetProvisionalRating() {
     (data, { seriesId }) => {
       if (data.soFarSyncAsk?.length) askSoFarSync({ trackers: data.soFarSyncAsk, seriesId })
     },
+    ({ rating }) => ({ provisionalRating: rating }),
   )
 }
 

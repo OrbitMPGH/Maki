@@ -33,6 +33,7 @@ import { ModalHeading } from '../../components/ui/ModalShell'
 import { Callout } from '../../components/ui/Callout'
 import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { SortControl } from '../../components/ListControls'
+import { useTabSwitched } from '../../lib/useTabSwitch'
 
 /** Wire values of a feedback state's `exposure` field, labeled for display. */
 const EXPOSURE_LABELS: Record<string, MessageDescriptor> = {
@@ -80,6 +81,7 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
   const [pending, setPending] = useState<Set<number>>(new Set())
 
   const { data: lab } = useFeedbackLab()
+  const tabSwitched = useTabSwitched(tab)
   useEffect(() => {
     if (opened) setTab(initialTab)
   }, [opened, initialTab])
@@ -218,6 +220,8 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
       title={<ModalHeading title={<Trans>Manage signals</Trans>} />}
     >
       <Tabs
+        className="tab-stage"
+        data-tab-switched={tabSwitched || undefined}
         value={tab}
         onChange={(value) => setTab(value === 'anime' ? 'anime' : 'titles')}
         variant="unstyled"
