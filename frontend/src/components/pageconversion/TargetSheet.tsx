@@ -272,7 +272,7 @@ function SheetBody({
               marks={
                 same
                   ? undefined
-                  : [{ value: recommendedStop, label: <IconCircleCheckFilled size={14} aria-label={t`Recommended`} /> }]
+                  : [{ value: recommendedStop, label: <IconCircleCheckFilled size={13} aria-label={t`Recommended`} /> }]
               }
               min={0}
               max={PAGE_CONVERSION_STOPS.length - 1}

@@ -192,7 +192,7 @@ function MarginNote({
         onGoToPage={onGoToPage}
         {...workspace.who}
       />
-      <Button variant="subtle" color="gray" size="compact-xs" className="notes-margin-less" onClick={() => setOpen(false)}>
+      <Button variant="subtle" color="var(--neutral)" size="compact-xs" className="notes-margin-less" onClick={() => setOpen(false)}>
         <Trans>Show less</Trans>
       </Button>
     </div>
@@ -240,7 +240,7 @@ function PageNotes({
         </span>
         {addable && !composing && !workspace.readOnly && (
           <button type="button" className="notes-margin-add" onClick={() => setComposing(true)}>
-            <IconPlus size={14} aria-hidden />
+            <IconPlus size={16} aria-hidden />
             <Trans>Note</Trans>
           </button>
         )}
@@ -295,7 +295,7 @@ function ChapterNotes({
         <span>
           <Plural value={count} one="# note on the whole chapter" other="# notes on the whole chapter" />
         </span>
-        <IconChevronRight size={14} aria-hidden style={{ transform: open ? 'rotate(90deg)' : undefined }} />
+        <IconChevronRight size={16} aria-hidden style={{ transform: open ? 'rotate(90deg)' : undefined }} />
       </button>
       {open &&
         notes.map((note) => (
@@ -352,7 +352,7 @@ function StripAdd({
     <div className="notes-strip-add notes-surface" data-lift={lift} style={style} onClick={keepToNotes}>
       {pinned === null ? (
         <button type="button" className="notes-margin-add" onClick={() => setPinned(page)}>
-          <IconPlus size={14} aria-hidden />
+          <IconPlus size={16} aria-hidden />
           <Trans>Note on page {pageNumber}</Trans>
         </button>
       ) : (
@@ -426,7 +426,7 @@ function PageTab({
           aria-expanded={opened}
           onClick={() => setOpened((o) => !o)}
         >
-          <IconMessages size={15} aria-hidden />
+          <IconMessages size={16} aria-hidden />
           <span className="tnum">{count}</span>
         </button>
       </Popover.Target>

@@ -551,7 +551,7 @@ export function WatermarkSection() {
                 striped={moving}
                 aria-label={t`Watermark search progress`}
               />
-              <Text size="sm" c="dimmed" mt="xs">
+              <Text size="sm" c="var(--ink-3)" mt="xs">
                 {working == null ? (
                   left === 0 ? (
                     <Trans>Every chapter file has been searched. New files are searched as they arrive.</Trans>
@@ -578,7 +578,7 @@ export function WatermarkSection() {
               </Text>
             </>
           )}
-          <Text size="sm" c="dimmed" mt={total > 0 ? 4 : 0}>
+          <Text size="sm" c="var(--ink-3)" mt={total > 0 ? 4 : 0}>
             {files > 0 ? (
               <Trans>
                 Found in {fileCount} <Plural value={files} one="chapter file" other="chapter files" /> of {seriesCount}{' '}

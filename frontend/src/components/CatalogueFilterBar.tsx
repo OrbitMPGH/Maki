@@ -329,7 +329,7 @@ function FilterButton({
           ) : (
             <span>{slot.label}</span>
           )}
-          <IconChevronDown size={14} aria-hidden className="filter-bar-button-chevron" />
+          <IconChevronDown size={16} aria-hidden className="filter-bar-button-chevron" />
         </UnstyledButton>
       </Popover.Target>
       <Popover.Dropdown ref={dropdownRef} className="filter-bar-pop">
@@ -944,7 +944,7 @@ export function SeedPicker({
       <TextInput
         size="xs"
         data-autofocus
-        leftSection={<IconSearch size={14} />}
+        leftSection={<IconSearch size={16} />}
         placeholder={t`Search series`}
         aria-label={t`Search series`}
         value={query}

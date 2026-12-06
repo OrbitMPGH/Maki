@@ -140,7 +140,7 @@ export function LibraryTableHeader({
           <button type="button" className="library-table-sort" data-active={active || undefined} onClick={() => onSort(value)}>
             <span>{label}</span>
             {active &&
-              (sortDir === 'asc' ? <IconSortAscending size={14} aria-hidden /> : <IconSortDescending size={14} aria-hidden />)}
+              (sortDir === 'asc' ? <IconSortAscending size={16} aria-hidden /> : <IconSortDescending size={16} aria-hidden />)}
           </button>
         ) : (
           <span>{label}</span>

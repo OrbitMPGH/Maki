@@ -27,7 +27,7 @@ export function ErrorMessage({ error }: { error: unknown }) {
         onClick={() => setOpen((o) => !o)}
       >
         <Trans>Details</Trans>
-        <IconChevronDown size={14} data-open={open || undefined} />
+        <IconChevronDown size={16} data-open={open || undefined} />
       </UnstyledButton>
       <code className="error-message-detail" id={id} hidden={!open}>
         {errorText(error)}

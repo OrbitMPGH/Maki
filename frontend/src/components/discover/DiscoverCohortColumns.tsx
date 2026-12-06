@@ -119,7 +119,7 @@ function GroupColumn({
       ))}
       <button type="button" className="discover-cohort-more" onClick={onSeeAll}>
         <Trans>See all {formatNumber(group.members.length)}</Trans>
-        <IconChevronRight size={14} />
+        <IconChevronRight size={16} />
       </button>
     </section>
   )

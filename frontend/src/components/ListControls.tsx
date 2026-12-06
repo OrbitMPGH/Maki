@@ -46,7 +46,7 @@ export function SortControl<T extends string>({
             <VisuallyHidden>{t`Sort by`}: </VisuallyHidden>
             {current?.label ?? value}
           </span>
-          <IconChevronDown size={14} aria-hidden className="filter-bar-button-chevron" />
+          <IconChevronDown size={16} aria-hidden className="filter-bar-button-chevron" />
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
@@ -148,7 +148,7 @@ const FilterMenuFace = forwardRef<
       ) : (
         <span>{label}</span>
       )}
-      <IconChevronDown size={14} aria-hidden className="filter-bar-button-chevron" />
+      <IconChevronDown size={16} aria-hidden className="filter-bar-button-chevron" />
     </UnstyledButton>
   )
 })

@@ -113,7 +113,7 @@ function AddChapterForm({
             <Text size="xs" c="var(--ink-3)">
               {invalid ? <Trans>A chapter with no number or volume needs a title.</Trans> : null}
             </Text>
-            <Button size="xs" type="submit" loading={add.isPending} disabled={invalid} leftSection={<IconPlus size={14} />}>
+            <Button size="xs" type="submit" loading={add.isPending} disabled={invalid} leftSection={<IconPlus size={16} />}>
               <Trans>Add and link</Trans>
             </Button>
           </Group>
@@ -334,7 +334,7 @@ export function LinkFileToChaptersModal({
               <Button
                 size="xs"
                 variant={adding ? 'light' : 'subtle'}
-                leftSection={<IconPlus size={14} />}
+                leftSection={<IconPlus size={16} />}
                 aria-expanded={adding}
                 onClick={() => setAdding((open) => !open)}
               >

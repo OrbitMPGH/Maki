@@ -68,12 +68,12 @@ export function DiscoverTrendingChart({
           {synopsis && <p className="discover-chart-synopsis">{synopsis}</p>}
           <div className="discover-chart-actions">
             {owned ? (
-              <Button size="sm" variant="light" rightSection={<IconArrowRight size={14} />} onClick={() => onOpen(first, source)}>
+              <Button size="sm" variant="light" rightSection={<IconArrowRight size={16} />} onClick={() => onOpen(first, source)}>
                 <Trans>View in library</Trans>
               </Button>
             ) : (
               <>
-                <Button size="sm" leftSection={<IconPlus size={14} />} onClick={() => onOpen(first, source)}>
+                <Button size="sm" leftSection={<IconPlus size={16} />} onClick={() => onOpen(first, source)}>
                   <Trans>Add to library</Trans>
                 </Button>
                 <ShortlistButton providerId={first.providerId} title={first.title} source={source} compact />

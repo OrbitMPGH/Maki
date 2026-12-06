@@ -99,7 +99,7 @@ function ThemeStage({
           <Button
             variant="default"
             size="compact-sm"
-            leftSection={<IconCompass size={14} />}
+            leftSection={<IconCompass size={16} />}
             className="taste-stage-action"
             onClick={() => onRecommend(group)}
           >

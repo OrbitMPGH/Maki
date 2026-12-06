@@ -39,6 +39,7 @@ import { MetaList } from '../ui/MetaList'
 import { Thumb } from '../ui/Thumb'
 import { ModalFooter, ModalHeading } from '../ui/ModalShell'
 import { MODAL_SIZE } from '../ui/modalSizes'
+import { useTabFade } from '../../lib/useTabSwitch'
 
 const REASON_ORDER: RecycleReason[] = ['deleteFile', 'removeChapter', 'seriesDelete', 'seriesArchive']
 
@@ -146,6 +147,7 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
   const empty = useEmptyRecycleBin()
 
   const [reason, setReason] = useState<RecycleReason | null>(null)
+  const tabFade = useTabFade(reason ?? 'all')
   const [query, setQuery] = useState('')
   // Groups the user opened or closed, against each group's default.
   const [toggled, setToggled] = useState<Set<number>>(new Set())
@@ -250,25 +252,27 @@ export function RecycleBinModal({ opened, onClose }: { opened: boolean; onClose:
             />
           </div>
 
-          {groups.length === 0 ? (
-            <EmptyState compact mood="asking" title={t`Nothing matches`} />
-          ) : (
-            <div className="recycle-bin-list">
-              {groups.map((group) => (
-                <BinGroupSection
-                  key={group.seriesId}
-                  group={group}
-                  coverUrl={covers.get(group.seriesId) ?? null}
-                  opened={isOpen(group)}
-                  onToggle={() => toggle(group.seriesId)}
-                  restoring={restoreMany.isPending && group.entries.some((e) => restoreMany.variables?.includes(e.id))}
-                  onRestoreAll={() => restoreGroup(group)}
-                  onDeleteAll={() => setDeleting({ entries: group.entries, title: group.seriesTitle })}
-                  onDelete={(entry) => setDeleting({ entries: [entry], title: group.seriesTitle })}
-                />
-              ))}
-            </div>
-          )}
+          <div className="tab-panel-stage" {...tabFade}>
+            {groups.length === 0 ? (
+              <EmptyState compact mood="asking" title={t`Nothing matches`} />
+            ) : (
+              <div className="recycle-bin-list">
+                {groups.map((group) => (
+                  <BinGroupSection
+                    key={group.seriesId}
+                    group={group}
+                    coverUrl={covers.get(group.seriesId) ?? null}
+                    opened={isOpen(group)}
+                    onToggle={() => toggle(group.seriesId)}
+                    restoring={restoreMany.isPending && group.entries.some((e) => restoreMany.variables?.includes(e.id))}
+                    onRestoreAll={() => restoreGroup(group)}
+                    onDeleteAll={() => setDeleting({ entries: group.entries, title: group.seriesTitle })}
+                    onDelete={(entry) => setDeleting({ entries: [entry], title: group.seriesTitle })}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </>
       )}
 

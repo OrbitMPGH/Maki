@@ -118,7 +118,7 @@ export const WhereNext = forwardRef<
         <>
           <div className="where-next-lenses" role="group" aria-label={t`Where the picks come from`}>
             <TagChip className="where-next-lens" active={active === 'mixed'} onClick={() => onLens('mixed')}>
-              <IconArrowsShuffle size={14} />
+              <IconArrowsShuffle size={13} />
               {t`Mixed`}
             </TagChip>
             {data.lanes.map((lane) => {
@@ -130,7 +130,7 @@ export const WhereNext = forwardRef<
                   active={active === lane.lens}
                   onClick={() => onLens(lane.lens)}
                 >
-                  <Glyph size={14} />
+                  <Glyph size={13} />
                   {lensChipLabel(lane.lens, data.author)}
                 </TagChip>
               )

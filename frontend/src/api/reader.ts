@@ -10,7 +10,7 @@ import { randomUUID } from '../lib/uuid'
 import { OFFLINE_HEADER } from '../pwa/contract'
 import { queueOfflineWrite } from '../pwa/progressQueue'
 import { api, ApiError, apiRootNow, apiWithOrigin, authHeaders, getInitialize, takePreload, trackedFetch } from './client'
-import { optimisticMerge } from './optimistic'
+import { optimistic, optimisticMerge } from './optimistic'
 import { whenIdle } from '../lib/routePreload'
 
 export interface ReaderManifest {
@@ -635,9 +635,15 @@ export function useToggleBookmark(chapterId: number) {
   return useMutation({
     mutationFn: (page: number) =>
       api<{ bookmarked: boolean }>(`/reader/chapter/${chapterId}/bookmark/${page}`, { method: 'PUT' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reader-bookmarks', chapterId] })
-    },
+    ...optimistic<number>(queryClient, (page) => [
+      {
+        key: ['reader-bookmarks', chapterId],
+        update: (old: BookmarkDto[]) =>
+          old.some((b) => b.pageIndex === page)
+            ? old.filter((b) => b.pageIndex !== page)
+            : [...old, { id: -page - 1, chapterId, pageIndex: page, createdAt: new Date().toISOString() }],
+      },
+    ]),
   })
 }
 

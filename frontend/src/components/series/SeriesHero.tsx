@@ -3,7 +3,6 @@ import {
     ActionIcon,
     Box,
     Group,
-    Paper,
     Skeleton,
     Stack,
     Text,
@@ -379,7 +378,7 @@ export function SeriesHero({
                             {readTracking && readChapters != null && haveCount > 0 && (
                                 <div className="hero-bar-row">
                                     <span className="hero-bar-label">
-                                        <IconBook size={14} />
+                                        <IconBook size={16} />
                                         <Trans>Read</Trans>
                                     </span>
                                     <span className="hero-bar-figures">
@@ -404,14 +403,14 @@ export function SeriesHero({
                             )}
                             <div className="hero-bar-row">
                                 <span className="hero-bar-label">
-                                    <IconDownload size={14} />
+                                    <IconDownload size={16} />
                                     <Trans>On disk</Trans>
                                 </span>
                                 <span className="hero-bar-figures">
                                     {downloads.complete && series.knownChapterCount > 0 && (
                                         <Tooltip label={t`Every wanted chapter is already on disk`} withArrow>
                                             <span className="hero-bar-done" role="img" aria-label={t`Every wanted chapter is already on disk`} tabIndex={0}>
-                                                <IconCircleCheck size={15} />
+                                                <IconCircleCheck size={16} />
                                             </span>
                                         </Tooltip>
                                     )}
@@ -467,7 +466,7 @@ export function SeriesHero({
                             was the loudest block on the page. The why of the gap is a hover or tap away. */}
                         {(noFileCount > 0 || sourceGap) && (
                             <Text component="div" size="xs" className="series-source-gap tnum">
-                                <IconAlertTriangle size={14} aria-hidden />
+                                <IconAlertTriangle size={16} aria-hidden />
                                 <span>
                                     {noFileCount > 0 && (
                                         <Plural
@@ -573,7 +572,7 @@ export function SeriesHeroSkeleton() {
                             <Skeleton h={36} w={360} maw="100%" mt={20} radius="var(--radius-control)" />
                         </Stack>
                     </Group>
-                    <Paper withBorder radius="lg" p="lg" className="series-hero-aside">
+                    <Panel className="series-hero-aside">
                         <Skeleton h={16} w={110} />
                         {[0, 1].map((i) => (
                             <div key={i}>
@@ -585,7 +584,7 @@ export function SeriesHeroSkeleton() {
                             </div>
                         ))}
                         <Skeleton h={12} w="60%" mt="lg" />
-                    </Paper>
+                    </Panel>
                     <Group gap={28} className="series-hero-tabs" pb={12}>
                         {[72, 86, 64, 58, 70].map((w) => (
                             <Skeleton key={w} h={12} w={w} />
@@ -597,13 +596,13 @@ export function SeriesHeroSkeleton() {
         <div className="series-tab-stage">
         <div className="series-body">
             <div className="series-split">
-                <Paper withBorder radius="lg" p="lg">
+                <Panel>
                     <Skeleton h={16} w={96} mb="lg" />
                     {['96%', '88%', '92%', '80%', '90%', '54%'].map((w, i) => (
                         <Skeleton key={i} h={10} w={w} mb={12} />
                     ))}
-                </Paper>
-                <Paper withBorder radius="lg" p="lg">
+                </Panel>
+                <Panel>
                     <Skeleton h={16} w={84} mb="lg" />
                     {[0, 1, 2].map((i) => (
                         <Group key={i} justify="space-between" py="sm" wrap="nowrap">
@@ -613,7 +612,7 @@ export function SeriesHeroSkeleton() {
                             <Skeleton h={18} w={32} radius="xl" />
                         </Group>
                     ))}
-                </Paper>
+                </Panel>
             </div>
         </div>
         </div>

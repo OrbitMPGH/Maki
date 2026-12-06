@@ -220,7 +220,7 @@ export function SeriesCardsSection() {
             disabled={!patch}
           />
         </Input.Wrapper>
-        <Text size="sm" c="dimmed" mt="xs">
+        <Text size="sm" c="var(--ink-3)" mt="xs">
           {ui?.cardProgressAuto === 'reading' ? (
             <Trans>Automatic is using Bar, since you have read in Maki's reader on 3 days in the last 30.</Trans>
           ) : (
@@ -426,7 +426,7 @@ function MotionSwitches() {
           label={t`Faster animations`}
         />
         {reduced && reduceChoice === 'system' && (
-          <Text size="sm" c="dimmed">
+          <Text size="sm" c="var(--ink-3)">
             <Trans>Your device asks for reduced motion, so these stay off.</Trans>
           </Text>
         )}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, Checkbox, Group, Loader, Modal, Radio, ScrollArea, Stack, Text, Tooltip } from '@mantine/core'
 import { IconTrash } from '../lib/icons'
 import { ModalFooter, ModalHeading, ModalNote } from './ui/ModalShell'
+import { EmptyState } from './ui/EmptyState'
 import { notifications } from '../lib/toast'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { msg, plural } from '@lingui/core/macro'
@@ -280,19 +281,20 @@ export function RelinkFilesModal({
             <Trans>Could not build a plan for this series.</Trans>
           </ModalNote>
         ) : nothingToDo ? (
-          <Text size="sm" c="var(--ink-3)" py="sm">
-            <Trans>Every chapter is already on the best file available.</Trans>
-            {unmatched > 0 && (
-              <>
-                {' '}
+          <EmptyState
+            compact
+            mood="pleased"
+            title={t`Every chapter is already on the best file available.`}
+            description={
+              unmatched > 0 ? (
                 <Plural
                   value={unmatched}
                   one="# file could not be matched to a chapter. Link it by hand on the Files tab."
                   other="# files could not be matched to a chapter. Link them by hand on the Files tab."
                 />
-              </>
-            )}
-          </Text>
+              ) : undefined
+            }
+          />
         ) : (
           <>
             <Text size="sm" c="var(--ink-3)">

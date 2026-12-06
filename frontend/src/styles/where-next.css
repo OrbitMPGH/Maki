@@ -340,7 +340,7 @@
   inset-inline-end: 4px;
   background: color-mix(in srgb, var(--app-bg) 82%, transparent);
   color: var(--ink-hi);
-  animation: trail-grow-fade 200ms 120ms both;
+  animation: trail-grow-fade var(--dur-medium) var(--dur-fast) both;
 }
 .trail-grow-save.mantine-ActionIcon-root[aria-pressed='true'] {
   color: var(--brand);
@@ -397,7 +397,7 @@
   outline-offset: 2px;
 }
 .trail-grow-chevron {
-  transition: rotate 300ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: rotate var(--dur-slide) var(--ease);
 }
 .trail-grow[data-open] .trail-grow-chevron {
   rotate: 180deg;

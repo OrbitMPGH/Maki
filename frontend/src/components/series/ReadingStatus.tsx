@@ -50,7 +50,7 @@ export function ReadingStatusMenu({
             radius="md"
             className="hero-reading-status"
             leftSection={<current.Icon size={16} color={`var(--${tone})`} />}
-            rightSection={<IconChevronDown size={14} />}
+            rightSection={<IconChevronDown size={16} />}
             aria-label={t`Reading status: ${currentLabel}`}
           >
             {currentLabel}
@@ -64,7 +64,7 @@ export function ReadingStatusMenu({
             <Menu.Item
               key={value}
               leftSection={<visual.Icon size={16} color={`var(--${statusToken(visual.color)})`} />}
-              rightSection={value === status ? <IconCheck size={14} /> : null}
+              rightSection={value === status ? <IconCheck size={16} /> : null}
               onClick={() => value !== status && onChange(value)}
             >
               {label(visual.label)}

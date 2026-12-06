@@ -1,9 +1,10 @@
-import { Center, Group, Loader, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
+import { Group, Modal, ScrollArea, Stack, Text, TextInput } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { IconAdjustments, IconArchive, IconBell, IconBooks, IconPlus, IconSearch, IconSend } from '../lib/icons'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzyFilter, titleIndex } from '../lib/fuzzySearch'
 import { DUR, EASE_CSS, pacedMs } from '../lib/motion'
+import { reduceMotion } from '../lib/a11yPrefs'
 import { useNavigate } from 'react-router-dom'
 import { useSeries } from '../api/hooks'
 import { useAuth } from '../auth/AuthProvider'
@@ -15,6 +16,7 @@ import { msg } from '@lingui/core/macro'
 import { useLabel } from '../i18n-context'
 import { seriesStatusVisual } from './ui/status'
 import { Thumb } from './ui/Thumb'
+import { DelayedLoader } from './ui/DelayedLoader'
 import type { SettingsTabKey } from '../pages/settings/registry'
 import type { NavItem } from '../nav'
 import { MODAL_SIZE } from './ui/modalSizes'
@@ -411,7 +413,11 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
         withCloseButton={false}
         padding={0}
         size={MODAL_SIZE.default}
-        transitionProps={{ transition: 'pop', duration: pacedMs(DUR.fast), timingFunction: EASE_CSS }}
+        transitionProps={{
+          transition: reduceMotion() ? 'fade' : 'pop',
+          duration: reduceMotion() ? 0 : pacedMs(DUR.fast),
+          timingFunction: EASE_CSS,
+        }}
         zIndex={1100}
         attributes={{ content: { 'aria-label': t`Search` } }}
       >
@@ -448,9 +454,7 @@ export function CommandPaletteModal({ navItems, opened, onClose: close }: ModalP
                 {results.length === 0 && (
                   // On a cold cache the library is still loading, so an empty list is not an answer yet.
                   seriesLoading && !series ? (
-                    <Center py="lg">
-                      <Loader size="sm" />
-                    </Center>
+                    <DelayedLoader py={24} size="sm" />
                   ) : (
                     <Text c="var(--ink-3)" size="sm" ta="center" py="lg">
                       <Trans>No matches.</Trans>

@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Badge, Button, Card, Group, Stack, Text } from '@mantine/core'
+import { Badge, Button, Group, Stack, Text } from '@mantine/core'
 import { IconArrowBackUp, IconArrowRight, IconHistory } from '../../lib/icons'
 import { notifications } from '../../lib/toast'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { plural } from '@lingui/core/macro'
 import { formatDateTime } from '../../format'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
+import { Panel } from '../ui/Panel'
 import { SectionHeader } from '../ui/SectionHeader'
 import {
   useImportBatches,
@@ -211,7 +212,7 @@ function BatchCard({ batch, onUndo, busy }: { batch: ImportBatch; onUndo: (t: Un
   const when = formatDateTime(batch.createdAt)
   const open = batch.folders.filter((f) => f.diskPending || (!f.undoneAt && !f.seriesGone))
   return (
-    <Card withBorder padding="sm" radius="md">
+    <Panel p="sm">
       <Group justify="space-between" mb="xs">
         <Text size="sm" fw={600}>
           <Trans>
@@ -241,7 +242,7 @@ function BatchCard({ batch, onUndo, busy }: { batch: ImportBatch; onUndo: (t: Un
           />
         ))}
       </Stack>
-    </Card>
+    </Panel>
   )
 }
 
