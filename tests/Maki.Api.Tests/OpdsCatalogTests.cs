@@ -150,7 +150,10 @@ public sealed class OpdsCatalogTests : IDisposable
             var other = db.ChapterFiles.Single(f => f.RelativePath == "r.cbz");
             other.PageCount = 9;
             other.Size += 1;
-            db.ChapterFiles.Single(f => f.RelativePath == "w.cbz").PageCount = 9;
+            var stale = db.ChapterFiles.Single(f => f.RelativePath == "w.cbz");
+            stale.PageCount = 9;
+            // A conversion check that skipped the file did not measure it.
+            stale.ConversionCheckedAtUtc = DateTime.UtcNow.AddMinutes(10);
             db.SaveChanges();
         }
 

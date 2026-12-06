@@ -301,7 +301,8 @@ public class ReaderService(
                 Pages = c.ChapterFile.SplitPageCount ?? c.ChapterFile.PageCount,
                 c.ChapterFile.DateAdded,
                 c.ChapterFile.MeasuredAtUtc,
-                c.ChapterFile.ConversionCheckedAtUtc,
+                // A check that skipped the file wrote nothing, so only a conversion vouches for the count.
+                ConvertedAtUtc = c.ChapterFile.OriginalImageFormat != null ? c.ChapterFile.ConversionCheckedAtUtc : null,
                 c.ChapterFile.ReplacedAtUtc,
                 RootPath = c.Series!.RootFolder!.Path,
                 SharesFile = db.Chapters.Any(o => o.ChapterFileId == c.ChapterFileId && o.Id != c.Id),
@@ -322,7 +323,7 @@ public class ReaderService(
             // The stored count describes the file Maki last wrote or measured; one of another size, or
             // written since, is read.
             var stamp = info.LastWriteTimeUtc.Ticks;
-            var recorded = Latest(row.DateAdded, row.MeasuredAtUtc, row.ConversionCheckedAtUtc, row.ReplacedAtUtc);
+            var recorded = Latest(row.DateAdded, row.MeasuredAtUtc, row.ConvertedAtUtc, row.ReplacedAtUtc);
             if (!row.SharesFile && row.Pages is > 0 and var pages && info.Length == row.Size &&
                 info.LastWriteTimeUtc <= recorded + FileTimeSlack)
             {
