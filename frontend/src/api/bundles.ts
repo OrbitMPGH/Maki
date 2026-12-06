@@ -1,6 +1,6 @@
-import type { InfiniteData, QueryClient } from '@tanstack/react-query'
+import type { InfiniteData, QueryClient, QueryFilters } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, matchQuery, partialMatchKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, currentSession, getInitialize, servedOffline, takePreload } from './client'
 import { ME_QUERY_KEY, type Me } from './auth'
 import { noteSignedInUser } from '../lib/pageState'
@@ -223,18 +223,56 @@ async function readJsonOk<T>(res: Response | null): Promise<T | null> {
   }
 }
 
-const tracked = new WeakSet<QueryClient>()
-const invalidatedAt = new WeakMap<object, number>()
+type Invalidation = { at: number; filters: QueryFilters | undefined }
 
-/** Records when each query was last invalidated, so a bundle that started earlier never overwrites it. */
+const invalidations = new WeakMap<QueryClient, Invalidation[]>()
+/** Longer than any bundle request stays in flight. */
+const INVALIDATION_MEMORY_MS = 5 * 60_000
+
+/**
+ * Records every invalidation and removal with its filters, so a bundle that started earlier never
+ * seeds a key changed since: also a key with no query yet, or one already invalidated, which emit
+ * no cache event.
+ */
 function trackInvalidations(qc: QueryClient) {
-  if (tracked.has(qc)) return
-  tracked.add(qc)
-  qc.getQueryCache().subscribe((event) => {
-    if (event.type === 'updated' && event.action.type === 'invalidate') {
-      invalidatedAt.set(event.query, Date.now())
+  if (invalidations.has(qc)) return
+  const log: Invalidation[] = []
+  invalidations.set(qc, log)
+  const note = (filters: QueryFilters | undefined) => {
+    const at = Date.now()
+    while (log.length > 0 && log[0].at < at - INVALIDATION_MEMORY_MS) log.shift()
+    log.push({ at, filters })
+  }
+  const invalidate = qc.invalidateQueries.bind(qc)
+  const remove = qc.removeQueries.bind(qc)
+  qc.invalidateQueries = ((filters, options) => {
+    note(filters)
+    return invalidate(filters, options)
+  }) as QueryClient['invalidateQueries']
+  qc.removeQueries = ((filters) => {
+    note(filters)
+    remove(filters)
+  }) as QueryClient['removeQueries']
+}
+
+function invalidatedSince(qc: QueryClient, queryKey: readonly unknown[], startedAt: number): boolean {
+  const log = invalidations.get(qc)
+  if (!log) return false
+  const query = qc.getQueryCache().find({ queryKey, exact: true })
+  for (let i = log.length - 1; i >= 0 && log[i].at >= startedAt; i--) {
+    const { filters } = log[i]
+    if (!filters) return true
+    if (query) {
+      if (matchQuery(filters, query)) return true
+      continue
     }
-  })
+    // No query to test a predicate or state filter against: assume it matched.
+    if (!filters.queryKey) return true
+    if (filters.exact ? hashKey(filters.queryKey) === hashKey(queryKey) : partialMatchKey(queryKey, filters.queryKey)) {
+      return true
+    }
+  }
+  return false
 }
 
 function seedDirect(
@@ -245,10 +283,8 @@ function seedDirect(
   startedAt: number,
 ) {
   const query = qc.getQueryCache().find({ queryKey, exact: true })
-  if (query) {
-    if (query.state.dataUpdatedAt > startedAt) return
-    if ((invalidatedAt.get(query) ?? 0) >= startedAt) return
-  }
+  if (query && query.state.dataUpdatedAt > startedAt) return
+  if (invalidatedSince(qc, queryKey, startedAt)) return
   qc.setQueryData(queryKey, value, { updatedAt })
 }
 

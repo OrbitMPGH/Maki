@@ -2185,7 +2185,7 @@ export function useSeriesFiles(seriesId: number, enabled = true) {
     queryFn: async () => {
       const files = await api<SeriesFileDto[]>(`/series/${seriesId}/files`)
       // The full listing just walked the folder, so the tab count and banner follow it.
-      queryClient.setQueryData<SeriesFilesSummaryDto>(['series-files', seriesId, 'summary'], {
+      queryClient.setQueryData<SeriesFilesSummaryDto>(seriesFilesSummaryKey(seriesId), {
         count: files.length,
         unlinkedOnDisk: files.filter((f) => f.onDisk && f.status !== 'linked').length,
       })
