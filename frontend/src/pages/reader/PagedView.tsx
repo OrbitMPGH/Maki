@@ -238,12 +238,22 @@ function PagedPage({
     [markReady],
   )
 
-  const showSkeleton = state === 'loading' && !standby
+  const loading = state === 'loading' && !standby
+  // Wait one frame before showing or lingering the skeleton so a cached image resolved in `setRef`
+  // during commit never flashes or lingers a placeholder.
+  const [skeletonArmed, setSkeletonArmed] = useState(false)
   useEffect(() => {
-    if (!showSkeleton || shouldReveal) return
-    const frame = requestAnimationFrame(() => setShouldReveal(true))
+    if (!loading) {
+      setSkeletonArmed(false)
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      setSkeletonArmed(true)
+      setShouldReveal(true)
+    })
     return () => cancelAnimationFrame(frame)
-  }, [showSkeleton, shouldReveal])
+  }, [loading])
+  const showSkeleton = loading && skeletonArmed
   const skeletonMounted = useLinger(showSkeleton, reduceMotion() ? 0 : pacedMs(DUR.medium))
 
   const ready = state === 'ready' && image !== null
