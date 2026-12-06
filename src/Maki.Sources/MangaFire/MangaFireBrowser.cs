@@ -107,6 +107,29 @@ public sealed partial class MangaFireBrowser(
         }
     }
 
+    public async Task<bool> ReleaseIfEvictedAsync()
+    {
+        if (_lease is not { IsEvicted: true } || !await _gate.WaitAsync(0))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (_lease is not { IsEvicted: true })
+            {
+                return false;
+            }
+
+            await ShutdownAsync();
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Closes the context, then releases the shared browser lease.</summary>
     private async Task ShutdownAsync(bool faulted = false)
     {

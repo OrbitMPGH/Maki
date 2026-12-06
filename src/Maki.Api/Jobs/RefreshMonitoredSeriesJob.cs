@@ -41,8 +41,7 @@ public class RefreshMonitoredSeriesJob(
     IUserLocaleResolver locales,
     ILogger<RefreshMonitoredSeriesJob> logger,
     VolumeFirstDeferrals? deferrals = null,
-    IEnumerable<IIdleBrowser>? browsers = null,
-    Maki.Sources.Common.HeadlessBrowserLauncher? launcher = null) : IJob
+    IEnumerable<IIdleBrowser>? browsers = null) : IJob
 {
     public async Task Execute(IJobExecutionContext context)
     {
@@ -124,18 +123,6 @@ public class RefreshMonitoredSeriesJob(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Could not close the {Browser} browser after monitored refresh", browser.BrowserName);
-            }
-        }
-
-        if (launcher is not null)
-        {
-            try
-            {
-                closed |= await launcher.ReleaseIdleAsync(TimeSpan.Zero) > 0;
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Could not close pooled headless browsers after monitored refresh");
             }
         }
 
