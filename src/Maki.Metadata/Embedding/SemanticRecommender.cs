@@ -2191,10 +2191,10 @@ public class SemanticRecommender(
             }
 
             var take = Math.Min(poolPerQuery, rowCount);
-            var heaps = new TopRowHeap[queryCount];
+            var heaps = new TopRowHeap<float>[queryCount];
             for (var q = 0; q < queryCount; q++)
             {
-                heaps[q] = new TopRowHeap(take);
+                heaps[q] = new TopRowHeap<float>(take);
             }
 
             var counts = needQueryScales ? new long[queryCount] : null;
@@ -3836,7 +3836,7 @@ public class SemanticRecommender(
         Parallel.For(0, cosines.Length, c =>
         {
             var channel = cosines[c];
-            var heap = new TopRowHeap(Math.Min(poolPerQuery, rowCount));
+            var heap = new TopRowHeap<float>(Math.Min(poolPerQuery, rowCount));
             for (var row = 0; row < rowCount; row++)
             {
                 if (!float.IsNegativeInfinity(channel0[row]))
@@ -4088,7 +4088,7 @@ public class SemanticRecommender(
 
         var table = easeScores.Table!;
         var scores = easeScores.Scores;
-        var heap = new TopDoubleRowHeap(tuning.MaxInjected);
+        var heap = new TopRowHeap<double>(tuning.MaxInjected);
         for (var i = 0; i < scores.TouchedCount; i++)
         {
             var item = scores.TouchedAt(i);

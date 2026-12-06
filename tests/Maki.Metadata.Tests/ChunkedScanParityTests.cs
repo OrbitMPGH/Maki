@@ -12,8 +12,8 @@ using Xunit;
 namespace Maki.Metadata.Tests;
 
 /// <summary>
-/// Pins parity for the SOH-bounded scan primitives: <see cref="TopRowHeap"/>,
-/// <see cref="TopDoubleRowHeap"/>, <see cref="PagedScoreBuffer"/>, paged crowd scorers, and
+/// Pins parity for the SOH-bounded scan primitives: <see cref="TopRowHeap{T}"/> (float and
+/// double), <see cref="PagedScoreBuffer"/>, paged crowd scorers, and
 /// concurrent <see cref="SemanticRecommender"/> execution against serial execution.
 /// </summary>
 public class ChunkedScanParityTests : IDisposable
@@ -51,7 +51,7 @@ public class ChunkedScanParityTests : IDisposable
                 : MathF.Round((float)(rng.NextDouble() * 2.0 - 1.0), 2);
         }
 
-        var heap = new TopRowHeap(capacity);
+        var heap = new TopRowHeap<float>(capacity);
         for (var i = 0; i < count; i++)
         {
             heap.Offer(values[i], i);
@@ -67,13 +67,13 @@ public class ChunkedScanParityTests : IDisposable
     }
 
     [Fact]
-    public void TopDoubleRowHeap_matches_full_sort_with_ties_and_nan()
+    public void TopRowHeap_of_double_matches_full_sort_with_ties_and_nan()
     {
         var rng = new Random(99);
         const int count = 1500;
         const int capacity = 120;
         var values = new double[count];
-        var heap = new TopDoubleRowHeap(capacity);
+        var heap = new TopRowHeap<double>(capacity);
         for (var i = 0; i < count; i++)
         {
             values[i] = i % 113 == 7 ? double.NaN : Math.Round(rng.NextDouble(), 2);
