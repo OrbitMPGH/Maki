@@ -44,6 +44,23 @@ export const Unfollow: Story = {
   },
 }
 
+export const UnfollowLastKeepsManagerOpen: Story = {
+  parameters: {
+    msw: discoverPage(
+      http.get(api('/recommendations/discover/following'), () =>
+        HttpResponse.json({ creators: [{ name: 'Mio Tachibana', role: 'author' }] }),
+      ),
+      http.put(api('/recommendations/discover/following'), () => neverResolve()),
+    ),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Manage' }))
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Unfollow Mio Tachibana' }))
+    await expect(await within(dialog).findByText('No creators followed')).toBeVisible()
+  },
+}
+
 export const NothingNew: Story = {
   parameters: { msw: discoverPage(http.post(api('/recommendations/discover/feed'), () => HttpResponse.json([]))) },
   play: async ({ canvas }) => {

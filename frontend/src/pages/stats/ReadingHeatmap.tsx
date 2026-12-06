@@ -137,7 +137,7 @@ export function ReadingHeatmap({ days }: { days: HeatmapDay[] }) {
         {t`Read on ${daysRead} of the last ${daysSoFar} days.`}{' '}
         {plural(chaptersRead, { one: '# chapter in total.', other: '# chapters in total.' })}
       </VisuallyHidden>
-      <Box ref={scrollRef} className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
+      <Box ref={scrollRef} mt="xs" className="stats-heatmap-scroll" role="region" aria-label={t`Reading days`} tabIndex={0}>
         <div className="stats-heatmap-inner">
           <div className="stats-heatmap-months">
             {columns.map((_, i) => {

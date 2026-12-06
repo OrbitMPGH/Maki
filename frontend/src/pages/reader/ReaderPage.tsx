@@ -390,10 +390,11 @@ export default function ReaderPage() {
   // A one-page chapter has no page before it, so the hold has to be sent as `completed: false`.
   const holdCompletion = heldBack && recordedTo >= pageCount - 1
 
-  const { data: bookmarks } = useBookmarks(chapterId)
+  const { data: bookmarks, isLoading: bookmarksLoading } = useBookmarks(chapterId)
   const toggleBookmark = useToggleBookmark(chapterId)
   // A toggle cannot be replayed safely, so bookmarks wait for the connection.
   const bookmarkOffline = offline
+  const bookmarkDisabled = bookmarkOffline || bookmarksLoading
   const bookmarkedPages = useMemo(
     () => new Set((bookmarks ?? []).map((b) => b.pageIndex)),
     [bookmarks],
@@ -1349,7 +1350,7 @@ export default function ReaderPage() {
         update({ direction: prefs.direction === 'rtl' ? 'ltr' : 'rtl' })
         break
       case 'reader.bookmark':
-        if (bookmarkOffline) break
+        if (bookmarkDisabled) break
         event.preventDefault()
         toggleBookmark.mutate(page)
         break
@@ -1653,7 +1654,7 @@ export default function ReaderPage() {
         readingCounted={readingCounted}
         bookmarked={bookmarked}
         bookmarkedPages={bookmarkedPages}
-        bookmarkDisabled={bookmarkOffline}
+        bookmarkDisabled={bookmarkDisabled}
         onToggleBookmark={() => toggleBookmark.mutate(page)}
         noteCount={manifest.noteCount ?? 0}
         notesOpen={notesOpen}

@@ -31,9 +31,7 @@ export function useSaveFollowedCreators() {
       queryClient,
       FOLLOWED_CREATORS_KEY,
       (creators) => ({ creators }),
-      { seededBySave: true },
     ),
-    onSuccess: (saved) => queryClient.setQueryData(FOLLOWED_CREATORS_KEY, saved),
   })
 }
 

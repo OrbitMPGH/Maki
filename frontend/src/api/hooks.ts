@@ -3554,9 +3554,7 @@ export function useSetRating({ silent = false }: { silent?: boolean } = {}) {
       rating,
       ...(rating !== null ? { provisionalRating: null } : {}),
     })),
-    onSuccess: (_data, { seriesId }) => {
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+    onSuccess: () => {
       // Every recommendation surface, not just the Recommended tab: a rating of 4 or under now
       // moves the avoided set, which changes Home's rail and the taste surfaces too.
       for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })
@@ -3576,8 +3574,10 @@ function useRatingMutation<V extends { seriesId: number }>(
     onSuccess: (data, vars) => {
       const { seriesId } = vars
       after?.(data, vars)
-      void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
-      void queryClient.invalidateQueries({ queryKey: ['series'] })
+      if (!toPatch) {
+        void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
+        void queryClient.invalidateQueries({ queryKey: ['series'] })
+      }
       void queryClient.invalidateQueries({ queryKey: ['rating-checkpoint', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['rating-history', seriesId] })
       for (const key of affectedKeys) void queryClient.invalidateQueries({ queryKey: [key] })

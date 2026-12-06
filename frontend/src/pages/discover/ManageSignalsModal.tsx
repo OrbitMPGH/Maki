@@ -33,7 +33,6 @@ import { ModalHeading } from '../../components/ui/ModalShell'
 import { Callout } from '../../components/ui/Callout'
 import { TagChip, TagChips } from '../../components/ui/TagChip'
 import { SortControl } from '../../components/ListControls'
-import { useTabSwitched } from '../../lib/useTabSwitch'
 
 /** Wire values of a feedback state's `exposure` field, labeled for display. */
 const EXPOSURE_LABELS: Record<string, MessageDescriptor> = {
@@ -81,9 +80,10 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
   const [pending, setPending] = useState<Set<number>>(new Set())
 
   const { data: lab } = useFeedbackLab()
-  const tabSwitched = useTabSwitched(tab)
+  const [tabSwitched, setTabSwitched] = useState(false)
   useEffect(() => {
     if (opened) setTab(initialTab)
+    else setTabSwitched(false)
   }, [opened, initialTab])
   const { data: states } = useFeedbackStates(cursor, 'recent')
   const { data: overrides } = useSignalOverrides()
@@ -223,7 +223,11 @@ export function ManageSignalsModal({ opened, onClose, initialTab = 'titles' }: {
         className="tab-stage"
         data-tab-switched={tabSwitched || undefined}
         value={tab}
-        onChange={(value) => setTab(value === 'anime' ? 'anime' : 'titles')}
+        onChange={(value) => {
+          const next = value === 'anime' ? 'anime' : 'titles'
+          if (next !== tab) setTabSwitched(true)
+          setTab(next)
+        }}
         variant="unstyled"
         classNames={{ list: 'series-tabs sub-tabs', tab: 'series-tab' }}
       >

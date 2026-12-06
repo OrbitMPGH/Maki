@@ -2146,18 +2146,10 @@ html[data-scroll='inner'] .mantine-AppShell-main.app-main-hero::before {
     height var(--dur-medium) var(--ease),
     opacity var(--dur-base) var(--ease);
 }
-.cover-poster img[data-pending],
-.thumb img[data-pending] {
-  opacity: 0;
-}
-:root[data-reduce-motion] .cover-poster img[data-pending],
-:root[data-reduce-motion] .thumb img[data-pending] {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .cover-poster img[data-pending],
-  .thumb img[data-pending] {
-    opacity: 1;
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .cover-poster img[data-pending],
+  :root:not([data-reduce-motion]) .thumb img[data-pending] {
+    opacity: 0;
   }
 }
 .cover-card:hover .cover-poster img,
@@ -14007,6 +13999,7 @@ button.import-plan-folder-head:hover {
    from group to group. */
 .token-table {
   width: 100%;
+  min-width: 480px;
   table-layout: fixed;
   border-collapse: collapse;
 }

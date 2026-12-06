@@ -98,7 +98,7 @@ export function ReleaseSearchModal({
       opened={opened}
       onClose={onClose}
       size={narrow ? MODAL_SIZE.default : MODAL_SIZE.xwide}
-      fullScreen={phone && !narrow}
+      fullScreen={phone}
       title={
         <ModalHeading
           title={<Trans>Search releases</Trans>}
