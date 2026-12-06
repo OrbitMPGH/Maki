@@ -1328,47 +1328,32 @@ public static class ImageCodec
     public const long MaxUpscalePixels = 16_000_000;
 
     /// <summary>
+    /// <see cref="DecodeForUpscaleNative"/> copied into a managed raster, for the sample page, the engine check
+    /// and tests. The server's pages go through the native one.
+    /// </summary>
+    public static (Raster? Raster, string? SkipReason) DecodeForUpscale(byte[] source, bool preserveGrey = false)
+    {
+        var (native, skip) = DecodeForUpscaleNative(source, preserveGrey);
+        if (native is null)
+        {
+            return (null, skip);
+        }
+
+        using (native)
+        {
+            return (Raster.Wrap(native.Width, native.Height, native.Bands, native.Span.ToArray()), null);
+        }
+    }
+
+    /// <summary>
     /// Decodes a page for an upscale model, or returns a reason it cannot be: the bytes do not decode
     /// cleanly (<see cref="UpscaleReasons.Unreadable"/>), more than 8 bits per channel, or over
     /// <see cref="PageConversion.MaxEdge"/> or <see cref="MaxUpscalePixels"/>.
     /// Orientation is applied, transparency lands on white, an embedded profile, CMYK and greyscale
     /// become sRGB, and the result has 3 bands (or 1 when <paramref name="preserveGrey"/> is set and
     /// the page is greyscale). The output is untagged sRGB, so a page in another profile (Adobe RGB
-    /// colour pages) has to be converted here or it shows washed out.
-    /// </summary>
-    public static (Raster? Raster, string? SkipReason) DecodeForUpscale(byte[] source, bool preserveGrey = false)
-    {
-        try
-        {
-            if (JpegXl.HasSignature(source))
-            {
-                var (width, height, _) = JpegXlHeader(source);
-                if (Math.Max(width, height) > PageConversion.MaxEdge || (long)width * height > MaxUpscalePixels)
-                {
-                    return (null, UpscaleReasons.TooLarge);
-                }
-
-                return (JpegXlForUpscale(source, preserveGrey), null);
-            }
-
-            using var u8 = OpenForUpscale(source, preserveGrey, out var skip);
-            if (u8 is null)
-            {
-                return (null, skip);
-            }
-
-            return (Raster.Wrap(u8.Width, u8.Height, u8.Bands, u8.WriteToMemory<byte>()), null);
-        }
-        catch (VipsException)
-        {
-            return (null, UpscaleReasons.Unreadable);
-        }
-    }
-
-    /// <summary>
-    /// As <see cref="DecodeForUpscale"/>, keeping the decoded pixels in native memory rather than a
-    /// managed large-object array. Avoids the native-to-managed copy on libvips decodes and frees
-    /// the buffer immediately on dispose instead of waiting for a gen2 collection.
+    /// colour pages) has to be converted here or it shows washed out. The pixels stay in native memory,
+    /// freed on dispose rather than at a gen2 collection.
     /// </summary>
     public static (NativeRaster? Raster, string? SkipReason) DecodeForUpscaleNative(byte[] source, bool preserveGrey = false)
     {
@@ -1454,6 +1439,11 @@ public static class ImageCodec
         }
     }
 
+    /// <summary>
+    /// A JPEG XL page straight from libjxl's buffer. libjxl hands back untagged 8-bit sRGB or grey with
+    /// orientation applied and no alpha, for which the libvips pipeline is the identity, so going through
+    /// libvips only made a second copy of the raster.
+    /// </summary>
     private static unsafe NativeRaster JpegXlForUpscaleNative(byte[] source, bool preserveGrey)
     {
         IntPtr pixels;
@@ -1501,38 +1491,6 @@ public static class ImageCodec
 
             System.Runtime.InteropServices.Marshal.FreeHGlobal(pixels);
         }
-    }
-
-    /// <summary>
-    /// A JPEG XL page for <see cref="DecodeForUpscale"/> straight from libjxl's buffer. libjxl hands back
-    /// untagged 8-bit sRGB or grey with orientation applied and no alpha, for which that method's
-    /// pipeline is the identity, so going through libvips only made a second copy of the raster.
-    /// </summary>
-    private static Raster JpegXlForUpscale(byte[] source, bool preserveGrey)
-    {
-        byte[] pixels;
-        int width, height, bands;
-        try
-        {
-            (pixels, width, height, bands) = JpegXl.Decode(source, Reading.ArchiveHealthAnalyzer.MaxPixels);
-        }
-        catch (JpegXlException ex)
-        {
-            throw new VipsException($"JPEG XL: {ex.Message}");
-        }
-
-        if (bands == 3 || preserveGrey)
-        {
-            return Raster.Wrap(width, height, bands, pixels);
-        }
-
-        var rgb = new byte[pixels.Length * 3];
-        for (int i = 0, o = 0; i < pixels.Length; i++, o += 3)
-        {
-            rgb[o] = rgb[o + 1] = rgb[o + 2] = pixels[i];
-        }
-
-        return Raster.Wrap(width, height, 3, rgb);
     }
 
     /// <summary>
