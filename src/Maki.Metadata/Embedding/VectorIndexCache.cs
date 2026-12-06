@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Unicode;
+using Maki.Metadata.Catalogue;
 using Maki.Metadata.Feel;
 using Maki.Metadata.MangaBaka;
 using Maki.Metadata.Taste;
@@ -2464,114 +2465,6 @@ public sealed class VectorIndexCache(
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// Append-only buffer of unmanaged values stored in 64 KB small-object-heap chunks, avoiding
-    /// LOH allocations and doubling copies during a cold index build.
-    /// </summary>
-    private sealed class PagedBuffer<T> where T : unmanaged
-    {
-        private static readonly int ChunkLength = Math.Max(1, (64 * 1024) / Unsafe.SizeOf<T>());
-        private readonly List<T[]> _chunks = [];
-        private T[]? _current;
-        private int _offset;
-
-        public int Count { get; private set; }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Add(T value)
-        {
-            if (_current is null || _offset == _current.Length)
-            {
-                _current = new T[ChunkLength];
-                _chunks.Add(_current);
-                _offset = 0;
-            }
-
-            _current[_offset++] = value;
-            Count++;
-        }
-
-        public void AddRange(ReadOnlySpan<T> values)
-        {
-            while (values.Length > 0)
-            {
-                if (_current is null || _offset == _current.Length)
-                {
-                    _current = new T[ChunkLength];
-                    _chunks.Add(_current);
-                    _offset = 0;
-                }
-
-                var take = Math.Min(values.Length, _current.Length - _offset);
-                values[..take].CopyTo(_current.AsSpan(_offset, take));
-                _offset += take;
-                Count += take;
-                values = values[take..];
-            }
-        }
-
-        public void WriteTo(BinaryWriter writer)
-        {
-            SnapshotFile.WriteArrayHeader(writer, Count);
-            var stream = writer.BaseStream;
-            for (var i = 0; i < _chunks.Count; i++)
-            {
-                var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
-                if (len > 0)
-                {
-                    stream.Write(MemoryMarshal.AsBytes(_chunks[i].AsSpan(0, len)));
-                }
-            }
-        }
-
-        public T[] ToArray()
-        {
-            var result = new T[Count];
-            var dst = 0;
-            for (var i = 0; i < _chunks.Count; i++)
-            {
-                var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
-                if (len > 0)
-                {
-                    _chunks[i].AsSpan(0, len).CopyTo(result.AsSpan(dst, len));
-                    dst += len;
-                }
-            }
-
-            return result;
-        }
-
-        public void Clear()
-        {
-            _chunks.Clear();
-            _current = null;
-            _offset = 0;
-            Count = 0;
-        }
-    }
-
-    private sealed unsafe class NativeBuffer : IDisposable
-    {
-        private void* _ptr;
-
-        private NativeBuffer(void* ptr) => _ptr = ptr;
-
-        public static NativeBuffer Alloc(long byteCount) =>
-            byteCount <= 0 ? new(null) : new(NativeMemory.Alloc((nuint)byteCount));
-
-        public Span<T> AsSpan<T>(long count) where T : unmanaged =>
-            _ptr is null || count <= 0 ? [] : new Span<T>(_ptr, checked((int)count));
-
-        public void Dispose()
-        {
-            if (_ptr is not null)
-            {
-                NativeMemory.Free(_ptr);
-                _ptr = null;
-            }
-        }
     }
 
     private static string? GetString(SqliteDataReader reader, int ordinal) =>

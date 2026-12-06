@@ -122,6 +122,8 @@ internal sealed unsafe class NativeBuffer : IDisposable
     public static NativeBuffer Alloc(long byteCount) =>
         byteCount <= 0 ? new(null, 0) : new(NativeMemory.Alloc(checked((nuint)byteCount)), byteCount);
 
+    public Span<T> AsSpan<T>(long count) where T : unmanaged => AsSpan<T>(checked((int)count));
+
     public Span<T> AsSpan<T>(int count) where T : unmanaged
     {
         if (count < 0)
@@ -212,6 +214,23 @@ internal sealed class PagedBuffer<T> where T : unmanaged
                 stream.Write(MemoryMarshal.AsBytes(_chunks[i].AsSpan(0, len)));
             }
         }
+    }
+
+    public T[] ToArray()
+    {
+        var result = new T[Count];
+        var dst = 0;
+        for (var i = 0; i < _chunks.Count; i++)
+        {
+            var len = i == _chunks.Count - 1 ? _offset : _chunks[i].Length;
+            if (len > 0)
+            {
+                _chunks[i].AsSpan(0, len).CopyTo(result.AsSpan(dst, len));
+                dst += len;
+            }
+        }
+
+        return result;
     }
 
     public void Clear()
