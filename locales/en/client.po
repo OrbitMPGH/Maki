@@ -16405,6 +16405,7 @@ msgstr "Not available"
 
 #: src/api/client.ts
 #: src/components/library/LibraryTable.tsx
+#: src/components/SeriesFilesSection.tsx
 #: src/components/ui/CoverCard.tsx
 #: src/components/ui/SeriesRow.tsx
 #: src/pages/reader/ReaderPage.tsx
