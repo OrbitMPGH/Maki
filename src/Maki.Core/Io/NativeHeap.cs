@@ -157,9 +157,7 @@ public static unsafe class NativeHeap
     /// </summary>
     public static void CollectAndTrim()
     {
-        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
-            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        CompactingCollect();
         // Finalizers free native buffers too, so wait for them before purging allocator arenas.
         GC.WaitForPendingFinalizers();
         Trim();
@@ -173,14 +171,18 @@ public static unsafe class NativeHeap
     /// </summary>
     public static void CollectFullyAndTrim()
     {
-        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
-            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        CompactingCollect();
         GC.WaitForPendingFinalizers();
+        CompactingCollect();
+        Trim();
+    }
+
+    /// <summary>One aggressive, blocking, compacting collect of every generation, the large object heap included.</summary>
+    private static void CompactingCollect()
+    {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
             System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        Trim();
     }
 
     /// <summary>
