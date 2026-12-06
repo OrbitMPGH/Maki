@@ -58,12 +58,6 @@
   color: var(--ink-3);
   font-size: var(--type-meta);
 }
-.recommended-stream-sentinel {
-  height: 1px;
-}
-.recommended-next-skeleton {
-  margin-top: var(--mantine-spacing-md);
-}
 .recommended-stream-end {
   display: flex;
   flex-wrap: wrap;
@@ -1357,5 +1351,12 @@
   .discover-hero.series-hero[data-compact] .discover-hero-poster .series-hero-poster {
     width: calc(22rem * 2 / 3);
     height: 22rem;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .discover-genre-tile:hover,
+  .discover-hero-poster:hover .series-hero-poster {
+    transform: none;
   }
 }
