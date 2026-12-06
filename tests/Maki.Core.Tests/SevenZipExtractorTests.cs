@@ -56,7 +56,7 @@ public class SevenZipExtractorTests : IDisposable
     {
         SevenZipExtractor.ToolOverrideForTests = null;
         SevenZipExtractor.OnNativeExtractEnteredForTests = null;
-        SevenZipExtractor.OnProcessStartedForTests = null;
+        SevenZipProcess.OnStartedForTests = null;
         SevenZipExtractor.MinArchiveBytes = SevenZipExtractor.DefaultMinArchiveBytes;
         SevenZipExtractor.ListTimeout = TimeSpan.FromMinutes(1);
         SevenZipExtractor.ExtractTimeout = TimeSpan.FromMinutes(15);
@@ -164,7 +164,7 @@ public class SevenZipExtractorTests : IDisposable
     [InlineData("a//b.jpg", false)]
     [InlineData("", false)]
     public void IsRelativePathSafe_blocks_traversal_and_rooted_paths(string path, bool expected) =>
-        Assert.Equal(expected, SevenZipExtractor.IsRelativePathSafe(path));
+        Assert.Equal(expected, SevenZipPathValidator.IsRelativePathSafe(path));
 
     [Fact]
     public void AreAllArchiveEntriesSafeForNativeExtract_rejects_archives_with_any_symlink_or_traversal()
@@ -174,21 +174,21 @@ public class SevenZipExtractorTests : IDisposable
             new SevenZipExtractor.ArchiveEntry("v01/001.jpg", "v01/001.jpg", 10, false, false, false),
             new SevenZipExtractor.ArchiveEntry("readme.txt", "readme.txt", 5, false, false, false)
         };
-        Assert.True(SevenZipExtractor.AreAllArchiveEntriesSafeForNativeExtract(clean));
+        Assert.True(SevenZipPathValidator.AreAllArchiveEntriesSafeForNativeExtract(clean));
 
         var withDirLink = new[]
         {
             new SevenZipExtractor.ArchiveEntry("v01", "v01", 0, true, true, false),
             new SevenZipExtractor.ArchiveEntry("v01/001.jpg", "v01/001.jpg", 10, false, false, false)
         };
-        Assert.False(SevenZipExtractor.AreAllArchiveEntriesSafeForNativeExtract(withDirLink));
+        Assert.False(SevenZipPathValidator.AreAllArchiveEntriesSafeForNativeExtract(withDirLink));
 
         var withTraversal = new[]
         {
             new SevenZipExtractor.ArchiveEntry("v01/001.jpg", "v01/001.jpg", 10, false, false, false),
             new SevenZipExtractor.ArchiveEntry("../evil.txt", "../evil.txt", 5, false, false, false)
         };
-        Assert.False(SevenZipExtractor.AreAllArchiveEntriesSafeForNativeExtract(withTraversal));
+        Assert.False(SevenZipPathValidator.AreAllArchiveEntriesSafeForNativeExtract(withTraversal));
     }
 
     [Fact]
@@ -198,39 +198,39 @@ public class SevenZipExtractorTests : IDisposable
 
         // Leading/trailing whitespace trimmed by 7-Zip listfile parser
         var leadingSpace = new[] { new SevenZipExtractor.ArchiveEntry(" lead.jpg", " lead.jpg", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(leadingSpace, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(leadingSpace, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
 
         var trailingSpace = new[] { new SevenZipExtractor.ArchiveEntry("trail.jpg ", "trail.jpg ", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(trailingSpace, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(trailingSpace, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
 
         // Double quotes parsed as quoting by 7-Zip listfile parser
         var quoted = new[] { new SevenZipExtractor.ArchiveEntry("\"001\".jpg", "\"001\".jpg", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(quoted, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(quoted, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
 
         // Segment over Linux NAME_MAX (255 UTF-8 bytes, e.g. 90 CJK chars = 270 bytes)
         var longUtf8 = new string('漢', 90) + ".jpg";
         var tooLong = new[] { new SevenZipExtractor.ArchiveEntry(longUtf8, longUtf8, 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(tooLong, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(tooLong, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
 
         // Windows-illegal colon (e.g., "Title: v01/001.jpg")
         var colon = new[] { new SevenZipExtractor.ArchiveEntry("Title: v01/001.jpg", "Title: v01/001.jpg", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(colon, staging, out _, isWindowsOverride: true, isCaseInsensitiveOverride: true));
-        Assert.True(SevenZipExtractor.TryValidateSelectedPaths(colon, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(colon, staging, out _, isWindowsOverride: true, isCaseInsensitiveOverride: true));
+        Assert.True(SevenZipPathValidator.TryValidateSelectedPaths(colon, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
 
         // Windows reserved device name
         var reserved = new[] { new SevenZipExtractor.ArchiveEntry("sub/CON.jpg", "sub/CON.jpg", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(reserved, staging, out _, isWindowsOverride: true, isCaseInsensitiveOverride: true));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(reserved, staging, out _, isWindowsOverride: true, isCaseInsensitiveOverride: true));
 
         // Trailing dot/space on Windows
         var trailingDot = new[] { new SevenZipExtractor.ArchiveEntry("dir./001.jpg", "dir./001.jpg", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(trailingDot, staging, out _, isWindowsOverride: true, isCaseInsensitiveOverride: true));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(trailingDot, staging, out _, isWindowsOverride: true, isCaseInsensitiveOverride: true));
 
         // Embedded newline or DEL or replacement char
         var newline = new[] { new SevenZipExtractor.ArchiveEntry("a\nb.jpg", "a\nb.jpg", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(newline, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(newline, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
 
         var replacement = new[] { new SevenZipExtractor.ArchiveEntry("a\uFFFDb.jpg", "a\uFFFDb.jpg", 10, false, false, false) };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(replacement, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(replacement, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
 
         // Case-insensitive collision
         var collision = new[]
@@ -238,8 +238,8 @@ public class SevenZipExtractorTests : IDisposable
             new SevenZipExtractor.ArchiveEntry("Page01.jpg", "Page01.jpg", 10, false, false, false),
             new SevenZipExtractor.ArchiveEntry("page01.jpg", "page01.jpg", 10, false, false, false)
         };
-        Assert.False(SevenZipExtractor.TryValidateSelectedPaths(collision, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: true));
-        Assert.True(SevenZipExtractor.TryValidateSelectedPaths(collision, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
+        Assert.False(SevenZipPathValidator.TryValidateSelectedPaths(collision, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: true));
+        Assert.True(SevenZipPathValidator.TryValidateSelectedPaths(collision, staging, out _, isWindowsOverride: false, isCaseInsensitiveOverride: false));
     }
 
     [Fact]
@@ -545,7 +545,7 @@ public class SevenZipExtractorTests : IDisposable
         using var cts = new CancellationTokenSource();
         var startedPid = 0;
         var launchCount = 0;
-        SevenZipExtractor.OnProcessStartedForTests = pid =>
+        SevenZipProcess.OnStartedForTests = pid =>
         {
             // First launch is `l -slt`, second launch is `x`; cancel as soon as `x` starts.
             if (Interlocked.Increment(ref launchCount) == 2)
@@ -616,14 +616,14 @@ public class SevenZipExtractorTests : IDisposable
     {
         var inner = Build7z("inner/Series c001.cb7", solid: true, ("c001 p001.jpg", new byte[64 * 1024]));
         var outer = Build7z("outer/Series v01.7z", solid: true, ("Series c001.cb7", File.ReadAllBytes(inner)));
-        var before = SevenZipExtractor.ReservedStagingBytes;
+        var before = SevenZipStaging.ReservedBytes;
 
         Assert.True(SevenZipExtractor.TryExtractSingleEntry(
             outer, "Series c001.cb7", At("out", "nested.cbz"), CancellationToken.None, out var workspace));
-        Assert.True(SevenZipExtractor.ReservedStagingBytes - before >= new FileInfo(inner).Length);
+        Assert.True(SevenZipStaging.ReservedBytes - before >= new FileInfo(inner).Length);
 
         workspace!.Dispose();
-        Assert.Equal(before, SevenZipExtractor.ReservedStagingBytes);
+        Assert.Equal(before, SevenZipStaging.ReservedBytes);
         Assert.False(Directory.Exists(workspace.WorkspaceDir));
     }
 

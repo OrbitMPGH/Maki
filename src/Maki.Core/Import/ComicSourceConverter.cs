@@ -193,7 +193,7 @@ public static class ComicSourceConverter
     {
         var partialPath = targetPath + ".partial";
         string? scratch = null;
-        SevenZipExtractor.ExtractedEntryWorkspace? scratchWorkspace = null;
+        ExtractedEntryWorkspace? scratchWorkspace = null;
 
         try
         {

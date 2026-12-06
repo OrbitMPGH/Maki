@@ -1,12 +1,7 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
-using System.Text;
 using Maki.Core.Reading;
-using Maki.Core.Storage;
 using SharpCompress.Archives;
 using SharpCompress.Common;
 
@@ -24,7 +19,6 @@ public static class SevenZipExtractor
     public const string FolderName = "7zip";
     public const string DisableVariable = "MAKI_NATIVE_REPACK";
     public const string PathOverrideVariable = "MAKI_7ZIP_PATH";
-    internal const string WorkspacePrefix = ".maki-repack-";
 
     /// <summary>
     /// Minimum 7-Zip version accepted. Older system/p7zip builds lack <c>-spd</c> or carry known
@@ -52,13 +46,8 @@ public static class SevenZipExtractor
     /// </summary>
     private const int MaxConcurrentStagingZips = 2;
 
-    private const char Backslash = (char)92;
-    private const long TempSpaceHeadroomBytes = 64L * 1024 * 1024;
-    private const int MaxWindowsPathLength = 240;
-    private const int MaxSegmentUtf8Bytes = 255;
     private const int MaxListEntries = 50_000;
-    private const int MaxListOutputBytes = 16 * 1024 * 1024;
-    private const int MaxCapturedStderrChars = 64 * 1024;
+    private const int CopyBufferBytes = 128 * 1024;
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan DefaultListTimeout = TimeSpan.FromMinutes(1);
@@ -73,18 +62,6 @@ public static class SevenZipExtractor
     private static readonly SemaphoreSlim NativeExtractGate = new(MaxConcurrentNativeExtracts, MaxConcurrentNativeExtracts);
     private static readonly SemaphoreSlim StagingZipGate = new(MaxConcurrentStagingZips, MaxConcurrentStagingZips);
 
-    private static readonly object ReservationLock = new();
-    private static long _reservedStagingBytes;
-
-    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
-
-    private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    };
-
     private static readonly Lazy<ToolInfo?> CachedTool = new(DiscoverTool, LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>Test hook to override tool resolution without mutating process-wide environment variables.</summary>
@@ -92,9 +69,6 @@ public static class SevenZipExtractor
 
     /// <summary>Test hook called inside the native extract gate around extraction, for concurrency tests.</summary>
     internal static Action? OnNativeExtractEnteredForTests { get; set; }
-
-    /// <summary>Test hook called right after a child process starts, for in-flight cancellation tests.</summary>
-    internal static Action<int>? OnProcessStartedForTests { get; set; }
 
     public sealed record ToolInfo(
         string ExecutablePath,
@@ -113,22 +87,6 @@ public static class SevenZipExtractor
         bool IsDirectory,
         bool IsLinkOrSpecial,
         bool IsEncrypted);
-
-    /// <summary>A nested archive staged by <see cref="TryExtractSingleEntry"/>; disposing it deletes the workspace and frees its disk reservation.</summary>
-    internal sealed class ExtractedEntryWorkspace(string workspaceDir, string extractedFilePath, long reservedBytes) : IDisposable
-    {
-        private long _reservedBytes = reservedBytes;
-
-        public string WorkspaceDir { get; } = workspaceDir;
-
-        public string ExtractedFilePath { get; } = extractedFilePath;
-
-        public void Dispose()
-        {
-            TryDeleteDirectory(WorkspaceDir);
-            ReleaseReservation(Interlocked.Exchange(ref _reservedBytes, 0));
-        }
-    }
 
     public static ToolInfo? Current =>
         ToolOverrideForTests is { } over ? over() : CachedTool.Value;
@@ -210,7 +168,7 @@ public static class SevenZipExtractor
 
         try
         {
-            var result = RunProcessCapture(executablePath, ["i"], ProbeTimeout, CancellationToken.None);
+            var result = SevenZipProcess.RunCapture(executablePath, ["i"], ProbeTimeout, CancellationToken.None);
             if (result.ExitCode != 0 || result.OutputTruncated)
             {
                 return null;
@@ -454,100 +412,46 @@ public static class SevenZipExtractor
             return false;
         }
 
-        var holdingZipGate = false;
-        var reservedBytes = 0L;
-        string? workspaceDir = null;
-
         try
         {
-            StagingZipGate.Wait(ct);
-            holdingZipGate = true;
-
-            List<ArchiveEntry> selected;
-            string[] relativePaths;
-            string stagingOutDir;
-
-            // Hold NativeExtractGate across BOTH listing and extraction so listing memory/concurrency
-            // is bounded to 1 and there is no gate-wait TOCTOU window between pre-flight and extract.
-            NativeExtractGate.Wait(ct);
-            try
+            using var native = NativeExtraction.Open(archivePath, tool, fileLength, ct);
+            if (native.Entries is not { } entries)
             {
-                // Keep a read handle open across both passes (blocks writers/renames on Windows and
-                // pins the inode on Linux) and check length + write timestamp before and after.
-                using var sourcePin = OpenSourcePin(archivePath);
-                var beforeStamp = ReadFileStamp(archivePath);
-
-                var entries = TryListEntries(tool, archivePath, fileLength, ct);
-                if (entries is null || !AreAllArchiveEntriesSafeForNativeExtract(entries))
-                {
-                    return false;
-                }
-
-                selected = entries
-                    .Where(e => !e.IsDirectory && e.NormalizedPath.Length > 0 &&
-                                CbzReader.IsImage(e.NormalizedPath) && InSlice(e.NormalizedPath, slice))
-                    .OrderBy(e => e.NormalizedPath, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                if (selected.Any(e => e.IsEncrypted))
-                {
-                    throw new InvalidDataException($"Archive {Path.GetFileName(archivePath)} is encrypted");
-                }
-
-                if (selected.Count == 0)
-                {
-                    using var emptyZip = ZipFile.Open(partialZipPath, ZipArchiveMode.Create);
-                    return true;
-                }
-
-                var totalBytes = SumEntrySizes(selected);
-                var stagingParent = TryPickAndReserveStagingParent(targetPath, totalBytes, out reservedBytes);
-                if (stagingParent is null)
-                {
-                    return false;
-                }
-
-                workspaceDir = CreateOwnerOnlyWorkspace(stagingParent);
-                stagingOutDir = Path.Combine(workspaceDir, "out");
-                Directory.CreateDirectory(stagingOutDir);
-                var listPath = Path.Combine(workspaceDir, "list.lst");
-
-                if (!TryValidateSelectedPaths(selected, stagingOutDir, out relativePaths))
-                {
-                    return false;
-                }
-
-                if (!FileStampMatches(archivePath, beforeStamp))
-                {
-                    return false;
-                }
-
-                WriteListFile(listPath, selected);
-                if (!TryRunNativeExtract(tool, archivePath, stagingOutDir, listPath, fileLength, ct))
-                {
-                    return false;
-                }
-
-                if (!FileStampMatches(archivePath, beforeStamp))
-                {
-                    return false;
-                }
+                return false;
             }
-            finally
+
+            var selected = entries
+                .Where(e => !e.IsDirectory && e.NormalizedPath.Length > 0 &&
+                            CbzReader.IsImage(e.NormalizedPath) && InSlice(e.NormalizedPath, slice))
+                .OrderBy(e => e.NormalizedPath, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (selected.Any(e => e.IsEncrypted))
             {
-                NativeExtractGate.Release();
+                throw EncryptedArchive.Exception(archivePath);
+            }
+
+            if (selected.Count == 0)
+            {
+                using var emptyZip = ZipFile.Open(partialZipPath, ZipArchiveMode.Create);
+                return true;
+            }
+
+            if (native.Extract(selected, SumEntrySizes(selected), targetPath, ct) is not { } staged)
+            {
+                return false;
             }
 
             // The 7-Zip child has already exited and returned its dictionary RAM to the OS, so
             // pack the extracted pages into the target CBZ while deleting each temp file as we go.
-            var stagingRootWithSep = EnsureTrailingSeparator(Path.GetFullPath(stagingOutDir));
+            native.ReleaseNativeGate();
             using (var zip = ZipFile.Open(partialZipPath, ZipArchiveMode.Create))
             {
                 for (var i = 0; i < selected.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
                     var entry = selected[i];
-                    var extractedPath = ResolveSafeExtractedFile(stagingOutDir, stagingRootWithSep, relativePaths[i]);
+                    var extractedPath = staged.ExtractedPath(i);
                     if (!File.Exists(extractedPath))
                     {
                         // A filename that 7-Zip skipped or mangled (for example unexpected encoding):
@@ -561,9 +465,9 @@ public static class SevenZipExtractor
                     using (var dest = zip.CreateEntry(zipKey, CompressionLevel.NoCompression).Open())
                     using (var src = new FileStream(
                                extractedPath, FileMode.Open, FileAccess.Read, FileShare.Read,
-                               bufferSize: 128 * 1024, FileOptions.SequentialScan))
+                               bufferSize: CopyBufferBytes, FileOptions.SequentialScan))
                     {
-                        src.CopyTo(dest, 128 * 1024);
+                        src.CopyTo(dest, CopyBufferBytes);
                     }
 
                     TryDeleteFile(extractedPath);
@@ -572,45 +476,22 @@ public static class SevenZipExtractor
 
             return true;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex)
         {
             TryDeleteFile(partialZipPath);
-            throw;
-        }
-        catch (TimeoutException)
-        {
-            TryDeleteFile(partialZipPath);
-            throw;
-        }
-        catch (InvalidDataException ex) when (ex.Message.EndsWith("is encrypted", StringComparison.Ordinal))
-        {
-            TryDeleteFile(partialZipPath);
-            throw;
-        }
-        catch (Exception)
-        {
-            // Any unexpected native staging/extraction failure falls back cleanly to SharpCompress.
-            TryDeleteFile(partialZipPath);
-            return false;
-        }
-        finally
-        {
-            if (workspaceDir is not null)
+            if (ReachesCaller(ex))
             {
-                TryDeleteDirectory(workspaceDir);
+                throw;
             }
 
-            ReleaseReservation(reservedBytes);
-            if (holdingZipGate)
-            {
-                StagingZipGate.Release();
-            }
+            // Any unexpected native staging/extraction failure falls back cleanly to SharpCompress.
+            return false;
         }
     }
 
     /// <summary>
     /// Attempts to extract a single nested archive entry (<see cref="ComicSource.Entry"/>) into an
-    /// owner-only workspace using native 7-Zip. Caller owns deleting <see cref="ExtractedEntryWorkspace.WorkspaceDir"/>.
+    /// owner-only workspace using native 7-Zip. Caller owns disposing <paramref name="workspace"/>.
     /// </summary>
     internal static bool TryExtractSingleEntry(
         string archivePath,
@@ -626,138 +507,209 @@ public static class SevenZipExtractor
             return false;
         }
 
-        var holdingZipGate = false;
-        var reservedBytes = 0L;
-        string? workspaceDir = null;
-        var handoffComplete = false;
-
         try
         {
-            StagingZipGate.Wait(ct);
-            holdingZipGate = true;
-
-            NativeExtractGate.Wait(ct);
-            try
+            using var native = NativeExtraction.Open(archivePath, tool, fileLength, ct);
+            if (native.Entries is not { } entries)
             {
-                using var sourcePin = OpenSourcePin(archivePath);
-                var beforeStamp = ReadFileStamp(archivePath);
-
-                var entries = TryListEntries(tool, archivePath, fileLength, ct);
-                if (entries is null || !AreAllArchiveEntriesSafeForNativeExtract(entries))
-                {
-                    return false;
-                }
-
-                var normalizedTarget = entryName.Replace(Backslash, '/');
-                var match = entries.FirstOrDefault(e => string.Equals(e.RawPath, entryName, StringComparison.Ordinal))
-                    ?? entries.FirstOrDefault(e => string.Equals(e.NormalizedPath, normalizedTarget, StringComparison.Ordinal));
-
-                if (match is null)
-                {
-                    throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
-                }
-
-                if (match.IsDirectory || match.IsLinkOrSpecial)
-                {
-                    return false;
-                }
-
-                if (match.IsEncrypted)
-                {
-                    throw new InvalidDataException($"Archive {Path.GetFileName(archivePath)} is encrypted");
-                }
-
-                var stagingParent = TryPickAndReserveStagingParent(targetPath, Math.Max(0, match.Size), out reservedBytes);
-                if (stagingParent is null)
-                {
-                    return false;
-                }
-
-                workspaceDir = CreateOwnerOnlyWorkspace(stagingParent);
-                var stagingOutDir = Path.Combine(workspaceDir, "out");
-                Directory.CreateDirectory(stagingOutDir);
-                var listPath = Path.Combine(workspaceDir, "list.lst");
-
-                if (!TryValidateSelectedPaths([match], stagingOutDir, out var relativePaths))
-                {
-                    return false;
-                }
-
-                if (!FileStampMatches(archivePath, beforeStamp))
-                {
-                    return false;
-                }
-
-                WriteListFile(listPath, [match]);
-                if (!TryRunNativeExtract(tool, archivePath, stagingOutDir, listPath, fileLength, ct))
-                {
-                    return false;
-                }
-
-                if (!FileStampMatches(archivePath, beforeStamp))
-                {
-                    return false;
-                }
-
-                var stagingRootWithSep = EnsureTrailingSeparator(Path.GetFullPath(stagingOutDir));
-                var extracted = ResolveSafeExtractedFile(stagingOutDir, stagingRootWithSep, relativePaths[0]);
-                if (!File.Exists(extracted))
-                {
-                    return false;
-                }
-
-                // Keep the nested file inside the owner-only workspace with a non-comic suffix so a
-                // crash never leaves a stray .cb7/.cbr visible to scanners or other local users.
-                var scratch = Path.Combine(workspaceDir, "nested.tmp");
-                File.Move(extracted, scratch);
-                TryDeleteFile(listPath);
-                TryDeleteDirectory(stagingOutDir);
-
-                workspace = new ExtractedEntryWorkspace(workspaceDir, scratch, reservedBytes);
-                handoffComplete = true;
-                return true;
+                return false;
             }
-            finally
+
+            var normalizedTarget = entryName.Replace(SevenZipPathValidator.Backslash, '/');
+            var match = entries.FirstOrDefault(e => string.Equals(e.RawPath, entryName, StringComparison.Ordinal))
+                ?? entries.FirstOrDefault(e => string.Equals(e.NormalizedPath, normalizedTarget, StringComparison.Ordinal));
+
+            if (match is null)
             {
-                NativeExtractGate.Release();
+                throw new FileNotFoundException($"'{entryName}' is no longer in {Path.GetFileName(archivePath)}");
             }
+
+            if (match.IsDirectory || match.IsLinkOrSpecial)
+            {
+                return false;
+            }
+
+            if (match.IsEncrypted)
+            {
+                throw EncryptedArchive.Exception(archivePath);
+            }
+
+            if (native.Extract([match], Math.Max(0, match.Size), targetPath, ct) is not { } staged)
+            {
+                return false;
+            }
+
+            var extracted = staged.ExtractedPath(0);
+            if (!File.Exists(extracted))
+            {
+                return false;
+            }
+
+            // Keep the nested file inside the owner-only workspace with a non-comic suffix so a
+            // crash never leaves a stray .cb7/.cbr visible to scanners or other local users.
+            var scratch = Path.Combine(staged.WorkspaceDir, "nested.tmp");
+            File.Move(extracted, scratch);
+            TryDeleteFile(staged.ListPath);
+            SevenZipStaging.TryDeleteDirectory(staged.OutDir);
+
+            workspace = new ExtractedEntryWorkspace(native.TakeWorkspace(), scratch);
+            return true;
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (TimeoutException)
-        {
-            throw;
-        }
-        catch (FileNotFoundException)
-        {
-            throw;
-        }
-        catch (InvalidDataException ex) when (ex.Message.EndsWith("is encrypted", StringComparison.Ordinal))
-        {
-            throw;
-        }
-        catch (Exception)
+        catch (Exception ex) when (!ReachesCaller(ex) && ex is not FileNotFoundException)
         {
             return false;
         }
-        finally
-        {
-            if (!handoffComplete)
-            {
-                if (workspaceDir is not null)
-                {
-                    TryDeleteDirectory(workspaceDir);
-                }
+    }
 
-                ReleaseReservation(reservedBytes);
-            }
-            if (holdingZipGate)
+    /// <summary>
+    /// Cancellation, a timeout and an encrypted archive reach the caller of either entry point;
+    /// any other failure on the native path falls back to SharpCompress.
+    /// </summary>
+    private static bool ReachesCaller(Exception ex) =>
+        ex is OperationCanceledException or TimeoutException || EncryptedArchive.Is(ex);
+
+    /// <summary>
+    /// The steps both entry points share, so a check added here covers both. <see cref="Open"/>
+    /// takes the staging gate, then the native gate (held across listing and extraction so there is
+    /// no window between the pre-flight and the extract), pins the archive, records its length and
+    /// write time, lists it and refuses unsafe entries. <see cref="Extract"/> reserves staging
+    /// space, validates the selected names and extracts them, checking before and after that the
+    /// archive did not change. Disposing releases everything still held.
+    /// </summary>
+    private sealed class NativeExtraction : IDisposable
+    {
+        private readonly string _archivePath;
+        private readonly ToolInfo _tool;
+        private readonly long _fileLength;
+        private (long Length, DateTime LastWriteUtc) _beforeStamp;
+        private FileStream? _sourcePin;
+        private StagingWorkspace? _workspace;
+        private bool _holdingZipGate;
+        private bool _holdingNativeGate;
+
+        private NativeExtraction(string archivePath, ToolInfo tool, long fileLength)
+        {
+            _archivePath = archivePath;
+            _tool = tool;
+            _fileLength = fileLength;
+        }
+
+        /// <summary>Every entry in the archive, or null when native extraction should not be used.</summary>
+        public List<ArchiveEntry>? Entries { get; private set; }
+
+        public static NativeExtraction Open(string archivePath, ToolInfo tool, long fileLength, CancellationToken ct)
+        {
+            var native = new NativeExtraction(archivePath, tool, fileLength);
+            try
             {
+                StagingZipGate.Wait(ct);
+                native._holdingZipGate = true;
+
+                NativeExtractGate.Wait(ct);
+                native._holdingNativeGate = true;
+
+                // Keep a read handle open across both passes (blocks writers/renames on Windows and
+                // pins the inode on Linux) and check length + write timestamp before and after.
+                native._sourcePin = OpenSourcePin(archivePath);
+                native._beforeStamp = ReadFileStamp(archivePath);
+
+                var entries = TryListEntries(tool, archivePath, fileLength, ct);
+                native.Entries = entries is not null && SevenZipPathValidator.AreAllArchiveEntriesSafeForNativeExtract(entries)
+                    ? entries
+                    : null;
+                return native;
+            }
+            catch
+            {
+                native.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Extracts <paramref name="selected"/> into a new workspace, or returns null when the caller should fall back.</summary>
+        public StagedEntries? Extract(
+            IReadOnlyList<ArchiveEntry> selected, long requiredBytes, string targetPath, CancellationToken ct)
+        {
+            _workspace = StagingWorkspace.TryCreate(targetPath, requiredBytes);
+            if (_workspace is null)
+            {
+                return null;
+            }
+
+            var outDir = Path.Combine(_workspace.Directory, "out");
+            Directory.CreateDirectory(outDir);
+            var listPath = Path.Combine(_workspace.Directory, "list.lst");
+
+            if (!SevenZipPathValidator.TryValidateSelectedPaths(selected, outDir, out var relativePaths))
+            {
+                return null;
+            }
+
+            if (!FileStampMatches(_archivePath, _beforeStamp))
+            {
+                return null;
+            }
+
+            WriteListFile(listPath, selected);
+            if (!TryRunNativeExtract(_tool, _archivePath, outDir, listPath, _fileLength, ct))
+            {
+                return null;
+            }
+
+            if (!FileStampMatches(_archivePath, _beforeStamp))
+            {
+                return null;
+            }
+
+            return new StagedEntries(_workspace.Directory, outDir, listPath, relativePaths);
+        }
+
+        public void ReleaseNativeGate()
+        {
+            _sourcePin?.Dispose();
+            _sourcePin = null;
+            if (_holdingNativeGate)
+            {
+                _holdingNativeGate = false;
+                NativeExtractGate.Release();
+            }
+        }
+
+        /// <summary>Hands the workspace and its reservation to the caller, so disposing this no longer deletes it.</summary>
+        public StagingWorkspace TakeWorkspace()
+        {
+            var workspace = _workspace ?? throw new InvalidOperationException("Nothing was extracted");
+            _workspace = null;
+            return workspace;
+        }
+
+        public void Dispose()
+        {
+            ReleaseNativeGate();
+            _workspace?.Dispose();
+            _workspace = null;
+            if (_holdingZipGate)
+            {
+                _holdingZipGate = false;
                 StagingZipGate.Release();
             }
         }
+    }
+
+    private sealed class StagedEntries(string workspaceDir, string outDir, string listPath, string[] relativePaths)
+    {
+        private readonly string _outDirWithSep =
+            SevenZipPathValidator.EnsureTrailingSeparator(Path.GetFullPath(outDir));
+
+        public string WorkspaceDir { get; } = workspaceDir;
+
+        public string OutDir { get; } = outDir;
+
+        public string ListPath { get; } = listPath;
+
+        /// <summary>Where the selected entry at <paramref name="index"/> was written, refusing a path that escaped or became a link.</summary>
+        public string ExtractedPath(int index) =>
+            SevenZipPathValidator.ResolveSafeExtractedFile(OutDir, _outDirWithSep, relativePaths[index]);
     }
 
     /// <summary>
@@ -774,7 +726,7 @@ public static class SevenZipExtractor
         var cutoff = DateTime.UtcNow - maxAge;
         try
         {
-            foreach (var dir in Directory.EnumerateDirectories(directory, WorkspacePrefix + "*"))
+            foreach (var dir in Directory.EnumerateDirectories(directory, SevenZipStaging.WorkspacePrefix + "*"))
             {
                 if (ct.IsCancellationRequested)
                 {
@@ -814,7 +766,7 @@ public static class SevenZipExtractor
         string? workspace = null;
         try
         {
-            workspace = CreateOwnerOnlyWorkspace(Path.GetTempPath());
+            workspace = SevenZipStaging.CreateOwnerOnlyWorkspace(Path.GetTempPath());
             var archivePath = Path.Combine(workspace, "probe.cbr");
             var outDir = Path.Combine(workspace, "out");
             Directory.CreateDirectory(outDir);
@@ -822,7 +774,7 @@ public static class SevenZipExtractor
             // Minimal valid RAR5 archive containing a single stored file "p.jpg" with bytes "OK".
             File.WriteAllBytes(archivePath, SelfTestRar5Bytes);
 
-            var result = RunProcessCapture(
+            var result = SevenZipProcess.RunCapture(
                 executablePath,
                 ["x", "-y", "-bd", "-bb0", "-p", "-spd", "-snl-", "-snh-", "-sns-", "-mmt=1", "-o" + outDir, "--", archivePath],
                 ProbeTimeout,
@@ -852,7 +804,7 @@ public static class SevenZipExtractor
         {
             if (workspace is not null)
             {
-                TryDeleteDirectory(workspace);
+                SevenZipStaging.TryDeleteDirectory(workspace);
             }
         }
     }
@@ -930,7 +882,7 @@ public static class SevenZipExtractor
             archivePath
         };
 
-        var result = RunProcessCapture(tool.ExecutablePath, args, timeout, ct);
+        var result = SevenZipProcess.RunCapture(tool.ExecutablePath, args, timeout, ct);
         if (result.ExitCode == 0 && !result.OutputTruncated)
         {
             return true;
@@ -938,7 +890,7 @@ public static class SevenZipExtractor
 
         if (IndicatesEncryptionError(result.Stderr, result.Stdout, archivePath))
         {
-            throw new InvalidDataException($"Archive {Path.GetFileName(archivePath)} is encrypted");
+            throw EncryptedArchive.Exception(archivePath);
         }
 
         return false;
@@ -988,8 +940,8 @@ public static class SevenZipExtractor
         bool outputTruncated;
         try
         {
-            (exitCode, stderr, outputTruncated) = RunProcessStreamStdout(
-                tool.ExecutablePath, args, ComputeListTimeout(archiveBytes), ct, parser.FeedLine, MaxListOutputBytes);
+            (exitCode, stderr, outputTruncated) = SevenZipProcess.RunStreamStdout(
+                tool.ExecutablePath, args, ComputeListTimeout(archiveBytes), ct, parser.FeedLine);
         }
         catch (TimeoutException)
         {
@@ -1005,7 +957,7 @@ public static class SevenZipExtractor
         {
             if (IndicatesEncryptionError(stderr, string.Empty, archivePath))
             {
-                throw new InvalidDataException($"Archive {Path.GetFileName(archivePath)} is encrypted");
+                throw EncryptedArchive.Exception(archivePath);
             }
 
             return null;
@@ -1166,7 +1118,7 @@ public static class SevenZipExtractor
 
             target.Add(new ArchiveEntry(
                 _rawPath,
-                _rawPath.Replace(Backslash, '/'),
+                _rawPath.Replace(SevenZipPathValidator.Backslash, '/'),
                 _size,
                 _isDir,
                 _isLinkOrSpecial,
@@ -1263,219 +1215,9 @@ public static class SevenZipExtractor
         return true;
     }
 
-    /// <summary>
-    /// Rejects native filesystem extraction if ANY entry in the archive (even a directory or
-    /// non-image file) is a symlink/hardlink/special file or uses path traversal. Those archives
-    /// fall back to SharpCompress, which streams bytes in memory and never creates files on disk.
-    /// </summary>
-    internal static bool AreAllArchiveEntriesSafeForNativeExtract(IReadOnlyList<ArchiveEntry> entries)
-    {
-        foreach (var entry in entries)
-        {
-            if (entry.IsLinkOrSpecial)
-            {
-                return false;
-            }
-
-            if (entry.NormalizedPath.Length == 0)
-            {
-                continue;
-            }
-
-            if (!IsRelativePathSafe(entry.NormalizedPath))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    internal static bool IsRelativePathSafe(string normalizedPath)
-    {
-        if (string.IsNullOrEmpty(normalizedPath))
-        {
-            return false;
-        }
-
-        if (normalizedPath.IndexOf('\0') >= 0)
-        {
-            return false;
-        }
-
-        if (normalizedPath[0] == '/' || normalizedPath[0] == Backslash)
-        {
-            return false;
-        }
-
-        if (normalizedPath.Length >= 2 && normalizedPath[1] == ':')
-        {
-            return false;
-        }
-
-        var segments = normalizedPath.Split('/');
-        foreach (var segment in segments)
-        {
-            if (segment.Length == 0 || segment == "." || segment == "..")
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Validates that every selected entry can round-trip through 7-Zip's listfile parser and the
-    /// host filesystem under <paramref name="stagingDir"/> without trimming, mangling, or collisions.
-    /// </summary>
-    internal static bool TryValidateSelectedPaths(
-        IReadOnlyList<ArchiveEntry> selected,
-        string stagingDir,
-        out string[] relativeOsPaths,
-        bool? isWindowsOverride = null,
-        bool? isCaseInsensitiveOverride = null)
-    {
-        var isWindows = isWindowsOverride ?? OperatingSystem.IsWindows();
-        var caseInsensitive = isCaseInsensitiveOverride ?? (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
-
-        relativeOsPaths = new string[selected.Count];
-        var seen = new HashSet<string>(caseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        var stagingFull = EnsureTrailingSeparator(Path.GetFullPath(stagingDir));
-
-        for (var i = 0; i < selected.Count; i++)
-        {
-            var entry = selected[i];
-            var raw = entry.RawPath;
-            var normalized = entry.NormalizedPath;
-
-            if (!IsRelativePathSafe(normalized))
-            {
-                return false;
-            }
-
-            // 7-Zip's listfile parser trims leading/trailing whitespace and interprets double quotes.
-            if (char.IsWhiteSpace(raw[0]) || char.IsWhiteSpace(raw[^1]) || raw.Contains('"'))
-            {
-                return false;
-            }
-
-            // Control characters (including \r, \n, DEL) and Unicode replacement chars cannot safely
-            // round-trip through 7-Zip's technical listing and line-delimited listfile.
-            foreach (var ch in raw)
-            {
-                if (ch < 0x20 || ch == 0x7F || ch == '\uFFFD')
-                {
-                    return false;
-                }
-            }
-
-            var segments = normalized.Split('/');
-            foreach (var segment in segments)
-            {
-                if (Encoding.UTF8.GetByteCount(segment) > MaxSegmentUtf8Bytes)
-                {
-                    return false;
-                }
-
-                if (isWindows && !IsSafeWindowsSegment(segment))
-                {
-                    return false;
-                }
-            }
-
-            var relOs = string.Join(Path.DirectorySeparatorChar, segments);
-            if (!seen.Add(relOs))
-            {
-                return false;
-            }
-
-            var combined = Path.GetFullPath(Path.Combine(stagingDir, relOs));
-            if (isWindows && combined.Length >= MaxWindowsPathLength)
-            {
-                return false;
-            }
-
-            var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (!combined.StartsWith(stagingFull, comparison))
-            {
-                return false;
-            }
-
-            relativeOsPaths[i] = relOs;
-        }
-
-        return true;
-    }
-
-    private static bool IsSafeWindowsSegment(string segment)
-    {
-        if (segment.Length == 0 || segment[^1] is '.' or ' ')
-        {
-            return false;
-        }
-
-        foreach (var ch in segment)
-        {
-            if (ch is '<' or '>' or ':' or '"' or '|' or '?' or '*' or '\\' or '/' || ch < 0x20)
-            {
-                return false;
-            }
-        }
-
-        var dot = segment.IndexOf('.');
-        var stem = dot >= 0 ? segment[..dot] : segment;
-        return !WindowsReservedNames.Contains(stem);
-    }
-
-    private static string ResolveSafeExtractedFile(string stagingDir, string stagingRootWithSep, string relativeOsPath)
-    {
-        var fullPath = Path.GetFullPath(Path.Combine(stagingDir, relativeOsPath));
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        if (!fullPath.StartsWith(stagingRootWithSep, comparison))
-        {
-            throw new InvalidDataException("Extracted path escaped staging directory");
-        }
-
-        var current = stagingDir;
-        var parts = relativeOsPath.Split(Path.DirectorySeparatorChar);
-        for (var i = 0; i < parts.Length; i++)
-        {
-            current = Path.Combine(current, parts[i]);
-            var isLast = i == parts.Length - 1;
-            FileSystemInfo info = isLast ? new FileInfo(current) : new DirectoryInfo(current);
-            if (info.Exists && ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.LinkTarget is not null))
-            {
-                throw new InvalidDataException("Refusing to read symlink created during archive extraction");
-            }
-        }
-
-        return fullPath;
-    }
-
-    private static string CreateOwnerOnlyWorkspace(string parentDir)
-    {
-        var workspace = Path.Combine(parentDir, $"{WorkspacePrefix}{Guid.NewGuid():N}");
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-        {
-            Directory.CreateDirectory(
-                workspace,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-        else
-        {
-            Directory.CreateDirectory(workspace);
-        }
-
-        return workspace;
-    }
-
     private static void WriteListFile(string listPath, IReadOnlyList<ArchiveEntry> entries)
     {
-        using var writer = new StreamWriter(listPath, append: false, Utf8NoBom);
+        using var writer = new StreamWriter(listPath, append: false, SevenZipProcess.Utf8NoBom);
         foreach (var entry in entries)
         {
             writer.WriteLine(entry.RawPath);
@@ -1494,153 +1236,6 @@ public static class SevenZipExtractor
         }
 
         return total;
-    }
-
-    private static string? TryPickAndReserveStagingParent(string targetPath, long requiredBytes, out long reservedBytes)
-    {
-        reservedBytes = 0;
-
-        var tempNeeded = SaturatingAdd(requiredBytes, TempSpaceHeadroomBytes);
-        var tempPath = Path.GetTempPath();
-
-        // Candidate 1: OS temp directory, unless it is RAM-backed tmpfs (which would charge the whole
-        // extracted archive against a container's cgroup memory limit).
-        if (!IsTmpfsPath(tempPath) && TryReserveOnDirectory(tempPath, tempNeeded, requiredBytes))
-        {
-            reservedBytes = requiredBytes;
-            return tempPath;
-        }
-
-        // Candidate 2: library volume (.maki/tmp ancestor if present so HousekeepingJob sweeps crash
-        // leftovers, else the target directory), requiring room for both staged pages and final CBZ.
-        var targetNeeded = SaturatingAdd(SaturatingAdd(requiredBytes, requiredBytes), TempSpaceHeadroomBytes);
-        var targetDir = Path.GetDirectoryName(Path.GetFullPath(targetPath));
-        if (!string.IsNullOrEmpty(targetDir))
-        {
-            var makiTmp = FindMakiTmpAncestor(targetDir);
-            var fallbackDir = makiTmp ?? targetDir;
-            if (Directory.Exists(fallbackDir) && !IsTmpfsPath(fallbackDir) &&
-                TryReserveOnDirectory(fallbackDir, targetNeeded, requiredBytes))
-            {
-                reservedBytes = requiredBytes;
-                return fallbackDir;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? FindMakiTmpAncestor(string dir)
-    {
-        try
-        {
-            var current = new DirectoryInfo(dir);
-            while (current is not null)
-            {
-                var candidate = Path.Combine(current.FullName, ".maki", "tmp");
-                if (Directory.Exists(candidate))
-                {
-                    return candidate;
-                }
-
-                current = current.Parent;
-            }
-        }
-        catch
-        {
-        }
-
-        return null;
-    }
-
-    private static bool TryReserveOnDirectory(string directory, long neededBytes, long reserveBytes)
-    {
-        lock (ReservationLock)
-        {
-            var available = DiskSpace.AvailableFor(directory);
-            if (available is { } free)
-            {
-                var effectiveNeeded = SaturatingAdd(neededBytes, _reservedStagingBytes);
-                if (free < effectiveNeeded)
-                {
-                    return false;
-                }
-            }
-
-            _reservedStagingBytes = SaturatingAdd(_reservedStagingBytes, reserveBytes);
-            return true;
-        }
-    }
-
-    internal static long ReservedStagingBytes
-    {
-        get
-        {
-            lock (ReservationLock)
-            {
-                return _reservedStagingBytes;
-            }
-        }
-    }
-
-    private static void ReleaseReservation(long reservedBytes)
-    {
-        if (reservedBytes <= 0)
-        {
-            return;
-        }
-
-        lock (ReservationLock)
-        {
-            _reservedStagingBytes = Math.Max(0, _reservedStagingBytes - reservedBytes);
-        }
-    }
-
-    private static long SaturatingAdd(long a, long b) =>
-        a > long.MaxValue - b ? long.MaxValue : a + b;
-
-    private static bool IsTmpfsPath(string directory)
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            return false;
-        }
-
-        try
-        {
-            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
-            string? bestMount = null;
-            string? bestFs = null;
-
-            foreach (var line in File.ReadLines("/proc/mounts"))
-            {
-                var parts = line.Split(' ');
-                if (parts.Length < 3)
-                {
-                    continue;
-                }
-
-                var mountPoint = parts[1].Replace(@"\040", " ", StringComparison.Ordinal);
-                var fsType = parts[2];
-
-                var matches = mountPoint == "/"
-                    || string.Equals(full, mountPoint, StringComparison.Ordinal)
-                    || full.StartsWith(mountPoint + "/", StringComparison.Ordinal);
-
-                if (matches && (bestMount is null || mountPoint.Length > bestMount.Length))
-                {
-                    bestMount = mountPoint;
-                    bestFs = fsType;
-                }
-            }
-
-            return string.Equals(bestFs, "tmpfs", StringComparison.Ordinal) ||
-                   string.Equals(bestFs, "ramfs", StringComparison.Ordinal);
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     private static FileStream? OpenSourcePin(string archivePath)
@@ -1674,193 +1269,11 @@ public static class SevenZipExtractor
         }
     }
 
-    private sealed record ProcessResult(int ExitCode, string Stdout, string Stderr, bool OutputTruncated);
-
-    private static ProcessResult RunProcessCapture(
-        string executablePath, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-
-        using var process = StartChildProcess(executablePath, arguments);
-        var stdoutTask = ReadBoundedAsync(process.StandardOutput, MaxListOutputBytes);
-        var stderrTask = ReadBoundedAsync(process.StandardError, MaxCapturedStderrChars);
-
-        WaitForChildOrThrow(process, arguments[0], timeout, ct, stdoutTask, stderrTask);
-
-        if (!Task.WaitAll([stdoutTask, stderrTask], TimeSpan.FromSeconds(10)))
-        {
-            return new ProcessResult(process.ExitCode, string.Empty, string.Empty, OutputTruncated: true);
-        }
-
-        var (stdout, outTruncated) = stdoutTask.Result;
-        var (stderr, _) = stderrTask.Result;
-        return new ProcessResult(process.ExitCode, stdout, stderr, outTruncated);
-    }
-
-    private static (int ExitCode, string Stderr, bool OutputTruncated) RunProcessStreamStdout(
-        string executablePath,
-        IReadOnlyList<string> arguments,
-        TimeSpan timeout,
-        CancellationToken ct,
-        Func<string, bool> onLine,
-        int maxStdoutBytes)
-    {
-        ct.ThrowIfCancellationRequested();
-
-        using var process = StartChildProcess(executablePath, arguments);
-        var stderrTask = ReadBoundedAsync(process.StandardError, MaxCapturedStderrChars);
-        var stdoutTask = Task.Run(() =>
-        {
-            var bytesRead = 0L;
-            string? line;
-            while ((line = process.StandardOutput.ReadLine()) is not null)
-            {
-                bytesRead += line.Length + 1;
-                if (bytesRead > maxStdoutBytes)
-                {
-                    TryKillTree(process);
-                    return true; // truncated
-                }
-
-                if (!onLine(line))
-                {
-                    TryKillTree(process);
-                    return true; // aborted by parser limit
-                }
-            }
-
-            return false;
-        });
-
-        WaitForChildOrThrow(process, arguments[0], timeout, ct, stdoutTask, stderrTask);
-
-        if (!Task.WaitAll([stdoutTask, stderrTask], TimeSpan.FromSeconds(10)))
-        {
-            return (process.ExitCode, string.Empty, true);
-        }
-
-        var truncated = stdoutTask.Result;
-        var (stderr, _) = stderrTask.Result;
-        return (process.ExitCode, stderr, truncated);
-    }
-
-    private static Process StartChildProcess(string executablePath, IReadOnlyList<string> arguments)
-    {
-        var psi = new ProcessStartInfo(executablePath)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Utf8NoBom,
-            StandardErrorEncoding = Utf8NoBom
-        };
-
-        foreach (var arg in arguments)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        var process = Process.Start(psi)
-            ?? throw new InvalidOperationException($"Failed to start {executablePath}");
-
-        if (OperatingSystem.IsWindows())
-        {
-            WindowsChildJob.Assign(process);
-        }
-
-        // Close stdin immediately so 7-Zip can never block waiting for interactive prompts.
-        process.StandardInput.Close();
-        OnProcessStartedForTests?.Invoke(process.Id);
-        return process;
-    }
-
-    private static void WaitForChildOrThrow(
-        Process process, string command, TimeSpan timeout, CancellationToken ct, Task stdoutTask, Task stderrTask)
-    {
-        using var timeoutCts = new CancellationTokenSource(timeout);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
-
-        try
-        {
-            process.WaitForExitAsync(linkedCts.Token).GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException)
-        {
-            TryKillTree(process);
-            DrainQuietly(stdoutTask, stderrTask);
-
-            if (ct.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(ct);
-            }
-
-            throw new TimeoutException(
-                $"7-Zip timed out after {timeout.TotalSeconds:F0} s while running '{command}'");
-        }
-    }
-
-    private static async Task<(string Text, bool Truncated)> ReadBoundedAsync(StreamReader reader, int maxChars)
-    {
-        var sb = new StringBuilder();
-        var buf = new char[4096];
-        var truncated = false;
-        int read;
-        while ((read = await reader.ReadAsync(buf, 0, buf.Length)) > 0)
-        {
-            if (sb.Length < maxChars)
-            {
-                var take = Math.Min(read, maxChars - sb.Length);
-                sb.Append(buf, 0, take);
-                if (take < read)
-                {
-                    truncated = true;
-                }
-            }
-            else
-            {
-                truncated = true;
-            }
-        }
-
-        return (sb.ToString(), truncated);
-    }
-
-    private static void TryKillTree(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                process.WaitForExit(5000);
-            }
-        }
-        catch
-        {
-        }
-    }
-
-    private static void DrainQuietly(Task stdoutTask, Task stderrTask)
-    {
-        try
-        {
-            Task.WaitAll([stdoutTask, stderrTask], TimeSpan.FromSeconds(2));
-        }
-        catch
-        {
-        }
-    }
-
     private static bool InSlice(string normalizedKey, string? slice) =>
         slice is null || normalizedKey.StartsWith(slice, StringComparison.Ordinal);
 
     private static string WithoutSlice(string normalizedKey, string? slice) =>
         slice is null ? normalizedKey : normalizedKey[slice.Length..];
-
-    private static string EnsureTrailingSeparator(string path) =>
-        path.EndsWith(Path.DirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
 
     private static void TryDeleteFile(string path)
     {
@@ -1874,136 +1287,5 @@ public static class SevenZipExtractor
         catch
         {
         }
-    }
-
-    internal static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path))
-            {
-                Directory.Delete(path, recursive: true);
-            }
-        }
-        catch
-        {
-        }
-    }
-
-    /// <summary>
-    /// Assigns every Windows 7-Zip child to a kill-on-close Job Object so a hard kill of Maki.Api
-    /// (for example by the tray app or Velopack uninstall) never leaves a stray <c>7z.exe</c> holding
-    /// files in the install folder open.
-    /// </summary>
-    [SupportedOSPlatform("windows")]
-    private static class WindowsChildJob
-    {
-        private const uint JobObjectExtendedLimitInformation = 9;
-        private const uint JobObjectLimitKillOnJobClose = 0x00002000;
-
-        private static readonly IntPtr JobHandle = CreateKillOnCloseJob();
-
-        public static void Assign(Process process)
-        {
-            if (JobHandle == IntPtr.Zero)
-            {
-                return;
-            }
-
-            try
-            {
-                AssignProcessToJobObject(JobHandle, process.Handle);
-            }
-            catch
-            {
-            }
-        }
-
-        private static IntPtr CreateKillOnCloseJob()
-        {
-            var handle = CreateJobObjectW(IntPtr.Zero, null);
-            if (handle == IntPtr.Zero)
-            {
-                return IntPtr.Zero;
-            }
-
-            var info = new ExtendedLimitInformation
-            {
-                BasicLimitInformation = new BasicLimitInformation
-                {
-                    LimitFlags = JobObjectLimitKillOnJobClose
-                }
-            };
-
-            var size = Marshal.SizeOf<ExtendedLimitInformation>();
-            var ptr = Marshal.AllocHGlobal(size);
-            try
-            {
-                Marshal.StructureToPtr(info, ptr, false);
-                if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformation, ptr, (uint)size))
-                {
-                    CloseHandle(handle);
-                    return IntPtr.Zero;
-                }
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(ptr);
-            }
-
-            return handle;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct BasicLimitInformation
-        {
-            public long PerProcessUserTimeLimit;
-            public long PerJobUserTimeLimit;
-            public uint LimitFlags;
-            public nuint MinimumWorkingSetSize;
-            public nuint MaximumWorkingSetSize;
-            public uint ActiveProcessLimit;
-            public nuint Affinity;
-            public uint PriorityClass;
-            public uint SchedulingClass;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct IoCounters
-        {
-            public ulong ReadOperationCount;
-            public ulong WriteOperationCount;
-            public ulong OtherOperationCount;
-            public ulong ReadTransferCount;
-            public ulong WriteTransferCount;
-            public ulong OtherTransferCount;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ExtendedLimitInformation
-        {
-            public BasicLimitInformation BasicLimitInformation;
-            public IoCounters IoInfo;
-            public nuint ProcessMemoryLimit;
-            public nuint JobMemoryLimit;
-            public nuint PeakProcessMemoryUsed;
-            public nuint PeakJobMemoryUsed;
-        }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetInformationJobObject(
-            IntPtr hJob, uint jobObjectInfoClass, IntPtr lpJobObjectInfo, uint cbJobObjectInfoLength);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool CloseHandle(IntPtr hObject);
     }
 }
