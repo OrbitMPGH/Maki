@@ -6065,6 +6065,8 @@ button.site-chip:hover {
   position: relative;
   flex: 1;
   min-height: 0;
+  /* The sideways glide on a hop would otherwise show a horizontal scrollbar for its duration. */
+  overflow-x: clip;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
