@@ -178,6 +178,20 @@ async function readJsonOk<T>(res: Response | null): Promise<T | null> {
   }
 }
 
+const tracked = new WeakSet<QueryClient>()
+const invalidatedAt = new WeakMap<object, number>()
+
+/** Records when each query was last invalidated, so a bundle that started earlier never overwrites it. */
+function trackInvalidations(qc: QueryClient) {
+  if (tracked.has(qc)) return
+  tracked.add(qc)
+  qc.getQueryCache().subscribe((event) => {
+    if (event.type === 'updated' && event.action.type === 'invalidate') {
+      invalidatedAt.set(event.query, Date.now())
+    }
+  })
+}
+
 function seedDirect(
   qc: QueryClient,
   queryKey: readonly unknown[],
@@ -185,8 +199,11 @@ function seedDirect(
   updatedAt: number,
   startedAt: number,
 ) {
-  const existing = qc.getQueryState(queryKey)
-  if (existing && existing.dataUpdatedAt > startedAt) return
+  const query = qc.getQueryCache().find({ queryKey, exact: true })
+  if (query) {
+    if (query.state.dataUpdatedAt > startedAt) return
+    if ((invalidatedAt.get(query) ?? 0) >= startedAt) return
+  }
   qc.setQueryData(queryKey, value, { updatedAt })
 }
 
@@ -348,6 +365,7 @@ let inflightLibrary: Promise<void> | null = null
  */
 export async function hydratePreloadedBoot(qc: QueryClient): Promise<void> {
   const session = currentSession()
+  trackInvalidations(qc)
   const startedAt = Date.now()
   const bootPromise = takePreload('bootstrap')
   const homePromise = takePreload('home')
@@ -443,6 +461,7 @@ function loadSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
   const active = inflightSeries.get(seriesId)
   if (active) return active
   const session = currentSession()
+  trackInvalidations(qc)
   const startedAt = Date.now()
   const task = api<SeriesPagePayload>(`/series/${seriesId}/page`)
     .then((data) => {
@@ -458,6 +477,7 @@ function loadSeriesPage(qc: QueryClient, seriesId: number): Promise<void> {
 function loadDiscoverBrowse(qc: QueryClient, refreshNonce: number): Promise<void> {
   if (refreshNonce === 0 && inflightDiscover) return inflightDiscover
   const session = currentSession()
+  trackInvalidations(qc)
   const startedAt = Date.now()
   const task = api<DiscoverBrowsePayload>(
     `/recommendations/discover/browse${refreshNonce > 0 ? '?refresh=true' : ''}`,
@@ -475,6 +495,7 @@ function loadDiscoverBrowse(qc: QueryClient, refreshNonce: number): Promise<void
 function loadHomeBundle(qc: QueryClient): Promise<void> {
   if (inflightHome) return inflightHome
   const session = currentSession()
+  trackInvalidations(qc)
   const startedAt = Date.now()
   const task = api<HomeBundlePayload>('/home/bundle')
     .then((data) => {
@@ -490,6 +511,7 @@ function loadHomeBundle(qc: QueryClient): Promise<void> {
 function loadLibraryBundle(qc: QueryClient): Promise<void> {
   if (inflightLibrary) return inflightLibrary
   const session = currentSession()
+  trackInvalidations(qc)
   const startedAt = Date.now()
   const task = api<LibraryBundlePayload>('/library/bundle')
     .then((data) => {
