@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
@@ -507,7 +508,7 @@ public class SemanticRecommender(
                 ? index.PopularityAt(row)
                 : VectorIndex.Unknown;
 
-        var started = DateTime.UtcNow;
+        var started = Stopwatch.GetTimestamp();
         var page = whole.Picks.Take(size).ToList();
         var onPage = page.Select(p => p.SeriesId).ToHashSet();
         var laneExclude = excludeIds.Concat(seedIds).Distinct().ToList();
@@ -551,7 +552,7 @@ public class SemanticRecommender(
             .ToList();
         logger.LogInformation(
             "Topped up {Inserted} picks from {Lanes} side taste(s) in {Elapsed:F0}ms",
-            merged.Count(p => p.LaneFloor > 0), queues.Count, (DateTime.UtcNow - started).TotalMilliseconds);
+            merged.Count(p => p.LaneFloor > 0), queues.Count, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         var assembled = ShelfLanes.Assemble(merged, whole.Picks, size, p => p.SeriesId, targetDepth);
         return new RankedRecommendationPool(assembled, mergedSeeds);
     }
@@ -898,7 +899,7 @@ public class SemanticRecommender(
 
         var preparedAvoidTagProfile = tagLookup.Prepare(avoidTagProfile);
 
-        var started = DateTime.UtcNow;
+        var started = Stopwatch.GetTimestamp();
         var feelLayer = useFeel ? index.Feel : null;
         var needQueryScales = _tuning.QueryAttribution != QueryAttribution.RawCosine;
         var needAvoidScales = avoidQueries.Count > 0 && _tuning.AvoidNeutralize == AvoidNeutralize.Standardized;
@@ -1210,7 +1211,7 @@ public class SemanticRecommender(
             "candidates joined the pool, {Floored} crowd-backed rows dropped by the cosine floor, " +
             "{Penalized} rows penalized by the avoid channel, {TagAvoided} carrying a contrastive " +
             "avoided tag)",
-            pool.Picks.Count, scored.Count, queries.Count, (DateTime.UtcNow - started).TotalMilliseconds,
+            pool.Picks.Count, scored.Count, queries.Count, Stopwatch.GetElapsedTime(started).TotalMilliseconds,
             injected.Count, coReadInjected.Count, floored, scored.Count(c => c.Avoided), tagAvoidRows);
         return (pool, index);
         }

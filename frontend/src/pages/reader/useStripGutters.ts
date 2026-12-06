@@ -17,6 +17,11 @@ const MAX_NEARBY_PAGES = 24
 const LOOKAHEAD = 2.2
 const TURN_SAMPLE_LIMIT = 4
 const TURN_SAMPLE_BUDGET_MS = 32
+const SCROLL_SETTLE_MS = 160
+const IDLE_MIN_MS = 4
+const IDLE_TIMEOUT_MS = 500
+const IDLE_BACKOFF_MS = 100
+const MAX_IDLE_DEFERRALS = 3
 const FLAT_ROW_VAR_MAX = 16
 const FLAT_ROW_MEAN_STEP_MAX = 16
 const FADE_ROW_D2_MAX = 20
@@ -207,7 +212,7 @@ function sampleGutters(canvas: HTMLCanvasElement, image: HTMLImageElement, chunk
 
   // Estimate vertical-window ground color from low-variance rows (capped so busy art chunks
   // do not fabricate a ground color); only bright grounds contribute permissive cut bands.
-  const sortedVars = Array.from(maxVars).sort((a, b) => a - b)
+  const sortedVars = maxVars.slice().sort()
   const varCutoff = Math.min(GROUND_VAR_CAP, Math.max(20, sortedVars[Math.floor(sortedVars.length * 0.25)] ?? 20))
   const bgR: number[] = []
   const bgG: number[] = []
@@ -287,9 +292,22 @@ export function useStripGutters(
     }
 
     let cancel: (() => void) | undefined
-    const warm = () => {
+    let scrolling = false
+    let scrollTimer: number | undefined
+    let deferrals = 0
+    const warm = (deadline?: IdleDeadline) => {
       cancel = undefined
-      if (!canSample()) return
+      if (scrolling || !canSample()) return
+      if (deadline && !deadline.didTimeout && deadline.timeRemaining() < IDLE_MIN_MS && deferrals < MAX_IDLE_DEFERRALS) {
+        deferrals++
+        const timer = window.setTimeout(() => {
+          cancel = undefined
+          schedule()
+        }, IDLE_BACKOFF_MS)
+        cancel = () => window.clearTimeout(timer)
+        return
+      }
+      deferrals = 0
       const height = scroller.clientHeight
       const top = scroller.scrollTop
       const bottom = top + height
@@ -304,14 +322,28 @@ export function useStripGutters(
       schedule()
     }
     function schedule() {
-      if (cancel) return
+      if (scrolling || cancel) return
       if (typeof requestIdleCallback === 'function') {
-        const id = requestIdleCallback(warm, { timeout: 150 })
+        const id = requestIdleCallback(warm, { timeout: IDLE_TIMEOUT_MS })
         cancel = () => cancelIdleCallback(id)
       } else {
-        const id = window.setTimeout(warm, 32)
+        const id = window.setTimeout(() => warm(), 48)
         cancel = () => window.clearTimeout(id)
       }
+    }
+    const onScroll = () => {
+      scrolling = true
+      deferrals = 0
+      if (cancel) {
+        cancel()
+        cancel = undefined
+      }
+      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer)
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = undefined
+        scrolling = false
+        schedule()
+      }, SCROLL_SETTLE_MS)
     }
 
     const plan = (
@@ -488,13 +520,14 @@ export function useStripGutters(
     const observer = new ResizeObserver(schedule)
     observer.observe(scroller)
     observer.observe(strip)
-    scroller.addEventListener('scroll', schedule, { passive: true })
+    scroller.addEventListener('scroll', onScroll, { passive: true })
     scroller.addEventListener('load', schedule, true)
     schedule()
     return () => {
       cancel?.()
+      if (scrollTimer !== undefined) window.clearTimeout(scrollTimer)
       observer.disconnect()
-      scroller.removeEventListener('scroll', schedule)
+      scroller.removeEventListener('scroll', onScroll)
       scroller.removeEventListener('load', schedule, true)
       tracker.framedTarget = null
     }

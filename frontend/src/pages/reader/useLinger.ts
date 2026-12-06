@@ -8,8 +8,13 @@ export function useLinger(on: boolean, ms: number): boolean {
       setHeld(true)
       return
     }
+    if (!held) return
+    if (ms <= 0) {
+      setHeld(false)
+      return
+    }
     const timer = setTimeout(() => setHeld(false), ms)
     return () => clearTimeout(timer)
-  }, [on, ms])
+  }, [on, ms, held])
   return on || held
 }

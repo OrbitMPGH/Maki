@@ -165,37 +165,60 @@ internal static class LibraryListRows
             .GroupBy(m => m.SeriesId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // Grouped in SQL to one row per (series, source) before crossing the wire. The ChapterFile
-        // query filter already scopes this to visible series, so no explicit Series check here.
-        var fileSourcesBySeries = (await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
-                .Where(f => f.SourceName != "")
-                .GroupBy(f => new { f.SeriesId, f.SourceName })
-                .Select(g => g.Key)
-                .ToListAsync(ct))
-            .GroupBy(f => f.SeriesId)
-            .ToDictionary(g => g.Key, g => g.Select(f => f.SourceName).Order().ToList());
+        // One grouped scan of ChapterFiles produces both distinct source names and per-series
+        // size / newest-file totals. The query filter scopes it to visible series.
+        var fileRollups = await ForSeries(db.ChapterFiles.AsNoTracking(), ids, f => f.SeriesId)
+            .GroupBy(f => new { f.SeriesId, f.SourceName })
+            .Select(g => new
+            {
+                g.Key.SeriesId,
+                g.Key.SourceName,
+                LastAdded = g.Max(f => f.DateAdded),
+                Bytes = g.Sum(f => f.Size),
+            })
+            .ToListAsync(ct);
+        var fileSourcesBySeries = new Dictionary<int, List<string>>();
+        var fileStatsBySeries = new Dictionary<int, (DateTime LastAdded, long Bytes)>();
+        foreach (var row in fileRollups)
+        {
+            if (!string.IsNullOrEmpty(row.SourceName))
+            {
+                if (!fileSourcesBySeries.TryGetValue(row.SeriesId, out var list))
+                {
+                    list = [];
+                    fileSourcesBySeries[row.SeriesId] = list;
+                }
 
-        // One grouped read each. Only genuine reads date a series: watched ticks, bulk mark-reads
+                list.Add(row.SourceName);
+            }
+
+            if (fileStatsBySeries.TryGetValue(row.SeriesId, out var stats))
+            {
+                fileStatsBySeries[row.SeriesId] = (
+                    row.LastAdded > stats.LastAdded ? row.LastAdded : stats.LastAdded,
+                    stats.Bytes + row.Bytes);
+            }
+            else
+            {
+                fileStatsBySeries[row.SeriesId] = (row.LastAdded, row.Bytes);
+            }
+        }
+
+        foreach (var list in fileSourcesBySeries.Values)
+        {
+            list.Sort();
+        }
+
+        // One grouped read. Only genuine reads date a series: watched ticks, bulk mark-reads
         // and Kavita syncs say nothing about when anyone read, mark-unread tombstones are the
         // opposite of a read, and a fully incognito series keeps no reading history. The series
         // join also keeps the aggregate to series the caller can see.
-        var lastReadBySeries = await ForSeries(db.ChapterProgress, ids, p => p.SeriesId)
+        var lastReadBySeries = await ForSeries(db.ChapterProgress.AsNoTracking(), ids, p => p.SeriesId)
             .Where(p => !p.Watched && !p.BulkMarked && p.UnreadAt == null)
             .Where(p => db.Series.Any(s => s.Id == p.SeriesId && s.Incognito != IncognitoMode.Full))
             .OwnedByScopeUser(db)
             .GroupBy(p => p.SeriesId)
             .Select(g => new { SeriesId = g.Key, At = g.Max(p => p.UpdatedAt) })
-            .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
-
-        var fileStatsBySeries = await ForSeries(db.ChapterFiles, ids, f => f.SeriesId)
-            .GroupBy(f => f.SeriesId)
-            .Select(g => new { SeriesId = g.Key, LastAdded = g.Max(f => f.DateAdded), Bytes = g.Sum(f => f.Size) })
-            .ToDictionaryAsync(x => x.SeriesId, ct);
-
-        var latestReleaseBySeries = await ForSeries(db.Chapters, ids, c => c.SeriesId)
-            .Where(c => c.ReleaseDate != null)
-            .GroupBy(c => c.SeriesId)
-            .Select(g => new { SeriesId = g.Key, At = g.Max(c => c.ReleaseDate) })
             .ToDictionaryAsync(x => x.SeriesId, x => x.At, ct);
 
         // The same set the monitored refresh picks from, so the table's "Next check" never names a
@@ -218,6 +241,7 @@ internal static class LibraryListRows
             int? readCount = readCounts.TryGetValue(s.Id, out var read) ? read : null;
             var mappings = mappingsBySeries.GetValueOrDefault(s.Id) ?? [];
             var userState = userStates.GetValueOrDefault(s.Id);
+            var hasFileStats = fileStatsBySeries.TryGetValue(s.Id, out var fileStats);
             var progress = ProgressTotals(counts, readCount);
             return new SeriesDto(
                 s.Id,
@@ -302,14 +326,14 @@ internal static class LibraryListRows
                 ],
                 FileSources = fileSourcesBySeries.GetValueOrDefault(s.Id) ?? [],
                 LastReadAt = lastReadBySeries.TryGetValue(s.Id, out var lastRead) ? lastRead : null,
-                LastDownloadedAt = fileStatsBySeries.TryGetValue(s.Id, out var fileStats) ? fileStats.LastAdded : null,
+                LastDownloadedAt = hasFileStats ? fileStats.LastAdded : null,
                 NewChapterCount = newChapterCounts.GetValueOrDefault(s.Id),
                 CoverAccent = accents?.CachedAccentFor(s.Id),
-                LatestChapterAt = latestReleaseBySeries.GetValueOrDefault(s.Id),
+                LatestChapterAt = counts?.LatestReleaseAt,
                 CommunityRating = s.MangaBakaId is int bakaId && communityRatings.TryGetValue(bakaId, out var score)
                     ? Math.Round(score / 10.0, 1)
                     : null,
-                SizeOnDisk = fileStats is not null ? fileStats.Bytes : null,
+                SizeOnDisk = hasFileStats ? fileStats.Bytes : null,
                 // A series that is due (no plan yet) carries a time already past, so the client reads
                 // it as due and two builds of the same row stay equal.
                 NextCheckAt = refreshable.Contains(s.Id) ? s.NextCheckAt ?? s.LastCheckAt ?? s.Added : null,
@@ -505,7 +529,7 @@ internal static class LibraryListRows
     internal sealed record ChapterTallies(
         int SeriesId, int Wanted, int WithFile, int Known, int Removed, int Specials, int SpecialsHad, double? HighestMain,
         double? HighestKeptMain = null, int SwitchedOff = 0, int SwitchedOffSpecials = 0, double? HighestSpecial = null,
-        int UnwantedHad = 0);
+        int UnwantedHad = 0, DateTime? LatestReleaseAt = null);
 
     /// <summary>
     /// The chapter counts every series surface reports, keyed by series id. The list and detail
@@ -554,7 +578,10 @@ internal static class LibraryListRows
                     .Max(c => (double?)(long)c.Number!.Value),
                 g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null),
                 g.Count(c => !c.Wanted && c.ChapterFileId == null && c.FileRemovedAt == null &&
-                             c.Number != null && c.Number != (decimal)(long)c.Number)))
+                             c.Number != null && c.Number != (decimal)(long)c.Number),
+                null,
+                0,
+                g.Max(c => c.ReleaseDate)))
             .ToDictionaryAsync(x => x.SeriesId, ct);
 
         // Read apart and grouped here: Number is a decimal stored as REAL, which SQLite can't aggregate.
