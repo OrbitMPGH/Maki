@@ -336,7 +336,7 @@ public class RecommendationController(
         object? genresResult;
         if (refresh)
         {
-            genresResult = await genresTask;
+            genresResult = await ScopedBundleRunner.OrNullAsync(genresTask, HttpContext, "genres", ct);
         }
         else
         {
@@ -377,10 +377,10 @@ public class RecommendationController(
         return Ok(new
         {
             // A failed lane reads as not included, so the page asks for it on its own.
-            recentIncluded = needRecent && !recentTask.IsFaulted,
+            recentIncluded = needRecent && recentTask.IsCompletedSuccessfully,
             recent,
             sideInterests,
-            cohortIncluded = needCohort && !cohortTask.IsFaulted,
+            cohortIncluded = needCohort && cohortTask.IsCompletedSuccessfully,
             cohort,
             rails,
             genres = genresResult,
