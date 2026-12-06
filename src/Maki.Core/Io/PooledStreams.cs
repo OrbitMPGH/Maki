@@ -48,7 +48,19 @@ public static class PooledStreams
         var copy = Get(tag);
         try
         {
-            await stream.CopyToAsync(copy, ct);
+            // The source is closed inside the try, so a throwing dispose also releases the copy.
+            try
+            {
+                await stream.CopyToAsync(copy, ct);
+            }
+            finally
+            {
+                if (!leaveOpen)
+                {
+                    await stream.DisposeAsync();
+                }
+            }
+
             copy.Position = 0;
             return copy;
         }
@@ -56,13 +68,6 @@ public static class PooledStreams
         {
             await copy.DisposeAsync();
             throw;
-        }
-        finally
-        {
-            if (!leaveOpen)
-            {
-                await stream.DisposeAsync();
-            }
         }
     }
 
@@ -77,7 +82,18 @@ public static class PooledStreams
         var copy = Get(tag);
         try
         {
-            stream.CopyTo(copy);
+            try
+            {
+                stream.CopyTo(copy);
+            }
+            finally
+            {
+                if (!leaveOpen)
+                {
+                    stream.Dispose();
+                }
+            }
+
             copy.Position = 0;
             return copy;
         }
@@ -85,13 +101,6 @@ public static class PooledStreams
         {
             copy.Dispose();
             throw;
-        }
-        finally
-        {
-            if (!leaveOpen)
-            {
-                stream.Dispose();
-            }
         }
     }
 

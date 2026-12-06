@@ -199,7 +199,7 @@ internal static class SnapshotFile
     /// Under <paramref name="gate"/> it commits <paramref name="temp"/> over <paramref name="path"/> and
     /// reads it from there, so a concurrent invalidation cannot delete the file first. A commit that fails
     /// (Windows refusing a move, a locked folder) reads the temp copy instead and deletes it, as does a
-    /// build <paramref name="decide"/> calls outdated. A committed file that reads back as null is deleted,
+    /// build <paramref name="decide"/> calls outdated. A committed file that reads back as null or fails to read is deleted,
     /// so later loads do not reread and reject it.
     /// </summary>
     public static T? PublishAndLoad<T>(
@@ -224,12 +224,6 @@ internal static class SnapshotFile
                     try
                     {
                         temp.Commit(path);
-                        loaded = load(path);
-                        if (loaded is null)
-                        {
-                            TryDelete(path);
-                        }
-
                         readFromTemp = false;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -237,6 +231,21 @@ internal static class SnapshotFile
                         logger.LogInformation(
                             ex, "Could not commit the {Snapshot} snapshot; reading the completed temp copy", name);
                         readFromTemp = true;
+                        break;
+                    }
+
+                    try
+                    {
+                        loaded = load(path);
+                    }
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        logger.LogWarning(ex, "The committed {Snapshot} snapshot could not be read back", name);
+                    }
+
+                    if (loaded is null)
+                    {
+                        TryDelete(path);
                     }
 
                     break;

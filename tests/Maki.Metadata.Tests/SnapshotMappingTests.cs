@@ -104,18 +104,21 @@ public class SnapshotMappingTests : IDisposable
         Assert.True(File.Exists(live));
     }
 
-    [Fact]
-    public void A_committed_snapshot_that_reads_back_as_nothing_is_deleted()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_committed_snapshot_that_reads_back_as_nothing_is_deleted(bool loadThrows)
     {
         // Left in place, every later load would map the file, reject it and rebuild without
-        // replacing it.
+        // replacing it. A truncated file throws from the reader instead of returning null.
         var path = PathOf("i.snap");
         var temp = SnapshotFile.BeginSave(path, Magic, "k");
         using (temp)
         {
             temp.Writer.Write((byte)7);
             var loaded = SnapshotFile.PublishAndLoad<Holder>(
-                temp, path, new object(), () => true, _ => null,
+                temp, path, new object(), () => true,
+                _ => loadThrows ? throw new EndOfStreamException() : null,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, "test");
 
             Assert.Null(loaded);
