@@ -856,19 +856,14 @@ public sealed class VectorIndexCache(
                 """;
             // CROSS JOIN keeps vectors outermost: visit only embedded dump rows by primary key,
             // rather than letting SQLite scan the whole catalogue through an unrelated index.
-            raw.sqlite3_busy_timeout(conn.Handle, 600_000);
-            var rc = raw.sqlite3_prepare_v2(conn.Handle, sql, out var stmt);
-            if (rc != raw.SQLITE_OK)
+            raw.sqlite3_busy_timeout(conn.Handle, RawSql.DumpScanBusyTimeoutMs);
+            using (var query = RawSql.Prepare(conn.Handle, sql))
             {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-            }
-
-            using (stmt)
-            {
+                var stmt = query.Handle;
                 var idSpan = streamed ? nativeIds!.AsSpan<long>(total) : managedIds.AsSpan();
                 var dataSpan = streamed ? Span<byte>.Empty : managedData.AsSpan();
                 var tick = 0;
-                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                while (query.Step())
                 {
                     if ((++tick & 1023) == 0)
                     {
@@ -934,11 +929,6 @@ public sealed class VectorIndexCache(
                     contentRatingIdx.Add(InternUtf8(contentRatingIds, contentRatingLookup, ColumnUtf8(stmt, 12), ref charScratch));
                     startDays.Add(ParseStartDayUtf8(ColumnUtf8(stmt, 14)) ?? VectorIndex.Unknown);
                     rows++;
-                }
-
-                if (rc != raw.SQLITE_DONE)
-                {
-                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
 
                 if (streamed && writePos > 0)
@@ -1372,20 +1362,15 @@ public sealed class VectorIndexCache(
             }
         }
 
-        raw.sqlite3_busy_timeout(conn.Handle, 300_000);
-        var rc = raw.sqlite3_prepare_v2(conn.Handle, $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}", out var stmt);
-        if (rc != raw.SQLITE_OK)
+        raw.sqlite3_busy_timeout(conn.Handle, RawSql.LayerScanBusyTimeoutMs);
+        using (var query = RawSql.Prepare(conn.Handle, $"SELECT id, component FROM {schema}.{FranchiseGraph.TableName}"))
         {
-            SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-        }
-
-        using (stmt)
-        {
+            var stmt = query.Handle;
             var covered = 0;
             var idCursor = 0;
             var lastId = long.MinValue;
             var ordered = true;
-            while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+            while (query.Step())
             {
                 var id = raw.sqlite3_column_int64(stmt, 0);
                 int row;
@@ -1419,11 +1404,6 @@ public sealed class VectorIndexCache(
 
                 franchise[row] = raw.sqlite3_column_int(stmt, 1);
                 covered++;
-            }
-
-            if (rc != raw.SQLITE_DONE)
-            {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
             }
 
             return covered;
@@ -1566,21 +1546,16 @@ public sealed class VectorIndexCache(
             var dataHeaderPos = stream.Position;
             SnapshotFile.WriteArrayHeader(writer, 0);
 
-            raw.sqlite3_busy_timeout(conn.Handle, 300_000);
-            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT id, scale, vec FROM item_vectors", out var stmt);
-            if (rc != raw.SQLITE_OK)
+            raw.sqlite3_busy_timeout(conn.Handle, RawSql.LayerScanBusyTimeoutMs);
+            using (var query = RawSql.Prepare(conn.Handle, "SELECT id, scale, vec FROM item_vectors"))
             {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-            }
-
-            using (stmt)
-            {
+                var stmt = query.Handle;
                 var writeBuf = new byte[Math.Max(65_536, dimensions)];
                 var writePos = 0;
                 var idCursor = 0;
                 var lastId = long.MinValue;
                 var ordered = true;
-                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                while (query.Step())
                 {
                     var id = raw.sqlite3_column_int64(stmt, 0);
                     int row;
@@ -1644,11 +1619,6 @@ public sealed class VectorIndexCache(
                     writePos += dimensions;
                     scales.Add(scale);
                     slots[row] = covered++;
-                }
-
-                if (rc != raw.SQLITE_DONE)
-                {
-                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
 
                 if (writePos > 0)

@@ -326,19 +326,14 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
             using var aniNonZero = new NativeList<int>(Math.Max(16, pairCap / 2));
             using var malNonZero = new NativeList<int>(Math.Max(16, pairCap / 2));
 
-            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT a_id, b_id, anilist_votes, mal_votes FROM pair", out var stmt);
-            if (rc != raw.SQLITE_OK)
+            using (var query = RawSql.Prepare(conn.Handle, "SELECT a_id, b_id, anilist_votes, mal_votes FROM pair"))
             {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-            }
-
-            using (stmt)
-            {
+                var stmt = query.Handle;
                 var hasLastA = false;
                 long lastA = 0;
                 var lastProvA = 0;
                 var tick = 0;
-                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                while (query.Step())
                 {
                     if ((++tick & 4095) == 0)
                     {
@@ -396,11 +391,6 @@ public sealed class RecoGraphCache(RecoGraphOptions options, ILogger<RecoGraphCa
                     {
                         malNonZero.Add(mVotes);
                     }
-                }
-
-                if (rc != raw.SQLITE_DONE)
-                {
-                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
             }
 

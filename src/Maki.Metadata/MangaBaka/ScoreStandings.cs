@@ -64,7 +64,7 @@ public class ScoreStandings(
     internal Action<string> DropCache { get; init; } = PageCache.DropAfterScan;
 
     /// <summary>SQLite busy timeout for the browse scan (matches Microsoft.Data.Sqlite's 30 s default).</summary>
-    internal int BusyTimeoutMs { get; init; } = 30_000;
+    internal int BusyTimeoutMs { get; init; } = RawSql.StandingsBusyTimeoutMs;
 
     /// <summary>Test hook: the latest in-flight or completed prefetch task.</summary>
     internal Task PrefetchTaskForTest { get; private set; } = Task.CompletedTask;
@@ -231,17 +231,11 @@ public class ScoreStandings(
                 raw.sqlite3_progress_handler(handle, 1000, static state => ((CancellationToken)state!).IsCancellationRequested ? 1 : 0, ct);
             }
 
-            var prepRc = raw.sqlite3_prepare_v2(handle, sql, out var stmt);
-            if (prepRc != raw.SQLITE_OK)
-            {
-                ct.ThrowIfCancellationRequested();
-                throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), prepRc);
-            }
-
             try
             {
-                int stepRc;
-                while ((stepRc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                using var query = RawSql.Prepare(handle, sql, ct);
+                var stmt = query.Handle;
+                while (query.Step())
                 {
                     ct.ThrowIfCancellationRequested();
                     var text = raw.sqlite3_column_text(stmt, 0);
@@ -254,16 +248,9 @@ public class ScoreStandings(
 
                     rows.Add((raw.sqlite3_column_int64(stmt, 2), rows.Count, raw.sqlite3_column_double(stmt, 1)));
                 }
-
-                if (stepRc != raw.SQLITE_DONE)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    throw new SqliteException(raw.sqlite3_errmsg(handle).utf8_to_string(), stepRc);
-                }
             }
             finally
             {
-                stmt.Dispose();
                 if (ct.CanBeCanceled)
                 {
                     raw.sqlite3_progress_handler(handle, 0, null, null);

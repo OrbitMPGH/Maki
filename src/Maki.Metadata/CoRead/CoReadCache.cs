@@ -335,19 +335,14 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
             using var provB = new NativeList<int>(pairCap);
             using var edgeW = new NativeList<Half>(pairCap);
 
-            var rc = raw.sqlite3_prepare_v2(conn.Handle, "SELECT a_id, b_id, strength FROM pair", out var stmt);
-            if (rc != raw.SQLITE_OK)
+            using (var query = RawSql.Prepare(conn.Handle, "SELECT a_id, b_id, strength FROM pair"))
             {
-                SqliteException.ThrowExceptionForRC(rc, conn.Handle);
-            }
-
-            using (stmt)
-            {
+                var stmt = query.Handle;
                 var hasLastA = false;
                 long lastA = 0;
                 var lastProvA = 0;
                 var tick = 0;
-                while ((rc = raw.sqlite3_step(stmt)) == raw.SQLITE_ROW)
+                while (query.Step())
                 {
                     if ((++tick & 4095) == 0)
                     {
@@ -398,11 +393,6 @@ public sealed class CoReadCache(CoReadOptions options, ILogger<CoReadCache> logg
                     provA.Add(idxA);
                     provB.Add(idxB);
                     edgeW.Add((Half)Math.Min(strength, (float)Half.MaxValue));
-                }
-
-                if (rc != raw.SQLITE_DONE)
-                {
-                    SqliteException.ThrowExceptionForRC(rc, conn.Handle);
                 }
             }
 
