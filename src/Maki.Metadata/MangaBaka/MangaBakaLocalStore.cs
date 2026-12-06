@@ -2400,7 +2400,7 @@ public class MangaBakaLocalStore(
         cmd.CommandText = $"""
             SELECT id FROM {source}
             WHERE {where}{filterClause}
-            ORDER BY {orderBy}
+            ORDER BY {orderBy}, id
             LIMIT $take
             """;
         cmd.Parameters.AddWithValue("$take", take);
@@ -2475,7 +2475,7 @@ public class MangaBakaLocalStore(
             cmd.CommandText = $"""
                 SELECT id, genres FROM {source}
                 WHERE {baseWhere}{filterClause}
-                ORDER BY popularity_global_current ASC
+                ORDER BY popularity_global_current ASC, id
                 """;
             using var reader = await cmd.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
